@@ -892,7 +892,7 @@ def native_player_rows(payload: Any) -> list[dict[str, Any]]:
 
 def fetch_native_player_profile(tm_id: str) -> dict[str, Any]:
     """Fetch Transfermarkt's single-player profile endpoint for a missing portrait."""
-    if not re.fullmatch(r"\\d+", str(tm_id).strip()):
+    if not re.fullmatch(r"\d+", str(tm_id).strip()):
         raise ValueError(f"Geçersiz Transfermarkt oyuncu ID'si: {tm_id!r}")
     headers = {
         "Accept": "application/json, text/plain, */*",
