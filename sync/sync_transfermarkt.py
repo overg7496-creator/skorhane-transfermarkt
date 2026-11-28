@@ -913,15 +913,15 @@ def fetch_native_club_squad(club_id: str) -> dict[str, dict[str, Any]]:
     }
     try:
         payload = json_request(
-            f"{TM_NATIVE_API_BASE}/club/{quote(club_id)}/squad",
-            source=f"Transfermarkt kulüp kadrosu ({club_id})",
+            f"{FELIPE_API_BASE}/clubs/{quote(club_id)}/players?season_id={quote(str(TM_SEASON))}",
+            source=f"Transfermarkt v5 kulüp oyuncuları ({club_id}, sezon={TM_SEASON})",
             headers=headers,
             retries=3,
             delay_range=(1.5, 2.5),
         )
     except Exception as exc:
         LOG.warning(
-            "Transfermarkt kulüp kadrosu alınamadı; fotoğraflar boş bırakılacak "
+            "Transfermarkt v5 kulüp oyuncu listesi alınamadı; fotoğraflar boş bırakılacak "
             "(kulüp=%s, hata=%s)",
             club_id, safe_error_for_log(exc),
         )
@@ -932,7 +932,7 @@ def fetch_native_club_squad(club_id: str) -> dict[str, dict[str, Any]]:
         if tm_id and native_player_image_url(row):
             found[tm_id] = row
     LOG.info(
-        "Transfermarkt kulüp kadrosu alındı: kulüp=%s, fotoğraflı oyuncu=%s",
+        "Transfermarkt v5 kulüp oyuncuları alındı: kulüp=%s, fotoğraflı oyuncu=%s",
         club_id, len(found),
     )
     return found

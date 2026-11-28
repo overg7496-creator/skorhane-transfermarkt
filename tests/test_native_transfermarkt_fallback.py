@@ -130,7 +130,7 @@ class NativeTransfermarktFallbackTests(unittest.TestCase):
         self.assertEqual(squad["321"]["imageUrl"], image_url)
         self.assertEqual(
             request.call_args.args[0],
-            f"{sync.TM_NATIVE_API_BASE}/club/738/squad",
+            f"{sync.FELIPE_API_BASE}/clubs/738/players?season_id={sync.TM_SEASON}",
         )
 
     def test_native_club_squad_rejects_invalid_club_id_without_request(self):
