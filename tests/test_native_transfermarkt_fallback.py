@@ -1,0 +1,80 @@
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sync"))
+import sync_transfermarkt as sync  # noqa: E402
+
+
+class NativeTransfermarktFallbackTests(unittest.TestCase):
+    def test_native_player_repair_extracts_portrait_and_exact_euro_value(self):
+        record = {
+            "id": "1595958",
+            "name": "Test Player",
+            "imageUrl": "https://img.a.transfermarkt.technology/portrait/big/1595958-1.png",
+            "marketValueDetails": {
+                "current": {"value": 1250000, "date": "2026-11-20", "currency": "EUR"},
+                "lastUpdated": "2026-11-20",
+            },
+        }
+
+        repaired = sync.native_player_repair_data(record)
+
+        self.assertEqual(
+            repaired["photo_url"],
+            "https://img.a.transfermarkt.technology/portrait/big/1595958-1.png",
+        )
+        self.assertEqual(repaired["current_market_value_eur"], 1250000)
+        self.assertEqual(repaired["current_market_value_text"], "€1,250,000")
+        self.assertEqual(repaired["current_market_value_date"], "2026-11-20")
+
+    def test_native_player_repair_accepts_nested_image_url_and_rejects_non_eur_value(self):
+        repaired = sync.native_player_repair_data({
+            "id": "123",
+            "image": {"url": "https://img.a.transfermarkt.technology/portrait/medium/123.png"},
+            "marketValueDetails": {
+                "current": {"value": 500000, "currency": "GBP", "date": "2026-11-01"}
+            },
+        })
+
+        self.assertEqual(
+            repaired,
+            {"photo_url": "https://img.a.transfermarkt.technology/portrait/medium/123.png"},
+        )
+
+    def test_native_player_repair_does_not_store_zero_or_placeholder_values(self):
+        repaired = sync.native_player_repair_data({
+            "id": "456",
+            "imageUrl": "https://img.a.transfermarkt.technology/portrait/default.jpg",
+            "marketValueDetails": {"current": {"value": 0, "currency": "EUR"}},
+        })
+
+        self.assertEqual(repaired, {})
+
+    def test_native_response_rows_accept_data_array(self):
+        rows = sync.native_player_rows({
+            "data": [{"id": "10", "name": "Player A"}, {"id": "11", "name": "Player B"}]
+        })
+        self.assertEqual([row["id"] for row in rows], ["10", "11"])
+
+    def test_native_players_are_fetched_in_max_25_id_batches(self):
+        with (
+            patch.object(sync, "TM_NATIVE_API_BATCH_SIZE", 25),
+            patch.object(sync, "TM_NATIVE_API_BASE", "https://tmapi-alpha.transfermarkt.technology"),
+            patch.object(sync, "json_request", return_value={"data": [{"id": "1", "name": "Player 1"}]}) as request,
+        ):
+            found = sync.fetch_native_player_details([str(i) for i in range(1, 27)])
+
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(found["1"]["name"], "Player 1")
+        first_query = parse_qs(urlparse(request.call_args_list[0].args[0]).query)
+        second_query = parse_qs(urlparse(request.call_args_list[1].args[0]).query)
+        self.assertEqual(len(first_query["ids[]"]), 25)
+        self.assertEqual(len(second_query["ids[]"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
