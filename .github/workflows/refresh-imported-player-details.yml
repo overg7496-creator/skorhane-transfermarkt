@@ -147,6 +147,7 @@ jobs:
           TM_SEASON: "2026"
           TM_MAX_PLAYERS_PER_RUN: "80"
           TM_DETAIL_PRESEED_ALL_HISTORY: "true"
+          TM_DETAIL_FORCE_MISSING_FIELD_REFRESH: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'force-missing-field-refresh:') && 'true' || 'false' }}
           TM_DETAIL_COMPETITION_ID: ${{ matrix.competition_id }}
           TM_DETAIL_WORKER_SHARD: ${{ matrix.worker_shard }}
           TM_DETAIL_MAX_RUNTIME_SECONDS: "14400"

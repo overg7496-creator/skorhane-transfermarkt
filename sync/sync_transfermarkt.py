@@ -412,6 +412,12 @@ def player_detail_refresh_plan(
         if player.get("needs_current_season_stats"):
             requested_endpoints["matches"] = DETAIL_ENDPOINTS["matches"]
 
+    force_missing_field_refresh = (
+        missing_fields_only
+        and os.getenv("TM_DETAIL_FORCE_MISSING_FIELD_REFRESH", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+
     for endpoint, (_column, record_type, keys) in requested_endpoints.items():
         snapshot = snapshots.get(record_type, {})
         payload = snapshot.get("payload")
@@ -461,6 +467,11 @@ def player_detail_refresh_plan(
                 # A genuinely empty endpoint is accepted only after a fresh,
                 # post-repair source fetch. Old [] values are treated as missing.
                 has_payload = has_rows or (fresh and has_schema)
+        if force_missing_field_refresh:
+            # One explicitly triggered sweep can bypass fresh-but-empty snapshots.
+            # Only endpoints selected above for an audited missing field are forced.
+            due.add(endpoint)
+            continue
         if not has_payload or not fresh:
             due.add(endpoint)
     return due

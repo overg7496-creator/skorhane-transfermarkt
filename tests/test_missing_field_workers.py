@@ -170,6 +170,19 @@ class MissingFieldWorkerTests(unittest.TestCase):
             )
         self.assertEqual(due, set())
 
+        # A one-time forced sweep should retry only the audited missing endpoints,
+        # even when their latest snapshots are fresh but contain no usable values.
+        candidate["needs_market_value"] = True
+        with (
+            patch.object(sync, "TM_SEASON", 2026),
+            patch.dict(os.environ, {"TM_DETAIL_FORCE_MISSING_FIELD_REFRESH": "true"}),
+            patch.object(sync, "db_get", return_value=source_rows),
+        ):
+            forced_due = sync.player_detail_refresh_plan(
+                "12345", candidate, missing_fields_only=True
+            )
+        self.assertEqual(forced_due, {"profile", "market_value"})
+
 
 if __name__ == "__main__":
     unittest.main()
