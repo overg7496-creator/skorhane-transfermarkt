@@ -60,6 +60,7 @@ permissions:
 # Each player is assigned to exactly one league+club shard; hourly sweeps retry unfinished details.
 # The 45-way sweep now reads only the dedicated missing-photo/position/value/current-stats cohort.
 # Current-league stats are repaired only when the latest match feed proves an appearance in that league.
+# If a proven league appearance lacks its normalized DB row, re-fetch and persist it with competition and club IDs.
 jobs:
   prepare-detail-worker-cache:
     runs-on: ubuntu-latest
