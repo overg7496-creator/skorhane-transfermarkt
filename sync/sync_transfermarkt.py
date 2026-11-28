@@ -912,7 +912,7 @@ def fetch_native_club_squad(club_id: str) -> dict[str, dict[str, Any]]:
     }
     try:
         payload = json_request(
-            f"{FELIPE_API_BASE}/clubs/{quote(club_id)}/players?season_id={quote(TM_SEASON)}",
+            f"{FELIPE_API_BASE}/clubs/{quote(club_id)}/players?season_id={quote(str(TM_SEASON))}",
             source=f"Transfermarkt v5 kulüp oyuncuları ({club_id}, sezon={TM_SEASON})",
             headers=headers,
             retries=3,
