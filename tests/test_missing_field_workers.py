@@ -86,6 +86,54 @@ class MissingFieldWorkerTests(unittest.TestCase):
             self.assertEqual(due, expected)
             self.assertTrue(due.isdisjoint({"transfers", "stats", "injuries", "absences"}))
 
+    def test_current_season_stats_preserve_competition_and_club_ids(self):
+        rows = sync.build_current_season_stats([{
+            "competition": {"id": "GB1", "name": "Premier League"},
+            "club": {"id": "31", "name": "Liverpool FC"},
+            "participation": "played",
+            "minutesPlayed": 90,
+            "goals": 1,
+        }])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["competitionID"], "GB1")
+        self.assertEqual(rows[0]["clubID"], "31")
+        self.assertEqual(rows[0]["appearances"], 1)
+
+    def test_missing_league_stats_rechecks_fresh_snapshot_when_target_league_match_exists(self):
+        now = datetime.now(timezone.utc).isoformat()
+        candidate = self._candidate(
+            needs_current_season_stats=True,
+            worker_competition_id="GB1",
+        )
+        source_rows = [{
+            "record_type": "current_season_matches",
+            "record_key": "2026",
+            "fetched_at": now,
+            "payload": {
+                "matches": [{
+                    "competition": {"id": "GB1", "name": "Premier League"},
+                    "club": {"id": "31", "name": "Liverpool FC"},
+                    "participation": "played",
+                    "minutesPlayed": 90,
+                }],
+                "stats": [{
+                    "seasonID": "2026",
+                    "competitionName": "Premier League",
+                    "clubName": "Liverpool FC",
+                    "appearances": 1,
+                    "minutes": 90,
+                }],
+            },
+        }]
+        with (
+            patch.object(sync, "TM_SEASON", 2026),
+            patch.object(sync, "db_get", return_value=source_rows),
+        ):
+            due = sync.player_detail_refresh_plan(
+                "12345", candidate, missing_fields_only=True
+            )
+        self.assertEqual(due, {"matches"})
+
     def test_fresh_source_snapshots_suppress_repeat_fetches_for_still_missing_fields(self):
         now = datetime.now(timezone.utc).isoformat()
         source_rows = [
