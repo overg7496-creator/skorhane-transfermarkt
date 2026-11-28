@@ -159,7 +159,7 @@ class MissingFieldWorkerTests(unittest.TestCase):
         candidate = self._candidate(
             needs_photo=True,
             needs_market_value=True,
-            needs_current_season_stats=True,
+            needs_current_season_stats=False,
         )
         with (
             patch.object(sync, "TM_SEASON", 2026),
