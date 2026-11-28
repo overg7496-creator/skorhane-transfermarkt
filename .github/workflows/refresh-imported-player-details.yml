@@ -147,7 +147,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FELIPE_API_BASE: http://127.0.0.1:8000
           TM_SEASON: "2026"
-          TM_NATIVE_API_BASE: https://tmapi-alpha.transfermarkt.technology
+          TM_NATIVE_API_BASE: https://tmapi.transfermarkt.technology
           TM_NATIVE_API_BATCH_SIZE: "25"
           TM_MAX_PLAYERS_PER_RUN: "80"
           TM_DETAIL_PRESEED_ALL_HISTORY: "true"
