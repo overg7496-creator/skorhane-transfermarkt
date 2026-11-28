@@ -1160,7 +1160,7 @@ def load_pending_player_detail_candidates(
     select = "tm_id,name,team_name,position,photo_url,last_synced_at,last_felipe_synced_at,last_squad_seen_at"
     worker_select = (
         f"{select},current_market_value_eur,needs_photo,needs_position,"
-        "needs_market_value,needs_current_season_stats"
+        "needs_market_value,needs_current_season_stats,worker_club_id"
     )
     candidates: list[dict[str, Any]] = []
     offset = 0
