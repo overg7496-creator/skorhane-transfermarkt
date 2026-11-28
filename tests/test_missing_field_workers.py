@@ -26,6 +26,7 @@ class MissingFieldWorkerTests(unittest.TestCase):
             "needs_current_season_stats": False,
             "worker_competition_id": "TR1",
             "worker_shard_id": 1,
+            "worker_club_id": "738",
         }
         row.update(overrides)
         return row
@@ -47,6 +48,7 @@ class MissingFieldWorkerTests(unittest.TestCase):
         self.assertIn("tm_detail_missing_field_candidates_by_team_worker", query)
         self.assertIn("needs_photo", query)
         self.assertIn("needs_current_season_stats", query)
+        self.assertIn("worker_club_id", query)
         self.assertNotIn("last_felipe_synced_at=is.null", query)
 
     def test_duplicate_player_id_stops_worker_before_processing(self):
