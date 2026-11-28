@@ -51,6 +51,38 @@ class MissingFieldWorkerTests(unittest.TestCase):
         self.assertIn("worker_club_id", query)
         self.assertNotIn("last_felipe_synced_at=is.null", query)
 
+    def test_worker_reads_multiple_disjoint_shards_in_one_job(self):
+        first = self._candidate(tm_id="12345", worker_shard_id=1, needs_market_value=True)
+        second = self._candidate(tm_id="54321", worker_shard_id=3, needs_photo=True)
+        with (
+            patch.dict(os.environ, {
+                "TM_DETAIL_COMPETITION_ID": "TR1",
+                "TM_DETAIL_WORKER_SHARD": "",
+                "TM_DETAIL_WORKER_SHARDS": "1,2,3",
+                "TM_DETAIL_PRESEED_ALL_HISTORY": "true",
+            }),
+            patch.object(sync, "db_get", return_value=[first, second]) as read,
+        ):
+            rows = sync.load_pending_player_detail_candidates()
+
+        self.assertEqual(rows, [first, second])
+        query = read.call_args.args[0]
+        self.assertIn("worker_competition_id=eq.TR1", query)
+        self.assertIn("worker_shard_id=in.(1,2,3)", query)
+
+    def test_worker_rejects_duplicate_or_out_of_range_shards(self):
+        for shards, message in (
+            ("1,2,2", "aynı takım grubu"),
+            ("1,6", "1-5 arasında"),
+            ("1,x", "virgülle ayrılmış"),
+        ):
+            with self.subTest(shards=shards), patch.dict(os.environ, {
+                "TM_DETAIL_COMPETITION_ID": "TR1",
+                "TM_DETAIL_WORKER_SHARD": "",
+                "TM_DETAIL_WORKER_SHARDS": shards,
+            }), self.assertRaisesRegex(RuntimeError, message):
+                sync.load_pending_player_detail_candidates()
+
     def test_duplicate_player_id_stops_worker_before_processing(self):
         candidate = self._candidate(needs_photo=True)
         with (

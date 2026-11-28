@@ -1169,24 +1169,42 @@ def load_pending_player_detail_candidates(
     all_history_requested = os.getenv("TM_DETAIL_PRESEED_ALL_HISTORY", "").strip().lower() in {"1", "true", "yes"}
     worker_competition = os.getenv("TM_DETAIL_COMPETITION_ID", "").strip().upper()
     worker_shard_text = os.getenv("TM_DETAIL_WORKER_SHARD", "").strip()
-    worker_shard: int | None = None
+    worker_shards_text = os.getenv("TM_DETAIL_WORKER_SHARDS", "").strip()
+    worker_shards: list[int] = []
+    worker_shard_filter = ""
     if worker_competition and worker_competition not in DETAIL_WORKER_COMPETITIONS:
         raise RuntimeError(
             f"Geçersiz TM_DETAIL_COMPETITION_ID: {worker_competition}. "
             f"İzin verilen ligler: {', '.join(DETAIL_WORKER_COMPETITIONS)}"
         )
     if worker_competition:
-        if not worker_shard_text:
+        if worker_shards_text and worker_shard_text:
             raise RuntimeError(
-                "TM_DETAIL_COMPETITION_ID verildiğinde TM_DETAIL_WORKER_SHARD da verilmelidir "
-                "(1-5); takım grubu olmadan tüm lig kuyruğu başlatılmayacak."
+                "TM_DETAIL_WORKER_SHARD ile TM_DETAIL_WORKER_SHARDS aynı anda kullanılamaz."
             )
-        try:
-            worker_shard = int(worker_shard_text)
-        except ValueError as exc:
-            raise RuntimeError("TM_DETAIL_WORKER_SHARD 1-5 arasında tam sayı olmalı.") from exc
-        if not 1 <= worker_shard <= 5:
-            raise RuntimeError("TM_DETAIL_WORKER_SHARD 1-5 arasında olmalı.")
+        if worker_shards_text:
+            raw_shards = [part.strip() for part in worker_shards_text.split(",")]
+            if not raw_shards or any(not part.isdigit() for part in raw_shards):
+                raise RuntimeError("TM_DETAIL_WORKER_SHARDS 1-5 arasında virgülle ayrılmış sayılar olmalı.")
+            worker_shards = [int(part) for part in raw_shards]
+        elif worker_shard_text:
+            try:
+                worker_shards = [int(worker_shard_text)]
+            except ValueError as exc:
+                raise RuntimeError("TM_DETAIL_WORKER_SHARD 1-5 arasında tam sayı olmalı.") from exc
+        else:
+            raise RuntimeError(
+                "TM_DETAIL_COMPETITION_ID verildiğinde TM_DETAIL_WORKER_SHARD veya "
+                "TM_DETAIL_WORKER_SHARDS da verilmelidir (1-5)."
+            )
+        if any(not 1 <= shard <= 5 for shard in worker_shards):
+            raise RuntimeError("TM_DETAIL_WORKER_SHARDS içindeki bütün takım grupları 1-5 arasında olmalı.")
+        if len(worker_shards) != len(set(worker_shards)):
+            raise RuntimeError("TM_DETAIL_WORKER_SHARDS içinde aynı takım grubu birden fazla kez atanamaz.")
+        if len(worker_shards) == 1:
+            worker_shard_filter = f"eq.{worker_shards[0]}"
+        else:
+            worker_shard_filter = f"in.({','.join(str(shard) for shard in worker_shards)})"
     worker_view = False
     has_explicit_window = bool(squad_seen_after or squad_seen_before)
 
@@ -1212,7 +1230,10 @@ def load_pending_player_detail_candidates(
         squad_filter = ""
         use_preseed_view = True
         worker_view = True
-        cohort_label = f"{worker_competition} / takım grubu {worker_shard} güncel sezon kadrosu"
+        cohort_label = (
+            f"{worker_competition} / takım grupları "
+            f"{','.join(str(shard) for shard in worker_shards)} güncel sezon eksik kayıtları"
+        )
     elif all_history_requested:
         # The SQL view limits this to TR1/TR2/TR3A/TR3B/GB1/ES1/L1/IT1/FR1
         # and season starts 2022-2026; it includes completed rows for accurate
@@ -1231,7 +1252,7 @@ def load_pending_player_detail_candidates(
             query = (
                 f"tm_detail_missing_field_candidates_by_team_worker?select={worker_select}"
                 f"&worker_competition_id=eq.{quote(worker_competition, safe='')}"
-                f"&worker_shard_id=eq.{worker_shard}"
+                f"&worker_shard_id={worker_shard_filter}"
                 f"&order=tm_id.asc&limit={page_size}&offset={offset}"
             )
         elif use_preseed_view:

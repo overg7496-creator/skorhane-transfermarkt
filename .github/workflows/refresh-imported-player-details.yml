@@ -32,7 +32,7 @@ on:
           - FR1
         default: ALL
       worker_shard:
-        description: "ALL beş takım grubunu çalıştırır; 1-5 seçimi yalnızca o grubu devam ettirir."
+        description: "ALL bütün grupları çalıştırır; 1-5 seçimi o grubu içeren dengeli worker grubunu çalıştırır."
         required: false
         type: choice
         options:
@@ -58,9 +58,9 @@ permissions:
   contents: read
   actions: write
 
-# Full-sweep trigger: a push to this workflow file on main starts 9 leagues x five disjoint team shards (45 independent workers).
-# Each player is assigned to exactly one league+club shard; hourly sweeps retry unfinished details.
-# The 45-way sweep now reads only the dedicated missing-photo/position/value/current-stats cohort.
+# Full-sweep trigger: a push to this workflow file on main starts 20 balanced workers across all 9 leagues.
+# Each of the 45 disjoint league/team shards is assigned to exactly one worker group (2-3 shards per job).
+# Workers read only the dedicated missing-photo/position/value/current-stats cohort; no player is assigned twice.
 # Current-league stats are repaired only when the latest match feed proves an appearance in that league.
 # If a proven league appearance lacks its normalized DB row, re-fetch and persist it with competition and club IDs.
 jobs:
@@ -88,13 +88,90 @@ jobs:
     needs: prepare-detail-worker-cache
     strategy:
       fail-fast: false
-      # The indexed worker cache makes the cohort lookup lightweight; keep all 45 league/shard workers eligible to run together.
-      max-parallel: 45
+      # 20 jobs cover all 45 non-overlapping league/team shards; the two largest Turkish leagues get 3 jobs each.
+      max-parallel: 20
       matrix:
-        competition_id: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["TR1","TR2","TR3A","TR3B","GB1","ES1","L1","IT1","FR1"]' || ((inputs.seen_after != '' || inputs.seen_before != '') && '["TR1"]') || (inputs.competition_id == 'ALL' && '["TR1","TR2","TR3A","TR3B","GB1","ES1","L1","IT1","FR1"]') || format('["{0}"]', inputs.competition_id)) }}
-        worker_shard: ${{ fromJSON((inputs.seen_after != '' || inputs.seen_before != '') && '[1]' || ((github.event_name != 'workflow_dispatch' || inputs.worker_shard == 'ALL') && '[1,2,3,4,5]') || format('[{0}]', inputs.worker_shard)) }}
+        include:
+        - competition_id: TR1
+          worker_shards: "1,2,3"
+          worker_group: "A"
+        - competition_id: TR1
+          worker_shards: "4,5"
+          worker_group: "B"
+        - competition_id: TR2
+          worker_shards: "1,3,5"
+          worker_group: "A"
+        - competition_id: TR2
+          worker_shards: "2,4"
+          worker_group: "B"
+        - competition_id: TR3A
+          worker_shards: "1,5"
+          worker_group: "A"
+        - competition_id: TR3A
+          worker_shards: "2,3"
+          worker_group: "B"
+        - competition_id: TR3A
+          worker_shards: "4"
+          worker_group: "C"
+        - competition_id: TR3B
+          worker_shards: "1,4"
+          worker_group: "A"
+        - competition_id: TR3B
+          worker_shards: "2,5"
+          worker_group: "B"
+        - competition_id: TR3B
+          worker_shards: "3"
+          worker_group: "C"
+        - competition_id: GB1
+          worker_shards: "1,2,3"
+          worker_group: "A"
+        - competition_id: GB1
+          worker_shards: "4,5"
+          worker_group: "B"
+        - competition_id: ES1
+          worker_shards: "1,3,5"
+          worker_group: "A"
+        - competition_id: ES1
+          worker_shards: "2,4"
+          worker_group: "B"
+        - competition_id: L1
+          worker_shards: "1,2,3"
+          worker_group: "A"
+        - competition_id: L1
+          worker_shards: "4,5"
+          worker_group: "B"
+        - competition_id: IT1
+          worker_shards: "1,2,3"
+          worker_group: "A"
+        - competition_id: IT1
+          worker_shards: "4,5"
+          worker_group: "B"
+        - competition_id: FR1
+          worker_shards: "1,2"
+          worker_group: "A"
+        - competition_id: FR1
+          worker_shards: "3,4,5"
+          worker_group: "B"
+    if: >-
+      ${{
+        github.event_name != 'workflow_dispatch'
+        || (
+          (inputs.seen_after != '' || inputs.seen_before != '')
+          && matrix.competition_id == 'TR1'
+          && matrix.worker_group == 'A'
+        )
+        || (
+          inputs.seen_after == ''
+          && inputs.seen_before == ''
+          && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
+          && (
+            inputs.worker_shard == 'ALL'
+            || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
+          )
+        )
+      }}
     concurrency:
-      group: skorhane-imported-player-details-${{ matrix.competition_id }}-shard-${{ matrix.worker_shard }}
+      group: skorhane-imported-player-details-${{ matrix.competition_id }}-group-${{ matrix.worker_group }}
       # Never cancel a running league/shard worker; queue the newer sweep so long player batches can finish.
       cancel-in-progress: false
     runs-on: ubuntu-latest
@@ -153,7 +230,7 @@ jobs:
           TM_DETAIL_PRESEED_ALL_HISTORY: "true"
           TM_DETAIL_FORCE_MISSING_FIELD_REFRESH: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'force-missing-field-refresh:') && 'true' || 'false' }}
           TM_DETAIL_COMPETITION_ID: ${{ matrix.competition_id }}
-          TM_DETAIL_WORKER_SHARD: ${{ matrix.worker_shard }}
+          TM_DETAIL_WORKER_SHARDS: ${{ matrix.worker_shards }}
           TM_DETAIL_MAX_RUNTIME_SECONDS: "14400"
           TM_DETAIL_CONTINUATION_WORKFLOW: refresh-imported-player-details.yml
           FELIPE_DELAY_MIN_SECONDS: "8.0"
