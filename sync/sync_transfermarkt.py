@@ -819,6 +819,7 @@ def native_player_image_url(player: dict[str, Any]) -> str | None:
     """Return a real portrait URL from Transfermarkt's own player JSON record."""
     candidates = [
         player.get("imageUrl"), player.get("image_url"), player.get("photoUrl"),
+        player.get("profileImage"), player.get("playerImage"),
         player.get("photo"), player.get("portrait"), player.get("image"),
     ]
     for candidate in candidates:
@@ -859,7 +860,7 @@ def native_player_repair_data(player: dict[str, Any]) -> dict[str, Any]:
             repaired["current_market_value_eur"] = amount
             repaired["current_market_value_text"] = display or f"€{amount:,}"
             observed_date = normalize_date(
-                value_from(current, ("date", "updatedAt", "lastUpdated"))
+                value_from(current, ("date", "determined", "updatedAt", "lastUpdated"))
                 or value_from(details, ("lastUpdated", "date"))
             )
             if observed_date:
@@ -885,6 +886,48 @@ def native_player_rows(payload: Any) -> list[dict[str, Any]]:
     if player_id_from_row(payload):
         return [payload]
     return []
+
+
+
+
+def fetch_native_player_profile(tm_id: str) -> dict[str, Any]:
+    """Fetch Transfermarkt's single-player profile endpoint for a missing portrait."""
+    if not re.fullmatch(r"\\d+", str(tm_id).strip()):
+        raise ValueError(f"Geçersiz Transfermarkt oyuncu ID'si: {tm_id!r}")
+    headers = {
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://www.transfermarkt.com",
+        "Referer": "https://www.transfermarkt.com/",
+        "Accept-Language": "en-US,en;q=0.9,tr;q=0.8",
+    }
+    try:
+        payload = json_request(
+            f"{TM_NATIVE_API_BASE}/player/{quote(str(tm_id))}",
+            source=f"Transfermarkt tek oyuncu profili ({tm_id})",
+            headers=headers,
+            retries=3,
+            delay_range=(1.5, 2.5),
+        )
+    except Exception as exc:
+        LOG.warning(
+            "Transfermarkt tek oyuncu profili alınamadı; fotoğraf boş bırakılacak "
+            "(ID=%s, hata=%s)",
+            tm_id, safe_error_for_log(exc),
+        )
+        return {}
+    rows = native_player_rows(payload)
+    profile = rows[0] if rows else payload if isinstance(payload, dict) else {}
+    if not isinstance(profile, dict):
+        return {}
+    returned_id = player_id_from_row(profile)
+    if returned_id and returned_id != str(tm_id):
+        LOG.warning(
+            "Transfermarkt profil yanıtındaki oyuncu ID'si eşleşmedi; yanıt yok sayıldı "
+            "(istenen=%s, dönen=%s)",
+            tm_id, returned_id,
+        )
+        return {}
+    return profile
 
 
 def fetch_native_player_details(tm_ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -1416,6 +1459,25 @@ def sync_felipeall(
             LOG.info("Eksik fotoğraf/güncel piyasa değeri için Transfermarkt'ın kendi JSON kaynağı devreye giriyor: %s oyuncu.", len(native_ids))
             native_details = fetch_native_player_details(native_ids)
             LOG.info("Transfermarkt kendi JSON kaynağından alınan oyuncu kaydı: %s/%s", len(native_details), len(set(native_ids)))
+            native_photo_ids = [
+                str(row.get("tm_id") or "").strip()
+                for row in players
+                if row.get("needs_photo")
+                and not native_player_image_url(native_details.get(str(row.get("tm_id") or "").strip(), {}))
+            ]
+            native_photo_found = 0
+            for native_id in native_photo_ids:
+                profile_record = fetch_native_player_profile(native_id)
+                if profile_record:
+                    combined = {**native_details.get(native_id, {}), **profile_record}
+                    native_details[native_id] = combined
+                    if native_player_image_url(combined):
+                        native_photo_found += 1
+            if native_photo_ids:
+                LOG.info(
+                    "Transfermarkt tekil profil fotoğrafı kontrolü: istenen=%s, bulunan=%s",
+                    len(native_photo_ids), native_photo_found,
+                )
     for idx, player in enumerate(players, 1):
         tm_id = str(player.get("tm_id") or "").strip()
         previous = states.get(tm_id, {})
