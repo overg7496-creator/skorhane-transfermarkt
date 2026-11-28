@@ -1465,24 +1465,33 @@ def sync_felipeall(
             LOG.info("Eksik fotoğraf/güncel piyasa değeri için Transfermarkt'ın kendi JSON kaynağı devreye giriyor: %s oyuncu.", len(native_ids))
             native_details = fetch_native_player_details(native_ids)
             LOG.info("Transfermarkt kendi JSON kaynağından alınan oyuncu kaydı: %s/%s", len(native_details), len(set(native_ids)))
-            native_photo_ids = [
+            native_profile_ids = [
                 str(row.get("tm_id") or "").strip()
                 for row in players
-                if row.get("needs_photo")
-                and not native_player_image_url(native_details.get(str(row.get("tm_id") or "").strip(), {}))
+                if (
+                    row.get("needs_photo")
+                    and not native_player_image_url(native_details.get(str(row.get("tm_id") or "").strip(), {}))
+                ) or (
+                    row.get("needs_market_value")
+                    and native_player_repair_data(native_details.get(str(row.get("tm_id") or "").strip(), {})).get("current_market_value_eur") is None
+                )
             ]
-            native_photo_found = 0
-            for native_id in native_photo_ids:
+            native_profile_photo_found = 0
+            native_profile_value_found = 0
+            for native_id in native_profile_ids:
                 profile_record = fetch_native_player_profile(native_id)
                 if profile_record:
                     combined = {**native_details.get(native_id, {}), **profile_record}
                     native_details[native_id] = combined
-                    if native_player_image_url(combined):
-                        native_photo_found += 1
-            if native_photo_ids:
+                    profile_repair = native_player_repair_data(profile_record)
+                    if profile_repair.get("photo_url"):
+                        native_profile_photo_found += 1
+                    if profile_repair.get("current_market_value_eur") is not None:
+                        native_profile_value_found += 1
+            if native_profile_ids:
                 LOG.info(
-                    "Transfermarkt tekil profil fotoğrafı kontrolü: istenen=%s, bulunan=%s",
-                    len(native_photo_ids), native_photo_found,
+                    "Transfermarkt tekil profil kontrolü: istenen=%s, fotoğraf=%s, güncel değer=%s",
+                    len(native_profile_ids), native_profile_photo_found, native_profile_value_found,
                 )
     for idx, player in enumerate(players, 1):
         tm_id = str(player.get("tm_id") or "").strip()
