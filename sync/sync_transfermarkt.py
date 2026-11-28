@@ -917,6 +917,12 @@ def fetch_native_player_profile(tm_id: str) -> dict[str, Any]:
         return {}
     rows = native_player_rows(payload)
     profile = rows[0] if rows else payload if isinstance(payload, dict) else {}
+    if not rows and isinstance(payload, dict):
+        for wrapper_key in ("player", "profile", "data"):
+            nested = payload.get(wrapper_key)
+            if isinstance(nested, dict) and player_id_from_row(nested):
+                profile = nested
+                break
     if not isinstance(profile, dict):
         return {}
     returned_id = player_id_from_row(profile)
