@@ -59,6 +59,7 @@ permissions:
 # Full-sweep trigger: a push to this workflow file on main starts 9 leagues x five disjoint team shards (45 independent workers).
 # Each player is assigned to exactly one league+club shard; hourly sweeps retry unfinished details.
 # The 45-way sweep now reads only the dedicated missing-photo/position/value/current-stats cohort.
+# Current-league stats are repaired only when the latest match feed proves an appearance in that league.
 jobs:
   prepare-detail-worker-cache:
     runs-on: ubuntu-latest
