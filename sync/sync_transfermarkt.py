@@ -874,11 +874,17 @@ def native_player_rows(payload: Any) -> list[dict[str, Any]]:
         return [row for row in payload if isinstance(row, dict)]
     if not isinstance(payload, dict):
         return []
-    data = payload.get("data") or payload.get("players") or payload.get("items")
+    data = (
+        payload.get("data") or payload.get("players") or payload.get("items")
+        or payload.get("squad") or payload.get("squadPlayers") or payload.get("squad_players")
+    )
     if isinstance(data, list):
         return [row for row in data if isinstance(row, dict)]
     if isinstance(data, dict):
-        nested = data.get("players") or data.get("items") or data.get("data")
+        nested = (
+            data.get("players") or data.get("items") or data.get("data")
+            or data.get("squad") or data.get("squadPlayers") or data.get("squad_players")
+        )
         if isinstance(nested, list):
             return [row for row in nested if isinstance(row, dict)]
         if player_id_from_row(data):
@@ -888,6 +894,47 @@ def native_player_rows(payload: Any) -> list[dict[str, Any]]:
     return []
 
 
+
+
+
+
+
+def fetch_native_club_squad(club_id: str) -> dict[str, dict[str, Any]]:
+    """Fetch a club's current squad once and index players by Transfermarkt ID."""
+    club_id = str(club_id or "").strip()
+    if not re.fullmatch(r"\d+", club_id):
+        return {}
+    headers = {
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://www.transfermarkt.com",
+        "Referer": "https://www.transfermarkt.com/",
+        "Accept-Language": "en-US,en;q=0.9,tr;q=0.8",
+    }
+    try:
+        payload = json_request(
+            f"{TM_NATIVE_API_BASE}/club/{quote(club_id)}/squad",
+            source=f"Transfermarkt kulüp kadrosu ({club_id})",
+            headers=headers,
+            retries=3,
+            delay_range=(1.5, 2.5),
+        )
+    except Exception as exc:
+        LOG.warning(
+            "Transfermarkt kulüp kadrosu alınamadı; fotoğraflar boş bırakılacak "
+            "(kulüp=%s, hata=%s)",
+            club_id, safe_error_for_log(exc),
+        )
+        return {}
+    found: dict[str, dict[str, Any]] = {}
+    for row in native_player_rows(payload):
+        tm_id = player_id_from_row(row)
+        if tm_id and native_player_image_url(row):
+            found[tm_id] = row
+    LOG.info(
+        "Transfermarkt kulüp kadrosu alındı: kulüp=%s, fotoğraflı oyuncu=%s",
+        club_id, len(found),
+    )
+    return found
 
 
 def fetch_native_player_profile(tm_id: str) -> dict[str, Any]:
@@ -1465,19 +1512,42 @@ def sync_felipeall(
             LOG.info("Eksik fotoğraf/güncel piyasa değeri için Transfermarkt'ın kendi JSON kaynağı devreye giriyor: %s oyuncu.", len(native_ids))
             native_details = fetch_native_player_details(native_ids)
             LOG.info("Transfermarkt kendi JSON kaynağından alınan oyuncu kaydı: %s/%s", len(native_details), len(set(native_ids)))
+            missing_photo_ids = {
+                str(row.get("tm_id") or "").strip()
+                for row in players
+                if row.get("needs_photo")
+                and not native_player_image_url(native_details.get(str(row.get("tm_id") or "").strip(), {}))
+            }
+            club_ids = sorted({
+                str(row.get("worker_club_id") or row.get("club_id") or "").strip()
+                for row in players
+                if str(row.get("tm_id") or "").strip() in missing_photo_ids
+                and re.fullmatch(r"\d+", str(row.get("worker_club_id") or row.get("club_id") or "").strip())
+            })
+            squad_photo_found: set[str] = set()
+            for club_id in club_ids:
+                squad_rows = fetch_native_club_squad(club_id)
+                for candidate_id in missing_photo_ids:
+                    squad_row = squad_rows.get(candidate_id)
+                    if squad_row and native_player_image_url(squad_row):
+                        native_details[candidate_id] = {
+                            **native_details.get(candidate_id, {}),
+                            **squad_row,
+                        }
+                        squad_photo_found.add(candidate_id)
+            if missing_photo_ids:
+                LOG.info(
+                    "Transfermarkt kulüp kadrosu fotoğraf taraması: eksik=%s, kontrol edilen kulüp=%s, bulunan=%s",
+                    len(missing_photo_ids), len(club_ids), len(squad_photo_found),
+                )
+
             native_profile_ids = [
                 str(row.get("tm_id") or "").strip()
                 for row in players
-                if (
-                    row.get("needs_photo")
-                    and not native_player_image_url(native_details.get(str(row.get("tm_id") or "").strip(), {}))
-                ) or (
-                    row.get("needs_market_value")
-                    and native_player_repair_data(native_details.get(str(row.get("tm_id") or "").strip(), {})).get("current_market_value_eur") is None
-                )
+                if row.get("needs_market_value")
+                and native_player_repair_data(native_details.get(str(row.get("tm_id") or "").strip(), {})).get("current_market_value_eur") is None
             ]
             native_profile_ids = list(dict.fromkeys(native_profile_ids))
-            native_profile_photo_found = 0
             native_profile_value_found = 0
             for native_id in native_profile_ids:
                 profile_record = fetch_native_player_profile(native_id)
@@ -1485,14 +1555,12 @@ def sync_felipeall(
                     combined = {**native_details.get(native_id, {}), **profile_record}
                     native_details[native_id] = combined
                     profile_repair = native_player_repair_data(profile_record)
-                    if profile_repair.get("photo_url"):
-                        native_profile_photo_found += 1
                     if profile_repair.get("current_market_value_eur") is not None:
                         native_profile_value_found += 1
             if native_profile_ids:
                 LOG.info(
-                    "Transfermarkt tekil profil kontrolü: istenen=%s, fotoğraf=%s, güncel değer=%s",
-                    len(native_profile_ids), native_profile_photo_found, native_profile_value_found,
+                    "Transfermarkt tekil piyasa değeri kontrolü: istenen=%s, güncel değer=%s",
+                    len(native_profile_ids), native_profile_value_found,
                 )
     for idx, player in enumerate(players, 1):
         tm_id = str(player.get("tm_id") or "").strip()
