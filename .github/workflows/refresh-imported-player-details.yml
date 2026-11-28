@@ -92,66 +92,66 @@ jobs:
       max-parallel: 20
       matrix:
         include:
-        - competition_id: TR1
-          worker_shards: "1,2,3"
-          worker_group: "A"
-        - competition_id: TR1
-          worker_shards: "4,5"
-          worker_group: "B"
-        - competition_id: TR2
-          worker_shards: "1,3,5"
-          worker_group: "A"
-        - competition_id: TR2
-          worker_shards: "2,4"
-          worker_group: "B"
-        - competition_id: TR3A
-          worker_shards: "1,5"
-          worker_group: "A"
-        - competition_id: TR3A
-          worker_shards: "2,3"
-          worker_group: "B"
-        - competition_id: TR3A
-          worker_shards: "4"
-          worker_group: "C"
-        - competition_id: TR3B
-          worker_shards: "1,4"
-          worker_group: "A"
-        - competition_id: TR3B
-          worker_shards: "2,5"
-          worker_group: "B"
-        - competition_id: TR3B
-          worker_shards: "3"
-          worker_group: "C"
-        - competition_id: GB1
-          worker_shards: "1,2,3"
-          worker_group: "A"
-        - competition_id: GB1
-          worker_shards: "4,5"
-          worker_group: "B"
-        - competition_id: ES1
-          worker_shards: "1,3,5"
-          worker_group: "A"
-        - competition_id: ES1
-          worker_shards: "2,4"
-          worker_group: "B"
-        - competition_id: L1
-          worker_shards: "1,2,3"
-          worker_group: "A"
-        - competition_id: L1
-          worker_shards: "4,5"
-          worker_group: "B"
-        - competition_id: IT1
-          worker_shards: "1,2,3"
-          worker_group: "A"
-        - competition_id: IT1
-          worker_shards: "4,5"
-          worker_group: "B"
-        - competition_id: FR1
-          worker_shards: "1,2"
-          worker_group: "A"
-        - competition_id: FR1
-          worker_shards: "3,4,5"
-          worker_group: "B"
+          - competition_id: TR1
+            worker_shards: "1,2,3"
+            worker_group: "A"
+          - competition_id: TR1
+            worker_shards: "4,5"
+            worker_group: "B"
+          - competition_id: TR2
+            worker_shards: "1,3,5"
+            worker_group: "A"
+          - competition_id: TR2
+            worker_shards: "2,4"
+            worker_group: "B"
+          - competition_id: TR3A
+            worker_shards: "1,5"
+            worker_group: "A"
+          - competition_id: TR3A
+            worker_shards: "2,3"
+            worker_group: "B"
+          - competition_id: TR3A
+            worker_shards: "4"
+            worker_group: "C"
+          - competition_id: TR3B
+            worker_shards: "1,4"
+            worker_group: "A"
+          - competition_id: TR3B
+            worker_shards: "2,5"
+            worker_group: "B"
+          - competition_id: TR3B
+            worker_shards: "3"
+            worker_group: "C"
+          - competition_id: GB1
+            worker_shards: "1,2,3"
+            worker_group: "A"
+          - competition_id: GB1
+            worker_shards: "4,5"
+            worker_group: "B"
+          - competition_id: ES1
+            worker_shards: "1,3,5"
+            worker_group: "A"
+          - competition_id: ES1
+            worker_shards: "2,4"
+            worker_group: "B"
+          - competition_id: L1
+            worker_shards: "1,2,3"
+            worker_group: "A"
+          - competition_id: L1
+            worker_shards: "4,5"
+            worker_group: "B"
+          - competition_id: IT1
+            worker_shards: "1,2,3"
+            worker_group: "A"
+          - competition_id: IT1
+            worker_shards: "4,5"
+            worker_group: "B"
+          - competition_id: FR1
+            worker_shards: "1,2"
+            worker_group: "A"
+          - competition_id: FR1
+            worker_shards: "3,4,5"
+            worker_group: "B"
     if: >-
       ${{
         github.event_name != 'workflow_dispatch'
