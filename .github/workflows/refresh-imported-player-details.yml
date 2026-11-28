@@ -51,6 +51,8 @@ on:
       - "database/017_detail_worker_candidate_cache.sql"
       - "database/018_missing_field_only_team_workers.sql"
       - ".github/workflows/refresh-imported-player-details.yml"
+      - "sync/sync_transfermarkt.py"
+      - "tests/test_native_transfermarkt_fallback.py"
 
 permissions:
   contents: read
@@ -145,6 +147,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FELIPE_API_BASE: http://127.0.0.1:8000
           TM_SEASON: "2026"
+          TM_NATIVE_API_BASE: https://tmapi-alpha.transfermarkt.technology
+          TM_NATIVE_API_BATCH_SIZE: "25"
           TM_MAX_PLAYERS_PER_RUN: "80"
           TM_DETAIL_PRESEED_ALL_HISTORY: "true"
           TM_DETAIL_FORCE_MISSING_FIELD_REFRESH: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'force-missing-field-refresh:') && 'true' || 'false' }}
