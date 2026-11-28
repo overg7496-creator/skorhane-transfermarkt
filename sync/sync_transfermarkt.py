@@ -367,7 +367,9 @@ def detail_aggregate_is_fresh(player: dict[str, Any], now: datetime | None = Non
     return parsed >= cutoff
 
 
-def player_detail_refresh_plan(tm_id: str, player: dict[str, Any]) -> set[str]:
+def player_detail_refresh_plan(
+    tm_id: str, player: dict[str, Any], *, missing_fields_only: bool = False
+) -> set[str]:
     """Return only missing or stale endpoints based on the persisted source snapshots.
 
     Team-worker views intentionally expose only lightweight roster columns, not the
@@ -398,7 +400,19 @@ def player_detail_refresh_plan(tm_id: str, player: dict[str, Any]) -> set[str]:
     stale_days = max(1, int(os.getenv("TM_DETAIL_STALE_DAYS", "7")))
     cutoff = max(datetime.now(timezone.utc) - timedelta(days=stale_days), DETAIL_REPAIR_CUTOFF)
     due: set[str] = set()
-    for endpoint, (_column, record_type, keys) in DETAIL_ENDPOINTS.items():
+    requested_endpoints = DETAIL_ENDPOINTS
+    if missing_fields_only:
+        # The 45-shard cohort only repairs the four audited missing field groups.
+        # Do not fetch unrelated transfers, historical stats, injuries, or absences.
+        requested_endpoints = {}
+        if player.get("needs_photo") or player.get("needs_position"):
+            requested_endpoints["profile"] = DETAIL_ENDPOINTS["profile"]
+        if player.get("needs_market_value"):
+            requested_endpoints["market_value"] = DETAIL_ENDPOINTS["market_value"]
+        if player.get("needs_current_season_stats"):
+            requested_endpoints["matches"] = DETAIL_ENDPOINTS["matches"]
+
+    for endpoint, (_column, record_type, keys) in requested_endpoints.items():
         snapshot = snapshots.get(record_type, {})
         payload = snapshot.get("payload")
         stamp = snapshot.get("fetched_at")
@@ -878,6 +892,10 @@ def load_pending_player_detail_candidates(
 ) -> list[dict[str, Any]]:
     """Load unfinished players from the nine leagues current/latest imported season roster."""
     select = "tm_id,name,team_name,position,photo_url,last_synced_at,last_felipe_synced_at,last_squad_seen_at"
+    worker_select = (
+        f"{select},current_market_value_eur,needs_photo,needs_position,"
+        "needs_market_value,needs_current_season_stats"
+    )
     candidates: list[dict[str, Any]] = []
     offset = 0
     page_size = 1000
@@ -944,7 +962,7 @@ def load_pending_player_detail_candidates(
     while True:
         if worker_view:
             query = (
-                f"tm_detail_preseed_candidates_by_team_worker?select={select}"
+                f"tm_detail_missing_field_candidates_by_team_worker?select={worker_select}"
                 f"&worker_competition_id=eq.{quote(worker_competition, safe='')}"
                 f"&worker_shard_id=eq.{worker_shard}"
                 f"&order=tm_id.asc&limit={page_size}&offset={offset}"
@@ -980,10 +998,21 @@ def load_pending_player_detail_candidates(
                 "Yanlış gruba taşmamak için hiçbir oyuncu işlenmedi."
             )
 
-    pending = [row for row in candidates if not detail_aggregate_is_fresh(row)]
+    if worker_view:
+        candidate_ids = [str(row.get("tm_id") or "").strip() for row in candidates]
+        if len(candidate_ids) != len(set(candidate_ids)):
+            raise RuntimeError(
+                "Eksik alan işçi önbelleğinde aynı oyuncu birden fazla gruba atanmış; "
+                "çakışmayı önlemek için işçi durduruldu."
+            )
+        # The SQL view already contains only players with one of the four audited
+        # fields missing. A recent aggregate timestamp must not hide an incomplete field.
+        pending = candidates
+    else:
+        pending = [row for row in candidates if not detail_aggregate_is_fresh(row)]
     LOG.info(
-        "Detay ön-doldurma kohortu (%s): toplam=%s, daha önce tamamlanan=%s, kalan=%s",
-        cohort_label, len(candidates), len(candidates) - len(pending), len(pending),
+        "Detay ön-doldurma kohortu (%s): aday=%s, işlenecek=%s",
+        cohort_label, len(candidates), len(pending),
     )
     return pending
 
@@ -1143,6 +1172,9 @@ def sync_felipeall(
         raise RuntimeError("DB oyuncu listesi okunamadı.")
 
     now = datetime.now(timezone.utc)
+    missing_field_worker = backfill_only and bool(
+        os.getenv("TM_DETAIL_COMPETITION_ID", "").strip()
+    )
     work = []
     for player in players:
         tm_id = str(player.get("tm_id") or "").strip()
@@ -1150,14 +1182,18 @@ def sync_felipeall(
             raise RuntimeError("tm_players kaydında oyuncu ID'si boş; kuyruk güvenli şekilde durduruldu.")
         state = states.get(tm_id, {})
         if backfill_only and not detail_retry_is_due(state, now):
-            continue
+            if not (missing_field_worker and state.get("status") == "completed"):
+                continue
         if not backfill_only and not only_player:
             if state.get("status") == "blocked":
                 continue
             if state.get("status") == "retry" and not detail_retry_is_due(state, now):
                 continue
         if missing_only:
-            if not detail_retry_is_due(state, now):
+            if (
+                not detail_retry_is_due(state, now)
+                and not (missing_field_worker and state.get("status") == "completed")
+            ):
                 update_worker_refresh_queue(
                     tm_id, "blocked" if state.get("status") == "blocked" else "retry",
                     attempts=int(state.get("attempts") or 0),
@@ -1167,7 +1203,9 @@ def sync_felipeall(
                 )
                 LOG.info("Oyuncu yeniden deneme bekleme süresinde; API çağrısı yapılmadı (ID=%s).", tm_id)
                 continue
-            due = player_detail_refresh_plan(tm_id, player)
+            due = player_detail_refresh_plan(
+                tm_id, player, missing_fields_only=missing_field_worker
+            )
             if not due:
                 # All per-endpoint snapshots are fresh. Align the aggregate marker too,
                 # otherwise Worker would enqueue this same player on every profile open.
