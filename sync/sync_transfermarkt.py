@@ -890,7 +890,7 @@ def native_player_rows(payload: Any) -> list[dict[str, Any]]:
 def fetch_native_player_details(tm_ids: list[str]) -> dict[str, dict[str, Any]]:
     """Fetch native Transfermarkt player JSON in batches of at most 25 IDs."""
     ids = list(dict.fromkeys(
-        str(value).strip() for value in tm_ids if re.fullmatch(r"\\d+", str(value).strip())
+        str(value).strip() for value in tm_ids if re.fullmatch(r"\d+", str(value).strip())
     ))
     found: dict[str, dict[str, Any]] = {}
     headers = {
