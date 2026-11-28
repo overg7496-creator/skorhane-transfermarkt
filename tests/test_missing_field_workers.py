@@ -1,0 +1,127 @@
+import os
+import sys
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sync"))
+import sync_transfermarkt as sync  # noqa: E402
+
+
+class MissingFieldWorkerTests(unittest.TestCase):
+    def _candidate(self, **overrides):
+        row = {
+            "tm_id": "12345",
+            "name": "Test Player",
+            "team_name": "Test Club",
+            "position": "Forward",
+            "photo_url": "https://example.test/player.jpg",
+            "current_market_value_eur": 1000000,
+            "last_felipe_synced_at": "2999-01-01T00:00:00+00:00",
+            "needs_photo": False,
+            "needs_position": False,
+            "needs_market_value": False,
+            "needs_current_season_stats": False,
+            "worker_competition_id": "TR1",
+            "worker_shard_id": 1,
+        }
+        row.update(overrides)
+        return row
+
+    def test_worker_reads_only_missing_field_view_and_keeps_recently_synced_incomplete_rows(self):
+        candidate = self._candidate(needs_market_value=True)
+        with (
+            patch.dict(os.environ, {
+                "TM_DETAIL_COMPETITION_ID": "TR1",
+                "TM_DETAIL_WORKER_SHARD": "1",
+                "TM_DETAIL_PRESEED_ALL_HISTORY": "true",
+            }),
+            patch.object(sync, "db_get", return_value=[candidate]) as read,
+        ):
+            rows = sync.load_pending_player_detail_candidates()
+
+        self.assertEqual(rows, [candidate])
+        query = read.call_args.args[0]
+        self.assertIn("tm_detail_missing_field_candidates_by_team_worker", query)
+        self.assertIn("needs_photo", query)
+        self.assertIn("needs_current_season_stats", query)
+        self.assertNotIn("last_felipe_synced_at=is.null", query)
+
+    def test_duplicate_player_id_stops_worker_before_processing(self):
+        candidate = self._candidate(needs_photo=True)
+        with (
+            patch.dict(os.environ, {
+                "TM_DETAIL_COMPETITION_ID": "TR1",
+                "TM_DETAIL_WORKER_SHARD": "1",
+            }),
+            patch.object(sync, "db_get", return_value=[candidate, dict(candidate)]),
+            self.assertRaisesRegex(RuntimeError, "aynı oyuncu birden fazla gruba"),
+        ):
+            sync.load_pending_player_detail_candidates()
+
+    def test_only_endpoints_for_the_missing_fields_are_requested(self):
+        cases = (
+            ({"needs_photo": True}, {"profile"}),
+            ({"needs_position": True}, {"profile"}),
+            ({"needs_market_value": True}, {"market_value"}),
+            ({"needs_current_season_stats": True}, {"matches"}),
+            (
+                {
+                    "needs_photo": True,
+                    "needs_market_value": True,
+                    "needs_current_season_stats": True,
+                },
+                {"profile", "market_value", "matches"},
+            ),
+        )
+        for flags, expected in cases:
+            with self.subTest(flags=flags), patch.object(sync, "db_get", return_value=[]):
+                due = sync.player_detail_refresh_plan(
+                    "12345",
+                    self._candidate(**flags),
+                    missing_fields_only=True,
+                )
+            self.assertEqual(due, expected)
+            self.assertTrue(due.isdisjoint({"transfers", "stats", "injuries", "absences"}))
+
+    def test_fresh_source_snapshots_suppress_repeat_fetches_for_still_missing_fields(self):
+        now = datetime.now(timezone.utc).isoformat()
+        source_rows = [
+            {
+                "record_type": "player_profile",
+                "record_key": "",
+                "fetched_at": now,
+                "payload": {"id": "12345", "name": "Test Player"},
+            },
+            {
+                "record_type": "player_market_values",
+                "record_key": "",
+                "fetched_at": now,
+                "payload": {"marketValueHistory": []},
+            },
+            {
+                "record_type": "current_season_matches",
+                "record_key": "2026",
+                "fetched_at": now,
+                "payload": {"matches": [], "stats": []},
+            },
+        ]
+        candidate = self._candidate(
+            needs_photo=True,
+            needs_market_value=True,
+            needs_current_season_stats=True,
+        )
+        with (
+            patch.object(sync, "TM_SEASON", 2026),
+            patch.object(sync, "db_get", return_value=source_rows),
+        ):
+            due = sync.player_detail_refresh_plan(
+                "12345", candidate, missing_fields_only=True
+            )
+        self.assertEqual(due, set())
+
+
+if __name__ == "__main__":
+    unittest.main()
