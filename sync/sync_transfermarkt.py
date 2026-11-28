@@ -426,14 +426,63 @@ def player_detail_refresh_plan(
             except ValueError:
                 fresh = False
         if endpoint == "profile":
-            has_payload = isinstance(payload, dict) and bool(payload)
+            profile_player = (
+                payload.get("player") or payload.get("data") or payload.get("profile") or payload
+            ) if isinstance(payload, dict) else {}
+            position_obj = profile_player.get("position") if isinstance(profile_player, dict) else {}
+            if not isinstance(position_obj, dict):
+                position_obj = {}
+            cached_position = safe_text(
+                position_obj.get("main"), position_obj.get("name"), position_obj.get("group")
+            )
+            cached_photo = safe_text(
+                profile_player.get("image_url"), profile_player.get("imageUrl"), profile_player.get("photo")
+            ) if isinstance(profile_player, dict) else None
+            # If the cached source already supplies a value for an audited missing
+            # field, run the normal persistence mapper even if the snapshot is fresh.
+            has_repairable_cached_field = (
+                (missing_fields_only and player.get("needs_position") and cached_position)
+                or (
+                    missing_fields_only and player.get("needs_photo") and cached_photo
+                    and "default.jpg" not in cached_photo.lower()
+                )
+            )
+            has_payload = isinstance(payload, dict) and bool(payload) and not has_repairable_cached_field
         else:
             arrays = [payload.get(key) for key in keys] if isinstance(payload, dict) else []
             has_schema = any(isinstance(value, list) for value in arrays)
             has_rows = any(isinstance(value, list) and len(value) > 0 for value in arrays)
-            # A genuinely empty endpoint is accepted only after a fresh,
-            # post-repair source fetch. Old [] values are treated as missing.
-            has_payload = has_rows or (fresh and has_schema)
+            if endpoint == "matches" and missing_fields_only and player.get("needs_current_season_stats"):
+                target_competition = str(player.get("worker_competition_id") or "").strip()
+                match_rows = iterable_from(payload, keys) if isinstance(payload, dict) else []
+                has_target_league_appearance = False
+                if target_competition:
+                    for match in match_rows:
+                        competition_obj = match.get("competition") or match.get("league") or {}
+                        competition_id = safe_text(
+                            match.get("competition_id"), match.get("competitionID"),
+                            match.get("competitionId"),
+                            competition_obj.get("id") if isinstance(competition_obj, dict) else None,
+                        )
+                        if competition_id != target_competition:
+                            continue
+                        status = (
+                            safe_text(match.get("playerStatus"), match.get("status"), match.get("participation"))
+                            or ""
+                        ).lower()
+                        minutes = numeric(match, "minutesPlayed", "minutes", "playedMinutes") or 0
+                        if minutes > 0 or status in (
+                            "played", "starting_xi", "starting xi", "substitute", "substituted"
+                        ):
+                            has_target_league_appearance = True
+                            break
+                # The snapshot can be fresh yet the DB row can still be missing:
+                # rebuild it when the source proves the player appeared in this league.
+                has_payload = (has_rows or (fresh and has_schema)) and not has_target_league_appearance
+            else:
+                # A genuinely empty endpoint is accepted only after a fresh,
+                # post-repair source fetch. Old [] values are treated as missing.
+                has_payload = has_rows or (fresh and has_schema)
         if not has_payload or not fresh:
             due.add(endpoint)
     return due
@@ -645,7 +694,7 @@ def parse_money_eur(value: Any) -> int | None:
 
 
 def build_current_season_stats(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     for match in matches:
         competition_obj = match.get("competition") or match.get("league") or {}
         club_obj = match.get("club") or match.get("team") or match.get("playerTeam") or {}
@@ -657,13 +706,25 @@ def build_current_season_stats(matches: list[dict[str, Any]]) -> list[dict[str, 
             competition = safe_text(competition_obj.get("name"), competition_obj.get("displayName"))
         if not club and isinstance(club_obj, dict):
             club = safe_text(club_obj.get("name"), club_obj.get("displayName"))
+        competition_id = safe_text(
+            match.get("competition_id"), match.get("competitionID"), match.get("competitionId"),
+            competition_obj.get("id") if isinstance(competition_obj, dict) else None,
+        )
+        club_id = safe_text(
+            match.get("club_id"), match.get("clubID"), match.get("clubId"),
+            club_obj.get("id") if isinstance(club_obj, dict) else None,
+        )
+        # Preserve the provider's exact IDs so league-specific stats are queryable.
         # Never invent a club or competition label when the upstream row is incomplete.
-        # Without a club, the appearance cannot be safely attributed to a season row.
         if not club:
             continue
-        key = (competition, club)
+        key = (competition_id or "", competition or "", club_id or "", club)
         aggregate = groups.setdefault(key, {
-            "seasonID": str(TM_SEASON), "competitionName": competition, "clubName": club,
+            "seasonID": str(TM_SEASON),
+            "competitionID": competition_id or "",
+            "competitionName": competition or "",
+            "clubID": club_id or "",
+            "clubName": club,
             "appearances": 0, "starts": 0, "goals": 0, "assists": 0, "minutes": 0,
             "yellowCards": 0, "secondYellowCards": 0, "redCards": 0,
         })
@@ -1322,6 +1383,7 @@ def sync_felipeall(
             position = safe_text(
                 position_obj.get("main") if isinstance(position_obj, dict) else position_obj,
                 position_obj.get("name") if isinstance(position_obj, dict) else None,
+                position_obj.get("group") if isinstance(position_obj, dict) else None,
                 player.get("position"),
             )
             name = safe_text(profile_player.get("name"), profile_player.get("full_name"), player.get("name"))
