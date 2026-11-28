@@ -60,6 +60,31 @@ class NativeTransfermarktFallbackTests(unittest.TestCase):
         })
         self.assertEqual([row["id"] for row in rows], ["10", "11"])
 
+    def test_native_single_player_profile_uses_official_image_endpoint(self):
+        image_url = "https://img.a.transfermarkt.technology/portrait/big/123-1.png"
+        with patch.object(
+            sync,
+            "json_request",
+            return_value={"id": "123", "name": "Sample Player", "imageUrl": image_url},
+        ) as request:
+            profile = sync.fetch_native_player_profile("123")
+
+        self.assertEqual(profile["imageUrl"], image_url)
+        self.assertEqual(
+            request.call_args.args[0],
+            f"{sync.TM_NATIVE_API_BASE}/player/123",
+        )
+
+    def test_native_single_player_profile_rejects_mismatched_id(self):
+        with patch.object(
+            sync,
+            "json_request",
+            return_value={"id": "999", "imageUrl": "https://img.example/999.png"},
+        ):
+            profile = sync.fetch_native_player_profile("123")
+
+        self.assertEqual(profile, {})
+
     def test_native_players_are_fetched_in_max_25_id_batches(self):
         with (
             patch.object(sync, "TM_NATIVE_API_BATCH_SIZE", 25),
