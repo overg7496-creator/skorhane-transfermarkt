@@ -55,7 +55,7 @@ permissions:
   contents: read
   actions: write
 
-# Full-sweep trigger: a push to this workflow file on main starts 9 leagues x 5 disjoint team shards (45 independent workers).
+# Full-sweep trigger: a push to this workflow file on main starts 9 leagues x five disjoint team shards (45 independent workers).
 # Each player is assigned to exactly one league+club shard; hourly sweeps retry unfinished details.
 jobs:
   prepare-detail-worker-cache:
