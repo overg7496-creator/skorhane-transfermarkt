@@ -31,6 +31,48 @@ class NativeTransfermarktFallbackTests(unittest.TestCase):
         self.assertEqual(repaired["current_market_value_text"], "€1,250,000")
         self.assertEqual(repaired["current_market_value_date"], "2026-11-20")
 
+    def test_native_player_repair_extracts_primary_tmapi_portrait_url(self):
+        image_url = "https://img.a.transfermarkt.technology/portrait/big/123-1770000000.jpg"
+        repaired = sync.native_player_repair_data({
+            "id": "123",
+            "portraitUrl": image_url,
+            "marketValueDetails": {
+                "current": {"value": 750000, "currency": "EUR", "determined": "2026-11-20"}
+            },
+        })
+
+        self.assertEqual(repaired["photo_url"], image_url)
+        self.assertEqual(repaired["current_market_value_eur"], 750000)
+        self.assertEqual(repaired["current_market_value_date"], "2026-11-20")
+
+    def test_native_player_batch_reads_primary_tmapi_portrait_url(self):
+        image_url = "https://img.a.transfermarkt.technology/portrait/big/123-1770000000.jpg"
+        response = {
+            "success": True,
+            "message": "OK",
+            "data": [{
+                "id": "123",
+                "name": "Sample Player",
+                "portraitUrl": image_url,
+                "marketValueDetails": {"current": {"value": 250000, "currency": "EUR"}},
+            }],
+        }
+        with (
+            patch.object(sync, "TM_NATIVE_API_BASE", "https://tmapi.transfermarkt.technology"),
+            patch.object(sync, "json_request", return_value=response) as request,
+        ):
+            found = sync.fetch_native_player_details(["123"])
+
+        self.assertEqual(found["123"]["portraitUrl"], image_url)
+        self.assertEqual(
+            request.call_args.args[0],
+            "https://tmapi.transfermarkt.technology/players?ids%5B%5D=123",
+        )
+        self.assertEqual(
+            sync.native_player_repair_data(found["123"])["photo_url"],
+            image_url,
+        )
+
     def test_native_player_repair_accepts_nested_image_url_and_rejects_non_eur_value(self):
         repaired = sync.native_player_repair_data({
             "id": "123",
