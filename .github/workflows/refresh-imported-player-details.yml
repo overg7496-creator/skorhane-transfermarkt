@@ -55,7 +55,7 @@ permissions:
   contents: read
   actions: write
 
-# The matrix makes all five disjoint team shards across the nine leagues eligible to run together (45 workers).
+# Full-sweep trigger: a push to this workflow file on main starts 9 leagues x 5 disjoint team shards (45 independent workers).
 # Each player is assigned to exactly one league+club shard; hourly sweeps retry unfinished details.
 jobs:
   prepare-detail-worker-cache:
