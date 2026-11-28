@@ -152,24 +152,6 @@ jobs:
           - competition_id: FR1
             worker_shards: "3,4,5"
             worker_group: "B"
-    if: >-
-      ${{
-        github.event_name != 'workflow_dispatch'
-        || (
-          (inputs.seen_after != '' || inputs.seen_before != '')
-          && matrix.competition_id == 'TR1'
-          && matrix.worker_group == 'A'
-        )
-        || (
-          inputs.seen_after == ''
-          && inputs.seen_before == ''
-          && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
-          && (
-            inputs.worker_shard == 'ALL'
-            || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
-          )
-        )
-      }}
     concurrency:
       group: skorhane-imported-player-details-${{ matrix.competition_id }}-group-${{ matrix.worker_group }}
       # Never cancel a running league/shard worker; queue the newer sweep so long player batches can finish.
@@ -178,19 +160,91 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Checkout
+        if: >-
+          ${{
+            github.event_name != 'workflow_dispatch'
+            || (
+              (inputs.seen_after != '' || inputs.seen_before != '')
+              && matrix.competition_id == 'TR1'
+              && matrix.worker_group == 'A'
+            )
+            || (
+              inputs.seen_after == ''
+              && inputs.seen_before == ''
+              && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
+              && (
+                inputs.worker_shard == 'ALL'
+                || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
+              )
+            )
+          }}
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: >-
+          ${{
+            github.event_name != 'workflow_dispatch'
+            || (
+              (inputs.seen_after != '' || inputs.seen_before != '')
+              && matrix.competition_id == 'TR1'
+              && matrix.worker_group == 'A'
+            )
+            || (
+              inputs.seen_after == ''
+              && inputs.seen_before == ''
+              && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
+              && (
+                inputs.worker_shard == 'ALL'
+                || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
+              )
+            )
+          }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Validate detail worker and tests
+        if: >-
+          ${{
+            github.event_name != 'workflow_dispatch'
+            || (
+              (inputs.seen_after != '' || inputs.seen_before != '')
+              && matrix.competition_id == 'TR1'
+              && matrix.worker_group == 'A'
+            )
+            || (
+              inputs.seen_after == ''
+              && inputs.seen_before == ''
+              && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
+              && (
+                inputs.worker_shard == 'ALL'
+                || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
+              )
+            )
+          }}
         run: |
           python -m py_compile sync/sync_transfermarkt.py sync/sync_squads_and_clubs.py
           python -m unittest discover -s tests -v
 
       - name: Start dedicated Transfermarkt API (v5.0.0)
+        if: >-
+          ${{
+            github.event_name != 'workflow_dispatch'
+            || (
+              (inputs.seen_after != '' || inputs.seen_before != '')
+              && matrix.competition_id == 'TR1'
+              && matrix.worker_group == 'A'
+            )
+            || (
+              inputs.seen_after == ''
+              && inputs.seen_before == ''
+              && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
+              && (
+                inputs.worker_shard == 'ALL'
+                || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
+              )
+            )
+          }}
         env:
           RATE_LIMITING_ENABLE: "false"
           TFMKT_MAX_CONCURRENCY: "1"
@@ -218,6 +272,24 @@ jobs:
           echo "Özel Transfermarkt API hazır (v5.0.0, eşzamanlı upstream isteği=1)."
 
       - name: Refresh only the imported squad cohort
+        if: >-
+          ${{
+            github.event_name != 'workflow_dispatch'
+            || (
+              (inputs.seen_after != '' || inputs.seen_before != '')
+              && matrix.competition_id == 'TR1'
+              && matrix.worker_group == 'A'
+            )
+            || (
+              inputs.seen_after == ''
+              && inputs.seen_before == ''
+              && (inputs.competition_id == 'ALL' || inputs.competition_id == matrix.competition_id)
+              && (
+                inputs.worker_shard == 'ALL'
+                || contains(format(',{0},', matrix.worker_shards), format(',{0},', inputs.worker_shard))
+              )
+            )
+          }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
