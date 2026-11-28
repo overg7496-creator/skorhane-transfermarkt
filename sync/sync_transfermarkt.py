@@ -1011,8 +1011,8 @@ def load_pending_player_detail_candidates(
     else:
         pending = [row for row in candidates if not detail_aggregate_is_fresh(row)]
     LOG.info(
-        "Detay ön-doldurma kohortu (%s): aday=%s, işlenecek=%s",
-        cohort_label, len(candidates), len(pending),
+        "Detay ön-doldurma kohortu (%s): toplam=%s, daha önce tamamlanan=%s, kalan=%s",
+        cohort_label, len(candidates), len(candidates) - len(pending), len(pending),
     )
     return pending
 
