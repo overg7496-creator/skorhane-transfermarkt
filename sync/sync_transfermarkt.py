@@ -818,6 +818,7 @@ def fetch_player_payload(
 def native_player_image_url(player: dict[str, Any]) -> str | None:
     """Return a real portrait URL from Transfermarkt's own player JSON record."""
     candidates = [
+        player.get("portraitUrl"), player.get("portrait_url"),
         player.get("imageUrl"), player.get("image_url"), player.get("photoUrl"),
         player.get("profileImage"), player.get("playerImage"),
         player.get("photo"), player.get("portrait"), player.get("image"),
