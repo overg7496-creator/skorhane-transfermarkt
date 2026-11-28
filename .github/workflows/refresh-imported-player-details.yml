@@ -49,6 +49,7 @@ on:
       - "database/015_five_team_detail_workers.sql"
       - "database/016_latest_season_detail_workers.sql"
       - "database/017_detail_worker_candidate_cache.sql"
+      - "database/018_missing_field_only_team_workers.sql"
       - ".github/workflows/refresh-imported-player-details.yml"
 
 permissions:
