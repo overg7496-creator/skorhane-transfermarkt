@@ -36,6 +36,8 @@ LOG.addHandler(_handler)
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 FELIPE_API_BASE = os.getenv("FELIPE_API_BASE", "http://127.0.0.1:8000").rstrip("/")
+TM_NATIVE_API_BASE = os.getenv("TM_NATIVE_API_BASE", "https://tmapi-alpha.transfermarkt.technology").rstrip("/")
+TM_NATIVE_API_BATCH_SIZE = max(1, min(25, int(os.getenv("TM_NATIVE_API_BATCH_SIZE", "25"))))
 TM_LEAGUES = [x.strip() for x in os.getenv("TM_LEAGUES", "TR1").split(",") if x.strip()]
 TM_SEASON = int(os.getenv("TM_SEASON", str(datetime.now(timezone.utc).year)))
 DCARIBOU_COMPETITIONS = [x.strip().upper() for x in os.getenv("DCARIBOU_COMPETITIONS", "TR1,GB1,ES1,L1,IT1,FR1").split(",") if x.strip()]
@@ -813,6 +815,124 @@ def fetch_player_payload(
         )
     return payload
 
+def native_player_image_url(player: dict[str, Any]) -> str | None:
+    """Return a real portrait URL from Transfermarkt's own player JSON record."""
+    candidates = [
+        player.get("imageUrl"), player.get("image_url"), player.get("photoUrl"),
+        player.get("photo"), player.get("portrait"), player.get("image"),
+    ]
+    for candidate in candidates:
+        if isinstance(candidate, dict):
+            candidate = value_from(candidate, ("url", "large", "medium", "src", "href"))
+        url = safe_text(candidate)
+        if url and url.lower().startswith(("https://", "http://")):
+            lowered = url.lower()
+            if not any(marker in lowered for marker in ("default.jpg", "no-image", "placeholder")):
+                return url
+    return None
+
+
+def native_player_repair_data(player: dict[str, Any]) -> dict[str, Any]:
+    """Normalize only authoritative portrait/current EUR valuation fields."""
+    repaired: dict[str, Any] = {}
+    image_url = native_player_image_url(player)
+    if image_url:
+        repaired["photo_url"] = image_url
+
+    details = player.get("marketValueDetails") or player.get("market_value_details") or {}
+    current = details.get("current") if isinstance(details, dict) else None
+    if not isinstance(current, dict):
+        current = {}
+    raw_value = value_from(current, ("value", "marketValue", "market_value", "amount"))
+    currency = safe_text(current.get("currency"))
+    if isinstance(raw_value, dict):
+        currency = currency or safe_text(raw_value.get("currency"))
+        raw_value = value_from(raw_value, ("value", "amount", "amountEur", "eur"))
+    currency_code = (currency or "EUR").strip().upper()
+    if currency_code in {"EUR", "€", "EURO", "EUROS"}:
+        amount = parse_money_eur(raw_value)
+        if amount is not None and amount > 0:
+            display = safe_text(
+                current.get("displayValue"), current.get("display_value"),
+                current.get("label"), current.get("formattedValue"),
+            )
+            repaired["current_market_value_eur"] = amount
+            repaired["current_market_value_text"] = display or f"€{amount:,}"
+            observed_date = normalize_date(
+                value_from(current, ("date", "updatedAt", "lastUpdated"))
+                or value_from(details, ("lastUpdated", "date"))
+            )
+            if observed_date:
+                repaired["current_market_value_date"] = observed_date
+    return repaired
+
+
+def native_player_rows(payload: Any) -> list[dict[str, Any]]:
+    """Accept the current Transfermarkt batch response and harmless wrapper variants."""
+    if isinstance(payload, list):
+        return [row for row in payload if isinstance(row, dict)]
+    if not isinstance(payload, dict):
+        return []
+    data = payload.get("data") or payload.get("players") or payload.get("items")
+    if isinstance(data, list):
+        return [row for row in data if isinstance(row, dict)]
+    if isinstance(data, dict):
+        nested = data.get("players") or data.get("items") or data.get("data")
+        if isinstance(nested, list):
+            return [row for row in nested if isinstance(row, dict)]
+        if player_id_from_row(data):
+            return [data]
+    if player_id_from_row(payload):
+        return [payload]
+    return []
+
+
+def fetch_native_player_details(tm_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Fetch native Transfermarkt player JSON in batches of at most 25 IDs."""
+    ids = list(dict.fromkeys(
+        str(value).strip() for value in tm_ids if re.fullmatch(r"\\d+", str(value).strip())
+    ))
+    found: dict[str, dict[str, Any]] = {}
+    headers = {
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://www.transfermarkt.com",
+        "Referer": "https://www.transfermarkt.com/",
+        "Accept-Language": "en-US,en;q=0.9,tr;q=0.8",
+    }
+    for offset in range(0, len(ids), TM_NATIVE_API_BATCH_SIZE):
+        batch = ids[offset:offset + TM_NATIVE_API_BATCH_SIZE]
+        query = urlencode([("ids[]", tm_id) for tm_id in batch])
+        url = f"{TM_NATIVE_API_BASE}/players?{query}"
+        try:
+            payload = json_request(
+                url,
+                source=f"Transfermarkt doğrudan oyuncu JSON'u ({len(batch)} ID)",
+                headers=headers,
+                retries=3,
+                delay_range=(1.5, 2.5),
+            )
+        except Exception as exc:
+            LOG.warning(
+                "Transfermarkt doğrudan JSON grubu alınamadı; asıl kaynak akışı devam ediyor "
+                "(grup=%s-%s, hata=%s)",
+                offset + 1, offset + len(batch), safe_error_for_log(exc),
+            )
+            continue
+        rows = native_player_rows(payload)
+        matched = 0
+        batch_set = set(batch)
+        for row in rows:
+            tm_id = player_id_from_row(row)
+            if tm_id and tm_id in batch_set:
+                found[tm_id] = row
+                matched += 1
+        LOG.info(
+            "Transfermarkt doğrudan JSON grubu: istenen=%s, dönen=%s, eşleşen=%s",
+            len(batch), len(rows), matched,
+        )
+    return found
+
+
 
 def fetch_player_paged_rows(base: str, endpoint: str, key: str) -> dict[str, Any]:
     """Fetch every available Transfermarkt injury/absence page, with a safe page cap."""
@@ -1285,6 +1405,17 @@ def sync_felipeall(
     attempted = 0
     stopped_for_time = False
     LOG.info("felipeall detay kuyruğu başladı: çalışılabilir=%s, grup boyutu=%s, süre sınırı=%s dakika", len(players), TM_MAX_PLAYERS_PER_RUN, round(max_runtime / 60))
+    native_details: dict[str, dict[str, Any]] = {}
+    if missing_field_worker and players:
+        native_ids = [
+            str(row.get("tm_id") or "").strip()
+            for row in players
+            if row.get("needs_photo") or row.get("needs_market_value")
+        ]
+        if native_ids:
+            LOG.info("Eksik fotoğraf/güncel piyasa değeri için Transfermarkt'ın kendi JSON kaynağı devreye giriyor: %s oyuncu.", len(native_ids))
+            native_details = fetch_native_player_details(native_ids)
+            LOG.info("Transfermarkt kendi JSON kaynağından alınan oyuncu kaydı: %s/%s", len(native_details), len(set(native_ids)))
     for idx, player in enumerate(players, 1):
         tm_id = str(player.get("tm_id") or "").strip()
         previous = states.get(tm_id, {})
@@ -1305,6 +1436,8 @@ def sync_felipeall(
                 idx, len(players), player.get("name") or "İsimsiz", tm_id,
             )
     
+            native_record = native_details.get(tm_id, {})
+            native_repair = native_player_repair_data(native_record) if native_record else {}
             refresh_endpoints = set(player.get("_refresh_endpoints") or
                                     ("profile", "market_value", "transfers", "stats", "injuries", "absences", "matches"))
             existing_profile = player.get("profile_payload") if isinstance(player.get("profile_payload"), dict) else {}
@@ -1377,7 +1510,9 @@ def sync_felipeall(
             )
             name = safe_text(profile_player.get("name"), profile_player.get("full_name"), player.get("name"))
             photo = safe_text(profile_player.get("image_url"), profile_player.get("imageUrl"),
-                              profile_player.get("photo"), player.get("photo_url"))
+                              profile_player.get("photo"))
+            if not photo or any(marker in photo.lower() for marker in ("default.jpg", "no-image", "placeholder")):
+                photo = native_repair.get("photo_url") or photo or player.get("photo_url")
     
             market_obj = market_payload if isinstance(market_payload, dict) else {}
             current_value = value_from(profile_player, ("market_value", "marketValue"))
@@ -1386,6 +1521,9 @@ def sync_felipeall(
             if isinstance(current_value, dict):
                 current_value = safe_text(current_value)
             current_value_eur = parse_money_eur(current_value)
+            if current_value_eur is None and native_repair.get("current_market_value_eur") is not None:
+                current_value_eur = native_repair["current_market_value_eur"]
+                current_value = native_repair.get("current_market_value_text") or current_value_eur
             market_history = iterable_from(
                 market_payload, ("market_value_history", "marketValueHistory", "history", "marketValues", "valuations")
             )
@@ -1393,6 +1531,7 @@ def sync_felipeall(
                 value_from(market_obj, ("last_updated", "lastUpdated"))
                 or value_from(market_obj, ("updatedAt", "updated_at"))
                 or (market_history[0].get("date") if market_history else None)
+                or native_repair.get("current_market_value_date")
             )
     
             normalized: dict[str, Any] = {
@@ -1428,6 +1567,15 @@ def sync_felipeall(
     
             progress["endpoint"] = "database_upsert_player"
             upsert_player(tm_id, "felipeall", normalized)
+            if native_record and native_repair:
+                source_record(
+                    "transfermarkt_native", "player_native_details", tm_id, "", native_record
+                )
+                LOG.info(
+                    "Doğrudan Transfermarkt verisi kaydedildi: ID=%s | fotoğraf=%s | güncel değer=%s",
+                    tm_id, bool(native_repair.get("photo_url")),
+                    native_repair.get("current_market_value_eur"),
+                )
 
             # All seven detail endpoints were validated and fully paginated.
             # Empty injury/absence arrays are authoritative only after this point.
