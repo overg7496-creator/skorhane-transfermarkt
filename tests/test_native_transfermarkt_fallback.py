@@ -60,6 +60,44 @@ class NativeTransfermarktFallbackTests(unittest.TestCase):
         })
         self.assertEqual([row["id"] for row in rows], ["10", "11"])
 
+    def test_native_player_rows_accept_squad_wrapper(self):
+        rows = sync.native_player_rows({
+            "squad": [
+                {"id": "321", "name": "Player A"},
+                {"id": "654", "name": "Player B"},
+            ]
+        })
+
+        self.assertEqual([row["id"] for row in rows], ["321", "654"])
+
+    def test_native_club_squad_indexes_only_real_player_portraits(self):
+        image_url = "https://img.a.transfermarkt.technology/portrait/big/321-1.png"
+        with patch.object(
+            sync,
+            "json_request",
+            return_value={
+                "players": [
+                    {"id": "321", "name": "Player A", "imageUrl": image_url},
+                    {"id": "654", "name": "Player B", "imageUrl": "https://img.a.transfermarkt.technology/portrait/medium/default.jpg"},
+                ]
+            },
+        ) as request:
+            squad = sync.fetch_native_club_squad("738")
+
+        self.assertEqual(set(squad), {"321"})
+        self.assertEqual(squad["321"]["imageUrl"], image_url)
+        self.assertEqual(
+            request.call_args.args[0],
+            f"{sync.TM_NATIVE_API_BASE}/club/738/squad",
+        )
+
+    def test_native_club_squad_rejects_invalid_club_id_without_request(self):
+        with patch.object(sync, "json_request") as request:
+            squad = sync.fetch_native_club_squad("not-a-club")
+
+        self.assertEqual(squad, {})
+        request.assert_not_called()
+
     def test_native_single_player_profile_uses_official_image_endpoint(self):
         image_url = "https://img.a.transfermarkt.technology/portrait/big/123-1.png"
         with patch.object(
