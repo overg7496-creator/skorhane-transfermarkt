@@ -531,7 +531,7 @@ class SyncHelperTests(unittest.TestCase):
         ):
             self.assertEqual(sync.load_pending_player_detail_candidates(), [])
         query = fetch.call_args.args[0]
-        self.assertIn("tm_detail_preseed_candidates_by_team_worker", query)
+        self.assertIn("tm_detail_missing_field_candidates_by_team_worker", query)
         self.assertIn("worker_competition_id=eq.TR1", query)
         self.assertIn("worker_shard_id=eq.2", query)
         self.assertNotIn("tm_detail_preseed_candidates?select", query)
