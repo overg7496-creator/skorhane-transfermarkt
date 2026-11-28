@@ -1476,6 +1476,7 @@ def sync_felipeall(
                     and native_player_repair_data(native_details.get(str(row.get("tm_id") or "").strip(), {})).get("current_market_value_eur") is None
                 )
             ]
+            native_profile_ids = list(dict.fromkeys(native_profile_ids))
             native_profile_photo_found = 0
             native_profile_value_found = 0
             for native_id in native_profile_ids:
