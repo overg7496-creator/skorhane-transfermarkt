@@ -161,3 +161,4 @@ jobs:
         run: |
           echo "Yeni kadro oyuncuları zaman aralığı: $TM_DETAIL_SQUAD_SEEN_AFTER - $TM_DETAIL_SQUAD_SEEN_BEFORE"
           python sync/sync_transfermarkt.py refresh-imported-details
+# Manual full 45-worker sweep trigger: 2026-11-28
