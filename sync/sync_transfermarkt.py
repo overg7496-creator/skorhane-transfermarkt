@@ -453,32 +453,10 @@ def player_detail_refresh_plan(
             has_schema = any(isinstance(value, list) for value in arrays)
             has_rows = any(isinstance(value, list) and len(value) > 0 for value in arrays)
             if endpoint == "matches" and missing_fields_only and player.get("needs_current_season_stats"):
-                target_competition = str(player.get("worker_competition_id") or "").strip()
-                match_rows = iterable_from(payload, keys) if isinstance(payload, dict) else []
-                has_target_league_appearance = False
-                if target_competition:
-                    for match in match_rows:
-                        competition_obj = match.get("competition") or match.get("league") or {}
-                        competition_id = safe_text(
-                            match.get("competition_id"), match.get("competitionID"),
-                            match.get("competitionId"),
-                            competition_obj.get("id") if isinstance(competition_obj, dict) else None,
-                        )
-                        if competition_id != target_competition:
-                            continue
-                        status = (
-                            safe_text(match.get("playerStatus"), match.get("status"), match.get("participation"))
-                            or ""
-                        ).lower()
-                        minutes = numeric(match, "minutesPlayed", "minutes", "playedMinutes") or 0
-                        if minutes > 0 or status in (
-                            "played", "starting_xi", "starting xi", "substitute", "substituted"
-                        ):
-                            has_target_league_appearance = True
-                            break
-                # The snapshot can be fresh yet the DB row can still be missing:
-                # rebuild it when the source proves the player appeared in this league.
-                has_payload = (has_rows or (fresh and has_schema)) and not has_target_league_appearance
+                # The candidate view marks this endpoint only when the source check is
+                # stale/absent or a current-season appearance in this league is confirmed.
+                # Re-fetch once so the repaired normalizer can persist competitionID/clubID.
+                has_payload = False
             else:
                 # A genuinely empty endpoint is accepted only after a fresh,
                 # post-repair source fetch. Old [] values are treated as missing.
