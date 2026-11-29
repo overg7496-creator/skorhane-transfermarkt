@@ -845,12 +845,21 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                         club_profile = profile
                 except Exception as exc:
                     if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
-                        stopped_for_time = True
-                        LOG.warning("%s kulüp profilinde upstream sınırı; checkpoint bırakılıyor: %s",
+                        if TM_ONLY_CLUB_IDS:
+                            # Club profile metadata is optional for this exact-club recovery run.
+                            # Do not skip a usable historical player roster because profile metadata failed.
+                            LOG.warning(
+                                "%s kulüp profili alınamadı; yalnızca atanmış kadro ID'si yine denenecek: %s",
+                                club_name, str(exc)[:500],
+                            )
+                        else:
+                            stopped_for_time = True
+                            LOG.warning("%s kulüp profilinde upstream sınırı; checkpoint bırakılıyor: %s",
+                                        club_name, str(exc)[:500])
+                            break
+                    else:
+                        LOG.warning("%s kulüp profili alınamadı; isim/ID kaydı yine saklanacak: %s",
                                     club_name, str(exc)[:500])
-                        break
-                    LOG.warning("%s kulüp profili alınamadı; isim/ID kaydı yine saklanacak: %s",
-                                club_name, str(exc)[:500])
 
                 if stopped_for_time:
                     break
