@@ -1204,6 +1204,18 @@ def load_player_detail_queue_states(
         offset += len(rows)
     return states
 
+def load_worker_detail_queue_states(explicit_player_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Avoid redundant queue reads for immutable, disjoint manifest workers."""
+    if explicit_player_ids:
+        LOG.info(
+            "Sabit oyuncu işçisi: kuyruk durumu toplu okuması atlandı; "
+            "%s atanmış oyuncu doğrudan işlenecek.",
+            len(explicit_player_ids),
+        )
+        return {}
+    return load_player_detail_queue_states()
+
+
 def update_worker_refresh_queue(tm_id: str, status: str, **details: Any) -> None:
     """Mirror the per-player Felipe result into the Worker-owned refresh lock."""
     query = (
@@ -1575,15 +1587,7 @@ def sync_felipeall(
         # Immutable manifest workers are disjoint and explicitly recheck their own IDs.
         # Queue-state reads add several PostgREST requests per worker and are unnecessary:
         # they would only gate retries, while this worker must process its assigned cohort.
-        if explicit_player_ids:
-            states = {}
-            LOG.info(
-                "Sabit oyuncu işçisi: kuyruk durumu toplu okuması atlandı; "
-                "%s atanmış oyuncu doğrudan işlenecek.",
-                len(explicit_player_ids),
-            )
-        else:
-            states = load_player_detail_queue_states()
+        states = load_worker_detail_queue_states(explicit_player_ids)
         squad_seen_after = squad_seen_after or os.getenv("TM_DETAIL_SQUAD_SEEN_AFTER", "").strip() or None
         squad_seen_before = squad_seen_before or os.getenv("TM_DETAIL_SQUAD_SEEN_BEFORE", "").strip() or None
         players = load_pending_player_detail_candidates(
