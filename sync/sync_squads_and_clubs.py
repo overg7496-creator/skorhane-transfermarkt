@@ -48,6 +48,7 @@ DELAY_MIN = float(os.getenv("REQUEST_DELAY_MIN_SECONDS", "1.5"))
 DELAY_MAX = float(os.getenv("REQUEST_DELAY_MAX_SECONDS", "3.0"))
 HTTP_TIMEOUT = int(os.getenv("HTTP_TIMEOUT_SECONDS", "45"))
 MAX_RETRIES = int(os.getenv("HTTP_MAX_RETRIES", "3"))
+EMPTY_SQUAD_RETRIES = int(os.getenv("EMPTY_SQUAD_RETRIES", "2"))
 SQUAD_SYNC_MAX_RUNTIME_SECONDS = int(os.getenv("SQUAD_SYNC_MAX_RUNTIME_SECONDS", "20400"))
 
 
@@ -68,6 +69,8 @@ def require_config() -> None:
         raise RuntimeError("TM_WORKER_INDEX / TM_WORKER_COUNT geçersiz; worker index 0 tabanlı olmalı.")
     if DELAY_MIN < 0 or DELAY_MAX < DELAY_MIN:
         raise RuntimeError("REQUEST_DELAY_MIN_SECONDS / REQUEST_DELAY_MAX_SECONDS geçersiz.")
+    if EMPTY_SQUAD_RETRIES < 0 or EMPTY_SQUAD_RETRIES > 5:
+        raise RuntimeError("EMPTY_SQUAD_RETRIES 0-5 arasında olmalı.")
     if SQUAD_SYNC_MAX_RUNTIME_SECONDS < 60:
         raise RuntimeError("SQUAD_SYNC_MAX_RUNTIME_SECONDS en az 60 saniye olmalı.")
 
@@ -104,6 +107,22 @@ def api_get(path: str) -> Any:
             if attempt < MAX_RETRIES:
                 time.sleep(min(120, 8 * (2 ** attempt)) + random.uniform(1.0, 3.0))
     raise RuntimeError(f"Felipe API isteği tamamlanamadı: {last_error}")
+
+
+def fetch_squad_with_retries(path: str, club_name: str) -> Any:
+    """Retry empty historical squads; never substitute a different season."""
+    last_response: Any = None
+    for attempt in range(EMPTY_SQUAD_RETRIES + 1):
+        last_response = api_get(path)
+        players = get_value(last_response, "players")
+        if isinstance(players, list) and players:
+            return last_response
+        if attempt < EMPTY_SQUAD_RETRIES:
+            LOG.warning(
+                "%s kadrosu boş/geçersiz (%s/%s); aynı sezon yeniden isteniyor.",
+                club_name, attempt + 1, EMPTY_SQUAD_RETRIES + 1,
+            )
+    return last_response
 
 
 def db_headers() -> dict[str, str]:
@@ -758,7 +777,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
 
                 squad_path = f"/clubs/{quote(club_id, safe='')}/players?" + urlencode({"season_id": api_season})
                 try:
-                    squad = api_get(squad_path)
+                    squad = fetch_squad_with_retries(squad_path, club_name)
                 except Exception as exc:
                     if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                         stopped_for_time = True
