@@ -1558,6 +1558,52 @@ function evIcon(e){
   return '<span class="sh-event-dot"></span>';
 }
 
+function matchPressureGraphHTML(m,events){
+  const source=pitchUnwrapClient(m&&m.pitch&&m.pitch.momentum)||{};
+  const sourcePoints=Array.isArray(source.points)?source.points:Array.isArray(source)?source:[];
+  let points=sourcePoints.map(point=>{
+    const minute=Number(point&&(point.minute??point.elapsed??point.x));
+    let value=null;
+    if(point&&point.home!=null&&point.away!=null)value=Number(point.home)-Number(point.away);
+    else if(point&&point.home_value!=null&&point.away_value!=null)value=Number(point.home_value)-Number(point.away_value);
+    else if(point&&point.value!=null){value=Number(point.value);const side=String(point.side||point.team||point.team_name||"").toLowerCase();if(side.includes("away")||side.includes("deplas"))value=-Math.abs(value);}
+    return Number.isFinite(minute)&&Number.isFinite(value)?{minute:Math.max(0,Math.min(120,minute)),value}:null;
+  }).filter(Boolean);
+  let derived=false;
+  if(points.length<2){
+    const buckets=Array.from({length:121},()=>0),home=m&&m.teams&&m.teams.home||{},away=m&&m.teams&&m.teams.away||{};
+    const eventMinute=event=>{const time=event&&event.time||{},raw=time.elapsed??(event&&event.elapsed)??(event&&event.minute)??null;const value=typeof raw==="string"?Number(String(raw).split("+")[0]):Number(raw);return Number.isFinite(value)?Math.max(0,Math.min(120,value)):null;};
+    const eventSide=event=>{
+      const team=event&&event.team||{},id=String(team.id??(event&&event.team_id)??(event&&event.teamId)??"");
+      if(id&&home.id!=null&&id===String(home.id))return "home";
+      if(id&&away.id!=null&&id===String(away.id))return "away";
+      const name=String(team.name||(event&&event.team_name)||(event&&event.teamName)||"");
+      if(name&&pitchTeamNameMatches(name,away.name||""))return "away";
+      if(name&&pitchTeamNameMatches(name,home.name||""))return "home";
+      return "";
+    };
+    for(const event of events||[]){
+      const minute=eventMinute(event),side=eventSide(event);if(minute==null||!side)continue;
+      const detail=[event&&event.type,event&&event.event_type,event&&event.detail,event&&event.description,event&&event.comments].filter(Boolean).join(" ").toLowerCase();
+      let weight=0;
+      if(/red card|straight red|second yellow|2nd yellow/.test(detail))weight=side==="home"?-1.4:1.4;
+      else if(/yellow card|yellow/.test(detail))weight=side==="home"?-.3:.3;
+      else if(/corner/.test(detail))weight=side==="home"?.75:-.75;
+      else if(/shot|attempt|big chance/.test(detail))weight=side==="home"?(/target|on target|saved/.test(detail)?1.45:.85):(/target|on target|saved/.test(detail)?-1.45:-.85);
+      else if(/goal|penalty scored/.test(detail))weight=side==="home"?2.2:-2.2;
+      else if(/dangerous attack/.test(detail))weight=side==="home"?.4:-.4;
+      if(weight)for(let delta=-4;delta<=4;delta++){const at=Math.min(120,Math.max(0,Math.round(minute)+delta));buckets[at]+=weight/(1+Math.abs(delta)*.55);}
+    }
+    if(buckets.some(value=>Math.abs(value)>.01)){points=buckets.map((value,minute)=>({minute,value}));derived=true;}
+  }
+  if(points.length<2)return "<section class=\"match-pressure\"><div class=\"match-pressure-head\"><b>Momentum ve Baskı</b><small>Canlı baskı grafiği</small></div><div class=\"match-pressure-empty\">Bu maç için dakika bazlı momentum veya baskı olayı henüz yayımlanmadı.</div></section>";
+  const max=Math.max(1,...points.map(point=>Math.abs(Number(point.value)||0))),scale=43/max;
+  const coords=points.sort((a,b)=>a.minute-b.minute).map(point=>[4+Math.max(0,Math.min(120,Number(point.minute)||0))/120*92,Math.max(5,Math.min(95,50-(Number(point.value)||0)*scale))]);
+  const line=coords.map(point=>point.map(value=>value.toFixed(2)).join(",")).join(" "),area="4,50 "+line+" 96,50";
+  const ticks=[15,30,45,60,75,90,105,120].map(minute=>"<text x=\""+(4+minute/120*92).toFixed(1)+"\" y=\"98\" text-anchor=\"middle\">"+minute+"</text>").join("");
+  return "<section class=\"match-pressure\"><div class=\"match-pressure-head\"><b>Momentum ve Baskı</b><div><span class=\"match-pressure-key home\">Ev sahibi</span><span class=\"match-pressure-key away\">Deplasman</span></div></div><svg class=\"match-pressure-svg\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Dakika bazlı ev sahibi ve deplasman baskı grafiği\"><line x1=\"4\" y1=\"50\" x2=\"96\" y2=\"50\" class=\"pressure-zero\"/><line x1=\"4\" y1=\"28\" x2=\"96\" y2=\"28\" class=\"pressure-guide\"/><line x1=\"4\" y1=\"72\" x2=\"96\" y2=\"72\" class=\"pressure-guide\"/><polygon points=\""+area+"\" class=\"pressure-area\"/><polyline points=\""+line+"\" class=\"pressure-line\"/>"+ticks+"</svg><div class=\"match-pressure-foot\">"+(derived?"Maç olaylarından dakika bazında türetilmiştir.":"Kaynağın yayımladığı momentum verisi.")+" · Sıfır çizgisinin üstü ev sahibi, altı deplasman</div></section>";
+}
+
 function evHTML(m){
   const E=mergeMatchEventHistory([],m.events||[]),home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
   const eventMinute=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const n=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(n)?Math.max(0,Math.min(120,n)):null};
@@ -1576,9 +1622,10 @@ function evHTML(m){
   const ticks=Array.from({length:10},(_,i)=>`<span class="match-flow-tick" style="left:${i*10}%"><i></i><b>${i*10}</b></span>`).join('');
   const homeMarkers=E.filter(e=>eventSide(e)==='home').map(marker).join(''),awayMarkers=E.filter(e=>eventSide(e)==='away').map(marker).join('');
   const timeline=`<section class="match-reference-scoreflow"><div class="match-flow-side home"><div class="match-flow-team">${img(home.logo)}<b>${esc(home.name||'Ev Sahibi')}</b></div><div class="match-flow-lane">${homeMarkers}</div></div><div class="match-flow-axis">${ticks}</div><div class="match-flow-side away"><div class="match-flow-lane">${awayMarkers}</div><div class="match-flow-team">${img(away.logo)}<b>${esc(away.name||'Deplasman')}</b></div></div><div class="match-flow-key"><span><i class="key-ball"></i> Gol</span><span><i class="key-card"></i> Kart</span><span><i class="key-sub">↔</i> Oyuncu değişikliği</span></div></section>`;
+  const pressure=matchPressureGraphHTML(m,E);
   const eventPhoto=(p,name)=>{const url=actorPhoto(p);return /^https?:\/\//i.test(String(url))?avatar(url,name):`<span class="match-event-avatar" aria-hidden="true">${esc((trPlayerName(name||'').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('')||'•').toLocaleUpperCase('tr-TR'))}</span>`};
   const link=(name,team,pos,extraClass='')=>name?`<span class="p-link ${extraClass}" data-player-profile="${esc(name)}" data-player-team="${esc(team||'')}" data-player-pos="${esc(pos||'')}" data-pitch-code="${esc(pitchCode)}">${esc(trPlayerName(name))}</span>`:'';
-  if(!E.length)return timeline+'<section class="match-reference-events"><h3>Maç Olayları</h3><div class="empty">'+(NS.includes(m.fixture.status.short)?'Maç henüz başlamadı.':'Bu maç için olay bilgisi yok.')+'</div></section>';
+  if(!E.length)return pressure+timeline+'<section class="match-reference-events"><h3>Maç Olayları</h3><div class="empty">'+(NS.includes(m.fixture.status.short)?'Maç henüz başlamadı.':'Bu maç için olay bilgisi yok.')+'</div></section>';
   const ordered=E.map((e,i)=>({e,i,minute:eventMinute(e),minuteLabel:eventMinuteLabel(e),side:eventSide(e)})).sort((a,b)=>(a.minute??999)-(b.minute??999)||a.i-b.i);
   let runningScore={home:0,away:0};
   const finalHomeRaw=m.goals&&m.goals.home,finalAwayRaw=m.goals&&m.goals.away,finalHome=Number(finalHomeRaw),finalAway=Number(finalAwayRaw);
@@ -1624,7 +1671,7 @@ function evHTML(m){
     const eventMarker=evIcon(e),scoreBadge=t==='goal'&&item.scoreText&&!isFailedGoalEvent(e)?`<strong class="match-goal-score">${esc(item.scoreText)}</strong>`:'';
     return separator+`<div class="match-event-row ${side} ${t}"><span class="match-event-minute">${minute}'</span><span class="match-event-icon">${eventMarker}</span>${photo}<div class="match-event-copy"><b>${title||'—'}${scoreBadge}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
   }).join('');
-  return timeline+`<section class="match-reference-events"><div class="match-events-heading"><h3>Maç Olayları</h3><div><b>${esc(home.name||'')}</b><span>·</span><b>${esc(away.name||'')}</b></div></div>${rows}</section>`;
+  return pressure+timeline+`<section class="match-reference-events"><div class="match-events-heading"><h3>Maç Olayları</h3><div><b>${esc(home.name||'')}</b><span>·</span><b>${esc(away.name||'')}</b></div></div>${rows}</section>`;
 }
 
 const plRow=p=>`<div class="pl"><span class="no">${p.number==null?'':p.number}</span><span>${esc(trPlayerName(p.name))}</span><span class="pos">${esc(posTR(p.pos))}</span></div>`;
