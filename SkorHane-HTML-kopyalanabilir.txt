@@ -4363,19 +4363,27 @@ function loadPitchPlayerRecent(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return;
   my.pitchRecentMatches=Array.isArray(my.stats&&my.stats.recentMatches)?my.stats.recentMatches:[];
   my.pitchRecentLoading=false;my.pitchRecentLoaded=true;
-  my.pitchRecentError=my.pitchRecentMatches.length?'':'Supabase içinde bu oyuncuya bağlı maç detayı bulunamadı.';
+  // Do not show an empty/error state until the PitchAPI fallback has had a chance to run.
+  my.pitchRecentError='';
   renderPlayer();
   if(my.pitchRecentEnrichmentAttempted)return;
   const team=String(my.info&&my.info.bio&&my.info.bio['Şu Anki Takım']||my.it.team||my.it.teamName||'').trim();
-  const code=String(my.it.pitchCode||my.it.pitchLeagueCode||my.it.leagueCode||guessPitchCodeFromTeam(team)||my.prev&&my.prev.code||'').trim();
-  if(!team||!code){my.pitchRecentEnrichmentAttempted=true;return}
+  const code=String(my.info&&my.info.pitchCode||my.it.pitchCode||my.it.pitchLeagueCode||my.it.leagueCode||guessPitchCodeFromTeam(team)||my.prev&&my.prev.code||'').trim();
+  if(!team||!code){
+    my.pitchRecentEnrichmentAttempted=true;
+    if(!my.pitchRecentMatches.length)my.pitchRecentError='Bu oyuncu için eşleşen lig/takım bilgisi bulunamadı; maç puanı kaynağı kullanılamıyor.';
+    renderPlayer();return;
+  }
   my.pitchRecentEnrichmentAttempted=true;
   const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(Number(my.it.pitchYear)||currentTeamSeason()),player:String(my.it.pitchId||''),limit:'13'});
   api('/pitch-player-recent?'+params.toString()).then(result=>{
     if(cur!==my)return;
     const pitchRows=Array.isArray(result&&result.matches)?result.matches:[];
-    if(!pitchRows.length)return;
     const base=Array.isArray(my.pitchRecentMatches)?my.pitchRecentMatches:[];
+    if(!pitchRows.length){
+      if(!base.length)my.pitchRecentError='Bu oyuncu için son maç veya maç puanı kaydı kaynaklarda bulunamadı.';
+      my.pitchRecentMatches=base;renderPlayer();return;
+    }
     const used=new Set();
     const merged=pitchRows.map(row=>{
       const key=String(row.date||'').slice(0,10)+'|'+pitchClientTeamKey(row.opponent||'');
@@ -4390,7 +4398,11 @@ function loadPitchPlayerRecent(my){
     my.pitchRecentError='';
     if(my.stats){my.stats.recentMatches=my.pitchRecentMatches;savePlayerStatsCache(my.it.tm||my.it.transfermarktId||'',my.stats);}
     renderPlayer();
-  }).catch(()=>{});
+  }).catch(error=>{
+    if(cur!==my)return;
+    if(!my.pitchRecentMatches.length)my.pitchRecentError='Maç verisi kaynağına şu anda erişilemiyor: '+String(error&&error.message||'bağlantı hatası');
+    renderPlayer();
+  });
 }
 async function loadPitchPlayerProfilePhoto(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||my.pitchProfilePhotoLoading||my.pitchProfilePhotoLoaded)return;
@@ -4432,7 +4444,7 @@ function openPlayer(it){
     if(j.currentTeamName){my.it.teamName=j.currentTeamName;}
     my.pitchRecentMatches=Array.isArray(j.recentMatches)?j.recentMatches:[];
     my.pitchRecentLoading=false;my.pitchRecentLoaded=true;
-    my.pitchRecentError=my.pitchRecentMatches.length?'':'Supabase içinde bu oyuncuya bağlı maç detayı bulunamadı; maç puanı için bekleme yapılmadı.';
+    my.pitchRecentError='';
     savePlayerInfoCache(resolvedTmId,j);savePlayerStatsCache(resolvedTmId,j);
     if(Array.isArray(my.pitchCareerRows))mergePitchCareerIntoStats(my.stats,my.pitchCareerRows);
     renderPlayer();
