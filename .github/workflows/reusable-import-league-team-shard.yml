@@ -1,0 +1,109 @@
+name: SkorHane — Reusable League Team Shard
+
+on:
+  workflow_call:
+    inputs:
+      league_code:
+        required: true
+        type: string
+      worker_index:
+        required: true
+        type: number
+      worker_count:
+        required: true
+        type: number
+      season:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import-team-shard:
+    name: ${{ inputs.league_code }} · shard ${{ inputs.worker_index }} / ${{ inputs.worker_count }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    concurrency:
+      group: skorhane-team-${{ inputs.league_code }}-${{ inputs.season }}-${{ inputs.worker_index }}-of-${{ inputs.worker_count }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FELIPE_API_BASE: http://127.0.0.1:8000
+      TM_LEAGUES: ${{ inputs.league_code }}
+      TM_SEASONS: ${{ inputs.season }}
+      TM_SEASON: ${{ inputs.season }}
+      TM_WORKER_INDEX: ${{ inputs.worker_index }}
+      TM_WORKER_COUNT: ${{ inputs.worker_count }}
+      TM_TEAMS_ONLY: "1"
+      SQUAD_AUTO_CONTINUE: "0"
+      REQUEST_DELAY_MIN_SECONDS: "4.0"
+      REQUEST_DELAY_MAX_SECONDS: "6.0"
+      HTTP_MAX_RETRIES: "4"
+      HTTP_TIMEOUT_SECONDS: "45"
+      SQUAD_SYNC_MAX_RUNTIME_SECONDS: "18000"
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start isolated Transfermarkt API worker
+        env:
+          RATE_LIMITING_ENABLE: "false"
+          TFMKT_MAX_CONCURRENCY: "1"
+          TFMKT_TIMEOUT_SECONDS: "30"
+          CACHE_TTL_SECONDS: "600"
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Felipe API 90 saniye içinde başlamadı."
+            exit 1
+          fi
+          echo "İzole kaynak API hazır."
+
+      - name: Import only this shard's team records (resume-safe retries)
+        run: |
+          set -euo pipefail
+          attempt=1
+          while [ "$attempt" -le 4 ]; do
+            echo "Shard denemesi $attempt/4 — ${TM_LEAGUES} / worker ${TM_WORKER_INDEX} of ${TM_WORKER_COUNT}"
+            if python sync/sync_squads_and_clubs.py; then
+              exit 0
+            fi
+            if [ "$attempt" -ge 4 ]; then
+              echo "Shard dört denemede tamamlanamadı; workflow başarısız işaretlenecek."
+              exit 1
+            fi
+            sleep_seconds=$((attempt * 45))
+            echo "Checkpoint korunuyor; ${sleep_seconds} saniye sonra aynı shard tekrar denenecek."
+            sleep "$sleep_seconds"
+            attempt=$((attempt + 1))
+          done
+
+      - name: Stop local API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
