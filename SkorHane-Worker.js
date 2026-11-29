@@ -4058,7 +4058,8 @@ async function understat(name) {
 }
 const TM_PITCH_LEAGUE_CODES = Object.freeze({
   A1:"aut.1", ARG1:"arg.1", BE1:"bel.1", BRA1:"bra.1", C1:"sui.1",
-  ES2:"esp.2", FR2:"fra.2", GB2:"eng.2", IT2:"ita.2", L2:"ger.2",
+  ES1:"esp.1", ES2:"esp.2", FR1:"fra.1", FR2:"fra.2", GB1:"eng.1", GB2:"eng.2",
+  IT1:"ita.1", IT2:"ita.2", L1:"ger.1", L2:"ger.2",
   NL1:"ned.1", PO1:"por.1", SA1:"ksa.1", SC1:"sco.1", TR1:"tur.1", TR2:"tur.2"
 });
 const TM_COMPETITION_IDS = Object.freeze({
@@ -4468,7 +4469,7 @@ async function tmPlayer(env, id) {
   const currentSquad = bundle && bundle.current_squad && typeof bundle.current_squad === "object" ? bundle.current_squad : {};
   const currentCompetitionId = String(currentSquad.competition_id || "").trim();
   out.pitchCode = TM_PITCH_LEAGUE_CODES[currentCompetitionId] || "";
-  out.pitchYear = String(currentSquad.season_id || "").match(/(?:19|20)\\d{2}/)?.[0] || "";
+  out.pitchYear = String(currentSquad.season_id || "").match(/(?:19|20)\d{2}/)?.[0] || "";
   out.currentTeamName = String(currentSquad.club_name || "");
   const dbRow = bundle && bundle.player;
   const sourceRecords = Array.isArray(bundle && bundle.source_records) ? bundle.source_records : [];
