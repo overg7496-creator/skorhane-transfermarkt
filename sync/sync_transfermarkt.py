@@ -1572,10 +1572,18 @@ def sync_felipeall(
         states = load_player_detail_queue_states(only_player) if missing_only else {}
     elif backfill_only:
         explicit_player_ids = parse_detail_player_ids_from_env()
-        states = (
-            load_player_detail_queue_states(tm_ids=explicit_player_ids)
-            if explicit_player_ids else load_player_detail_queue_states()
-        )
+        # Immutable manifest workers are disjoint and explicitly recheck their own IDs.
+        # Queue-state reads add several PostgREST requests per worker and are unnecessary:
+        # they would only gate retries, while this worker must process its assigned cohort.
+        if explicit_player_ids:
+            states = {}
+            LOG.info(
+                "Sabit oyuncu işçisi: kuyruk durumu toplu okuması atlandı; "
+                "%s atanmış oyuncu doğrudan işlenecek.",
+                len(explicit_player_ids),
+            )
+        else:
+            states = load_player_detail_queue_states()
         squad_seen_after = squad_seen_after or os.getenv("TM_DETAIL_SQUAD_SEEN_AFTER", "").strip() or None
         squad_seen_before = squad_seen_before or os.getenv("TM_DETAIL_SQUAD_SEEN_BEFORE", "").strip() or None
         players = load_pending_player_detail_candidates(
