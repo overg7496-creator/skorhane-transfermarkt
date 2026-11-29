@@ -20,7 +20,9 @@ permissions:
 
 concurrency:
   group: skorhane-14-league-five-season-squad-import
-  cancel-in-progress: false
+  # Stop the stalled broad retry before the new exact-ID plan starts.
+  # The preflight then re-reads canonical checkpoints; partial club upserts are idempotent.
+  cancel-in-progress: true
 
 jobs:
   validate:
