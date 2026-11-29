@@ -213,6 +213,67 @@ class SquadSyncTests(unittest.TestCase):
             self.assertTrue(squads.is_historical_season("2025"))
             self.assertFalse(squads.is_historical_season("2026"))
 
+    def test_empty_squad_uses_raw_route_when_standard_endpoint_returns_http_502(self):
+        recovered = {"id": "4294", "players": [{"id": "123", "name": "Raw Recovered Player"}]}
+        with (
+            patch.object(squads, "EMPTY_SQUAD_RETRIES", 1),
+            patch.object(
+                squads, "api_get",
+                side_effect=[
+                    RuntimeError("Felipe API HTTP 502 (/clubs/4294/players): Unexpected upstream payload"),
+                    recovered,
+                ],
+            ) as api,
+        ):
+            result = squads.fetch_squad_with_retries(
+                "/clubs/4294/players?season_id=2024",
+                "SC Farense",
+                club_id="4294",
+                season_id="2024",
+            )
+        self.assertEqual(result, recovered)
+        self.assertEqual(api.call_count, 2)
+        self.assertEqual(api.call_args_list[1].args[0], "/clubs/4294/players-raw?season_id=2024")
+
+    def test_empty_standard_squad_uses_raw_route_before_retries(self):
+        recovered = {"id": "2420", "players": [{"id": "456", "name": "Recovered Player"}]}
+        with (
+            patch.object(squads, "EMPTY_SQUAD_RETRIES", 1),
+            patch.object(squads, "api_get", side_effect=[{"players": []}, recovered]) as api,
+        ):
+            result = squads.fetch_squad_with_retries(
+                "/clubs/2420/players?season_id=2025",
+                "Vitória Guimarães SC",
+                club_id="2420",
+                season_id="2025",
+            )
+        self.assertEqual(result, recovered)
+        self.assertEqual(api.call_args_list[1].args[0], "/clubs/2420/players-raw?season_id=2025")
+
+    def test_only_club_id_filter_never_assigns_same_club_to_two_workers(self):
+        clubs = [{"id": str(value), "name": f"Club {value}"} for value in (2503, 4294, 7378, 2420, 7179)]
+        selected = {str(value) for value in (2503, 4294, 7378, 2420, 7179)}
+        by_worker = {
+            index: squads.clubs_for_worker(
+                clubs, index, 20,
+                only_club_ids={club_id for club_id in selected if squads.club_worker_index(club_id, 20) == index},
+            )
+            for index in range(20)
+        }
+        ids = [str(club["id"]) for assigned in by_worker.values() for club in assigned]
+        self.assertEqual(set(ids), selected)
+        self.assertEqual(len(ids), len(set(ids)))
+        for index, assigned in by_worker.items():
+            self.assertTrue(all(squads.club_worker_index(str(c["id"]), 20) == index for c in assigned))
+
+    def test_only_club_id_filter_rejects_wrong_worker_and_unknown_club(self):
+        clubs = [{"id": "2503", "name": "Boavista FC"}]
+        wrong_worker = (squads.club_worker_index("2503", 20) + 1) % 20
+        with self.assertRaisesRegex(ValueError, "Bu worker'a ait olmayan"):
+            squads.clubs_for_worker(clubs, wrong_worker, 20, only_club_ids={"2503"})
+        with self.assertRaisesRegex(ValueError, "kaynak sezonun takım listesinde bulunamadı"):
+            squads.clubs_for_worker(clubs, 0, 20, only_club_ids={"4294"})
+
     def test_empty_squad_is_retried_for_the_same_season_before_declaring_failure(self):
         empty = {"players": []}
         populated = {"players": [{"id": "123", "name": "Recovered Player"}]}
