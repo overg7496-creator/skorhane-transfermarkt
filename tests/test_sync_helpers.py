@@ -589,7 +589,7 @@ class SyncHelperTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("max-parallel: 27", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn("27 workers (3 dedicated workers per league)", workflow)
+        self.assertIn("3 dedicated workers per league (27 total)", workflow)
         self.assertIn("needs: prepare-detail-worker-cache", workflow)
         self.assertIn("prepare-detail-worker-cache:", workflow)
         self.assertIn("tm_refresh_detail_preseed_candidates_cache", workflow)
