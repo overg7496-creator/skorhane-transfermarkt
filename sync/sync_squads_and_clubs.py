@@ -19,6 +19,7 @@ import sys
 import time
 import unicodedata
 from html.parser import HTMLParser
+from pathlib import Path
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -254,6 +255,63 @@ def fetch_squad_from_transfermarkt_web(
     return None
 
 
+def fetch_squad_from_verified_snapshot(
+    club_id: str, season_id: str, club_name: str
+) -> dict[str, Any] | None:
+    """Use a source-attributed, exact-season roster snapshot for two known API gaps only."""
+    if str(season_id) != "2025" or str(club_id) not in {"7179", "2420"}:
+        return None
+
+    snapshot_path = Path(__file__).with_name("fallback_rosters.json")
+    try:
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        club = snapshot["clubs"][str(club_id)]
+        players = club["players"]
+        expected_count = int(club["expected_player_count"])
+        source_url = as_text(club.get("source_url"))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        LOG.warning(
+            "%s doğrulanmış tarihsel kadro snapshot'ı okunamadı (kulüp=%s, sezon=%s): %s",
+            club_name, club_id, season_id, str(exc)[:300],
+        )
+        return None
+
+    player_ids = [as_text(player.get("id")) for player in players if isinstance(player, dict)]
+    if (
+        len(players) != expected_count
+        or len(player_ids) != expected_count
+        or len(set(player_ids)) != expected_count
+        or any(not re.fullmatch(r"\d+", player_id or "") for player_id in player_ids)
+        or any(not as_text(player.get("name")) for player in players)
+        or not source_url.startswith("https://www.transfermarkt.")
+    ):
+        LOG.error(
+            "%s tarihsel kadro snapshot'ı doğrulamadan geçmedi (kulüp=%s, sezon=%s, oyuncu=%s/%s).",
+            club_name, club_id, season_id, len(players), expected_count,
+        )
+        return None
+
+    enriched_players = [
+        {
+            **player,
+            "_source": "transfermarkt_official_squad_snapshot",
+            "_source_url": source_url,
+        }
+        for player in players
+    ]
+    LOG.warning(
+        "%s kadrosu yalnızca doğrulanmış Transfermarkt 2025/26 snapshot'ından alındı "
+        "(kulüp=%s, sezon=%s, oyuncu=%s).",
+        club_name, club_id, season_id, len(enriched_players),
+    )
+    return {
+        "id": str(club_id),
+        "players": enriched_players,
+        "_source": "transfermarkt_official_squad_snapshot",
+        "_source_url": source_url,
+    }
+
+
 def fetch_squad_with_retries(
     path: str, club_name: str, *, club_id: str | None = None, season_id: str | None = None
 ) -> Any:
@@ -295,6 +353,11 @@ def fetch_squad_with_retries(
             web_fallback = fetch_squad_from_transfermarkt_web(club_id, season_id, club_name)
             if web_fallback is not None:
                 return web_fallback
+            verified_snapshot = fetch_squad_from_verified_snapshot(
+                club_id, season_id, club_name
+            )
+            if verified_snapshot is not None:
+                return verified_snapshot
         return None
 
     for attempt in range(EMPTY_SQUAD_RETRIES + 1):
@@ -447,6 +510,7 @@ def normalize_squad_player(
     squad_fields: dict[str, Any] = {
         "source": "felipeall",
         "source_detail": as_text(row.get("_source")) or "felipeall_api",
+        "source_url": as_text(row.get("_source_url")) or None,
         "competition_id": competition_id,
         "competition_name": competition_name,
         "club_id": club_id,
