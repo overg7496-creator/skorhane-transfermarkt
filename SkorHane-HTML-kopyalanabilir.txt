@@ -969,10 +969,11 @@ function render(){
       const hw=g.home!=null&&dn&&g.home>g.away, aw=g.away!=null&&dn&&g.away>g.home;
       const sig=g.home+'-'+g.away, changed=state.prev[id]!==undefined&&state.prev[id]!==sig;
       state.prev[id]=sig;
+      const homeRed=matchRedCardCount(m,'home'),awayRed=matchRedCardCount(m,'away');
       return `<div class="m iddaa-home-match ${changed?'flash':''}" ${matchOddsAttrs(m)}>
         ${statusCell(m)}
-        <div><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}${esc(m.teams.home.name)}</div>
-             <div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}${esc(m.teams.away.name)}</div></div>
+        <div><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}${esc(m.teams.home.name)}${redCardBadge(homeRed)}</div>
+             <div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}${esc(m.teams.away.name)}${redCardBadge(awayRed)}</div></div>
         <div class="sc ${lv?'live':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div>
         <div class="fav ${state.favs.has(id)?'on':''}" data-id="${id}" aria-label="Favori">${state.favs.has(id)?'★':'☆'}</div>
         <button type="button" class="iddaa-open-btn" data-iddaa-open="${esc(id)}" title="İddaa marketlerini aç" aria-label="${esc(m.teams.home.name)} – ${esc(m.teams.away.name)} İddaa marketlerini aç"><img src="data:image/png;base64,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" alt="İddaa" draggable="false"></button>
@@ -4354,9 +4355,9 @@ async function loadPitchPlayerCareer(my){
 const playerCacheTmId=value=>String(value||'').replace(/\D/g,'');
 const playerStatsCacheKey=tmId=>'skorhane.playerstats.tm.v15.'+playerCacheTmId(tmId);
 const playerInfoCacheKey=tmId=>'skorhane.playerinfo.tm.v8.'+playerCacheTmId(tmId);
-function readPlayerInfoCache(tmId){try{const id=playerCacheTmId(tmId);if(!id)return null;const raw=localStorage.getItem(playerInfoCacheKey(id))||localStorage.getItem('skorhane.playerinfo.tm.v7.'+id);if(!raw)return null;const x=JSON.parse(raw);return x&&Date.now()-Number(x.savedAt||0)<60*60e3&&x.data&&typeof x.data==='object'&&x.data.bio&&typeof x.data.bio==='object'?x.data:null}catch(_){return null}}
+function readPlayerInfoCache(tmId){try{const id=playerCacheTmId(tmId);if(!id)return null;const raw=localStorage.getItem(playerInfoCacheKey(id))||localStorage.getItem('skorhane.playerinfo.tm.v7.'+id);if(!raw)return null;const x=JSON.parse(raw),age=Date.now()-Number(x.savedAt||0);return x&&Number.isFinite(age)&&age>=0&&x.data&&typeof x.data==='object'&&x.data.bio&&typeof x.data.bio==='object'?{...x.data,__cacheStale:age>60*60e3}:null}catch(_){return null}}
 function savePlayerInfoCache(tmId,data){try{const id=playerCacheTmId(tmId);if(id&&data&&typeof data==='object'&&data.bio&&typeof data.bio==='object')localStorage.setItem(playerInfoCacheKey(id),JSON.stringify({savedAt:Date.now(),data}))}catch(_){}}
-function readPlayerStatsCache(tmId){try{const id=playerCacheTmId(tmId);if(!id)return null;const raw=localStorage.getItem(playerStatsCacheKey(id))||localStorage.getItem('skorhane.playerstats.tm.v14.'+id);if(!raw)return null;const x=JSON.parse(raw);return x&&Date.now()-Number(x.savedAt||0)<10*60e3&&x.data&&Array.isArray(x.data.seasons)?x.data:null}catch(_){return null}}
+function readPlayerStatsCache(tmId){try{const id=playerCacheTmId(tmId);if(!id)return null;const raw=localStorage.getItem(playerStatsCacheKey(id))||localStorage.getItem('skorhane.playerstats.tm.v14.'+id);if(!raw)return null;const x=JSON.parse(raw),age=Date.now()-Number(x.savedAt||0);return x&&Number.isFinite(age)&&age>=0&&x.data&&Array.isArray(x.data.seasons)?{...x.data,__cacheStale:age>10*60e3}:null}catch(_){return null}}
 function savePlayerStatsCache(tmId,data){try{const id=playerCacheTmId(tmId);if(id&&data&&Array.isArray(data.seasons))localStorage.setItem(playerStatsCacheKey(id),JSON.stringify({savedAt:Date.now(),data}))}catch(_){}}
 function loadPitchPlayerRecent(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return;
@@ -5065,6 +5066,12 @@ setTimeout(()=>refreshTrackedPickResults(),3500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isToday()){render();if(!sheetOpen)load(true);scheduleHomeRefresh(1200)}});
 window.addEventListener('focus',()=>{if(isToday()&&!sheetOpen){load(true);scheduleHomeRefresh(1200)}});
 window.addEventListener('online',()=>{if(isToday()&&!sheetOpen){load(true);scheduleHomeRefresh(1200)}});
+setInterval(()=>{
+  const view=cur;
+  if(document.hidden||!view||view.kind!=='match'||view.tab!=='ozet'||!view.data||!liveS(stat(view.data)))return;
+  const now=Date.now();
+  if(now-Number(view.pitchAnalyticsAt||0)>10500)loadPitchLiveAnalytics(view,true);
+},12000);
 scheduleHomeRefresh(5000);
 
 applyTheme(currentTheme());
