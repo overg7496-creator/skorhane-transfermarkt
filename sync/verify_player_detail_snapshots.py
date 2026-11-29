@@ -25,6 +25,7 @@ REQUIRED_RECORD_TYPES = (
 PROFILE_RECORD_TYPE = "player_profile"
 CUTOFF = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
 BATCH_SIZE = 100
+VERIFY_PAGE_SIZE = 1000
 HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "90"))
 HTTP_ATTEMPTS = int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "6"))
 
@@ -128,33 +129,42 @@ def fetch_records(player_ids: list[str]) -> set[tuple[str, str]]:
             f"&external_id=in.({','.join(chunk)})"
             f"&record_type=in.({','.join((*REQUIRED_RECORD_TYPES, PROFILE_RECORD_TYPE))})"
             f"&fetched_at=gte.{quote(CUTOFF.isoformat(), safe=':-T')}"
-            "&limit=1000"
+            f"&limit={VERIFY_PAGE_SIZE}"
+            "&order=external_id.asc,record_type.asc"
         )
-        request = Request(
-            f"{base}/rest/v1/tm_source_records?{query}",
-            headers={
-                "apikey": key,
-                "Authorization": f"Bearer {key}",
-                "Accept": "application/json",
-            },
-        )
-        payload = fetch_json_with_retry(request, operation="Supabase kayıt kontrolü")
-        for row in payload:
-            if not isinstance(row, dict):
-                continue
-            tm_id = str(row.get("external_id") or "")
-            record_type = str(row.get("record_type") or "")
-            stamp = str(row.get("fetched_at") or "")
-            if tm_id not in chunk or record_type not in (*REQUIRED_RECORD_TYPES, PROFILE_RECORD_TYPE):
-                continue
-            try:
-                parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-            except ValueError:
-                continue
-            if parsed >= CUTOFF:
-                fresh.add((tm_id, record_type))
+        base_url = f"{base}/rest/v1/tm_source_records?{query}"
+        page_offset = 0
+        while True:
+            request = Request(
+                base_url,
+                headers={
+                    "apikey": key,
+                    "Authorization": f"Bearer {key}",
+                    "Accept": "application/json",
+                    "Range-Unit": "items",
+                    "Range": f"{page_offset}-{page_offset + VERIFY_PAGE_SIZE - 1}",
+                },
+            )
+            payload = fetch_json_with_retry(request, operation="Supabase kayıt kontrolü")
+            for row in payload:
+                if not isinstance(row, dict):
+                    continue
+                tm_id = str(row.get("external_id") or "")
+                record_type = str(row.get("record_type") or "")
+                stamp = str(row.get("fetched_at") or "")
+                if tm_id not in chunk or record_type not in (*REQUIRED_RECORD_TYPES, PROFILE_RECORD_TYPE):
+                    continue
+                try:
+                    parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+                if parsed >= CUTOFF:
+                    fresh.add((tm_id, record_type))
+            if len(payload) < VERIFY_PAGE_SIZE:
+                break
+            page_offset += VERIFY_PAGE_SIZE
     return fresh
 
 
