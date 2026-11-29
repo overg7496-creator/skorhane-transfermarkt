@@ -161,6 +161,13 @@ class SquadPersistenceTests(unittest.TestCase):
 
 class SquadSyncTests(unittest.TestCase):
 
+    def test_tm_only_club_ids_accept_ascii_numeric_transfermarkt_ids(self):
+        self.assertTrue(squads.valid_tm_club_ids({"2420", "7179", "4294"}))
+        self.assertTrue(squads.valid_tm_club_ids(set()))
+        self.assertFalse(squads.valid_tm_club_ids({"2420,"}))
+        self.assertFalse(squads.valid_tm_club_ids({"club-2420"}))
+        self.assertFalse(squads.valid_tm_club_ids({"１２３"}))
+
     def test_current_default_league_list_excludes_nonexistent_2026_group_four(self):
         # TFF's 2026-2027 3. Lig has groups 01-03, not a fourth group.
         self.assertNotIn("TR4D", squads.TM_LEAGUES)
