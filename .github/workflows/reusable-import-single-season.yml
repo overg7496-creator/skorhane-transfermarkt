@@ -55,7 +55,7 @@ jobs:
               async def get_club_players_raw(
                   club_id: str, tfmkt: Tfmkt, season_id: Optional[str] = None
               ):
-                  """Return raw assembled squad before strict ClubPlayers validation."""
+                  # Return raw assembled squad before strict ClubPlayers validation.
                   from transfermarkt_api.services.clubs.players import get_club_players
                   return await get_club_players(tfmkt._client, club_id, season_id)
               """)
