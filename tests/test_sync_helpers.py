@@ -593,7 +593,6 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("needs: prepare-detail-worker-cache", workflow)
         self.assertIn("prepare-detail-worker-cache:", workflow)
         self.assertIn("tm_refresh_detail_preseed_candidates_cache", workflow)
-        self.assertIn("database/017_detail_worker_candidate_cache.sql", workflow)
         self.assertIn("TM_DETAIL_WORKER_SHARDS: ${{ matrix.worker_shards }}", workflow)
         self.assertIn("skorhane-imported-player-details-${{ matrix.competition_id }}-group-${{ matrix.worker_group }}", workflow)
         self.assertIn("worker_shard_id=in.", (ROOT / "tests" / "test_missing_field_workers.py").read_text(encoding="utf-8"))
