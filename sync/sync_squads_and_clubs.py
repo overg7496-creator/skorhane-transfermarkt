@@ -17,6 +17,8 @@ import random
 import re
 import sys
 import time
+import unicodedata
+from html.parser import HTMLParser
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -121,6 +123,114 @@ def api_get(path: str) -> Any:
     raise RuntimeError(f"Felipe API isteği tamamlanamadı: {last_error}")
 
 
+class _TransfermarktSquadParser(HTMLParser):
+    """Extract player IDs and names only from the main Transfermarkt squad table."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.in_squad_table = False
+        self.table_depth = 0
+        self.current_player_id: str | None = None
+        self.current_player_title = ""
+        self.current_name_parts: list[str] = []
+        self.players: list[dict[str, str]] = []
+        self.seen_ids: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "table":
+            classes = (attributes.get("class") or "").split()
+            if not self.in_squad_table and "items" in classes:
+                self.in_squad_table = True
+                self.table_depth = 1
+            elif self.in_squad_table:
+                self.table_depth += 1
+            return
+
+        if not self.in_squad_table or tag != "a":
+            return
+
+        href = attributes.get("href") or ""
+        match = re.search(r"/profil/spieler/(\d+)", href)
+        if match:
+            self.current_player_id = match.group(1)
+            self.current_player_title = attributes.get("title") or ""
+            self.current_name_parts = []
+
+    def handle_data(self, data: str) -> None:
+        if self.current_player_id:
+            self.current_name_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self.current_player_id:
+            name = re.sub(r"\s+", " ", "".join(self.current_name_parts)).strip()
+            name = name or self.current_player_title.strip()
+            if name and self.current_player_id not in self.seen_ids:
+                self.seen_ids.add(self.current_player_id)
+                self.players.append({"id": self.current_player_id, "name": name})
+            self.current_player_id = None
+            self.current_player_title = ""
+            self.current_name_parts = []
+            return
+
+        if tag == "table" and self.in_squad_table:
+            self.table_depth -= 1
+            if self.table_depth <= 0:
+                self.in_squad_table = False
+                self.table_depth = 0
+
+
+def fetch_squad_from_transfermarkt_web(
+    club_id: str, season_id: str, club_name: str
+) -> dict[str, Any] | None:
+    """Fallback to Transfermarkt's own season squad page when Felipe API has no roster."""
+    if not re.fullmatch(r"\d+", str(club_id)) or not re.fullmatch(r"(?:19|20)\d{2}", str(season_id)):
+        return None
+    normalized_name = unicodedata.normalize("NFKD", club_name)
+    ascii_name = normalized_name.encode("ascii", "ignore").decode("ascii").lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "club"
+    url = (
+        f"https://www.transfermarkt.com/{quote(slug, safe='-')}/kader/"
+        f"verein/{quote(str(club_id), safe='')}/saison_id/{quote(str(season_id), safe='')}"
+    )
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9,tr;q=0.8",
+        "Referer": "https://www.transfermarkt.com/",
+    }
+    try:
+        request = Request(url, headers=headers, method="GET")
+        with urlopen(request, timeout=30) as response:
+            page = response.read().decode("utf-8", errors="replace")
+        parser = _TransfermarktSquadParser()
+        parser.feed(page)
+        players = parser.players
+        if not players:
+            LOG.warning(
+                "%s Transfermarkt tarihsel kadro sayfasından oyuncu çıkarılamadı "
+                "(kulüp=%s, sezon=%s, sayfa=%s).",
+                club_name, club_id, season_id, response.geturl() if "response" in locals() else url,
+            )
+            return None
+        LOG.warning(
+            "%s kadrosu Transfermarkt tarihsel sayfasından alındı "
+            "(kulüp=%s, sezon=%s, oyuncu=%s).",
+            club_name, club_id, season_id, len(players),
+        )
+        return {"id": str(club_id), "players": players, "_source": "transfermarkt_web_squad"}
+    except Exception as exc:
+        LOG.warning(
+            "%s Transfermarkt tarihsel kadro sayfasından alınamadı "
+            "(kulüp=%s, sezon=%s): %s",
+            club_name, club_id, season_id, str(exc)[:500],
+        )
+        return None
+
+
 def fetch_squad_with_retries(
     path: str, club_name: str, *, club_id: str | None = None, season_id: str | None = None
 ) -> Any:
@@ -156,6 +266,12 @@ def fetch_squad_with_retries(
             "%s ham kadro yedeği boş döndü (kulüp=%s, sezon=%s).",
             club_name, club_id, season_id,
         )
+
+        # Last-resort source is the club's official Transfermarkt season squad page.
+        if club_id and season_id:
+            web_fallback = fetch_squad_from_transfermarkt_web(club_id, season_id, club_name)
+            if web_fallback is not None:
+                return web_fallback
         return None
 
     for attempt in range(EMPTY_SQUAD_RETRIES + 1):
@@ -307,6 +423,7 @@ def normalize_squad_player(
     team_name = as_text(get_value(row, "current_club", "currentClub")) or club_name
     squad_fields: dict[str, Any] = {
         "source": "felipeall",
+        "source_detail": as_text(row.get("_source")) or "felipeall_api",
         "competition_id": competition_id,
         "competition_name": competition_name,
         "club_id": club_id,
