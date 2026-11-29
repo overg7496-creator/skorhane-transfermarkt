@@ -1578,9 +1578,11 @@ function matchPressureGraphHTML(m,events){
     const buckets=Array.from({length:121},()=>0),home=m&&m.teams&&m.teams.home||{},away=m&&m.teams&&m.teams.away||{};
     const eventMinute=event=>{const time=event&&event.time||{},raw=time.elapsed??(event&&event.elapsed)??(event&&event.minute)??null;const value=typeof raw==="string"?Number(String(raw).split("+")[0]):Number(raw);return Number.isFinite(value)?Math.max(0,Math.min(120,value)):null;};
     const eventSide=event=>{
-      const team=event&&event.team||{},id=String(team.id??(event&&event.team_id)??(event&&event.teamId)??"");
-      if(id&&home.id!=null&&id===String(home.id))return "home";
-      if(id&&away.id!=null&&id===String(away.id))return "away";
+      const team=event&&event.team||{},id=String(team.id??(event&&event.team_id)??(event&&event.teamId)??"").toLowerCase();
+      if(id==="h"||id==="home")return "home";
+      if(id==="a"||id==="away")return "away";
+      if(id&&home.id!=null&&id===String(home.id).toLowerCase())return "home";
+      if(id&&away.id!=null&&id===String(away.id).toLowerCase())return "away";
       const name=String(team.name||(event&&event.team_name)||(event&&event.teamName)||"");
       if(name&&simT(name,away.name||""))return "away";
       if(name&&simT(name,home.name||""))return "home";
@@ -3473,9 +3475,9 @@ function matchRedCardCount(m,side){
   for(const event of events){
     const text=[event&&event.type,event&&event.event_type,event&&event.detail,event&&event.description,event&&event.comments].filter(Boolean).join(' ').toLowerCase();
     if(!/red card|straight red|second yellow|2nd yellow/.test(text))continue;
-    const source=event&&event.team||{},id=String(source.id??(event&&event.team_id)??(event&&event.teamId)??'');
+    const source=event&&event.team||{},id=String(source.id??(event&&event.team_id)??(event&&event.teamId)??'').toLowerCase();
     const name=String(source.name||event&&event.team_name||event&&event.teamName||'');
-    const matches=(id&&team.id!=null&&id===String(team.id))||(name&&simT(name,team.name||''));
+    const matches=(id&&team.id!=null&&id===String(team.id).toLowerCase())||(id==='h'&&side==='home')||(id==='a'&&side==='away')||(name&&simT(name,team.name||''));
     if(matches)fromEvents++;
   }
   const stats=Array.isArray(m&&m.statistics)?m.statistics:[];
