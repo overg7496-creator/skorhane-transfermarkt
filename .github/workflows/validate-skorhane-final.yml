@@ -1,0 +1,79 @@
+name: Validate SkorHane final frontend and Worker
+
+on:
+  push:
+    branches:
+      - history-import-14-leagues-2026
+    paths:
+      - "SkorHane-HTML-kopyalanabilir.txt"
+      - "SkorHane-HTML-kodu-kopyalanabilir.txt"
+      - "SkorHane-Worker.js"
+      - "SkorHane-Worker-kodu-kopyalanabilir.txt"
+      - "SkorHane-Worker-kopyalanabilir.txt"
+      - ".github/workflows/validate-skorhane-final.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < SkorHane-Worker.js
+          python - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          source = Path("SkorHane-HTML-kopyalanabilir.txt").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", source, flags=re.IGNORECASE)
+          if not scripts:
+              raise SystemExit("HTML içinde JavaScript bloğu bulunamadı.")
+          for index, script in enumerate(scripts, 1):
+              path = Path(f"/tmp/skorhane-html-script-{index}.js")
+              path.write_text(script, encoding="utf-8")
+              subprocess.run(["node", "--check", str(path)], check=True)
+          print(f"{len(scripts)} HTML JavaScript bloğu ve Worker sözdizimi başarılı.")
+          PY
+
+      - name: Check deployment mirrors and regression markers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp SkorHane-HTML-kopyalanabilir.txt SkorHane-HTML-kodu-kopyalanabilir.txt
+          cmp SkorHane-Worker.js SkorHane-Worker-kodu-kopyalanabilir.txt
+          cmp SkorHane-Worker.js SkorHane-Worker-kopyalanabilir.txt
+          python - <<'PY'
+          from pathlib import Path
+
+          worker = Path("SkorHane-Worker.js").read_text(encoding="utf-8")
+          html = Path("SkorHane-HTML-kopyalanabilir.txt").read_text(encoding="utf-8")
+          sql = Path("database/019_skorhane_final_profile_logo_leaderboard.sql").read_text(encoding="utf-8")
+
+          checks = {
+              "TFF 1. Lig API-Football fixture id 204": '"204": { code: "tur.2", name: "TFF 1. Lig" }' in worker,
+              "14 league Transfermarkt mapping": '"ARG1":"ARG1"' in worker and '"TR2":"TR2"' in worker,
+              "Transfermarkt lineup portrait fallback": "pitchEnrichTransfermarktLineupPhotos" in worker,
+              "live photo route carries league context": 'q.get("code")' in worker and 'pitch-match-photos?id=' in html,
+              "PNG team-logo fallback": "TEAM_LOGO_FALLBACK_PNG" in html,
+              "yellow equal-value SVG": "market-trend-icon equal" in html and "direction==='equal'" in html,
+              "Turkish injury fallback": "Diğer sakatlık" in html and "function playerInjuryTitle" in html,
+              "PitchAPI recent-13 request": "pitch-player-recent" in html and "limit:'13'" in html,
+              "club directory RPC patch": "club_directory" in sql,
+              "bounded migration (no unfiltered totals-cache insert)": "from public.tm_league_player_season_totals v\non conflict" not in sql,
+          }
+          failed = [name for name, ok in checks.items() if not ok]
+          for name, ok in checks.items():
+              print(("PASS " if ok else "FAIL ") + name)
+          if failed:
+              raise SystemExit("Regresyon kontrolü başarısız: " + ", ".join(failed))
+          PY
+          git diff --check
