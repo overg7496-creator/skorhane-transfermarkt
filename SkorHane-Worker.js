@@ -5107,7 +5107,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     // the cached ESPN/API-Football/club-logo directory without blocking the
     // first profile response. Cloudflare waitUntil lets the shared cached body
     // receive those logos for subsequent opens in the same isolate.
-    const logoTask=attachCareerTeamLogos(env,[...rows,...transferLogoRows]).then(()=>{
+    const logoTask=attachCareerTeamLogos(env,[...sp.seasons,...transferLogoRows]).then(()=>{
       const preferredLogo=row=>{
         const candidates=Array.isArray(row&&row.logoCandidates)?row.logoCandidates:[];
         const urls=[...(row&&row.logo?[row.logo]:[]),...candidates]
