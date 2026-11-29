@@ -213,6 +213,21 @@ class SquadSyncTests(unittest.TestCase):
             self.assertTrue(squads.is_historical_season("2025"))
             self.assertFalse(squads.is_historical_season("2026"))
 
+    def test_empty_squad_is_retried_for_the_same_season_before_declaring_failure(self):
+        empty = {"players": []}
+        populated = {"players": [{"id": "123", "name": "Recovered Player"}]}
+        with (
+            patch.object(squads, "EMPTY_SQUAD_RETRIES", 2),
+            patch.object(squads, "api_get", side_effect=[empty, populated]) as api,
+        ):
+            result = squads.fetch_squad_with_retries(
+                "/clubs/7179/players?season_id=2025", "CD Tondela"
+            )
+        self.assertEqual(result, populated)
+        self.assertEqual(api.call_count, 2)
+        self.assertEqual(api.call_args_list[0].args[0], api.call_args_list[1].args[0])
+        self.assertIn("season_id=2025", api.call_args_list[1].args[0])
+
     def test_sync_uses_competition_and_club_roster_endpoints(self):
         competition = {
             "id": "TR1",
