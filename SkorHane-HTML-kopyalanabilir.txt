@@ -3823,6 +3823,7 @@ function teamCompetitionOptions(d,withAll=false){
 function addTeamStatPage(target,page){
   const t=target.team,p=page.team||{};
   for(const key of ['matches','wins','draws','losses','goalsFor','goalsAgainst','points','cleanSheets'])t[key]=(Number(t[key])||0)+(Number(p[key])||0);
+  if(Array.isArray(p.form))t.form=[...(Array.isArray(t.form)?t.form:[]),...p.form].slice(-5);
   const map=target.players;
   for(const row of page.players||[]){
     const providerId=String(row.id||row.playerId||row.player_id||'').trim();
@@ -3848,7 +3849,7 @@ async function loadPitchTeamStats(my){
   const allOptions=teamCompetitionOptions(my.data),opts=my.teamStatsCode==='all'?allOptions:allOptions.filter(x=>x.code===my.teamStatsCode),selected=opts[0];
   if(!selected){my.pitchTeamStatsError='Bu takım için PitchAPI lig eşleşmesi bulunamadı.';renderTeam();return}
   my.pitchTeamStatsCompetition=my.teamStatsCode==='all'?'Tüm Ligler':selected.name;my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
-  my.pitchTeamStats={team:{matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0},players:{},done:false,totalMatches:0,failedMatches:0};
+  my.pitchTeamStats={team:{matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,form:[]},players:{},done:false,totalMatches:0,failedMatches:0};
   const req=++my.pitchTeamStatsReq,season=Number(my.season)||currentTeamSeason(),team=my.raw||my.name;renderTeam();
   try{
     const competitions=my.teamStatsCode==='all'?allOptions:opts,failed=[];let succeeded=0;
@@ -4127,7 +4128,8 @@ function comparePlayerMetrics(info,stats,item){
 function compareTeamMetrics(data,item){
   const team=data&&data.team||{},stats=data&&data.teamStats||{};
   const read=(key,fallback)=>stats[key]??team[key]??fallback??null;
-  return {name:team.name||item.name,photo:team.logo||item.logo||"",matches:read("matches"),wins:read("wins"),draws:read("draws"),losses:read("losses"),goalsFor:read("goalsFor"),goalsAgainst:read("goalsAgainst"),points:read("points"),form:data&&data.form||null};
+  const formValue=data&&data.form||team.form||stats.form||null;
+  return {name:team.name||item.name,photo:team.logo||item.logo||"",matches:read("matches"),wins:read("wins"),draws:read("draws"),losses:read("losses"),goalsFor:read("goalsFor"),goalsAgainst:read("goalsAgainst"),points:read("points"),form:Array.isArray(formValue)?formValue.join(" "):formValue};
 }
 function compareFormatMetric(key,value){
   if(value==null||value==="")return "—";
@@ -4184,7 +4186,12 @@ async function loadComparisonCandidate(item){
       const code=item.code||state.code||"tur.1",year=state.season||currentTeamSeason();
       const params=new URLSearchParams({code,name:item.name||"",season:String(year)});
       const data=await api("/tm-team-data?"+params.toString());
-      candidate=compareTeamMetrics(data,item);
+      let statsData=data;
+      try{
+        const pitch=await api("/pitch-team-stats?code="+encodeURIComponent(code)+"&season="+encodeURIComponent(year)+"&team="+encodeURIComponent(item.name||"")+"&offset=0&limit=20");
+        statsData={...data,team:{...(data.team||{}),...(pitch.team||{})},teamStats:{...(data.teamStats||{}),...(pitch.team||{})}};
+      }catch(_){}
+      candidate=compareTeamMetrics(statsData,item);
     }
     if(comparisonState!==state)return;
     state.secondary=candidate;
