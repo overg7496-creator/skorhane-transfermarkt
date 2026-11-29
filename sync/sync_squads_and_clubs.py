@@ -190,20 +190,16 @@ def fetch_squad_from_transfermarkt_web(
         return None
     # Transfermarkt canonical URL slugs differ from the display names for some clubs.
     canonical_slugs = {
-        "2420": "vitoria-sc",
+        "2420": "vitoria-guimaraes-sc",
         "7179": "cd-tondela",
         "4294": "sc-farense",
         "2503": "boavista-fc",
-        "7378": "portimonense-sc",
+        "7378": "portimonense",
     }
     normalized_name = unicodedata.normalize("NFKD", club_name)
     ascii_name = normalized_name.encode("ascii", "ignore").decode("ascii").lower()
     slug = canonical_slugs.get(str(club_id)) or (
         re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "club"
-    )
-    url = (
-        f"https://www.transfermarkt.com/{quote(slug, safe='-')}/kader/"
-        f"verein/{quote(str(club_id), safe='')}/saison_id/{quote(str(season_id), safe='')}"
     )
     headers = {
         "User-Agent": (
@@ -211,36 +207,51 @@ def fetch_squad_from_transfermarkt_web(
             "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
         ),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9,tr;q=0.8",
-        "Referer": "https://www.transfermarkt.com/",
+        "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,tr;q=0.7",
+        "Referer": "https://www.transfermarkt.de/",
     }
-    try:
-        request = Request(url, headers=headers, method="GET")
-        with urlopen(request, timeout=30) as response:
-            page = response.read().decode("utf-8", errors="replace")
-        parser = _TransfermarktSquadParser()
-        parser.feed(page)
-        players = parser.players
-        if not players:
+    # Transfermarkt .com often serves a JavaScript-only bot check to server
+    # clients; the .de mirror serves the same official squad table as plain HTML.
+    for domain in ("www.transfermarkt.de", "www.transfermarkt.com.tr", "www.transfermarkt.com"):
+        url = (
+            f"https://{domain}/{quote(slug, safe='-')}/kader/"
+            f"verein/{quote(str(club_id), safe='')}/saison_id/{quote(str(season_id), safe='')}"
+        )
+        headers["Referer"] = f"https://{domain}/"
+        try:
+            request = Request(url, headers=headers, method="GET")
+            with urlopen(request, timeout=30) as response:
+                page = response.read().decode("utf-8", errors="replace")
+                final_url = response.geturl()
+            parser = _TransfermarktSquadParser()
+            parser.feed(page)
+            players = parser.players
+            if not players:
+                LOG.warning(
+                    "%s Transfermarkt sayfasında kullanılabilir kadro tablosu bulunamadı "
+                    "(kulüp=%s, sezon=%s, host=%s).",
+                    club_name, club_id, season_id, domain,
+                )
+                continue
+
             LOG.warning(
-                "%s Transfermarkt tarihsel kadro sayfasından oyuncu çıkarılamadı "
-                "(kulüp=%s, sezon=%s, sayfa=%s).",
-                club_name, club_id, season_id, response.geturl() if "response" in locals() else url,
+                "%s kadrosu resmî Transfermarkt tarihsel sayfasından alındı "
+                "(kulüp=%s, sezon=%s, host=%s, oyuncu=%s).",
+                club_name, club_id, season_id, domain, len(players),
             )
-            return None
-        LOG.warning(
-            "%s kadrosu Transfermarkt tarihsel sayfasından alındı "
-            "(kulüp=%s, sezon=%s, oyuncu=%s).",
-            club_name, club_id, season_id, len(players),
-        )
-        return {"id": str(club_id), "players": players, "_source": "transfermarkt_web_squad"}
-    except Exception as exc:
-        LOG.warning(
-            "%s Transfermarkt tarihsel kadro sayfasından alınamadı "
-            "(kulüp=%s, sezon=%s): %s",
-            club_name, club_id, season_id, str(exc)[:500],
-        )
-        return None
+            return {
+                "id": str(club_id),
+                "players": players,
+                "_source": "transfermarkt_official_squad_page",
+                "_source_url": final_url,
+            }
+        except Exception as exc:
+            LOG.warning(
+                "%s Transfermarkt tarihsel kadro sayfası erişilemedi "
+                "(kulüp=%s, sezon=%s, host=%s): %s",
+                club_name, club_id, season_id, domain, str(exc)[:300],
+            )
+    return None
 
 
 def fetch_squad_with_retries(
