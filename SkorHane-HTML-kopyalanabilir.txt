@@ -4313,7 +4313,7 @@ async function loadComparisonCandidate(item){
     overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verisi alınamadı: '+esc(error.message||"Bilinmeyen hata")+'</div>';
   }
 }
-async async function loadSearchTransfermarktPhotos(view){
+async function loadSearchTransfermarktPhotos(view){
   if(!view||view!==cur||view.kind!=="search"||view.type!=="player"||!Array.isArray(view.items)||view.tmPhotoLoading)return;
   const missing=view.items.filter(item=>{
     const tm=typeof item.tm==="object"?(item.tm.tm_id||item.tm.id):item.tm||item.transfermarktId;
