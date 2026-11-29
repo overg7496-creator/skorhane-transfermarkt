@@ -436,9 +436,18 @@ def player_detail_refresh_plan(
     cutoff = max(datetime.now(timezone.utc) - timedelta(days=stale_days), DETAIL_REPAIR_CUTOFF)
     due: set[str] = set()
     requested_endpoints = DETAIL_ENDPOINTS
-    if missing_fields_only:
-        # The 45-shard cohort only repairs the four audited missing field groups.
-        # Do not fetch unrelated transfers, historical stats, injuries, or absences.
+    requested_names = os.getenv("TM_DETAIL_REQUESTED_ENDPOINTS", "").strip()
+    if requested_names:
+        names = [part.strip() for part in requested_names.split(",") if part.strip()]
+        unknown = set(names) - set(DETAIL_ENDPOINTS)
+        if not names or unknown or len(names) != len(set(names)):
+            raise RuntimeError(
+                "TM_DETAIL_REQUESTED_ENDPOINTS geçersiz; izin verilen uç noktalar: "
+                + ", ".join(DETAIL_ENDPOINTS)
+            )
+        requested_endpoints = {name: DETAIL_ENDPOINTS[name] for name in names}
+    elif missing_fields_only:
+        # Legacy missing-field workers repair only their audited fields.
         requested_endpoints = {}
         if player.get("needs_photo") or player.get("needs_position"):
             requested_endpoints["profile"] = DETAIL_ENDPOINTS["profile"]
@@ -1116,23 +1125,55 @@ def fetch_player_paged_rows(base: str, endpoint: str, key: str) -> dict[str, Any
     return result
 
 
-def load_player_detail_queue_states(tm_id: str | None = None) -> dict[str, dict[str, Any]]:
-    """Load durable per-player retry/checkpoint state from tm_source_records."""
+def parse_detail_player_ids_from_env() -> list[str]:
+    """Read an immutable, explicit player assignment for one dedicated worker."""
+    raw = os.getenv("TM_DETAIL_PLAYER_IDS", "").strip()
+    if not raw:
+        return []
+    player_ids = [part.strip() for part in raw.split(",") if part.strip()]
+    if not player_ids:
+        return []
+    if any(not re.fullmatch(r"\\d+", player_id) for player_id in player_ids):
+        raise RuntimeError("TM_DETAIL_PLAYER_IDS yalnızca sayısal Transfermarkt oyuncu ID'leri içermeli.")
+    if len(player_ids) != len(set(player_ids)):
+        raise RuntimeError("TM_DETAIL_PLAYER_IDS içinde aynı oyuncu birden fazla kez atanmış.")
+    if len(player_ids) > 1000:
+        raise RuntimeError("Bir işçiye en fazla 1000 sabit oyuncu atanabilir.")
+    return player_ids
+
+
+def load_player_detail_queue_states(
+    tm_id: str | None = None, *, tm_ids: list[str] | None = None
+) -> dict[str, dict[str, Any]]:
+    """Load durable queue state for one player, an exact worker cohort, or all players."""
     states: dict[str, dict[str, Any]] = {}
     if tm_id:
-        rows = db_get(
-            "tm_source_records?select=external_id,payload"
-            "&source=eq.felipeall&record_type=eq.player_detail_queue&record_key=eq.details"
-            f"&external_id=eq.{quote(str(tm_id))}&limit=1"
-        )
-        if not isinstance(rows, list):
-            raise RuntimeError("Oyuncu detay kuyruğu kayıtları okunamadı.")
-        for row in rows:
-            key = str(row.get("external_id") or "").strip()
-            payload = row.get("payload")
-            if key and isinstance(payload, dict):
-                states[key] = payload
+        target_ids = [str(tm_id).strip()]
+    elif tm_ids is not None:
+        target_ids = list(dict.fromkeys(str(value).strip() for value in tm_ids if str(value).strip()))
+    else:
+        target_ids = []
+
+    if target_ids:
+        for offset in range(0, len(target_ids), 100):
+            chunk = target_ids[offset:offset + 100]
+            if not chunk:
+                continue
+            id_filter = ",".join(chunk)
+            rows = db_get(
+                "tm_source_records?select=external_id,payload"
+                "&source=eq.felipeall&record_type=eq.player_detail_queue&record_key=eq.details"
+                f"&external_id=in.({id_filter})&limit=1000"
+            )
+            if not isinstance(rows, list):
+                raise RuntimeError("Oyuncu detay kuyruğu kayıtları okunamadı.")
+            for row in rows:
+                key = str(row.get("external_id") or "").strip()
+                payload = row.get("payload")
+                if key and isinstance(payload, dict):
+                    states[key] = payload
         return states
+
     offset = 0
     page_size = 1000
     while True:
@@ -1144,15 +1185,14 @@ def load_player_detail_queue_states(tm_id: str | None = None) -> dict[str, dict[
         if not isinstance(rows, list):
             raise RuntimeError("Oyuncu detay kuyruğu kayıtları okunamadı.")
         for row in rows:
-            tm_id = str(row.get("external_id") or "").strip()
+            key = str(row.get("external_id") or "").strip()
             payload = row.get("payload")
-            if tm_id and isinstance(payload, dict):
-                states[tm_id] = payload
+            if key and isinstance(payload, dict):
+                states[key] = payload
         if len(rows) < page_size:
             break
         offset += len(rows)
     return states
-
 
 def update_worker_refresh_queue(tm_id: str, status: str, **details: Any) -> None:
     """Mirror the per-player Felipe result into the Worker-owned refresh lock."""
@@ -1201,6 +1241,35 @@ def load_pending_player_detail_candidates(
         "needs_market_value,needs_current_season_stats,worker_club_id"
     )
     candidates: list[dict[str, Any]] = []
+    explicit_player_ids = parse_detail_player_ids_from_env()
+    if explicit_player_ids:
+        # A dedicated worker can access only the immutable player IDs assigned in the manifest.
+        # Chunk exact IDs to keep PostgREST URLs short and verify the returned set is identical.
+        for offset in range(0, len(explicit_player_ids), 100):
+            chunk = explicit_player_ids[offset:offset + 100]
+            id_filter = ",".join(chunk)
+            rows = db_get(
+                f"tm_players?select={select}&tm_id=in.({id_filter})"
+                f"&order=tm_id.asc&limit=1000"
+            )
+            if not isinstance(rows, list):
+                raise RuntimeError("Sabit işçi oyuncu listesi veritabanından okunamadı.")
+            candidates.extend(row for row in rows if isinstance(row, dict))
+        returned_ids = [str(row.get("tm_id") or "").strip() for row in candidates]
+        if len(returned_ids) != len(set(returned_ids)):
+            raise RuntimeError("Sabit işçi oyuncu listesinde veritabanından yinelenen oyuncu döndü.")
+        missing_ids = sorted(set(explicit_player_ids) - set(returned_ids))
+        extra_ids = sorted(set(returned_ids) - set(explicit_player_ids))
+        if missing_ids or extra_ids or len(returned_ids) != len(explicit_player_ids):
+            raise RuntimeError(
+                "Sabit işçi kapsamı veritabanıyla eşleşmiyor; "
+                f"eksik={missing_ids[:20]}, fazla={extra_ids[:20]}."
+            )
+        LOG.info(
+            "Sabit takım-oyuncu işçisi: doğrulanan oyuncu=%s; tekrar atama yok.",
+            len(candidates),
+        )
+        return sorted(candidates, key=lambda row: str(row.get("tm_id") or ""))
     offset = 0
     page_size = 1000
     all_history_requested = os.getenv("TM_DETAIL_PRESEED_ALL_HISTORY", "").strip().lower() in {"1", "true", "yes"}
@@ -1483,7 +1552,11 @@ def sync_felipeall(
         players = db_get(query)
         states = load_player_detail_queue_states(only_player) if missing_only else {}
     elif backfill_only:
-        states = load_player_detail_queue_states()
+        explicit_player_ids = parse_detail_player_ids_from_env()
+        states = (
+            load_player_detail_queue_states(tm_ids=explicit_player_ids)
+            if explicit_player_ids else load_player_detail_queue_states()
+        )
         squad_seen_after = squad_seen_after or os.getenv("TM_DETAIL_SQUAD_SEEN_AFTER", "").strip() or None
         squad_seen_before = squad_seen_before or os.getenv("TM_DETAIL_SQUAD_SEEN_BEFORE", "").strip() or None
         players = load_pending_player_detail_candidates(
@@ -1497,8 +1570,9 @@ def sync_felipeall(
         raise RuntimeError("DB oyuncu listesi okunamadı.")
 
     now = datetime.now(timezone.utc)
+    explicit_player_ids = parse_detail_player_ids_from_env()
     missing_field_worker = backfill_only and bool(
-        os.getenv("TM_DETAIL_COMPETITION_ID", "").strip()
+        os.getenv("TM_DETAIL_COMPETITION_ID", "").strip() or explicit_player_ids
     )
     force_missing_field_refresh = (
         missing_field_worker
@@ -1512,8 +1586,11 @@ def sync_felipeall(
             raise RuntimeError("tm_players kaydında oyuncu ID'si boş; kuyruk güvenli şekilde durduruldu.")
         state = states.get(tm_id, {})
         allow_explicit_recheck = (
+            bool(explicit_player_ids)
+            and state.get("status") in {"completed", "awaiting_source", "blocked"}
+        ) or (
             force_missing_field_refresh
-            and state.get("status") in {"completed", "awaiting_source"}
+            and state.get("status") in {"completed", "awaiting_source", "blocked"}
         )
         if backfill_only and not detail_retry_is_due(state, now):
             if not allow_explicit_recheck:
@@ -3390,7 +3467,10 @@ def main() -> int:
             "felipeall", "refresh-imported-details",
             lambda: sync_felipeall(
                 backfill_only=True,
-                missing_only=bool(os.getenv("TM_DETAIL_COMPETITION_ID", "").strip()),
+                missing_only=bool(
+                    os.getenv("TM_DETAIL_COMPETITION_ID", "").strip()
+                    or os.getenv("TM_DETAIL_PLAYER_IDS", "").strip()
+                ),
                 squad_seen_after=seen_after or None,
                 squad_seen_before=seen_before or None,
             ),
