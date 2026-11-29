@@ -15,43 +15,62 @@ from urllib.request import Request, urlopen
 
 MANIFEST = Path(__file__).resolve().parents[1] / "config" / "14-league-player-detail-workers.json"
 REQUIRED = {"player_market_values", "player_transfers", "player_stats", "player_injuries"}
-BATCH = 400
+BATCH = 250
+PAGE_SIZE = 1000
 ATTEMPTS = 6
 
 
 def fetch_rows(base: str, key: str, ids: list[str], cutoff: str) -> list[dict]:
+    """Fetch every matching source row, not just PostgREST's first max_rows page."""
     query = (
         "select=external_id,record_type"
         "&source=eq.felipeall"
         f"&external_id=in.({','.join(ids)})"
         f"&record_type=in.({','.join(sorted(REQUIRED))})"
         f"&fetched_at=gte.{quote(cutoff, safe=':-T')}"
-        "&limit=10000"
+        f"&limit={PAGE_SIZE}"
+        "&order=external_id.asc,record_type.asc"
     )
-    request = Request(
-        f"{base}/rest/v1/tm_source_records?{query}",
-        headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"},
-    )
-    last_error: Exception | None = None
-    for attempt in range(ATTEMPTS):
-        try:
-            with urlopen(request, timeout=90) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-            if not isinstance(payload, list):
-                raise RuntimeError("Supabase snapshot yanıtı liste değil.")
-            return payload
-        except HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
-            last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
-            if exc.code not in {408, 425, 429, 500, 502, 503, 504}:
-                raise last_error from exc
-        except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-            last_error = exc
-        if attempt + 1 < ATTEMPTS:
-            wait = min(60, 5 * (2 ** attempt)) + random.uniform(1, 5)
-            print(f"Supabase ön kontrol geçici hata: {last_error}; {wait:.1f} sn bekleniyor", flush=True)
-            time.sleep(wait)
-    raise RuntimeError(f"Supabase ön kontrol {ATTEMPTS} denemede başarısız: {last_error}") from last_error
+    base_url = f"{base}/rest/v1/tm_source_records?{query}"
+    all_rows: list[dict] = []
+    offset = 0
+    while True:
+        request = Request(
+            base_url,
+            headers={
+                "apikey": key,
+                "Authorization": f"Bearer {key}",
+                "Accept": "application/json",
+                "Range-Unit": "items",
+                "Range": f"{offset}-{offset + PAGE_SIZE - 1}",
+            },
+        )
+        last_error: Exception | None = None
+        payload: list[dict] | None = None
+        for attempt in range(ATTEMPTS):
+            try:
+                with urlopen(request, timeout=90) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                if not isinstance(payload, list):
+                    raise RuntimeError("Supabase snapshot yanıtı liste değil.")
+                break
+            except HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:500]
+                last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
+                if exc.code not in {408, 425, 429, 500, 502, 503, 504}:
+                    raise last_error from exc
+            except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                last_error = exc
+            if attempt + 1 < ATTEMPTS:
+                wait = min(60, 5 * (2 ** attempt)) + random.uniform(1, 5)
+                print(f"Supabase ön kontrol geçici hata: {last_error}; {wait:.1f} sn bekleniyor", flush=True)
+                time.sleep(wait)
+        if payload is None:
+            raise RuntimeError(f"Supabase ön kontrol {ATTEMPTS} denemede başarısız: {last_error}") from last_error
+        all_rows.extend(payload)
+        if len(payload) < PAGE_SIZE:
+            return all_rows
+        offset += PAGE_SIZE
 
 
 def main() -> int:
