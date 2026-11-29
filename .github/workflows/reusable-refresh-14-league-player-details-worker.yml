@@ -47,23 +47,6 @@ jobs:
     concurrency:
       group: skorhane-14-league-player-detail-${{ inputs.worker_id }}
       cancel-in-progress: false
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      FELIPE_API_BASE: http://127.0.0.1:8000
-      TM_SEASON: "2026"
-      TM_NATIVE_API_BASE: https://tmapi.transfermarkt.technology
-      TM_NATIVE_API_BATCH_SIZE: "25"
-      TM_DETAIL_PLAYER_IDS: ${{ inputs.player_ids }}
-      TM_DETAIL_REQUESTED_ENDPOINTS: market_value,transfers,stats,injuries
-      TM_DETAIL_MAX_RUNTIME_SECONDS: "10200"
-      TM_DETAIL_PRESEED_ALL_HISTORY: "false"
-      TM_DETAIL_WORKER_LABEL: ${{ inputs.worker_id }}
-      FELIPE_DELAY_MIN_SECONDS: "8.0"
-      FELIPE_DELAY_MAX_SECONDS: "9.5"
-      TM_MAX_MATCH_PAGES: "5"
-      HTTP_MAX_RETRIES: "4"
-      HTTP_TIMEOUT_SECONDS: "45"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -102,6 +85,9 @@ jobs:
           PHASE: ${{ inputs.phase }}
           COMPETITION_ID: ${{ inputs.competition_id }}
           TEAM_SUMMARY: ${{ inputs.team_summary }}
+          TM_DETAIL_PLAYER_IDS: ${{ inputs.player_ids }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
       - name: Compile and test worker code
         run: |
@@ -142,6 +128,22 @@ jobs:
         shell: bash
         env:
           WORKER_ID: ${{ inputs.worker_id }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FELIPE_API_BASE: http://127.0.0.1:8000
+          TM_SEASON: "2026"
+          TM_NATIVE_API_BASE: https://tmapi.transfermarkt.technology
+          TM_NATIVE_API_BATCH_SIZE: "25"
+          TM_DETAIL_PLAYER_IDS: ${{ inputs.player_ids }}
+          TM_DETAIL_REQUESTED_ENDPOINTS: market_value,transfers,stats,injuries
+          TM_DETAIL_MAX_RUNTIME_SECONDS: "10200"
+          TM_DETAIL_PRESEED_ALL_HISTORY: "false"
+          TM_DETAIL_WORKER_LABEL: ${{ inputs.worker_id }}
+          FELIPE_DELAY_MIN_SECONDS: "8.0"
+          FELIPE_DELAY_MAX_SECONDS: "9.5"
+          TM_MAX_MATCH_PAGES: "5"
+          HTTP_MAX_RETRIES: "4"
+          HTTP_TIMEOUT_SECONDS: "45"
         run: |
           set -euo pipefail
           verified=0
