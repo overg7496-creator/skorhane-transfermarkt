@@ -779,7 +779,10 @@ function dedupe(list){
       for(let i=0;i<out.length;i++){
         const old=out[i],oldDate=Date.parse(old.fixture.date);
         if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>90*60000)continue;
-        if(home===teamAliasKey(old.teams.home.name)&&away===teamAliasKey(old.teams.away.name)){duplicateIndex=i;break}
+        const oldHome=teamAliasKey(old.teams.home.name),oldAway=teamAliasKey(old.teams.away.name);
+        const sameOrientation=home===oldHome&&away===oldAway;
+        const reversedOrientation=home===oldAway&&away===oldHome;
+        if(sameOrientation||reversedOrientation){duplicateIndex=i;break}
       }
     }
     if(duplicateIndex<0)out.push(m);
@@ -3459,9 +3462,39 @@ function openLeague(name,code,meta=null){
   loadLeagueLogos();
   loadLeagueData(cur);
 }
+function matchRedCardCount(m,side){
+  const team=side==='home'?m&&m.teams&&m.teams.home:m&&m.teams&&m.teams.away;
+  if(!team)return 0;
+  const fromTeam=Number(team.redCards||team.red_cards||0)||0;
+  const events=Array.isArray(m&&m.events)?m.events:[];
+  let fromEvents=0;
+  for(const event of events){
+    const text=[event&&event.type,event&&event.event_type,event&&event.detail,event&&event.description,event&&event.comments].filter(Boolean).join(' ').toLowerCase();
+    if(!/red card|straight red|second yellow|2nd yellow/.test(text))continue;
+    const source=event&&event.team||{},id=String(source.id??event&&event.team_id??event&&event.teamId??'');
+    const name=String(source.name||event&&event.team_name||event&&event.teamName||'');
+    const matches=(id&&team.id!=null&&id===String(team.id))||(!id&&name&&pitchTeamNameMatches(name,team.name||''));
+    if(matches)fromEvents++;
+  }
+  const stats=Array.isArray(m&&m.statistics)?m.statistics:[];
+  let fromStats=0;
+  for(const item of stats){
+    const sourceTeam=item&&item.team||{};
+    if((sourceTeam.id!=null&&team.id!=null&&String(sourceTeam.id)===String(team.id))||(sourceTeam.name&&pitchTeamNameMatches(sourceTeam.name,team.name||''))){
+      for(const row of item.statistics||[]){
+        if(/red cards?/i.test(String(row.type||row.name||'')))fromStats=Math.max(fromStats,Number(row.value)||0);
+      }
+    }
+  }
+  return Math.max(fromTeam,fromEvents,fromStats);
+}
+function redCardBadge(count){
+  return Number(count)>0?'<span class="match-red-card-badge" title="'+Number(count)+' kırmızı kart"><i></i>'+(Number(count)>1?'<b>'+Number(count)+'</b>':'')+'</span>':'';
+}
 function leagueFixture(m){
   const g=m.goals||{},id=String(m.fixture.id),s=stat(m),live=liveS(s);
-  return `<div class="m" data-m="${esc(id)}" ${matchOddsAttrs(m)}>${statusCell(m)}<div><div class="tm">${img(m.teams.home.logo)}${esc(m.teams.home.name)}</div><div class="tm">${img(m.teams.away.logo)}${esc(m.teams.away.name)}</div></div><div class="sc ${live?'live':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div><span></span></div>`;
+  const homeRed=matchRedCardCount(m,'home'),awayRed=matchRedCardCount(m,'away');
+  return `<div class="m" data-m="${esc(id)}" ${matchOddsAttrs(m)}>${statusCell(m)}<div><div class="tm">${img(m.teams.home.logo)}${esc(m.teams.home.name)}${redCardBadge(homeRed)}</div><div class="tm">${img(m.teams.away.logo)}${esc(m.teams.away.name)}${redCardBadge(awayRed)}</div></div><div class="sc ${live?'live':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div><span></span></div>`;
 }
 function fixtureRoundValue(m){
   const candidates=[m&&m.fixture&&m.fixture.round,m&&m.league&&m.league.round,m&&m.round_name,m&&m.round,m&&m.matchday,m&&m.league&&m.league.round_name,m&&m.week];
@@ -3790,7 +3823,11 @@ function addTeamStatPage(target,page){
   for(const key of ['matches','wins','draws','losses','goalsFor','goalsAgainst','points','cleanSheets'])t[key]=(Number(t[key])||0)+(Number(p[key])||0);
   const map=target.players;
   for(const row of page.players||[]){
-    const id=playerNameKey(row.name||'')||String(row.id||row.name||'');if(!id)continue;
+    const providerId=String(row.id||row.playerId||row.player_id||'').trim();
+    const nameKey=playerNameKey(row.name||'');
+    // Prefer the provider's stable player ID; name-only joins can merge two
+    // different people (or a reserve and a youth player) who share a name.
+    const id=providerId||(nameKey+'|'+pitchClientTeamKey(row.team||'')+'|'+pitchClientTeamKey(page.league||''));if(!id)continue;
     if(!map[id])map[id]={...row,apps:0,starts:0,startsKnown:true,goals:0,assists:0,minutes:0,minutesKnown:true,ratingTotal:0,ratingCount:0,shots:0,shotsOnTarget:0,passes:0,accuratePasses:0,tackles:0,interceptions:0,saves:0,yellowCards:0,redCards:0};
     const x=map[id];x.apps+=Number(row.apps)||0;if(row.starts==null)x.startsKnown=false;else if(x.startsKnown)x.starts+=Number(row.starts)||0;for(const k of ['goals','assists','shots','shotsOnTarget','passes','accuratePasses','tackles','interceptions','saves','yellowCards','redCards'])x[k]+=Number(row[k])||0;
     // Worker sayfası ortalama yerine ratingTotal/ratingCount gönderir.
