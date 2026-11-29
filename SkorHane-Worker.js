@@ -5095,6 +5095,33 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     return {date,from,to,fromLogo:move.fromLogo||move.from_logo||'',toLogo:move.toLogo||move.to_logo||'',kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee};
   }).filter(x=>x.from||x.to||x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const transfers=tmTransfers;
+  if(!coach&&(rows.length||transfers.length)){
+    const transferLogoRows=[];
+    for(const move of transfers){
+      move._fromLogoRow={"Takım":move.from||"",logo:move.fromLogo||""};
+      move._toLogoRow={"Takım":move.to||"",logo:move.toLogo||""};
+      if(move.from)transferLogoRows.push(move._fromLogoRow);
+      if(move.to)transferLogoRows.push(move._toLogoRow);
+    }
+    // Existing logos are retained; unresolved history clubs are enriched from
+    // the cached ESPN/API-Football/club-logo directory without blocking the
+    // first profile response. Cloudflare waitUntil lets the shared cached body
+    // receive those logos for subsequent opens in the same isolate.
+    const logoTask=attachCareerTeamLogos(env,[...rows,...transferLogoRows]).then(()=>{
+      const preferredLogo=row=>{
+        const candidates=Array.isArray(row&&row.logoCandidates)?row.logoCandidates:[];
+        const urls=[...(row&&row.logo?[row.logo]:[]),...candidates]
+          .filter(value=>typeof value==="string"&&/^https?:\/\//i.test(value));
+        return urls.find(value=>/\.png(?:[?#]|$)/i.test(value))||urls[0]||"";
+      };
+      for(const move of transfers){
+        if(move._fromLogoRow){move.fromLogo=preferredLogo(move._fromLogoRow)||move.fromLogo;delete move._fromLogoRow;}
+        if(move._toLogoRow){move.toLogo=preferredLogo(move._toLogoRow)||move.toLogo;delete move._toLogoRow;}
+      }
+    }).catch(()=>{});
+    if(executionCtx&&typeof executionCtx.waitUntil==="function")executionCtx.waitUntil(logoTask);
+    await Promise.race([logoTask,new Promise(resolve=>setTimeout(resolve,120))]);
+  }
   return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.pitchCode || pitchCode || "", pitchYear: out.pitchYear || pitchYear || "", currentTeamName: out.currentTeamName || "", player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
 }
 
