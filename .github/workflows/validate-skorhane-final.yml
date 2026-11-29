@@ -80,7 +80,7 @@ jobs:
               "bounded migration (no unfiltered totals-cache insert)": "from public.tm_league_player_season_totals v\non conflict" not in sql,
               "request-scoped cache values (no cross-request promises)": "const INFLIGHT = new Map()" not in worker and "Cloudflare isolates share module globals" in worker,
               "cached player profile snapshot": "tm-player-profile-bundle:v6:" in worker and 'pf52:' in worker,
-              "referee stats and search": "apiFootballRefereeStats" in worker and 'p === "/referee-stats"' in worker and 'type==="referee"' in worker,
+              "referee stats and search": "apiFootballRefereeStats" in worker and 'p === "/referee-stats"' in worker and ("type==='referee'" in html or 'type==="referee"' in html),
               "pre-match absences": "apiFootballMatchAbsences" in worker and 'p === "/match-absences"' in worker and "matchPreMatchAvailabilityHTML" in html,
               "live pressure graph above timeline": "matchPressureGraphHTML" in html and "match-pressure-svg" in html,
               "live projected standings": "projectLiveMatchStandings" in html and "live-point-delta" in html,
