@@ -5117,7 +5117,7 @@ document.addEventListener('click',e=>{
       const item=readPlayerFavorites().find(row=>String(row.name||'')===name)||{name};
       openPlayer(item);
     }else{
-      openTeam(JSON.stringify(['','tur.1',name,name,'','']));
+      openTeam(JSON.stringify(['','',name,name,'','']));
     }
     return;
   }
