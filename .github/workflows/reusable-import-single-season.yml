@@ -75,6 +75,7 @@ jobs:
           REQUEST_DELAY_MIN_SECONDS: "4.0"
           REQUEST_DELAY_MAX_SECONDS: "6.0"
           HTTP_MAX_RETRIES: "4"
+          EMPTY_SQUAD_RETRIES: "3"
           HTTP_TIMEOUT_SECONDS: "45"
         run: |
           set -euo pipefail
