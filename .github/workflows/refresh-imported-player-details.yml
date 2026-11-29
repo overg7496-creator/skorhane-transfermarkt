@@ -1,8 +1,6 @@
 name: SkorHane Yeni Kadro Oyuncu Detayları
 
 on:
-  schedule:
-    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       seen_after:
@@ -43,17 +41,11 @@ on:
           - "4"
           - "5"
         default: ALL
-  push:
-    branches: [main]
-    paths:
-      - "database/015_five_team_detail_workers.sql"
-      - "database/016_latest_season_detail_workers.sql"
-      - "database/017_detail_worker_candidate_cache.sql"
-      - "database/018_missing_field_only_team_workers.sql"
-      - ".github/workflows/refresh-imported-player-details.yml"
-      - "sync/sync_transfermarkt.py"
-      - "tests/test_native_transfermarkt_fallback.py"
-
+      force_refresh:
+        description: "Kaynak sağlayıcı düzeltildikten sonra kaynak-bekleyen oyuncuları tekrar kontrol et."
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: write
@@ -321,7 +313,7 @@ jobs:
           TM_NATIVE_API_BATCH_SIZE: "25"
           TM_MAX_PLAYERS_PER_RUN: "80"
           TM_DETAIL_PRESEED_ALL_HISTORY: "true"
-          TM_DETAIL_FORCE_MISSING_FIELD_REFRESH: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'force-missing-field-refresh:') && 'true' || 'false' }}
+          TM_DETAIL_FORCE_MISSING_FIELD_REFRESH: ${{ inputs.force_refresh && 'true' || 'false' }}
           TM_DETAIL_COMPETITION_ID: ${{ matrix.competition_id }}
           TM_DETAIL_WORKER_SHARDS: ${{ matrix.worker_shards }}
           TM_DETAIL_MAX_RUNTIME_SECONDS: "14400"
@@ -336,8 +328,104 @@ jobs:
         run: |
           echo "Yeni kadro oyuncuları zaman aralığı: $TM_DETAIL_SQUAD_SEEN_AFTER - $TM_DETAIL_SQUAD_SEEN_BEFORE"
           python sync/sync_transfermarkt.py refresh-imported-details
-# 27-worker missing-field sweep: 3 workers per league, force missing-field refresh.
 
-# Retest trigger after the 27-worker matrix assertions were updated.
+  # Worker API success is not proof that missing fields were repaired.
+  # Refresh the candidate view and fail the workflow while any audited gap remains.
+  verify-missing-fields:
+    if: always()
+    needs: refresh-player-details
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh cache and verify persisted fields
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MATRIX_RESULT: ${{ needs.refresh-player-details.result }}
+          COMPETITION_ID: ${{ inputs.competition_id || 'ALL' }}
+          WORKER_SHARD: ${{ inputs.worker_shard || 'ALL' }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          headers=(
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY"
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY"
+            -H "Content-Type: application/json"
+          )
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            "${headers[@]}" --data '{}' \
+            "${SUPABASE_URL%/}/rest/v1/rpc/tm_refresh_detail_preseed_candidates_cache" \
+            > "$RUNNER_TEMP/cache-refresh.json"
 
-# Fresh audited retry: 2026-11-29 08:49 UTC; 3 disjoint workers per league.
+          candidates_url="${SUPABASE_URL%/}/rest/v1/tm_detail_missing_field_candidates_by_team_worker?select=worker_competition_id,worker_shard_id,tm_id,name,team_name,needs_photo,needs_market_value,needs_position,needs_current_season_stats&limit=1000"
+          if [[ "$COMPETITION_ID" != "ALL" ]]; then
+            candidates_url+="&worker_competition_id=eq.$COMPETITION_ID"
+          fi
+          case "$WORKER_SHARD" in
+            1|2) candidates_url+="&worker_shard_id=in.(1,2)" ;;
+            3|4) candidates_url+="&worker_shard_id=in.(3,4)" ;;
+            5) candidates_url+="&worker_shard_id=eq.5" ;;
+          esac
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            "${headers[@]}" "$candidates_url" > "$RUNNER_TEMP/unresolved.json"
+
+          python - <<'PY'
+          import collections
+          import json
+          import os
+          from pathlib import Path
+
+          rows = json.loads(Path(os.environ["RUNNER_TEMP"] + "/unresolved.json").read_text(encoding="utf-8"))
+          if not isinstance(rows, list):
+              raise SystemExit("Eksik alan kontrolü geçersiz JSON döndürdü.")
+
+          groups = collections.defaultdict(lambda: collections.Counter())
+          for row in rows:
+              league = row.get("worker_competition_id") or "?"
+              groups[league]["players"] += 1
+              for field in ("needs_photo", "needs_market_value", "needs_position", "needs_current_season_stats"):
+                  if row.get(field):
+                      groups[league][field] += 1
+
+          lines = ["## Eksik alan doğrulaması", ""]
+          lines.append(f"Kontrol edilen lig kapsamındaki eksik oyuncu sayısı: **{len(rows)}**")
+          lines.append("")
+          if groups:
+              lines.append("| Lig | Oyuncu | Fotoğraf | Piyasa değeri | Pozisyon | Sezon istatistiği |")
+              lines.append("|---|---:|---:|---:|---:|---:|")
+              for league in sorted(groups):
+                  counts = groups[league]
+                  lines.append(
+                      f"| {league} | {counts['players']} | {counts['needs_photo']} | "
+                      f"{counts['needs_market_value']} | {counts['needs_position']} | "
+                      f"{counts['needs_current_season_stats']} |"
+                  )
+              lines.append("")
+              lines.append("### İlk 40 çözülmemiş kayıt")
+              for row in rows[:40]:
+                  fields = [
+                      label for field, label in (
+                          ("needs_photo", "fotoğraf"),
+                          ("needs_market_value", "piyasa değeri"),
+                          ("needs_position", "pozisyon"),
+                          ("needs_current_season_stats", "sezon istatistiği"),
+                      ) if row.get(field)
+                  ]
+                  lines.append(
+                      f"- {row.get('worker_competition_id')} · {row.get('name')} "
+                      f"({row.get('team_name')}) — {', '.join(fields)}"
+                  )
+          else:
+              lines.append("Seçilen kapsamda eksik alan kalmadı.")
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          if os.environ.get("MATRIX_RESULT") != "success":
+              raise SystemExit(f"Worker matrisi başarılı tamamlanmadı: {os.environ.get('MATRIX_RESULT')}")
+          if rows:
+              raise SystemExit(
+                  f"{len(rows)} oyuncuda eksik alan devam ediyor. "
+                  "API isteklerinin başarılı olması veri onarımı sayılmaz."
+              )
+          print("Seçilen kapsamda tüm eksik alanlar kapatıldı.")
+          PY
