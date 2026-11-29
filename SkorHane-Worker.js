@@ -7767,22 +7767,23 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   const roundNumber=value=>{const s=String(value||"").trim();const m=s.match(/(?:matchday|gameweek|week|hafta|round)\D*(\d+)|(?:regular season|league stage)\s*[-–:]\s*(\d+)|(\d+)(?:st|nd|rd|th|\.)?\s*(?:matchday|gameweek|week|hafta|round)|^(\d+)$/i);return m?Number(m[1]||m[2]||m[3]||m[4]):null};
   const roundValue=match=>String(match&& (match.round_name||match.round||match.league&&match.league.round||match.fixture&&match.fixture.round||match.matchday)||"").trim();
   const wantedRound=week.startsWith("round:")?roundNumber(week.slice(6)):null;
+  const weekMondaySet=weekDates&&weekDates.size?new Set([...weekDates].map(monday).filter(Boolean)):null;
   const selected = matches.filter(match => {
-    // UI sends the exact fixture dates belonging to the selected round. Prefer this
-    // authoritative set over inconsistent provider matchday metadata (e.g. final
-    // fixture of round 12 incorrectly tagged as round 13 by a feed).
-    if (datePart && weekDates && weekDates.size) return weekDates.has(String(pitchDateString(match)||"").slice(0,10));
-    if (weekDates && weekDates.size) return weekDates.has(monday(pitchDateString(match)));
+    // UI can send either exact dates or one/more dates describing a calendar week.
+    // Match exact dates first; for week mode compare normalized Mondays.
+    const day=String(pitchDateString(match)||"").slice(0,10);
+    if (datePart && weekDates && weekDates.size) return weekDates.has(day);
+    if (weekMondaySet && weekMondaySet.size) return weekMondaySet.has(monday(day));
     if (week.startsWith("round:") && wantedRound!=null) {const actual=roundNumber(roundValue(match));if(actual!=null)return actual===wantedRound;}
     if (week.startsWith("round:")) return roundValue(match)===week.slice(6);
     return false;
   }).sort((a,b)=>String(pitchDateString(b)).localeCompare(String(pitchDateString(a))));
-  // Provider rounds occasionally disagree with kickoff dates. If the exact round/date
-  // slice is empty, retry the same selection by its calendar week, then by round number.
-  if (!selected.length && weekDates && weekDates.size) {
+  // Provider rounds occasionally disagree with kickoff dates. If an exact date
+  // selection is empty, fall back to the calendar week containing those dates.
+  if (!selected.length && datePart && weekMondaySet && weekMondaySet.size) {
     for (const match of matches) {
-      const day = pitchDateString(match);
-      if (weekDates.has(monday(day))) selected.push(match);
+      const day = String(pitchDateString(match)||"").slice(0,10);
+      if (weekMondaySet.has(monday(day))) selected.push(match);
     }
   }
   if (!selected.length && wantedRound != null) {
@@ -7869,14 +7870,16 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
     if (item.status !== "fulfilled") { failedMatches++; continue; }
     for (const p of item.value || []) {
       let old = aggregate.get(p.id);
-      if (!old) { old = { ...p, ratingTotal: 0, apps: 0, goals: 0, assists: 0, minutes: 0 }; aggregate.set(p.id, old); }
-      old.ratingTotal += p.rating; old.apps++; old.goals += p.goals; old.assists += p.assists; old.minutes += p.minutes;
+      if (!old) { old = { ...p, ratingTotal: 0, ratingCount: 0, apps: 0, goals: 0, assists: 0, minutes: 0 }; aggregate.set(p.id, old); }
+      old.apps++;
+      if(p.rating!=null&&Number.isFinite(Number(p.rating))){old.ratingTotal+=Number(p.rating);old.ratingCount++;}
+      old.goals += p.goals; old.assists += p.assists; old.minutes += p.minutes;
       if (!old.photo && p.photo) old.photo = p.photo;
       if (!old.position && p.position) old.position = p.position;
       if (!old.team && p.team) { old.team = p.team; old.teamLogo = p.teamLogo; }
     }
   }
-  const players = [...aggregate.values()].map(p=>({...p,rating:p.apps?Number((p.ratingTotal/Math.max(1,p.apps)).toFixed(2)):null, appearances:p.apps})).sort((a,b)=>(b.rating??-1)-(a.rating??-1) || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
+  const players = [...aggregate.values()].map(p=>({...p,rating:p.ratingCount?Number((p.ratingTotal/p.ratingCount).toFixed(2)):null, appearances:p.apps})).sort((a,b)=>(b.rating??-1)-(a.rating??-1) || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
   const group = p => { const pos=String(p.position||"").toUpperCase(); if (/^(GK|G|GOALIE|KEEPER)$/.test(pos)) return "GK"; if (/^(DF|DEF|CB|LB|RB|WB|LWB|RWB|SW|RCB|LCB)$/.test(pos)) return "DF"; if (/^(MF|MID|DM|CDM|CM|AM|CAM|LM|RM|RDM|LDM|LCM|RCM|RAM|LAM)$/.test(pos)) return "MF"; if (/^(FW|FWD|ST|CF|SS|LW|RW|LWF|RWF|RCF|LCF)$/.test(pos)) return "FW"; return ""; };
   // Mevki kontenjanları sabit 4-3-3'tür. Bir oyuncunun gerçek mevkii bilinmiyorsa
   // puanı yüksek diye başka hatta yerleştirilmez; yanlış mevki yerine eksik XI gösterilir.
