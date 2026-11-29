@@ -220,6 +220,36 @@ class SquadSyncTests(unittest.TestCase):
             self.assertTrue(squads.is_historical_season("2025"))
             self.assertFalse(squads.is_historical_season("2026"))
 
+    def test_verified_snapshot_is_limited_to_the_two_exact_2025_clubs(self):
+        tondela = squads.fetch_squad_from_verified_snapshot("7179", "2025", "CD Tondela")
+        vitoria = squads.fetch_squad_from_verified_snapshot("2420", "2025", "Vitória Guimarães SC")
+        self.assertEqual(len(tondela["players"]), 26)
+        self.assertEqual(len(vitoria["players"]), 39)
+        self.assertEqual(len({p["id"] for p in tondela["players"]}), 26)
+        self.assertEqual(len({p["id"] for p in vitoria["players"]}), 39)
+        self.assertTrue(all(p["_source"] == "transfermarkt_official_squad_snapshot" for p in tondela["players"]))
+        self.assertTrue(all(p["_source_url"].startswith("https://www.transfermarkt.") for p in vitoria["players"]))
+        self.assertIsNone(squads.fetch_squad_from_verified_snapshot("7179", "2024", "CD Tondela"))
+        self.assertIsNone(squads.fetch_squad_from_verified_snapshot("2503", "2025", "Boavista FC"))
+        self.assertIsNone(squads.fetch_squad_from_verified_snapshot("7179", "2026", "CD Tondela"))
+
+    def test_verified_snapshot_rejects_corrupt_or_duplicate_player_ids(self):
+        valid = squads.fetch_squad_from_verified_snapshot("7179", "2025", "CD Tondela")
+        self.assertIsNotNone(valid)
+        original = valid["players"][1]["id"]
+        valid["players"][1]["id"] = valid["players"][0]["id"]
+        with patch.object(squads.json, "loads", return_value={
+            "clubs": {
+                "7179": {
+                    "players": valid["players"],
+                    "expected_player_count": 26,
+                    "source_url": "https://www.transfermarkt.de/cd-tondela/kader/verein/7179/saison_id/2025",
+                }
+            }
+        }):
+            self.assertIsNone(squads.fetch_squad_from_verified_snapshot("7179", "2025", "CD Tondela"))
+        valid["players"][1]["id"] = original
+
     def test_transfermarkt_html_parser_extracts_only_players_from_squad_table(self):
         html = """
         <table class="items">
