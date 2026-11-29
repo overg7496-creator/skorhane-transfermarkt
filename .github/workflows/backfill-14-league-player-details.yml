@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-14-league-player-details-all-waves
+  group: skorhane-14-league-player-details-v2
   cancel-in-progress: false
 
 jobs:
