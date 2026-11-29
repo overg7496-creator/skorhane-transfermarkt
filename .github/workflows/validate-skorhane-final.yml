@@ -86,7 +86,7 @@ jobs:
               "Transfermarkt direct search route": 'p === "/tm-search"' in worker and 'tm-search-v1:' in worker,
               "Transfermarkt-first player photos": "out.tm && out.tm.photo" in worker and "const tmPortrait=(i&&i.tm&&i.tm.photo)" in html,
               "Transfermarkt-first club logo dictionary": "tm-club-directory:standings:v1" in worker and "tm_club_directory?select=name,short_name,logo_url" in worker,
-              "standings missing-logo enrichment": "standings:v7:" in worker and "attachCareerTeamLogos(env, logoRefs.map(ref => ref.target))" in worker,
+              "standings missing-logo enrichment": "standings:v8:" in worker and "enrichStandingsTeamLogos(env, body.tables)" in worker and "tm-club-directory:standings:v1" in worker,
               "wide player comparison modal": "max-width:920px!important" in html and "width:min(94vw,920px)" in html,
               "search category labels": "search-type-btn small" in html and "'+l+'</small></button>'" in html,
               "two-column vertical player photo showcase": "search-player-showcase-grid" in html and "data-search-showcase-player" in html and "loadSearchShowcasePlayers" in html,
