@@ -164,7 +164,7 @@ def supabase_http_request(
                 "Supabase %s bağlantı/yanıt hatası; %s/%s deneme sonrası tekrar deneniyor: %s",
                 operation, attempt + 1, attempts, safe_error_for_log(last_error),
             )
-            time.sleep(wait_seconds + random.uniform(0.2, 1.0))
+            time.sleep(wait_seconds + random.uniform(2.0, 6.0))
 
     raise RuntimeError(
         f"Supabase {operation} {attempts} denemede başarısız: {safe_error_for_log(last_error)}"
