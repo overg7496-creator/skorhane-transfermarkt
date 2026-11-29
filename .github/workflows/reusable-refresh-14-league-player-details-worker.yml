@@ -1,0 +1,172 @@
+name: Reusable — SkorHane 14-League Player Detail Worker
+
+on:
+  workflow_call:
+    inputs:
+      worker_id:
+        description: Fixed worker identifier from the assignment manifest
+        required: true
+        type: string
+      phase:
+        description: Sequential wave number (1-3)
+        required: true
+        type: number
+      competition_id:
+        description: Single league assigned to this worker
+        required: true
+        type: string
+      competition_name:
+        description: League display name
+        required: true
+        type: string
+      team_summary:
+        description: Exact clubs assigned to this worker
+        required: true
+        type: string
+      player_ids:
+        description: Immutable comma-separated player IDs
+        required: true
+        type: string
+      player_count:
+        description: Number of unique assigned players
+        required: true
+        type: number
+      team_count:
+        description: Number of assigned teams
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-player-details:
+    name: ${{ inputs.worker_id }} · ${{ inputs.competition_id }} · ${{ inputs.player_count }} players
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    concurrency:
+      group: skorhane-14-league-player-detail-${{ inputs.worker_id }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FELIPE_API_BASE: http://127.0.0.1:8000
+      TM_SEASON: "2026"
+      TM_NATIVE_API_BASE: https://tmapi.transfermarkt.technology
+      TM_NATIVE_API_BATCH_SIZE: "25"
+      TM_DETAIL_PLAYER_IDS: ${{ inputs.player_ids }}
+      TM_DETAIL_REQUESTED_ENDPOINTS: market_value,transfers,stats,injuries
+      TM_DETAIL_MAX_RUNTIME_SECONDS: "10200"
+      TM_DETAIL_PRESEED_ALL_HISTORY: "false"
+      TM_DETAIL_WORKER_LABEL: ${{ inputs.worker_id }}
+      FELIPE_DELAY_MIN_SECONDS: "8.0"
+      FELIPE_DELAY_MAX_SECONDS: "9.5"
+      TM_MAX_MATCH_PAGES: "5"
+      HTTP_MAX_RETRIES: "4"
+      HTTP_TIMEOUT_SECONDS: "45"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate immutable worker assignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          ids = [part.strip() for part in os.environ["TM_DETAIL_PLAYER_IDS"].split(",") if part.strip()]
+          if len(ids) != int(os.environ["EXPECTED_PLAYER_COUNT"]):
+              raise SystemExit("Atanan oyuncu sayısı girişle uyuşmuyor.")
+          if len(ids) != len(set(ids)):
+              raise SystemExit("İşçi oyuncu listesinde yinelenen ID var.")
+          if any(not value.isdigit() for value in ids):
+              raise SystemExit("İşçi oyuncu ID listesi sayısal değil.")
+          if not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+              raise SystemExit("Supabase worker secrets eksik.")
+          print(
+              f"Dalga={os.environ['PHASE']} | İşçi={os.environ['WORKER_ID']} | "
+              f"Lig={os.environ['COMPETITION_ID']} | Takım={os.environ['EXPECTED_TEAM_COUNT']} | "
+              f"Oyuncu={len(ids)}"
+          )
+          print("Sabit takım kapsamı: " + os.environ["TEAM_SUMMARY"])
+          PY
+        env:
+          EXPECTED_PLAYER_COUNT: ${{ inputs.player_count }}
+          EXPECTED_TEAM_COUNT: ${{ inputs.team_count }}
+          WORKER_ID: ${{ inputs.worker_id }}
+          PHASE: ${{ inputs.phase }}
+          COMPETITION_ID: ${{ inputs.competition_id }}
+          TEAM_SUMMARY: ${{ inputs.team_summary }}
+
+      - name: Compile and test worker code
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_transfermarkt.py sync/verify_player_detail_snapshots.py
+          python -m unittest tests.test_missing_field_workers -v
+
+      - name: Start isolated Transfermarkt API (v5.0.0)
+        env:
+          RATE_LIMITING_ENABLE: "false"
+          TFMKT_MAX_CONCURRENCY: "1"
+          TFMKT_TIMEOUT_SECONDS: "30"
+          CACHE_TTL_SECONDS: "600"
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Felipe API 120 saniye içinde başlamadı."
+            exit 1
+          fi
+          echo "İzole Transfermarkt API hazır."
+
+      - name: Fetch and verify all four detail sections
+        shell: bash
+        env:
+          WORKER_ID: ${{ inputs.worker_id }}
+        run: |
+          set -euo pipefail
+          verified=0
+          for pass in 1 2; do
+            echo "İşçi ${WORKER_ID}: veri senkronizasyonu turu ${pass}/2"
+            if ! python sync/sync_transfermarkt.py refresh-imported-details; then
+              echo "Senkronizasyon komutu hata verdi; sabit oyuncu listesiyle tekrar denenecek."
+            fi
+            if python sync/verify_player_detail_snapshots.py --worker-id "$WORKER_ID"; then
+              verified=1
+              break
+            fi
+            if [ "$pass" -lt 2 ]; then
+              echo "Eksik kaynak kayıtları var; aynı işçi kapsamı 90 saniye sonra tekrar taranacak."
+              sleep 90
+            fi
+          done
+          if [ "$verified" -ne 1 ]; then
+            echo "İşçi ${WORKER_ID}: tüm oyuncuların dört bölüm kaydı doğrulanamadı."
+            exit 1
+          fi
+
+      - name: Stop local API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
