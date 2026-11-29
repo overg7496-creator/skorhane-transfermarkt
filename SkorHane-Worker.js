@@ -8649,6 +8649,14 @@ export default {
         const date=(q.get("date")||"").slice(0,10),home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100);
         if(!fixtureId&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away))return json({error:"Eksik oyuncu sorgusu için maç kimliği veya tarih/takım bilgileri gerekli."},400);
         res=await cached("match-absences-route:v1:"+[fixtureId,date,pitchNorm(home),pitchNorm(away)].join(":"),async()=>({body:await apiFootballMatchAbsences(env,{fixtureId,date,home,away}),ttl:1800}));
+      } else if (p === "/tm-player-photo") {
+        const tmId=(q.get("tm")||q.get("id")||"").replace(/\D/g,"");
+        if(!tmId)return json({error:"Transfermarkt oyuncu kimliği gerekli."},400);
+        res=await cached("tm-player-photo:v1:"+tmId,async()=>{
+          const profile=await tmPlayerSummary(env,tmId);
+          const photo=String(profile&&profile.photo||"");
+          return {body:{tm:tmId,photo,photos:photo?[photo]:[],available:/^https?:\/\//i.test(photo)},ttl:photo?86400:600};
+        });
       } else if (p === "/player") {
         const slug = (q.get("slug") || "").trim(), nm = (q.get("name") || "").trim().slice(0, 80), tmId = (q.get("tm") || "").replace(/\D/g, ""), tsId = (q.get("tsdb") || "").replace(/\D/g, ""), afId = (q.get("af") || "").replace(/\D/g, ""), espnId = (q.get("espn") || "").replace(/\D/g, ""), teamHint = (q.get("team") || "").slice(0, 100), posHint = (q.get("pos") || "").slice(0, 40), wk = (q.get("wiki") || "").slice(0, 120), initialPhoto = (q.get("photo") || "").slice(0, 500), pitchId = (q.get("pitch") || "").trim().slice(0, 80), pitchCode = canonicalPitchLeagueCode(q.get("pitchCode") || ""), pitchYear = String(q.get("pitchYear") || "").slice(0, 4), part = q.get("part") === "info" ? "info" : q.get("part") === "stats" ? "stats" : "all", role = q.get("role") === "coach" ? "coach" : "player";
         if (slug && !/^[A-Za-z0-9._\/-]{2,120}$/.test(slug)) return json({ error: "Geçersiz oyuncu" }, 400);
