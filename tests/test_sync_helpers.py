@@ -946,6 +946,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertNotIn('cron: "17 * * * *"', workflow)
         self.assertIn("verify-missing-fields:", workflow)
         self.assertIn("force_refresh:", workflow)
+        self.assertIn("always() && inputs.seen_after == '' && inputs.seen_before == ''", workflow)
         self.assertNotRegex(workflow, r"(?m)^\s+workflow_run:")
 
     def test_worker_does_not_invent_current_club_for_unattributed_stats(self):
