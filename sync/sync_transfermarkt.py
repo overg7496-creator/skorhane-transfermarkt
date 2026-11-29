@@ -1585,10 +1585,7 @@ def sync_felipeall(
         if not tm_id:
             raise RuntimeError("tm_players kaydında oyuncu ID'si boş; kuyruk güvenli şekilde durduruldu.")
         state = states.get(tm_id, {})
-        allow_explicit_recheck = (
-            bool(explicit_player_ids)
-            and state.get("status") in {"completed", "awaiting_source", "blocked"}
-        ) or (
+        allow_explicit_recheck = bool(explicit_player_ids) or (
             force_missing_field_refresh
             and state.get("status") in {"completed", "awaiting_source", "blocked"}
         )
