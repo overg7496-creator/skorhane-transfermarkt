@@ -7829,9 +7829,12 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   // and a real score. The "played" filter has differed by league/provider.
   const allMatches = await pitchLeagueMatches(env, league.id, league.season, "all");
   const matches = allMatches.filter(match => {
-    const status = pitchMatchStatus(match && (match.status || match.fixture && match.fixture.status));
-    const hasScore = match && match.score_home != null && match.score_away != null
-      && match.score_home !== "" && match.score_away !== "";
+    const rawStatus = match && (match.status || match.fixture && match.fixture.status || match.state);
+    const status = pitchMatchStatus(rawStatus);
+    const score = match && (match.score || match.scores || match.goals || {});
+    const homeScore = match && (match.score_home ?? match.home_score ?? match.scoreHome ?? score.home ?? score.home_score);
+    const awayScore = match && (match.score_away ?? match.away_score ?? match.scoreAway ?? score.away ?? score.away_score);
+    const hasScore = homeScore != null && awayScore != null && homeScore !== "" && awayScore !== "";
     return ["FT","AET","PEN","AWD","WO"].includes(status) || hasScore;
   });
   const rawWeek = String(weekKey || "all"),parts=rawWeek.split("|dates:"),week=parts[0];
@@ -7839,7 +7842,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   const datePart=parts[1]||"";
   const weekDates = week.startsWith("week:") ? new Set(week.slice(5).split(",").filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x))) : datePart ? new Set(datePart.split(",").filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))) : null;
   const roundNumber=value=>{const s=String(value||"").trim();const m=s.match(/(?:matchday|gameweek|week|hafta|round)\D*(\d+)|(?:regular season|league stage)\s*[-–:]\s*(\d+)|(\d+)(?:st|nd|rd|th|\.)?\s*(?:matchday|gameweek|week|hafta|round)|^(\d+)$/i);return m?Number(m[1]||m[2]||m[3]||m[4]):null};
-  const roundValue=match=>String(match&& (match.round_name||match.round||match.league&&match.league.round||match.fixture&&match.fixture.round||match.matchday)||"").trim();
+  const roundValue=match=>String(match&& (match.matchday||match.matchday_number||match.round_number||match.round_name||match.round||match.league&&match.league.round||match.fixture&&match.fixture.round)||"").trim();
   const wantedRound=week.startsWith("round:")?roundNumber(week.slice(6)):null;
   const weekMondaySet=weekDates&&weekDates.size?new Set([...weekDates].map(monday).filter(Boolean)):null;
   const selected = matches.filter(match => {
@@ -7865,20 +7868,29 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   }
   if (!selected.length) return { code, league: league.name, season: league.season, week, matchCount: 0, players: [], bestEleven: [], message: "Seçilen haftada tamamlanmış maç/oyuncu kaydı bulunamadı." };
   const settled = await pitchAllSettledLimit(selected, 8, async match => {
-    const id = String(match.id || match.match_id || ""); if (!id) return [];
-    // Match-player statistics contain ratings and portraits; lineup feed supplies the real
-    // position/formation so the XI is not assembled from guessed position_id values.
+    const id = String(match.id || match.match_id || match.matchId || ""); if (!id) return [];
+    // PitchAPI player ratings and lineup roles are read from the same match ID.
     const [result, lineupResult, advancedResult] = await Promise.all([
-      cached("pitch:week-team-lines:v6:" + id, async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/players"),ttl:900})),
-      cached("pitch:week-team-lineups:v6:" + id, async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/lineups"),ttl:900})).catch(()=>({body:{}})),
-      cached("pitch:week-team-advanced:v3:" + id, async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:900})).catch(()=>({body:{}})),
+      cached("pitch:week-team-lines:v7:" + id, async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/players"),ttl:900})),
+      cached("pitch:week-team-lineups:v7:" + id, async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/lineups"),ttl:900})).catch(()=>({body:{}})),
+      cached("pitch:week-team-advanced:v4:" + id, async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:900})).catch(()=>({body:{}})),
     ]);
     const home = match.home_team || {}, away = match.away_team || {};
     const root = lineupResult.body && (lineupResult.body.data || lineupResult.body) || {};
     const lineupRoot = root.lineups || root;
-    const sideValue = key => lineupRoot[key] || lineupRoot[key + "_team"] || lineupRoot[key + "Team"] || {};
-    const startersOf = side => Array.isArray(side) ? side : (side.starters || side.startXI || side.start_xi || side.starting_xi || side.startingXI || side.starting_players || []);
-    const roleByPlayer = new Map();
+    const sideValue = key => lineupRoot[key] || lineupRoot[key + "_team"] || lineupRoot[key + "Team"] ||
+      lineupRoot[key + "_lineup"] || lineupRoot[key + "Lineup"] || {};
+    const startersOf = side => {
+      if (Array.isArray(side)) return side;
+      const nested = side && (side.lineup || side.starting_lineup || side.startingLineup || side.starting_xi || side.startXI);
+      if (Array.isArray(nested)) return nested;
+      const rows = side && (side.starters || side.starting_players || side.startingPlayers || side.players);
+      return Array.isArray(rows) ? rows.filter(player => {
+        const p = player && player.player && typeof player.player === "object" ? {...player,...player.player} : player || {};
+        return p.is_starter === false || p.isStarter === false || p.substitute === true || p.is_substitute === true ? false : true;
+      }) : [];
+    };
+    const roleByPlayer = new Map(), roleByPlayerName = new Map();
     const broadRole = value => {
       const pos = pitchNormalizeLineupPosition(value);
       if (/^(GK|G|GOALIE|KEEPER)$/.test(pos)) return "GK";
@@ -7891,19 +7903,21 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       const side = sideValue(sideKey), starters = startersOf(side);
       const entries = starters.map(entry => {
         const player = entry && entry.player && typeof entry.player === "object" ? {...entry,...entry.player} : (entry || {});
-        return { id:String(player.player_id || player.id || ""), role:broadRole((player.position&&typeof player.position==="object"?(player.position.short_name||player.position.shortName||player.position.abbreviation||player.position.name||player.position.label):player.position) || player.position_name || player.positionName || player.role || ""), x:Number(player.pitch_x), y:Number(player.pitch_y) };
-      }).filter(x => x.id);
-      for (const x of entries) if (x.role) roleByPlayer.set(x.id,x.role);
+        const rawPosition = player.position && typeof player.position === "object"
+          ? (player.position.short_name || player.position.shortName || player.position.abbreviation || player.position.name || player.position.label)
+          : player.position;
+        return { id:String(player.player_id || player.id || ""), name:String(player.name || player.full_name || player.short_name || ""), role:broadRole(rawPosition || player.position_name || player.positionName || player.role || ""), x:Number(player.pitch_x), y:Number(player.pitch_y) };
+      }).filter(x => x.id || x.name);
+      for (const x of entries) if (x.role) {
+        if (x.id) roleByPlayer.set(x.id,x.role);
+        if (x.name) roleByPlayerName.set(pitchNorm(x.name),x.role);
+      }
       // Mevkiyi yalnızca açık PitchAPI mevki alanından alıyoruz.
       // pitch_x/pitch_y ve position_id diziliş koordinatıdır; mevki gibi yorumlanmaz.
     }
-    const standardRows=pitchUnwrapList(result.body,["players"]),advancedRows=pitchUnwrapList(advancedResult.body,["players","statistics"]);
+    const standardRows=pitchUnwrapList(result.body,["players","player_stats","statistics"]),advancedRows=pitchUnwrapList(advancedResult.body,["players","player_stats","statistics"]);
     const advancedById=new Map(),advancedByName=new Map();
     for(const row of advancedRows){const player=row&&(row.player||row.person)||{},pid=String(player.id||player.player_id||row.player_id||row.playerId||""),pname=player.name||player.full_name||player.short_name||row.player_name||"";const rating=pitchMetricValue(row,["rating","rating_title","average_rating"]);if(rating==null||!Number.isFinite(Number(rating))||Number(rating)<=0)continue;const info={rating:Number(rating),row,player};if(pid)advancedById.set(pid,info);if(pname)advancedByName.set(pitchNorm(pname),info)}
-    let apiFootballRatings=[];
-    if(standardRows.some(row=>{const v=pitchMetricValue(row,["rating","rating_title","average_rating"]);return v==null||!Number.isFinite(Number(v))||Number(v)<=0})||advancedRows.length===0){
-      apiFootballRatings=await pitchApiFootballRatingsForMatch(env,{...match,home_team:home,away_team:away,time_utc:pitchDateString(match),status:"FT"},match).catch(()=>[]);
-    }
     const standardIds=new Set(standardRows.map(row=>{const player=row&&(row.player||row.person)||{};return String(player.id||player.player_id||row.player_id||row.playerId||"")}));
     const mergedRows=standardRows.slice();
     for(const row of advancedRows){const player=row&&(row.player||row.person)||{},pid=String(player.id||player.player_id||row.player_id||row.playerId||"");if(pid&&!standardIds.has(pid))mergedRows.push(row)}
@@ -7916,18 +7930,8 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       const primaryRating=ratingValue!=null&&Number.isFinite(Number(ratingValue))&&Number(ratingValue)>0?Number(ratingValue):advanced&&advanced.rating;
       const teamIdForRating=String(row.team_id||row.team&&row.team.id||advanced&&advanced.row&&(advanced.row.team_id||advanced.row.team&&advanced.row.team.id)||"");
       const teamForRating=teamIdForRating&&String(home.id||"")===teamIdForRating?home:teamIdForRating&&String(away.id||"")===teamIdForRating?away:row.team||{};
-      const apiRating=primaryRating==null?pitchApiFootballRatingForPlayer(apiFootballRatings,{name},{name:teamForRating.name||""}):null;
-      let rating=primaryRating!=null?primaryRating:apiRating;
-      let ratingSource=primaryRating!=null?"PitchAPI":apiRating!=null?"API-Football":"";
-      if(rating==null){
-        const rawMetricKeys=["minutes","minutes_played","goals","assists","expected_goals","xg","expected_assists","xa","total_shots","shots","shots_on_target","key_passes","keypasses","tackles","interceptions","clearances","blocks","recoveries","duels_won","aerials_won","saves","yellow_cards","red_cards"];
-        const hasRealMetrics=rawMetricKeys.some(key=>pitchMetricValue(row,[key])!=null)
-          || !!(advanced&&rawMetricKeys.some(key=>pitchMetricValue(advanced.row,[key])!=null));
-        if(hasRealMetrics){
-          const calculated=pitchCalculatedPlayerRating(row,false)??(advanced&&pitchCalculatedPlayerRating(advanced.row,false));
-          if(calculated!=null){rating=calculated;ratingSource="SkorHane";}
-        }
-      }
+      let rating=primaryRating==null?null:primaryRating;
+      const ratingSource=rating==null?"PitchAPI puanı yayımlanmamış":"PitchAPI";
       // Preserve a real lineup/player row even when the provider publishes no rating.
       // The UI displays an em dash; it must not hide the week's XI or claim a fabricated score.
       if (rating != null && (!Number.isFinite(Number(rating)) || Number(rating) <= 0)) rating = null;
@@ -7935,7 +7939,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       const team = teamForRating;
       const rawPosition=row.position||row.position_name||row.positionName||player.position||player.position_name||player.positionName||row.role||player.role||"";
       const positionObject=rawPosition&&typeof rawPosition==="object"?(rawPosition.short_name||rawPosition.shortName||rawPosition.abbreviation||rawPosition.name||rawPosition.label||""):rawPosition;
-      const position = roleByPlayer.get(id) || pitchNormalizeLineupPosition(positionObject);
+      const position = roleByPlayer.get(id) || roleByPlayerName.get(pitchNorm(name)) || pitchNormalizeLineupPosition(positionObject);
       return { id, name, photo: player.image_url || player.photo || player.photo_url || "", team: team.name || "", teamLogo: team.image_url || team.logo || "", position, rating: rating==null?null:Number(rating), ratingSource:ratingSource||(rating==null?"Puan kaynağı yok":""), goals: pitchMetricValue(row,["goals"]) || 0, assists: pitchMetricValue(row,["assists"]) || 0, minutes: pitchMetricValue(row,["minutes","minutes_played"]) || 0 };
     }).filter(Boolean);
   });
@@ -7959,7 +7963,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   // puanı yüksek diye başka hatta yerleştirilmez; yanlış mevki yerine eksik XI gösterilir.
   const chosen = [], used = new Set();
   const take = (role, count) => {
-    const candidates = players.filter(p => group(p) === role).sort((a,b)=>(b.rating??-1)-(a.rating??-1) || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
+    const candidates = players.filter(p => p.rating!=null && Number.isFinite(Number(p.rating)) && group(p) === role).sort((a,b)=>b.rating-a.rating || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
     for (const p of candidates) {
       if (chosen.filter(x=>x.role===role).length >= count) break;
       if (used.has(p.id)) continue;
@@ -7971,7 +7975,12 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   const needsPhoto=chosen.filter(p=>!p.photo).slice(0,11);
   const photoResults=await Promise.allSettled(needsPhoto.map(p=>cached("pitch:week-player-photo:v3:"+p.id,async()=>({body:await pitchApiJSON(env,"/v1/players/"+encodeURIComponent(p.id)),ttl:2592000}))));
   for(let i=0;i<needsPhoto.length;i++){const r=photoResults[i];if(r.status!="fulfilled")continue;const root=r.value.body&&r.value.body.data||r.value.body||{};const p=root.player||root.profile||root;needsPhoto[i].photo=p.image_url||p.photo||p.photo_url||p.headshot||"";}
-  return { code, league: league.name, season: league.season, week, matchCount: selected.length, failedMatches, bestEleven: chosen.slice(0,11), players: players.slice(0,30), source: "PitchAPI maç oyuncu puanları" };
+  const bestEleven=chosen.slice(0,11);
+  const ratedPlayerCount=players.filter(player=>player.rating!=null&&Number.isFinite(Number(player.rating))).length;
+  const message=bestEleven.length===11?"":ratedPlayerCount
+    ? "PitchAPI bu hafta için yalnızca "+ratedPlayerCount+" puanlı oyuncu yayımladı; mevki doğrulamasıyla "+bestEleven.length+"/11 oyuncu seçilebildi."
+    : "PitchAPI bu haftanın maçlarında oyuncu puanı yayımlamamış. Gerçek puan bulunmadığı için sıralama uydurulmadı.";
+  return { code, league: league.name, season: league.season, week, matchCount: selected.length, failedMatches, ratedPlayerCount, bestEleven, players: players.slice(0,30), message, source: "PitchAPI maç oyuncu puanları" };
 }
 
 // ---------- Takım sayfası: bu sezonki maçlar, turnuvaya göre ----------
@@ -9199,7 +9208,7 @@ export default {
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
-        res=await cached("pitch:week-team:v11:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
+        res=await cached("pitch:week-team:v12:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
