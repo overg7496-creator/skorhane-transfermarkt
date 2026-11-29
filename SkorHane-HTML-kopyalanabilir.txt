@@ -4125,6 +4125,13 @@ const SEARCH_TYPE_ICONS={
 };
 const ST_TYPES=[['player','Futbolcu'],['coach','Teknik Direktör'],['team','Takım'],['league','Ligler']];
 const SEARCH_SHOWCASE_PLAYER_CACHE=new Map();
+const SEARCH_SHOWCASE_PLAYER_ALIASES={
+  vlahovic:{query:'Dušan Vlahović',tm:'357498'},
+  'muhammed salah':{query:'Mohamed Salah',tm:'148455'},
+  dju:{query:'Franculino',tm:'929090'},
+  'rafael leao':{query:'Rafael Leão',tm:'357164'},
+  mbappe:{query:'Kylian Mbappé',tm:'342229'}
+};
 const searchShowcaseNameKey=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g,' ').trim();
 function searchShowcasePlayerCard(name){
   const item=SEARCH_SHOWCASE_PLAYER_CACHE.get(searchShowcaseNameKey(name));
@@ -4148,16 +4155,15 @@ async function loadSearchShowcasePlayers(view){
   let cursor=0;
   await Promise.all(Array.from({length:4},async()=>{
     while(cursor<names.length){
-      const name=names[cursor++],key=searchShowcaseNameKey(name);
+      const name=names[cursor++],key=searchShowcaseNameKey(name),alias=SEARCH_SHOWCASE_PLAYER_ALIASES[key];
       if(SEARCH_SHOWCASE_PLAYER_CACHE.has(key))continue;
       try{
-        const result=await api('/tm-search?q='+encodeURIComponent(name));
+        const result=await api('/tm-search?q='+encodeURIComponent(alias&&alias.query||name));
         const items=Array.isArray(result&&result.items)?result.items:[];
-        const match=items.find(item=>searchShowcaseNameKey(item.name)===key)||items.find(item=>{
-          const candidate=searchShowcaseNameKey(item.name);
-          return candidate&&key&&(candidate.includes(key)||key.includes(candidate));
-        });
-        if(match)SEARCH_SHOWCASE_PLAYER_CACHE.set(key,match);
+        const match=(alias&&alias.tm&&items.find(item=>String(item.tm||'')===alias.tm))
+          ||(alias&&items.length===1?items[0]:null)
+          ||items.find(item=>searchShowcaseNameKey(item.name)===searchShowcaseNameKey(alias&&alias.query||name));
+        if(match)SEARCH_SHOWCASE_PLAYER_CACHE.set(key,{...match,showcaseLabel:name});
       }catch(_){}
     }
   }));
