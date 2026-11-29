@@ -3036,7 +3036,8 @@ async function loadMatchRefereeStats(view){
   }
 }
 function matchRefereeStatsHTML(m,view){
-  const name=matchRefereeName(m);if(!name)return "";
+  const name=matchRefereeName(m);
+  if(!name)return '<section class="match-referee-stats"><h3>Hakem İstatistikleri</h3><div class="empty">Bu maçın hakem bilgisi maç kaynağında yayımlanmamış.</div></section>';
   const data=view&&view.refereeStats;
   if(view&&view.refereeStatsLoading)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"empty\">"+esc(name)+" için geçmiş maç verileri yükleniyor…</div></section>";
   if(!data||!data.available)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"empty\">"+esc(data&&data.message||"Hakemin geçmiş kart ve penaltı kayıtları henüz bulunamadı.")+"</div></section>";
