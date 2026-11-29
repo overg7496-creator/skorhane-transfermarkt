@@ -1,13 +1,6 @@
 name: SkorHane — 14 Lig × 5 Sezon Kadro Aktarımı (Lig Başına 2 İşçi)
 
 on:
-  push:
-    branches: [history-import-14-leagues-2026]
-    paths:
-      - ".github/workflows/import-14-league-five-seasons.yml"
-      - ".github/workflows/reusable-import-single-season.yml"
-      - "sync/sync_squads_and_clubs.py"
-      - "tests/test_sync_squads_and_clubs.py"
   workflow_dispatch:
     inputs:
       seasons:
