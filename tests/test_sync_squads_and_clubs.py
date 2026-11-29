@@ -289,6 +289,45 @@ class SquadSyncTests(unittest.TestCase):
         self.assertEqual(api.call_args_list[0].args[0], api.call_args_list[1].args[0])
         self.assertIn("season_id=2025", api.call_args_list[1].args[0])
 
+    def test_exact_club_recovery_continues_to_roster_when_optional_profile_returns_502(self):
+        competition = {
+            "id": "PO1",
+            "name": "Liga Portugal",
+            "seasonId": "2024",
+            "clubs": [{"id": "4294", "name": "SC Farense"}],
+        }
+        squad = {"id": "4294", "players": [{"id": "123456", "name": "Recovery Player"}]}
+        with (
+            patch.object(squads, "require_config"),
+            patch.object(squads, "TM_LEAGUES", ["PO1"]),
+            patch.object(squads, "TM_SEASONS", ["2024"]),
+            patch.object(squads, "TM_CURRENT_SEASON", "2026"),
+            patch.object(squads, "TM_WORKER_INDEX", 0),
+            patch.object(squads, "TM_WORKER_COUNT", 1),
+            patch.object(squads, "TM_ONLY_CLUB_IDS", {"4294"}),
+            patch.object(squads, "TM_TEAMS_ONLY", False),
+            patch.object(squads, "SQUAD_AUTO_CONTINUE", False),
+            patch.object(
+                squads, "api_get",
+                side_effect=[
+                    competition,
+                    RuntimeError("Felipe API HTTP 502 (/clubs/4294/profile): upstream payload"),
+                    squad,
+                ],
+            ) as api,
+            patch.object(squads, "load_league_state", return_value={}),
+            patch.object(squads, "save_league_state") as save_state,
+            patch.object(squads, "save_club_metadata") as save_club,
+            patch.object(squads, "save_player") as save_player,
+        ):
+            count = squads.sync_squads_and_clubs()
+
+        self.assertEqual(count, 1)
+        self.assertEqual(api.call_args_list[2].args[0], "/clubs/4294/players?season_id=2024")
+        save_player.assert_called_once()
+        save_club.assert_called_once()
+        self.assertGreaterEqual(save_state.call_count, 2)
+
     def test_sync_uses_competition_and_club_roster_endpoints(self):
         competition = {
             "id": "TR1",
