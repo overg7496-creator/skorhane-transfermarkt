@@ -3221,7 +3221,7 @@ function sameTeam(a,b){if(!a||!b)return false;if(a.id&&b.id&&String(a.id)===Stri
 function stTables(tables,code,me){return tables.map(t=>{
     const rows=t.rows.map(r=>{
       const d=(r.desc||'').toLowerCase();
-      const c=/champions|promotion/.test(d)?'cl':/europa|conference|qualif/.test(d)?'eu':/relegation/.test(d)?'rl':'';
+      const c=/champions|promotion|play[\s-]?off|promotion playoff/.test(d)?'cl':/europa|conference|qualif/.test(d)?'eu':/relegation|drop zone/.test(d)?'rl':'';
       const df=r.diff==null?'':(r.diff>0?'+':'')+r.diff;
       const isMe=(Array.isArray(me)?me:[me]).filter(Boolean).some(team=>sameTeam(r.team,team));
       return `<tr class="${c}${isMe?' me':''}${r.projected?' live-projected':''}"><td class="rk">${r.rank}</td><td class="l" data-team="${esc(JSON.stringify([r.team.id||'',code,r.team.raw||r.team.name,r.team.name,'',r.team.afId||'']))}">${img(r.team.logo)}${esc(r.team.name)}</td><td>${r.played==null?'':r.played}</td><td>${r.win==null?'':r.win}</td><td>${r.draw==null?'':r.draw}</td><td>${r.lose==null?'':r.lose}</td><td>${df}</td><td class="pt">${r.points==null?'':r.points}${r.projected?'<small class="live-point-delta">+'+r.pointDelta+'</small>':''}</td></tr>`;
@@ -5373,6 +5373,16 @@ document.addEventListener('click',e=>{
 @media(prefers-reduced-motion:reduce){
   .sk-compare-overlay,.sk-compare-dialog,#shBody .search-quick-chip,#shBody .profile-compare-btn{animation:none!important;transition:none!important}
 }
+</style>
+
+<style id="skorhane-ttf-zone-highlights-20261130">
+#shBody .tb tr.cl td:first-child{box-shadow:inset 3px 0 0 #26bd78}
+#shBody .tb tr.eu td:first-child{box-shadow:inset 3px 0 0 #428fe5}
+#shBody .tb tr.rl td:first-child{box-shadow:inset 3px 0 0 #e0525b}
+#shBody .tb tr.cl{background:rgba(38,189,120,.075)}
+#shBody .tb tr.eu{background:rgba(66,143,229,.075)}
+#shBody .tb tr.rl{background:rgba(224,82,91,.075)}
+#shBody .tb tr.me{outline:1px solid rgba(241,196,70,.32);outline-offset:-1px}
 </style>
 
 </body>
