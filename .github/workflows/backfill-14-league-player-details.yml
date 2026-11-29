@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: skorhane-14-league-player-details-v3
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   prepare-matrix:
