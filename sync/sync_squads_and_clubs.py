@@ -750,7 +750,8 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                         LOG.warning("%s/%s tablosu alınamadı; kadro verisi korunuyor: %s",
                                     competition_id, api_season, str(exc)[:500])
             else:
-                persist_checkpoint("running")
+                # Per-club checkpoints are already persisted; do not write a duplicate
+                # state row when an empty/invalid roster intentionally remains pending.
                 LOG.warning("%s/%s worker %s/%s kısmi: %s/%s atanmış takım.",
                             competition_id, api_season, worker_index + 1, worker_count,
                             len(assigned_club_ids & completed), len(assigned_club_ids))
