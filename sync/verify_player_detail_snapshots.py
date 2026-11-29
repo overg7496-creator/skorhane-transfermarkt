@@ -20,6 +20,7 @@ REQUIRED_RECORD_TYPES = (
     "player_stats",
     "player_injuries",
 )
+PROFILE_RECORD_TYPE = "player_profile"
 CUTOFF = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
 BATCH_SIZE = 100
 
@@ -52,6 +53,39 @@ def assigned_ids(manifest: dict, worker_id: str | None, verify_all: bool) -> lis
     return ids
 
 
+def fetch_current_values(player_ids: list[str]) -> set[str]:
+    base = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not base or not key:
+        raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY tanımlı olmalı.")
+    present: set[str] = set()
+    for offset in range(0, len(player_ids), BATCH_SIZE):
+        chunk = player_ids[offset : offset + BATCH_SIZE]
+        query = f"select=tm_id,current_market_value_eur&tm_id=in.({','.join(chunk)})&limit=1000"
+        request = Request(
+            f"{base}/rest/v1/tm_players?{query}",
+            headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"},
+        )
+        try:
+            with urlopen(request, timeout=60) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Güncel piyasa değeri kontrolü başarısız: {exc}") from exc
+        if not isinstance(payload, list):
+            raise RuntimeError("tm_players kontrolü liste yerine geçersiz yanıt verdi.")
+        for row in payload:
+            if not isinstance(row, dict):
+                continue
+            tm_id = str(row.get("tm_id") or "")
+            try:
+                value = float(row.get("current_market_value_eur") or 0)
+            except (TypeError, ValueError):
+                value = 0
+            if tm_id in chunk and value > 0:
+                present.add(tm_id)
+    return present
+
+
 def fetch_records(player_ids: list[str]) -> set[tuple[str, str]]:
     base = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
@@ -65,8 +99,8 @@ def fetch_records(player_ids: list[str]) -> set[tuple[str, str]]:
             "select=external_id,record_type,fetched_at"
             "&source=eq.felipeall"
             f"&external_id=in.({','.join(chunk)})"
-            f"&record_type=in.({','.join(REQUIRED_RECORD_TYPES)})"
-            f"&fetched_at=gte.{quote(CUTOFF.isoformat(), safe=':+-')}"
+            f"&record_type=in.({','.join((*REQUIRED_RECORD_TYPES, PROFILE_RECORD_TYPE))})"
+            f"&fetched_at=gte.{quote(CUTOFF.isoformat(), safe=':-T')}"
             "&limit=1000"
         )
         request = Request(
@@ -90,7 +124,7 @@ def fetch_records(player_ids: list[str]) -> set[tuple[str, str]]:
             tm_id = str(row.get("external_id") or "")
             record_type = str(row.get("record_type") or "")
             stamp = str(row.get("fetched_at") or "")
-            if tm_id not in chunk or record_type not in REQUIRED_RECORD_TYPES:
+            if tm_id not in chunk or record_type not in (*REQUIRED_RECORD_TYPES, PROFILE_RECORD_TYPE):
                 continue
             try:
                 parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
@@ -112,19 +146,29 @@ def main() -> int:
 
     manifest = load_manifest()
     ids = assigned_ids(manifest, args.worker_id, args.all)
+    current_values = fetch_current_values(ids)
     fresh = fetch_records(ids)
+    profile_required_ids = set(ids) - current_values
 
-    missing: dict[str, list[str]] = {kind: [] for kind in REQUIRED_RECORD_TYPES}
+    missing: dict[str, list[str]] = {kind: [] for kind in (*REQUIRED_RECORD_TYPES, PROFILE_RECORD_TYPE)}
     for tm_id in ids:
         for kind in REQUIRED_RECORD_TYPES:
             if (tm_id, kind) not in fresh:
                 missing[kind].append(tm_id)
+        if tm_id in profile_required_ids and (tm_id, PROFILE_RECORD_TYPE) not in fresh:
+            missing[PROFILE_RECORD_TYPE].append(tm_id)
 
     print(f"Kontrol kapsamı: {len(ids):,} benzersiz oyuncu")
     print(f"Kaynak kayıtları son kontrol tarihi: {CUTOFF.isoformat()}")
     for kind in REQUIRED_RECORD_TYPES:
         done = len(ids) - len(missing[kind])
         print(f"{kind}: {done:,}/{len(ids):,} güncel kayıt")
+    profiles_done = len(profile_required_ids) - len(missing[PROFILE_RECORD_TYPE])
+    print(
+        f"Güncel piyasa değeri olmayan oyuncularda profil kaynağı: "
+        f"{profiles_done:,}/{len(profile_required_ids):,} güncel kayıt"
+    )
+    print(f"Güncel piyasa değeri bulunan oyuncu: {len(current_values):,}/{len(ids):,}")
     unresolved = sum(len(values) for values in missing.values())
     if unresolved:
         print(f"EKSİK KAYIT TOPLAMI: {unresolved:,}")
