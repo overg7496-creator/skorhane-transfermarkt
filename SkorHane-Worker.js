@@ -3080,12 +3080,12 @@ async function enrichStandingsTeamLogos(env, tables) {
       const target = {
         "Takım": row.team.name,
         logo: String(row.team.logo || ""),
-        teamAfId: String(row.team.afId || (/^\\d+$/.test(String(row.team.id || "")) ? row.team.id : ""))
+        teamAfId: String(row.team.afId || (/^\d+$/.test(String(row.team.id || "")) ? row.team.id : ""))
       };
       refs.push({ row, target });
     }
   }
-  const missing = refs.filter(ref => !/^https?:\\/\\//i.test(ref.target.logo));
+  const missing = refs.filter(ref => !/^https?:\/\//i.test(ref.target.logo));
   if (missing.length) {
     try { await attachCareerTeamLogos(env, missing.map(ref => ref.target)); } catch (_) {}
   }
@@ -3094,8 +3094,8 @@ async function enrichStandingsTeamLogos(env, tables) {
       ...(Array.isArray(ref.target.logoCandidates) ? ref.target.logoCandidates : []),
       ref.target.logo,
       ref.row.team.logo
-    ].filter((value,index,array)=>typeof value==="string"&&/^https?:\\/\\//i.test(value)&&array.indexOf(value)===index);
-    const png = candidates.find(value=>/\\.png(?:[?#]|$)/i.test(value));
+    ].filter((value,index,array)=>typeof value==="string"&&/^https?:\/\//i.test(value)&&array.indexOf(value)===index);
+    const png = candidates.find(value=>/\.png(?:[?#]|$)/i.test(value));
     const chosen = png || candidates[0] || "";
     if (chosen) ref.row.team.logo = chosen;
     if (candidates.length) ref.row.team.logoCandidates = candidates;
