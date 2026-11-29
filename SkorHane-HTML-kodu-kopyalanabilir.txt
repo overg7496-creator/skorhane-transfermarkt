@@ -1582,8 +1582,8 @@ function matchPressureGraphHTML(m,events){
       if(id&&home.id!=null&&id===String(home.id))return "home";
       if(id&&away.id!=null&&id===String(away.id))return "away";
       const name=String(team.name||(event&&event.team_name)||(event&&event.teamName)||"");
-      if(name&&pitchTeamNameMatches(name,away.name||""))return "away";
-      if(name&&pitchTeamNameMatches(name,home.name||""))return "home";
+      if(name&&simT(name,away.name||""))return "away";
+      if(name&&simT(name,home.name||""))return "home";
       return "";
     };
     for(const event of events||[]){
@@ -1613,7 +1613,7 @@ function evHTML(m){
   const eventMinute=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const n=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(n)?Math.max(0,Math.min(120,n)):null};
   const eventMinuteLabel=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute)??null,extra=Number(t.extra??(e&&e.minute_added)??(e&&e.added_time)??0)||0;if(typeof raw==='string'&&/^\s*\d+\s*\+\s*\d+\s*$/.test(raw))return String(raw).replace(/\s/g,'');const base=eventMinute(e);return base==null?'—':String(base)+(extra>0?'+'+extra:'')};
   const eventType=e=>{const t=[e&&e.type,e&&e.event_type,e&&e.detail,e&&e.description,e&&e.comments].filter(Boolean).join(' ').toLowerCase();return /substitution|subst/.test(t)?'subst':/yellow|red|card/.test(t)?'card':/goal|penalty/.test(t)?'goal':/var/.test(t)?'var':t};
-  const eventSide=e=>{const team=e&&e.team||{};if(team.id!=null&&away.id!=null&&String(team.id)===String(away.id))return 'away';if(team.id!=null&&home.id!=null&&String(team.id)===String(home.id))return 'home';const name=String(team.name||'');if(name&&pitchTeamNameMatches(name,away.name||''))return 'away';if(name&&pitchTeamNameMatches(name,home.name||''))return 'home';return 'home'};
+  const eventSide=e=>{const team=e&&e.team||{};if(team.id!=null&&away.id!=null&&String(team.id)===String(away.id))return 'away';if(team.id!=null&&home.id!=null&&String(team.id)===String(home.id))return 'home';const name=String(team.name||'');if(name&&simT(name,away.name||''))return 'away';if(name&&simT(name,home.name||''))return 'home';return 'home'};
   const photoMap=new Map();
   for(const row of matchPlayerSource(m)){const p=row&& (row.player||row.person)||row||{},name=p.name||p.full_name||row&&row.player_name||'',photo=p.image_url||p.photo||p.logo||row&&row.image_url||'';if(name&&/^https?:\/\//i.test(String(photo)))photoMap.set(playerNameKey(name),photo)}
   for(const side of (m.lineups||[]))for(const item of [...(side.startXI||[]),...(side.substitutes||[])]){const p=item&& (item.player||item)||{},name=p.name||p.full_name||'',photo=p.image_url||p.photo||p.logo||'';if(name&&/^https?:\/\//i.test(String(photo))&&!photoMap.has(playerNameKey(name)))photoMap.set(playerNameKey(name),photo)}
@@ -1641,7 +1641,7 @@ function evHTML(m){
     const ids=[team.id,e&&e.team_id,e&&e.teamId,actorObj.team_id,actorObj.teamId,actorObj.team&&actorObj.team.id].filter(v=>v!=null).map(String);
     if(ids.some(id=>home.id!=null&&id===String(home.id)))side='home';else if(ids.some(id=>away.id!=null&&id===String(away.id)))side='away';
     const names=[team.name,e&&e.team_name,actorObj.team_name,actorObj.teamName,actorObj.team&&actorObj.team.name].filter(Boolean).map(String);
-    if(!side&&names.some(n=>pitchTeamNameMatches(n,home.name||'')))side='home';if(!side&&names.some(n=>pitchTeamNameMatches(n,away.name||'')))side='away';
+    if(!side&&names.some(n=>simT(n,home.name||'')))side='home';if(!side&&names.some(n=>simT(n,away.name||'')))side='away';
     if(!side&&item.side&&item.side!=='home')side=item.side;
     const own=/own goal|own-goal|own_goal|kendi kalesine gol/i.test(String([e.detail,e.comments,e.description,e.type,e.event_type].filter(Boolean).join(' ')));if(own&&side)side=side==='home'?'away':'home';
     if(side){resolvedSides.set(item,side);if(side==='home')knownHome++;else knownAway++;}
@@ -3036,7 +3036,8 @@ async function loadMatchRefereeStats(view){
   }
 }
 function matchRefereeStatsHTML(m,view){
-  const name=matchRefereeName(m);if(!name)return "";
+  const name=matchRefereeName(m);
+  if(!name)return '<section class="match-referee-stats"><h3>Hakem İstatistikleri</h3><div class="empty">Bu maçın hakem bilgisi maç kaynağında yayımlanmamış.</div></section>';
   const data=view&&view.refereeStats;
   if(view&&view.refereeStatsLoading)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"empty\">"+esc(name)+" için geçmiş maç verileri yükleniyor…</div></section>";
   if(!data||!data.available)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"empty\">"+esc(data&&data.message||"Hakemin geçmiş kart ve penaltı kayıtları henüz bulunamadı.")+"</div></section>";
@@ -3474,14 +3475,14 @@ function matchRedCardCount(m,side){
     if(!/red card|straight red|second yellow|2nd yellow/.test(text))continue;
     const source=event&&event.team||{},id=String(source.id??(event&&event.team_id)??(event&&event.teamId)??'');
     const name=String(source.name||event&&event.team_name||event&&event.teamName||'');
-    const matches=(id&&team.id!=null&&id===String(team.id))||(!id&&name&&pitchTeamNameMatches(name,team.name||''));
+    const matches=(id&&team.id!=null&&id===String(team.id))||(name&&simT(name,team.name||''));
     if(matches)fromEvents++;
   }
   const stats=Array.isArray(m&&m.statistics)?m.statistics:[];
   let fromStats=0;
   for(const item of stats){
     const sourceTeam=item&&item.team||{};
-    if((sourceTeam.id!=null&&team.id!=null&&String(sourceTeam.id)===String(team.id))||(sourceTeam.name&&pitchTeamNameMatches(sourceTeam.name,team.name||''))){
+    if((sourceTeam.id!=null&&team.id!=null&&String(sourceTeam.id)===String(team.id))||(sourceTeam.name&&simT(sourceTeam.name,team.name||''))){
       for(const row of item.statistics||[]){
         if(/red cards?/i.test(String(row.type||row.name||'')))fromStats=Math.max(fromStats,Number(row.value)||0);
       }
@@ -5117,7 +5118,7 @@ document.addEventListener('click',e=>{
       const item=readPlayerFavorites().find(row=>String(row.name||'')===name)||{name};
       openPlayer(item);
     }else{
-      openTeam(JSON.stringify(['','tur.1',name,name,'','']));
+      openTeam(JSON.stringify(['','',name,name,'','']));
     }
     return;
   }
