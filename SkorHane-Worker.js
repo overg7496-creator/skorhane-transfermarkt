@@ -4119,13 +4119,20 @@ async function searchAll(env, term, type, fast = false) {
         const initialLogos = type === "league"
           ? collectPhotoUrls(it.apiLogo, it.badge, it.espnLogo, it.logoCandidates, it.catalogLogo, it.logo)
           : collectPhotoUrls(it.logoCandidates, it.logo, it.apiLogo, it.badge);
-        map.set(key, { ...it, logoCandidates: initialLogos });
+        const initialTMPhoto=k==="transfermarkt"?collectPhotoUrls(it.photos,it.photo,it.logo)[0]||"": "";
+        map.set(key, { ...it, tmPhoto:initialTMPhoto, logoCandidates: initialLogos });
         continue;
       }
       for (const f of ["slug", "tm", "tsdb", "wiki", "af", "espn", "id", "code", "team", "country", "nationality", "pos", "apiLogo", "badge", "espnLogo", "catalogLogo", "top"]) if (!cur[f] && it[f]) cur[f] = it[f];
       if (type === "player") {
-        const portraitCandidates = collectPhotoUrls(cur.photos, it.photos, cur.photo, it.photo, cur.image, it.image, cur.logo, it.logo);
-        if (portraitCandidates.length) { cur.photos = portraitCandidates; if (!cur.photo) cur.photo = portraitCandidates[0]; if (!cur.logo) cur.logo = portraitCandidates[0]; }
+        const incomingTMPhoto=k==="transfermarkt"?collectPhotoUrls(it.photos,it.photo,it.logo)[0]||"": "";
+        if(incomingTMPhoto){
+          cur.tmPhoto=incomingTMPhoto;cur.photos=[incomingTMPhoto,...collectPhotoUrls(cur.photos,it.photos,cur.photo,it.photo,cur.image,it.image,cur.logo,it.logo).filter(photo=>photo!==incomingTMPhoto)];
+          cur.photo=incomingTMPhoto;cur.logo=incomingTMPhoto;cur.photoSource="Transfermarkt";
+        }else{
+          const portraitCandidates = collectPhotoUrls(cur.photos, it.photos, cur.photo, it.photo, cur.image, it.image, cur.logo, it.logo);
+          if (portraitCandidates.length) { cur.photos = portraitCandidates; if (!cur.photo) cur.photo = portraitCandidates[0]; if (!cur.logo) cur.logo = portraitCandidates[0]; }
+        }
       }
       if (type === "league") {
         const leagueCandidates = collectPhotoUrls(cur.apiLogo, it.apiLogo, cur.badge, it.badge, cur.espnLogo, it.espnLogo, cur.logoCandidates, it.logoCandidates, cur.catalogLogo, it.catalogLogo, cur.logo, it.logo);
@@ -4198,7 +4205,7 @@ async function searchAll(env, term, type, fast = false) {
     // Search portraits are PitchAPI-only. Its documented player endpoint needs a p_ ID,
     // so resolve a player's ID/photo through that player's club in recent PitchAPI match rosters.
     // The fast pass stays instant; the full result performs the cached roster enrichment.
-    if(fast){for(const item of items){item.photos=[];item.photo='';item.logo='';}}
+    if(fast){for(const item of items){const tmPhoto=String(item.tmPhoto||"").trim();item.photos=tmPhoto?[tmPhoto]:[];item.photo=tmPhoto;item.logo=tmPhoto||"";if(tmPhoto)item.photoSource="Transfermarkt";}}
     else await pitchHydratePlayerSearchPhotos(env,items);
   }
   return { items, sources: st, raw, type, allFailed: Object.values(st).every((v) => /^hata/.test(v)) };
@@ -5488,7 +5495,8 @@ function pitchPlayerSearchLeagueCode(item){
 }
 async function pitchHydratePlayerSearchPhotos(env,items){
   const rows=Array.isArray(items)?items:[];
-  if(!pitchApiKey(env)){for(const item of rows){item.photos=[];item.photo='';item.logo='';item.pitchPhotoSource='';}return;}
+  const tmPhotoOf=item=>String(item&&item.tmPhoto||"").trim();
+  if(!pitchApiKey(env)){for(const item of rows){const tmPhoto=tmPhotoOf(item);item.photos=tmPhoto?[tmPhoto]:[];item.photo=tmPhoto;item.logo=tmPhoto||"";item.pitchPhotoSource=tmPhoto?"Transfermarkt":"";}return;}
   const groups=new Map();
   for(const item of rows){
     const code=pitchPlayerSearchLeagueCode(item);
@@ -5502,6 +5510,7 @@ async function pitchHydratePlayerSearchPhotos(env,items){
       try{
         const map=await pitchTeamRosterPhotoMap(env,group.team,group.code,seasonStartYear());
         for(const item of group.items){
+          if(tmPhotoOf(item))continue;
           const key=pitchNorm(item.name||''),found=map[key]||Object.entries(map).find(([name])=>pitchPlayerNameMatches(item.name,name))?.[1]||'';
           if(found&&/^https:\/\//i.test(found)){item.photos=[found];item.photo=found;item.logo=found;item.pitchPhotoSource='PitchAPI';}
         }
@@ -5510,7 +5519,7 @@ async function pitchHydratePlayerSearchPhotos(env,items){
   }
   // Team adı mevcut sabit eşleme listesinde olmayan liglerde de PitchAPI'nin
   // tam lig kataloğunu kullanarak takımın lig/sezonunu bul.
-  const unresolved=rows.filter(item=>!(item.pitchPhotoSource)&&String(item.team||item.teamName||item.club||item.clubName||'').trim());
+  const unresolved=rows.filter(item=>!tmPhotoOf(item)&&!(item.pitchPhotoSource)&&String(item.team||item.teamName||item.club||item.clubName||'').trim());
   if(unresolved.length){
     try{
       const index=await pitchSearchTeamLeagueIndex(env),leagueGroups=new Map();
@@ -5537,13 +5546,13 @@ async function pitchHydratePlayerSearchPhotos(env,items){
     }catch(_){}
   }
   // Player profile p_ IDs are a final direct PitchAPI source.
-  const direct=rows.filter(item=>!item.pitchPhotoSource&&/^p_[A-Za-z0-9]{6}$/.test(String(item.pitchId||'')));
+  const direct=rows.filter(item=>!tmPhotoOf(item)&&!item.pitchPhotoSource&&/^p_[A-Za-z0-9]{6}$/.test(String(item.pitchId||'')));
   for(let i=0;i<direct.length;i+=6)await Promise.all(direct.slice(i,i+6).map(async item=>{
     const photo=await pitchPlayerPhotoFromProfile(env,item.pitchId);
     if(photo){item.photos=[photo];item.photo=photo;item.logo=photo;item.pitchPhotoSource='PitchAPI';}
   }));
   // Never silently substitute portraits from other providers in the result list.
-  for(const item of rows)if(!item.pitchPhotoSource){item.photos=[];item.photo='';item.logo='';item.image='';}
+  for(const item of rows)if(!item.pitchPhotoSource){const tmPhoto=tmPhotoOf(item);item.photos=tmPhoto?[tmPhoto]:[];item.photo=tmPhoto;item.logo=tmPhoto||'';item.image=tmPhoto||'';if(tmPhoto)item.photoSource='Transfermarkt';}
 }
 
 async function pitchTeamRosterPhotoMap(env, teamName, leagueCode, seasonYear) {
@@ -8728,7 +8737,7 @@ export default {
         const type = ["coach", "team", "league", "referee"].includes(q.get("type")) ? q.get("type") : "player";
         const fast = q.get("fast") === "1";
         if (term.length < 1) return json({ error: "Aramak için en az 1 harf yaz" }, 400);
-        res = await cached("q23:" + (fast ? "fast:" : "full:") + type + ":" + term.toLowerCase(), async () => {
+        res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLowerCase(), async () => {
           if(type==="referee"){
             const items=await apiFootballRefereeSearch(env,term);
             return {body:{items,source:"API-Football",allFailed:!items.length},ttl:items.length?86400:300};
