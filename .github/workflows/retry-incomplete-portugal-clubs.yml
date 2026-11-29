@@ -360,6 +360,7 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
+          import hashlib
           import json
           import os
           from urllib.parse import urlencode
@@ -399,6 +400,10 @@ jobs:
                   if total.isdigit():
                       return int(total)
               return len(rows) if isinstance(rows, list) else 0
+
+          def owner(club_id):
+              digest = hashlib.sha256(str(club_id).encode("utf-8")).digest()
+              return int.from_bytes(digest[:8], "big") % 20
 
           def get_state(season, record_key):
               query = urlencode({
