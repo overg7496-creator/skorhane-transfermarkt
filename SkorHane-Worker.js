@@ -7870,12 +7870,17 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
   const allMatches = await pitchLeagueMatches(env, league.id, league.season, "all");
   const matches = allMatches.filter(match => {
     const rawStatus = match && (match.status || match.fixture && match.fixture.status || match.state);
+    const hasStatus = rawStatus != null && String(typeof rawStatus === "object"
+      ? (rawStatus.short || rawStatus.long || rawStatus.name || rawStatus.status || "")
+      : rawStatus).trim() !== "";
     const status = pitchMatchStatus(rawStatus);
     const score = match && (match.score || match.scores || match.goals || {});
     const homeScore = match && (match.score_home ?? match.home_score ?? match.scoreHome ?? score.home ?? score.home_score);
     const awayScore = match && (match.score_away ?? match.away_score ?? match.scoreAway ?? score.away ?? score.away_score);
     const hasScore = homeScore != null && awayScore != null && homeScore !== "" && awayScore !== "";
-    return ["FT","AET","PEN","AWD","WO"].includes(status) || hasScore;
+    if (["FT","AET","PEN","AWD","WO"].includes(status)) return true;
+    if (["NS","1H","2H","HT","BT","ET","P","PST","CANC","SUSP","INT","ABD"].includes(status)) return false;
+    return !hasStatus && hasScore;
   });
   const rawWeek = String(weekKey || "all"),parts=rawWeek.split("|dates:"),week=parts[0];
   const monday = value => { const d = new Date(value || ""); if (Number.isNaN(d.getTime())) return ""; d.setUTCHours(0,0,0,0); d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)); return d.toISOString().slice(0,10); };
