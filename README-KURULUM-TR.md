@@ -111,16 +111,16 @@ Diğer lig/kadro aktarım iş akışları otomatik başlamaz. `SkorHane Eksik Li
 
 ## 5. Tek seferlik canlıya alma ve test
 
-1. Yeni kurulumda `database/001`–`010` migration dosyalarını numara sırasıyla çalıştır. Mevcut projede zaten uygulanmış migration'ları tekrar çalıştırma; bu güncelleme için eksikse özellikle `database/010_indexed_league_season_cache.sql` dosyasını Supabase SQL Editor'da çalıştır.
+1. Yeni Supabase kurulumunda `database/001`–`020` migration dosyalarını sıra numarasına göre uygula. Aynı numaralı 014 migration dosyalarının ikisini de uygula. Mevcut projede zaten uygulanmış migration'ları tekrar çalıştırma; bu güncellemede özellikle 019 ve 020'nin uygulanmış olduğunu doğrula.
 2. GitHub Secrets içine `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` ekle.
-3. Cloudflare `skor3` Worker secret'larına `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` ve `GITHUB_ACTIONS_TOKEN` ekle. Fine-grained PAT'yi bu depoyla sınırla.
-4. `SkorHane-Worker.js` dosyasını Worker'a yapıştırıp Deploy et.
-5. SkorHane HTML kaynağını `SkorHane-HTML-kodu-kopyalanabilir.txt` içeriğiyle değiştir.
-6. GitHub → Actions → **SkorHane Transfermarkt Tek Oyuncu Yenileme** → Run workflow.
-7. İlk doğrulama için `refresh-player-missing` seç ve `player_id` alanına `401923` (Victor Osimhen) yaz. Sadece eksik/eski alanlar çağrılır.
-8. Workflow tamamlandığında Actions logundaki Supabase doğrulama bölümünde güncel değer, sezon satırı, değer geçmişi, transfer ve sakatlık sayısını kontrol et.
-9. SkorHane'de aynı oyuncu profilini aç. Eksik veri varsa Worker kuyruğa alır; oyuncu ekranı profili ve tüm Transfermarkt bölümlerini 6 saniye sonra, ardından 12 saniyelik aralıklarla aynı ekranda otomatik yeniler. Kuyruk uyarısı göstermez ve profili yeniden açtırmaz.
-10. Bir endpoint'in tam cevabını ayrıca denemek gerektiğinde aynı workflow'da `one-player-test` modunu seç.
+3. Cloudflare `skor3` Worker secret'larına `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` ve `GITHUB_ACTIONS_TOKEN` ekle. PitchAPI maç/oyuncu verisi ve Son 13 Maç için `PITCH_API_KEY`; TFF 1. Lig günlük fikstür tamamlaması için `API_FOOTBALL_KEY` de gereklidir. API-Football anahtarı olmadan bu yedek fikstür isteği çalışmaz.
+4. `SkorHane-Worker.js` dosyasının tamamını Cloudflare `skor3` Worker koduyla değiştir ve Deploy et.
+5. SkorHane HTML kaynağını `SkorHane-HTML-kopyalanabilir.txt` dosyasının tamamıyla değiştir.
+6. 2026 sezonu lig istatistik cache'i bu projede 14 lig için kapsam bazında dolduruldu. Başka sezon/lig eklerken `database/backfill_player_league_totals_cache_by_scope.sql` sorgusunu her `competition_id` / `season_id` kapsamı için ayrı çalıştır; kaynak görünüm boşsa senkron tamamlanmadan sıfır satır üretme.
+7. GitHub → Actions → **Validate SkorHane final frontend and Worker** iş akışının `success` olduğunu doğrula.
+8. Uygulamada TFF 1. Lig için `477932` (Süleyman Luş) profilini, 14 ligden bir alt lig oyuncusunu ve `108390` (Real Madrid) profilini aç; takım/kariyer/transfer logolarını ve oyuncu lig eşleşmesini kontrol et.
+9. PitchAPI tarafında `PITCH_API_KEY` ve abonelik kapsamı izin veriyorsa Son 13 Maç tablosunda tarih, rakip, skor, puan, gol, asist ve dakika sütunlarının dolduğunu doğrula.
+10. Bir TFF 1. Lig maç gününde ana sayfayı kontrol et. API-Football yedeğinin devreye girmesi için `API_FOOTBALL_KEY` tanımlı olmalı.
 
 Supabase'te elle kontrol için:
 
