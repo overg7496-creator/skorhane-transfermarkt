@@ -44,6 +44,16 @@ class MissingFieldWorkerTests(unittest.TestCase):
         self.assertEqual(states, expected)
         load_states.assert_called_once_with()
 
+    def test_bulk_worker_queue_mirror_skips_supabase_roundtrip(self):
+        with (
+            patch.dict(os.environ, {"TM_DETAIL_PLAYER_IDS": "12345,54321"}),
+            patch.object(sync, "db_get") as read,
+            patch.object(sync, "db_patch") as write,
+        ):
+            sync.update_worker_refresh_queue("12345", "running")
+        read.assert_not_called()
+        write.assert_not_called()
+
     def test_worker_reads_only_missing_field_view_and_keeps_recently_synced_incomplete_rows(self):
         candidate = self._candidate(needs_market_value=True)
         with (
