@@ -1217,7 +1217,11 @@ def load_worker_detail_queue_states(explicit_player_ids: list[str]) -> dict[str,
 
 
 def update_worker_refresh_queue(tm_id: str, status: str, **details: Any) -> None:
-    """Mirror the per-player Felipe result into the Worker-owned refresh lock."""
+    """Mirror per-player status for interactive refreshes, not fixed bulk workers."""
+    if os.getenv("TM_DETAIL_PLAYER_IDS", "").strip():
+        # Bulk worker ownership is immutable in the manifest. A second GET+PATCH per
+        # player only duplicates queue traffic and can saturate PostgREST at scale.
+        return
     query = (
         "tm_source_records?select=id,payload"
         "&source=eq.skorhane_worker&record_type=eq.player_detail_refresh"
