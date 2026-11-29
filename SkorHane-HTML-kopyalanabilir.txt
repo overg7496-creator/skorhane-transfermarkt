@@ -3160,12 +3160,38 @@ async function loadMatchStandings(){
   catch(e){if(cur!==my)return;my.matchStLoading=false;my.matchStErr=e.message||String(e);}
   renderMatch();
 }
+function projectLiveMatchStandings(tables,m){
+  if(!liveS(stat(m)))return tables;
+  const rawHome=m&&m.goals&&m.goals.home,rawAway=m&&m.goals&&m.goals.away;
+  if(rawHome==null||rawAway==null||!Number.isFinite(Number(rawHome))||!Number.isFinite(Number(rawAway)))return tables;
+  const homeGoals=Number(rawHome),awayGoals=Number(rawAway);
+  return (tables||[]).map(table=>{
+    const rows=(table.rows||[]).map(row=>({...row,projected:false,pointDelta:0}));
+    const home=rows.find(row=>sameTeam(row.team,m.teams.home));
+    const away=rows.find(row=>sameTeam(row.team,m.teams.away));
+    if(!home||!away)return {...table,rows};
+    const homeDelta=homeGoals>awayGoals?3:homeGoals===awayGoals?1:0;
+    const awayDelta=awayGoals>homeGoals?3:homeGoals===awayGoals?1:0;
+    const apply=(row,forGoals,againstGoals,delta)=>{
+      row.projected=true;row.pointDelta=delta;row.played=(Number(row.played)||0)+1;row.points=(Number(row.points)||0)+delta;
+      row.diff=(Number(row.diff)||0)+forGoals-againstGoals;
+      if(forGoals>againstGoals)row.win=(Number(row.win)||0)+1;
+      else if(forGoals===againstGoals)row.draw=(Number(row.draw)||0)+1;
+      else row.lose=(Number(row.lose)||0)+1;
+    };
+    apply(home,homeGoals,awayGoals,homeDelta);apply(away,awayGoals,homeGoals,awayDelta);
+    rows.sort((a,b)=>(Number(b.points)||0)-(Number(a.points)||0)||(Number(b.diff)||0)-(Number(a.diff)||0)||String(a.team&&a.team.name||"").localeCompare(String(b.team&&b.team.name||""),"tr"));
+    rows.forEach((row,index)=>row.rank=index+1);
+    return {...table,rows};
+  });
+}
 function matchStandingsHTML(m){
   if(cur.matchStLoading)return '<div class="empty">'+esc(m.league.name||'Kulvar')+' puan durumu yükleniyor…</div>';
   if(cur.matchStErr)return '<div class="empty">'+esc(cur.matchStErr)+'</div>';
   if(!cur.matchStLoadedKey)return '<div class="empty">Puan durumu yükleniyor…</div>';
   if(!cur.matchTables||!cur.matchTables.length)return '<div class="empty">Bu kulvar için lig tipi puan tablosu bulunmuyor. Kupa ve eleme maçlarında puan tablosu olmayabilir.</div>';
-  return '<div class="match-standings-note">Bu maçın iki takımı puan tablosunda sarı renkle işaretlendi.</div>'+stTables(cur.matchTables,cur.matchStCode,[m.teams.home,m.teams.away]);
+  const projected=liveS(stat(m)),tables=projectLiveMatchStandings(cur.matchTables,m);
+  return '<div class="match-standings-note">'+(projected?'Canlı puan durumu simülasyonu: maçın mevcut skoru işlenerek olası puanlar ve sıralama hesaplandı.':'Bu maçın iki takımı puan tablosunda sarı renkle işaretlendi.')+'</div>'+stTables(tables,cur.matchStCode,[m.teams.home,m.teams.away]);
 }
 
 /* --- Puan durumu --- */
@@ -3194,7 +3220,7 @@ function stTables(tables,code,me){return tables.map(t=>{
       const c=/champions|promotion/.test(d)?'cl':/europa|conference|qualif/.test(d)?'eu':/relegation/.test(d)?'rl':'';
       const df=r.diff==null?'':(r.diff>0?'+':'')+r.diff;
       const isMe=(Array.isArray(me)?me:[me]).filter(Boolean).some(team=>sameTeam(r.team,team));
-      return `<tr class="${c}${isMe?' me':''}"><td class="rk">${r.rank}</td><td class="l" data-team="${esc(JSON.stringify([r.team.id||'',code,r.team.raw||r.team.name,r.team.name,'',r.team.afId||'']))}">${img(r.team.logo)}${esc(r.team.name)}</td><td>${r.played==null?'':r.played}</td><td>${r.win==null?'':r.win}</td><td>${r.draw==null?'':r.draw}</td><td>${r.lose==null?'':r.lose}</td><td>${df}</td><td class="pt">${r.points==null?'':r.points}</td></tr>`;
+      return `<tr class="${c}${isMe?' me':''}${r.projected?' live-projected':''}"><td class="rk">${r.rank}</td><td class="l" data-team="${esc(JSON.stringify([r.team.id||'',code,r.team.raw||r.team.name,r.team.name,'',r.team.afId||'']))}">${img(r.team.logo)}${esc(r.team.name)}</td><td>${r.played==null?'':r.played}</td><td>${r.win==null?'':r.win}</td><td>${r.draw==null?'':r.draw}</td><td>${r.lose==null?'':r.lose}</td><td>${df}</td><td class="pt">${r.points==null?'':r.points}${r.projected?'<small class="live-point-delta">+'+r.pointDelta+'</small>':''}</td></tr>`;
     }).join('');
     return (t.name?`<div class="gt">${esc(t.name)}</div>`:'')+`<table class="tb"><tr><th>#</th><th class="l">Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>Av</th><th>P</th></tr>${rows}</table>`;
   }).join('')+'<div class="lgd"><span style="color:var(--acc)">▌ Şampiyonlar Ligi / yükselme</span><span style="color:var(--blue)">▌ Avrupa</span><span style="color:var(--live)">▌ Küme düşme</span></div>';}
