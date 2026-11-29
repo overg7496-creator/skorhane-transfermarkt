@@ -9,6 +9,7 @@ with values missing from an upstream response.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -38,6 +39,10 @@ TM_LEAGUES = [x.strip().upper() for x in os.getenv(
 TM_SEASON = os.getenv("TM_SEASON", "2026").strip()
 TM_SEASONS = list(dict.fromkeys(x.strip() for x in os.getenv("TM_SEASONS", TM_SEASON).split(",") if x.strip()))
 TM_CONTINUE_COUNT = int(os.getenv("TM_CONTINUE_COUNT", "0"))
+TM_WORKER_INDEX = int(os.getenv("TM_WORKER_INDEX", "0"))
+TM_WORKER_COUNT = int(os.getenv("TM_WORKER_COUNT", "1"))
+TM_TEAMS_ONLY = os.getenv("TM_TEAMS_ONLY", "0").strip().lower() in {"1", "true", "yes"}
+SQUAD_AUTO_CONTINUE = os.getenv("SQUAD_AUTO_CONTINUE", "1").strip().lower() in {"1", "true", "yes"}
 DELAY_MIN = float(os.getenv("REQUEST_DELAY_MIN_SECONDS", "1.5"))
 DELAY_MAX = float(os.getenv("REQUEST_DELAY_MAX_SECONDS", "3.0"))
 HTTP_TIMEOUT = int(os.getenv("HTTP_TIMEOUT_SECONDS", "45"))
@@ -56,6 +61,8 @@ def require_config() -> None:
         raise RuntimeError("TM_SEASONS en az bir geçerli sezon başlangıç yılı içermeli (örn. 2026,2025,2024).")
     if TM_CONTINUE_COUNT < 0 or TM_CONTINUE_COUNT > 20:
         raise RuntimeError("TM_CONTINUE_COUNT 0-20 arasında olmalı.")
+    if TM_WORKER_COUNT < 1 or TM_WORKER_INDEX < 0 or TM_WORKER_INDEX >= TM_WORKER_COUNT:
+        raise RuntimeError("TM_WORKER_INDEX / TM_WORKER_COUNT geçersiz; worker index 0 tabanlı olmalı.")
     if DELAY_MIN < 0 or DELAY_MAX < DELAY_MIN:
         raise RuntimeError("REQUEST_DELAY_MIN_SECONDS / REQUEST_DELAY_MAX_SECONDS geçersiz.")
     if SQUAD_SYNC_MAX_RUNTIME_SECONDS < 60:
@@ -285,12 +292,45 @@ def normalize_squad_player(
     return tm_id, player, transfer
 
 
-def load_league_state(competition_id: str, season_id: str) -> dict[str, Any]:
+def club_worker_index(club_id: str, worker_count: int) -> int:
+    """Stable, deterministic assignment: each club ID belongs to exactly one shard."""
+    if worker_count < 1:
+        raise ValueError("worker_count en az 1 olmalı.")
+    digest = hashlib.sha256(str(club_id).encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") % worker_count
+
+
+def clubs_for_worker(clubs: list[dict[str, Any]], worker_index: int, worker_count: int) -> list[dict[str, Any]]:
+    """Return this worker's disjoint club partition using the permanent Transfermarkt club ID."""
+    if worker_count < 1 or worker_index < 0 or worker_index >= worker_count:
+        raise ValueError("worker_index / worker_count geçersiz.")
+    assigned: list[dict[str, Any]] = []
+    for club in clubs:
+        club_id = as_text(get_value(club, "id", "clubId", "club_id"))
+        # Invalid rows are routed to shard 0 so they are reported once, not silently hidden.
+        if (not club_id and worker_index == 0) or (
+            club_id and club_worker_index(club_id, worker_count) == worker_index
+        ):
+            assigned.append(club)
+    return assigned
+
+
+def shard_record_key(season_id: str, worker_index: int, worker_count: int) -> str:
+    """Keep checkpoints isolated; legacy single-worker keys remain backwards compatible."""
+    if worker_count == 1:
+        return str(season_id)
+    return f"{season_id}:shard-{worker_index + 1}-of-{worker_count}"
+
+
+def load_league_state(
+    competition_id: str, season_id: str, *, worker_index: int = 0, worker_count: int = 1
+) -> dict[str, Any]:
+    record_key = shard_record_key(season_id, worker_index, worker_count)
     query = (
         "tm_source_records?select=payload"
         "&source=eq.felipeall&record_type=eq.squad_sync_state"
         f"&external_id=eq.{quote(competition_id, safe='')}"
-        f"&record_key=eq.{quote(season_id, safe='')}&limit=1"
+        f"&record_key=eq.{quote(record_key, safe='')}&limit=1"
     )
     rows = db_get(query)
     if not isinstance(rows, list) or not rows or not isinstance(rows[0].get("payload"), dict):
@@ -298,12 +338,15 @@ def load_league_state(competition_id: str, season_id: str) -> dict[str, Any]:
     return rows[0]["payload"]
 
 
-def save_league_state(competition_id: str, season_id: str, payload: dict[str, Any]) -> None:
+def save_league_state(
+    competition_id: str, season_id: str, payload: dict[str, Any], *,
+    worker_index: int = 0, worker_count: int = 1,
+) -> None:
     db_rpc("tm_upsert_source_record", {
         "p_source": "felipeall",
         "p_record_type": "squad_sync_state",
         "p_external_id": competition_id,
-        "p_record_key": season_id,
+        "p_record_key": shard_record_key(season_id, worker_index, worker_count),
         "p_payload": payload,
     })
 
@@ -509,31 +552,37 @@ def dispatch_squad_continuation() -> bool:
         return False
 
 def sync_squads_and_clubs(*, force: bool = False) -> int:
-    """Import a resumable matrix of competitions and historical seasons."""
+    """Import team metadata or season squads from disjoint, resumable worker shards."""
     require_config()
     today = datetime.now(timezone.utc).date().isoformat()
     started = time.monotonic()
     total_players = 0
+    total_teams = 0
     failed_clubs: list[str] = []
     stopped_for_time = False
     latest_season = max(TM_SEASONS, key=int)
-    LOG.info("Kadro aktarımı başlıyor: ligler=%s | sezonlar=%s",
-             ",".join(TM_LEAGUES), ",".join(TM_SEASONS))
+    worker_index = TM_WORKER_INDEX
+    worker_count = TM_WORKER_COUNT
+    LOG.info(
+        "%s başlıyor: ligler=%s | sezonlar=%s | worker=%s/%s",
+        "Yalnızca takım listesi aktarımı" if TM_TEAMS_ONLY else "Kadro aktarımı",
+        ",".join(TM_LEAGUES), ",".join(TM_SEASONS), worker_index + 1, worker_count,
+    )
 
     for competition_id in TM_LEAGUES:
         for requested_season in TM_SEASONS:
             if time.monotonic() - started >= SQUAD_SYNC_MAX_RUNTIME_SECONDS:
                 stopped_for_time = True
-                LOG.warning("Güvenli süreye ulaşıldı; sonraki lig/sezon checkpoint'ten devam edecek.")
+                LOG.warning("Güvenli süreye ulaşıldı; aynı worker checkpoint'ten devam edecek.")
                 break
 
             competition_path = f"/competitions/{quote(competition_id, safe='')}/clubs?" + urlencode({"season_id": requested_season})
             try:
                 competition = api_get(competition_path)
             except Exception as exc:
-                if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                     stopped_for_time = True
-                    LOG.warning("%s/%s upstream sınırı; sonraki çalışma checkpoint'ten devam edecek: %s",
+                    LOG.warning("%s/%s upstream sınırı; checkpoint korunacak: %s",
                                 competition_id, requested_season, str(exc)[:500])
                     break
                 raise
@@ -546,18 +595,52 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
 
             competition_name = as_text(get_value(competition, "name")) or competition_id
             api_season = as_text(get_value(competition, "season_id", "seasonId")) or requested_season
-            state = load_league_state(competition_id, api_season)
+            all_club_ids = {
+                club_id for item in clubs
+                if (club_id := as_text(get_value(item, "id", "clubId", "club_id")))
+            }
+            assigned_clubs = clubs_for_worker(clubs, worker_index, worker_count)
+            assigned_club_ids = {
+                club_id for item in assigned_clubs
+                if (club_id := as_text(get_value(item, "id", "clubId", "club_id")))
+            }
+            state = load_league_state(
+                competition_id, api_season, worker_index=worker_index, worker_count=worker_count
+            )
             completed, has_checkpoint = completed_club_checkpoint(state, today=today, force=force)
-            if not has_checkpoint:
-                save_league_state(competition_id, api_season, {
-                    "status": "running", "sync_date": today, "total_clubs": len(clubs),
-                    "completed_club_ids": [], "last_error": None,
-                })
 
-            LOG.info("%s (%s) sezon %s: %s kulüp; tamamlanan=%s",
-                     competition_name, competition_id, api_season, len(clubs), len(completed))
+            def persist_checkpoint(status: str, last_completed_club_id: str | None = None) -> None:
+                payload = {
+                    "status": status,
+                    "sync_date": today,
+                    "season_id": api_season,
+                    "total_clubs": len(all_club_ids),
+                    "assigned_club_count": len(assigned_club_ids),
+                    "worker_index": worker_index,
+                    "worker_count": worker_count,
+                    "league_club_ids": sorted(all_club_ids),
+                    "assigned_club_ids": sorted(assigned_club_ids),
+                    "completed_club_ids": sorted(completed),
+                    "last_error": None,
+                }
+                if last_completed_club_id:
+                    payload["last_completed_club_id"] = last_completed_club_id
+                save_league_state(
+                    competition_id, api_season, payload,
+                    worker_index=worker_index, worker_count=worker_count,
+                )
+
+            if not has_checkpoint:
+                persist_checkpoint("running")
+
+            LOG.info(
+                "%s (%s) sezon %s: toplam %s takım; bu worker'a %s takım; tamamlanan=%s",
+                competition_name, competition_id, api_season, len(all_club_ids),
+                len(assigned_club_ids), len(completed),
+            )
             season_players_added = 0
-            for club in clubs:
+
+            for club in assigned_clubs:
                 club_id = as_text(get_value(club, "id", "clubId", "club_id"))
                 club_name = as_text(get_value(club, "name", "clubName", "club_name"))
                 if not club_id or not club_name:
@@ -576,20 +659,36 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                     if isinstance(profile, dict) and as_text(get_value(profile, "id")):
                         club_profile = profile
                 except Exception as exc:
-                    if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                    if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                         stopped_for_time = True
                         LOG.warning("%s kulüp profilinde upstream sınırı; checkpoint bırakılıyor: %s",
                                     club_name, str(exc)[:500])
                         break
-                    LOG.warning("%s kulüp profili alınamadı; kadro devam ediyor: %s", club_name, str(exc)[:500])
+                    LOG.warning("%s kulüp profili alınamadı; isim/ID kaydı yine saklanacak: %s",
+                                club_name, str(exc)[:500])
 
                 if stopped_for_time:
                     break
+
+                if TM_TEAMS_ONLY:
+                    # Phase 1 must not create player, squad, transfer, or season-stat records.
+                    save_club_metadata(
+                        competition_id, competition_name, club_id, club_name, api_season, club_profile
+                    )
+                    completed.add(club_id)
+                    persist_checkpoint("running", last_completed_club_id=club_id)
+                    total_teams += 1
+                    LOG.info(
+                        "%s: takım kaydı yazıldı (%s/%s; worker %s/%s).",
+                        club_name, len(completed), len(assigned_club_ids), worker_index + 1, worker_count,
+                    )
+                    continue
+
                 squad_path = f"/clubs/{quote(club_id, safe='')}/players?" + urlencode({"season_id": api_season})
                 try:
                     squad = api_get(squad_path)
                 except Exception as exc:
-                    if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                    if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                         stopped_for_time = True
                         LOG.warning("%s kadrosunda upstream sınırı; checkpoint bırakılıyor: %s",
                                     club_name, str(exc)[:500])
@@ -626,23 +725,15 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
 
                 save_club_metadata(competition_id, competition_name, club_id, club_name, api_season, club_profile)
                 completed.add(club_id)
-                save_league_state(competition_id, api_season, {
-                    "status": "running", "sync_date": today, "total_clubs": len(clubs),
-                    "completed_club_ids": sorted(completed), "last_completed_club_id": club_id,
-                    "last_error": None,
-                })
+                persist_checkpoint("running", last_completed_club_id=club_id)
                 total_players += saved_here
                 season_players_added += saved_here
-                LOG.info("%s: %s oyuncu yazıldı (%s/%s kulüp).", club_name, saved_here, len(completed), len(clubs))
+                LOG.info("%s: %s oyuncu yazıldı (%s/%s kulüp).",
+                         club_name, saved_here, len(completed), len(assigned_club_ids))
 
-            all_club_ids = {as_text(get_value(item, "id", "clubId", "club_id")) for item in clubs}
-            all_club_ids.discard(None)
-            if all_club_ids.issubset(completed):
-                save_league_state(competition_id, api_season, {
-                    "status": "completed", "sync_date": today, "total_clubs": len(clubs),
-                    "completed_club_ids": sorted(completed), "last_error": None,
-                })
-                if season_players_added > 0 or not has_checkpoint:
+            if assigned_club_ids.issubset(completed):
+                persist_checkpoint("completed")
+                if not TM_TEAMS_ONLY and (season_players_added > 0 or not has_checkpoint):
                     try:
                         table_payload = api_get(
                             f"/competitions/{quote(competition_id, safe='')}/table?"
@@ -651,7 +742,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                         if isinstance(table_payload, dict):
                             save_competition_table(competition_id, api_season, table_payload)
                     except Exception as exc:
-                        if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                        if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                             stopped_for_time = True
                             LOG.warning("%s/%s tablo isteği ertelendi; sonraki çalışma deneyecek: %s",
                                         competition_id, api_season, str(exc)[:500])
@@ -659,24 +750,35 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                         LOG.warning("%s/%s tablosu alınamadı; kadro verisi korunuyor: %s",
                                     competition_id, api_season, str(exc)[:500])
             else:
-                LOG.warning("%s/%s kısmi: %s/%s kulüp.",
-                            competition_id, api_season, len(all_club_ids & completed), len(all_club_ids))
+                persist_checkpoint("running")
+                LOG.warning("%s/%s worker %s/%s kısmi: %s/%s atanmış takım.",
+                            competition_id, api_season, worker_index + 1, worker_count,
+                            len(assigned_club_ids & completed), len(assigned_club_ids))
 
         if stopped_for_time:
             break
 
     if failed_clubs:
         raise RuntimeError(
-            f"Kadro senkronizasyonu kısmi kaldı: {total_players} oyuncu yazıldı; "
-            f"{len(failed_clubs)} kulüp tamamlanamadı: " + ", ".join(failed_clubs[:20])
+            f"İçe aktarma kısmi kaldı: {total_teams if TM_TEAMS_ONLY else total_players} kayıt işlendi; "
+            f"{len(failed_clubs)} takım tamamlanamadı: " + ", ".join(failed_clubs[:20])
         )
     if stopped_for_time:
-        if dispatch_squad_continuation():
-            LOG.info("Sonraki çalışma checkpoint'ten devam edecek.")
+        if SQUAD_AUTO_CONTINUE and not TM_TEAMS_ONLY:
+            if dispatch_squad_continuation():
+                LOG.info("Sonraki çalışma checkpoint'ten devam edecek.")
+            else:
+                raise RuntimeError("Checkpoint kaydedildi ancak otomatik devam başlatılamadı.")
         else:
-            LOG.error("Checkpoint kaydedildi ancak otomatik devam başlatılamadı.")
-    LOG.info("Kadro aktarımı bu çalışmada %s oyuncu UPSERT etti.", total_players)
-    return total_players
+            raise RuntimeError("İşçi süre/upstream sınırına ulaştı; checkpoint kaydedildi, aynı shard yeniden çalıştırılmalı.")
+
+    processed = total_teams if TM_TEAMS_ONLY else total_players
+    LOG.info(
+        "%s tamamlandı; bu worker'ın UPSERT ettiği %s %s.",
+        "Takım listesi" if TM_TEAMS_ONLY else "Kadro aktarımı",
+        processed, "takım" if TM_TEAMS_ONLY else "oyuncu",
+    )
+    return processed
 
 
 def logged_run(force: bool = False) -> int:
@@ -685,7 +787,7 @@ def logged_run(force: bool = False) -> int:
     try:
         run = db_insert("tm_sync_runs", {
             "source": "felipeall",
-            "mode": "sync-squads-and-clubs",
+            "mode": "import-league-teams-only" if TM_TEAMS_ONLY else "sync-squads-and-clubs",
             "status": "running",
         })
     except Exception as exc:
@@ -698,8 +800,17 @@ def logged_run(force: bool = False) -> int:
             db_patch(f"tm_sync_runs?id=eq.{quote(str(run_id), safe='')}", {
                 "status": "succeeded",
                 "finished_at": datetime.now(timezone.utc).isoformat(),
-                "message": f"Tamamlandı; UPSERT edilen oyuncu: {count}",
-                "details": {"processed_count": count, "duration_seconds": round(time.monotonic() - started, 2)},
+                "message": (
+                    f"Tamamlandı; UPSERT edilen takım: {count}"
+                    if TM_TEAMS_ONLY else f"Tamamlandı; UPSERT edilen oyuncu: {count}"
+                ),
+                "details": {
+                    "processed_count": count,
+                    "worker_index": TM_WORKER_INDEX,
+                    "worker_count": TM_WORKER_COUNT,
+                    "teams_only": TM_TEAMS_ONLY,
+                    "duration_seconds": round(time.monotonic() - started, 2),
+                },
             })
         return count
     except Exception as exc:
