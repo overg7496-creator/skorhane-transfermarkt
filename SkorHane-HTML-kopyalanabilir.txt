@@ -3484,7 +3484,7 @@ function matchRedCardCount(m,side){
   let fromStats=0;
   for(const item of stats){
     const sourceTeam=item&&item.team||{};
-    if((sourceTeam.id!=null&&team.id!=null&&String(sourceTeam.id)===String(team.id))||(sourceTeam.name&&simT(sourceTeam.name,team.name||''))){
+    if((sourceTeam.id!=null&&team.id!=null&&String(sourceTeam.id).toLowerCase()===String(team.id).toLowerCase())||(String(sourceTeam.id||'').toLowerCase()===(side==='home'?'h':'a'))||(sourceTeam.name&&simT(sourceTeam.name,team.name||''))){
       for(const row of item.statistics||[]){
         if(/red cards?/i.test(String(row.type||row.name||'')))fromStats=Math.max(fromStats,Number(row.value)||0);
       }
