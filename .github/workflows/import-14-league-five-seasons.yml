@@ -1,4 +1,4 @@
-name: SkorHane — eski tam-sezon akışı devre dışı
+name: SkorHane — eski PO1 işçileri için kilit temizliği
 
 on:
   push:
@@ -10,17 +10,38 @@ on:
 permissions:
   contents: read
 
+# This gate has its own workflow group; its jobs cancel only stale PO1 season workers.
 concurrency:
-  group: skorhane-14-league-five-season-squad-import
-  cancel-in-progress: true
+  group: skorhane-po1-stale-worker-cancel-gate
+  cancel-in-progress: false
 
 jobs:
-  retired:
-    name: Eski genel aktarımı kapat ve kilidi serbest bırak
+  cancel_po1_2025:
+    name: Eski PO1/2025 worker kilidini temizle
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    concurrency:
+      group: skorhane-squad-PO1-2025
+      cancel-in-progress: true
     steps:
-      - name: Confirm legacy workflow is retired
-        run: |
-          echo "Eski 14 lig tam-sezon iş akışı devre dışı."
-          echo "Eksik sezonlar yalnızca retry-incomplete-portugal-clubs.yml üzerinden, benzersiz kulüp ID shard'larıyla yürütülür."
+      - run: echo "Eski PO1/2025 worker kilidi temizlendi."
+
+  cancel_po1_2024:
+    name: Eski PO1/2024 worker'ını durdur
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: skorhane-squad-PO1-2024
+      cancel-in-progress: true
+    steps:
+      - run: echo "Eski PO1/2024 worker kilidi temizlendi."
+
+  cancel_po1_2023:
+    name: Eski PO1/2023 worker'ını durdur
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: skorhane-squad-PO1-2023
+      cancel-in-progress: true
+    steps:
+      - run: echo "Eski PO1/2023 worker kilidi temizlendi."
