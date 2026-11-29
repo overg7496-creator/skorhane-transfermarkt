@@ -1143,7 +1143,7 @@ def parse_detail_player_ids_from_env() -> list[str]:
     player_ids = [part.strip() for part in raw.split(",") if part.strip()]
     if not player_ids:
         return []
-    if any(not re.fullmatch(r"\\d+", player_id) for player_id in player_ids):
+    if any(not re.fullmatch(r"\d+", player_id) for player_id in player_ids):
         raise RuntimeError("TM_DETAIL_PLAYER_IDS yalnızca sayısal Transfermarkt oyuncu ID'leri içermeli.")
     if len(player_ids) != len(set(player_ids)):
         raise RuntimeError("TM_DETAIL_PLAYER_IDS içinde aynı oyuncu birden fazla kez atanmış.")
