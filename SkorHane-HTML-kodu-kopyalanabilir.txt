@@ -4128,6 +4128,7 @@ const SEARCH_SHOWCASE_PLAYER_CACHE=new Map();
 const SEARCH_SHOWCASE_PLAYER_ALIASES={
   vlahovic:{query:'Dušan Vlahović',tm:'357498'},
   'muhammed salah':{query:'Mohamed Salah',tm:'148455'},
+  'cristiano ronaldo':{query:'Cristiano',tm:'8198'},
   dju:{query:'Franculino',tm:'929090'},
   'rafael leao':{query:'Rafael Leão',tm:'357164'},
   mbappe:{query:'Kylian Mbappé',tm:'342229'}
