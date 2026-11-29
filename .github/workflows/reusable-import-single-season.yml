@@ -43,6 +43,24 @@ jobs:
           git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
           cd "$RUNNER_TEMP/transfermarkt-api"
           uv sync --extra server --no-dev
+          python - <<'PY'
+          from pathlib import Path
+          route_file = Path("app/api/endpoints/clubs.py")
+          source = route_file.read_text(encoding="utf-8")
+          marker = '@router.get("/{club_id}/players-raw"'
+          if marker not in source:
+              source += '''
+
+          @router.get("/{club_id}/players-raw", include_in_schema=False)
+          async def get_club_players_raw(
+              club_id: str, tfmkt: Tfmkt, season_id: Optional[str] = None
+          ):
+              """Return the raw assembled squad before strict ClubPlayers model validation."""
+              from transfermarkt_api.services.clubs.players import get_club_players
+              return await get_club_players(tfmkt._client, club_id, season_id)
+          '''
+              route_file.write_text(source, encoding="utf-8")
+          PY
           nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
           ready=0
