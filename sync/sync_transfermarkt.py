@@ -369,6 +369,39 @@ def detail_aggregate_is_fresh(player: dict[str, Any], now: datetime | None = Non
     return parsed >= cutoff
 
 
+def is_valid_player_photo_url(value: Any) -> bool:
+    """Reject empty/default placeholders; only real HTTP(S) portrait URLs count."""
+    url = safe_text(value)
+    if not url or not url.lower().startswith(("https://", "http://")):
+        return False
+    lowered = url.lower()
+    return not any(marker in lowered for marker in ("default.jpg", "no-image", "placeholder"))
+
+
+def is_positive_eur_value(value: Any) -> bool:
+    """A missing valuation is not repaired by a null, zero, or negative amount."""
+    if value in (None, "") or isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return value > 0
+    amount = parse_money_eur(value)
+    return amount is not None and amount > 0
+
+
+def unresolved_missing_player_fields(candidate: dict[str, Any], persisted: dict[str, Any]) -> list[str]:
+    """Compare the worker's requested repairs with values actually persisted in tm_players."""
+    unresolved: list[str] = []
+    if candidate.get("needs_photo") and not is_valid_player_photo_url(persisted.get("photo_url")):
+        unresolved.append("photo")
+    if candidate.get("needs_position") and not safe_text(persisted.get("position")):
+        unresolved.append("position")
+    if candidate.get("needs_market_value") and not is_positive_eur_value(
+        persisted.get("current_market_value_eur")
+    ):
+        unresolved.append("market_value")
+    return unresolved
+
+
 def player_detail_refresh_plan(
     tm_id: str, player: dict[str, Any], *, missing_fields_only: bool = False
 ) -> set[str]:
@@ -446,24 +479,28 @@ def player_detail_refresh_plan(
             cached_photo = safe_text(
                 profile_player.get("image_url"), profile_player.get("imageUrl"), profile_player.get("photo")
             ) if isinstance(profile_player, dict) else None
-            # If the cached source already supplies a value for an audited missing
-            # field, run the normal persistence mapper even if the snapshot is fresh.
-            has_repairable_cached_field = (
-                (missing_fields_only and player.get("needs_position") and cached_position)
-                or (
-                    missing_fields_only and player.get("needs_photo") and cached_photo
-                    and "default.jpg" not in cached_photo.lower()
+            # A profile is useful for this repair only when it contains every
+            # requested field. A valid position does not satisfy a missing portrait.
+            profile_targets_satisfied = (
+                (not (missing_fields_only and player.get("needs_position")) or bool(cached_position))
+                and (
+                    not (missing_fields_only and player.get("needs_photo"))
+                    or is_valid_player_photo_url(cached_photo)
                 )
             )
-            has_payload = isinstance(payload, dict) and bool(payload) and not has_repairable_cached_field
+            has_payload = (
+                isinstance(payload, dict) and bool(payload) and profile_targets_satisfied
+            )
         else:
             arrays = [payload.get(key) for key in keys] if isinstance(payload, dict) else []
             has_schema = any(isinstance(value, list) for value in arrays)
             has_rows = any(isinstance(value, list) and len(value) > 0 for value in arrays)
-            if endpoint == "matches" and missing_fields_only and player.get("needs_current_season_stats"):
-                # The candidate view marks this endpoint only when the source check is
-                # stale/absent or a current-season appearance in this league is confirmed.
-                # Re-fetch once so the repaired normalizer can persist competitionID/clubID.
+            if endpoint == "market_value" and missing_fields_only and player.get("needs_market_value"):
+                # Historical valuation rows are not a current valuation. Re-run the
+                # mapper because tm_players still has no positive current EUR amount.
+                has_payload = False
+            elif endpoint == "matches" and missing_fields_only and player.get("needs_current_season_stats"):
+                # Re-fetch so the normalizer can persist the competition/club IDs.
                 has_payload = False
             else:
                 # A genuinely empty endpoint is accepted only after a fresh,
@@ -1306,7 +1343,7 @@ def load_pending_player_detail_candidates(
 
 def detail_retry_is_due(state: dict[str, Any], now: datetime | None = None) -> bool:
     status = str(state.get("status") or "pending")
-    if status in ("completed", "blocked"):
+    if status in ("completed", "blocked", "awaiting_source"):
         return False
     retry_at = str(state.get("retry_at") or "").strip()
     if not retry_at:
@@ -1463,14 +1500,23 @@ def sync_felipeall(
     missing_field_worker = backfill_only and bool(
         os.getenv("TM_DETAIL_COMPETITION_ID", "").strip()
     )
+    force_missing_field_refresh = (
+        missing_field_worker
+        and os.getenv("TM_DETAIL_FORCE_MISSING_FIELD_REFRESH", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
     work = []
     for player in players:
         tm_id = str(player.get("tm_id") or "").strip()
         if not tm_id:
             raise RuntimeError("tm_players kaydında oyuncu ID'si boş; kuyruk güvenli şekilde durduruldu.")
         state = states.get(tm_id, {})
+        allow_explicit_recheck = (
+            force_missing_field_refresh
+            and state.get("status") in {"completed", "awaiting_source"}
+        )
         if backfill_only and not detail_retry_is_due(state, now):
-            if not (missing_field_worker and state.get("status") == "completed"):
+            if not allow_explicit_recheck:
                 continue
         if not backfill_only and not only_player:
             if state.get("status") == "blocked":
@@ -1478,10 +1524,7 @@ def sync_felipeall(
             if state.get("status") == "retry" and not detail_retry_is_due(state, now):
                 continue
         if missing_only:
-            if (
-                not detail_retry_is_due(state, now)
-                and not (missing_field_worker and state.get("status") == "completed")
-            ):
+            if not detail_retry_is_due(state, now) and not allow_explicit_recheck:
                 update_worker_refresh_queue(
                     tm_id, "blocked" if state.get("status") == "blocked" else "retry",
                     attempts=int(state.get("attempts") or 0),
@@ -1520,6 +1563,7 @@ def sync_felipeall(
     max_runtime = int(os.getenv("TM_DETAIL_MAX_RUNTIME_SECONDS", "20400"))
     started = time.monotonic()
     successful = 0
+    unresolved_count = 0
     attempted = 0
     stopped_for_time = False
     LOG.info("felipeall detay kuyruğu başladı: çalışılabilir=%s, grup boyutu=%s, süre sınırı=%s dakika", len(players), TM_MAX_PLAYERS_PER_RUN, round(max_runtime / 60))
@@ -1979,6 +2023,62 @@ def sync_felipeall(
                     "red_cards": numeric(row, "redCards", "red"), "payload": row, "source": "felipeall",
                 }})
     
+            if missing_field_worker:
+                progress["endpoint"] = "verify_persisted_fields"
+                persisted_rows = db_get(
+                    "tm_players?select=photo_url,position,current_market_value_eur"
+                    f"&tm_id=eq.{quote(tm_id)}&limit=1"
+                )
+                if not isinstance(persisted_rows, list) or not persisted_rows:
+                    raise RuntimeError(
+                        f"Oyuncu alanları DB'den doğrulanamadı; tamamlandı sayılmadı (ID={tm_id})."
+                    )
+                unresolved_fields = unresolved_missing_player_fields(player, persisted_rows[0])
+                if player.get("needs_current_season_stats"):
+                    season_id = normalize_tm_season(str(TM_SEASON)) or str(TM_SEASON)
+                    competition_id = str(
+                        player.get("worker_competition_id")
+                        or os.getenv("TM_DETAIL_COMPETITION_ID", "")
+                    ).strip()
+                    stats_rows = db_get(
+                        "tm_player_season_stats?select=tm_id"
+                        f"&tm_id=eq.{quote(tm_id)}"
+                        f"&competition_id=eq.{quote(competition_id)}"
+                        f"&season_id=eq.{quote(season_id)}&limit=1"
+                    )
+                    if not stats_rows:
+                        unresolved_fields.append("current_season_stats")
+
+                if unresolved_fields:
+                    checked_at = datetime.now(timezone.utc).isoformat()
+                    state = {
+                        "status": "awaiting_source",
+                        "attempts": attempts,
+                        "last_endpoint": "verify_persisted_fields",
+                        "last_error": "Kaynak bu alanları sağlamadı: " + ", ".join(unresolved_fields),
+                        "unresolved_fields": unresolved_fields,
+                        "last_checked_at": checked_at,
+                        "retry_at": "",
+                    }
+                    source_record("felipeall", "player_detail_queue", tm_id, "details", state)
+                    states[tm_id] = state
+                    unresolved_count += 1
+                    if missing_only:
+                        update_worker_refresh_queue(
+                            tm_id, "awaiting_source",
+                            attempts=attempts,
+                            unresolved_fields=unresolved_fields,
+                            last_error=state["last_error"],
+                            last_endpoint=state["last_endpoint"],
+                            checked_at=checked_at,
+                        )
+                    LOG.warning(
+                        "Oyuncunun eksikleri hâlâ açık; tamamlandı sayılmadı: "
+                        "%s | ID=%s | takım=%s",
+                        ", ".join(unresolved_fields), tm_id, player.get("team_name") or "bilinmiyor",
+                    )
+                    continue
+
             progress["endpoint"] = "mark_synced"
             db_patch(f"tm_players?tm_id=eq.{quote(tm_id)}", {
                 "last_felipe_synced_at": datetime.now(timezone.utc).isoformat()
@@ -1987,9 +2087,11 @@ def sync_felipeall(
             if missing_only:
                 update_worker_refresh_queue(tm_id, "completed",
                                             completed_at=datetime.now(timezone.utc).isoformat())
-            LOG.info("felipeall oyuncu tamamen tamamlandı: %s/%s | ID=%s", idx, len(players), tm_id)
-    
-    
+            LOG.info(
+                "felipeall oyuncu alanları doğrulanarak tamamlandı: %s/%s | ID=%s",
+                idx, len(players), tm_id,
+            )
+
             if previous:
                 db_delete(
                     f"tm_source_records?source=eq.felipeall&record_type=eq.player_detail_queue"
@@ -1998,7 +2100,7 @@ def sync_felipeall(
                 states.pop(tm_id, None)
             if backfill_only:
                 # Keep the in-memory completion marker so the time-limit continuation
-                # does not re-dispatch players already processed in this same run.
+                # does not re-dispatch players already resolved in this same run.
                 states[tm_id] = {"status": "completed"}
         except Exception as exc:
             message = safe_error_for_log(exc)
@@ -2023,8 +2125,8 @@ def sync_felipeall(
         and detail_retry_is_due(states.get(str(player.get("tm_id") or "").strip(), {}), datetime.now(timezone.utc))
     ] if backfill_only else []
     LOG.info(
-        "felipeall detay çalışması bitti: başarılı=%s, denenen=%s, uygun-bekleyen=%s, engelli=%s",
-        successful, attempted, len(remaining_due),
+        "felipeall detay çalışması bitti: alanları doğrulanan=%s, denenen=%s, kaynak-bekleyen=%s, uygun-bekleyen=%s, engelli=%s",
+        successful, attempted, unresolved_count, len(remaining_due),
         sum(1 for state in states.values() if state.get("status") == "blocked"),
     )
     if backfill_only and stopped_for_time and remaining_due:
