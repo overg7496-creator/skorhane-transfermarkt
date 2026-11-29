@@ -20,6 +20,30 @@ class SyncHelperTests(unittest.TestCase):
         self.assertEqual(sync.normalize_date("12.08.2026"), "2026-08-12")
         self.assertIsNone(sync.normalize_date("unknown"))
 
+    def test_missing_field_repair_is_based_on_values_actually_persisted(self):
+        candidate = {
+            "needs_photo": True,
+            "needs_position": True,
+            "needs_market_value": True,
+        }
+        unresolved = sync.unresolved_missing_player_fields(candidate, {
+            "photo_url": "https://img.a.transfermarkt.technology/portrait/big/123.jpg",
+            "position": "Centre-Back",
+            "current_market_value_eur": 750000,
+        })
+        self.assertEqual(unresolved, [])
+
+        self.assertEqual(
+            sync.unresolved_missing_player_fields(candidate, {
+                "photo_url": "https://img.a.transfermarkt.technology/portrait/medium/default.jpg",
+                "position": "",
+                "current_market_value_eur": None,
+            }),
+            ["photo", "position", "market_value"],
+        )
+        self.assertFalse(sync.is_positive_eur_value(0))
+        self.assertFalse(sync.is_valid_player_photo_url("https://img.a.transfermarkt.technology/portrait/medium/default.jpg"))
+
     def test_current_season_aggregation(self):
         rows = [
             {"competitionName": "Süper Lig", "clubName": "Galatasaray", "playerStatus": "played", "minutesPlayed": 90, "goals": 1, "assists": 0},
@@ -156,6 +180,7 @@ class SyncHelperTests(unittest.TestCase):
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         self.assertFalse(sync.detail_retry_is_due({"status": "retry", "retry_at": future}))
         self.assertFalse(sync.detail_retry_is_due({"status": "blocked"}))
+        self.assertFalse(sync.detail_retry_is_due({"status": "awaiting_source"}))
         self.assertTrue(sync.detail_retry_is_due({"status": "retry", "retry_at": ""}))
 
 
@@ -574,6 +599,11 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("worker_shard_id=in.", (ROOT / "tests" / "test_missing_field_workers.py").read_text(encoding="utf-8"))
         self.assertIn("matrix.worker_shards", workflow)
         self.assertIn("TM_DETAIL_COMPETITION_ID: ${{ matrix.competition_id }}", workflow)
+        self.assertIn("verify-missing-fields:", workflow)
+        self.assertIn("MATRIX_RESULT:", workflow)
+        self.assertIn("API isteklerinin başarılı olması veri onarımı sayılmaz", workflow)
+        self.assertNotIn("schedule:", workflow)
+        self.assertNotIn("  push:", workflow)
 
         entries = re.findall(
             r"- competition_id: (TR1|TR2|TR3A|TR3B|GB1|ES1|L1|IT1|FR1)\n\s+worker_shards: \"([1-5](?:,[1-5])*)\"\n\s+worker_group: \"([A-Z])\"",
@@ -914,7 +944,9 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("required: false", workflow)
         self.assertIn('TM_DETAIL_PRESEED_ALL_HISTORY: "true"', workflow)
-        self.assertIn('cron: "17 * * * *"', workflow)
+        self.assertNotIn('cron: "17 * * * *"', workflow)
+        self.assertIn("verify-missing-fields:", workflow)
+        self.assertIn("force_refresh:", workflow)
         self.assertNotRegex(workflow, r"(?m)^\s+workflow_run:")
 
     def test_worker_does_not_invent_current_club_for_unattributed_stats(self):
@@ -1174,13 +1206,16 @@ class HistoryFallbackTests(unittest.TestCase):
             ))
             self.assertTrue(sync.history_appearance_needs_refresh("2026", "999", completed))
 
-    def test_player_data_preseed_workflows_are_scheduled(self):
+    def test_player_data_preseed_workflows_keep_bulk_detail_sweep_manual(self):
         rotation = (ROOT / ".github" / "workflows" / "transfermarkt-sync.yml").read_text(encoding="utf-8")
         details = (ROOT / ".github" / "workflows" / "refresh-imported-player-details.yml").read_text(encoding="utf-8")
         matches = (ROOT / ".github" / "workflows" / "seed-player-appearances.yml").read_text(encoding="utf-8")
         self.assertIn('cron: "0 20 * * *"', rotation)
         self.assertIn("refresh-rotation", rotation)
-        self.assertIn('cron: "17 * * * *"', details)
+        self.assertNotIn('cron: "17 * * * *"', details)
+        self.assertIn("workflow_dispatch:", details)
+        self.assertIn("verify-missing-fields:", details)
+        self.assertIn("force_refresh:", details)
         self.assertIn("TM_DETAIL_PRESEED_ALL_HISTORY: \"true\"", details)
         self.assertIn("max-parallel: 27", details)
         self.assertIn('TM_DETAIL_MAX_RUNTIME_SECONDS: "14400"', details)
