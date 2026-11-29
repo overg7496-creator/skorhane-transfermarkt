@@ -73,7 +73,7 @@ jobs:
     if: ${{ always() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase2) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -93,7 +93,7 @@ jobs:
     if: ${{ always() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase3) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -127,7 +127,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify all 18,499 players across all four detail sections
+      - name: Verify remaining manifest players across all four detail sections
         run: |
           set -euo pipefail
           python sync/verify_player_detail_snapshots.py --all
