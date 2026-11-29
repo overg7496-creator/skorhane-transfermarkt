@@ -3071,6 +3071,37 @@ async function attachCareerTeamLogos(env, rows) {
   }
   return rows;
 }
+
+async function enrichStandingsTeamLogos(env, tables) {
+  const refs = [];
+  for (const table of Array.isArray(tables) ? tables : []) {
+    for (const row of Array.isArray(table && table.rows) ? table.rows : []) {
+      if (!row || !row.team || !row.team.name) continue;
+      const target = {
+        "Takım": row.team.name,
+        logo: String(row.team.logo || ""),
+        teamAfId: String(row.team.afId || (/^\d+$/.test(String(row.team.id || "")) ? row.team.id : ""))
+      };
+      refs.push({ row, target });
+    }
+  }
+  const missing = refs.filter(ref => !/^https?:\/\//i.test(ref.target.logo));
+  if (missing.length) {
+    try { await attachCareerTeamLogos(env, missing.map(ref => ref.target)); } catch (_) {}
+  }
+  for (const ref of refs) {
+    const candidates = [
+      ...(Array.isArray(ref.target.logoCandidates) ? ref.target.logoCandidates : []),
+      ref.target.logo,
+      ref.row.team.logo
+    ].filter((value,index,array)=>typeof value==="string"&&/^https?:\/\//i.test(value)&&array.indexOf(value)===index);
+    const png = candidates.find(value=>/\.png(?:[?#]|$)/i.test(value));
+    const chosen = png || candidates[0] || "";
+    if (chosen) ref.row.team.logo = chosen;
+    if (candidates.length) ref.row.team.logoCandidates = candidates;
+  }
+  return tables;
+}
 async function ssFindByTeams(env, date, home, away, todayTR) {
   const day = (await cached("ss:" + date, async () => {
     const r = await ssDay(env, date, todayTR);
@@ -9331,33 +9362,20 @@ export default {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         const dynamicLeague = code.match(/^af-(\d+)$/i);
         if (!/^[a-z0-9._-]+$/i.test(code) || (!META[code] && !dynamicLeague) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
-        res = await cached("league:v6:" + code + ":" + year, async () => {
+        res = await cached("league:v7:" + code + ":" + year, async () => {
           const body = dynamicLeague ? await apiFootballLeagueDataById(env, dynamicLeague[1], year) : await leagueData(env, code, year);
+          if (Array.isArray(body.tables) && body.tables.length) await enrichStandingsTeamLogos(env, body.tables);
           const leaderFailed = !!(body.errors && (body.errors.goals || body.errors.assists));
           return { body, ttl: leaderFailed ? 60 : 900 };
         });
       } else if (p === "/standings") {
         const code = q.get("league") || "", teamId = (q.get("team") || "").replace(/\D/g, ""), year = Number(q.get("season")) || seasonStartYear();
         if ((!code && !teamId) || (code && !/^[a-z0-9._-]+$/i.test(code)) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
-        res = await cached("standings:v7:" + [code,teamId,year].join(":"), async () => {
+        res = await cached("standings:v8:" + [code,teamId,year].join(":"), async () => {
           let tables = [];
           try { tables = teamId ? await apiFootballStandingsForTeam(env, code, year, teamId) : await apiFootballStandings(env, code, year); } catch (_) {}
           if (!tables.length && code && META[code]) { try { tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year)))); } catch (_) {} }
-          // Enrich only rows whose source did not provide a logo, preserving the
-          // provider logo on complete rows and avoiding one lookup per team.
-          const logoRefs = [];
-          for (const table of tables) for (const row of table.rows || []) {
-            if (!row.team || row.team.logo || !row.team.name) continue;
-            const target = { "Takım": row.team.name, logo: "", teamAfId: String(row.team.afId || (/^\d+$/.test(String(row.team.id || "")) ? row.team.id : "")) };
-            logoRefs.push({ row, target });
-          }
-          if (logoRefs.length) {
-            try { await attachCareerTeamLogos(env, logoRefs.map(ref => ref.target)); } catch (_) {}
-            for (const ref of logoRefs) {
-              if (!ref.row.team.logo && ref.target.logo) ref.row.team.logo = ref.target.logo;
-              if (ref.target.logoCandidates && ref.target.logoCandidates.length) ref.row.team.logoCandidates = ref.target.logoCandidates;
-            }
-          }
+          await enrichStandingsTeamLogos(env, tables);
           return { body: { tables, season: year }, ttl: tables.length ? 1800 : 300 };
         });
       } else {
