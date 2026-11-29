@@ -337,3 +337,5 @@ jobs:
           echo "Yeni kadro oyuncuları zaman aralığı: $TM_DETAIL_SQUAD_SEEN_AFTER - $TM_DETAIL_SQUAD_SEEN_BEFORE"
           python sync/sync_transfermarkt.py refresh-imported-details
 # 27-worker missing-field sweep: 3 workers per league, force missing-field refresh.
+
+# Retest trigger after the 27-worker matrix assertions were updated.
