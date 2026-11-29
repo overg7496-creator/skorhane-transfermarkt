@@ -106,7 +106,8 @@ Her iki mod da Felipe API v5.0.0 sunucusunu aynı runner üzerinde `127.0.0.1:80
 Diğer lig/kadro aktarım iş akışları otomatik başlamaz. `SkorHane Eksik Ligler — Paralel Takım ve Kadro Aktarımı` yalnızca Actions ekranından manuel tetiklenir. Yeni kadro tarih aralığı için kullanılan kurtarma iş akışı da yalnızca elle verilecek iki UTC sınırıyla çalışır.
 
 13. `database/019_skorhane_final_profile_logo_leaderboard.sql` dosyasını çalıştır. Bu migration Transfermarkt kulüp sözlüğünü oluşturur, oyuncu profil RPC'sine kariyer ve transfer geçmişindeki kulüplerin PNG logo eşlemesini ekler ve profil/transfer aramalarına indeks ekler. Bu migration toplu istatistik cache'ini yeniden oluşturmaz; büyük veri güncellemeleri sorgu zaman aşımına girmemesi için lig/sezon kapsamları halinde yapılır.
-14. Güncel lig istatistik cache'ini `database/backfill_player_league_totals_cache_by_scope.sql` dosyasındaki kapsamlı UPSERT sorgusunu her `competition_id` / `season_id` çifti için ayrı çalıştırarak doldur. Kayıt olmayan bir lig/sezon için sıfır istatistik satırı üretme; kaynak görünüm boşsa önce o lig için oyuncu istatistik senkronunu tamamla.
+14. `database/020_player_profile_pitchapi_current_league.sql` dosyasını çalıştır. Oyuncu profil paketine en güncel takım/lig/sezon kaydını ekler; profilin Son 13 Maç bölümü için 14 ligdeki güncel takım adından bağımsız, doğrudan lig kodu üretir.
+15. İndeksli lig istatistik cache'ini `database/backfill_player_league_totals_cache_by_scope.sql` dosyasındaki UPSERT sorgusunu her `competition_id` / `season_id` çifti için ayrı çalıştırarak doldur. Kayıt olmayan bir lig/sezon için sıfır istatistik satırı üretme; kaynak görünüm boşsa önce o lig için oyuncu istatistik senkronunu tamamla. 29 Kasım 2026 doğrulamasında 2026 sezonu için cache'e 2.401 satır işlendi; ARG1 ve BRA1 için kaynak görünüm 2026 sezonunda boş olduğundan sentetik kayıt üretilmedi.
 
 ## 5. Tek seferlik canlıya alma ve test
 
@@ -180,6 +181,9 @@ Depo Public olsa bile Supabase service-role anahtarı, GitHub PAT veya başka bi
 | `database/004_league_sync_dashboard_detail.sql` | Lig ve sezon bazında ayrıntılı veri kapsamı dashboard görünümleri |
 | `database/006_player_profile_full_history.sql` – `009_leaderboard_from_player_season_stats.sql` | Oyuncu geçmişi, güvenilir lig/sezon istatistik eşlemesi ve liderlik görünümleri |
 | `database/010_indexed_league_season_cache.sql` | Toplu sezon-istatistik UPSERT'i ve indeksli lig/sezon okuma cache'i |
+| `database/019_skorhane_final_profile_logo_leaderboard.sql` | PNG kulüp sözlüğü ve oyuncu profil/kulüp eşlemesi |
+| `database/020_player_profile_pitchapi_current_league.sql` | Oyuncu profiline son takım/lig/sezon kodunu ekler |
+| `database/backfill_player_league_totals_cache_by_scope.sql` | Lig/sezon bazında sınırlı istatistik cache UPSERT şablonu |
 | `database/011_detail_preseed_scope.sql` | Oyuncu detay ön-doldurmasını 9 lig × 2022–2026 ile sınırlar |
 | `database/verify_detail_preseed_scope.sql` | Tekil oyuncu detay havuzunu ve 45 lig/sezon kırılımını denetler |
 | `database/verify_nine_league_five_season_coverage.sql` | 9 lig × 5 sezon için 45 satırlık tamlık denetimi |
