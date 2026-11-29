@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-14-league-player-details-v3
+  group: skorhane-14-league-player-details-v4
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
     needs: prepare-matrix
     strategy:
       fail-fast: false
-      max-parallel: 4 # Supabase-safe concurrency cap
+      max-parallel: 2 # Extra conservative while the prior run drains
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase1) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -73,7 +73,7 @@ jobs:
     if: ${{ always() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase2) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -93,7 +93,7 @@ jobs:
     if: ${{ always() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase3) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
