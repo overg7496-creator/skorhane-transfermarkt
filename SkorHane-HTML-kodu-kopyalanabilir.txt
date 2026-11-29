@@ -4017,7 +4017,7 @@ function loadPitchPlayerRecent(my){
   my.pitchRecentError=my.pitchRecentMatches.length?'':'Supabase içinde bu oyuncuya bağlı maç detayı bulunamadı.';
   renderPlayer();
   if(my.pitchRecentEnrichmentAttempted)return;
-  const team=String(my.it.team||my.it.teamName||my.info&&my.info.bio&&my.info.bio['Şu Anki Takım']||'').trim();
+  const team=String(my.info&&my.info.bio&&my.info.bio['Şu Anki Takım']||my.it.team||my.it.teamName||'').trim();
   const code=String(my.it.pitchCode||my.it.pitchLeagueCode||my.it.leagueCode||guessPitchCodeFromTeam(team)||my.prev&&my.prev.code||'').trim();
   if(!team||!code){my.pitchRecentEnrichmentAttempted=true;return}
   my.pitchRecentEnrichmentAttempted=true;
@@ -4078,6 +4078,9 @@ function openPlayer(it){
     const resolvedTmId=playerCacheTmId(j.tmId||my.it.tm||my.it.transfermarktId||'');
     if(resolvedTmId)my.it.tm=resolvedTmId;
     my.info=j;my.stats=j;my.infoLoaded=true;my.statsLoaded=true;my.err='';my.serr='';
+    if(j.pitchCode)my.it.pitchCode=j.pitchCode;
+    if(j.pitchYear)my.it.pitchYear=j.pitchYear;
+    if(j.currentTeamName){my.it.teamName=j.currentTeamName;}
     my.pitchRecentMatches=Array.isArray(j.recentMatches)?j.recentMatches:[];
     my.pitchRecentLoading=false;my.pitchRecentLoaded=true;
     my.pitchRecentError=my.pitchRecentMatches.length?'':'Supabase içinde bu oyuncuya bağlı maç detayı bulunamadı; maç puanı için bekleme yapılmadı.';
