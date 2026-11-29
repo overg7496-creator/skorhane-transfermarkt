@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-14-league-five-season-squad-import
+  group: skorhane-po1-exact-recovery-v2
   # Stop the stalled broad retry before the new exact-ID plan starts.
   # The preflight then re-reads canonical checkpoints; partial club upserts are idempotent.
   cancel-in-progress: true
@@ -90,32 +90,47 @@ jobs:
               digest = hashlib.sha256(str(club_id).encode("utf-8")).digest()
               return int.from_bytes(digest[:8], "big") % worker_count
 
-          plan = {}
-          matrices = {}
-          summary = [
-              "## PO1 eksik sezonlar — 20 + 20 + 20 worker planı",
-              "",
-              "| Sezon | Önceden tamamlanan | Eksik kulüp-sezon | Aktif worker | Toplam slot |",
-              "|---|---:|---:|---:|---:|",
-          ]
-
-          for wave, season in enumerate(seasons, start=1):
+          def get_state(season, record_key):
               query = urlencode({
                   "select": "payload,record_key",
                   "source": "eq.felipeall",
                   "record_type": "eq.squad_sync_state",
                   "external_id": "eq.PO1",
-                  "record_key": f"eq.{season}",
+                  "record_key": f"eq.{record_key}",
                   "limit": "1",
               })
               rows = get(f"tm_source_records?{query}")
-              if not isinstance(rows, list) or len(rows) != 1:
-                  raise SystemExit(f"PO1/{season}: canonical checkpoint bulunamadı veya tekil değil.")
+              if not isinstance(rows, list) or len(rows) > 1:
+                  raise SystemExit(f"PO1/{season}/{record_key}: checkpoint tekil değil.")
+              return rows[0].get("payload") or {} if rows else None
 
-              payload = rows[0].get("payload") or {}
-              assigned = {str(value) for value in payload.get("assigned_club_ids", [])}
-              completed = {str(value) for value in payload.get("completed_club_ids", [])}
-              assigned_count = int(payload.get("assigned_club_count", 0) or 0)
+          def roster_exists(season, club_id):
+              query = urlencode({
+                  "select": "tm_id",
+                  "competition_id": "eq.PO1",
+                  "season_id": f"eq.{season}",
+                  "club_id": f"eq.{club_id}",
+                  "limit": "1",
+              })
+              rows = get(f"tm_team_season_squads?{query}")
+              return isinstance(rows, list) and len(rows) > 0
+
+          plan = {}
+          matrices = {}
+          summary = [
+              "## PO1 eksik sezonlar — 20 + 20 + 20 worker planı",
+              "",
+              "| Sezon | Ana checkpoint tamam | Önceden bitmiş shard | Bu çalışmada eksik | Aktif worker | Slot |",
+              "|---|---:|---:|---:|---:|---:|",
+          ]
+
+          for wave, season in enumerate(seasons, start=1):
+              canonical = get_state(season, season)
+              if canonical is None:
+                  raise SystemExit(f"PO1/{season}: ana checkpoint bulunamadı.")
+              assigned = {str(value) for value in canonical.get("assigned_club_ids", [])}
+              completed = {str(value) for value in canonical.get("completed_club_ids", [])}
+              assigned_count = int(canonical.get("assigned_club_count", 0) or 0)
 
               if not assigned or assigned_count != len(assigned):
                   raise SystemExit(
@@ -124,15 +139,82 @@ jobs:
                   )
               if not completed.issubset(assigned):
                   raise SystemExit(f"PO1/{season}: tamamlandı listesinde geçersiz kulüp ID'si var.")
-              missing = sorted(assigned - completed, key=int)
 
+              canonical_missing = sorted(assigned - completed, key=int)
               buckets = {index: [] for index in range(worker_count)}
-              for club_id in missing:
+              for club_id in canonical_missing:
                   buckets[owner(club_id)].append(club_id)
 
               flattened = [club_id for values in buckets.values() for club_id in values]
-              if len(flattened) != len(set(flattened)) or set(flattened) != set(missing):
+              if len(flattened) != len(set(flattened)) or set(flattened) != set(canonical_missing):
                   raise SystemExit(f"PO1/{season}: aynı kulüp iki worker'a atandı veya bir ID kayboldu.")
+
+              shard_expected = {
+                  str(index): sorted(values, key=int)
+                  for index, values in buckets.items()
+              }
+              run_buckets = {index: [] for index in range(worker_count)}
+              shard_done = []
+
+              for index in range(worker_count):
+                  expected_ids = set(shard_expected[str(index)])
+                  if not expected_ids:
+                      continue
+                  shard_key = f"{season}:shard-{index + 1}-of-20"
+                  prior = get_state(season, shard_key)
+                  if prior is None:
+                      prior_assigned, prior_completed = set(), set()
+                  else:
+                      prior_assigned = {str(value) for value in prior.get("assigned_club_ids", [])}
+                      prior_completed = {str(value) for value in prior.get("completed_club_ids", [])}
+
+                  worker_valid = (
+                      prior is not None
+                      and int(prior.get("worker_count", 0) or 0) == worker_count
+                      and int(prior.get("worker_index", -1)) == index
+                      and expected_ids.issubset(prior_assigned)
+                      and expected_ids.issubset(prior_completed)
+                  )
+                  already_done_ids = set()
+                  if worker_valid:
+                      for club_id in sorted(expected_ids, key=int):
+                          if roster_exists(season, club_id):
+                              already_done_ids.add(club_id)
+
+                  if already_done_ids == expected_ids:
+                      if prior.get("status") != "completed":
+                          # The rows and per-club checkpoint are durable; repair a
+                          # shard left "running" only during final cleanup.
+                          prior["status"] = "completed"
+                          patch_query = urlencode({
+                              "source": "eq.felipeall",
+                              "record_type": "eq.squad_sync_state",
+                              "external_id": "eq.PO1",
+                              "record_key": f"eq.{shard_key}",
+                          })
+                          headers = {
+                              "apikey": key,
+                              "Authorization": f"Bearer {key}",
+                              "Accept": "application/json",
+                              "Content-Type": "application/json",
+                              "Prefer": "return=representation",
+                          }
+                          request = Request(
+                              f"{base}/rest/v1/tm_source_records?{patch_query}",
+                              data=json.dumps({"payload": prior}).encode("utf-8"),
+                              headers=headers,
+                              method="PATCH",
+                          )
+                          with urlopen(request, timeout=60) as response:
+                              updated = json.loads(response.read().decode("utf-8"))
+                          if not isinstance(updated, list) or len(updated) != 1:
+                              raise SystemExit(f"PO1/{season}/{shard_key}: önceki shard checkpoint onarılamadı.")
+                      shard_done.extend(sorted(already_done_ids, key=int))
+                  else:
+                      # Keep the permanent owner for every remaining club. Any IDs
+                      # already completed inside this shard stay in its checkpoint
+                      # and are skipped by the sync worker.
+                      run_buckets[index] = sorted(expected_ids - already_done_ids, key=int)
 
               include = []
               for index in range(worker_count):
@@ -141,25 +223,33 @@ jobs:
                       "season": season,
                       "worker_index": index,
                       "worker_count": worker_count,
-                      "club_ids": ",".join(buckets[index]),
+                      "club_ids": ",".join(run_buckets[index]),
                   })
 
               matrices[wave] = {"include": include}
               plan[season] = {
                   "assigned_club_ids": sorted(assigned, key=int),
                   "previously_completed_club_ids": sorted(completed, key=int),
-                  "missing_club_ids": missing,
-                  "workers": {str(index): values for index, values in buckets.items()},
+                  "missing_club_ids": canonical_missing,
+                  "shard_expected_ids": shard_expected,
+                  "previously_completed_shard_ids": sorted(shard_done, key=int),
+                  "workers": {str(index): values for index, values in run_buckets.items()},
               }
-              active = sum(bool(values) for values in buckets.values())
-              summary.append(f"| {season} | {len(completed)} | {len(missing)} | {active}/20 | 20 |")
-              print(
-                  f"PO1/{season}: completed={len(completed)}, missing={len(missing)}, "
-                  f"active_shards={active}/20"
+              active = sum(bool(values) for values in run_buckets.values())
+              summary.append(
+                  f"| {season} | {len(completed)} | {len(shard_done)} | "
+                  f"{len(canonical_missing) - len(shard_done)} | {active}/20 | 20 |"
               )
-              for index, values in buckets.items():
+              print(
+                  f"PO1/{season}: canonical_completed={len(completed)}, "
+                  f"canonical_missing={len(canonical_missing)}, prior_shards_done={len(shard_done)}, "
+                  f"to_run={len(canonical_missing) - len(shard_done)}, active_shards={active}/20"
+              )
+              for index, values in run_buckets.items():
                   if values:
                       print(f"  worker {index:02d}: club_ids={','.join(values)}")
+              for club_id in sorted(shard_done, key=int):
+                  print(f"  DONE prior shard, no re-run: PO1/{season}/{club_id}")
 
           assignments = [
               (season, club_id)
@@ -171,10 +261,11 @@ jobs:
 
           summary.extend([
               "",
-              f"Toplam benzersiz eksik kulüp-sezon görevi: **{len(assignments)}**",
+              f"Toplam canonical eksiği: **{len(assignments)}**",
+              f"Önceki shard'lardan tekrar kullanılacak: **{sum(len(plan[x]['previously_completed_shard_ids']) for x in seasons)}**",
+              f"Bu çalışmada yeni işlenecek: **{sum(sum(len(v) for v in plan[x]['workers'].values()) for x in seasons)}**",
               "Toplam worker slotu: **60 (20 + 20 + 20)**",
-              "Kulüp ID'si boş olan shard'lar API'ye bağlanmadan otomatik atlanır.",
-              "Her dolu shard yalnızca kendisine açıkça atanmış kulüp ID'lerini işleyebilir.",
+              "Boş shard slotları API'ye bağlanmadan atlanır; önceki başarılı shard aynı takım-sezonu tekrar işlemez.",
           ])
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
               "\n".join(summary) + "\n", encoding="utf-8"
@@ -343,12 +434,16 @@ jobs:
 
               seen = set()
               for index in range(20):
-                  expected_ids = set(season_plan["workers"][str(index)])
+                  expected_ids = set(season_plan["shard_expected_ids"][str(index)])
                   if not expected_ids:
                       continue
                   if seen.intersection(expected_ids):
                       failures.append(f"PO1/{season}: aynı kulüp birden fazla worker'a atanmış.")
                   seen.update(expected_ids)
+
+                  if any(owner_id not in assigned for owner_id in expected_ids):
+                      failures.append(f"PO1/{season}: shard beklenmeyen kulüp ID'si içeriyor.")
+                      continue
 
                   shard_key = f"{season}:shard-{index + 1}-of-20"
                   shard = get_state(season, shard_key)
@@ -358,14 +453,15 @@ jobs:
                       shard.get("status") == "completed"
                       and int(shard.get("worker_count", 0) or 0) == 20
                       and int(shard.get("worker_index", -1)) == index
-                      and shard_assigned == expected_ids
+                      and expected_ids.issubset(shard_assigned)
                       and expected_ids.issubset(shard_completed)
+                      and all(owner(club_id) == index for club_id in expected_ids)
                   )
                   if not shard_ok:
                       failures.append(
                           f"PO1/{season}/worker-{index}: shard tamamlanmadı "
                           f"(status={shard.get('status')}, assigned={sorted(shard_assigned)}, "
-                          f"completed={sorted(shard_completed)})."
+                          f"completed={sorted(shard_completed)}, expected={sorted(expected_ids)})."
                       )
                       continue
 
@@ -383,7 +479,7 @@ jobs:
                       report.append((season, club_id, index, row_count))
 
               if seen != missing:
-                  failures.append(f"PO1/{season}: worker birleşimi eksik ID listesiyle eşleşmiyor.")
+                  failures.append(f"PO1/{season}: shard birleşimi canonical eksik ID listesiyle eşleşmiyor.")
 
           if failures:
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
