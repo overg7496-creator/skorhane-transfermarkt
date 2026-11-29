@@ -65,6 +65,7 @@ jobs:
               "TFF 1. Lig API-Football fixture id 204": '"204": { code: "tur.2", name: "TFF 1. Lig" }' in worker,
               "14 league Transfermarkt mapping": '"ARG1":"ARG1"' in worker and '"TR2":"TR2"' in worker,
               "Transfermarkt lineup portrait fallback": "pitchEnrichTransfermarktLineupPhotos" in worker,
+              "career and transfer team-logo recovery": "attachCareerTeamLogos(env,[...sp.seasons,...transferLogoRows])" in worker and "executionCtx.waitUntil(logoTask)" in worker,
               "latest squad league-to-PitchAPI mapping": "TM_PITCH_LEAGUE_CODES" in worker and "current_squad" in Path("database/020_player_profile_pitchapi_current_league.sql").read_text(encoding="utf-8"),
               "live photo route carries league context": 'q.get("code")' in worker and 'pitch-match-photos?id=' in html,
               "PNG team-logo fallback": "TEAM_LOGO_FALLBACK_PNG" in html,
