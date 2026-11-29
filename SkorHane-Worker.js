@@ -106,26 +106,24 @@ const digits = (s) => String(s == null ? "" : s).replace(/[^0-9+]/g, "");
 
 // ---------- Bellek önbelleği ----------
 const MEM = new Map();
-const INFLIGHT = new Map();
+// Cloudflare isolates share module globals between requests. Never store a Promise
+// created by one request in a module-level map: another request may outlive the
+// first one and trigger "promise created by a request that has since ended".
 async function cached(key, producer) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
-  if (!INFLIGHT.has(key)) {
-    INFLIGHT.set(
-      key,
-      (async () => {
-        const out = await producer(); // { body, ttl (saniye) }
-        MEM.set(key, { body: out.body, at: Date.now(), ttl: out.ttl * 1000 });
-        if (MEM.size > 300) MEM.delete(MEM.keys().next().value);
-        return out.body;
-      })().finally(() => INFLIGHT.delete(key))
-    );
-  }
   try {
-    return { body: await INFLIGHT.get(key), state: "MISS" };
-  } catch (e) {
+    // Resolve the producer inside this request only. Completed values, not
+    // request-bound promises, are the only objects shared across requests.
+    const out = await producer(); // { body, ttl (saniye) }
+    MEM.set(key, { body: out.body, at: Date.now(), ttl: Math.max(1, Number(out.ttl) || 1) * 1000 });
+    if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
+    return { body: out.body, state: hit ? "REFRESH" : "MISS" };
+  } catch (error) {
+    // Keep an expired response as a stale fallback so temporary upstream failures
+    // never turn an already-renderable profile or fixture into a blank screen.
     if (hit) return { body: hit.body, state: "STALE" };
-    throw e;
+    throw error;
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -7653,7 +7651,15 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
 // Haftanın takımı: seçilen turdaki tamamlanmış maçların gerçek oyuncu puanlarından 11 seçer.
 async function pitchWeekTeamBatch(env, code, year, weekKey) {
   const league = await pitchLeagueForCode(env, code, year);
-  const matches = await pitchLeagueMatches(env, league.id, league.season, "played");
+  // Read a complete season list and determine completion from both provider status
+  // and a real score. The "played" filter has differed by league/provider.
+  const allMatches = await pitchLeagueMatches(env, league.id, league.season, "all");
+  const matches = allMatches.filter(match => {
+    const status = pitchMatchStatus(match && (match.status || match.fixture && match.fixture.status));
+    const hasScore = match && match.score_home != null && match.score_away != null
+      && match.score_home !== "" && match.score_away !== "";
+    return ["FT","AET","PEN","AWD","WO"].includes(status) || hasScore;
+  });
   const rawWeek = String(weekKey || "all"),parts=rawWeek.split("|dates:"),week=parts[0];
   const monday = value => { const d = new Date(value || ""); if (Number.isNaN(d.getTime())) return ""; d.setUTCHours(0,0,0,0); d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)); return d.toISOString().slice(0,10); };
   const datePart=parts[1]||"";
@@ -7671,6 +7677,17 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
     if (week.startsWith("round:")) return roundValue(match)===week.slice(6);
     return false;
   }).sort((a,b)=>String(pitchDateString(b)).localeCompare(String(pitchDateString(a))));
+  // Provider rounds occasionally disagree with kickoff dates. If the exact round/date
+  // slice is empty, retry the same selection by its calendar week, then by round number.
+  if (!selected.length && weekDates && weekDates.size) {
+    for (const match of matches) {
+      const day = pitchDateString(match);
+      if (weekDates.has(monday(day))) selected.push(match);
+    }
+  }
+  if (!selected.length && wantedRound != null) {
+    for (const match of matches) if (roundNumber(roundValue(match)) === wantedRound) selected.push(match);
+  }
   if (!selected.length) return { code, league: league.name, season: league.season, week, matchCount: 0, players: [], bestEleven: [], message: "Seçilen haftada tamamlanmış maç/oyuncu kaydı bulunamadı." };
   const settled = await pitchAllSettledLimit(selected, 8, async match => {
     const id = String(match.id || match.match_id || ""); if (!id) return [];
@@ -7727,14 +7744,24 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       const apiRating=primaryRating==null?pitchApiFootballRatingForPlayer(apiFootballRatings,{name},{name:teamForRating.name||""}):null;
       let rating=primaryRating!=null?primaryRating:apiRating;
       let ratingSource=primaryRating!=null?"PitchAPI":apiRating!=null?"API-Football":"";
-      if(rating==null){const calculated=pitchCalculatedPlayerRating(row,false)??(advanced&&pitchCalculatedPlayerRating(advanced.row,false));if(calculated!=null){rating=calculated;ratingSource="SkorHane";}}
-      if (rating == null || !Number.isFinite(Number(rating)) || Number(rating) <= 0) return null;
+      if(rating==null){
+        const rawMetricKeys=["minutes","minutes_played","goals","assists","expected_goals","xg","expected_assists","xa","total_shots","shots","shots_on_target","key_passes","keypasses","tackles","interceptions","clearances","blocks","recoveries","duels_won","aerials_won","saves","yellow_cards","red_cards"];
+        const hasRealMetrics=rawMetricKeys.some(key=>pitchMetricValue(row,[key])!=null)
+          || !!(advanced&&rawMetricKeys.some(key=>pitchMetricValue(advanced.row,[key])!=null));
+        if(hasRealMetrics){
+          const calculated=pitchCalculatedPlayerRating(row,true)??(advanced&&pitchCalculatedPlayerRating(advanced.row,true));
+          if(calculated!=null){rating=calculated;ratingSource="SkorHane";}
+        }
+      }
+      // Preserve a real lineup/player row even when the provider publishes no rating.
+      // The UI displays an em dash; it must not hide the week's XI or claim a fabricated score.
+      if (rating != null && (!Number.isFinite(Number(rating)) || Number(rating) <= 0)) rating = null;
       const teamId = teamIdForRating;
       const team = teamForRating;
       const rawPosition=row.position||row.position_name||row.positionName||player.position||player.position_name||player.positionName||row.role||player.role||"";
       const positionObject=rawPosition&&typeof rawPosition==="object"?(rawPosition.short_name||rawPosition.shortName||rawPosition.abbreviation||rawPosition.name||rawPosition.label||""):rawPosition;
       const position = roleByPlayer.get(id) || pitchNormalizeLineupPosition(positionObject);
-      return { id, name, photo: player.image_url || player.photo || player.photo_url || "", team: team.name || "", teamLogo: team.image_url || team.logo || "", position, rating: Number(rating), ratingSource, goals: pitchMetricValue(row,["goals"]) || 0, assists: pitchMetricValue(row,["assists"]) || 0, minutes: pitchMetricValue(row,["minutes","minutes_played"]) || 0 };
+      return { id, name, photo: player.image_url || player.photo || player.photo_url || "", team: team.name || "", teamLogo: team.image_url || team.logo || "", position, rating: rating==null?null:Number(rating), ratingSource:ratingSource||(rating==null?"Puan kaynağı yok":""), goals: pitchMetricValue(row,["goals"]) || 0, assists: pitchMetricValue(row,["assists"]) || 0, minutes: pitchMetricValue(row,["minutes","minutes_played"]) || 0 };
     }).filter(Boolean);
   });
   const aggregate = new Map(); let failedMatches = 0;
@@ -7749,13 +7776,13 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       if (!old.team && p.team) { old.team = p.team; old.teamLogo = p.teamLogo; }
     }
   }
-  const players = [...aggregate.values()].map(p=>({...p,rating:Number((p.ratingTotal/Math.max(1,p.apps)).toFixed(2)), appearances:p.apps})).sort((a,b)=>b.rating-a.rating || b.appearances-a.appearances);
+  const players = [...aggregate.values()].map(p=>({...p,rating:p.apps?Number((p.ratingTotal/Math.max(1,p.apps)).toFixed(2)):null, appearances:p.apps})).sort((a,b)=>(b.rating??-1)-(a.rating??-1) || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
   const group = p => { const pos=String(p.position||"").toUpperCase(); if (/^(GK|G|GOALIE|KEEPER)$/.test(pos)) return "GK"; if (/^(DF|DEF|CB|LB|RB|WB|LWB|RWB|SW|RCB|LCB)$/.test(pos)) return "DF"; if (/^(MF|MID|DM|CDM|CM|AM|CAM|LM|RM|RDM|LDM|LCM|RCM|RAM|LAM)$/.test(pos)) return "MF"; if (/^(FW|FWD|ST|CF|SS|LW|RW|LWF|RWF|RCF|LCF)$/.test(pos)) return "FW"; return ""; };
   // Mevki kontenjanları sabit 4-3-3'tür. Bir oyuncunun gerçek mevkii bilinmiyorsa
   // puanı yüksek diye başka hatta yerleştirilmez; yanlış mevki yerine eksik XI gösterilir.
   const chosen = [], used = new Set();
   const take = (role, count) => {
-    const candidates = players.filter(p => group(p) === role).sort((a,b)=>b.rating-a.rating || b.appearances-a.appearances);
+    const candidates = players.filter(p => group(p) === role).sort((a,b)=>(b.rating??-1)-(a.rating??-1) || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
     for (const p of candidates) {
       if (chosen.filter(x=>x.role===role).length >= count) break;
       if (used.has(p.id)) continue;
@@ -8967,7 +8994,7 @@ export default {
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
-        res=await cached("pitch:week-team:v10:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
+        res=await cached("pitch:week-team:v11:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
