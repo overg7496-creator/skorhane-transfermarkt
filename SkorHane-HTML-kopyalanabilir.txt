@@ -4386,13 +4386,13 @@ function mergeSearchPhotos(fullItems, fastItems){
     return {...item,photos,logo:item.logo||photos[0]||'',photo:item.photo||photos[0]||'',tm:item.tm||match.tm||'',tsdb:item.tsdb||match.tsdb||'',af:item.af||match.af||'',espn:item.espn||match.espn||'',slug:item.slug||match.slug||'',wiki:item.wiki||match.wiki||''};
   });
 }
-async function prioritizeTransfermarktPlayers(items){
+function prioritizeTransfermarktPlayers(items){
   return (Array.isArray(items)?items:[]).slice().sort((a,b)=>{
     const hasTm=item=>!!String(typeof item?.tm==='object'?(item.tm.tm_id||item.tm.id):item?.tm||item?.transfermarktId||'').replace(/\D/g,'');
     return Number(hasTm(b))-Number(hasTm(a));
   });
 }
-function doSearch(){
+async function doSearch(){
   if(!cur||cur.kind!=='search'||!cur.q)return;
   const my=cur,q=my.q,type=my.type,seq=++psSeq;
   my.loading=true;my.partial=false;my.err='';renderSearch();
