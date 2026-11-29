@@ -96,6 +96,9 @@ jobs:
               "team form aggregation": "const form=batch.map" in worker and "if(Array.isArray(p.form))t.form=" in html,
               "deferred missing player-match error": "my.pitchRecentError='';" in html and "bekleme yapılmadı" not in html,
               "responsive lineup and portrait framing": "skorhane-professional-live-comparison-20261130" in html and "#shBody .pitch .pp .dot" in html,
+              "eager team logo loading and no-motion overrides": 'loading="eager" decoding="async" fetchpriority="high"' in html and "skorhane-instant-media-no-motion-20261130" in html,
+              "PitchAPI fallback after profile request fails": "if(my.tab==='maclar'||my.tab==='ozet')loadPitchPlayerRecent(my);" in html,
+              "no fabricated week-team rating": "rating:p.ratingCount?Number((p.ratingTotal/p.ratingCount).toFixed(2)):null" in worker and "rating==null?'—'" in html,
           }
           failed = [name for name, ok in checks.items() if not ok]
           for name, ok in checks.items():
