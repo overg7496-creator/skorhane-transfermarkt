@@ -83,7 +83,7 @@ jobs:
             echo "Felipe API 90 saniye içinde başlamadı."
             exit 1
           fi
-      - name: Preflight every requested league (no database writes)
+      - name: Preflight every requested league (selected season, then source current season)
         run: |
           python - <<'PY'
           import json
@@ -110,40 +110,61 @@ jobs:
               ("SA1", "Saudi Pro League"),
           ]
           base = os.environ["FELIPE_API_BASE"].rstrip("/")
-          season = os.environ["TEAM_IMPORT_SEASON"]
-          results = []
-          for code, expected_name in leagues:
-              url = f"{base}/competitions/{code}/clubs?season_id={season}"
+          requested_season = os.environ["TEAM_IMPORT_SEASON"]
+
+          def get_json(path):
+              url = f"{base}{path}"
               last_error = None
               for attempt in range(4):
                   time.sleep(random.uniform(4.0, 6.0))
                   try:
                       request = Request(url, headers={"Accept": "application/json"}, method="GET")
                       with urlopen(request, timeout=45) as response:
-                          data = json.loads(response.read().decode("utf-8"))
-                      clubs = data.get("clubs") if isinstance(data, dict) else None
-                      if not isinstance(clubs, list) or not clubs:
-                          raise RuntimeError(f"{code}: API kulüp listesini boş/geçersiz döndürdü.")
-                      actual_name = data.get("name") or expected_name
-                      actual_season = data.get("season_id") or data.get("seasonId") or season
-                      results.append((code, actual_name, actual_season, len(clubs)))
-                      print(f"OK {code} | {actual_name} | sezon={actual_season} | takım={len(clubs)}")
-                      last_error = None
-                      break
+                          return json.loads(response.read().decode("utf-8"))
                   except HTTPError as exc:
                       last_error = f"HTTP {exc.code}: {exc.read().decode('utf-8', errors='replace')[:300]}"
                       if exc.code not in (408, 425, 429, 500, 502, 503, 504):
                           break
                       time.sleep(min(90, 12 * (2 ** attempt)))
-                  except (URLError, TimeoutError, OSError, ValueError, RuntimeError) as exc:
+                  except (URLError, TimeoutError, OSError, ValueError) as exc:
                       last_error = str(exc)
                       time.sleep(min(60, 8 * (2 ** attempt)))
-              if last_error:
-                  raise SystemExit(f"ÖN KONTROL BAŞARISIZ: {code} ({expected_name}) — {last_error}")
+              raise RuntimeError(last_error or "API isteği başarısız")
+
+          results = []
+          for code, expected_name in leagues:
+              detail = None
+              try:
+                  data = get_json(f"/competitions/{code}/clubs?season_id={requested_season}")
+                  clubs = data.get("clubs") if isinstance(data, dict) else None
+                  actual_season = (data.get("seasonId") or data.get("season_id")) if isinstance(data, dict) else None
+                  route = "requested-season"
+                  if not isinstance(clubs, list) or not clubs:
+                      print(f"WARN {code}: season_id={requested_season} boş; API güncel sezonu deneniyor.")
+                      data = get_json(f"/competitions/{code}/clubs")
+                      clubs = data.get("clubs") if isinstance(data, dict) else None
+                      actual_season = (data.get("seasonId") or data.get("season_id")) if isinstance(data, dict) else None
+                      route = "source-current-season"
+                  if not isinstance(clubs, list) or not clubs:
+                      keys = sorted(data.keys()) if isinstance(data, dict) else type(data).__name__
+                      raise RuntimeError(
+                          f"{code}: seçilen sezon ve kaynak güncel sezon takım listeleri boş; "
+                          f"son yanıt anahtarları={keys}; season={actual_season}"
+                      )
+                  if not actual_season:
+                      raise RuntimeError(f"{code}: takım listesi geldi ancak seasonId alanı yok; doğru checkpoint yazılamaz.")
+                  actual_name = (data.get("name") if isinstance(data, dict) else None) or expected_name
+                  results.append((code, actual_name, actual_season, len(clubs), route))
+                  print(f"OK {code} | {actual_name} | sezon={actual_season} | takım={len(clubs)} | kaynak={route}")
+              except Exception as exc:
+                  detail = str(exc)
+              if detail:
+                  raise SystemExit(f"ÖN KONTROL BAŞARISIZ: {code} ({expected_name}) — {detail}")
+
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("## 14 lig kaynak ön kontrolü\n\n| Kod | Lig | Sezon | Takım sayısı |\n|---|---|---:|---:|\n")
-              for code, name, actual_season, count in results:
-                  summary.write(f"| {code} | {name} | {actual_season} | {count} |\n")
+              summary.write("## 14 lig kaynak ön kontrolü\n\n| Kod | Lig | API sezonu | Takım sayısı | Yol |\n|---|---|---:|---:|---|\n")
+              for code, name, actual_season, count, route in results:
+                  summary.write(f"| {code} | {name} | {actual_season} | {count} | {route} |\n")
           print(f"Ön kontrol tamamlandı: {len(results)}/14 lig destekleniyor.")
           PY
       - name: Stop preflight API
