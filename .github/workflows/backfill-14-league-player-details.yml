@@ -1,0 +1,246 @@
+name: SkorHane — 14 Lig / 60 Oyuncu Detay İşçisi
+
+on:
+  push:
+    branches:
+      - history-import-14-leagues-2026
+    paths:
+      - .github/workflows/backfill-14-league-player-details.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-14-league-player-details-all-waves
+  cancel-in-progress: false
+
+jobs:
+  prepare-matrix:
+    name: Plan ve çakışma doğrulaması
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      phase1: ${{ steps.matrix.outputs.phase1 }}
+      phase2: ${{ steps.matrix.outputs.phase2 }}
+      phase3: ${{ steps.matrix.outputs.phase3 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile and run test suite
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_transfermarkt.py sync/verify_player_detail_snapshots.py
+          python -m unittest discover -s tests -v
+
+      - name: Verify the 60-worker manifest and build three waves
+        id: matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          manifest = json.loads(Path("config/14-league-player-detail-workers.json").read_text(encoding="utf-8"))
+          workers = manifest.get("workers")
+          if not isinstance(workers, list) or len(workers) != 60:
+              raise SystemExit("Manifest tam olarak 60 işçi içermiyor.")
+
+          worker_ids = [item.get("worker_id") for item in workers]
+          if len(worker_ids) != len(set(worker_ids)):
+              raise SystemExit("İşçi kimlikleri yineleniyor.")
+
+          player_owner = {}
+          team_owner = {}
+          phase_workers = {1: [], 2: [], 3: []}
+          league_workers = Counter()
+          total_players = 0
+          total_teams = 0
+
+          for worker in workers:
+              phase = int(worker.get("phase") or 0)
+              if phase not in phase_workers:
+                  raise SystemExit(f"Geçersiz dalga: {phase}")
+              ids = worker.get("player_ids") or []
+              teams = worker.get("teams") or []
+              if not ids or not teams or len(ids) != int(worker.get("player_count") or -1):
+                  raise SystemExit(f"{worker.get('worker_id')} oyuncu/takım kapsamı boş veya sayımla uyuşmuyor.")
+              if len(ids) != len(set(ids)):
+                  raise SystemExit(f"{worker.get('worker_id')} kendi içinde aynı oyuncuyu tekrar içeriyor.")
+              for player_id in ids:
+                  old_owner = player_owner.setdefault(str(player_id), worker["worker_id"])
+                  if old_owner != worker["worker_id"]:
+                      raise SystemExit(f"Oyuncu {player_id} iki işçiye atanmış: {old_owner} / {worker['worker_id']}")
+              for team in teams:
+                  key = f"{worker['competition_id']}:{team['club_id']}"
+                  old_owner = team_owner.setdefault(key, worker["worker_id"])
+                  if old_owner != worker["worker_id"]:
+                      raise SystemExit(f"Takım {key} iki işçiye atanmış: {old_owner} / {worker['worker_id']}")
+              phase_workers[phase].append(worker)
+              league_workers[worker["competition_id"]] += 1
+              total_players += len(ids)
+              total_teams += len(teams)
+
+          if any(len(phase_workers[p]) != 20 for p in (1, 2, 3)):
+              raise SystemExit("Her dalgada tam 20 işçi bulunmalı.")
+          if len(player_owner) != 18499 or total_players != 18499:
+              raise SystemExit(f"18.499 tekil oyuncu doğrulanamadı: {len(player_owner)}")
+          if len(team_owner) != 394 or total_teams != 394:
+              raise SystemExit(f"394 tekil takım doğrulanamadı: {len(team_owner)}")
+          if len(league_workers) != 14:
+              raise SystemExit(f"14 lig yerine {len(league_workers)} lig atandı.")
+
+          outputs = {}
+          summary_lines = [
+              "## 60 işçi / 3 dalga atama kontrolü",
+              "",
+              f"- Lig: **14**",
+              f"- Tekil takım: **{len(team_owner):,}**",
+              f"- Tekil oyuncu: **{len(player_owner):,}**",
+              f"- Dalga başına işçi: **20**",
+              "",
+              "| Dalga | İşçi | Oyuncu | Takım |",
+              "|---|---:|---:|---:|",
+          ]
+
+          for phase in (1, 2, 3):
+              entries = []
+              phase_players = 0
+              phase_teams = 0
+              for worker in phase_workers[phase]:
+                  ids = worker["player_ids"]
+                  teams = worker["teams"]
+                  phase_players += len(ids)
+                  phase_teams += len(teams)
+                  team_summary = " ; ".join(
+                      f"{team['club_name']} ({team['player_count']})" for team in teams
+                  )
+                  entries.append({
+                      "worker_id": worker["worker_id"],
+                      "phase": phase,
+                      "competition_id": worker["competition_id"],
+                      "competition_name": worker["competition_name"],
+                      "team_summary": team_summary,
+                      "player_ids": ",".join(ids),
+                      "player_count": len(ids),
+                      "team_count": len(teams),
+                  })
+              outputs[f"phase{phase}"] = {"include": entries}
+              summary_lines.append(f"| {phase} | {len(entries)} | {phase_players:,} | {phase_teams} |")
+
+          summary_lines.extend(["", "### Lig başına işçi", ""])
+          for league, count in sorted(league_workers.items()):
+              summary_lines.append(f"- {league}: {count} işçi")
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              for key, value in outputs.items():
+                  handle.write(f"{key}={json.dumps(value, separators=(',', ':'))}\n")
+
+          print("60 işçi, 3 x 20 dalga, 394 çakışmasız takım ve 18.499 çakışmasız oyuncu doğrulandı.")
+          PY
+
+  phase1:
+    name: Dalga 1 / ilk 20 işçi
+    needs: prepare-matrix
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase1) }}
+    uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
+    with:
+      worker_id: ${{ matrix.worker_id }}
+      phase: ${{ matrix.phase }}
+      competition_id: ${{ matrix.competition_id }}
+      competition_name: ${{ matrix.competition_name }}
+      team_summary: ${{ matrix.team_summary }}
+      player_ids: ${{ matrix.player_ids }}
+      player_count: ${{ matrix.player_count }}
+      team_count: ${{ matrix.team_count }}
+    secrets: inherit
+
+  phase2:
+    name: Dalga 2 / ikinci 20 işçi
+    needs: [prepare-matrix, phase1]
+    if: ${{ always() && needs.prepare-matrix.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase2) }}
+    uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
+    with:
+      worker_id: ${{ matrix.worker_id }}
+      phase: ${{ matrix.phase }}
+      competition_id: ${{ matrix.competition_id }}
+      competition_name: ${{ matrix.competition_name }}
+      team_summary: ${{ matrix.team_summary }}
+      player_ids: ${{ matrix.player_ids }}
+      player_count: ${{ matrix.player_count }}
+      team_count: ${{ matrix.team_count }}
+    secrets: inherit
+
+  phase3:
+    name: Dalga 3 / son 20 işçi
+    needs: [prepare-matrix, phase2]
+    if: ${{ always() && needs.prepare-matrix.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase3) }}
+    uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
+    with:
+      worker_id: ${{ matrix.worker_id }}
+      phase: ${{ matrix.phase }}
+      competition_id: ${{ matrix.competition_id }}
+      competition_name: ${{ matrix.competition_name }}
+      team_summary: ${{ matrix.team_summary }}
+      player_ids: ${{ matrix.player_ids }}
+      player_count: ${{ matrix.player_count }}
+      team_count: ${{ matrix.team_count }}
+    secrets: inherit
+
+  verify-all:
+    name: Son veritabanı doğrulaması
+    needs: [prepare-matrix, phase1, phase2, phase3]
+    if: ${{ always() && needs.prepare-matrix.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify all 18,499 players across all four detail sections
+        run: |
+          set -euo pipefail
+          python sync/verify_player_detail_snapshots.py --all
+
+      - name: Record phase outcomes
+        if: always()
+        env:
+          PHASE1_RESULT: ${{ needs.phase1.result }}
+          PHASE2_RESULT: ${{ needs.phase2.result }}
+          PHASE3_RESULT: ${{ needs.phase3.result }}
+        run: |
+          {
+            echo "## İşçi dalgaları"
+            echo "- Dalga 1: ${PHASE1_RESULT}"
+            echo "- Dalga 2: ${PHASE2_RESULT}"
+            echo "- Dalga 3: ${PHASE3_RESULT}"
+          } >> "$GITHUB_STEP_SUMMARY"
