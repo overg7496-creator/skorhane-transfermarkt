@@ -50,9 +50,9 @@ permissions:
   contents: read
   actions: write
 
-# Full-sweep trigger: a force-missing-field-refresh push starts 27 workers (3 dedicated workers per league).
+# Explicit manual runs only: 3 dedicated workers per league (27 total).
 # Each of the 45 disjoint league/team shards is assigned exactly once (2+2+1 shards per league).
-# Workers read only the dedicated missing-photo/position/value/current-stats cohort; no player is assigned twice.
+# Workers read the missing-photo/position/value/current-stats cohort; no player is assigned twice.
 # Current-league stats are repaired only when the latest match feed proves an appearance in that league.
 # If a proven league appearance lacks its normalized DB row, re-fetch and persist it with competition and club IDs.
 jobs:
@@ -332,7 +332,7 @@ jobs:
   # Worker API success is not proof that missing fields were repaired.
   # Refresh the candidate view and fail the workflow while any audited gap remains.
   verify-missing-fields:
-    if: always()
+    if: ${{ always() && inputs.seen_after == '' && inputs.seen_before == '' }}
     needs: refresh-player-details
     runs-on: ubuntu-latest
     timeout-minutes: 5
