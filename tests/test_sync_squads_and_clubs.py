@@ -220,6 +220,50 @@ class SquadSyncTests(unittest.TestCase):
             self.assertTrue(squads.is_historical_season("2025"))
             self.assertFalse(squads.is_historical_season("2026"))
 
+    def test_transfermarkt_html_parser_extracts_only_players_from_squad_table(self):
+        html = """
+        <table class="items">
+          <tbody>
+            <tr><td class="hauptlink"><a href="/ricardo-velho/profil/spieler/527026">Ricardo Velho</a></td></tr>
+            <tr><td class="hauptlink"><a href="/luiz-felipe/profil/spieler/12345" title="Luiz Felipe"></a></td></tr>
+          </tbody>
+        </table>
+        <table class="items">
+          <tr><td><a href="/some-transfer/profil/spieler/99999">Not Squad</a></td></tr>
+        </table>
+        """
+        parser = squads._TransfermarktSquadParser()
+        parser.feed(html)
+        self.assertEqual(
+            parser.players,
+            [
+                {"id": "527026", "name": "Ricardo Velho"},
+                {"id": "12345", "name": "Luiz Felipe"},
+            ],
+        )
+
+    def test_transfermarkt_html_fallback_uses_exact_club_and_season(self):
+        html = b"""
+        <table class="items">
+          <tr><td><a href="/test-player/profil/spieler/98765">Test Player</a></td></tr>
+        </table>
+        """
+        class FakeResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self):
+                return html
+            def geturl(self):
+                return "https://www.transfermarkt.com/sc-farense/kader/verein/4294/saison_id/2024"
+
+        with patch.object(squads, "urlopen", return_value=FakeResponse()) as urlopen_mock:
+            result = squads.fetch_squad_from_transfermarkt_web("4294", "2024", "SC Farense")
+        self.assertEqual(result["players"], [{"id": "98765", "name": "Test Player"}])
+        request = urlopen_mock.call_args.args[0]
+        self.assertIn("/verein/4294/saison_id/2024", request.full_url)
+
     def test_empty_squad_uses_raw_route_when_standard_endpoint_returns_http_502(self):
         recovered = {"id": "4294", "players": [{"id": "123", "name": "Raw Recovered Player"}]}
         with (
