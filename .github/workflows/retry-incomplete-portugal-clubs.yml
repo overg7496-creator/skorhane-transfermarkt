@@ -1,4 +1,5 @@
 name: SkorHane — Portekiz eksik kulüp kadroları (20-20-20 benzersiz shard)
+# Requeued after stale PO1 workers were stopped; preflight always reads live canonical checkpoints.
 
 on:
   push:
