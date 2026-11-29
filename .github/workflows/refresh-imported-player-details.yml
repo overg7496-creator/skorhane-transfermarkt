@@ -58,8 +58,8 @@ permissions:
   contents: read
   actions: write
 
-# Full-sweep trigger: a push to this workflow file on main starts 20 balanced workers across all 9 leagues.
-# Each of the 45 disjoint league/team shards is assigned to exactly one worker group (2-3 shards per job).
+# Full-sweep trigger: a force-missing-field-refresh push starts 27 workers (3 dedicated workers per league).
+# Each of the 45 disjoint league/team shards is assigned exactly once (2+2+1 shards per league).
 # Workers read only the dedicated missing-photo/position/value/current-stats cohort; no player is assigned twice.
 # Current-league stats are repaired only when the latest match feed proves an appearance in that league.
 # If a proven league appearance lacks its normalized DB row, re-fetch and persist it with competition and club IDs.
@@ -88,70 +88,91 @@ jobs:
     needs: prepare-detail-worker-cache
     strategy:
       fail-fast: false
-      # 20 jobs cover all 45 non-overlapping league/team shards; the two largest Turkish leagues get 3 jobs each.
-      max-parallel: 20
+      # Exactly 3 dedicated jobs per league (27 total); five team shards are partitioned 2+2+1 without overlap.
+      max-parallel: 27
       matrix:
         include:
           - competition_id: TR1
-            worker_shards: "1,2,3"
+            worker_shards: "1,2"
             worker_group: "A"
           - competition_id: TR1
-            worker_shards: "4,5"
+            worker_shards: "3,4"
+            worker_group: "B"
+          - competition_id: TR1
+            worker_shards: "5"
+            worker_group: "C"
+          - competition_id: TR2
+            worker_shards: "1,2"
+            worker_group: "A"
+          - competition_id: TR2
+            worker_shards: "3,4"
             worker_group: "B"
           - competition_id: TR2
-            worker_shards: "1,3,5"
-            worker_group: "A"
-          - competition_id: TR2
-            worker_shards: "2,4"
-            worker_group: "B"
+            worker_shards: "5"
+            worker_group: "C"
           - competition_id: TR3A
-            worker_shards: "1,5"
+            worker_shards: "1,2"
             worker_group: "A"
           - competition_id: TR3A
-            worker_shards: "2,3"
+            worker_shards: "3,4"
             worker_group: "B"
           - competition_id: TR3A
-            worker_shards: "4"
+            worker_shards: "5"
             worker_group: "C"
           - competition_id: TR3B
-            worker_shards: "1,4"
+            worker_shards: "1,2"
             worker_group: "A"
           - competition_id: TR3B
-            worker_shards: "2,5"
+            worker_shards: "3,4"
             worker_group: "B"
           - competition_id: TR3B
-            worker_shards: "3"
+            worker_shards: "5"
             worker_group: "C"
           - competition_id: GB1
-            worker_shards: "1,2,3"
+            worker_shards: "1,2"
             worker_group: "A"
           - competition_id: GB1
-            worker_shards: "4,5"
+            worker_shards: "3,4"
+            worker_group: "B"
+          - competition_id: GB1
+            worker_shards: "5"
+            worker_group: "C"
+          - competition_id: ES1
+            worker_shards: "1,2"
+            worker_group: "A"
+          - competition_id: ES1
+            worker_shards: "3,4"
             worker_group: "B"
           - competition_id: ES1
-            worker_shards: "1,3,5"
-            worker_group: "A"
-          - competition_id: ES1
-            worker_shards: "2,4"
-            worker_group: "B"
+            worker_shards: "5"
+            worker_group: "C"
           - competition_id: L1
-            worker_shards: "1,2,3"
+            worker_shards: "1,2"
             worker_group: "A"
           - competition_id: L1
-            worker_shards: "4,5"
+            worker_shards: "3,4"
             worker_group: "B"
+          - competition_id: L1
+            worker_shards: "5"
+            worker_group: "C"
           - competition_id: IT1
-            worker_shards: "1,2,3"
+            worker_shards: "1,2"
             worker_group: "A"
           - competition_id: IT1
-            worker_shards: "4,5"
+            worker_shards: "3,4"
             worker_group: "B"
+          - competition_id: IT1
+            worker_shards: "5"
+            worker_group: "C"
           - competition_id: FR1
             worker_shards: "1,2"
             worker_group: "A"
           - competition_id: FR1
-            worker_shards: "3,4,5"
+            worker_shards: "3,4"
             worker_group: "B"
+          - competition_id: FR1
+            worker_shards: "5"
+            worker_group: "C"
     concurrency:
       group: skorhane-imported-player-details-${{ matrix.competition_id }}-group-${{ matrix.worker_group }}
       # Never cancel a running league/shard worker; queue the newer sweep so long player batches can finish.
@@ -315,4 +336,4 @@ jobs:
         run: |
           echo "Yeni kadro oyuncuları zaman aralığı: $TM_DETAIL_SQUAD_SEEN_AFTER - $TM_DETAIL_SQUAD_SEEN_BEFORE"
           python sync/sync_transfermarkt.py refresh-imported-details
-# Manual full 45-worker sweep trigger after service_role timeout fix: 2026-11-28
+# 27-worker missing-field sweep: 3 workers per league, force missing-field refresh.
