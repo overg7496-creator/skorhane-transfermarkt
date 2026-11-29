@@ -32,15 +32,17 @@ class MissingFieldWorkerTests(unittest.TestCase):
         return row
 
     def test_explicit_detail_worker_skips_queue_state_reads(self):
-        with (
-            patch.dict(os.environ, {"TM_DETAIL_PLAYER_IDS": "12345,54321"}),
-            patch.object(sync, "load_player_detail_queue_states") as load_states,
-        ):
-            ids = sync.parse_detail_player_ids_from_env()
-            states = {} if ids else sync.load_player_detail_queue_states()
-        self.assertEqual(ids, ["12345", "54321"])
+        with patch.object(sync, "load_player_detail_queue_states") as load_states:
+            states = sync.load_worker_detail_queue_states(["12345", "54321"])
         self.assertEqual(states, {})
         load_states.assert_not_called()
+
+    def test_non_explicit_worker_still_reads_queue_state(self):
+        expected = {"12345": {"status": "retry"}}
+        with patch.object(sync, "load_player_detail_queue_states", return_value=expected) as load_states:
+            states = sync.load_worker_detail_queue_states([])
+        self.assertEqual(states, expected)
+        load_states.assert_called_once_with()
 
     def test_worker_reads_only_missing_field_view_and_keeps_recently_synced_incomplete_rows(self):
         candidate = self._candidate(needs_market_value=True)
