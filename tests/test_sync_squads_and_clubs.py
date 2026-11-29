@@ -293,5 +293,74 @@ class SquadSyncTests(unittest.TestCase):
         save_player.assert_not_called()
 
 
+    def test_club_assignments_are_stable_and_disjoint_across_all_workers(self):
+        clubs = [{"id": f"club-{index}", "name": f"Club {index}"} for index in range(97)]
+        shards = [
+            squads.clubs_for_worker(clubs, worker_index, 5)
+            for worker_index in range(5)
+        ]
+        shard_ids = [{club["id"] for club in shard} for shard in shards]
+        for left in range(5):
+            for right in range(left + 1, 5):
+                self.assertTrue(shard_ids[left].isdisjoint(shard_ids[right]))
+        self.assertEqual(set.union(*shard_ids), {club["id"] for club in clubs})
+        self.assertEqual(shard_ids[2], {
+            club["id"] for club in squads.clubs_for_worker(clubs, 2, 5)
+        })
+
+    def test_shard_checkpoints_use_independent_keys(self):
+        self.assertEqual(squads.shard_record_key("2026", 0, 1), "2026")
+        self.assertEqual(squads.shard_record_key("2026", 0, 4), "2026:shard-1-of-4")
+        self.assertEqual(squads.shard_record_key("2026", 3, 4), "2026:shard-4-of-4")
+
+    def test_team_only_mode_persists_team_metadata_without_importing_players(self):
+        clubs = []
+        for worker_index in range(3):
+            collected = 0
+            probe = 0
+            while collected < 4:
+                club_id = f"worker-{worker_index}-club-{probe}"
+                if squads.club_worker_index(club_id, 3) == worker_index:
+                    clubs.append({"id": club_id, "name": f"Club {club_id}"})
+                    collected += 1
+                probe += 1
+        assigned = squads.clubs_for_worker(clubs, 1, 3)
+        competition = {
+            "id": "GB2",
+            "name": "Championship",
+            "seasonId": "2026",
+            "clubs": clubs,
+        }
+        profiles = [
+            {"id": club["id"], "name": club["name"]}
+            for club in assigned
+        ]
+        with (
+            patch.object(squads, "require_config"),
+            patch.object(squads, "TM_LEAGUES", ["GB2"]),
+            patch.object(squads, "TM_SEASONS", ["2026"]),
+            patch.object(squads, "TM_WORKER_INDEX", 1),
+            patch.object(squads, "TM_WORKER_COUNT", 3),
+            patch.object(squads, "TM_TEAMS_ONLY", True),
+            patch.object(squads, "SQUAD_AUTO_CONTINUE", False),
+            patch.object(squads, "api_get", side_effect=[competition, *profiles]) as api,
+            patch.object(squads, "load_league_state", return_value={}),
+            patch.object(squads, "save_league_state") as save_state,
+            patch.object(squads, "save_club_metadata") as save_club,
+            patch.object(squads, "save_player") as save_player,
+        ):
+            count = squads.sync_squads_and_clubs()
+
+        self.assertEqual(count, len(assigned))
+        self.assertEqual(save_club.call_count, len(assigned))
+        save_player.assert_not_called()
+        self.assertEqual(api.call_count, 1 + len(assigned))
+        self.assertFalse(any("/players?" in call.args[0] for call in api.call_args_list))
+        self.assertTrue(all(
+            call.kwargs.get("worker_index") == 1 and call.kwargs.get("worker_count") == 3
+            for call in save_state.call_args_list
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
