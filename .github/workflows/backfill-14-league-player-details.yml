@@ -33,6 +33,7 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Run against the latest worker, paginated planner and verifier fixes.
       - name: Compile and run test suite
         run: |
           set -euo pipefail
