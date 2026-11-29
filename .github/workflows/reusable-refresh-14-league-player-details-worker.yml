@@ -65,6 +65,8 @@ jobs:
           ids = [part.strip() for part in os.environ["TM_DETAIL_PLAYER_IDS"].split(",") if part.strip()]
           if len(ids) != int(os.environ["EXPECTED_PLAYER_COUNT"]):
               raise SystemExit("Atanan oyuncu sayısı girişle uyuşmuyor.")
+          if not ids and int(os.environ["EXPECTED_PLAYER_COUNT"]) != 0:
+              raise SystemExit("Boş işçi yalnızca sıfır oyuncu bekleniyorsa geçerli.")
           if len(ids) != len(set(ids)):
               raise SystemExit("İşçi oyuncu listesinde yinelenen ID var.")
           if any(not value.isdigit() for value in ids):
@@ -96,6 +98,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_missing_field_workers.py' -v
 
       - name: Start isolated Transfermarkt API (v5.0.0)
+        if: ${{ inputs.player_count > 0 }}
         env:
           RATE_LIMITING_ENABLE: "false"
           TFMKT_MAX_CONCURRENCY: "1"
@@ -125,6 +128,7 @@ jobs:
           echo "İzole Transfermarkt API hazır."
 
       - name: Fetch and verify all four detail sections
+        if: ${{ inputs.player_count > 0 }}
         shell: bash
         env:
           WORKER_ID: ${{ inputs.worker_id }}
@@ -143,7 +147,9 @@ jobs:
           FELIPE_DELAY_MAX_SECONDS: "9.5"
           TM_MAX_MATCH_PAGES: "5"
           HTTP_MAX_RETRIES: "4"
-          HTTP_TIMEOUT_SECONDS: "45"
+          HTTP_TIMEOUT_SECONDS: "90"
+          SUPABASE_HTTP_TIMEOUT_SECONDS: "90"
+          SUPABASE_HTTP_MAX_ATTEMPTS: "6"
         run: |
           set -euo pipefail
           verified=0
