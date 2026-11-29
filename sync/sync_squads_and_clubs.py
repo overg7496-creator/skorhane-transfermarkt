@@ -129,6 +129,7 @@ class _TransfermarktSquadParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.in_squad_table = False
+        self.squad_table_seen = False
         self.table_depth = 0
         self.current_player_id: str | None = None
         self.current_player_title = ""
@@ -140,8 +141,9 @@ class _TransfermarktSquadParser(HTMLParser):
         attributes = dict(attrs)
         if tag == "table":
             classes = (attributes.get("class") or "").split()
-            if not self.in_squad_table and "items" in classes:
+            if not self.in_squad_table and not self.squad_table_seen and "items" in classes:
                 self.in_squad_table = True
+                self.squad_table_seen = True
                 self.table_depth = 1
             elif self.in_squad_table:
                 self.table_depth += 1
