@@ -3013,6 +3013,62 @@ function eventSideNameForPhoto(m,name,playerId=''){
   }
   return '';
 }
+function matchRefereeName(m){
+  return typeof m.referee==="string"?m.referee:(m.referee&&(m.referee.name||m.referee.displayName))||((m.officials||[]).find(o=>/referee|hakem/i.test(String(o.type||o.role||'')))||{}).name||"";
+}
+async function loadMatchRefereeStats(view){
+  if(!view||view!==cur||view.kind!=="match"||!view.data||view.refereeStatsLoading||view.refereeStatsLoaded)return;
+  const name=matchRefereeName(view.data);if(!name)return;
+  view.refereeStatsLoading=true;
+  try{
+    const result=await api("/referee-stats?name="+encodeURIComponent(name));
+    if(cur!==view)return;
+    view.refereeStats=result||{available:false,message:"Hakem istatistikleri alınamadı."};
+  }catch(error){
+    if(cur!==view)return;
+    view.refereeStats={available:false,message:error&&error.message||"Hakem geçmiş verisi alınamadı."};
+  }finally{
+    if(cur===view){view.refereeStatsLoading=false;view.refereeStatsLoaded=true;renderMatch();}
+  }
+}
+function matchRefereeStatsHTML(m,view){
+  const name=matchRefereeName(m);if(!name)return "";
+  const data=view&&view.refereeStats;
+  if(view&&view.refereeStatsLoading)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"empty\">"+esc(name)+" için geçmiş maç verileri yükleniyor…</div></section>";
+  if(!data||!data.available)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"empty\">"+esc(data&&data.message||"Hakemin geçmiş kart ve penaltı kayıtları henüz bulunamadı.")+"</div></section>";
+  const matches=Number(data.eventMatches)||Number(data.matches)||0;
+  const metric=(label,value)=>"<div><small>"+label+"</small><b>"+(value==null?"—":Number(value).toFixed(2))+"</b></div>";
+  return "<section class=\"match-referee-stats\"><div class=\"match-referee-head\"><h3>Hakem İstatistikleri</h3><span>"+matches+" maç örneği</span></div><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"match-referee-grid\">"+metric("Maç başı sarı kart",data.yellowPerMatch)+metric("Maç başı kırmızı kart",data.redPerMatch)+metric("Maç başı penaltı",data.penaltiesPerMatch)+"</div><small class=\"match-referee-source\">"+esc(data.sample||"API-Football hakem maç kayıtları")+"</small></section>";
+}
+async function loadMatchAbsences(view){
+  if(!view||view!==cur||view.kind!=="match"||!view.data||view.absencesLoading||view.absencesLoaded)return;
+  const m=view.data,status=stat(m);
+  if(!NS.includes(status))return;
+  view.absencesLoading=true;
+  const rawId=String(m.fixture&&m.fixture.id||""),fixtureId=(rawId.match(/^a:(\d+)$/)||[])[1]||String(m.fixture&& (m.fixture.apiFootballId||m.fixture.afId)||"").replace(/\D/g,"");
+  try{
+    const result=await api("/match-absences?fixture="+encodeURIComponent(fixtureId)+"&date="+encodeURIComponent(String(m.fixture&&m.fixture.date||"").slice(0,10))+"&home="+encodeURIComponent(m.teams.home.name||"")+"&away="+encodeURIComponent(m.teams.away.name||""));
+    if(cur!==view)return;
+    view.absences=result||{available:false,home:[],away:[],message:"Maç önü eksik verisi bulunamadı."};
+  }catch(error){
+    if(cur!==view)return;
+    view.absences={available:false,home:[],away:[],message:error&&error.message||"Maç önü eksik verisi alınamadı."};
+  }finally{
+    if(cur===view){view.absencesLoading=false;view.absencesLoaded=true;renderMatch();}
+  }
+}
+function matchPreMatchAvailabilityHTML(m,view){
+  if(!NS.includes(stat(m)))return "";
+  const data=view&&view.absences;
+  if(view&&view.absencesLoading)return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"empty\">Takım listeleri kontrol ediliyor…</div></section>";
+  if(!data||!data.available)return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"empty\">"+esc(data&&data.message||"Maç önü sakat/cezalı listesi henüz kaynakta yayımlanmadı.")+"</div></section>";
+  const side=(label,rows)=>"<div class=\"match-pre-absence-side\"><b>"+label+"</b>"+(rows&&rows.length?rows.map(row=>{
+    const suspended=row.status==="suspended";
+    const mark=suspended?'<svg viewBox="0 0 16 20" aria-hidden="true"><rect x="2" y="1" width="12" height="18" rx="2" fill="#e64b4b"/></svg>':'<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#ed6a74"/><path d="M9 4v10M4 9h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
+    return "<div class=\"match-pre-absence-player\">"+mark+"<span><b>"+esc(row.name)+"</b><small>"+esc(row.reason|| (suspended?"Cezalı":"Sakatlık"))+"</small></span></div>";
+  }).join(""):"<small>Bu takım için doğrulanmış eksik kaydı yok.</small>")+"</div>";
+  return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"match-pre-absence-grid\">"+side(m.teams.home.name,data.home||[])+side(m.teams.away.name,data.away||[])+"</div><small class=\"match-pre-absence-note\">Kaynak: API-Football maç önü sakatlık/ceza kayıtları.</small></section>";
+}
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
   const bodyEl=$('#shBody');
@@ -3032,7 +3088,7 @@ function renderMatch(){
   const tabs=[['ozet','Özet'],['kadro','Kadro'],['stat','İstatistik'],['iddaa','İddaa'],['h2h','İkili Rekabet'],['bilgi','Maç Bilgisi'],['puan','Puan Durumu']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-mt="${k}">${l}</div>`).join('');
   let body;
   if(!cur.data)body='<div class="empty">'+(cur.err?nice(cur.err):'Detaylar yükleniyor…')+'</div>';
-  else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=hasEvents?evHTML(m):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika yukarıda gösteriliyor. Maç olayları arka planda alınıyor.</p></div>':evHTML(m));}
+  else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=matchPreMatchAvailabilityHTML(m,cur)+(hasEvents?evHTML(m):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika yukarıda gösteriliyor. Maç olayları arka planda alınıyor.</p></div>':evHTML(m)))+matchRefereeStatsHTML(m,cur);}
   else if(cur.tab==='kadro')body=luHTML(m);
   else if(cur.tab==='stat')body=statHTML(m);
   else if(cur.tab==='iddaa')body=iddaaHTML(m,cur);
@@ -3040,7 +3096,12 @@ function renderMatch(){
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   bodyEl.innerHTML=head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body+(cur.err&&cur.data?'<div class="empty"><small>Bu bölüm şu anda görüntülenemiyor.</small></div>':'');
-  if(cur.tab==='ozet'&&cur.data&&Array.isArray(m.events)&&m.events.length)loadMatchEventPhotos(cur);
+  if(cur.tab==='ozet'&&cur.data){
+    if(Array.isArray(m.events)&&m.events.length)loadMatchEventPhotos(cur);
+    if(NS.includes(stat(m)))loadMatchAbsences(cur);
+    if(matchRefereeName(m))loadMatchRefereeStats(cur);
+    if(liveS(stat(m)))loadPitchLiveAnalytics(cur,false);
+  }
   if(cur.tab==='puan'&&cur.data&&!cur.matchStLoading&&!cur.matchStLoadedKey&&!cur.matchStErr)loadMatchStandings();
   if(cur.tab==='iddaa'&&cur.data&&!cur.iddaaLoading&&!cur.iddaaLoaded)loadIddaaOdds(cur);
 }
