@@ -188,9 +188,19 @@ def fetch_squad_from_transfermarkt_web(
     """Fallback to Transfermarkt's own season squad page when Felipe API has no roster."""
     if not re.fullmatch(r"\d+", str(club_id)) or not re.fullmatch(r"(?:19|20)\d{2}", str(season_id)):
         return None
+    # Transfermarkt canonical URL slugs differ from the display names for some clubs.
+    canonical_slugs = {
+        "2420": "vitoria-sc",
+        "7179": "cd-tondela",
+        "4294": "sc-farense",
+        "2503": "boavista-fc",
+        "7378": "portimonense-sc",
+    }
     normalized_name = unicodedata.normalize("NFKD", club_name)
     ascii_name = normalized_name.encode("ascii", "ignore").decode("ascii").lower()
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "club"
+    slug = canonical_slugs.get(str(club_id)) or (
+        re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "club"
+    )
     url = (
         f"https://www.transfermarkt.com/{quote(slug, safe='-')}/kader/"
         f"verein/{quote(str(club_id), safe='')}/saison_id/{quote(str(season_id), safe='')}"
