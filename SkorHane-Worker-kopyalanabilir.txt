@@ -4056,6 +4056,12 @@ async function understat(name) {
   const rows = (d.groups && d.groups.season) || [];
   return rows.map((x) => ({ year: Number(x.season), team: String(x.team || ""), m: Number(x.games), g: Number(x.goals), a: Number(x.assists) })).filter((x) => x.year);
 }
+const TM_PITCH_LEAGUE_CODES = Object.freeze({
+  A1:"aut.1", ARG1:"arg.1", BE1:"bel.1", BRA1:"bra.1", C1:"sui.1",
+  ES1:"esp.1", ES2:"esp.2", FR1:"fra.1", FR2:"fra.2", GB1:"eng.1", GB2:"eng.2",
+  IT1:"ita.1", IT2:"ita.2", L1:"ger.1", L2:"ger.2",
+  NL1:"ned.1", PO1:"por.1", SA1:"ksa.1", SC1:"sco.1", TR1:"tur.1", TR2:"tur.2"
+});
 const TM_COMPETITION_IDS = Object.freeze({
   "eng.1":"GB1", "eng.2":"GB2",
   "esp.1":"ES1", "esp.2":"ES2",
@@ -4460,6 +4466,11 @@ async function tmPlayer(env, id) {
     return { body: value, ttl: value && value.player ? 900 : 30 };
   });
   const bundle = bundleCache.body;
+  const currentSquad = bundle && bundle.current_squad && typeof bundle.current_squad === "object" ? bundle.current_squad : {};
+  const currentCompetitionId = String(currentSquad.competition_id || "").trim();
+  out.pitchCode = TM_PITCH_LEAGUE_CODES[currentCompetitionId] || "";
+  out.pitchYear = String(currentSquad.season_id || "").match(/(?:19|20)\d{2}/)?.[0] || "";
+  out.currentTeamName = String(currentSquad.club_name || "");
   const dbRow = bundle && bundle.player;
   const sourceRecords = Array.isArray(bundle && bundle.source_records) ? bundle.source_records : [];
   const bundleSeasonRows = Array.isArray(bundle && bundle.season_stats) ? bundle.season_stats : [];
@@ -5084,7 +5095,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     return {date,from,to,fromLogo:move.fromLogo||move.from_logo||'',toLogo:move.toLogo||move.to_logo||'',kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee};
   }).filter(x=>x.from||x.to||x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const transfers=tmTransfers;
-  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
+  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.pitchCode || pitchCode || "", pitchYear: out.pitchYear || pitchYear || "", currentTeamName: out.currentTeamName || "", player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
 }
 
 // ---------- PitchAPI: seçilen oyuncunun erişilebilir geçmiş sezonlarını maç maç birleştir ----------
