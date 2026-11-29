@@ -53,7 +53,7 @@ jobs:
     needs: prepare-matrix
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 4 # Supabase-safe concurrency cap
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase1) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
