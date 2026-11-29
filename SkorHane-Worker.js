@@ -2970,6 +2970,32 @@ async function attachCareerTeamLogos(env, rows) {
   const foundLogos = new Map();
   const lookupKey = name => teamSearchKey(careerTeamLogoLookupName(name));
 
+  // Transfermarkt kulüp sözlüğü ilk yedektir; ESPN ve API-Football yalnızca
+  // Transfermarkt'ta logo bulunmayan takımları tamamlar.
+  let tmDirectory = [];
+  try {
+    const directoryResult = await cached("tm-club-directory:standings:v1", async () => ({
+      body: await tmDbRows(env, "tm_club_directory?select=name,short_name,logo_url&limit=1000"),
+      ttl: 43200
+    }));
+    tmDirectory = Array.isArray(directoryResult.body) ? directoryResult.body : [];
+  } catch (_) {}
+  const tmLogosByName = new Map();
+  for (const club of tmDirectory) {
+    const logo = String(club && club.logo_url || "").trim();
+    if (!/^https?:\/\//i.test(logo)) continue;
+    for (const candidateName of [club.name, club.short_name]) {
+      const key = candidateName ? lookupKey(candidateName) : "";
+      if (key && !tmLogosByName.has(key)) tmLogosByName.set(key, logo);
+    }
+  }
+  for (const row of allRows) {
+    const name = String(row && row["Takım"] || "").trim();
+    const key = name ? lookupKey(name) : "";
+    const tmLogo = key && tmLogosByName.get(key);
+    if (key && tmLogo && !row.logo) foundLogos.set(key, [tmLogo]);
+  }
+
   // İlk gelen geçerli arma korunur; (K)/(W)/kiralık ibaresi takım aramasına katılmaz.
   for (const row of allRows) {
     const name = String(row && row["Takım"] || "").trim();
@@ -4014,6 +4040,9 @@ async function searchAll(env, term, type, fast = false) {
     // then replaces them with the complete multi-provider search result.
     jobs.push(run("espn", () => espnPlayerSearch(term)));
     if (fast) {
+      // First-pass player discovery includes the local Transfermarkt index.
+      // This supplies the canonical TM ID and portrait before secondary providers.
+      jobs.push(run("transfermarkt", () => tmSearch(env, term)));
       jobs.push(run("thesportsdb", () => tsdbSearch(term)));
       if (apiFootballKey(env) && term.length >= 4) jobs.push(run("api_football", () => apiFootballPlayerSearch(env, term)));
     } else {
@@ -5209,7 +5238,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     out.coachRows = apiRows.sort((a,b)=>(Number(b.careerOrder)||0)-(Number(a.careerOrder)||0));
     await attachCareerTeamLogos(env, out.coachRows);
   }
-  const photos = [...new Set([out.pitchPhoto, ...(out.profilePhotos || []), ...out.photos, out.afCoach && out.afCoach.photo, out.es && out.es.headshot, ss && ss.player && ss.player.logo, ...(out.ts && out.ts.photos || []), out.wk && out.wk.photo, out.tm && out.tm.photo, out.af && out.af.photo, out.sm && out.sm.photo].filter(x => typeof x === "string" && /^https?:\/\//i.test(x)))];
+  const photos = [...new Set([out.tm && out.tm.photo, ...(out.tm && out.tm.photos || []), out.pitchPhoto, ...(out.profilePhotos || []), ...out.photos, out.afCoach && out.afCoach.photo, out.es && out.es.headshot, ss && ss.player && ss.player.logo, ...(out.ts && out.ts.photos || []), out.wk && out.wk.photo, out.af && out.af.photo, out.sm && out.sm.photo].filter(x => typeof x === "string" && /^https?:\/\//i.test(x)))];
   const photo = photos[0] || "";
   const afTransfers=out.af&&Array.isArray(out.af.transfers)?out.af.transfers:[];
   const tmRaw=out.tm&&out.tm.transfers;
@@ -8698,6 +8727,13 @@ export default {
           const r = await searchAll(env, term, type, fast);
           return { body: r, ttl: r.items.length ? 900 : r.allFailed ? 5 : 60 };
         });
+      } else if (p === "/tm-search") {
+        const term = (q.get("q") || "").trim().slice(0, 60);
+        if (term.length < 2) return json({ error: "Transfermarkt araması en az 2 karakter ister." }, 400);
+        res = await cached("tm-search-v1:" + term.toLocaleLowerCase("tr-TR"), async () => {
+          const items = await tmSearch(env, term);
+          return { body: { items, source: "Transfermarkt" }, ttl: items.length ? 3600 : 90 };
+        });
       } else if (p === "/referee-stats") {
         const name=(q.get("name")||"").trim().slice(0,100);
         if(!name)return json({error:"Hakem adı gerekli."},400);
@@ -8719,7 +8755,7 @@ export default {
         const slug = (q.get("slug") || "").trim(), nm = (q.get("name") || "").trim().slice(0, 80), tmId = (q.get("tm") || "").replace(/\D/g, ""), tsId = (q.get("tsdb") || "").replace(/\D/g, ""), afId = (q.get("af") || "").replace(/\D/g, ""), espnId = (q.get("espn") || "").replace(/\D/g, ""), teamHint = (q.get("team") || "").slice(0, 100), posHint = (q.get("pos") || "").slice(0, 40), wk = (q.get("wiki") || "").slice(0, 120), initialPhoto = (q.get("photo") || "").slice(0, 500), pitchId = (q.get("pitch") || "").trim().slice(0, 80), pitchCode = canonicalPitchLeagueCode(q.get("pitchCode") || ""), pitchYear = String(q.get("pitchYear") || "").slice(0, 4), part = q.get("part") === "info" ? "info" : q.get("part") === "stats" ? "stats" : "all", role = q.get("role") === "coach" ? "coach" : "player";
         if (slug && !/^[A-Za-z0-9._\/-]{2,120}$/.test(slug)) return json({ error: "Geçersiz oyuncu" }, 400);
         if (!slug && !nm && !tmId && !afId && !espnId && !tsId) return json({ error: "Oyuncu belirtilmedi" }, 400);
-        res = await cached("pf52:" + role + ":" + part + ":" + (slug || tmId || afId || espnId || tsId || pitchId || nm.toLowerCase()) + ":" + tsId + ":" + afId + ":" + espnId + ":" + pitchId + ":" + pitchCode + ":" + pitchYear + ":" + teamSearchKey(teamHint), async () => {
+        res = await cached("pf53:" + role + ":" + part + ":" + (slug || tmId || afId || espnId || tsId || pitchId || nm.toLowerCase()) + ":" + tsId + ":" + afId + ":" + espnId + ":" + pitchId + ":" + pitchCode + ":" + pitchYear + ":" + teamSearchKey(teamHint), async () => {
           const r = await playerFull(env, slug, nm, tmId, tsId, wk, part, role, afId, teamHint, posHint, espnId, initialPhoto, pitchId, pitchCode, pitchYear, executionCtx);
           const hasCareer = !!((r.seasons && r.seasons.length) || (r.coach && r.coach.length));
           const providerErrors = Object.values(r.sources || {}).some(value => /HTTP 429|rate limit|zaman aşımı|HTTP 5\d\d|timeout/i.test(String(value)));
@@ -9285,10 +9321,25 @@ export default {
       } else if (p === "/standings") {
         const code = q.get("league") || "", teamId = (q.get("team") || "").replace(/\D/g, ""), year = Number(q.get("season")) || seasonStartYear();
         if ((!code && !teamId) || (code && !/^[a-z0-9._-]+$/i.test(code)) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
-        res = await cached("standings:v6:" + [code,teamId,year].join(":"), async () => {
+        res = await cached("standings:v7:" + [code,teamId,year].join(":"), async () => {
           let tables = [];
           try { tables = teamId ? await apiFootballStandingsForTeam(env, code, year, teamId) : await apiFootballStandings(env, code, year); } catch (_) {}
           if (!tables.length && code && META[code]) { try { tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year)))); } catch (_) {} }
+          // Enrich only rows whose source did not provide a logo, preserving the
+          // provider logo on complete rows and avoiding one lookup per team.
+          const logoRefs = [];
+          for (const table of tables) for (const row of table.rows || []) {
+            if (!row.team || row.team.logo || !row.team.name) continue;
+            const target = { "Takım": row.team.name, logo: "", teamAfId: String(row.team.afId || (/^\d+$/.test(String(row.team.id || "")) ? row.team.id : "")) };
+            logoRefs.push({ row, target });
+          }
+          if (logoRefs.length) {
+            try { await attachCareerTeamLogos(env, logoRefs.map(ref => ref.target)); } catch (_) {}
+            for (const ref of logoRefs) {
+              if (!ref.row.team.logo && ref.target.logo) ref.row.team.logo = ref.target.logo;
+              if (ref.target.logoCandidates && ref.target.logoCandidates.length) ref.row.team.logoCandidates = ref.target.logoCandidates;
+            }
+          }
           return { body: { tables, season: year }, ttl: tables.length ? 1800 : 300 };
         });
       } else {
