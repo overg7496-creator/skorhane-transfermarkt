@@ -168,7 +168,7 @@ class MissingFieldWorkerTests(unittest.TestCase):
             )
         self.assertEqual(due, {"matches"})
 
-    def test_fresh_source_snapshots_suppress_repeat_fetches_for_still_missing_fields(self):
+    def test_fresh_empty_source_snapshots_do_not_suppress_still_missing_fields(self):
         now = datetime.now(timezone.utc).isoformat()
         source_rows = [
             {
@@ -202,9 +202,10 @@ class MissingFieldWorkerTests(unittest.TestCase):
             due = sync.player_detail_refresh_plan(
                 "12345", candidate, missing_fields_only=True
             )
-        self.assertEqual(due, set())
+        self.assertEqual(due, {"profile", "market_value"})
 
-        # A one-time forced sweep should retry only the audited missing endpoints,
+        # An explicit forced sweep should retry the audited missing endpoints even
+        # when their latest snapshots are fresh but contain no usable values.
         # even when their latest snapshots are fresh but contain no usable values.
         candidate["needs_market_value"] = True
         with (
