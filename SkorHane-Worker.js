@@ -5901,10 +5901,19 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     const rowTeam = found.rowTeam || teamName || "";
     const isHome = (found.rowTeamId && home.id && String(home.id) === found.rowTeamId) || (rowTeam && home.name && pitchTeamNameMatches(rowTeam, home.name));
     const photo = String(player.image_url || player.photo || row.image_url || "");
-    const scoreHomeRaw = match.score_home ?? (match.score && match.score.home);
-    const scoreAwayRaw = match.score_away ?? (match.score && match.score.away);
-    const scoreHome = scoreHomeRaw == null || scoreHomeRaw === "" ? null : Number(scoreHomeRaw);
-    const scoreAway = scoreAwayRaw == null || scoreAwayRaw === "" ? null : Number(scoreAwayRaw);
+    const scoreRoot = match.score || match.scores || match.result || {};
+    const goalsRoot = match.goals || {};
+    const scoreValue = value => value && typeof value === "object"
+      ? (value.total ?? value.goals ?? value.score ?? value.value ?? null)
+      : value;
+    const scoreHomeRaw = scoreValue(match.score_home ?? match.home_score ?? match.home_goals ??
+      scoreRoot.home ?? scoreRoot.home_score ?? goalsRoot.home ??
+      (match.home_team && match.home_team.score));
+    const scoreAwayRaw = scoreValue(match.score_away ?? match.away_score ?? match.away_goals ??
+      scoreRoot.away ?? scoreRoot.away_score ?? goalsRoot.away ??
+      (match.away_team && match.away_team.score));
+    const scoreHome = scoreHomeRaw == null || scoreHomeRaw === "" || !Number.isFinite(Number(scoreHomeRaw)) ? null : Number(scoreHomeRaw);
+    const scoreAway = scoreAwayRaw == null || scoreAwayRaw === "" || !Number.isFinite(Number(scoreAwayRaw)) ? null : Number(scoreAwayRaw);
     const val = keys => pitchMetricValue(row, keys);
     return {
       id: matchId, date: pitchDateString(match), league: league.name, leagueCode: code,
