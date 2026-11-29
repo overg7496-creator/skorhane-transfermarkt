@@ -1167,7 +1167,7 @@ async function loadPitchLivePhotos(my,forceRefresh=false){
   my.pitchPhotosAt=Date.now();
   const task=(async()=>{
     try{
-      const result=await api('/pitch-match-photos?id='+encodeURIComponent(matchId));
+      const result=await api('/pitch-match-photos?id='+encodeURIComponent(matchId)+'&code='+encodeURIComponent(matchLeagueCode(my.data))+'&season='+encodeURIComponent(matchSeasonYear(my.data)));
       if(cur!==my||!my.data)return null;
       const photos=Array.isArray(result&&result.photos)?result.photos:[];
       let changed=false;
@@ -5036,9 +5036,11 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
   background:#384a40!important;color:#fff!important;font-size:10px!important;font-weight:850!important;
   line-height:1.15!important;text-shadow:none!important;
 }
-#shBody .pitch .pp>.rating.good{background:#16884c!important}
-#shBody .pitch .pp>.rating.average{background:#bd8b20!important}
-#shBody .pitch .pp>.rating.bad{background:#b73e43!important}
+#shBody .pitch .pp>.rating.rating-green{background:#16884c!important}
+#shBody .pitch .pp>.rating.rating-orange{background:#bd8b20!important}
+#shBody .pitch .pp>.rating.rating-red{background:#b73e43!important}
+#shBody .pitch .pp>.rating.rating-blue{background:#2857a4!important}
+#shBody .pitch .pp>.rating.unavailable{background:#53645a!important}
 #shBody .pitch .pp .pn{
   font-size:clamp(8px,2.25vw,10px)!important;line-height:1.15!important;font-weight:750!important;
   color:#f6fbf8!important;text-shadow:0 1px 2px rgba(0,0,0,.9)!important;
