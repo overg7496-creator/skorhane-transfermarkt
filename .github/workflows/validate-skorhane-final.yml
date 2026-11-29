@@ -90,7 +90,7 @@ jobs:
               "wide player comparison modal": "max-width:920px!important" in html and "width:min(94vw,920px)" in html,
               "search category labels": "search-type-btn small" in html and "'+l+'</small></button>'" in html,
               "two-column vertical player photo showcase": "search-player-showcase-grid" in html and "data-search-showcase-player" in html and "loadSearchShowcasePlayers" in html,
-              "showcase names resolve to exact TM player IDs": "'muhammed salah':{query:'Mohamed Salah',tm:'148455'}" in html and "dju:{query:'Franculino',tm:'929090'}" in html and "vlahovic:{query:'Dušan Vlahović',tm:'357498'}" in html,
+              "showcase names resolve to exact TM player IDs": "'muhammed salah':{query:'Mohamed Salah',tm:'148455'}" in html and "'cristiano ronaldo':{query:'Cristiano',tm:'8198'}" in html and "dju:{query:'Franculino',tm:'929090'}" in html and "vlahovic:{query:'Dušan Vlahović',tm:'357498'}" in html,
               "no visible referee search category": "const ST_TYPES=[['player','Futbolcu'],['coach','Teknik Direktör'],['team','Takım'],['league','Ligler']]" in html and "['referee','Hakem']" not in html,
               "deferred no-match false empty state": "Son maç performansı hazırlanıyor…" in html and "Son maçlar yükleniyor…" in html,
               "search functions keep valid async declarations": "async async function" not in html and "async function doSearch()" in html,
