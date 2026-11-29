@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: skorhane-14-league-team-import-${{ github.event.inputs.season || '2026' }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   validate:
