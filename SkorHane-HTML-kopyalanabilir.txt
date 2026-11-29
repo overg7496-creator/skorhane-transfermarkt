@@ -4163,6 +4163,20 @@ function openComparisonPicker(type){
   const overlay=document.createElement("div");overlay.id="skCompareOverlay";overlay.className="sk-compare-overlay";
   overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma":"Takım Karşılaştırma")+'</b><small>İkinci '+(type==="player"?"oyuncuyu":"takımı")+' ara ve seç</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırılacak ikinci kaydı seç.</div></div></div>';
   document.body.appendChild(overlay);
+  if(type==="team"&&comparisonState.code){
+    const primaryState=comparisonState;
+    const params=new URLSearchParams({code:primaryState.code,season:String(primaryState.season||currentTeamSeason()),team:primaryState.teamName,offset:"0",limit:"20"});
+    api("/pitch-team-stats?"+params.toString()).then(pitch=>{
+      if(comparisonState!==primaryState)return;
+      const teamStats=pitch&&pitch.team||{};
+      primaryState.primary=compareTeamMetrics({
+        team:{name:primaryState.teamName,logo:primaryState.primary.photo},
+        teamStats,
+        form:teamStats.form||primaryState.primary.form
+      },{name:primaryState.teamName,logo:primaryState.primary.photo});
+      if(primaryState.secondary)overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable("team",primaryState.primary,primaryState.secondary);
+    }).catch(()=>{});
+  }
   const input=overlay.querySelector(".sk-compare-search");let timer=null;
   input.addEventListener("input",()=>{
     clearTimeout(timer);const value=input.value.trim(),request=++comparisonState.request;
