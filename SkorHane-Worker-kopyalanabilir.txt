@@ -8704,6 +8704,42 @@ export default {
             }
           });
           if(espnWorkers.length)await Promise.allSettled(espnWorkers);
+
+          // If a live match still has blank portraits, use the verified
+          // Transfermarkt club roster as the final fallback.
+          const tmCode=canonicalPitchLeagueCode(q.get("code")||"");
+          const tmSeason=Number(q.get("season")||seasonStartYear());
+          if(tmCode&&Number.isInteger(tmSeason)&&tmSeason>=1900){
+            const tmSides=[];
+            for(const sideKey of ["home","away"]){
+              const side=lineupRoot[sideKey]||lineupRoot[sideKey+"_team_lineup"]||{};
+              const team=side.team||teams[sideKey]||{};
+              const starters=side.starters||side.startXI||side.starting_xi||[];
+              const substitutes=side.substitutes||side.bench||side.subs||[];
+              const toEntry=entry=>{
+                const player=entry&&entry.player&&typeof entry.player==="object"
+                  ? {...entry,...entry.player}
+                  : {...(entry||{})};
+                return {player};
+              };
+              tmSides.push({team,startXI:starters.map(toEntry),substitutes:substitutes.map(toEntry)});
+            }
+            const tmMatch={lineups:tmSides,events:[]};
+            await Promise.race([
+              pitchEnrichTransfermarktLineupPhotos(env,tmMatch,tmCode,tmSeason).catch(()=>null),
+              new Promise(resolve=>setTimeout(resolve,3000))
+            ]);
+            for(const side of tmMatch.lineups){
+              const teamId=String(side.team&&side.team.id||"");
+              for(const entry of [...(side.startXI||[]),...(side.substitutes||[])]){
+                const player=entry.player||entry;
+                const photo=String(player.logo||player.photo||player.image_url||"");
+                if(player.photoSource==="Transfermarkt"&&/^https:\/\//i.test(photo)){
+                  photos.push({id:String(player.id||player.player_id||""),name:String(player.name||player.full_name||player.short_name||""),team_id:teamId,image_url:photo,photo_source:"Transfermarkt"});
+                }
+              }
+            }
+          }
           return {body:{photos},ttl:30};
         });
        } else if (p === "/pitch-match-analytics") {
