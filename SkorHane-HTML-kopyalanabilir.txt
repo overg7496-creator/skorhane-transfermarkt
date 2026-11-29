@@ -3638,7 +3638,8 @@ function renderLeague(){
         body+='<div class="league-week-pitch" aria-label="Haftanın takımı ilk on bir sahası"><div class="league-week-pitch-lines"><span class="league-week-center-circle"></span><span class="league-week-box top"></span><span class="league-week-box bottom"></span></div>';
         xiRoles.forEach(([role,label])=>{const group=result.bestEleven.filter(p=>String(p.role||'').toUpperCase()===role);if(!group.length)return;body+='<div class="league-week-pitch-line '+role.toLowerCase()+'" aria-label="'+label+'">'+group.map(p=>{const i=result.bestEleven.indexOf(p);return `<button type="button" class="league-week-player" data-player-profile="${esc(p.name)}" data-player-team="${esc(p.team||'')}" data-pitch-id="${esc(p.id||'')}" data-pitch-code="${esc(cur.code)}" data-pitch-year="${esc(cur.season)}"><span class="league-week-player-rank">${i+1}</span>${avatar(p.photo,p.name)}<b>${esc(trPlayerName(p.name))}</b><small>${esc(p.team||'')}</small><strong title="${p.ratingSource==='SkorHane'?'SkorHane maç istatistiklerinden hesaplandı':p.ratingSource||'Maç puanı'}">${p.rating==null?'—':Number(p.rating).toFixed(2)}</strong>${p.ratingSource==='SkorHane'?'<small class="rating-source">Hesaplanan</small>':''}</button>`}).join('')+'</div>'});
         body+='</div>';
-        if(result.failedMatches)body+='<div class="pnote">'+result.failedMatches+' maçın oyuncu verisi alınamadı; 11 eksik olabilir.</div>';
+        if(result.bestEleven.length<11&&result.message)body+='<div class="pnote">'+esc(result.message)+'</div>';
+        if(result.failedMatches)body+='<div class="pnote">'+result.failedMatches+' maçın oyuncu verisi alınamadı; bulunan gerçek PitchAPI puanları gösteriliyor.</div>';
       }else body+='<div class="empty">'+esc(result&&result.message||'Bu hafta için oyuncu puanları henüz bulunamadı.')+'</div>';
       body+='</section>';
       if(!cur.pitchFixturesLoaded&&!cur.pitchFixturesLoading)loadPitchFixtures(cur);
