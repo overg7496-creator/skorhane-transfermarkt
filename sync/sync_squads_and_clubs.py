@@ -55,6 +55,11 @@ EMPTY_SQUAD_RETRIES = int(os.getenv("EMPTY_SQUAD_RETRIES", "2"))
 SQUAD_SYNC_MAX_RUNTIME_SECONDS = int(os.getenv("SQUAD_SYNC_MAX_RUNTIME_SECONDS", "20400"))
 
 
+def valid_tm_club_ids(club_ids: set[str]) -> bool:
+    """Accept only non-empty ASCII decimal Transfermarkt club identifiers."""
+    return all(bool(club_id) and club_id.isascii() and club_id.isdigit() for club_id in club_ids)
+
+
 def require_config() -> None:
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY GitHub Secrets içinde tanımlanmalı.")
@@ -70,7 +75,7 @@ def require_config() -> None:
         raise RuntimeError("TM_CONTINUE_COUNT 0-20 arasında olmalı.")
     if TM_WORKER_COUNT < 1 or TM_WORKER_INDEX < 0 or TM_WORKER_INDEX >= TM_WORKER_COUNT:
         raise RuntimeError("TM_WORKER_INDEX / TM_WORKER_COUNT geçersiz; worker index 0 tabanlı olmalı.")
-    if any(not re.fullmatch(r"\\d+", club_id) for club_id in TM_ONLY_CLUB_IDS):
+    if not valid_tm_club_ids(TM_ONLY_CLUB_IDS):
         raise RuntimeError("TM_ONLY_CLUB_IDS yalnızca sayısal Transfermarkt kulüp ID'leri içermeli.")
     if TM_ONLY_CLUB_IDS and TM_TEAMS_ONLY:
         raise RuntimeError("TM_ONLY_CLUB_IDS yalnızca kadro aktarımında kullanılabilir.")
