@@ -27,11 +27,6 @@ create index if not exists tm_source_records_club_metadata_latest_idx
   on public.tm_source_records (external_id, fetched_at desc, id desc)
   where source = 'felipeall' and record_type = 'club_metadata';
 
-create index if not exists tm_player_season_stats_profile_cover_idx
-  on public.tm_player_season_stats (tm_id, season_id desc, competition_name, club_name)
-  include (competition_id, club_id, appearances, starts, goals, assists, minutes,
-           yellow_cards, second_yellow_cards, red_cards, goals_conceded, clean_sheets);
-
 create index if not exists tm_transfers_player_profile_cover_idx
   on public.tm_transfers (tm_id, transfer_date desc, id desc)
   include (from_club, to_club, transfer_type, fee_text, fee_eur);
@@ -103,56 +98,9 @@ begin
 end;
 $migration$;
 
--- The cache was refreshed for players only when their stats were re-imported.
--- Backfill every already-normalized player-season row so existing leagues,
--- notably TR2 (TFF 1. Lig), are available immediately without a mass re-sync.
-insert into public.tm_league_player_season_totals_cache (
-  competition_id, competition_name, season_id, tm_id, player_name, photo_url,
-  club_name, appearances, starts, goals, assists, minutes, yellow_cards,
-  second_yellow_cards, red_cards, goals_conceded, clean_sheets, updated_at
-)
-select
-  v.competition_id,
-  coalesce(v.competition_name, ''),
-  v.season_id,
-  v.tm_id,
-  coalesce(v.player_name, v.tm_id),
-  v.photo_url,
-  coalesce(v.club_name, ''),
-  coalesce(v.appearances, 0),
-  coalesce(v.starts, 0),
-  coalesce(v.goals, 0),
-  coalesce(v.assists, 0),
-  coalesce(v.minutes, 0),
-  coalesce(v.yellow_cards, 0),
-  coalesce(v.second_yellow_cards, 0),
-  coalesce(v.red_cards, 0),
-  coalesce(v.goals_conceded, 0),
-  coalesce(v.clean_sheets, 0),
-  now()
-from public.tm_league_player_season_totals v
-on conflict (competition_id, season_id, tm_id) do update set
-  competition_name = excluded.competition_name,
-  player_name = excluded.player_name,
-  photo_url = coalesce(excluded.photo_url, tm_league_player_season_totals_cache.photo_url),
-  club_name = excluded.club_name,
-  appearances = excluded.appearances,
-  starts = excluded.starts,
-  goals = excluded.goals,
-  assists = excluded.assists,
-  minutes = excluded.minutes,
-  yellow_cards = excluded.yellow_cards,
-  second_yellow_cards = excluded.second_yellow_cards,
-  red_cards = excluded.red_cards,
-  goals_conceded = excluded.goals_conceded,
-  clean_sheets = excluded.clean_sheets,
-  updated_at = now();
-
-analyze public.tm_league_player_season_totals_cache;
-analyze public.tm_source_records;
-analyze public.tm_player_season_stats;
-analyze public.tm_transfers;
-
+-- The indexed cache is populated through per-player refreshes.
+-- Existing rows are backfilled in bounded competition/season batches by the
+-- companion script database/backfill_player_league_totals_cache_by_scope.sql.
 comment on view public.tm_club_directory is
   'Latest Transfermarkt club name and PNG logo keyed by provider club ID; includes history-linked clubs through tm_player_profile_bundle.';
 comment on table public.tm_league_player_season_totals_cache is
