@@ -202,6 +202,17 @@ class SquadSyncTests(unittest.TestCase):
         self.assertFalse(has_checkpoint)
         self.assertEqual(completed, set())
 
+    def test_single_season_worker_keeps_historical_rows_out_of_current_player_profile(self):
+        # A worker imports one season at a time, but profile writes must still
+        # distinguish the true current season from the worker's own season.
+        with (
+            patch.object(squads, "TM_SEASONS", ["2025"]),
+            patch.object(squads, "TM_CURRENT_SEASON", "2026"),
+        ):
+            self.assertEqual(squads.latest_profile_season(), "2026")
+            self.assertTrue(squads.is_historical_season("2025"))
+            self.assertFalse(squads.is_historical_season("2026"))
+
     def test_sync_uses_competition_and_club_roster_endpoints(self):
         competition = {
             "id": "TR1",
