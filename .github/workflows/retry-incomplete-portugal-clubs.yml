@@ -5,6 +5,8 @@ on:
     branches: [history-import-14-leagues-2026]
     paths:
       - ".github/workflows/retry-incomplete-portugal-clubs.yml"
+      - "sync/sync_squads_and_clubs.py"
+      - "tests/test_sync_squads_and_clubs.py"
   workflow_dispatch:
     inputs:
       current_season:
