@@ -1,0 +1,119 @@
+name: Reusable — SkorHane tek kulüp shard kadro işçisi
+
+on:
+  workflow_call:
+    inputs:
+      league_code:
+        required: true
+        type: string
+      season:
+        required: true
+        type: string
+      current_season:
+        required: true
+        type: string
+      worker_index:
+        required: true
+        type: number
+      worker_count:
+        required: true
+        type: number
+      club_ids:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import-club-shard:
+    if: inputs.club_ids != ''
+    name: ${{ inputs.league_code }} / ${{ inputs.season }} / worker ${{ inputs.worker_index }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    concurrency:
+      group: skorhane-squad-${{ inputs.league_code }}-${{ inputs.season }}-shard-${{ inputs.worker_index }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start isolated Transfermarkt API with raw-squad fallback
+        env:
+          RATE_LIMITING_ENABLE: "false"
+          TFMKT_MAX_CONCURRENCY: "1"
+          TFMKT_TIMEOUT_SECONDS: "45"
+          CACHE_TTL_SECONDS: "60"
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          python - <<'PY'
+          from pathlib import Path
+          from textwrap import dedent
+          route_file = Path("app/api/endpoints/clubs.py")
+          source = route_file.read_text(encoding="utf-8")
+          marker = '@router.get("/{club_id}/players-raw"'
+          if marker not in source:
+              source += dedent("""
+              @router.get("/{club_id}/players-raw", include_in_schema=False)
+              async def get_club_players_raw(
+                  club_id: str, tfmkt: Tfmkt, season_id: Optional[str] = None
+              ):
+                  # Return raw assembled squad before strict ClubPlayers validation.
+                  from transfermarkt_api.services.clubs.players import get_club_players
+                  return await get_club_players(tfmkt._client, club_id, season_id)
+              """)
+              route_file.write_text(source, encoding="utf-8")
+          PY
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Felipe API 120 saniye içinde başlamadı."
+            exit 1
+          fi
+      - name: Import only the exact missing club IDs for this season
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FELIPE_API_BASE: http://127.0.0.1:8000
+          TM_LEAGUES: ${{ inputs.league_code }}
+          TM_SEASON: ${{ inputs.season }}
+          TM_SEASONS: ${{ inputs.season }}
+          TM_CURRENT_SEASON: ${{ inputs.current_season }}
+          TM_WORKER_INDEX: ${{ inputs.worker_index }}
+          TM_WORKER_COUNT: ${{ inputs.worker_count }}
+          TM_ONLY_CLUB_IDS: ${{ inputs.club_ids }}
+          TM_TEAMS_ONLY: "0"
+          SQUAD_AUTO_CONTINUE: "false"
+          SQUAD_SYNC_MAX_RUNTIME_SECONDS: "9000"
+          REQUEST_DELAY_MIN_SECONDS: "1.5"
+          REQUEST_DELAY_MAX_SECONDS: "2.5"
+          HTTP_MAX_RETRIES: "4"
+          EMPTY_SQUAD_RETRIES: "3"
+          HTTP_TIMEOUT_SECONDS: "60"
+        run: |
+          set -euo pipefail
+          echo "Lig=$TM_LEAGUES | Sezon=$TM_SEASONS | Worker=$TM_WORKER_INDEX/$TM_WORKER_COUNT | Yalnızca kulüpler=$TM_ONLY_CLUB_IDS"
+          python -m py_compile sync/sync_squads_and_clubs.py
+          python sync/sync_squads_and_clubs.py
+      - name: Stop worker API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
