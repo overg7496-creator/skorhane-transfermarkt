@@ -71,7 +71,7 @@ jobs:
   phase2:
     name: Dalga 2 / ikinci 20 işçi
     needs: [prepare-matrix, phase1]
-    if: ${{ always() && needs.prepare-matrix.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -91,7 +91,7 @@ jobs:
   phase3:
     name: Dalga 3 / son 20 işçi
     needs: [prepare-matrix, phase2]
-    if: ${{ always() && needs.prepare-matrix.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -111,7 +111,7 @@ jobs:
   verify-all:
     name: Son veritabanı doğrulaması
     needs: [prepare-matrix, phase1, phase2, phase3]
-    if: ${{ always() && needs.prepare-matrix.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
