@@ -105,6 +105,9 @@ Her iki mod da Felipe API v5.0.0 sunucusunu aynı runner üzerinde `127.0.0.1:80
 
 Diğer lig/kadro aktarım iş akışları otomatik başlamaz. `SkorHane Eksik Ligler — Paralel Takım ve Kadro Aktarımı` yalnızca Actions ekranından manuel tetiklenir. Yeni kadro tarih aralığı için kullanılan kurtarma iş akışı da yalnızca elle verilecek iki UTC sınırıyla çalışır.
 
+13. `database/019_skorhane_final_profile_logo_leaderboard.sql` dosyasını çalıştır. Bu migration Transfermarkt kulüp sözlüğünü oluşturur, oyuncu profil RPC'sine kariyer ve transfer geçmişindeki kulüplerin PNG logo eşlemesini ekler ve profil/transfer aramalarına indeks ekler. Bu migration toplu istatistik cache'ini yeniden oluşturmaz; büyük veri güncellemeleri sorgu zaman aşımına girmemesi için lig/sezon kapsamları halinde yapılır.
+14. Güncel lig istatistik cache'ini `database/backfill_player_league_totals_cache_by_scope.sql` dosyasındaki kapsamlı UPSERT sorgusunu her `competition_id` / `season_id` çifti için ayrı çalıştırarak doldur. Kayıt olmayan bir lig/sezon için sıfır istatistik satırı üretme; kaynak görünüm boşsa önce o lig için oyuncu istatistik senkronunu tamamla.
+
 ## 5. Tek seferlik canlıya alma ve test
 
 1. Yeni kurulumda `database/001`–`010` migration dosyalarını numara sırasıyla çalıştır. Mevcut projede zaten uygulanmış migration'ları tekrar çalıştırma; bu güncelleme için eksikse özellikle `database/010_indexed_league_season_cache.sql` dosyasını Supabase SQL Editor'da çalıştır.
