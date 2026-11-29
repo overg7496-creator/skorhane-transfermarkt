@@ -446,6 +446,10 @@ def player_detail_refresh_plan(
                 + ", ".join(DETAIL_ENDPOINTS)
             )
         requested_endpoints = {name: DETAIL_ENDPOINTS[name] for name in names}
+        if "market_value" in requested_endpoints and player.get("needs_market_value"):
+            # Current value is also exposed in the player profile; refresh it when the
+            # normalized EUR amount is still absent, in addition to valuation history.
+            requested_endpoints["profile"] = DETAIL_ENDPOINTS["profile"]
     elif missing_fields_only:
         # Legacy missing-field workers repair only their audited fields.
         requested_endpoints = {}
@@ -495,6 +499,12 @@ def player_detail_refresh_plan(
                 and (
                     not (missing_fields_only and player.get("needs_photo"))
                     or is_valid_player_photo_url(cached_photo)
+                )
+                and (
+                    not (missing_fields_only and player.get("needs_market_value"))
+                    or is_positive_eur_value(value_from(
+                        profile_player, ("market_value", "marketValue")
+                    ))
                 )
             )
             has_payload = (
@@ -1235,10 +1245,10 @@ def load_pending_player_detail_candidates(
     squad_seen_before: str | None = None,
 ) -> list[dict[str, Any]]:
     """Load unfinished players from the nine leagues current/latest imported season roster."""
-    select = "tm_id,name,team_name,position,photo_url,last_synced_at,last_felipe_synced_at,last_squad_seen_at"
+    select = "tm_id,name,team_name,position,photo_url,last_synced_at,last_felipe_synced_at,last_squad_seen_at,current_market_value_eur"
     worker_select = (
-        f"{select},current_market_value_eur,needs_photo,needs_position,"
-        "needs_market_value,needs_current_season_stats,worker_club_id"
+        f"{select},needs_photo,needs_position,needs_market_value,"
+        "needs_current_season_stats,worker_club_id"
     )
     candidates: list[dict[str, Any]] = []
     explicit_player_ids = parse_detail_player_ids_from_env()
@@ -1254,7 +1264,16 @@ def load_pending_player_detail_candidates(
             )
             if not isinstance(rows, list):
                 raise RuntimeError("Sabit işçi oyuncu listesi veritabanından okunamadı.")
-            candidates.extend(row for row in rows if isinstance(row, dict))
+            candidates.extend(
+                {
+                    **row,
+                    "needs_photo": False,
+                    "needs_position": False,
+                    "needs_market_value": not is_positive_eur_value(row.get("current_market_value_eur")),
+                    "needs_current_season_stats": False,
+                }
+                for row in rows if isinstance(row, dict)
+            )
         returned_ids = [str(row.get("tm_id") or "").strip() for row in candidates]
         if len(returned_ids) != len(set(returned_ids)):
             raise RuntimeError("Sabit işçi oyuncu listesinde veritabanından yinelenen oyuncu döndü.")
