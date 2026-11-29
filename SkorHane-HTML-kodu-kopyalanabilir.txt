@@ -2109,7 +2109,9 @@ function pitchHTML(m,L,isPredicted=false){
     const put=(p,x,y,gk,labelWidth=66,labelDx=0,labelDy=0,compact=false)=>{const rating=matchPlayerRating(p),rc=matchRatingClass(rating),star=rating!=null&&topRating!=null&&rating===topRating,photoKey=String(t.team.id||t.team.name)+':'+matchPlayerKey(p.name||''),rawPhoto=String(p.logo||p.photo||p.image_url||''),photo=pitchPhotoSrcCache.get(photoKey)||(/^https:\/\//i.test(rawPhoto)?rawPhoto:''),label=(p.number!=null?String(p.number)+' ':'')+surname(trPlayerName(p.name)),source=p.ratingSource==='SkorHane'?'SkorHane istatistiklerinden hesaplanan puan':p.ratingSource==='API-Football'?'API-Football puanı':p.ratingSource==='PitchAPI'?'PitchAPI oyuncu puanı':'Maç puanı';parts.push(`<div class="pp${compact?' compact':''}" data-player-profile="${esc(p.name)}" data-match-player-id="${esc(p.pitchId||p.id||'')}" data-player-team="${esc(t.team.name||'')}" data-player-pos="${esc(p.pos||'')}" data-pitch-code="${esc(pitchCode)}" style="left:${x.toFixed(1)}%;top:${Math.max(2,Math.min(98,y+(home?2.5:-2.5))).toFixed(1)}%" title="Maç istatistiklerini aç: ${esc(trPlayerName(p.name))}"><div class="dot ${gk?'gk':side}">${photo?`<img data-pitch-photo="${esc(photoKey)}" data-photo-fallback="${esc(p.number==null?'•':p.number)}" src="${esc(photo)}" alt="" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer">`:`<span class="player-fallback">${p.number==null?'•':esc(p.number)}</span>`}${badges(ev[nk(p.name)])}</div><span class="rating ${rc}" title="${source}">${rating!=null?Number(rating).toFixed(1):'—'}${star?'<i class="rating-star" aria-label="Maçın en yüksek puanı">★</i>':''}</span><div class="pn" style="width:${labelWidth.toFixed(0)}px;max-width:${labelWidth.toFixed(0)}px;transform:translate(${labelDx.toFixed(0)}px,${labelDy.toFixed(0)}px)">${esc(label)}</div></div>`) };
     // Sadece metin etiketlerini birbirinden ayır; x/y saha koordinatları aynen korunur.
     const putLabelSeparated=positions=>{
-      if(!home){
+      // Both halves use the same row-spacing correction. Hat order and vertical
+      // formation are retained; only tightly clustered horizontal positions spread.
+      {
         const rows=[];
         for(const point of positions){let row=rows.find(items=>Math.abs(items[0].y-point.y)<=7.5);if(!row){row=[];rows.push(row)}row.push(point)}
         for(const row of rows){if(row.length<2)continue;row.sort((a,b)=>a.x-b.x);const span=row[row.length-1].x-row[0].x;if(span<Math.min(60,(row.length-1)*15)){const left=Math.max(13,50-Math.min(36,(row.length-1)*8)),right=100-left;row.forEach((point,index)=>{point.x=left+(right-left)*index/(row.length-1)})}}
@@ -4161,6 +4163,20 @@ function openComparisonPicker(type){
   const overlay=document.createElement("div");overlay.id="skCompareOverlay";overlay.className="sk-compare-overlay";
   overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma":"Takım Karşılaştırma")+'</b><small>İkinci '+(type==="player"?"oyuncuyu":"takımı")+' ara ve seç</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırılacak ikinci kaydı seç.</div></div></div>';
   document.body.appendChild(overlay);
+  if(type==="team"&&comparisonState.code){
+    const primaryState=comparisonState;
+    const params=new URLSearchParams({code:primaryState.code,season:String(primaryState.season||currentTeamSeason()),team:primaryState.teamName,offset:"0",limit:"20"});
+    api("/pitch-team-stats?"+params.toString()).then(pitch=>{
+      if(comparisonState!==primaryState)return;
+      const teamStats=pitch&&pitch.team||{};
+      primaryState.primary=compareTeamMetrics({
+        team:{name:primaryState.teamName,logo:primaryState.primary.photo},
+        teamStats,
+        form:teamStats.form||primaryState.primary.form
+      },{name:primaryState.teamName,logo:primaryState.primary.photo});
+      if(primaryState.secondary)overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable("team",primaryState.primary,primaryState.secondary);
+    }).catch(()=>{});
+  }
   const input=overlay.querySelector(".sk-compare-search");let timer=null;
   input.addEventListener("input",()=>{
     clearTimeout(timer);const value=input.value.trim(),request=++comparisonState.request;
