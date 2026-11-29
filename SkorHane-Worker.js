@@ -335,6 +335,96 @@ function matchReferee(gameInfo, competition) {
   }
   return "";
 }
+
+async function apiFootballRefereeSearch(env, term) {
+  const name=String(term||"").trim().slice(0,80);
+  if(!name||!apiFootballKey(env))return [];
+  const result=await cached("af:referee-search:v1:"+pitchNorm(name),async()=>({
+    body:await apiFootballJSON(env,"/referees",{search:name}),ttl:86400
+  }));
+  return (result.body&&result.body.response||[]).map(row=>{
+    const item=row&&row.referee||row||{};
+    return {id:String(item.id||row.id||""),name:String(item.name||row.name||""),country:String(item.country||row.country||""),type:"referee"};
+  }).filter(x=>x.name).slice(0,20);
+}
+
+async function apiFootballRefereeStats(env, refereeName) {
+  const name=String(refereeName||"").trim().slice(0,100);
+  if(!name) return {available:false,message:"Bu maç için hakem bilgisi bulunamadı."};
+  if(!apiFootballKey(env)) return {available:false,message:"Hakem geçmişi için API-Football anahtarı tanımlı değil."};
+  const cacheKey="af:referee-stats:v1:"+pitchNorm(name);
+  const result=await cached(cacheKey,async()=>{
+    const body=await apiFootballPaged(env,"/fixtures",{referee:name,last:"20",timezone:"UTC"},2);
+    const fixtures=Array.isArray(body.response)?body.response:[];
+    if(!fixtures.length)return {body:{available:false,referee:name,matches:0,message:"Bu hakem için geçmiş maç kaydı bulunamadı."},ttl:1800};
+    const settled=await pitchAllSettledLimit(fixtures,4,async item=>{
+      const id=String(item&&item.fixture&&item.fixture.id||"");
+      if(!/^\d+$/.test(id))return {yellow:0,red:0,penalties:0,available:false};
+      const eventResult=await cached("af:referee-events:v1:"+id,async()=>({
+        body:await apiFootballJSON(env,"/fixtures/events",{fixture:id}),ttl:86400
+      }));
+      const events=Array.isArray(eventResult.body&&eventResult.body.response)?eventResult.body.response:[];
+      let yellow=0,red=0,penalties=0;
+      for(const event of events){
+        const type=String(event&&event.type||"").toLowerCase();
+        const detail=String(event&&event.detail||"").toLowerCase();
+        if(type==="card"&&detail.includes("yellow"))yellow++;
+        if(type==="card"&&(detail.includes("red")||detail.includes("second yellow")))red++;
+        if((type.includes("penalty")||detail.includes("penalty"))&&!detail.includes("shootout"))penalties++;
+      }
+      return {yellow,red,penalties,available:true};
+    });
+    let yellow=0,red=0,penalties=0,eventMatches=0;
+    for(const item of settled){if(item.status!=="fulfilled"||!item.value.available)continue;yellow+=item.value.yellow;red+=item.value.red;penalties+=item.value.penalties;eventMatches++;}
+    const count=fixtures.length;
+    return {body:{
+      available:true,referee:name,matches:count,eventMatches,
+      yellowCards:yellow,redCards:red,penalties,
+      yellowPerMatch:eventMatches?Number((yellow/eventMatches).toFixed(2)):null,
+      redPerMatch:eventMatches?Number((red/eventMatches).toFixed(2)):null,
+      penaltiesPerMatch:eventMatches?Number((penalties/eventMatches).toFixed(2)):null,
+      sample:"API-Football'dan erişilebilen son "+count+" maç",
+      message:eventMatches?"":"Hakemin maçları bulundu ancak kart/penaltı olayları kaynakta bulunamadı."
+    },ttl:21600};
+  });
+  return result.body;
+}
+
+async function apiFootballMatchAbsences(env, options) {
+  const input=options||{},date=String(input.date||"").slice(0,10),homeName=String(input.home||"").slice(0,100),awayName=String(input.away||"").slice(0,100);
+  if(!apiFootballKey(env))return {available:false,home:[],away:[],message:"Maç önü eksik bilgisi için API-Football kaynağı tanımlı değil."};
+  let fixtureId=String(input.fixtureId||"").replace(/\D/g,"");
+  if(!fixtureId&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&homeName&&awayName){
+    const day=await cached("af:absence-fixtures:v1:"+date,async()=>({
+      body:await apiFootballJSON(env,"/fixtures",{date,timezone:"UTC"}),ttl:900
+    }));
+    const candidates=(day.body&&day.body.response||[]).map(row=>{
+      const h=row&&row.teams&&row.teams.home||{},a=row&&row.teams&&row.teams.away||{};
+      const direct=pitchTeamNameMatches(homeName,h.name)&&pitchTeamNameMatches(awayName,a.name);
+      const reverse=pitchTeamNameMatches(homeName,a.name)&&pitchTeamNameMatches(awayName,h.name);
+      return direct||reverse?{id:String(row.fixture&&row.fixture.id||""),reverse}:null;
+    }).filter(Boolean);
+    if(candidates.length===1)fixtureId=candidates[0].id;
+    else if(candidates.length>1)return {available:false,home:[],away:[],message:"Aynı tarih için birden fazla benzer fikstür bulundu; eksikler güvenli biçimde eşleştirilemedi."};
+  }
+  if(!/^\d+$/.test(fixtureId))return {available:false,home:[],away:[],message:"Maç kaynağında API-Football fikstür eşleşmesi bulunamadı."};
+  const cacheKey="af:match-absences:v1:"+fixtureId;
+  const cachedResult=await cached(cacheKey,async()=>{
+    const body=await apiFootballJSON(env,"/injuries",{fixture:fixtureId});
+    const home=[],away=[];
+    for(const row of body.response||[]){
+      const team=row&&row.team||{},player=row&&row.player||{};
+      const name=String(player.name||"").trim();if(!name)continue;
+      const reason=String(player.reason||player.type||row.reason||"").trim();
+      const suspended=/susp|ban|card|disciplin/i.test(reason);
+      const item={name,reason:reason|| (suspended?"Cezalı":"Sakatlık"),position:String(player.position||""),status:suspended?"suspended":"injured"};
+      if(pitchTeamNameMatches(team.name,homeName))home.push(item);
+      else if(pitchTeamNameMatches(team.name,awayName))away.push(item);
+    }
+    return {body:{available:true,fixtureId,home,away,message:home.length||away.length?"":"Kaynak bu maç için sakat veya cezalı oyuncu kaydı yayımlamamış."},ttl:1800};
+  });
+  return cachedResult.body;
+}
 function parseSummary(j, code, rawId) {
   const meta = META[code] || [code, null, code, ""];
   const comp = (j.header && j.header.competitions && j.header.competitions[0]) || {};
@@ -8539,13 +8629,26 @@ export default {
         }
       } else if (p === "/search") {
         const term = (q.get("q") || "").trim().slice(0, 60);
-        const type = ["coach", "team", "league"].includes(q.get("type")) ? q.get("type") : "player";
+        const type = ["coach", "team", "league", "referee"].includes(q.get("type")) ? q.get("type") : "player";
         const fast = q.get("fast") === "1";
         if (term.length < 1) return json({ error: "Aramak için en az 1 harf yaz" }, 400);
         res = await cached("q23:" + (fast ? "fast:" : "full:") + type + ":" + term.toLowerCase(), async () => {
+          if(type==="referee"){
+            const items=await apiFootballRefereeSearch(env,term);
+            return {body:{items,source:"API-Football",allFailed:!items.length},ttl:items.length?86400:300};
+          }
           const r = await searchAll(env, term, type, fast);
           return { body: r, ttl: r.items.length ? 900 : r.allFailed ? 5 : 60 };
         });
+      } else if (p === "/referee-stats") {
+        const name=(q.get("name")||"").trim().slice(0,100);
+        if(!name)return json({error:"Hakem adı gerekli."},400);
+        res=await cached("referee-stats-route:v1:"+pitchNorm(name),async()=>({body:await apiFootballRefereeStats(env,name),ttl:21600}));
+      } else if (p === "/match-absences") {
+        const fixtureId=(q.get("fixture")||"").replace(/\D/g,"");
+        const date=(q.get("date")||"").slice(0,10),home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100);
+        if(!fixtureId&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away))return json({error:"Eksik oyuncu sorgusu için maç kimliği veya tarih/takım bilgileri gerekli."},400);
+        res=await cached("match-absences-route:v1:"+[fixtureId,date,pitchNorm(home),pitchNorm(away)].join(":"),async()=>({body:await apiFootballMatchAbsences(env,{fixtureId,date,home,away}),ttl:1800}));
       } else if (p === "/player") {
         const slug = (q.get("slug") || "").trim(), nm = (q.get("name") || "").trim().slice(0, 80), tmId = (q.get("tm") || "").replace(/\D/g, ""), tsId = (q.get("tsdb") || "").replace(/\D/g, ""), afId = (q.get("af") || "").replace(/\D/g, ""), espnId = (q.get("espn") || "").replace(/\D/g, ""), teamHint = (q.get("team") || "").slice(0, 100), posHint = (q.get("pos") || "").slice(0, 40), wk = (q.get("wiki") || "").slice(0, 120), initialPhoto = (q.get("photo") || "").slice(0, 500), pitchId = (q.get("pitch") || "").trim().slice(0, 80), pitchCode = canonicalPitchLeagueCode(q.get("pitchCode") || ""), pitchYear = String(q.get("pitchYear") || "").slice(0, 4), part = q.get("part") === "info" ? "info" : q.get("part") === "stats" ? "stats" : "all", role = q.get("role") === "coach" ? "coach" : "player";
         if (slug && !/^[A-Za-z0-9._\/-]{2,120}$/.test(slug)) return json({ error: "Geçersiz oyuncu" }, 400);
