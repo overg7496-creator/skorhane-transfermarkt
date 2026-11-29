@@ -556,15 +556,15 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("partition by lm.tm_id", migration)
         self.assertIn("where rm.worker_rank = 1", migration)
 
-    def test_league_detail_workflow_runs_twenty_disjoint_workers_across_all_nine_leagues(self):
+    def test_league_detail_workflow_runs_twenty_seven_disjoint_workers_across_all_nine_leagues(self):
         import re
 
         workflow = (
             ROOT / ".github" / "workflows" / "refresh-imported-player-details.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("max-parallel: 20", workflow)
+        self.assertIn("max-parallel: 27", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn("20 balanced workers", workflow)
+        self.assertIn("27 workers (3 dedicated workers per league)", workflow)
         self.assertIn("needs: prepare-detail-worker-cache", workflow)
         self.assertIn("prepare-detail-worker-cache:", workflow)
         self.assertIn("tm_refresh_detail_preseed_candidates_cache", workflow)
@@ -579,7 +579,7 @@ class SyncHelperTests(unittest.TestCase):
             r"- competition_id: (TR1|TR2|TR3A|TR3B|GB1|ES1|L1|IT1|FR1)\n\s+worker_shards: \"([1-5](?:,[1-5])*)\"\n\s+worker_group: \"([A-Z])\"",
             workflow,
         )
-        self.assertEqual(len(entries), 20)
+        self.assertEqual(len(entries), 27)
         assignments = []
         for league, shards, _group in entries:
             for shard in shards.split(","):
@@ -592,6 +592,13 @@ class SyncHelperTests(unittest.TestCase):
         self.assertEqual(len(assignments), 45)
         self.assertEqual(len(assignments), len(set(assignments)))
         self.assertEqual(set(assignments), expected)
+        for league in ("TR1", "TR2", "TR3A", "TR3B", "GB1", "ES1", "L1", "IT1", "FR1"):
+            league_entries = [(shards, group) for code, shards, group in entries if code == league]
+            self.assertEqual(len(league_entries), 3)
+            self.assertEqual(
+                {(tuple(int(x) for x in shards.split(",")), group) for shards, group in league_entries},
+                {((1, 2), "A"), ((3, 4), "B"), ((5,), "C")},
+            )
 
         validation_step = workflow.split("- name: Validate detail worker and tests", 1)[1].split("- name: Start dedicated Transfermarkt API", 1)[0]
         self.assertNotIn("TM_DETAIL_PRESEED_ALL_HISTORY", validation_step)
@@ -1175,7 +1182,7 @@ class HistoryFallbackTests(unittest.TestCase):
         self.assertIn("refresh-rotation", rotation)
         self.assertIn('cron: "17 * * * *"', details)
         self.assertIn("TM_DETAIL_PRESEED_ALL_HISTORY: \"true\"", details)
-        self.assertIn("max-parallel: 20", details)
+        self.assertIn("max-parallel: 27", details)
         self.assertIn('TM_DETAIL_MAX_RUNTIME_SECONDS: "14400"', details)
         self.assertIn("timeout-minutes: 360", details)
         self.assertIn('cron: "0 10 * * 0"', matches)
