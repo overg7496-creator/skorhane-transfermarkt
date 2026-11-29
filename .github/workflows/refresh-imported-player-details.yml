@@ -339,3 +339,5 @@ jobs:
 # 27-worker missing-field sweep: 3 workers per league, force missing-field refresh.
 
 # Retest trigger after the 27-worker matrix assertions were updated.
+
+# Fresh audited retry: 2026-11-29 08:49 UTC; 3 disjoint workers per league.
