@@ -7850,7 +7850,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
         const hasRealMetrics=rawMetricKeys.some(key=>pitchMetricValue(row,[key])!=null)
           || !!(advanced&&rawMetricKeys.some(key=>pitchMetricValue(advanced.row,[key])!=null));
         if(hasRealMetrics){
-          const calculated=pitchCalculatedPlayerRating(row,true)??(advanced&&pitchCalculatedPlayerRating(advanced.row,true));
+          const calculated=pitchCalculatedPlayerRating(row,false)??(advanced&&pitchCalculatedPlayerRating(advanced.row,false));
           if(calculated!=null){rating=calculated;ratingSource="SkorHane";}
         }
       }
