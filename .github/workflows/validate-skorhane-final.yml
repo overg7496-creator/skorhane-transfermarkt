@@ -10,6 +10,9 @@ on:
       - "SkorHane-Worker.js"
       - "SkorHane-Worker-kodu-kopyalanabilir.txt"
       - "SkorHane-Worker-kopyalanabilir.txt"
+      - "database/019_skorhane_final_profile_logo_leaderboard.sql"
+      - "database/020_player_profile_pitchapi_current_league.sql"
+      - "database/backfill_player_league_totals_cache_by_scope.sql"
       - ".github/workflows/validate-skorhane-final.yml"
   workflow_dispatch:
 
@@ -62,6 +65,7 @@ jobs:
               "TFF 1. Lig API-Football fixture id 204": '"204": { code: "tur.2", name: "TFF 1. Lig" }' in worker,
               "14 league Transfermarkt mapping": '"ARG1":"ARG1"' in worker and '"TR2":"TR2"' in worker,
               "Transfermarkt lineup portrait fallback": "pitchEnrichTransfermarktLineupPhotos" in worker,
+              "latest squad league-to-PitchAPI mapping": "TM_PITCH_LEAGUE_CODES" in worker and "current_squad" in Path("database/020_player_profile_pitchapi_current_league.sql").read_text(encoding="utf-8"),
               "live photo route carries league context": 'q.get("code")' in worker and 'pitch-match-photos?id=' in html,
               "PNG team-logo fallback": "TEAM_LOGO_FALLBACK_PNG" in html,
               "yellow equal-value SVG": "market-trend-icon equal" in html and "direction==='equal'" in html,
