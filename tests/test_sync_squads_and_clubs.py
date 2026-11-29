@@ -242,7 +242,7 @@ class SquadSyncTests(unittest.TestCase):
             ],
         )
 
-    def test_transfermarkt_web_fallback_uses_canonical_club_slug_by_id(self):
+    def test_transfermarkt_web_fallback_tries_de_host_and_canonical_vitoria_slug(self):
         html = b'<table class="items"><tr><td><a href="/player/profil/spieler/999">Player</a></td></tr></table>'
         class FakeResponse:
             def __enter__(self):
@@ -252,12 +252,13 @@ class SquadSyncTests(unittest.TestCase):
             def read(self):
                 return html
             def geturl(self):
-                return "https://www.transfermarkt.com/vitoria-sc/kader/verein/2420/saison_id/2024"
+                return "https://www.transfermarkt.de/vitoria-guimaraes-sc/kader/verein/2420/saison_id/2024"
 
         with patch.object(squads, "urlopen", return_value=FakeResponse()) as urlopen_mock:
             result = squads.fetch_squad_from_transfermarkt_web("2420", "2024", "Vitória Guimarães SC")
         self.assertEqual(result["players"], [{"id": "999", "name": "Player"}])
-        self.assertIn("/vitoria-sc/kader/verein/2420/saison_id/2024", urlopen_mock.call_args.args[0].full_url)
+        self.assertIn("www.transfermarkt.de/vitoria-guimaraes-sc/kader/verein/2420/saison_id/2024",
+                      urlopen_mock.call_args.args[0].full_url)
 
     def test_transfermarkt_html_fallback_uses_exact_club_and_season(self):
         html = b"""
