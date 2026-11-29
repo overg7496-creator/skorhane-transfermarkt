@@ -94,6 +94,7 @@ jobs:
               "deferred no-match false empty state": "Son maç performansı hazırlanıyor…" in html and "Son maçlar yükleniyor…" in html,
               "search functions keep valid async declarations": "async async function" not in html and "async function doSearch()" in html,
               "PitchAPI-only weekly XI ratings": 'pitch:week-team:v12:' in worker and 'PitchAPI puanı yayımlanmamış' in worker and 'const message=bestEleven.length===11' in worker,
+              "weekly XI excludes active fixtures": '["NS","1H","2H","HT","BT","ET","P","PST","CANC","SUSP","INT","ABD"].includes(status)' in worker,
               "weekly XI partial-coverage note": "result.bestEleven.length<11&&result.message" in html,
               "responsive lineup area expanded": "min-height:860px!important" in html and "height:clamp(860px,210vw,980px)" in html,
               "player portrait natural crop": "object-position:50% 16%!important" in html and "search-showcase-player-photo" in html,
