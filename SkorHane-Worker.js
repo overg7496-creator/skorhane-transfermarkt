@@ -225,6 +225,50 @@ async function apiFootballTurkeyLowerDivisionFixturesForDay(env, date) {
   } catch (_) { return []; }
 }
 
+function dayFixtureQuality(match) {
+  const fixture=match&&match.fixture||{}, status=fixture.status||{}, events=Array.isArray(match&&match.events)?match.events:[];
+  const lineups=Array.isArray(match&&match.lineups)?match.lineups:[];
+  const stats=Array.isArray(match&&match.statistics)?match.statistics:[];
+  const goals=match&&match.goals||{};
+  return (String(fixture.id||"").startsWith("e:")?3:0)
+    +(goals.home!=null&&goals.away!=null?5:0)
+    +(status.short&&status.short!=="TBD"?2:0)
+    +(events.length?Math.min(4,events.length):0)
+    +(lineups.length?3:0)+(stats.length?2:0)
+    +(match&&match.referee?1:0);
+}
+
+function dedupeDayFixtures(matches) {
+  const byId=new Map();
+  for(const match of matches||[]){
+    if(!match||!match.fixture||!match.teams||!match.teams.home||!match.teams.away)continue;
+    const id=String(match.fixture.id||"");
+    if(!id)continue;
+    const old=byId.get(id);
+    if(!old||dayFixtureQuality(match)>dayFixtureQuality(old))byId.set(id,match);
+  }
+  const unique=[];
+  for(const match of byId.values()){
+    const date=Date.parse(match.fixture.date);
+    const home=teamSearchKey(match.teams.home.name||"");
+    const away=teamSearchKey(match.teams.away.name||"");
+    let duplicate=-1;
+    if(Number.isFinite(date)&&home&&away){
+      for(let i=0;i<unique.length;i++){
+        const old=unique[i],oldDate=Date.parse(old.fixture.date);
+        if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>90*60*1000)continue;
+        const oldHome=teamSearchKey(old.teams.home.name||"");
+        const oldAway=teamSearchKey(old.teams.away.name||"");
+        if((home===oldHome&&away===oldAway)||(home===oldAway&&away===oldHome)){duplicate=i;break;}
+      }
+    }
+    if(duplicate<0){unique.push(match);continue;}
+    const old=unique[duplicate];
+    if(dayFixtureQuality(match)>dayFixtureQuality(old))unique[duplicate]=match;
+  }
+  return unique.sort((a,b)=>String(a.fixture.date||"").localeCompare(String(b.fixture.date||"")));
+}
+
 async function dayList(env, date, part) {
   // ESPN günleri ABD saatine göre keser: önceki ve sonraki günü de alıp İstanbul gününe göre süzüyoruz.
   // Aralık reddedilirse (HTTP 400) yalnızca o günü isteriz.
@@ -250,7 +294,8 @@ async function dayList(env, date, part) {
     slice.map(async (m, i) => { if (i === 0) return first; try { return await one(m[0], dates); } catch (_) { return []; } })
   );
   const lowerDivisionFixtures = part === 0 ? await apiFootballTurkeyLowerDivisionFixturesForDay(env, date) : [];
-  return per.flat().concat(lowerDivisionFixtures);
+  // ESPN and API-Football may publish the same TFF fixture under unrelated IDs.
+  return dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures));
 }
 
 // ---------- Maç detayı ----------
