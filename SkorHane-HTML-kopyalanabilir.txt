@@ -4046,7 +4046,7 @@ function openSearch(){
 let psTimer=null,psSeq=0;
 const PLAYER_FAV_STORAGE_KEY='skorhane_player_favorites_v1';
 function readPlayerFavorites(){try{const value=JSON.parse(localStorage.getItem(PLAYER_FAV_STORAGE_KEY)||'[]');return Array.isArray(value)?value:[]}catch(_){return []}}
-function playerFavoriteId(item){return String(item&&(item.af||item.espn||item.tsdb||item.tm||item.name)||'').trim()}
+function playerFavoriteId(item){return String(item&&(item.af||item.espn||item.tsdb||item.name)||'').trim()}
 function isPlayerFavorite(item){const id=playerFavoriteId(item);return !!id&&readPlayerFavorites().some(row=>String(row.id)===id)}
 function togglePlayerFavorite(item){
   if(!item)return;
@@ -4083,6 +4083,115 @@ function searchFavoriteShelfHTML(){
   const playerButtons=players.map(item=>'<button type="button" class="search-follow-chip" data-follow-kind="player" data-follow-name="'+esc(item.name||'')+'">'+esc(item.name||'Oyuncu')+'</button>').join('');
   const teamButtons=teams.map(item=>'<button type="button" class="search-follow-chip" data-follow-kind="team" data-follow-name="'+esc(item.name||item)+'">'+esc(item.name||item)+'</button>').join('');
   return '<section class="search-follow-shelf"><div class="search-quick-heading">Kişisel takip listem</div><div class="search-follow-row">'+playerButtons+teamButtons+'</div></section>';
+}
+function openRefereeProfile(item){
+  const name=String(item&&item.name||"").trim();if(!name)return;
+  showSheet();cur={kind:"referee",name,id:String(item.id||""),data:null,loading:true,prev:cur};
+  renderRefereeProfile();
+  api("/referee-stats?name="+encodeURIComponent(name)).then(result=>{
+    if(!cur||cur.kind!=="referee"||cur.name!==name)return;
+    cur.data=result||{available:false,message:"Hakem verisi bulunamadı."};cur.loading=false;renderRefereeProfile();
+  }).catch(error=>{
+    if(!cur||cur.kind!=="referee"||cur.name!==name)return;
+    cur.data={available:false,message:error&&error.message||"Hakem verisi alınamadı."};cur.loading=false;renderRefereeProfile();
+  });
+}
+function renderRefereeProfile(){
+  if(!cur||cur.kind!=="referee")return;
+  $("#shTitle").textContent=cur.name;
+  const data=cur.data;
+  let body='<section class="referee-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+SEARCH_TYPE_ICONS.referee+'</div><div><h2>'+esc(cur.name)+'</h2><small>Hakem profili</small></div></div>';
+  if(cur.loading)body+='<div class="empty">Hakem maç ve kart istatistikleri yükleniyor…</div>';
+  else if(!data||!data.available)body+='<div class="empty">'+esc(data&&data.message||"Hakem geçmişi henüz bulunamadı.")+'</div>';
+  else{
+    body+='<div class="referee-profile-grid"><div><small>İncelenen maç</small><b>'+Number(data.matches||0)+'</b></div><div><small>Maç başı sarı kart</small><b>'+(data.yellowPerMatch==null?"—":Number(data.yellowPerMatch).toFixed(2))+'</b></div><div><small>Maç başı kırmızı kart</small><b>'+(data.redPerMatch==null?"—":Number(data.redPerMatch).toFixed(2))+'</b></div><div><small>Maç başı penaltı</small><b>'+(data.penaltiesPerMatch==null?"—":Number(data.penaltiesPerMatch).toFixed(2))+'</b></div></div><div class="match-referee-source">'+esc(data.sample||"API-Football kaynak kayıtları")+'</div>';
+  }
+  body+='</section>';$("#shBody").innerHTML=body;
+}
+function searchCompareCandidates(type,term){
+  const path="/search?q="+encodeURIComponent(term)+"&type="+encodeURIComponent(type)+"&fast=1";
+  return api(path).then(result=>findPlayers(result)||[]);
+}
+function comparePlayerMetrics(info,stats,item){
+  const source=stats||info||{},profile=info||{},rows=Array.isArray(source.seasons)?source.seasons:Array.isArray(profile.seasons)?profile.seasons:[];
+  const totals=source.totals||profile.totals||source.currentSeasonStats||profile.currentSeasonStats||{};
+  const latest=rows.slice().sort((a,b)=>String(b.s||b.season||"").localeCompare(String(a.s||a.season||"")))[0]||{};
+  const recent=Array.isArray(source.recentMatches)?source.recentMatches:Array.isArray(profile.recentMatches)?profile.recentMatches:[];
+  const ratings=recent.map(row=>Number(row.rating)).filter(Number.isFinite);
+  const history=Array.isArray(source.marketValueHistory)?source.marketValueHistory:Array.isArray(profile.marketValueHistory)?profile.marketValueHistory:[];
+  const price=source.currentMarketValueEur||source.current_market_value_eur||profile.currentMarketValueEur||profile.current_market_value_eur||history[0]&&(history[0].valueEur||history[0].value_eur||history[0].marketValue)||null;
+  const get=(keys)=>{for(const key of keys){const value=totals[key]??latest[key]??source[key]??profile[key];if(value!=null&&value!=="")return value;}return null;};
+  return {name:profile.player&&profile.player.name||source.player&&source.player.name||item.name,photo:profile.player&&profile.player.photos&&profile.player.photos[0]||profile.player&&profile.player.logo||item.photo||item.logo||"",matches:get(["appearances","apps","matches","matchesPlayed"]),goals:get(["goals","totalGoals"]),assists:get(["assists","totalAssists"]),minutes:get(["minutes","minutesPlayed"]),rating:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,marketValue:price};
+}
+function compareTeamMetrics(data,item){
+  const team=data&&data.team||{},stats=data&&data.teamStats||{};
+  const read=(key,fallback)=>stats[key]??team[key]??fallback??null;
+  return {name:team.name||item.name,photo:team.logo||item.logo||"",matches:read("matches"),wins:read("wins"),draws:read("draws"),losses:read("losses"),goalsFor:read("goalsFor"),goalsAgainst:read("goalsAgainst"),points:read("points"),form:data&&data.form||null};
+}
+function compareFormatMetric(key,value){
+  if(value==null||value==="")return "—";
+  if(key==="marketValue"){const n=Number(value);return Number.isFinite(n)&&n>0?new Intl.NumberFormat("tr-TR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n):String(value);}
+  if(key==="rating"){const n=Number(value);return Number.isFinite(n)?n.toFixed(2):"—";}
+  return Number.isFinite(Number(value))?new Intl.NumberFormat("tr-TR").format(Number(value)):String(value);
+}
+function renderComparisonTable(type,first,second){
+  const labels=type==="player"?[["matches","Maç"],["goals","Gol"],["assists","Asist"],["minutes","Dakika"],["rating","Son maç puanı ortalaması"],["marketValue","Piyasa değeri"]]:[["form","Son maç formu"],["matches","Maç"],["wins","Galibiyet"],["draws","Beraberlik"],["losses","Mağlubiyet"],["goalsFor","Atılan gol"],["goalsAgainst","Yenilen gol"],["points","Puan"]];
+  const cell=(item,field)=>field==="form"?(item.form||"—"):compareFormatMetric(field,item[field]);
+  const photo=item=>item.photo?'<img src="'+esc(item.photo)+'" alt="" loading="eager">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
+  return '<div class="compare-result-grid"><div class="compare-person-card">'+photo(first)+'<b>'+esc(first.name||"—")+'</b></div><div class="compare-person-card">'+photo(second)+'<b>'+esc(second.name||"—")+'</b></div></div><div class="compare-metric-table">'+labels.map(([field,label])=>'<div class="compare-metric-row"><span>'+label+'</span><b>'+esc(cell(first,field))+'</b><b>'+esc(cell(second,field))+'</b></div>').join("")+'</div>';
+}
+let comparisonState=null;
+function closeComparisonPicker(){const node=document.getElementById("skCompareOverlay");if(node)node.remove();comparisonState=null;}
+function openComparisonPicker(type){
+  if(!cur||!["player","team"].includes(type))return;
+  const primary=type==="player"?{
+    ...comparePlayerMetrics(cur.info,cur.stats,cur.it),
+    rawInfo:cur.info,rawStats:cur.stats,item:cur.it
+  }:{
+    ...compareTeamMetrics(cur.pitchTeamStats||cur.data&&cur.data.tmTeamData||cur.data||{},{name:cur.name,logo:cur.logo}),
+    rawInfo:cur.data,rawStats:cur.pitchTeamStats,item:{name:cur.name,logo:cur.logo}
+  };
+  comparisonState={type,primary,secondary:null,items:[],request:0,season:Number(cur.season||cur.pitchRecentSeason)||currentTeamSeason(),code:type==="team"?(cur.teamStatsCode&&cur.teamStatsCode!=="all"?cur.teamStatsCode:teamCompetitionOptions(cur.data||{} )[0]&&teamCompetitionOptions(cur.data||{})[0].code)||cur.code||"tur.1":"",teamName:cur.name||"",playerInfo:cur.info,playerStats:cur.stats};
+  const overlay=document.createElement("div");overlay.id="skCompareOverlay";overlay.className="sk-compare-overlay";
+  overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma":"Takım Karşılaştırma")+'</b><small>İkinci '+(type==="player"?"oyuncuyu":"takımı")+' ara ve seç</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırılacak ikinci kaydı seç.</div></div></div>';
+  document.body.appendChild(overlay);
+  const input=overlay.querySelector(".sk-compare-search");let timer=null;
+  input.addEventListener("input",()=>{
+    clearTimeout(timer);const value=input.value.trim(),request=++comparisonState.request;
+    if(value.length<2){overlay.querySelector(".sk-compare-results").innerHTML="";return;}
+    timer=setTimeout(async()=>{
+      try{
+        const items=await searchCompareCandidates(type,value);if(!comparisonState||comparisonState.request!==request)return;
+        comparisonState.items=items.slice(0,12);
+        overlay.querySelector(".sk-compare-results").innerHTML=comparisonState.items.map((item,index)=>'<button type="button" data-compare-index="'+index+'">'+(item.logo||item.photo?'<img src="'+esc(item.logo||item.photo)+'" alt="">':'')+'<span>'+esc(item.name||"")+'<small>'+esc(item.team||"")+'</small></span></button>').join("")||'<div class="empty">Eşleşen kayıt bulunamadı.</div>';
+      }catch(error){overlay.querySelector(".sk-compare-results").innerHTML='<div class="empty">'+esc(error.message||"Arama yapılamadı.")+'</div>';}
+    },220);
+  });
+  input.focus();
+}
+async function loadComparisonCandidate(item){
+  const state=comparisonState;if(!state||!item)return;
+  const overlay=document.getElementById("skCompareOverlay");if(!overlay)return;
+  overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verileri yükleniyor…</div>';
+  try{
+    let candidate;
+    if(state.type==="player"){
+      const params=new URLSearchParams({part:"all",name:item.name||"",team:item.team||"",slug:item.slug||"",tm:item.tm||"",tsdb:item.tsdb||"",af:item.af||"",espn:item.espn||"",wiki:item.wiki||""});
+      const data=await api("/player?"+params.toString());
+      candidate=comparePlayerMetrics(data,data,item);
+    }else{
+      const code=item.code||state.code||"tur.1",year=state.season||currentTeamSeason();
+      const params=new URLSearchParams({code,name:item.name||"",season:String(year)});
+      const data=await api("/tm-team-data?"+params.toString());
+      candidate=compareTeamMetrics(data,item);
+    }
+    if(comparisonState!==state)return;
+    state.secondary=candidate;
+    overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable(state.type,state.primary,candidate);
+  }catch(error){
+    if(comparisonState!==state)return;
+    overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verisi alınamadı: '+esc(error.message||"Bilinmeyen hata")+'</div>';
+  }
 }
 function renderSearch(){
   if(!cur||cur.kind!=='search')return;
