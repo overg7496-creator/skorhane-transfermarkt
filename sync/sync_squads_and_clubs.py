@@ -38,6 +38,7 @@ TM_LEAGUES = [x.strip().upper() for x in os.getenv(
 ).split(",") if x.strip()]
 TM_SEASON = os.getenv("TM_SEASON", "2026").strip()
 TM_SEASONS = list(dict.fromkeys(x.strip() for x in os.getenv("TM_SEASONS", TM_SEASON).split(",") if x.strip()))
+TM_CURRENT_SEASON = os.getenv("TM_CURRENT_SEASON", "").strip()
 TM_CONTINUE_COUNT = int(os.getenv("TM_CONTINUE_COUNT", "0"))
 TM_WORKER_INDEX = int(os.getenv("TM_WORKER_INDEX", "0"))
 TM_WORKER_COUNT = int(os.getenv("TM_WORKER_COUNT", "1"))
@@ -59,6 +60,8 @@ def require_config() -> None:
         raise RuntimeError("TM_LEAGUES boş.")
     if not TM_SEASONS or any(not re.fullmatch(r"(?:19|20)\d{2}", season) for season in TM_SEASONS):
         raise RuntimeError("TM_SEASONS en az bir geçerli sezon başlangıç yılı içermeli (örn. 2026,2025,2024).")
+    if TM_CURRENT_SEASON and not re.fullmatch(r"(?:19|20)\d{2}", TM_CURRENT_SEASON):
+        raise RuntimeError("TM_CURRENT_SEASON geçerli bir sezon başlangıç yılı olmalı (örn. 2026).")
     if TM_CONTINUE_COUNT < 0 or TM_CONTINUE_COUNT > 20:
         raise RuntimeError("TM_CONTINUE_COUNT 0-20 arasında olmalı.")
     if TM_WORKER_COUNT < 1 or TM_WORKER_INDEX < 0 or TM_WORKER_INDEX >= TM_WORKER_COUNT:
@@ -616,6 +619,16 @@ def dispatch_squad_continuation() -> bool:
         LOG.error("Eksik lig otomatik devamı kuyruğa alınamadı; tekrar başlatılması gerekecek: %s", detail)
         return False
 
+def latest_profile_season() -> str:
+    """Return the true current season even when a worker imports one historical season only."""
+    return TM_CURRENT_SEASON or max(TM_SEASONS, key=int)
+
+
+def is_historical_season(api_season: str) -> bool:
+    """Do not let an old season-only worker overwrite the latest player profile."""
+    return str(api_season) != latest_profile_season()
+
+
 def sync_squads_and_clubs(*, force: bool = False) -> int:
     """Import team metadata or season squads from disjoint, resumable worker shards."""
     require_config()
@@ -625,7 +638,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
     total_teams = 0
     failed_clubs: list[str] = []
     stopped_for_time = False
-    latest_season = max(TM_SEASONS, key=int)
+    latest_season = latest_profile_season()
     worker_index = TM_WORKER_INDEX
     worker_count = TM_WORKER_COUNT
     LOG.info(
@@ -773,7 +786,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                     tm_id, player_payload, transfer_payload = normalized
                     save_player(
                         tm_id, player_payload, transfer_payload,
-                        historical_only=(requested_season != latest_season),
+                        historical_only=is_historical_season(api_season),
                     )
                     saved_here += 1
 
