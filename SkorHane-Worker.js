@@ -5096,12 +5096,16 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
   }).filter(x=>x.from||x.to||x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const transfers=tmTransfers;
   if(!coach&&(rows.length||transfers.length)){
-    const transferLogoRows=[];
+    const transferLogoRows=[],transferLogoRefs=[];
     for(const move of transfers){
-      move._fromLogoRow={"Takım":move.from||"",logo:move.fromLogo||""};
-      move._toLogoRow={"Takım":move.to||"",logo:move.toLogo||""};
-      if(move.from)transferLogoRows.push(move._fromLogoRow);
-      if(move.to)transferLogoRows.push(move._toLogoRow);
+      if(move.from){
+        const row={"Takım":move.from,logo:move.fromLogo||""};
+        transferLogoRows.push(row);transferLogoRefs.push({move,row,field:"fromLogo"});
+      }
+      if(move.to){
+        const row={"Takım":move.to,logo:move.toLogo||""};
+        transferLogoRows.push(row);transferLogoRefs.push({move,row,field:"toLogo"});
+      }
     }
     // Existing logos are retained; unresolved history clubs are enriched from
     // the cached ESPN/API-Football/club-logo directory without blocking the
@@ -5114,9 +5118,9 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
           .filter(value=>typeof value==="string"&&/^https?:\/\//i.test(value));
         return urls.find(value=>/\.png(?:[?#]|$)/i.test(value))||urls[0]||"";
       };
-      for(const move of transfers){
-        if(move._fromLogoRow){move.fromLogo=preferredLogo(move._fromLogoRow)||move.fromLogo;delete move._fromLogoRow;}
-        if(move._toLogoRow){move.toLogo=preferredLogo(move._toLogoRow)||move.toLogo;delete move._toLogoRow;}
+      for(const ref of transferLogoRefs){
+        const logo=preferredLogo(ref.row);
+        if(logo)ref.move[ref.field]=logo;
       }
     }).catch(()=>{});
     if(executionCtx&&typeof executionCtx.waitUntil==="function")executionCtx.waitUntil(logoTask);
