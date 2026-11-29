@@ -517,7 +517,8 @@ function persistTrackedPicks(){try{localStorage.setItem(TRACKED_PICK_KEY,JSON.st
 const ymd=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 const isToday=()=>ymd(state.date)===ymd(new Date());
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const img=u=>u?`<img src="${esc(u)}" loading="lazy" alt="">`:'<span style="width:20px;display:inline-block"></span>';
+const TEAM_LOGO_FALLBACK_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAEj0lEQVR42u1dsW7bMBAlA9WLO7SAUaCDgQLx6K1LvRXeAw/9jK7dMnvr2s/wEHgPuiWLN48xECBDgcJAOjiLO7RLJTCqKPHII3kn3wFBlFimpffuHo9HmVRKTExMTExMLItpzhf/8tP7P+XxYbVheS8FZ9Bff3hnvsSSDM0N+BrojfZ4e8+GCM3U252sJIIyGbpvoHMjQ/cZdA5kaO6gf//y7cfHr5/fhpKRiwidC/hQ0G2v+ZKRKyo0N293PRcjKlKQobmC3gQw5FwqZGhunu4CZgyJikWGxgQ+NIOJ4cEx2sTsvDUniQk1ihKl++TtHKPCiwBf8HOCnuqaHm/vaREQq0NMRQT0OskQQNHbU0RFVgI4g45FRjYCmi6UM/C+9wclIMqMWJ+Ar98TpBziYmdKLKsJAUKAEACyw2qjzeG3mH8HLBFAwNg9F/R0fVcdD6YjpZRSx+3+2TnD+eT0+gAz9cRO1Z6u76qfGOf7jAWwUu2Ci7eHtkE1Kgpu4D9c3VTH55cX//1PKaXGi1ljexRJKDgC32XluXUiKEZDQR18CPAQIqiQUFAFPwR4FyKokHDWd/Db2sXOknpRiogFfqr2WRHw++evZ16YChzzc3JHQfYIGExH1YgWYmUKWh6bf/s4wkkScNzuqzLCYDpyBtF2HoSEh6sbb/J7kQWZoX/c7itZMEHcLddggMtz6u+1tVM6wFHts2RFJNJQU5NL4ExZ2S3XYIk5v7x4RoKN2KZRs5QiLESE9BNdUXFSfUDqzGe3XFvBz50RkZ+QCfVail4fTIBtWjLmnEBu65oL8JmOZBEBfTcWBPjKCHX5kQgQAsSEACEgjp5z0P/oBNhSUbPm4loK8ClFuJj5+bZaUMyUmsWDWW0FOgyyehUB9UGKi/e4RoGrrJh1pNDPrV8/9ncfvAloe0jXhQTX0m8qb266HlfwfUfBSTvhrkho8kao9ECioMv7U5VSggiARIGr12GAj+H9rvcT4v0oEYApRU1eGQK+LQq6Mp8U0pNMgqCd8ngxi6r7UOmJ/YVDFAKg35qp36TpheYkOYb0mFFQB7/u/RDdx/B+1AjA6g+qSfLtPup8bU7dz5IFQfoD8xsv48XMm4jyveajL6G6j23oS3B1rSXheqMhj6k3EVaC/+LNqyDwMb0/Sini38U5r6hiW3ZyOJ80kuAbDU3A59L9LBLkE9rD+ST4YSloG6mXWYi6aiKGFLlKk0+ZI6f0RCcgJgkxSiM5wM8iQRTqL5QemYlKQNcADbL4akzwc3l/kgigRAI18KP3Aa59QRvoGP2Cb9spCEjSB7jUimxghEYDZfCTRQAkEnykArudVOCTy4Iw+wUuiwgmJQBStg4hIQT8lN6fXIJMKVLKbf1pKJghslM6SS9KEbH7hDqwKVe77Q0BkGhoA5gr+CQIwIoGLpJDlgAsEjh4PVkCQiXJZXBFwetJjwMOq42GjJzrv7u8ntqekiw28wzZLoX6zqostrP13TaFktazJsAnGjiAz4oA12jgtJkzSwLaSODi9ewJqEsSN6/vlZk7+omJiYmJiXGyvxsVudFIQJwTAAAAAElFTkSuQmCC';
+const img=u=>`<img class="team-logo-img" src="${esc(u||TEAM_LOGO_FALLBACK_PNG)}" loading="lazy" decoding="async" alt="">`;
 const liveS=s=>LIVE.includes(s)||HT.includes(s);
 const stat=m=>m.fixture.status.short;
 const isLive=m=>liveS(stat(m));
@@ -3856,9 +3857,14 @@ const photoList=src=>(Array.isArray(src)?src:[src]).filter((x,i,a)=>typeof x==='
 const EMPTY_PHOTO='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c.5-4.1 3.7-6.5 8-6.5s7.5 2.4 8 6.5" fill="currentColor"/></svg>';
 const EMPTY_BADGE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20 5v6.2c0 5.1-3.2 8.4-8 10.3-4.8-1.9-8-5.2-8-10.3V5z" fill="currentColor"/><path d="M8 12h8M12 8v8" stroke="#1b2430" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const avatar=(src,name)=>{const imgs=photoList(src);return imgs.length?`<span class="avw"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" decoding="async" referrerpolicy="no-referrer" src="${esc(imgs[0])}" alt="" loading="eager"></span>`:`<span class="avw photo-placeholder" aria-label="Oyuncu fotoğrafı">${EMPTY_PHOTO}</span>`};
-const avatarT=(src,name)=>{const all=photoList(src),imgs=[...all.filter(x=>/\.png(?:[?#]|$)/i.test(x)),...all.filter(x=>!/\.png(?:[?#]|$)/i.test(x))];return imgs.length?`<span class="avt"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" src="${esc(imgs[0])}" alt="" loading="eager"></span>`:`<span class="avt photo-placeholder" aria-label="Takım logosu">${EMPTY_BADGE}</span>`};
+const avatarT=(src,name)=>{const all=photoList(src),imgs=[...all.filter(x=>/\.png(?:[?#]|$)/i.test(x)),...all.filter(x=>!/\.png(?:[?#]|$)/i.test(x))];return imgs.length?`<span class="avt"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" src="${esc(imgs[0])}" alt="" loading="eager"></span>`:`<span class="avt photo-placeholder" aria-label="Takım logosu"><img class="avi team-logo-fallback-img" src="${TEAM_LOGO_FALLBACK_PNG}" alt="" loading="eager"></span>`};
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('avi'))t.classList.add('photo-loaded')},true);
-document.addEventListener('error',e=>{const t=e.target;if(!t||!t.classList)return;if(t.classList.contains('avi')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0];return}const holder=t.closest('.avw,.avt');if(holder){holder.classList.add('photo-placeholder');holder.innerHTML=holder.classList.contains('avw')?EMPTY_PHOTO:EMPTY_BADGE}return}if(t.classList.contains('career-logo')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0]}else t.remove()}},true);
+document.addEventListener('error',e=>{const t=e.target;if(!t||!t.classList)return;
+  if(t.classList.contains('team-logo-img')){if(t.dataset.logoFallbackDone==='1'){t.remove();return}t.dataset.logoFallbackDone='1';t.src=TEAM_LOGO_FALLBACK_PNG;return}
+  if(t.classList.contains('team-logo-fallback-img')){t.remove();return}
+  if(t.classList.contains('avi')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0];return}const holder=t.closest('.avw,.avt');if(holder){holder.classList.add('photo-placeholder');holder.innerHTML=holder.classList.contains('avw')?EMPTY_PHOTO:'<img class="avi team-logo-fallback-img" src="'+TEAM_LOGO_FALLBACK_PNG+'" alt="" loading="eager">'}return}
+  if(t.classList.contains('career-logo')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0]}else t.remove()}
+},true);
 function openSearch(){
   showSheet();
   cur={kind:'search',type:'player',q:'',items:null,err:'',loading:false,raw:null,prev:cur&&cur.kind!=='menu'?cur:null};
@@ -4033,6 +4039,7 @@ function loadPitchPlayerRecent(my){
     });
     my.pitchRecentMatches=merged.concat(base.filter(item=>!used.has(item))).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
     my.pitchRecentError='';
+    if(my.stats){my.stats.recentMatches=my.pitchRecentMatches;savePlayerStatsCache(my.it.tm||my.it.transfermarktId||'',my.stats);}
     renderPlayer();
   }).catch(()=>{});
 }
@@ -4078,7 +4085,7 @@ function openPlayer(it){
     if(Array.isArray(my.pitchCareerRows))mergePitchCareerIntoStats(my.stats,my.pitchCareerRows);
     renderPlayer();
     if(my.tab==='kariyer')maybeStartPitchPlayerCareer(my,j);
-    if(my.tab==='maclar')loadPitchPlayerRecent(my);
+    if(my.tab==='maclar'||my.tab==='ozet')loadPitchPlayerRecent(my);
   }).catch(error=>{
     if(cur!==my)return;
     my.infoLoaded=true;my.statsLoaded=true;my.pitchRecentLoading=false;my.pitchRecentLoaded=true;
@@ -4209,25 +4216,62 @@ function playerInjuryDays(item){
   return Math.round((b-a)/86400e3)+1;
 }
 function playerInjuryTitle(value){
-  let text=String(value||'Sakatlık kaydı');
+  let text=String(value||'Sakatlık kaydı').trim().replace(/[_-]+/g,' ').replace(/\s+/g,' ');
   const replacements=[
-    [/anterior cruciate ligament|\bACL\b/gi,'Ön çapraz bağ'],[/posterior cruciate ligament|\bPCL\b/gi,'Arka çapraz bağ'],[/cruciate ligament/gi,'çapraz bağ'],
-    [/hamstring/gi,'Arka adale'],[/calf injury|calf muscle/gi,'Baldır kası'],[/muscle injury|muscle fibre injury|muscle fiber injury/gi,'Kas sakatlığı'],
-    [/muscle (?:fibre|fiber)/gi,'kas lifi'],[/ankle injury|ankle sprain/gi,'Ayak bileği sakatlığı'],[/knee injury/gi,'Diz sakatlığı'],
-    [/shoulder injury/gi,'Omuz sakatlığı'],[/back injury/gi,'Sırt sakatlığı'],[/groin injury/gi,'Kasık sakatlığı'],
-    [/torn meniscus/gi,'Menisküs yırtığı'],[/illness/gi,'Hastalık'],[/thigh injury/gi,'Uyluk sakatlığı'],[/foot injury/gi,'Ayak sakatlığı'],
-    [/achilles tendon/gi,'Aşil tendonu'],[/unknown injury/gi,'Nedeni belirtilmeyen sakatlık'],
-    [/\bknee\b/gi,'diz'],[/\bankle\b/gi,'ayak bileği'],[/\bshoulder\b/gi,'omuz'],[/\bback\b/gi,'sırt'],
-    [/\bfoot\b/gi,'ayak'],[/\bthigh\b/gi,'uyluk'],[/\bcalf\b/gi,'baldır'],[/\bgroin\b/gi,'kasık'],
-    [/\bhip\b/gi,'kalça'],[/\belbow\b/gi,'dirsek'],[/\bwrist\b/gi,'bilek'],[/\bhand\b/gi,'el'],
-    [/\bhead\b/gi,'baş'],[/\bmuscle\b/gi,'kas'],[/\bproblems?\b/gi,'problemleri'],[/\binjury\b/gi,'sakatlığı'],
-    [/\bstrain\b/gi,'zorlanma'],[/\bsprain\b/gi,'burkulma'],[/\btear\b|\btorn\b|\bru(p|pt)ure\b/gi,'yırtık'],
-    [/\bcontusion\b|\bbruise\b/gi,'ezilme'],[/\bfracture\b/gi,'kırık'],[/\bconcussion\b/gi,'beyin sarsıntısı'],
-    [/\bswelling\b/gi,'şişlik'],[/\bbruising\b/gi,'morluk'],[/\binfection\b/gi,'enfeksiyon'],[/\bvirus\b/gi,'virüs'],
-    [/\bsoreness\b/gi,'ağrı'],[/\bknock\b/gi,'darbe'],[/\boperation\b|\bsurgery\b/gi,'ameliyat']
+    [/anterior cruciate ligament(?: rupture| tear)?|\bACL(?: tear)?\b/gi,'Ön çapraz bağ sakatlığı'],
+    [/posterior cruciate ligament(?: rupture| tear)?|\bPCL(?: tear)?\b/gi,'Arka çapraz bağ sakatlığı'],
+    [/medial collateral ligament|\bMCL\b/gi,'İç yan bağ sakatlığı'],
+    [/lateral collateral ligament|\bLCL\b/gi,'Dış yan bağ sakatlığı'],
+    [/cruciate ligament/gi,'çapraz bağ'],[/ligament rupture|ligament tear|ligament damage/gi,'bağ yırtığı'],
+    [/meniscus(?: tear| damage)?|meniskusschaden/gi,'Menisküs sakatlığı'],
+    [/achilles tendon(?: rupture| tear| injury)?|achillessehnenriss/gi,'Aşil tendonu sakatlığı'],
+    [/hamstring(?: injury| strain| tear)?/gi,'Arka adale sakatlığı'],
+    [/quadriceps(?: injury| strain| tear)?/gi,'Ön uyluk kası sakatlığı'],
+    [/adductor(?: injury| strain| problems?)?/gi,'İç bacak kası sakatlığı'],
+    [/abductor(?: injury| strain| problems?)?/gi,'Dış bacak kası sakatlığı'],
+    [/calf(?: muscle)?(?: injury| strain| tear| problems?)?|wadenverletzung/gi,'Baldır kası sakatlığı'],
+    [/thigh(?: muscle)?(?: injury| strain| tear)?|oberschenkelverletzung/gi,'Uyluk kası sakatlığı'],
+    [/groin(?: injury| strain| pain)?|sports hernia|pubalgia/gi,'Kasık bölgesi sakatlığı'],
+    [/hip flexor(?: injury| strain)?|hip injury/gi,'Kalça bölgesi sakatlığı'],
+    [/ankle(?: injury| sprain| ligament)?|sprunggelenksverletzung/gi,'Ayak bileği sakatlığı'],
+    [/foot(?: injury| fracture| surgery)?|fußverletzung|fussverletzung/gi,'Ayak sakatlığı'],
+    [/knee(?: injury| pain| surgery)?|knieverletzung/gi,'Diz sakatlığı'],
+    [/shoulder(?: injury| dislocation)?/gi,'Omuz sakatlığı'],
+    [/back(?: injury| pain| problems?)?/gi,'Sırt sakatlığı'],
+    [/lower back|lumbar/gi,'Bel bölgesi'],[/spine|vertebra/gi,'Omurga'],
+    [/elbow(?: injury)?/gi,'Dirsek sakatlığı'],[/wrist(?: injury)?/gi,'El bileği sakatlığı'],
+    [/hand(?: injury)?/gi,'El sakatlığı'],[/finger(?: injury| fracture)?/gi,'Parmak sakatlığı'],
+    [/toe(?: injury| fracture)?/gi,'Ayak parmağı sakatlığı'],[/neck(?: injury| pain)?/gi,'Boyun sakatlığı'],
+    [/head(?: injury| trauma)?/gi,'Baş sakatlığı'],[/face(?: injury| fracture)?/gi,'Yüz sakatlığı'],
+    [/rib(?: injury| fracture)?/gi,'Kaburga sakatlığı'],[/arm(?: injury| fracture)?/gi,'Kol sakatlığı'],
+    [/muscle fibre|muscle fiber|muscular problems?|muscle problems?|muskelverletzung|muskuläre probleme|muskulare probleme/gi,'Kas sakatlığı'],
+    [/muscle injury|muscle tear|muscle rupture|muscle strain/gi,'Kas sakatlığı'],
+    [/tendon(?: injury| inflammation)?|tendinitis|tendonitis/gi,'Tendon sakatlığı'],
+    [/fracture of the fibula|fibula fracture/gi,'Kaval kemiği kırığı'],
+    [/fracture of the tibia|tibia fracture/gi,'Kaval kemiği kırığı'],
+    [/metatarsal fracture/gi,'Ayak tarak kemiği kırığı'],
+    [/illness|disease|flu|influenza|gastroenteritis|infection/gi,'Hastalık'],
+    [/concussion/gi,'Beyin sarsıntısı'],[/contusion|bruise|bruising/gi,'Ezilme ve morarma'],
+    [/dislocation/gi,'Çıkık'],[/fracture|broken bone/gi,'Kırık'],
+    [/swelling/gi,'Şişlik'],[/inflammation/gi,'İltihaplanma'],[/soreness|pain/gi,'Ağrı'],
+    [/overstretch(?:ing)?|strain/gi,'Zorlanma'],[/sprain/gi,'Burkulma'],
+    [/tear|torn|rupture/gi,'Yırtık'],[/operation|surgery/gi,'Ameliyat'],
+    [/unknown injury|unknown|not specified|undisclosed/gi,'Nedeni belirtilmeyen sakatlık'],
+    [/suspension|suspended/gi,'Ceza nedeniyle yok'],[/left\b/gi,'sol'],[/right\b/gi,'sağ'],
+    [/\binjury\b|\binjuries\b/gi,'sakatlığı'],[/\bproblems?\b/gi,'problemi'],[/\bmuscle\b/gi,'kas'],
+    [/\bknee\b/gi,'diz'],[/\bankle\b/gi,'ayak bileği'],[/\bshoulder\b/gi,'omuz'],
+    [/\bback\b/gi,'sırt'],[/\bfoot\b/gi,'ayak'],[/\bthigh\b/gi,'uyluk'],
+    [/\bcalf\b/gi,'baldır'],[/\bgroin\b/gi,'kasık'],[/\bhip\b/gi,'kalça'],
+    [/\belbow\b/gi,'dirsek'],[/\bwrist\b/gi,'el bileği'],[/\bhand\b/gi,'el'],
+    [/\bhead\b/gi,'baş'],[/\bstrain\b/gi,'zorlanma'],[/\bsprain\b/gi,'burkulma']
   ];
   for(const [pattern,replacement] of replacements)text=text.replace(pattern,replacement);
-  return text;
+  text=text.replace(/\s+/g,' ').replace(/\s+([,.)])/g,'$1').trim();
+  if(!text)return 'Diğer sakatlık';
+  // New provider injury labels must never leak English words into the Turkish UI.
+  if(/\b(?:injury|injuries|strain|sprain|tear|rupture|fracture|problems?|illness|surgery|suspension|unknown|undisclosed)\b/i.test(text) ||
+     /^[A-Za-z][A-Za-z0-9\s,'()./-]*$/.test(text))return 'Diğer sakatlık';
+  return text.charAt(0).toLocaleUpperCase('tr-TR')+text.slice(1);
 }
 function playerMarketValueNumber(raw){
   if(raw==null||raw==='')return null;
@@ -4242,6 +4286,7 @@ function playerMarketValueNumber(raw){
 }
 function playerMarketTrendIcon(direction){
   if(!direction)return '';
+  if(direction==='equal')return '<svg class="market-trend-icon equal" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   const down=direction==='down';
   return '<svg class="market-trend-icon '+(down?'down':'up')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(down?'M12 4v15m-7-7 7 7 7-7':'M12 20V5m-7 7 7-7 7 7')+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
@@ -4335,7 +4380,7 @@ function playerHTML(it,j,loadingStats,tab,f){
       const next=history[index+1];
       const nextRaw=next&&(next.value_eur??next.marketValue??next.market_value??next.display_value??next.displayValue??next.value);
       const older=playerMarketValueNumber(nextRaw&&typeof nextRaw==='object'?(nextRaw.displayValue||nextRaw.value||nextRaw.amount||nextRaw.text):nextRaw);
-      const direction=current==null||older==null||current===older?'':current<older?'down':'up';
+      const direction=current==null||older==null?'':current===older?'equal':current<older?'down':'up';
       const clubRaw=x.clubName||x.club_name||x.club||'';
       const club=typeof clubRaw==='object'?(clubRaw.name||clubRaw.displayName||(clubRaw.id!=null?'Kulüp #'+clubRaw.id:'')):clubRaw;
       const date=x.date||x.valuation_date||x.valuationDate||'Tarih yok';
@@ -4791,7 +4836,7 @@ window.__SKORHANE_READY__=true;
 .player-transfer-main>small{display:block;margin-top:5px;color:#99a89d;font-size:10px}
 .player-transfer-fee{flex:none;margin-left:auto;max-width:104px;text-align:right;color:#54e47e;font-size:12px;font-weight:900;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .player-market-value-row>div{min-width:0;flex:1}.market-trend-icon{width:21px;height:21px;flex:none;margin-left:auto}
-.market-trend-icon.up{color:#4ee27b}.market-trend-icon.down{color:#ff5b62}
+.market-trend-icon.up{color:#4ee27b}.market-trend-icon.down{color:#ff5b62}.market-trend-icon.equal{color:#f1c84b}
 .player-form-table-wrap{max-width:100%;overflow-x:auto;margin-top:12px;border:1px solid #29372d;border-radius:11px;scrollbar-width:thin}
 .player-form-table{width:100%;min-width:520px;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}
 .player-form-table th{padding:9px 8px;background:#1b251e;color:#a7b6aa;text-align:center;font-size:9px;font-weight:800;white-space:nowrap;border-bottom:1px solid #324436}
@@ -4958,4 +5003,47 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
 #shBody .career-team .career-logo{
   background:transparent!important;background-color:transparent!important;border:0!important;box-shadow:none!important;object-fit:contain!important;
 }
+</style>
+
+<style id="skorhane-final-fast-stats-sofascore-lineup">
+/* Player data is painted as soon as the response is ready; no count-up/stagger effects. */
+#shBody .player-form-card *,#shBody .player-form-table-wrap *,
+#shBody .player-match-list *,#shBody .player-career-reference-list *,
+#shBody .player-current-season-card *,#shBody .player-summary-numbers *,
+#shBody .player-injury-row *,#shBody .player-history-row *{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important;
+}
+/* Sofascore-inspired lineup: restrained pitch, compact portrait, rating chip and aligned labels. */
+#shBody .pitch{
+  height:clamp(680px,160vw,900px)!important;min-height:0!important;
+  background:#315b4b!important;border:1px solid #668274!important;
+  border-radius:12px!important;box-shadow:inset 0 0 0 2px rgba(238,248,242,.08),0 8px 24px rgba(0,0,0,.18)!important;
+}
+#shBody .pitch svg.ln{stroke:rgba(245,251,247,.58)!important;stroke-width:1.15!important}
+#shBody .pitch .pp{width:min(76px,20vw)!important}
+#shBody .pitch .pp .dot{
+  width:46px!important;height:46px!important;border:2px solid rgba(255,255,255,.94)!important;
+  background:#edf3ee!important;color:#20362c!important;box-shadow:0 2px 6px rgba(0,0,0,.38)!important;
+}
+#shBody .pitch .pp.compact .dot{width:44px!important;height:44px!important}
+#shBody .pitch .pp .dot img{object-fit:cover!important}
+#shBody .pitch .pp .dot.h{background:#dceee5!important}
+#shBody .pitch .pp .dot.a{background:#f0e2dc!important}
+#shBody .pitch .pp .dot.gk{background:#f0c94c!important;color:#28240f!important}
+#shBody .pitch .pp>.rating{
+  display:inline-block!important;min-width:25px!important;padding:2px 5px!important;margin:-2px auto 1px!important;
+  border:1px solid rgba(255,255,255,.7)!important;border-radius:4px!important;
+  background:#384a40!important;color:#fff!important;font-size:10px!important;font-weight:850!important;
+  line-height:1.15!important;text-shadow:none!important;
+}
+#shBody .pitch .pp>.rating.good{background:#16884c!important}
+#shBody .pitch .pp>.rating.average{background:#bd8b20!important}
+#shBody .pitch .pp>.rating.bad{background:#b73e43!important}
+#shBody .pitch .pp .pn{
+  font-size:clamp(8px,2.25vw,10px)!important;line-height:1.15!important;font-weight:750!important;
+  color:#f6fbf8!important;text-shadow:0 1px 2px rgba(0,0,0,.9)!important;
+}
+#shBody .pitch .pfm{font-size:10px!important;color:rgba(255,255,255,.9)!important}
+#shBody .player-form-table{min-width:590px!important}
+#shBody .player-form-table th:nth-child(4),#shBody .player-form-table td:nth-child(4){font-weight:900!important;color:#71e895!important}
 </style>
