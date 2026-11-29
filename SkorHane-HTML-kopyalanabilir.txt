@@ -4193,6 +4193,30 @@ async function loadComparisonCandidate(item){
     overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verisi alınamadı: '+esc(error.message||"Bilinmeyen hata")+'</div>';
   }
 }
+async function loadSearchTransfermarktPhotos(view){
+  if(!view||view!==cur||view.kind!=="search"||view.type!=="player"||!Array.isArray(view.items)||view.tmPhotoLoading)return;
+  const missing=view.items.filter(item=>{
+    const photos=[...(Array.isArray(item.photos)?item.photos:[]),item.photo,item.logo,item.image].filter(value=>typeof value==="string"&&/^https?:\/\//i.test(value));
+    const tm=typeof item.tm==="object"?(item.tm.tm_id||item.tm.id):item.tm;
+    return !photos.length&&String(tm||"").replace(/\D/g,"").length>0&&!item.tmPhotoTried;
+  });
+  if(!missing.length)return;
+  view.tmPhotoLoading=true;
+  let cursor=0;
+  await Promise.all(Array.from({length:Math.min(4,missing.length)},async()=>{
+    while(cursor<missing.length){
+      const item=missing[cursor++],tm=typeof item.tm==="object"?(item.tm.tm_id||item.tm.id):item.tm;
+      item.tmPhotoTried=true;
+      try{
+        const data=await api("/tm-player-photo?tm="+encodeURIComponent(String(tm).replace(/\D/g,"")));
+        const photo=String(data&&data.photo||"");
+        if(/^https?:\/\//i.test(photo)){item.photo=item.photo||photo;item.photos=[...(item.photos||[]),photo];}
+      }catch(_){}
+    }
+  }));
+  view.tmPhotoLoading=false;
+  if(cur===view)renderSearch();
+}
 function renderSearch(){
   if(!cur||cur.kind!=='search')return;
   $('#shTitle').textContent='Arama';
@@ -4220,6 +4244,7 @@ function renderSearch(){
   else if(!cur.items.length)h=cur.partial?'<div class="empty">Arama devam ediyor…</div>':'<div class="empty">Şu anda eşleşen sonuç yok.</div>';
   else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
   $('#psr').innerHTML=h;
+  loadSearchTransfermarktPhotos(cur);
 }
 const srcText=j=>'';
 const srcShort=j=>'';
@@ -5051,6 +5076,37 @@ renderDates();renderTabs();load();loadLeagueLogos();
 window.__SKORHANE_READY__=true;
 
 // Ana sayfa İddaa düğmesi yukarıda, ilk satırlarda document capture ile bağlandı.
+document.addEventListener('click',e=>{
+  const sample=e.target.closest('[data-search-sample]');
+  if(sample&&cur&&cur.kind==='search'){
+    e.preventDefault();cur.type=sample.dataset.searchSampleType||sample.dataset.searchSample;
+    cur.q=sample.dataset.searchName||'';cur.items=null;cur.fastItems=[];cur.err='';cur.raw=null;cur.partial=false;cur.loading=true;
+    const input=$('#psq');if(input)input.value=cur.q;
+    renderSearch();doSearch();return;
+  }
+  const followed=e.target.closest('[data-follow-kind]');
+  if(followed&&cur&&cur.kind==='search'){
+    const name=followed.dataset.followName||'';
+    if(followed.dataset.followKind==='player'){
+      const item=readPlayerFavorites().find(row=>String(row.name||'')===name)||{name};
+      openPlayer(item);
+    }else{
+      openTeam(JSON.stringify(['','tur.1',name,name,'','']));
+    }
+    return;
+  }
+  const playerFav=e.target.closest('[data-player-fav]');
+  if(playerFav&&cur&&cur.kind==='player'){togglePlayerFavorite(cur.it);return;}
+  const comparePlayer=e.target.closest('[data-compare-player]');
+  if(comparePlayer&&cur&&cur.kind==='player'){openComparisonPicker('player');return;}
+  const compareTeam=e.target.closest('[data-compare-team]');
+  if(compareTeam&&cur&&cur.kind==='team'){openComparisonPicker('team');return;}
+  const compareClose=e.target.closest('[data-compare-close]');
+  if(compareClose){closeComparisonPicker();return;}
+  const comparePick=e.target.closest('[data-compare-index]');
+  if(comparePick&&comparisonState){loadComparisonCandidate(comparisonState.items[Number(comparePick.dataset.compareIndex)]);return;}
+  if(e.target.id==='skCompareOverlay'){closeComparisonPicker();}
+});
 </script>
 
 <style id="skorhane-reference-layout-final-overrides">
