@@ -1,0 +1,282 @@
+{
+  "source": "Transfermarkt official season squad pages",
+  "captured_at": "2026-11-29",
+  "competition_id": "PO1",
+  "season_id": "2025",
+  "clubs": {
+    "2420": {
+      "club_name": "Vitória Guimarães SC",
+      "source_url": "https://www.transfermarkt.com/vitoria-guimaraes-sc/kader/verein/2420/saison_id/2025/plus/1",
+      "expected_player_count": 39,
+      "players": [
+        {
+          "id": "662446",
+          "name": "Juan Castillo"
+        },
+        {
+          "id": "181773",
+          "name": "Charles"
+        },
+        {
+          "id": "1093809",
+          "name": "Gui"
+        },
+        {
+          "id": "1087843",
+          "name": "Lucas Furtado"
+        },
+        {
+          "id": "396342",
+          "name": "Toni Borevković"
+        },
+        {
+          "id": "890557",
+          "name": "Óscar Rivas"
+        },
+        {
+          "id": "984093",
+          "name": "Thiago Balieiro"
+        },
+        {
+          "id": "979625",
+          "name": "Paulo Vitor"
+        },
+        {
+          "id": "367652",
+          "name": "Rodrigo Abascal"
+        },
+        {
+          "id": "409884",
+          "name": "Miguel Nóbrega"
+        },
+        {
+          "id": "1265198",
+          "name": "André Oliveira"
+        },
+        {
+          "id": "684348",
+          "name": "João Mendes"
+        },
+        {
+          "id": "524964",
+          "name": "Orest Lebedenko"
+        },
+        {
+          "id": "1335120",
+          "name": "Francisco Dias"
+        },
+        {
+          "id": "1004681",
+          "name": "Tony Strata"
+        },
+        {
+          "id": "729140",
+          "name": "Maga"
+        },
+        {
+          "id": "937729",
+          "name": "Diogo Sousa"
+        },
+        {
+          "id": "645588",
+          "name": "Tomás Händel"
+        },
+        {
+          "id": "902869",
+          "name": "Rica Rocha"
+        },
+        {
+          "id": "666539",
+          "name": "Beni Mukendi"
+        },
+        {
+          "id": "877140",
+          "name": "Gonçalo Nogueira"
+        },
+        {
+          "id": "236997",
+          "name": "Tiago Silva"
+        },
+        {
+          "id": "959979",
+          "name": "Matija Mitrović"
+        },
+        {
+          "id": "1077059",
+          "name": "Hugo Nunes"
+        },
+        {
+          "id": "291939",
+          "name": "Samu"
+        },
+        {
+          "id": "367468",
+          "name": "Nuno Santos"
+        },
+        {
+          "id": "1199783",
+          "name": "Zeega"
+        },
+        {
+          "id": "671669",
+          "name": "Noah Saviolo"
+        },
+        {
+          "id": "1053206",
+          "name": "Oumar Camara"
+        },
+        {
+          "id": "648909",
+          "name": "Fabio Blanco"
+        },
+        {
+          "id": "830452",
+          "name": "Vando Félix"
+        },
+        {
+          "id": "1277216",
+          "name": "Guilherme Paula"
+        },
+        {
+          "id": "1047860",
+          "name": "Gustavo Silva"
+        },
+        {
+          "id": "791528",
+          "name": "Telmo Arcanjo"
+        },
+        {
+          "id": "1135545",
+          "name": "Miguel Nogueira"
+        },
+        {
+          "id": "1050219",
+          "name": "Rodrigo Duarte"
+        },
+        {
+          "id": "807124",
+          "name": "Alioune Ndoye"
+        },
+        {
+          "id": "1184662",
+          "name": "Ejike Opara"
+        },
+        {
+          "id": "72768",
+          "name": "Nélson Oliveira"
+        }
+      ]
+    },
+    "7179": {
+      "club_name": "CD Tondela",
+      "source_url": "https://www.transfermarkt.de/cd-tondela/kader/verein/7179/saison_id/2025",
+      "expected_player_count": 26,
+      "players": [
+        {
+          "id": "719646",
+          "name": "Bernardo"
+        },
+        {
+          "id": "568154",
+          "name": "Lucas Cañizares"
+        },
+        {
+          "id": "375770",
+          "name": "Gabriel Souza"
+        },
+        {
+          "id": "989929",
+          "name": "Brayan Medina"
+        },
+        {
+          "id": "539807",
+          "name": "Christian Marques"
+        },
+        {
+          "id": "461903",
+          "name": "João Silva"
+        },
+        {
+          "id": "211107",
+          "name": "João Afonso"
+        },
+        {
+          "id": "700789",
+          "name": "Nor Maviram"
+        },
+        {
+          "id": "805835",
+          "name": "Rémy Vita"
+        },
+        {
+          "id": "592498",
+          "name": "Tiago Manso"
+        },
+        {
+          "id": "426213",
+          "name": "Rodrigo Conceição"
+        },
+        {
+          "id": "124548",
+          "name": "Bebeto"
+        },
+        {
+          "id": "1074496",
+          "name": "Juanse Rodríguez"
+        },
+        {
+          "id": "503975",
+          "name": "Joe Hodge"
+        },
+        {
+          "id": "476355",
+          "name": "Cícero"
+        },
+        {
+          "id": "401736",
+          "name": "Yaya Sithole"
+        },
+        {
+          "id": "134608",
+          "name": "Hélder Tavares"
+        },
+        {
+          "id": "670683",
+          "name": "Hugo Félix"
+        },
+        {
+          "id": "634125",
+          "name": "Xabi Huarte"
+        },
+        {
+          "id": "813152",
+          "name": "Makan Aïko"
+        },
+        {
+          "id": "433652",
+          "name": "Benjamin Kimpioka"
+        },
+        {
+          "id": "842764",
+          "name": "Moudjatovic"
+        },
+        {
+          "id": "642591",
+          "name": "Maranhão"
+        },
+        {
+          "id": "174694",
+          "name": "Rony Lopes"
+        },
+        {
+          "id": "462087",
+          "name": "Arjen van der Heide"
+        },
+        {
+          "id": "355369",
+          "name": "Jordan"
+        }
+      ]
+    }
+  }
+}
