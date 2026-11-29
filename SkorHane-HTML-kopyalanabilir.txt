@@ -4378,6 +4378,8 @@ function loadPitchPlayerRecent(my){
   const team=String(my.info&&my.info.bio&&my.info.bio['Şu Anki Takım']||my.it.team||my.it.teamName||'').trim();
   const code=String(my.info&&my.info.pitchCode||my.it.pitchCode||my.it.pitchLeagueCode||my.it.leagueCode||guessPitchCodeFromTeam(team)||my.prev&&my.prev.code||'').trim();
   if(!team||!code){
+    // Profile info may still be arriving while an old stats snapshot is already visible.
+    if(!my.infoLoaded)return;
     my.pitchRecentEnrichmentAttempted=true;
     if(!my.pitchRecentMatches.length)my.pitchRecentError='Bu oyuncu için eşleşen lig/takım bilgisi bulunamadı; maç puanı kaynağı kullanılamıyor.';
     renderPlayer();return;
@@ -4463,9 +4465,10 @@ function openPlayer(it){
     my.infoLoaded=true;my.statsLoaded=true;my.pitchRecentLoading=false;my.pitchRecentLoaded=true;
     my.err=cachedLegacyInfo?'':(error&&error.message||String(error));
     my.serr=cachedLegacyStats?'':(error&&error.message||String(error));
-    my.pitchRecentError='Maç verisi Supabase üzerinden okunamadı; bekleyen dış kaynak isteği başlatılmadı.';
+    my.pitchRecentError='';
     renderPlayer();
     if(my.tab==='kariyer')maybeStartPitchPlayerCareer(my,my.info);
+    if(my.tab==='maclar'||my.tab==='ozet')loadPitchPlayerRecent(my);
   });
 }
 const PL_TR={season:'Sezon',year:'Sezon',team:'Takım',club:'Takım',competition:'Lig',league:'Lig',tournament:'Lig',appearances:'Maç',matches:'Maç',games:'Maç',played:'Maç',matches_played:'Maç',starts:'İlk 11',minutes:'Dakika',minutes_played:'Dakika',goals:'Gol',assists:'Asist',yellow_cards:'Sarı',yellow:'Sarı',red_cards:'Kırmızı',red:'Kırmızı',rating:'Puan',average_rating:'Puan',name:'Ad',position:'Mevki',nationality:'Uyruk',country:'Ülke',age:'Yaş',height:'Boy',weight:'Kilo',foot:'Ayak',preferred_foot:'Ayak',shirt_number:'Forma No',number:'Forma No',birth_date:'Doğum Tarihi',date_of_birth:'Doğum Tarihi',market_value:'Piyasa Değeri',contract_until:'Sözleşme',shots:'Şut',shots_on_target:'İsabetli Şut',passes:'Pas',tackles:'Top Kapma',clean_sheets:'Gol Yemeden',saves:'Kurtarış',penalties:'Penaltı',seasons:'Sezonlar',stats:'İstatistikler',statistics:'İstatistikler',career:'Kariyer',total:'Toplam',summary:'Özet',history:'Geçmiş',transfers:'Transferler',honours:'Başarılar',trophies:'Kupalar',height_cm:'Boy (cm)',weight_kg:'Kilo (kg)',jersey_number:'Forma No',fouls:'Faul',offsides:'Ofsayt',dribbles:'Çalım',key_passes:'Kilit Pas',duels_won:'Kazanılan İkili Mücadele',goals_conceded:'Yenen Gol',own_goals:'Kendi Kalesine',expected_goals:'Beklenen Gol (xG)',expected_assists:'Beklenen Asist (xA)',xg:'Beklenen Gol (xG)',xa:'Beklenen Asist (xA)',total_shots:'Toplam Şut',accurate_passes:'İsabetli Pas',total_passes:'Toplam Pas',keypasses:'Kilit Pas',key_passes:'Kilit Pas',crosses:'Orta',clearances:'Uzaklaştırma',blocks:'Blok',aerials_won:'Kazanılan Hava Topu',successful_dribbles:'Başarılı Çalım',touches:'Topla Buluşma',big_chances_created:'Yaratılan Net Fırsat',big_chances_missed:'Kaçırılan Net Fırsat',fouls:'Faul',yellow_cards:'Sarı Kart',red_cards:'Kırmızı Kart',minutes_played:'Oynadığı Dakika',penalties_saved:'Kurtarılan Penaltı'};
