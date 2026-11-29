@@ -322,6 +322,71 @@ def shard_record_key(season_id: str, worker_index: int, worker_count: int) -> st
     return f"{season_id}:shard-{worker_index + 1}-of-{worker_count}"
 
 
+def fetch_competition_clubs(
+    competition_id: str, requested_season: str, *, allow_current_fallback: bool = False
+) -> tuple[dict[str, Any], str]:
+    """Fetch a season's team list; team-only seeding may use source's current season."""
+    encoded_id = quote(competition_id, safe="")
+    requested_path = f"/competitions/{encoded_id}/clubs?" + urlencode({"season_id": requested_season})
+    primary_error: Exception | None = None
+    competition: Any = None
+
+    try:
+        competition = api_get(requested_path)
+    except Exception as exc:
+        primary_error = exc
+        if not allow_current_fallback or not any(code in str(exc) for code in ("HTTP 404", "HTTP 422")):
+            raise
+
+    clubs = get_value(competition, "clubs") if isinstance(competition, dict) else None
+    if isinstance(clubs, list) and clubs:
+        actual_season = as_text(get_value(competition, "season_id", "seasonId")) or requested_season
+        return competition, actual_season
+
+    if allow_current_fallback:
+        LOG.warning(
+            "%s/%s için seçilen sezon listesi boş; API'nin güncel sezon yanıtı deneniyor.",
+            competition_id, requested_season,
+        )
+        try:
+            current = api_get(f"/competitions/{encoded_id}/clubs")
+        except Exception as fallback_error:
+            detail = (
+                f"istenen sezon hatası={str(primary_error or 'boş takım listesi')[:350]}; "
+                f"güncel sezon hatası={str(fallback_error)[:350]}"
+            )
+            raise RuntimeError(f"{competition_id}: sezon ve güncel sezon takım listeleri alınamadı: {detail}") from fallback_error
+        current_clubs = get_value(current, "clubs") if isinstance(current, dict) else None
+        if isinstance(current_clubs, list) and current_clubs:
+            actual_season = as_text(get_value(current, "season_id", "seasonId"))
+            if not actual_season:
+                raise RuntimeError(
+                    f"{competition_id}: güncel sezon fallback takımları döndü fakat seasonId alanı yok; checkpoint yazılmadı."
+                )
+            LOG.warning(
+                "%s güncel sezon fallback başarılı: istenen=%s, API sezonu=%s, takım=%s",
+                competition_id, requested_season, actual_season, len(current_clubs),
+            )
+            return current, actual_season
+        detail = (
+            f"istenen sezon takım sayısı={len(clubs) if isinstance(clubs, list) else 'geçersiz'}; "
+            f"güncel yanıt anahtarları={sorted(current.keys()) if isinstance(current, dict) else type(current).__name__}; "
+            f"güncel takım sayısı={len(current_clubs) if isinstance(current_clubs, list) else 'geçersiz'}"
+        )
+        raise RuntimeError(
+            f"{competition_id}/{requested_season}: seçilen sezon ve kaynak güncel sezon listeleri boş. {detail}"
+        )
+
+    detail = (
+        f"yanıt anahtarları={sorted(competition.keys()) if isinstance(competition, dict) else type(competition).__name__}; "
+        f"takım sayısı={len(clubs) if isinstance(clubs, list) else 'geçersiz'}"
+    )
+    raise RuntimeError(
+        f"{competition_id}/{requested_season} liginde kulüp listesi geçerli/boş değil. {detail} "
+        "Mevcut kayıtlar değiştirilmedi."
+    )
+
+
 def load_league_state(
     competition_id: str, season_id: str, *, worker_index: int = 0, worker_count: int = 1
 ) -> dict[str, Any]:
@@ -576,9 +641,10 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                 LOG.warning("Güvenli süreye ulaşıldı; aynı worker checkpoint'ten devam edecek.")
                 break
 
-            competition_path = f"/competitions/{quote(competition_id, safe='')}/clubs?" + urlencode({"season_id": requested_season})
             try:
-                competition = api_get(competition_path)
+                competition, api_season = fetch_competition_clubs(
+                    competition_id, requested_season, allow_current_fallback=TM_TEAMS_ONLY
+                )
             except Exception as exc:
                 if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                     stopped_for_time = True
@@ -587,14 +653,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                     break
                 raise
             clubs = get_value(competition, "clubs")
-            if not isinstance(clubs, list) or not clubs:
-                raise RuntimeError(
-                    f"{competition_id}/{requested_season} ligi için kulüp listesi geçerli/boş değil. "
-                    "Güvenlik için mevcut kayıtlar değiştirilmedi."
-                )
-
             competition_name = as_text(get_value(competition, "name")) or competition_id
-            api_season = as_text(get_value(competition, "season_id", "seasonId")) or requested_season
             all_club_ids = {
                 club_id for item in clubs
                 if (club_id := as_text(get_value(item, "id", "clubId", "club_id")))
