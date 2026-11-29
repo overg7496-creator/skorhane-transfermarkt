@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -23,6 +25,37 @@ REQUIRED_RECORD_TYPES = (
 PROFILE_RECORD_TYPE = "player_profile"
 CUTOFF = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
 BATCH_SIZE = 100
+HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "90"))
+HTTP_ATTEMPTS = int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "6"))
+
+
+def fetch_json_with_retry(request: Request, *, operation: str) -> list[dict]:
+    """Retry transient Supabase/PostgREST overload with bounded exponential backoff."""
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    last_error: Exception | None = None
+    for attempt in range(HTTP_ATTEMPTS):
+        try:
+            with urlopen(request, timeout=HTTP_TIMEOUT) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            if not isinstance(payload, list):
+                raise RuntimeError(f"{operation}: Supabase yanıtı liste değil.")
+            return payload
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
+            if exc.code not in transient_statuses:
+                raise RuntimeError(f"{operation}: {last_error}") from exc
+        except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            last_error = exc
+        if attempt + 1 < HTTP_ATTEMPTS:
+            wait = min(60, 5 * (2 ** attempt)) + random.uniform(1.0, 5.0)
+            print(
+                f"{operation}: geçici Supabase hatası; "
+                f"{attempt + 1}/{HTTP_ATTEMPTS} denemesi, {wait:.1f} sn bekleniyor: {last_error}",
+                flush=True,
+            )
+            time.sleep(wait)
+    raise RuntimeError(f"{operation}: {HTTP_ATTEMPTS} denemede başarısız: {last_error}") from last_error
 
 
 def load_manifest() -> dict:
@@ -66,13 +99,7 @@ def fetch_current_values(player_ids: list[str]) -> set[str]:
             f"{base}/rest/v1/tm_players?{query}",
             headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"},
         )
-        try:
-            with urlopen(request, timeout=60) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"Güncel piyasa değeri kontrolü başarısız: {exc}") from exc
-        if not isinstance(payload, list):
-            raise RuntimeError("tm_players kontrolü liste yerine geçersiz yanıt verdi.")
+        payload = fetch_json_with_retry(request, operation="Güncel piyasa değeri kontrolü")
         for row in payload:
             if not isinstance(row, dict):
                 continue
@@ -111,13 +138,7 @@ def fetch_records(player_ids: list[str]) -> set[tuple[str, str]]:
                 "Accept": "application/json",
             },
         )
-        try:
-            with urlopen(request, timeout=60) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"Supabase kayıt kontrolü başarısız: {exc}") from exc
-        if not isinstance(payload, list):
-            raise RuntimeError("Supabase kayıt kontrolü liste yerine geçersiz yanıt verdi.")
+        payload = fetch_json_with_retry(request, operation="Supabase kayıt kontrolü")
         for row in payload:
             if not isinstance(row, dict):
                 continue
