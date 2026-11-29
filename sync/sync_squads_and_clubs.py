@@ -42,6 +42,9 @@ TM_CURRENT_SEASON = os.getenv("TM_CURRENT_SEASON", "").strip()
 TM_CONTINUE_COUNT = int(os.getenv("TM_CONTINUE_COUNT", "0"))
 TM_WORKER_INDEX = int(os.getenv("TM_WORKER_INDEX", "0"))
 TM_WORKER_COUNT = int(os.getenv("TM_WORKER_COUNT", "1"))
+TM_ONLY_CLUB_IDS = {
+    item.strip() for item in os.getenv("TM_ONLY_CLUB_IDS", "").split(",") if item.strip()
+}
 TM_TEAMS_ONLY = os.getenv("TM_TEAMS_ONLY", "0").strip().lower() in {"1", "true", "yes"}
 SQUAD_AUTO_CONTINUE = os.getenv("SQUAD_AUTO_CONTINUE", "1").strip().lower() in {"1", "true", "yes"}
 DELAY_MIN = float(os.getenv("REQUEST_DELAY_MIN_SECONDS", "1.5"))
@@ -67,6 +70,10 @@ def require_config() -> None:
         raise RuntimeError("TM_CONTINUE_COUNT 0-20 arasında olmalı.")
     if TM_WORKER_COUNT < 1 or TM_WORKER_INDEX < 0 or TM_WORKER_INDEX >= TM_WORKER_COUNT:
         raise RuntimeError("TM_WORKER_INDEX / TM_WORKER_COUNT geçersiz; worker index 0 tabanlı olmalı.")
+    if any(not re.fullmatch(r"\\d+", club_id) for club_id in TM_ONLY_CLUB_IDS):
+        raise RuntimeError("TM_ONLY_CLUB_IDS yalnızca sayısal Transfermarkt kulüp ID'leri içermeli.")
+    if TM_ONLY_CLUB_IDS and TM_TEAMS_ONLY:
+        raise RuntimeError("TM_ONLY_CLUB_IDS yalnızca kadro aktarımında kullanılabilir.")
     if DELAY_MIN < 0 or DELAY_MAX < DELAY_MIN:
         raise RuntimeError("REQUEST_DELAY_MIN_SECONDS / REQUEST_DELAY_MAX_SECONDS geçersiz.")
     if EMPTY_SQUAD_RETRIES < 0 or EMPTY_SQUAD_RETRIES > 5:
@@ -109,19 +116,75 @@ def api_get(path: str) -> Any:
     raise RuntimeError(f"Felipe API isteği tamamlanamadı: {last_error}")
 
 
-def fetch_squad_with_retries(path: str, club_name: str) -> Any:
-    """Retry empty historical squads; never substitute a different season."""
-    last_response: Any = None
+def fetch_squad_with_retries(
+    path: str, club_name: str, *, club_id: str | None = None, season_id: str | None = None
+) -> Any:
+    """Fetch a season squad, retrying the normal route and falling back to raw model-free output."""
+    raw_path = None
+    if club_id and season_id:
+        raw_path = f"/clubs/{quote(club_id, safe='')}/players-raw?" + urlencode({"season_id": season_id})
+    raw_attempted = False
+    last_response: Any = {"players": []}
+    last_error: Exception | None = None
+
+    def try_raw_route() -> Any | None:
+        nonlocal raw_attempted
+        if not raw_path or raw_attempted:
+            return None
+        raw_attempted = True
+        try:
+            candidate = api_get(raw_path)
+        except Exception as exc:
+            LOG.warning(
+                "%s ham kadro yedeği de alınamadı (kulüp=%s, sezon=%s): %s",
+                club_name, club_id, season_id, str(exc)[:400],
+            )
+            return None
+        players = get_value(candidate, "players")
+        if isinstance(players, list) and players:
+            LOG.warning(
+                "%s kadrosu ham, model doğrulamasız endpoint üzerinden alındı (kulüp=%s, sezon=%s, oyuncu=%s).",
+                club_name, club_id, season_id, len(players),
+            )
+            return candidate
+        LOG.warning(
+            "%s ham kadro yedeği boş döndü (kulüp=%s, sezon=%s).",
+            club_name, club_id, season_id,
+        )
+        return None
+
     for attempt in range(EMPTY_SQUAD_RETRIES + 1):
-        last_response = api_get(path)
+        try:
+            last_response = api_get(path)
+            last_error = None
+        except Exception as exc:
+            last_error = exc
+            fallback = try_raw_route()
+            if fallback is not None:
+                return fallback
+            if attempt < EMPTY_SQUAD_RETRIES:
+                LOG.warning(
+                    "%s kadro isteği başarısız (%s/%s); aynı sezon yeniden denenecek: %s",
+                    club_name, attempt + 1, EMPTY_SQUAD_RETRIES + 1, str(exc)[:400],
+                )
+                continue
+            raise
+
         players = get_value(last_response, "players")
         if isinstance(players, list) and players:
             return last_response
+
+        fallback = try_raw_route()
+        if fallback is not None:
+            return fallback
         if attempt < EMPTY_SQUAD_RETRIES:
             LOG.warning(
                 "%s kadrosu boş/geçersiz (%s/%s); aynı sezon yeniden isteniyor.",
                 club_name, attempt + 1, EMPTY_SQUAD_RETRIES + 1,
             )
+
+    if last_error is not None:
+        raise last_error
     return last_response
 
 
@@ -322,15 +385,41 @@ def club_worker_index(club_id: str, worker_count: int) -> int:
     return int.from_bytes(digest[:8], "big") % worker_count
 
 
-def clubs_for_worker(clubs: list[dict[str, Any]], worker_index: int, worker_count: int) -> list[dict[str, Any]]:
-    """Return this worker's disjoint club partition using the permanent Transfermarkt club ID."""
+def clubs_for_worker(
+    clubs: list[dict[str, Any]], worker_index: int, worker_count: int,
+    *, only_club_ids: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return this worker's disjoint club partition; an optional allow-list blocks all other clubs."""
     if worker_count < 1 or worker_index < 0 or worker_index >= worker_count:
         raise ValueError("worker_index / worker_count geçersiz.")
+    only_ids = set(only_club_ids or ())
+    known_ids = {
+        club_id for club in clubs
+        if (club_id := as_text(get_value(club, "id", "clubId", "club_id")))
+    }
+    missing_ids = only_ids - known_ids
+    if missing_ids:
+        raise ValueError(
+            "TM_ONLY_CLUB_IDS kaynak sezonun takım listesinde bulunamadı: "
+            + ",".join(sorted(missing_ids))
+        )
+    wrong_worker = sorted(
+        club_id for club_id in only_ids
+        if club_worker_index(club_id, worker_count) != worker_index
+    )
+    if wrong_worker:
+        raise ValueError(
+            f"Bu worker'a ait olmayan kulüp ID'leri geldi (worker={worker_index}/{worker_count}): "
+            + ",".join(wrong_worker)
+        )
+
     assigned: list[dict[str, Any]] = []
     for club in clubs:
         club_id = as_text(get_value(club, "id", "clubId", "club_id"))
-        # Invalid rows are routed to shard 0 so they are reported once, not silently hidden.
-        if (not club_id and worker_index == 0) or (
+        # Invalid rows are routed to shard 0 only when no strict allow-list is active.
+        if only_ids and club_id not in only_ids:
+            continue
+        if (not club_id and worker_index == 0 and not only_ids) or (
             club_id and club_worker_index(club_id, worker_count) == worker_index
         ):
             assigned.append(club)
@@ -690,7 +779,10 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                 club_id for item in clubs
                 if (club_id := as_text(get_value(item, "id", "clubId", "club_id")))
             }
-            assigned_clubs = clubs_for_worker(clubs, worker_index, worker_count)
+            assigned_clubs = clubs_for_worker(
+                clubs, worker_index, worker_count,
+                only_club_ids=TM_ONLY_CLUB_IDS or None,
+            )
             assigned_club_ids = {
                 club_id for item in assigned_clubs
                 if (club_id := as_text(get_value(item, "id", "clubId", "club_id")))
@@ -724,6 +816,8 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
             if not has_checkpoint:
                 persist_checkpoint("running")
 
+            if TM_ONLY_CLUB_IDS:
+                LOG.info("Bu işçi için kesin kulüp allow-list'i: %s", ",".join(sorted(TM_ONLY_CLUB_IDS)))
             LOG.info(
                 "%s (%s) sezon %s: toplam %s takım; bu worker'a %s takım; tamamlanan=%s",
                 competition_name, competition_id, api_season, len(all_club_ids),
@@ -777,7 +871,9 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
 
                 squad_path = f"/clubs/{quote(club_id, safe='')}/players?" + urlencode({"season_id": api_season})
                 try:
-                    squad = fetch_squad_with_retries(squad_path, club_name)
+                    squad = fetch_squad_with_retries(
+                        squad_path, club_name, club_id=club_id, season_id=api_season
+                    )
                 except Exception as exc:
                     if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                         stopped_for_time = True
