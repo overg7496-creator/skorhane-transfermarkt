@@ -59,6 +59,8 @@ jobs:
       all_pairs: ${{ steps.matrices.outputs.all_pairs }}
     env:
       FELIPE_API_BASE: http://127.0.0.1:8000
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       IMPORT_SEASONS: ${{ github.event.inputs.seasons || '2026,2025,2024,2023,2022' }}
       CURRENT_SEASON: ${{ github.event.inputs.current_season || '2026' }}
     steps:
@@ -150,22 +152,94 @@ jobs:
                       time.sleep(min(60, 8 * (2 ** attempt)))
               raise RuntimeError(f"{code}/{season}: ön kontrol başarısız.")
 
+          supabase_base = os.environ["SUPABASE_URL"].rstrip("/")
+          supabase_key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          if not supabase_base or not supabase_key:
+              raise SystemExit("Supabase preflight secrets eksik.")
+
+          def supabase_get(path, count=False):
+              headers = {
+                  "apikey": supabase_key,
+                  "Authorization": f"Bearer {supabase_key}",
+                  "Accept": "application/json",
+              }
+              if count:
+                  headers["Prefer"] = "count=exact"
+                  headers["Range"] = "0-0"
+              request = Request(f"{supabase_base}/rest/v1/{path}", headers=headers, method="GET")
+              with urlopen(request, timeout=60) as response:
+                  body = response.read()
+                  return (json.loads(body.decode("utf-8")) if body else [],
+                          response.headers.get("Content-Range"))
+
+          def pair_already_complete(code, season, expected_clubs):
+              state_query = urlencode({
+                  "select": "payload",
+                  "source": "eq.felipeall",
+                  "record_type": "eq.squad_sync_state",
+                  "external_id": f"eq.{code}",
+                  "record_key": f"eq.{season}",
+                  "limit": "1",
+              })
+              rows, _ = supabase_get(f"tm_source_records?{state_query}")
+              state = rows[0].get("payload", {}) if isinstance(rows, list) and rows else {}
+              assigned = {str(x) for x in state.get("assigned_club_ids", [])}
+              completed = {str(x) for x in state.get("completed_club_ids", [])}
+              assigned_count = int(state.get("assigned_club_count", 0) or 0)
+              checkpoint_ok = (
+                  state.get("status") == "completed"
+                  and int(state.get("worker_count", 0) or 0) == 1
+                  and assigned_count == expected_clubs
+                  and len(assigned) == expected_clubs
+                  and assigned.issubset(completed)
+              )
+              roster_query = urlencode({
+                  "select": "tm_id",
+                  "competition_id": f"eq.{code}",
+                  "season_id": f"eq.{season}",
+                  "limit": "1",
+              })
+              roster_rows, content_range = supabase_get(
+                  f"tm_team_season_squads?{roster_query}", count=True
+              )
+              row_count = None
+              if content_range:
+                  tail = content_range.split("/")[-1]
+                  if tail.isdigit():
+                      row_count = int(tail)
+              if row_count is None:
+                  row_count = len(roster_rows) if isinstance(roster_rows, list) else 0
+              return checkpoint_ok and row_count > 0, assigned_count, len(completed), row_count
+
           waves = {1: [], 2: [], 3: []}
-          all_pairs, skipped = [], []
+          all_pairs, skipped, already_done = [], [], []
           for code, name in leagues:
               for idx, season in enumerate(seasons):
                   pair, reason = check(code, season)
-                  if pair:
-                      wave = idx // 2 + 1
-                      waves[wave].append({"league_code": code, "season": season})
-                      all_pairs.append(pair)
-                      print(f"OK {code} {season}: {pair['club_count']} takım (dalga {wave})")
-                  else:
+                  if not pair:
                       skipped.append((code, season, reason))
                       print(f"SKIP {code} {season}: {reason}")
+                      continue
+                  complete, assigned_count, completed_count, row_count = pair_already_complete(
+                      code, season, pair["club_count"]
+                  )
+                  if complete:
+                      already_done.append((code, season, row_count))
+                      print(
+                          f"DONE {code} {season}: mevcut kayıt doğrulandı "
+                          f"({completed_count}/{assigned_count} takım, {row_count} kadro satırı); tekrar çalıştırılmayacak."
+                      )
+                      continue
+                  wave = idx // 2 + 1
+                  waves[wave].append({"league_code": code, "season": season})
+                  all_pairs.append(pair)
+                  print(
+                      f"QUEUE {code} {season}: {pair['club_count']} takım, dalga={wave}; "
+                      f"mevcut checkpoint={completed_count}/{assigned_count}, kadro_satırı={row_count}"
+                  )
 
           if not all_pairs:
-              raise SystemExit("Hiçbir lig-sezon çifti doğrulanamadı; aktarım başlatılmadı.")
+              print("Bütün doğrulanmış lig-sezonlar zaten tamamlanmış; çalıştırılacak eksik iş yok.")
 
           def matrix(items):
               return {"include": items or [{"league_code": "__SKIP__", "season": "0"}]}
@@ -184,7 +258,8 @@ jobs:
 
           lines = [
               "## Lig-sezon ön kontrolü", "",
-              f"Doğrulanan lig-sezon çifti: **{len(all_pairs)} / 70**",
+              f"Yeniden çalıştırılacak eksik lig-sezon çifti: **{len(all_pairs)}**",
+              f"Zaten tamamlandığı doğrulanan ve atlanan: **{len(already_done)}**",
               f"Boş veya kaynakta bulunmayan sezon: **{len(skipped)}** (başka yıla aktarılmadı)", "",
               "| Dalga | Lig başına eşzamanlı sezon işçisi | Toplam iş |",
               "|---|---:|---:|",
@@ -193,7 +268,8 @@ jobs:
               f"| 3 | 1 | {len(waves[3])} |", "",
               "| Lig | Sezon | Takım | Durum |", "|---|---:|---:|---|",
           ]
-          lines.extend(f"| {p['league_code']} | {p['season']} | {p['club_count']} | Aktarılacak |" for p in all_pairs)
+          lines.extend(f"| {p['league_code']} | {p['season']} | {p['club_count']} | Eksik — yeniden çalıştırılacak |" for p in all_pairs)
+          lines.extend(f"| {c} | {s} | — | Zaten tamamlandı — atlandı ({rows} kadro satırı) |" for c, s, rows in already_done)
           lines.extend(f"| {c} | {s} | — | Atlandı: {why} |" for c, s, why in skipped)
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
@@ -220,13 +296,12 @@ jobs:
     secrets: inherit
 
   import_wave_2:
-    name: Dalga 2 — sonraki iki sezon
+    name: Dalga 2 — sonraki iki sezon (ilk dalga hatasından bağımsız)
     needs: [preflight, import_wave_1]
     if: >-
       ${{
         always() &&
         needs.preflight.result == 'success' &&
-        (needs.import_wave_1.result == 'success' || needs.import_wave_1.result == 'skipped') &&
         needs.preflight.outputs.wave2_count != '0'
       }}
     strategy:
@@ -241,13 +316,12 @@ jobs:
     secrets: inherit
 
   import_wave_3:
-    name: Dalga 3 — beşinci sezon
+    name: Dalga 3 — beşinci sezon (önceki dalga hatasından bağımsız)
     needs: [preflight, import_wave_2]
     if: >-
       ${{
         always() &&
         needs.preflight.result == 'success' &&
-        (needs.import_wave_2.result == 'success' || needs.import_wave_2.result == 'skipped') &&
         needs.preflight.outputs.wave3_count != '0'
       }}
     strategy:
@@ -286,8 +360,13 @@ jobs:
           base = os.environ["SUPABASE_URL"].rstrip("/")
           key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
           pairs = json.loads(os.environ["IMPORT_PAIRS"])
-          if not isinstance(pairs, list) or not pairs:
-              raise SystemExit("Doğrulanacak lig-sezon çifti yok.")
+          if not isinstance(pairs, list):
+              raise SystemExit("Doğrulanacak lig-sezon listesi geçersiz.")
+          if not pairs:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+                  stream.write("\nTüm doğrulanmış lig-sezonlar önceden tamamlanmıştı; aktarılacak eksik iş bulunmadı.\n")
+              print("Eksik iş yok; doğrulama adımı tamamlandı.")
+              raise SystemExit(0)
 
           def get(path, with_count=False):
               headers = {"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"}
