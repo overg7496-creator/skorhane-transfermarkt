@@ -5862,7 +5862,15 @@ async function pitchAllSettledLimit(items, concurrency, handler) {
 async function pitchTeamStatsBatch(env,code,year,teamName,offset,limit){
   const league=await pitchLeagueForCode(env,code,year),all=await pitchLeagueMatches(env,league.id,league.season,"played");
   const matches=all.filter(m=>pitchTeamNameMatches(teamName,m&&m.home_team&&m.home_team.name)||pitchTeamNameMatches(teamName,m&&m.away_team&&m.away_team.name));
-  const batch=matches.slice(offset,offset+limit),settled=await pitchAllSettledLimit(batch,4,async m=>{
+  const batch=matches.slice(offset,offset+limit);
+  const form=batch.map(match=>{
+    const homeScore=Number(match.score_home),awayScore=Number(match.score_away);
+    if(!Number.isFinite(homeScore)||!Number.isFinite(awayScore))return null;
+    const isHome=pitchTeamNameMatches(teamName,match.home_team&&match.home_team.name);
+    const gf=isHome?homeScore:awayScore,ga=isHome?awayScore:homeScore;
+    return gf>ga?"W":gf<ga?"L":"D";
+  }).filter(Boolean);
+  const settled=await pitchAllSettledLimit(batch,4,async m=>{
     const home=m.home_team||{},away=m.away_team||{},isHome=pitchTeamNameMatches(teamName,home.name),side=isHome?home:away;
     const rawGf=isHome?m.score_home:m.score_away,rawGa=isHome?m.score_away:m.score_home;
     if(rawGf==null||rawGa==null||rawGf===""||rawGa==="")return null;
@@ -5928,7 +5936,7 @@ async function pitchTeamStatsBatch(env,code,year,teamName,offset,limit){
       players.push({id:playerId,name:pname,photo:p.image_url||p.photo||p.photo_url||line.image_url||line.photo||"",position:p.position||p.position_name||line.position||line.position_name||"",apps:1,starts:isStarter,goals,assists,minutes,rating,shots,shotsOnTarget,passes,accuratePasses,tackles,interceptions,saves,yellowCards:yellow,redCards:red});
     }team.penaltyGoals=penaltyGoals;team.penaltyEventsKnownMatches=penaltyEventsKnown?1:0;return {team,players};
   });
-  const team={matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,penaltyGoals:0,penaltyEventsKnownMatches:0,penaltyEventsAllKnown:false},players=new Map();let failedMatches=0;
+  const team={matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,form,penaltyGoals:0,penaltyEventsKnownMatches:0,penaltyEventsAllKnown:false},players=new Map();let failedMatches=0;
   for(const item of settled){if(item.status!=="fulfilled"){failedMatches++;continue}const v=item.value;if(!v)continue;for(const k of Object.keys(team))team[k]+=Number(v.team[k])||0;for(const p of v.players){const id=pitchNorm(p.name)||String(p.id||p.name);if(!players.has(id))players.set(id,{...p,apps:0,starts:0,startsKnown:true,goals:0,assists:0,minutes:0,minutesKnown:true,ratingTotal:0,ratingCount:0,shots:0,shotsOnTarget:0,passes:0,accuratePasses:0,tackles:0,interceptions:0,saves:0,yellowCards:0,redCards:0});const r=players.get(id);r.apps++;if(p.starts==null)r.startsKnown=false;else if(r.startsKnown)r.starts+=Number(p.starts)||0;for(const k of ["goals","assists","shots","shotsOnTarget","passes","accuratePasses","tackles","interceptions","saves","yellowCards","redCards"])r[k]+=Number(p[k])||0;if(p.minutes==null)r.minutesKnown=false;else r.minutes+=Number(p.minutes)||0;if(p.rating!=null){r.ratingTotal+=Number(p.rating);r.ratingCount++}}}
   const nextOffset=offset+batch.length;team.penaltyEventsAllKnown=team.matches>0&&team.penaltyEventsKnownMatches===team.matches;return {league:league.name,season:league.season,totalMatches:matches.length,offset,nextOffset,done:nextOffset>=matches.length,team,players:[...players.values()].map(row=>({...row,starts:row.startsKnown?row.starts:null})),failedMatches};
 }
