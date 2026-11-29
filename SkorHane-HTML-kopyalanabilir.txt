@@ -518,7 +518,7 @@ const ymd=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.t
 const isToday=()=>ymd(state.date)===ymd(new Date());
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TEAM_LOGO_FALLBACK_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAEj0lEQVR42u1dsW7bMBAlA9WLO7SAUaCDgQLx6K1LvRXeAw/9jK7dMnvr2s/wEHgPuiWLN48xECBDgcJAOjiLO7RLJTCqKPHII3kn3wFBlFimpffuHo9HmVRKTExMTExMLItpzhf/8tP7P+XxYbVheS8FZ9Bff3hnvsSSDM0N+BrojfZ4e8+GCM3U252sJIIyGbpvoHMjQ/cZdA5kaO6gf//y7cfHr5/fhpKRiwidC/hQ0G2v+ZKRKyo0N293PRcjKlKQobmC3gQw5FwqZGhunu4CZgyJikWGxgQ+NIOJ4cEx2sTsvDUniQk1ihKl++TtHKPCiwBf8HOCnuqaHm/vaREQq0NMRQT0OskQQNHbU0RFVgI4g45FRjYCmi6UM/C+9wclIMqMWJ+Ar98TpBziYmdKLKsJAUKAEACyw2qjzeG3mH8HLBFAwNg9F/R0fVcdD6YjpZRSx+3+2TnD+eT0+gAz9cRO1Z6u76qfGOf7jAWwUu2Ci7eHtkE1Kgpu4D9c3VTH55cX//1PKaXGi1ljexRJKDgC32XluXUiKEZDQR18CPAQIqiQUFAFPwR4FyKokHDWd/Db2sXOknpRiogFfqr2WRHw++evZ16YChzzc3JHQfYIGExH1YgWYmUKWh6bf/s4wkkScNzuqzLCYDpyBtF2HoSEh6sbb/J7kQWZoX/c7itZMEHcLddggMtz6u+1tVM6wFHts2RFJNJQU5NL4ExZ2S3XYIk5v7x4RoKN2KZRs5QiLESE9BNdUXFSfUDqzGe3XFvBz50RkZ+QCfVail4fTIBtWjLmnEBu65oL8JmOZBEBfTcWBPjKCHX5kQgQAsSEACEgjp5z0P/oBNhSUbPm4loK8ClFuJj5+bZaUMyUmsWDWW0FOgyyehUB9UGKi/e4RoGrrJh1pNDPrV8/9ncfvAloe0jXhQTX0m8qb266HlfwfUfBSTvhrkho8kao9ECioMv7U5VSggiARIGr12GAj+H9rvcT4v0oEYApRU1eGQK+LQq6Mp8U0pNMgqCd8ngxi6r7UOmJ/YVDFAKg35qp36TpheYkOYb0mFFQB7/u/RDdx/B+1AjA6g+qSfLtPup8bU7dz5IFQfoD8xsv48XMm4jyveajL6G6j23oS3B1rSXheqMhj6k3EVaC/+LNqyDwMb0/Sini38U5r6hiW3ZyOJ80kuAbDU3A59L9LBLkE9rD+ST4YSloG6mXWYi6aiKGFLlKk0+ZI6f0RCcgJgkxSiM5wM8iQRTqL5QemYlKQNcADbL4akzwc3l/kgigRAI18KP3Aa59QRvoGP2Cb9spCEjSB7jUimxghEYDZfCTRQAkEnykArudVOCTy4Iw+wUuiwgmJQBStg4hIQT8lN6fXIJMKVLKbf1pKJghslM6SS9KEbH7hDqwKVe77Q0BkGhoA5gr+CQIwIoGLpJDlgAsEjh4PVkCQiXJZXBFwetJjwMOq42GjJzrv7u8ntqekiw28wzZLoX6zqostrP13TaFktazJsAnGjiAz4oA12jgtJkzSwLaSODi9ewJqEsSN6/vlZk7+omJiYmJiXGyvxsVudFIQJwTAAAAAElFTkSuQmCC';
-const img=u=>`<img class="team-logo-img" src="${esc(u||TEAM_LOGO_FALLBACK_PNG)}" loading="lazy" decoding="async" alt="">`;
+const img=u=>`<img class="team-logo-img" src="${esc(u||TEAM_LOGO_FALLBACK_PNG)}" loading="eager" decoding="async" fetchpriority="high" alt="">`;
 const liveS=s=>LIVE.includes(s)||HT.includes(s);
 const stat=m=>m.fixture.status.short;
 const isLive=m=>liveS(stat(m));
@@ -5379,6 +5379,14 @@ document.addEventListener('click',e=>{
 }
 </style>
 
+<style id="skorhane-instant-media-no-motion-20261130">
+/* Visible team marks load immediately; repeated image URLs use browser cache. */
+#shBody img.team-logo-img,#shBody .avt img.avi{object-fit:contain!important;background:transparent!important}
+#shBody *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+#shBody .stabs>div:focus-visible,#shBody button:focus-visible,#shBody a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#shBody .stabs>div.on{border-color:var(--acc);background:rgba(32,180,105,.13);color:var(--tx);font-weight:850}
+#shBody .tb{font-variant-numeric:tabular-nums}
+</style>
 <style id="skorhane-ttf-zone-highlights-20261130">
 #shBody .tb tr.cl td:first-child{box-shadow:inset 3px 0 0 #26bd78}
 #shBody .tb tr.eu td:first-child{box-shadow:inset 3px 0 0 #428fe5}
