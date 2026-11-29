@@ -275,6 +275,7 @@ class SquadSyncTests(unittest.TestCase):
             patch.object(squads, "TM_LEAGUES", ["TR1"]),
             patch.object(squads, "TM_SEASON", "2026"),
             patch.object(squads, "TM_SEASONS", ["2026"]),
+            patch.object(squads, "EMPTY_SQUAD_RETRIES", 0),
             patch.object(squads, "api_get", side_effect=[
                 competition, {"id": "10", "name": "Club A"}, {"id": "10", "players": []}
             ]),
