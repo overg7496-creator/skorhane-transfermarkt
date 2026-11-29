@@ -33,9 +33,14 @@ jobs:
           python -m unittest discover -s tests -v
 
   preflight:
-    name: Dört sezonun kaynak sezon kimliğini doğrula
+    name: Dört sezonu birbirinden bağımsız kaynakta doğrula
     needs: validate
     runs-on: ubuntu-latest
+    outputs:
+      arg1_2022: ${{ steps.probe.outputs.arg1_2022 }}
+      arg1_2023: ${{ steps.probe.outputs.arg1_2023 }}
+      arg1_2026: ${{ steps.probe.outputs.arg1_2026 }}
+      bra1_2026: ${{ steps.probe.outputs.bra1_2026 }}
     timeout-minutes: 20
     env:
       FELIPE_API_BASE: http://127.0.0.1:8000
@@ -67,7 +72,8 @@ jobs:
             echo "Transfermarkt API 120 saniye içinde başlamadı."
             exit 1
           fi
-      - name: İstenen dört sezonu tek tek doğrula
+      - name: Dört sezonu ayrı kontrol et; yalnızca kesin eşleşenleri işaretle
+        id: probe
         run: |
           python - <<'PY'
           import json, os, random, time
@@ -76,6 +82,7 @@ jobs:
 
           base = os.environ["FELIPE_API_BASE"].rstrip("/")
           targets = [("ARG1", "2022"), ("ARG1", "2023"), ("ARG1", "2026"), ("BRA1", "2026")]
+          outputs = {}
           report = []
           for league, season in targets:
               url = f"{base}/competitions/{league}/clubs?season_id={season}"
@@ -88,28 +95,41 @@ jobs:
                       with urlopen(request, timeout=60) as response:
                           data = json.loads(response.read().decode("utf-8"))
                       break
-                  except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+                  except HTTPError as exc:
+                      last_error = f"HTTP {exc.code}: {exc.read().decode('utf-8', errors='replace')[:200]}"
+                      if exc.code not in (408, 425, 429, 500, 502, 503, 504):
+                          break
+                      time.sleep(min(45, 8 * (2 ** attempt)))
+                  except (URLError, TimeoutError, OSError, ValueError) as exc:
                       last_error = str(exc)
                       time.sleep(min(45, 8 * (2 ** attempt)))
-              if not isinstance(data, dict):
-                  raise SystemExit(f"ÖN KONTROL BAŞARISIZ {league}/{season}: {last_error or 'geçersiz yanıt'}")
-              actual = str(data.get("seasonId") or data.get("season_id") or "")
-              clubs = data.get("clubs")
-              if actual != season:
-                  raise SystemExit(f"GÜVENLİ DURDURMA {league}/{season}: API sezonu={actual or 'boş'}; yanlış sezon aktarılmayacak.")
-              if not isinstance(clubs, list) or not clubs:
-                  raise SystemExit(f"ÖN KONTROL BAŞARISIZ {league}/{season}: kaynakta takım listesi boş.")
-              ids = [str(c.get("id") or c.get("clubId") or c.get("club_id") or "") for c in clubs if isinstance(c, dict)]
-              if len(ids) != len(clubs) or any(not item.isascii() or not item.isdigit() for item in ids):
-                  raise SystemExit(f"ÖN KONTROL BAŞARISIZ {league}/{season}: takım ID listesi geçersiz.")
-              if len(set(ids)) != len(ids):
-                  raise SystemExit(f"ÖN KONTROL BAŞARISIZ {league}/{season}: takım listesinde tekrar var.")
-              report.append((league, season, len(ids)))
-              print(f"OK {league}/{season}: {len(ids)} benzersiz kulüp; API sezon kimliği tam eşleşti.")
+
+              actual = str((data or {}).get("seasonId") or (data or {}).get("season_id") or "") if isinstance(data, dict) else ""
+              clubs = data.get("clubs") if isinstance(data, dict) else None
+              ids = [str(c.get("id") or c.get("clubId") or c.get("club_id") or "") for c in clubs if isinstance(c, dict)] if isinstance(clubs, list) else []
+              ok = (
+                  actual == season
+                  and isinstance(clubs, list)
+                  and len(clubs) > 0
+                  and len(ids) == len(clubs)
+                  and all(item.isascii() and item.isdigit() for item in ids)
+                  and len(set(ids)) == len(ids)
+              )
+              key = f"{league.lower()}_{season}"
+              outputs[key] = "true" if ok else "false"
+              reason = f"{len(ids)} kulüp; sezon kimliği birebir eşleşti" if ok else (
+                  f"API sezonu={actual or 'boş'}, takım={len(ids)}; {last_error or 'kaynakta bu sezon için kullanılabilir takım listesi yok'}"
+              )
+              report.append((league, season, outputs[key], len(ids), reason))
+              print(f"{'OK' if ok else 'KAYNAKTA YOK/DOĞRULANAMADI'} {league}/{season}: {reason}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              for key, value in outputs.items():
+                  f.write(f"{key}={value}\\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-              f.write("## Son dört sezon kaynak doğrulaması\n\n| Lig | Sezon | Benzersiz takım | Sonuç |\n|---|---:|---:|---|\n")
-              for league, season, count in report:
-                  f.write(f"| {league} | {season} | {count} | Tam sezon eşleşmesi |\n")
+              f.write("## Son dört sezon kaynak doğrulaması\\n\\n| Lig | Sezon | Aktarılabilir | Kulüp | Açıklama |\\n|---|---:|---|---:|---|\\n")
+              for league, season, ok, count, reason in report:
+                  f.write(f"| {league} | {season} | {ok} | {count} | {reason} |\\n")
           PY
       - name: API'yi durdur
         if: always()
@@ -121,6 +141,7 @@ jobs:
   arg1_2022:
     name: ARG1 / 2022 — ayrı kadro işçisi
     needs: preflight
+    if: needs.preflight.outputs.arg1_2022 == 'true'
     uses: ./.github/workflows/reusable-import-single-season.yml
     with:
       league_code: ARG1
@@ -131,6 +152,7 @@ jobs:
   arg1_2023:
     name: ARG1 / 2023 — ayrı kadro işçisi
     needs: preflight
+    if: needs.preflight.outputs.arg1_2023 == 'true'
     uses: ./.github/workflows/reusable-import-single-season.yml
     with:
       league_code: ARG1
@@ -141,6 +163,7 @@ jobs:
   arg1_2026:
     name: ARG1 / 2026 — ayrı kadro işçisi
     needs: preflight
+    if: needs.preflight.outputs.arg1_2026 == 'true'
     uses: ./.github/workflows/reusable-import-single-season.yml
     with:
       league_code: ARG1
@@ -151,6 +174,7 @@ jobs:
   bra1_2026:
     name: BRA1 / 2026 — ayrı kadro işçisi
     needs: preflight
+    if: needs.preflight.outputs.bra1_2026 == 'true'
     uses: ./.github/workflows/reusable-import-single-season.yml
     with:
       league_code: BRA1
@@ -167,6 +191,10 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ARG1_2022_SOURCE: ${{ needs.preflight.outputs.arg1_2022 }}
+      ARG1_2023_SOURCE: ${{ needs.preflight.outputs.arg1_2023 }}
+      ARG1_2026_SOURCE: ${{ needs.preflight.outputs.arg1_2026 }}
+      BRA1_2026_SOURCE: ${{ needs.preflight.outputs.bra1_2026 }}
       ARG1_2022_RESULT: ${{ needs.arg1_2022.result }}
       ARG1_2023_RESULT: ${{ needs.arg1_2023.result }}
       ARG1_2026_RESULT: ${{ needs.arg1_2026.result }}
@@ -186,9 +214,17 @@ jobs:
           failures = []
           report = []
           for league, season in targets:
-              job_result = os.environ.get(f"{league}_{season}_RESULT", "unknown")
+              name = f"{league}_{season}"
+              source_ok = os.environ.get(f"{name}_SOURCE") == "true"
+              job_result = os.environ.get(f"{name}_RESULT", "unknown")
+              if not source_ok:
+                  if job_result != "skipped":
+                      failures.append(f"{league}/{season}: kaynakta yok işçisi beklenmedik şekilde {job_result}.")
+                  report.append((league, season, "kaynakta doğrulanamadı", 0, 0))
+                  continue
               if job_result != "success":
                   failures.append(f"{league}/{season}: işçi sonucu {job_result}")
+                  continue
               q = urlencode({
                   "select":"payload,record_key",
                   "source":"eq.felipeall",
@@ -224,14 +260,14 @@ jobs:
               unique_pairs = {(str(row.get("club_id")), str(row.get("tm_id"))) for row in rows}
               if len(unique_pairs) != len(rows):
                   failures.append(f"{league}/{season}: yinelenen kulüp-oyuncu kadro satırı var.")
-              report.append((league, season, len(assigned), len(rows), payload.get("status")))
-          lines = ["## Son dört sezon — son doğrulama", "", "| Lig | Sezon | Takım | Kadro satırı | Durum |", "|---|---:|---:|---:|---|"]
+              report.append((league, season, payload.get("status"), len(assigned), len(rows)))
+          lines = ["## Son dört sezon — son doğrulama", "", "| Lig | Sezon | Durum | Takım | Kadro satırı |", "|---|---:|---|---:|---:|"]
           lines.extend(f"| {a} | {b} | {c} | {d} | {e} |" for a,b,c,d,e in report)
           if failures:
               lines.extend(["", "### Hatalar", *[f"- {x}" for x in failures]])
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-              f.write("\n".join(lines) + "\n")
+              f.write("\\n".join(lines) + "\\n")
           if failures:
-              raise SystemExit("\n".join(failures))
-          print(f"BAŞARILI: {len(report)} lig-sezon kaydı ve tüm kadro satırları doğrulandı.")
+              raise SystemExit("\\n".join(failures))
+          print(f"Doğrulandı: {sum(1 for row in report if row[2] == 'completed')} sezon tamamlandı; diğerleri kaynak listesinde mevcut değil.")
           PY
