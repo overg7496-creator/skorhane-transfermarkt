@@ -362,5 +362,39 @@ class SquadSyncTests(unittest.TestCase):
         ))
 
 
+    def test_team_only_competition_fetch_falls_back_to_api_current_season(self):
+        requested = {"id": "BRA1", "name": "Campeonato Brasileiro Série A", "seasonId": "2026", "clubs": []}
+        current = {
+            "id": "BRA1",
+            "name": "Campeonato Brasileiro Série A",
+            "seasonId": "2025",
+            "clubs": [{"id": "100", "name": "Club A"}, {"id": "200", "name": "Club B"}],
+        }
+        with patch.object(squads, "api_get", side_effect=[requested, current]) as api:
+            result, actual_season = squads.fetch_competition_clubs(
+                "BRA1", "2026", allow_current_fallback=True
+            )
+        self.assertEqual(actual_season, "2025")
+        self.assertEqual(len(result["clubs"]), 2)
+        self.assertEqual(api.call_args_list[0].args[0], "/competitions/BRA1/clubs?season_id=2026")
+        self.assertEqual(api.call_args_list[1].args[0], "/competitions/BRA1/clubs")
+
+    def test_current_season_fallback_does_not_accept_an_empty_team_list(self):
+        with patch.object(squads, "api_get", side_effect=[
+            {"id": "BRA1", "name": "Brazil", "seasonId": "2026", "clubs": []},
+            {"id": "BRA1", "name": "Brazil", "seasonId": "2026", "clubs": []},
+        ]):
+            with self.assertRaisesRegex(RuntimeError, "kaynak güncel sezon listeleri boş"):
+                squads.fetch_competition_clubs("BRA1", "2026", allow_current_fallback=True)
+
+    def test_regular_squad_import_does_not_silently_change_requested_season(self):
+        with patch.object(squads, "api_get", return_value={
+            "id": "BRA1", "name": "Brazil", "seasonId": "2026", "clubs": []
+        }) as api:
+            with self.assertRaisesRegex(RuntimeError, "kulüp listesi geçerli/boş değil"):
+                squads.fetch_competition_clubs("BRA1", "2026", allow_current_fallback=False)
+        api.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
