@@ -1,0 +1,447 @@
+name: SkorHane — Portekiz eksik kulüp kadroları (20-20-20 benzersiz shard)
+
+on:
+  push:
+    branches: [history-import-14-leagues-2026]
+    paths:
+      - ".github/workflows/retry-incomplete-portugal-clubs.yml"
+  workflow_dispatch:
+    inputs:
+      current_season:
+        description: "Güncel sezon; tarihsel profiller bu sezona yazılmayacak"
+        required: true
+        type: string
+        default: "2026"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-14-league-five-season-squad-import
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Kod ve regresyon testleri
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run all tests
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_squads_and_clubs.py
+          python -m unittest discover -s tests -v
+
+  preflight:
+    name: PO1 sezon checkpoint — 60 benzersiz worker slotu planla
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      wave1_matrix: ${{ steps.plan.outputs.wave1_matrix }}
+      wave2_matrix: ${{ steps.plan.outputs.wave2_matrix }}
+      wave3_matrix: ${{ steps.plan.outputs.wave3_matrix }}
+      expected_plan: ${{ steps.plan.outputs.expected_plan }}
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Read canonical checkpoints and allocate only missing club IDs
+        id: plan
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          base = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          seasons = ("2025", "2024", "2023")
+          worker_count = 20
+
+          if not base or not key:
+              raise SystemExit("Supabase secrets eksik.")
+
+          def get(path):
+              headers = {
+                  "apikey": key,
+                  "Authorization": f"Bearer {key}",
+                  "Accept": "application/json",
+              }
+              request = Request(f"{base}/rest/v1/{path}", headers=headers, method="GET")
+              with urlopen(request, timeout=60) as response:
+                  body = response.read()
+                  return json.loads(body.decode("utf-8")) if body else []
+
+          def owner(club_id):
+              digest = hashlib.sha256(str(club_id).encode("utf-8")).digest()
+              return int.from_bytes(digest[:8], "big") % worker_count
+
+          plan = {}
+          matrices = {}
+          summary = [
+              "## PO1 eksik sezonlar — 20 + 20 + 20 worker planı",
+              "",
+              "| Sezon | Önceden tamamlanan | Eksik kulüp-sezon | Aktif worker | Toplam slot |",
+              "|---|---:|---:|---:|---:|",
+          ]
+
+          for wave, season in enumerate(seasons, start=1):
+              query = urlencode({
+                  "select": "payload,record_key",
+                  "source": "eq.felipeall",
+                  "record_type": "eq.squad_sync_state",
+                  "external_id": "eq.PO1",
+                  "record_key": f"eq.{season}",
+                  "limit": "1",
+              })
+              rows = get(f"tm_source_records?{query}")
+              if not isinstance(rows, list) or len(rows) != 1:
+                  raise SystemExit(f"PO1/{season}: canonical checkpoint bulunamadı veya tekil değil.")
+
+              payload = rows[0].get("payload") or {}
+              assigned = {str(value) for value in payload.get("assigned_club_ids", [])}
+              completed = {str(value) for value in payload.get("completed_club_ids", [])}
+              assigned_count = int(payload.get("assigned_club_count", 0) or 0)
+
+              if not assigned or assigned_count != len(assigned):
+                  raise SystemExit(
+                      f"PO1/{season}: assigned_club_count ile kulüp listesi uyuşmuyor "
+                      f"({assigned_count} / {len(assigned)})."
+                  )
+              if not completed.issubset(assigned):
+                  raise SystemExit(f"PO1/{season}: tamamlandı listesinde geçersiz kulüp ID'si var.")
+              missing = sorted(assigned - completed, key=int)
+
+              buckets = {index: [] for index in range(worker_count)}
+              for club_id in missing:
+                  buckets[owner(club_id)].append(club_id)
+
+              flattened = [club_id for values in buckets.values() for club_id in values]
+              if len(flattened) != len(set(flattened)) or set(flattened) != set(missing):
+                  raise SystemExit(f"PO1/{season}: aynı kulüp iki worker'a atandı veya bir ID kayboldu.")
+
+              include = []
+              for index in range(worker_count):
+                  include.append({
+                      "league_code": "PO1",
+                      "season": season,
+                      "worker_index": index,
+                      "worker_count": worker_count,
+                      "club_ids": ",".join(buckets[index]),
+                  })
+
+              matrices[wave] = {"include": include}
+              plan[season] = {
+                  "assigned_club_ids": sorted(assigned, key=int),
+                  "previously_completed_club_ids": sorted(completed, key=int),
+                  "missing_club_ids": missing,
+                  "workers": {str(index): values for index, values in buckets.items()},
+              }
+              active = sum(bool(values) for values in buckets.values())
+              summary.append(f"| {season} | {len(completed)} | {len(missing)} | {active}/20 | 20 |")
+              print(
+                  f"PO1/{season}: completed={len(completed)}, missing={len(missing)}, "
+                  f"active_shards={active}/20"
+              )
+              for index, values in buckets.items():
+                  if values:
+                      print(f"  worker {index:02d}: club_ids={','.join(values)}")
+
+          assignments = [
+              (season, club_id)
+              for season in seasons
+              for club_id in plan[season]["missing_club_ids"]
+          ]
+          if len(assignments) != len(set(assignments)):
+              raise SystemExit("Sezon-kulüp görevi birden fazla worker'a atanmış.")
+
+          summary.extend([
+              "",
+              f"Toplam benzersiz eksik kulüp-sezon görevi: **{len(assignments)}**",
+              "Toplam worker slotu: **60 (20 + 20 + 20)**",
+              "Kulüp ID'si boş olan shard'lar API'ye bağlanmadan otomatik atlanır.",
+              "Her dolu shard yalnızca kendisine açıkça atanmış kulüp ID'lerini işleyebilir.",
+          ])
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
+              "\n".join(summary) + "\n", encoding="utf-8"
+          )
+
+          outputs = {
+              "wave1_matrix": json.dumps(matrices[1], separators=(",", ":")),
+              "wave2_matrix": json.dumps(matrices[2], separators=(",", ":")),
+              "wave3_matrix": json.dumps(matrices[3], separators=(",", ":")),
+              "expected_plan": json.dumps(plan, separators=(",", ":")),
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              for name, value in outputs.items():
+                  output.write(f"{name}={value}\n")
+          PY
+
+  import_wave_1:
+    name: 1. dalga — PO1 2025 — 20 worker slotu
+    needs: preflight
+    if: needs.preflight.result == 'success'
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.preflight.outputs.wave1_matrix) }}
+    uses: ./.github/workflows/reusable-import-specific-club-shard.yml
+    with:
+      league_code: ${{ matrix.league_code }}
+      season: ${{ matrix.season }}
+      current_season: ${{ github.event.inputs.current_season || '2026' }}
+      worker_index: ${{ matrix.worker_index }}
+      worker_count: ${{ matrix.worker_count }}
+      club_ids: ${{ matrix.club_ids }}
+    secrets: inherit
+
+  import_wave_2:
+    name: 2. dalga — PO1 2024 — 20 worker slotu
+    needs: [preflight, import_wave_1]
+    if: >-
+      ${{
+        always() && needs.preflight.result == 'success'
+      }}
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.preflight.outputs.wave2_matrix) }}
+    uses: ./.github/workflows/reusable-import-specific-club-shard.yml
+    with:
+      league_code: ${{ matrix.league_code }}
+      season: ${{ matrix.season }}
+      current_season: ${{ github.event.inputs.current_season || '2026' }}
+      worker_index: ${{ matrix.worker_index }}
+      worker_count: ${{ matrix.worker_count }}
+      club_ids: ${{ matrix.club_ids }}
+    secrets: inherit
+
+  import_wave_3:
+    name: 3. dalga — PO1 2023 — 20 worker slotu
+    needs: [preflight, import_wave_2]
+    if: >-
+      ${{
+        always() && needs.preflight.result == 'success'
+      }}
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.preflight.outputs.wave3_matrix) }}
+    uses: ./.github/workflows/reusable-import-specific-club-shard.yml
+    with:
+      league_code: ${{ matrix.league_code }}
+      season: ${{ matrix.season }}
+      current_season: ${{ github.event.inputs.current_season || '2026' }}
+      worker_index: ${{ matrix.worker_index }}
+      worker_count: ${{ matrix.worker_count }}
+      club_ids: ${{ matrix.club_ids }}
+    secrets: inherit
+
+  verify_and_merge:
+    name: Tekil kulüp doğrulaması ve canonical checkpoint birleştirme
+    needs: [preflight, import_wave_1, import_wave_2, import_wave_3]
+    if: always() && needs.preflight.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      EXPECTED_PLAN: ${{ needs.preflight.outputs.expected_plan }}
+      WAVE_1_RESULT: ${{ needs.import_wave_1.result }}
+      WAVE_2_RESULT: ${{ needs.import_wave_2.result }}
+      WAVE_3_RESULT: ${{ needs.import_wave_3.result }}
+    steps:
+      - name: Verify shard assignments, roster rows and merge canonical checkpoints
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          base = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          plan = json.loads(os.environ["EXPECTED_PLAN"])
+          if not base or not key:
+              raise SystemExit("Supabase secrets eksik.")
+
+          def request_json(path, *, method="GET", body=None, count=False):
+              headers = {
+                  "apikey": key,
+                  "Authorization": f"Bearer {key}",
+                  "Accept": "application/json",
+              }
+              data = None
+              if body is not None:
+                  headers["Content-Type"] = "application/json"
+                  headers["Prefer"] = "return=representation"
+                  data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+              if count:
+                  headers["Prefer"] = "count=exact"
+                  headers["Range"] = "0-0"
+              request = Request(
+                  f"{base}/rest/v1/{path}", data=data, headers=headers, method=method
+              )
+              with urlopen(request, timeout=60) as response:
+                  raw = response.read()
+                  return json.loads(raw.decode("utf-8")) if raw else [], response.headers.get("Content-Range")
+
+          def count_rows(path):
+              rows, content_range = request_json(path, count=True)
+              if content_range:
+                  total = content_range.rsplit("/", 1)[-1]
+                  if total.isdigit():
+                      return int(total)
+              return len(rows) if isinstance(rows, list) else 0
+
+          def get_state(season, record_key):
+              query = urlencode({
+                  "select": "payload,record_key",
+                  "source": "eq.felipeall",
+                  "record_type": "eq.squad_sync_state",
+                  "external_id": "eq.PO1",
+                  "record_key": f"eq.{record_key}",
+                  "limit": "1",
+              })
+              rows, _ = request_json(f"tm_source_records?{query}")
+              if not isinstance(rows, list) or len(rows) != 1:
+                  raise RuntimeError(f"PO1/{season}/{record_key}: checkpoint bulunamadı.")
+              return rows[0].get("payload") or {}
+
+          failures = []
+          report = []
+          for season in ("2025", "2024", "2023"):
+              season_plan = plan[season]
+              assigned = set(season_plan["assigned_club_ids"])
+              previous = set(season_plan["previously_completed_club_ids"])
+              missing = set(season_plan["missing_club_ids"])
+
+              canonical = get_state(season, season)
+              canonical_assigned = {str(value) for value in canonical.get("assigned_club_ids", [])}
+              canonical_completed = {str(value) for value in canonical.get("completed_club_ids", [])}
+              if canonical_assigned != assigned:
+                  failures.append(f"PO1/{season}: ana checkpoint kulüp listesi preflight'ten sonra değişti.")
+                  continue
+              if canonical_completed != previous:
+                  failures.append(f"PO1/{season}: ana checkpoint tamamlanan listesi preflight'ten sonra değişti.")
+                  continue
+
+              seen = set()
+              for index in range(20):
+                  expected_ids = set(season_plan["workers"][str(index)])
+                  if not expected_ids:
+                      continue
+                  if seen.intersection(expected_ids):
+                      failures.append(f"PO1/{season}: aynı kulüp birden fazla worker'a atanmış.")
+                  seen.update(expected_ids)
+
+                  shard_key = f"{season}:shard-{index + 1}-of-20"
+                  shard = get_state(season, shard_key)
+                  shard_assigned = {str(value) for value in shard.get("assigned_club_ids", [])}
+                  shard_completed = {str(value) for value in shard.get("completed_club_ids", [])}
+                  shard_ok = (
+                      shard.get("status") == "completed"
+                      and int(shard.get("worker_count", 0) or 0) == 20
+                      and int(shard.get("worker_index", -1)) == index
+                      and shard_assigned == expected_ids
+                      and expected_ids.issubset(shard_completed)
+                  )
+                  if not shard_ok:
+                      failures.append(
+                          f"PO1/{season}/worker-{index}: shard tamamlanmadı "
+                          f"(status={shard.get('status')}, assigned={sorted(shard_assigned)}, "
+                          f"completed={sorted(shard_completed)})."
+                      )
+                      continue
+
+                  for club_id in sorted(expected_ids, key=int):
+                      roster_query = urlencode({
+                          "select": "tm_id",
+                          "competition_id": "eq.PO1",
+                          "season_id": f"eq.{season}",
+                          "club_id": f"eq.{club_id}",
+                          "limit": "1",
+                      })
+                      row_count = count_rows(f"tm_team_season_squads?{roster_query}")
+                      if row_count <= 0:
+                          failures.append(f"PO1/{season}/{club_id}: Supabase kadro satırı yok.")
+                      report.append((season, club_id, index, row_count))
+
+              if seen != missing:
+                  failures.append(f"PO1/{season}: worker birleşimi eksik ID listesiyle eşleşmiyor.")
+
+          if failures:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+                  stream.write(
+                      "## Doğrulama hataları\n\n"
+                      + "\n".join(f"- {message}" for message in failures)
+                      + "\n"
+                  )
+              raise SystemExit("\n".join(failures))
+
+          for season in ("2025", "2024", "2023"):
+              season_plan = plan[season]
+              payload = get_state(season, season)
+              assigned = {str(value) for value in payload.get("assigned_club_ids", [])}
+              completed = {str(value) for value in payload.get("completed_club_ids", [])}
+              completed.update(season_plan["missing_club_ids"])
+              if assigned != set(season_plan["assigned_club_ids"]) or not assigned.issubset(completed):
+                  raise SystemExit(f"PO1/{season}: ana checkpoint tüm kulüpler tamamlanmadan kapatılamaz.")
+
+              payload["status"] = "completed"
+              payload["assigned_club_count"] = len(assigned)
+              payload["assigned_club_ids"] = sorted(assigned, key=int)
+              payload["completed_club_ids"] = sorted(completed, key=int)
+              payload["worker_index"] = 0
+              payload["worker_count"] = 1
+              payload["last_error"] = None
+              if season_plan["missing_club_ids"]:
+                  payload["last_completed_club_id"] = sorted(
+                      season_plan["missing_club_ids"], key=int
+                  )[-1]
+
+              patch_query = urlencode({
+                  "source": "eq.felipeall",
+                  "record_type": "eq.squad_sync_state",
+                  "external_id": "eq.PO1",
+                  "record_key": f"eq.{season}",
+              })
+              updated, _ = request_json(
+                  f"tm_source_records?{patch_query}", method="PATCH", body={"payload": payload}
+              )
+              if not isinstance(updated, list) or len(updated) != 1:
+                  raise SystemExit(f"PO1/{season}: canonical checkpoint Supabase'e birleştirilemedi.")
+              if (updated[0].get("payload") or {}).get("status") != "completed":
+                  raise SystemExit(f"PO1/{season}: canonical checkpoint completed olarak doğrulanmadı.")
+
+          lines = [
+              "## PO1 eksik kadro aktarımı — doğrulanmış sonuç",
+              "",
+              f"Dalga sonuçları: 2025={os.environ['WAVE_1_RESULT']}, "
+              f"2024={os.environ['WAVE_2_RESULT']}, 2023={os.environ['WAVE_3_RESULT']}",
+              "",
+              "| Sezon | Kulüp ID | Worker | Kadro satırı | Sonuç |",
+              "|---|---:|---:|---:|---|",
+          ]
+          lines.extend(
+              f"| {season} | {club_id} | {index} | {rows} | OK |"
+              for season, club_id, index, rows in report
+          )
+          lines.extend([
+              "",
+              "PO1/2025, PO1/2024 ve PO1/2023 ana checkpoint'leri completed olarak birleştirildi.",
+          ])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write("\n".join(lines) + "\n")
+          print(f"BAŞARILI: {len(report)} benzersiz kulüp-sezon shard kaydı ve canonical checkpoint doğrulandı.")
+          PY
