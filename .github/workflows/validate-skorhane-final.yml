@@ -82,6 +82,7 @@ jobs:
               "request-scoped cache values (no cross-request promises)": "const INFLIGHT = new Map()" not in worker and "Cloudflare isolates share module globals" in worker,
               "cached player profile snapshot": "tm-player-profile-bundle:v6:" in worker and 'pf53:' in worker,
               "Transfermarkt first in quick player search": 'jobs.push(run("transfermarkt", () => tmSearch(env, term)))' in worker,
+              "Transfermarkt portrait survives quick and full search": "const tmPhotoOf=item=>" in worker and 'if(fast){for(const item of items){const tmPhoto=String(item.tmPhoto||"").trim()' in worker and 'if(incomingTMPhoto)' in worker and '"q24:"' in worker,
               "Transfermarkt direct search route": 'p === "/tm-search"' in worker and 'tm-search-v1:' in worker,
               "Transfermarkt-first player photos": "out.tm && out.tm.photo" in worker and "const tmPortrait=(i&&i.tm&&i.tm.photo)" in html,
               "Transfermarkt-first club logo dictionary": "tm-club-directory:standings:v1" in worker and "tm_club_directory?select=name,short_name,logo_url" in worker,
