@@ -580,7 +580,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
             try:
                 competition = api_get(competition_path)
             except Exception as exc:
-                if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                     stopped_for_time = True
                     LOG.warning("%s/%s upstream sınırı; checkpoint korunacak: %s",
                                 competition_id, requested_season, str(exc)[:500])
@@ -659,7 +659,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                     if isinstance(profile, dict) and as_text(get_value(profile, "id")):
                         club_profile = profile
                 except Exception as exc:
-                    if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                    if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                         stopped_for_time = True
                         LOG.warning("%s kulüp profilinde upstream sınırı; checkpoint bırakılıyor: %s",
                                     club_name, str(exc)[:500])
@@ -688,7 +688,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                 try:
                     squad = api_get(squad_path)
                 except Exception as exc:
-                    if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                    if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                         stopped_for_time = True
                         LOG.warning("%s kadrosunda upstream sınırı; checkpoint bırakılıyor: %s",
                                     club_name, str(exc)[:500])
@@ -742,7 +742,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                         if isinstance(table_payload, dict):
                             save_competition_table(competition_id, api_season, table_payload)
                     except Exception as exc:
-                        if re.search(r"HTTP\\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
+                        if re.search(r"HTTP\s+(?:408|425|429|500|502|503|504)", str(exc), re.IGNORECASE):
                             stopped_for_time = True
                             LOG.warning("%s/%s tablo isteği ertelendi; sonraki çalışma deneyecek: %s",
                                         competition_id, api_season, str(exc)[:500])
