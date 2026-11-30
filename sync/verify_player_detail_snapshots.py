@@ -32,9 +32,10 @@ HTTP_ATTEMPTS = int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "6"))
 
 def fetch_json_with_retry(request: Request, *, operation: str) -> list[dict]:
     """Retry transient Supabase/PostgREST overload with bounded exponential backoff."""
-    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}
     last_error: Exception | None = None
     for attempt in range(HTTP_ATTEMPTS):
+        retry_after_seconds = 0.0
         try:
             with urlopen(request, timeout=HTTP_TIMEOUT) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -42,14 +43,25 @@ def fetch_json_with_retry(request: Request, *, operation: str) -> list[dict]:
                 raise RuntimeError(f"{operation}: Supabase yanıtı liste değil.")
             return payload
         except HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            detail = exc.read().decode("utf-8", errors="replace")[:1000]
             last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
             if exc.code not in transient_statuses:
                 raise RuntimeError(f"{operation}: {last_error}") from exc
+            try:
+                retry_after_seconds = max(retry_after_seconds, float(exc.headers.get("Retry-After") or 0))
+            except (TypeError, ValueError):
+                pass
+            try:
+                error_payload = json.loads(detail)
+                if isinstance(error_payload, dict):
+                    retry_after_seconds = max(retry_after_seconds, float(error_payload.get("retry_after") or 0))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
         except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             last_error = exc
         if attempt + 1 < HTTP_ATTEMPTS:
-            wait = min(60, 5 * (2 ** attempt)) + random.uniform(1.0, 5.0)
+            backoff = min(45, 3 * (2 ** attempt))
+            wait = min(180, max(backoff, retry_after_seconds)) + random.uniform(1.0, 4.0)
             print(
                 f"{operation}: geçici Supabase hatası; "
                 f"{attempt + 1}/{HTTP_ATTEMPTS} denemesi, {wait:.1f} sn bekleniyor: {last_error}",
