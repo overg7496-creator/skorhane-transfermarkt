@@ -3462,6 +3462,70 @@ def sync_preseed_players(raw_player_ids: str | None) -> int:
     return successful
 
 
+
+def seed_missing_player_from_felipe_profile(tm_id: str) -> dict[str, Any]:
+    """Create the minimal canonical player row from the provider profile before detail sync."""
+    player_id = str(tm_id or "").strip()
+    if not re.fullmatch(r"\\d+", player_id):
+        raise RuntimeError(f"Geçersiz Transfermarkt oyuncu ID'si: {tm_id!r}")
+
+    base = f"{FELIPE_API_BASE}/players/{quote(player_id)}"
+    profile = fetch_player_payload(
+        base, "/profile", f"{player_id} ilk profil kaydı", ("id", "name")
+    )
+    candidate = profile.get("player") or profile.get("data") or profile.get("profile") or profile
+    if not isinstance(candidate, dict):
+        raise RuntimeError(f"Transfermarkt {player_id} profil yanıtı oyuncu nesnesi içermiyor.")
+
+    returned_id = safe_text(
+        candidate.get("id"), candidate.get("playerId"), candidate.get("player_id"),
+        profile.get("id"), profile.get("playerId"),
+    )
+    if returned_id and returned_id != player_id:
+        raise RuntimeError(
+            f"Transfermarkt profil ID'si eşleşmedi: istenen={player_id}, dönen={returned_id}."
+        )
+
+    name = safe_text(
+        candidate.get("name"), candidate.get("full_name"), candidate.get("playerName"),
+        profile.get("name"), profile.get("full_name"),
+    )
+    if not name:
+        raise RuntimeError(f"Transfermarkt {player_id} profilinde oyuncu adı bulunamadı.")
+
+    club = candidate.get("currentClub") or candidate.get("club") or candidate.get("team") or {}
+    if isinstance(club, dict):
+        team_name = safe_text(
+            club.get("name"), club.get("displayName"), club.get("display_name"),
+            club.get("clubName"),
+        )
+    else:
+        team_name = safe_text(club)
+
+    position_obj = candidate.get("position") or {}
+    position = safe_text(
+        position_obj.get("main") if isinstance(position_obj, dict) else position_obj,
+        position_obj.get("name") if isinstance(position_obj, dict) else None,
+        position_obj.get("group") if isinstance(position_obj, dict) else None,
+    )
+    photo = safe_text(
+        candidate.get("image_url"), candidate.get("imageUrl"),
+        candidate.get("photo"), candidate.get("portraitUrl"),
+    )
+
+    upsert_player(player_id, "felipeall", {
+        "name": name,
+        "team_name": team_name,
+        "position": position,
+        "photo_url": photo,
+        "profile_payload": profile,
+    })
+    LOG.info(
+        "Yeni oyuncu kaydı oluşturuldu: %s (Transfermarkt ID=%s); ayrıntı senkronizasyonu başlayabilir.",
+        name, player_id,
+    )
+    return {"tm_id": player_id, "name": name, "team_name": team_name, "position": position}
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("sync", "import-squads", "refresh-details", "refresh-imported-details", "refresh-rotation", "seed-history", "one-player-test", "refresh-player-missing", "preseed-players", "seed-player-matches", "has-pending-details"))
@@ -3540,8 +3604,23 @@ def main() -> int:
     if args.mode in ("one-player-test", "refresh-player-missing"):
         if not re.fullmatch(r"\d+", str(args.player_id or "")):
             raise RuntimeError(f"{args.mode} için --player-id veya TM_TEST_PLAYER_ID olarak Transfermarkt oyuncu ID'si gerekli.")
-        if not db_get(f"tm_players?select=tm_id&tm_id=eq.{quote(str(args.player_id))}&limit=1"):
-            raise RuntimeError("Oyuncu önce tm_players tablosuna aktarılmalı.")
+        existing_player = db_get(
+            f"tm_players?select=tm_id&tm_id=eq.{quote(str(args.player_id))}&limit=1"
+        )
+        if not existing_player:
+            LOG.info(
+                "Oyuncu yeni Supabase veritabanında bulunamadı; yalnızca bu ID'nin profilinden ilk kayıt oluşturulacak (ID=%s).",
+                args.player_id,
+            )
+            seed_missing_player_from_felipe_profile(str(args.player_id))
+            existing_player = db_get(
+                f"tm_players?select=tm_id&tm_id=eq.{quote(str(args.player_id))}&limit=1"
+            )
+            if not existing_player:
+                raise RuntimeError(
+                    "İlk oyuncu kaydı Supabase tm_players tablosunda doğrulanamadı; "
+                    "detay senkronizasyonu güvenli şekilde durduruldu."
+                )
         if args.mode == "refresh-player-missing":
             logged_run("felipeall", "refresh-player-missing",
                        lambda: sync_felipeall(only_player=str(args.player_id), missing_only=True))
