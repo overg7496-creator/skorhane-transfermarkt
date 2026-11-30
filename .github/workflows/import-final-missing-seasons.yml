@@ -209,7 +209,9 @@ jobs:
 
           base = os.environ["SUPABASE_URL"].rstrip("/")
           key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-          headers = {"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"}
+          headers = {"apikey": key, "Accept": "application/json"}
+          if not key.startswith("sb_secret_"):
+              headers["Authorization"] = f"Bearer {key}"
           targets = [("ARG1","2022"),("ARG1","2023"),("ARG1","2026"),("BRA1","2026")]
           failures = []
           report = []
