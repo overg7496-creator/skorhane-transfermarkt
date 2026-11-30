@@ -942,8 +942,11 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("my.info=j;my.stats=j", html)
         self.assertNotIn("api('/player?part=info'+qs)", html)
         self.assertNotIn("api('/player?part=stats'+qs)", html)
-        self.assertIn("api('/pitch-player-recent?", html)
-        self.assertIn("my.pitchRecentEnrichmentAttempted", html)
+        recent = html.split("function loadPitchPlayerRecent(my)", 1)[1].split("async function loadPitchPlayerProfilePhoto", 1)[0]
+        photo = html.split("async function loadPitchPlayerProfilePhoto(my)", 1)[1].split("function schedulePlayerProfilePoll", 1)[0]
+        self.assertNotIn("api('/pitch-player-recent?", recent)
+        self.assertNotIn("api('/pitch-player-photo?", photo)
+        self.assertIn("my.pitchRecentEnrichmentAttempted", recent)
         self.assertNotIn("attempt===0?6000:12000", html)
         self.assertIn("skorhane.playerstats.tm.v14.", html)
         self.assertNotIn("Eksik Transfermarkt kayıtları yenileme kuyruğuna alındı", html)
