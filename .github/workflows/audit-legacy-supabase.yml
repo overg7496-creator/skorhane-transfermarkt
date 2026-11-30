@@ -2,6 +2,11 @@ name: SkorHane Legacy Supabase Read-Only Audit
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - free-db-transition-pitch-fixes-2026-12
+    paths:
+      - sync/legacy-audit-trigger.txt
 
 permissions:
   contents: read
