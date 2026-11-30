@@ -31,10 +31,17 @@ class ProfileReadModelArchitectureTests(unittest.TestCase):
         self.assertIn("PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000", self.worker)
         self.assertIn("stale-while-revalidate=604800", self.worker)
 
-    def test_main_profile_never_contains_pitchapi_or_tm_recent_match_data(self):
+    def test_main_profile_uses_prebuilt_recent_matches_without_pitchapi(self):
         helper = self.worker.split("async function profileBodyFromSnapshot", 1)[1].split("async function pendingPlayerProfile", 1)[0]
-        self.assertIn("profile.recentMatches = []", helper)
+        self.assertIn("profile.recentMatches = Array.isArray(profile.recentMatches)", helper)
+        self.assertIn("slice(0, 13)", helper)
         self.assertIn('p === "/pitch-player-recent"', self.worker)
+        recent = self.html.split("function loadPitchPlayerRecent(my)", 1)[1].split("async function loadPitchPlayerProfilePhoto", 1)[0]
+        photo = self.html.split("async function loadPitchPlayerProfilePhoto(my)", 1)[1].split("function schedulePlayerProfilePoll", 1)[0]
+        self.assertNotIn("api('/pitch-player-recent?", recent)
+        self.assertNotIn("api('/pitch-player-photo?", photo)
+        self.assertIn("my.stats.recentMatches", recent)
+        self.assertIn("profile.photo", photo)
 
     def test_browser_uses_indexeddb_for_profiles(self):
         self.assertIn("indexedDB.open(PLAYER_PROFILE_DB_NAME", self.html)
