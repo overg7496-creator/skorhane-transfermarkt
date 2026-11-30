@@ -17,6 +17,7 @@ permissions:
 # The planner still caps source-record batches at 150 rows to stay under PostgREST page limits.
 # Supabase 520/522/523/524 responses are retried using Cloudflare Retry-After hints.
 # Planner and verifier also default to 120 seconds and eight retries when run outside this workflow.
+# Player preflight uses 50-ID DB reads and retries market-value checks on transient Cloudflare 522.
 concurrency:
   group: skorhane-14-league-player-details-v5
   cancel-in-progress: true
