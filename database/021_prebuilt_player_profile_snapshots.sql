@@ -47,8 +47,11 @@ begin
   end if;
 
   if tg_table_name = 'tm_source_records' then
-    v_type := coalesce(v_new->>'record_type', v_old->>'record_type', '');
-    if v_type not in (
+    if coalesce(v_new->>'record_type', '') not in (
+      'player_profile','player_stats','player_transfers',
+      'player_market_values','player_injuries','player_absences',
+      'current_season_matches'
+    ) and coalesce(v_old->>'record_type', '') not in (
       'player_profile','player_stats','player_transfers',
       'player_market_values','player_injuries','player_absences',
       'current_season_matches'
@@ -144,6 +147,12 @@ begin
     return v_payload;
   end if;
 
+  -- Queue the first-build attempt too: the synchronous caller gets the result,
+  -- and a transient failure is still recoverable by the background queue runner.
+  insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
+  values (p_tm_id, now(), 'snapshot_cache_miss')
+  on conflict (tm_id) do nothing;
+
   v_payload := public.tm_player_profile_bundle(p_tm_id);
   v_actual_id := nullif(v_payload->'player'->>'tm_id','');
 
@@ -154,7 +163,7 @@ begin
     on conflict (tm_id) do update
       set payload = excluded.payload,
           refreshed_at = excluded.refreshed_at;
-    delete from public.tm_player_profile_snapshot_refresh_queue where tm_id = v_actual_id;
+    delete from public.tm_player_profile_snapshot_refresh_queue where tm_id in (p_tm_id, v_actual_id);
   end if;
 
   return v_payload;
@@ -224,12 +233,7 @@ revoke all on function public.tm_refresh_player_profile_snapshots(integer) from 
 grant execute on function public.tm_player_profile_snapshot_get(text) to service_role;
 grant execute on function public.tm_refresh_player_profile_snapshots(integer) to service_role;
 
--- Initial build is queued, not executed inside this migration transaction.
-insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
-select p.tm_id, now(), 'initial_profile_snapshot_build'
-from public.tm_players p
-where nullif(trim(p.tm_id),'') is not null
-on conflict (tm_id) do nothing;
+-- Existing players are warmed on visibility/prefetch; source changes enqueue only affected players.
 
 comment on table public.tm_player_profile_snapshots is
   'Prepared JSONB bundles for instant player-profile reads; historical rows stay intact.';
