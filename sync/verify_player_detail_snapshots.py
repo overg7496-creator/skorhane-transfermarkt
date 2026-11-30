@@ -26,8 +26,8 @@ PROFILE_RECORD_TYPE = "player_profile"
 CUTOFF = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
 BATCH_SIZE = 100
 VERIFY_PAGE_SIZE = 1000
-HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "90"))
-HTTP_ATTEMPTS = int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "6"))
+HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
+HTTP_ATTEMPTS = max(1, int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
 
 
 def fetch_json_with_retry(request: Request, *, operation: str) -> list[dict]:
