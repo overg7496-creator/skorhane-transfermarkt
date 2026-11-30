@@ -13,7 +13,7 @@ on:
       - "SkorHane-HTML-kopyalanabilir.txt"
       - ".github/workflows/test-sync-workers.yml"
   push:
-    branches: [main]
+    branches: [main, history-import-14-leagues-2026]
     paths:
       - "sync/**"
       - "tests/**"
@@ -43,7 +43,7 @@ jobs:
       - name: Validate Python workers
         run: |
           set -euo pipefail
-          python -m py_compile sync/sync_transfermarkt.py sync/sync_squads_and_clubs.py sync/sync_league_statistics.py
+          python -m py_compile sync/sync_transfermarkt.py sync/sync_squads_and_clubs.py sync/sync_league_statistics.py sync/refresh_player_profile_snapshots.py
           python -m unittest discover -s tests -v
           python - <<'PY'
           import re
@@ -61,3 +61,4 @@ jobs:
           PY
           node --check SkorHane-Worker.js
           cmp -s SkorHane-Worker.js SkorHane-Worker-kodu-kopyalanabilir.txt
+          cmp -s SkorHane-Worker.js SkorHane-Worker-kopyalanabilir.txt
