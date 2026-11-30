@@ -7,7 +7,7 @@ on:
     - cron: "*/10 * * * *"
   push:
     branches:
-      - history-import-14-leagues-2026
+      - main
     paths:
       - .github/workflows/refresh-player-profile-snapshots.yml
       - sync/refresh_player_profile_snapshots.py
