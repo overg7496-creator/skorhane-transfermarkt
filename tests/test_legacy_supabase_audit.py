@@ -26,6 +26,7 @@ class LegacySupabaseAuditTests(unittest.TestCase):
     def test_manual_workflow_uses_secret_not_a_committed_server_key(self):
         workflow = (ROOT / ".github/workflows/audit-legacy-supabase.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("sync/legacy-audit-trigger.txt", workflow)
         self.assertIn("secrets.OLD_SUPABASE_SERVICE_ROLE_KEY", workflow)
         self.assertNotIn("sb_secret_", workflow)
 
