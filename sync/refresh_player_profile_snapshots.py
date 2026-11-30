@@ -50,7 +50,7 @@ def refresh_batch() -> dict:
             ):
                 return {"migration_missing": True, "detail": detail}
             last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
-            if exc.code not in {408, 425, 429, 500, 502, 503, 504}:
+            if exc.code not in {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}:
                 raise last_error from exc
         except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             last_error = exc
