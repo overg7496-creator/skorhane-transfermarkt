@@ -3145,13 +3145,23 @@ function tmSupabaseBase(env) {
   return parsed.origin;
 }
 
+function tmSupabaseApiHeaders(key, extra = {}) {
+  const headers = { apikey: key, ...extra };
+  // New Supabase sb_secret_ keys authenticate through apikey only; they are not JWTs.
+  // Legacy service_role JWTs still need the Authorization bearer header.
+  if (!String(key || "").startsWith("sb_secret_")) {
+    headers.Authorization = "Bearer " + key;
+  }
+  return headers;
+}
+
 async function tmDbRows(env, query) {
   const base = tmSupabaseBase(env);
   const key = String(env && env.SUPABASE_SERVICE_ROLE_KEY || "");
   if (!base || !key) throw new Error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı");
   const url = base + "/rest/v1/" + query;
   const response = await fetch(url, {
-    headers: { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" },
+    headers: tmSupabaseApiHeaders(key, { Accept: "application/json" }),
     signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) {
@@ -3181,7 +3191,7 @@ async function tmDbRpc(env, functionName, payload) {
   if (!base || !key) throw new Error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı");
   const response = await fetch(base + "/rest/v1/rpc/" + encodeURIComponent(functionName), {
     method: "POST",
-    headers: { apikey: key, Authorization: "Bearer " + key, Accept: "application/json", "Content-Type": "application/json" },
+    headers: tmSupabaseApiHeaders(key, { Accept: "application/json", "Content-Type": "application/json" }),
     body: JSON.stringify(payload || {}),
     signal: AbortSignal.timeout(8000)
   });
