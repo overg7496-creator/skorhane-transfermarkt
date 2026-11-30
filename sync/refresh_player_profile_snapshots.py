@@ -19,6 +19,16 @@ MAX_RUNTIME = int(os.environ.get("PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS", "20400"
 MAX_ATTEMPTS = int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "6"))
 
 
+def supabase_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = {"apikey": SERVICE_ROLE_KEY, "Accept": "application/json"}
+    # New sb_secret_ API keys are not JWTs and must not be sent as Bearer tokens.
+    if not SERVICE_ROLE_KEY.startswith("sb_secret_"):
+        headers["Authorization"] = "Bearer " + SERVICE_ROLE_KEY
+    if extra:
+        headers.update(extra)
+    return headers
+
+
 def refresh_batch() -> dict:
     url = SUPABASE_URL + "/rest/v1/rpc/tm_refresh_player_profile_snapshots"
     body = json.dumps({"p_limit": BATCH_SIZE}).encode("utf-8")
@@ -26,12 +36,7 @@ def refresh_batch() -> dict:
         url,
         data=body,
         method="POST",
-        headers={
-            "apikey": SERVICE_ROLE_KEY,
-            "Authorization": "Bearer " + SERVICE_ROLE_KEY,
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
+        headers=supabase_headers({"Content-Type": "application/json"}),
     )
     last_error: Exception | None = None
     for attempt in range(MAX_ATTEMPTS):
@@ -68,13 +73,10 @@ def count_exact_rows(table_name: str) -> int:
     request = Request(
         url,
         method="GET",
-        headers={
-            "apikey": SERVICE_ROLE_KEY,
-            "Authorization": "Bearer " + SERVICE_ROLE_KEY,
-            "Accept": "application/json",
+        headers=supabase_headers({
             "Prefer": "count=exact",
             "Range": "0-0",
-        },
+        }),
     )
     last_error: Exception | None = None
     for attempt in range(MAX_ATTEMPTS):
