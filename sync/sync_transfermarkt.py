@@ -139,10 +139,13 @@ def supabase_http_request(
     empty_value: Any = None,
 ) -> Any:
     """Retry idempotent Supabase reads/RPC writes after transient connection loss."""
-    attempts = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "5")))
-    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    attempts = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
+    # Cloudflare can return 520/522/523/524 while the Supabase origin is saturated.
+    # Treat these as retryable rather than terminating an entire fixed worker shard.
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}
     last_error: Exception | None = None
     for attempt in range(attempts):
+        retry_after_seconds = 0.0
         try:
             req = request_factory()
             with urlopen(req, timeout=HTTP_TIMEOUT) as response:
@@ -155,16 +158,36 @@ def supabase_http_request(
             last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
             if exc.code not in transient_statuses:
                 raise last_error from exc
+            # Cloudflare 522 responses may include retry_after=120 in their JSON body.
+            # Honour Retry-After when present, bounded so a malformed upstream cannot
+            # keep a worker asleep beyond its overall job timeout.
+            try:
+                retry_after_seconds = max(
+                    retry_after_seconds,
+                    float(exc.headers.get("Retry-After") or 0),
+                )
+            except (TypeError, ValueError):
+                pass
+            try:
+                error_payload = json.loads(detail)
+                if isinstance(error_payload, dict):
+                    retry_after_seconds = max(
+                        retry_after_seconds,
+                        float(error_payload.get("retry_after") or 0),
+                    )
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
         except (TimeoutError, URLError, OSError, json.JSONDecodeError) as exc:
             last_error = exc
 
         if attempt + 1 < attempts:
-            wait_seconds = min(45, 3 * (2 ** attempt))
+            exponential_backoff = min(45, 3 * (2 ** attempt))
+            wait_seconds = min(180, max(exponential_backoff, retry_after_seconds))
             LOG.warning(
-                "Supabase %s bağlantı/yanıt hatası; %s/%s deneme sonrası tekrar deneniyor: %s",
-                operation, attempt + 1, attempts, safe_error_for_log(last_error),
+                "Supabase %s bağlantı/yanıt hatası; %s/%s deneme sonrası %.0f sn içinde tekrar deneniyor: %s",
+                operation, attempt + 1, attempts, wait_seconds, safe_error_for_log(last_error),
             )
-            time.sleep(wait_seconds + random.uniform(2.0, 6.0))
+            time.sleep(wait_seconds + random.uniform(1.0, 4.0))
 
     raise RuntimeError(
         f"Supabase {operation} {attempts} denemede başarısız: {safe_error_for_log(last_error)}"
