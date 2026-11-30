@@ -1,4 +1,4 @@
-name: SkorHane — 14 Lig / 60 Oyuncu Detay İşçisi
+name: SkorHane — 14 Lig / 80 Oyuncu Detay İşçisi
 
 on:
   push:
@@ -11,19 +11,21 @@ on:
 permissions:
   contents: read
 
+# Never cancel an active player-detail run when a newer commit lands.
 concurrency:
-  group: skorhane-14-league-player-details-v4
-  cancel-in-progress: true
+  group: skorhane-14-league-player-details-v5
+  cancel-in-progress: false
 
 jobs:
   prepare-matrix:
-    name: Plan ve çakışma doğrulaması
+    name: Plan ve 80 işçi / çakışma doğrulaması
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       phase1: ${{ steps.matrix.outputs.phase1 }}
       phase2: ${{ steps.matrix.outputs.phase2 }}
       phase3: ${{ steps.matrix.outputs.phase3 }}
+      phase4: ${{ steps.matrix.outputs.phase4 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,14 +35,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Run against the latest worker, paginated planner and verifier fixes.
-      - name: Compile and run test suite
+      - name: Compile and run tests
         run: |
           set -euo pipefail
           python -m py_compile sync/sync_transfermarkt.py sync/verify_player_detail_snapshots.py sync/prepare_player_detail_workers.py
           python -m unittest discover -s tests -v
 
-      - name: Exclude saved players and build three waves
+      - name: Exclude fully checked players and build four disjoint waves
         id: matrix
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -54,7 +55,7 @@ jobs:
     needs: prepare-matrix
     strategy:
       fail-fast: false
-      max-parallel: 2 # Extra conservative while the prior run drains
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase1) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -89,7 +90,7 @@ jobs:
     secrets: inherit
 
   phase3:
-    name: Dalga 3 / son 20 işçi
+    name: Dalga 3 / üçüncü 20 işçi
     needs: [prepare-matrix, phase2]
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
@@ -108,12 +109,32 @@ jobs:
       team_count: ${{ matrix.team_count }}
     secrets: inherit
 
+  phase4:
+    name: Dalga 4 / son 20 işçi
+    needs: [prepare-matrix, phase3]
+    if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase4) }}
+    uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
+    with:
+      worker_id: ${{ matrix.worker_id }}
+      phase: ${{ matrix.phase }}
+      competition_id: ${{ matrix.competition_id }}
+      competition_name: ${{ matrix.competition_name }}
+      team_summary: ${{ matrix.team_summary }}
+      player_ids: ${{ matrix.player_ids }}
+      player_count: ${{ matrix.player_count }}
+      team_count: ${{ matrix.team_count }}
+    secrets: inherit
+
   verify-all:
     name: Son veritabanı doğrulaması
-    needs: [prepare-matrix, phase1, phase2, phase3]
+    needs: [prepare-matrix, phase1, phase2, phase3, phase4]
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -128,21 +149,23 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify remaining manifest players across all four detail sections
+      - name: Verify all 80 assignments across four detail sections
         run: |
           set -euo pipefail
           python sync/verify_player_detail_snapshots.py --all
 
-      - name: Record phase outcomes
+      - name: Record all four wave outcomes
         if: always()
         env:
           PHASE1_RESULT: ${{ needs.phase1.result }}
           PHASE2_RESULT: ${{ needs.phase2.result }}
           PHASE3_RESULT: ${{ needs.phase3.result }}
+          PHASE4_RESULT: ${{ needs.phase4.result }}
         run: |
           {
-            echo "## İşçi dalgaları"
+            echo "## 80 işçi / dört dalga"
             echo "- Dalga 1: ${PHASE1_RESULT}"
             echo "- Dalga 2: ${PHASE2_RESULT}"
             echo "- Dalga 3: ${PHASE3_RESULT}"
+            echo "- Dalga 4: ${PHASE4_RESULT}"
           } >> "$GITHUB_STEP_SUMMARY"
