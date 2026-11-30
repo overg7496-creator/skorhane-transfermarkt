@@ -11,9 +11,10 @@ on:
 permissions:
   contents: read
 
-# A new player-detail run supersedes older active and pending runs; the planner rechecks the database before assigning work.
-# Each 20-job wave starts only after the previous wave finishes; all 20 workers run concurrently.
-# Planner batches are capped at 150 players to keep all detail-snapshot reads within PostgREST limits.
+# A new player-detail run supersedes older active and pending runs; the planner rechecks the DB before assigning work.
+# Each wave retains its 20 fixed workers, but only TWO workers may query Supabase at the same time.
+# Previous 20-way fan-out caused slow tm_players reads and Cloudflare 522 origin timeouts.
+# The planner still caps source-record batches at 150 rows to stay under PostgREST page limits.
 concurrency:
   group: skorhane-14-league-player-details-v5
   cancel-in-progress: true
@@ -57,7 +58,7 @@ jobs:
     needs: prepare-matrix
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase1) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -77,7 +78,7 @@ jobs:
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase2) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -97,7 +98,7 @@ jobs:
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase3) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -117,7 +118,7 @@ jobs:
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase4) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
