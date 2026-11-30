@@ -80,7 +80,7 @@ jobs:
               "club directory RPC patch": "club_directory" in sql,
               "bounded migration (no unfiltered totals-cache insert)": "from public.tm_league_player_season_totals v\non conflict" not in sql,
               "request-scoped cache values (no cross-request promises)": "const INFLIGHT = new Map()" not in worker and "Cloudflare isolates share module globals" in worker,
-              "cached player profile snapshot": "tm-player-profile-bundle:v6:" in worker and 'pf53:' in worker,
+              "cached player profile snapshot": "tm-player-profile-bundle:v7:" in worker and 'pf54:' in worker and "tm_player_profile_snapshot_get" in worker,
               "Transfermarkt first in quick player search": 'jobs.push(run("transfermarkt", () => tmSearch(env, term)))' in worker,
               "Transfermarkt portrait survives quick and full search": "const tmPhotoOf=item=>" in worker and 'if(fast){for(const item of items){const tmPhoto=String(item.tmPhoto||"").trim()' in worker and 'if(incomingTMPhoto)' in worker and '"q24:"' in worker,
               "Transfermarkt direct search route": 'p === "/tm-search"' in worker and 'tm-search-v1:' in worker,
