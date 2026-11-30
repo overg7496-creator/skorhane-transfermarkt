@@ -49,10 +49,12 @@ def headers() -> dict[str, str]:
         )
     result = {
         "apikey": OLD_SERVICE_KEY,
-        "Authorization": "Bearer " + OLD_SERVICE_KEY,
         "Accept": "application/json",
         "Accept-Profile": "public",
     }
+    # Supabase sb_secret_ keys are API keys, not JWTs; legacy service_role keys are JWTs.
+    if not OLD_SERVICE_KEY.startswith("sb_secret_"):
+        result["Authorization"] = "Bearer " + OLD_SERVICE_KEY
     return result
 
 
@@ -90,7 +92,7 @@ def audit_table(table: str) -> dict:
     # One tiny row plus exact Content-Range count; no data is changed.
     try:
         _, response_headers, response_bytes = request_json(
-            f"{quote(table)}?select=*&order=tm_id.asc&limit=1",
+            f"{quote(table)}?select=*&limit=1",
             {"Prefer": "count=exact", "Range": "0-0"},
         )
         count = parse_count(
