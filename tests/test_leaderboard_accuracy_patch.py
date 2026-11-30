@@ -103,8 +103,8 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("my.tmLeagueData.hasSupabaseLeaderboardData===true", self.html)
 
     def test_worker_cache_versions_are_bumped_and_copies_match(self):
-        self.assertIn('"pf50:"', self.worker)
-        self.assertIn("tm-player-profile-bundle:v4:", self.worker)
+        self.assertIn('"pf54:"', self.worker)
+        self.assertIn("tm-player-profile-bundle:v8:", self.worker)
         self.assertIn("tm-league-data:v5:", self.worker)
         self.assertEqual(self.worker, self.worker_copy)
         self.assertEqual(self.worker, self.requested_worker_copy)
@@ -116,7 +116,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("skorhane.playerinfo.tm.v7.", self.html)
         self.assertIn("resolvedTmId", self.html)
         self.assertNotIn("playerstats.legacy.v13.", self.html)
-        self.assertIn("api('/player?part=all'+qs)", self.html)
+        self.assertIn("fetchPlayerProfile(my.it).then(j=>{", self.html)
 
     def test_league_sync_writes_canonical_ids_and_versions_checkpoints(self):
         self.assertIn('"competition_id": str(target.get("competition_id") or "")', self.league_sync)
