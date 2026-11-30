@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 
 MANIFEST = Path(__file__).resolve().parents[1] / "config" / "14-league-player-detail-workers.json"
 REQUIRED = {"player_market_values", "player_transfers", "player_stats", "player_injuries"}
+PROFILE = "player_profile"
 BATCH = 250
 PAGE_SIZE = 1000
 ATTEMPTS = 6
@@ -26,7 +27,7 @@ def fetch_rows(base: str, key: str, ids: list[str], cutoff: str) -> list[dict]:
         "select=external_id,record_type"
         "&source=eq.felipeall"
         f"&external_id=in.({','.join(ids)})"
-        f"&record_type=in.({','.join(sorted(REQUIRED))})"
+        f"&record_type=in.({','.join(sorted(REQUIRED | {PROFILE}))})"
         f"&fetched_at=gte.{quote(cutoff, safe=':-T')}"
         f"&limit={PAGE_SIZE}"
         "&order=external_id.asc,record_type.asc"
@@ -73,6 +74,59 @@ def fetch_rows(base: str, key: str, ids: list[str], cutoff: str) -> list[dict]:
         offset += PAGE_SIZE
 
 
+def fetch_current_values(base: str, key: str, ids: list[str]) -> set[str]:
+    """Return IDs with an actual positive current EUR value in tm_players."""
+    present: set[str] = set()
+    for offset in range(0, len(ids), BATCH):
+        chunk = ids[offset:offset + BATCH]
+        query = (
+            "select=tm_id,current_market_value_eur"
+            f"&tm_id=in.({','.join(chunk)})"
+            f"&limit={PAGE_SIZE}"
+        )
+        request = Request(
+            f"{base}/rest/v1/tm_players?{query}",
+            headers={
+                "apikey": key,
+                "Authorization": f"Bearer {key}",
+                "Accept": "application/json",
+            },
+        )
+        last_error: Exception | None = None
+        payload: list[dict] | None = None
+        for attempt in range(ATTEMPTS):
+            try:
+                with urlopen(request, timeout=90) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                if not isinstance(payload, list):
+                    raise RuntimeError("Güncel piyasa değeri yanıtı liste değil.")
+                break
+            except HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:500]
+                last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
+                if exc.code not in {408, 425, 429, 500, 502, 503, 504}:
+                    raise last_error from exc
+            except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                last_error = exc
+            if attempt + 1 < ATTEMPTS:
+                wait = min(60, 5 * (2 ** attempt)) + random.uniform(1, 5)
+                print(f"Güncel piyasa değeri ön kontrol geçici hata: {last_error}; {wait:.1f} sn bekleniyor", flush=True)
+                time.sleep(wait)
+        if payload is None:
+            raise RuntimeError(f"Güncel piyasa değeri ön kontrolü {ATTEMPTS} denemede başarısız: {last_error}") from last_error
+        for row in payload:
+            if not isinstance(row, dict):
+                continue
+            tm_id = str(row.get("tm_id") or "")
+            try:
+                value = float(row.get("current_market_value_eur") or 0)
+            except (TypeError, ValueError):
+                value = 0
+            if tm_id in chunk and value > 0:
+                present.add(tm_id)
+    return present
+
+
 def main() -> int:
     base = os.environ.get("SUPABASE_URL", "").rstrip("/")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -80,14 +134,14 @@ def main() -> int:
         raise RuntimeError("Supabase secrets eksik.")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     workers = manifest.get("workers")
-    if not isinstance(workers, list) or len(workers) != 60:
-        raise RuntimeError("Manifest tam olarak 60 işçi içermeli.")
+    if not isinstance(workers, list) or len(workers) != 80:
+        raise RuntimeError("Manifest tam olarak 80 işçi içermeli.")
     scope = manifest.get("scope") or {}
     cutoff = manifest.get("refresh_cutoff") or "2026-11-26T12:00:00Z"
 
     player_owner: dict[str, str] = {}
     team_owner: dict[str, str] = {}
-    phases: dict[int, list[dict]] = {1: [], 2: [], 3: []}
+    phases: dict[int, list[dict]] = {1: [], 2: [], 3: [], 4: []}
     league_workers = Counter()
     for worker in workers:
         wid = str(worker.get("worker_id") or "")
@@ -112,8 +166,8 @@ def main() -> int:
         phases[phase].append(worker)
         league_workers[worker["competition_id"]] += 1
 
-    if any(len(phases[p]) != 20 for p in (1, 2, 3)):
-        raise RuntimeError("Her dalgada tam 20 işçi olmalı.")
+    if any(len(phases[p]) != 20 for p in (1, 2, 3, 4)):
+        raise RuntimeError("Her dalgada tam 20 işçi olmalı; toplam dört dalga gerekir.")
     if len(player_owner) != int(scope.get("unique_players") or -1):
         raise RuntimeError("Manifest oyuncu sayısı scope ile uyuşmuyor.")
     if len(team_owner) != int(scope.get("teams") or -1):
@@ -128,10 +182,15 @@ def main() -> int:
         for row in fetch_rows(base, key, chunk, cutoff):
             pid = str(row.get("external_id") or "")
             kind = str(row.get("record_type") or "")
-            if pid in player_owner and kind in REQUIRED:
+            if pid in player_owner and kind in (REQUIRED | {PROFILE}):
                 fresh_types.setdefault(pid, set()).add(kind)
 
-    completed = {pid for pid, kinds in fresh_types.items() if REQUIRED.issubset(kinds)}
+    positive_market_value_ids = fetch_current_values(base, key, all_ids)
+    completed = {
+        pid for pid, kinds in fresh_types.items()
+        if REQUIRED.issubset(kinds)
+        and (pid in positive_market_value_ids or PROFILE in kinds)
+    }
     remaining_by_worker: dict[str, list[str]] = {}
     for worker in workers:
         wid = worker["worker_id"]
@@ -143,18 +202,19 @@ def main() -> int:
 
     outputs = {}
     lines = [
-        "## 60 işçi / 3 dalga — yalnızca eksik oyuncular",
+        "## 80 işçi / 4 dalga — yalnızca eksik oyuncular",
         "",
         f"- 14 lig / {len(team_owner):,} tekil takım",
         f"- İlk manifest oyuncusu: {len(player_owner):,}",
+        f"- Pozitif piyasa değeri bulunan: {len(positive_market_value_ids):,}",
         f"- Önceden tamamlanmış ve atlanan: {len(completed):,}",
         f"- Bu çalışmada kalan: {len(remaining_all):,}",
-        "- Her takım tek bir işçiye bağlı; tamamlanan oyuncu tekrar istenmeyecek.",
+        "- Her takım yalnızca tek işçiye bağlı; tamamlanan dört bölüm tekrar istenmeyecek.",
         "",
         "| Dalga | İşçi | Kalan oyuncu | Takım |",
         "|---|---:|---:|---:|",
     ]
-    for phase in (1, 2, 3):
+    for phase in (1, 2, 3, 4):
         entries = []
         phase_players = 0
         phase_teams = 0
@@ -188,7 +248,7 @@ def main() -> int:
         for name, value in outputs.items():
             handle.write(f"{name}={json.dumps(value, separators=(',', ':'))}\n")
     print(
-        f"Doğrulandı: 60 işçi / 3x20 dalga / 14 lig / {len(team_owner)} tekil takım; "
+        f"Doğrulandı: 80 işçi / 4x20 dalga / 14 lig / {len(team_owner)} tekil takım; "
         f"{len(completed)} tamamlanmış oyuncu atlandı; {len(remaining_all)} oyuncu kaldı."
     )
     return 0
