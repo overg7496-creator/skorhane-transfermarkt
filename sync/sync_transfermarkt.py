@@ -123,12 +123,15 @@ def json_request(url: str, *, method: str = "GET", payload: Any = None,
 
 
 def db_headers() -> dict[str, str]:
-    return {
+    headers = {
         "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
+    # sb_secret_ keys are API keys, not JWTs: do not send them as Bearer tokens.
+    if not SUPABASE_SERVICE_ROLE_KEY.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
+    return headers
 
 
 def supabase_http_request(
