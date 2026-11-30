@@ -150,7 +150,6 @@ jobs:
           HTTP_TIMEOUT_SECONDS: "120"
           SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
           SUPABASE_HTTP_MAX_ATTEMPTS: "8"
-          SUPABASE_HTTP_MAX_ATTEMPTS: "6"
         run: |
           set -euo pipefail
           verified=0
