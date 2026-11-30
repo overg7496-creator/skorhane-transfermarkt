@@ -1,0 +1,52 @@
+name: SkorHane Prepared Player Profile Snapshots
+
+on:
+  workflow_dispatch:
+  schedule:
+    # GitHub schedules run from the default branch after this workflow is merged there.
+    - cron: "*/10 * * * *"
+  push:
+    branches:
+      - history-import-14-leagues-2026
+    paths:
+      - .github/workflows/refresh-player-profile-snapshots.yml
+      - sync/refresh_player_profile_snapshots.py
+      - database/021_prebuilt_player_profile_snapshots.sql
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-prepared-player-profile-snapshots
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Drain changed-player snapshot queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PROFILE_SNAPSHOT_BATCH_SIZE: "10"
+      PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
+      SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
+      SUPABASE_HTTP_MAX_ATTEMPTS: "6"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate refresher syntax
+        run: python -m py_compile sync/refresh_player_profile_snapshots.py
+
+      - name: Refresh queued player snapshots only
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          python sync/refresh_player_profile_snapshots.py
