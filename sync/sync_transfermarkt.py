@@ -3466,7 +3466,7 @@ def sync_preseed_players(raw_player_ids: str | None) -> int:
 def seed_missing_player_from_felipe_profile(tm_id: str) -> dict[str, Any]:
     """Create the minimal canonical player row from the provider profile before detail sync."""
     player_id = str(tm_id or "").strip()
-    if not re.fullmatch(r"\\d+", player_id):
+    if not re.fullmatch(r"\d+", player_id):
         raise RuntimeError(f"Geçersiz Transfermarkt oyuncu ID'si: {tm_id!r}")
 
     base = f"{FELIPE_API_BASE}/players/{quote(player_id)}"
