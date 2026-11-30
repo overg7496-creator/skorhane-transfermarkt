@@ -20,6 +20,7 @@ class WorkerLoadSheddingTests(unittest.TestCase):
         self.assertIn('HTTP_TIMEOUT_SECONDS: "120"', self.worker_workflow)
         self.assertIn('SUPABASE_HTTP_TIMEOUT_SECONDS: "120"', self.worker_workflow)
         self.assertIn('SUPABASE_HTTP_MAX_ATTEMPTS: "8"', self.worker_workflow)
+        self.assertEqual(self.worker_workflow.count("SUPABASE_HTTP_MAX_ATTEMPTS:"), 1)
 
     def test_supabase_retry_handles_cloudflare_origin_timeouts(self):
         block = self.sync.split("def supabase_http_request(", 1)[1].split("\ndef ", 1)[0]
