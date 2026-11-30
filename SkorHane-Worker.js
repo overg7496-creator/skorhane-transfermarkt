@@ -8763,7 +8763,7 @@ async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
     return pendingPlayerProfile(tmId);
   }
   if (row && row.payload && row.payload.player) {
-    const payloadId = String(row.payload.player.tm_id || "").replace(/\\D/g, "");
+    const payloadId = String(row.payload.player.tm_id || "").replace(/[^0-9]/g, "");
     if (payloadId && payloadId !== tmId) {
       console.error("Player snapshot ID mismatch:", { requested: tmId, payload: payloadId });
     } else {
