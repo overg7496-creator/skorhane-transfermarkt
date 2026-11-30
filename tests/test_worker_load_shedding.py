@@ -10,6 +10,8 @@ class WorkerLoadSheddingTests(unittest.TestCase):
         cls.workflow = (ROOT / ".github" / "workflows" / "backfill-14-league-player-details.yml").read_text(encoding="utf-8")
         cls.worker_workflow = (ROOT / ".github" / "workflows" / "reusable-refresh-14-league-player-details-worker.yml").read_text(encoding="utf-8")
         cls.sync = (ROOT / "sync" / "sync_transfermarkt.py").read_text(encoding="utf-8")
+        cls.planner = (ROOT / "sync" / "prepare_player_detail_workers.py").read_text(encoding="utf-8")
+        cls.verifier = (ROOT / "sync" / "verify_player_detail_snapshots.py").read_text(encoding="utf-8")
 
     def test_all_four_twenty_worker_waves_are_shed_to_two_concurrent_jobs(self):
         self.assertEqual(self.workflow.count("max-parallel: 2"), 4)
@@ -29,6 +31,14 @@ class WorkerLoadSheddingTests(unittest.TestCase):
                 self.assertIn(status, block)
         self.assertIn("retry_after", block)
         self.assertIn("wait_seconds = min(180", block)
+
+    def test_planner_and_verifier_retry_cloudflare_origin_timeouts(self):
+        for label, source in (("planner", self.planner), ("verifier", self.verifier)):
+            with self.subTest(component=label):
+                for status in ("520", "522", "523", "524"):
+                    self.assertIn(status, source)
+                self.assertIn("retry_after", source)
+                self.assertIn('SUPABASE_HTTP_MAX_ATTEMPTS", "8"', source)
 
     def test_only_fixed_player_ids_are_retried_by_the_new_run(self):
         self.assertIn("parse_detail_player_ids_from_env", self.sync)
