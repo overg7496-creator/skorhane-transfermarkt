@@ -16,6 +16,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "*",
+  "Access-Control-Expose-Headers": "X-Profile-Cache, X-Profile-Snapshot-At",
 };
 const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), {
@@ -4657,17 +4658,15 @@ async function tmPlayerSummary(env, id, fallback = {}) {
   return { photo: row.photo_url || b.imageUrl || b.image_url || b.image || b.photo || "", bio, name: row.name || b.name || fallback.name || "", tmId: playerId };
 }
 
-async function tmPlayer(env, id) {
+async function tmPlayer(env, id, preparedBundle = null) {
   const out = { photo: "", bio: {}, seasons: [], transfers: [], marketValueHistory: [], injuries: [], absences: [], recentMatches: [] };
   const playerId = String(id || "").replace(/\D/g, "");
   if (!playerId) return { ...out, err: "geçersiz Transfermarkt oyuncu kimliği" };
-  const bundleCache = await cached("tm-player-profile-bundle:v7:" + playerId, async () => {
-    // The full historical bundle is materialized in Supabase. This is one indexed
-    // snapshot lookup; no profile-open request rebuilds season/transfer/injury joins.
+  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v8:" + playerId, async () => {
+    // Legacy route: this RPC now reads only a ready snapshot and queues a cache miss.
     const value = await tmDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
-    return { body: value, ttl: value && value.player ? 60 : 10 };
-  });
-  const bundle = bundleCache.body;
+    return { body: value, ttl: value && value.player ? 60 : 5 };
+  })).body;
   const currentSquad = bundle && bundle.current_squad && typeof bundle.current_squad === "object" ? bundle.current_squad : {};
   const currentCompetitionId = String(currentSquad.competition_id || "").trim();
   out.pitchCode = TM_PITCH_LEAGUE_CODES[currentCompetitionId] || "";
@@ -5127,7 +5126,7 @@ function overlayApiFootballCareerFields(rows, apiRows) {
   }
   return list;
 }
-async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId, teamHint = "", posHint = "", espnId = "", initialPhoto = "", pitchId = "", pitchCode = "", pitchYear = "", executionCtx = null) {
+async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId, teamHint = "", posHint = "", espnId = "", initialPhoto = "", pitchId = "", pitchCode = "", pitchYear = "", executionCtx = null, preparedProfileBundle = null, skipExternalEnrichment = false) {
   const st = {};
   const out = { name, photo: "", photos: initialPhoto && /^https?:\/\//i.test(initialPhoto) ? [initialPhoto] : [], bio: {}, seasons: [], sources: st };
   const coach = role === "coach";
@@ -5192,7 +5191,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
           st.transfermarkt = "Transfermarkt oyuncusu bulunamadı";
           return;
         }
-        const result = await tmPlayer(env, id);
+        const result = await tmPlayer(env, id, preparedProfileBundle);
         out.tm = result;
         out.tmId = id;
         const refreshStatus = result.refreshState === "preload-required"
@@ -5297,7 +5296,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     return {date,from,to,fromLogo:move.fromLogo||move.from_logo||'',toLogo:move.toLogo||move.to_logo||'',kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee};
   }).filter(x=>x.from||x.to||x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const transfers=tmTransfers;
-  if(!coach&&(rows.length||transfers.length)){
+  if(!skipExternalEnrichment&&!coach&&(rows.length||transfers.length)){
     const transferLogoRows=[],transferLogoRefs=[];
     for(const move of transfers){
       if(move.from){
@@ -8692,6 +8691,148 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
   })).body;
 }
 
+
+// ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
+const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
+const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const PROFILE_EDGE_VERSION = "v2";
+
+function profileEdgeKey(requestUrl, tmId) {
+  const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
+  return new Request(url.toString(), { method: "GET" });
+}
+function profileHttpResponse(body, cacheState = "MISS") {
+  const ready = !!(body && body.profileReady);
+  const headers = new Headers({
+    ...CORS,
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": ready ? "public, max-age=86400, stale-while-revalidate=604800" : "public, max-age=3, stale-if-error=30",
+    "X-Profile-Cache": cacheState
+  });
+  if (body && body.snapshotAt) headers.set("X-Profile-Snapshot-At", String(body.snapshotAt));
+  return new Response(JSON.stringify(body), { status: 200, headers });
+}
+async function readPlayerSnapshotRow(env, tmId) {
+  const rows = await tmDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1");
+  return rows[0] || null;
+}
+async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") {
+  const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))];
+  if (!ids.length) return { enqueued: 0 };
+  return await tmDbRpc(env, "tm_enqueue_player_profile_snapshots", { p_tm_ids: ids, p_reason: String(reason || "profile_read_miss").slice(0, 120) });
+}
+async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = null) {
+  const bundle = snapshotRow && snapshotRow.payload;
+  if (!bundle || !bundle.player || !bundle.player.tm_id) return null;
+  const dbPlayer = bundle.player;
+  const profile = await playerFull(
+    env, "", String(dbPlayer.name || ""), tmId, "", "", "all", "player", "",
+    String(dbPlayer.team_name || ""), String(dbPlayer.position || ""), "",
+    String(dbPlayer.photo_url || ""), "", "", "", executionCtx, bundle, true
+  );
+  profile.profileReady = true;
+  profile.snapshotPending = false;
+  profile.snapshotAt = snapshotRow.refreshed_at || "";
+  profile.profileSource = "Transfermarkt/Supabase snapshot";
+  return profile;
+}
+async function pendingPlayerProfile(env, tmId) {
+  let summary = { name: "", photo: "", bio: {}, tmId };
+  try { summary = await tmPlayerSummary(env, tmId); } catch (_) {}
+  const name = summary.name || "Oyuncu", photo = summary.photo || "";
+  return {
+    part: "all", role: "player", tmId, profileReady: false, snapshotPending: true,
+    profileSource: "Transfermarkt/Supabase",
+    player: { name, logo: photo, photos: photo ? [photo] : [], slug: "" },
+    photo, photos: photo ? [photo] : [], bio: summary.bio || {},
+    seasons: [], national: [], coach: [], transfers: [], injuries: [], absences: [],
+    marketValueHistory: [], recentMatches: [],
+    sources: { transfermarkt: "Hazır profil paketi arka planda hazırlanıyor." }
+  };
+}
+async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
+  const row = await readPlayerSnapshotRow(env, tmId);
+  if (row && row.payload && row.payload.player) {
+    const profile = await profileBodyFromSnapshot(env, tmId, row, executionCtx);
+    if (profile) return profile;
+  }
+  await enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss");
+  return await pendingPlayerProfile(env, tmId);
+}
+async function refreshPlayerProfileEdgeEntry(env, key, tmId) {
+  try {
+    const body = await loadPreparedPlayerProfile(env, tmId, null);
+    if (!body || !body.profileReady) return;
+    await caches.default.put(key, new Response(JSON.stringify(body), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        // Cache API cache.put/match does not implement stale-while-revalidate.
+        // Keep the object for seven days and enforce a 24h fresh window in code.
+        "Cache-Control": "public, max-age=604800",
+        "X-Profile-Cached-At": String(Date.now()),
+        "X-Profile-Snapshot-At": String(body.snapshotAt || "")
+      }
+    }));
+  } catch (error) {
+    console.error("SkorHane profile edge refresh failed:", String(error && error.message || error));
+  }
+}
+async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx = null) {
+  const key = profileEdgeKey(requestUrl, tmId);
+  const edgeCache = typeof caches !== "undefined" && caches.default ? caches.default : null;
+  if (edgeCache) {
+    const hit = await edgeCache.match(key);
+    if (hit) {
+      const storedAt = Number(hit.headers.get("X-Profile-Cached-At") || 0);
+      const age = storedAt > 0 ? Date.now() - storedAt : PROFILE_EDGE_STALE_MS + 1;
+      if (age <= PROFILE_EDGE_FRESH_MS) return profileHttpResponse(await hit.json(), "HIT");
+      if (age <= PROFILE_EDGE_STALE_MS) {
+        if (executionCtx && typeof executionCtx.waitUntil === "function") executionCtx.waitUntil(refreshPlayerProfileEdgeEntry(env, key, tmId));
+        return profileHttpResponse(await hit.json(), "STALE");
+      }
+    }
+  }
+  const body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+  if (edgeCache && body && body.profileReady) {
+    await edgeCache.put(key, new Response(JSON.stringify(body), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=604800",
+        "X-Profile-Cached-At": String(Date.now()),
+        "X-Profile-Snapshot-At": String(body.snapshotAt || "")
+      }
+    }));
+  }
+  return profileHttpResponse(body, body && body.profileReady ? "MISS" : "PENDING");
+}
+async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
+  const uniqueIds = [...new Set((ids || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))].slice(0, 8);
+  if (!uniqueIds.length) return { profiles: [], pending: [] };
+  const rows = await tmDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=in.(" + uniqueIds.join(",") + ")");
+  const byId = new Map(rows.map(row => [String(row.tm_id), row]));
+  const missing = uniqueIds.filter(id => !byId.has(id));
+  if (missing.length) await enqueuePlayerSnapshots(env, missing, "visible_roster_prefetch");
+  const profiles = [];
+  for (const id of uniqueIds) {
+    const row = byId.get(id);
+    if (!row) continue;
+    const body = await profileBodyFromSnapshot(env, id, row, executionCtx);
+    if (body) profiles.push({ tmId: id, data: body });
+  }
+  return { profiles, pending: missing };
+}
+async function resolveTransfermarktPlayer(env, name, team, position = "") {
+  const safeName = String(name || "").trim().slice(0, 100);
+  if (!safeName) return { found: false, tmId: "", reason: "Oyuncu adı gerekli." };
+  const candidates = await tmSearch(env, safeName);
+  const match = selectPlayerCandidate(candidates, safeName, String(team || "").slice(0, 100), String(position || "").slice(0, 40));
+  return match && match.tm
+    ? { found: true, tmId: String(match.tm), name: match.name || safeName, team: match.team || team || "" }
+    : { found: false, tmId: "", reason: "Transfermarkt oyuncusu güvenli biçimde eşleştirilemedi." };
+}
+
 export default {
   async fetch(request, env, executionCtx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -8797,6 +8938,25 @@ export default {
         const date=(q.get("date")||"").slice(0,10),home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100);
         if(!fixtureId&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away))return json({error:"Eksik oyuncu sorgusu için maç kimliği veya tarih/takım bilgileri gerekli."},400);
         res=await cached("match-absences-route:v1:"+[fixtureId,date,pitchNorm(home),pitchNorm(away)].join(":"),async()=>({body:await apiFootballMatchAbsences(env,{fixtureId,date,home,away}),ttl:1800}));
+      } else if (p === "/player-profile") {
+        const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
+        if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
+        return await getPlayerProfileWithEdgeCache(request.url, env, tmId, executionCtx);
+      } else if (p === "/player-profile-batch") {
+        const ids = String(q.get("ids") || "").split(",").map(value => value.trim()).filter(Boolean);
+        if (!ids.length || ids.length > 8 || ids.some(value => !/^\d{1,20}$/.test(value))) {
+          return json({ error: "En fazla 8 geçerli Transfermarkt oyuncu kimliği gönderilebilir." }, 400);
+        }
+        const result = await buildPlayerProfileBatch(env, ids, executionCtx);
+        return json(result, 200, { "Cache-Control": "no-store", "X-Profile-Cache": "BATCH" });
+      } else if (p === "/player-profile-resolve") {
+        const name = String(q.get("name") || "").trim().slice(0, 100);
+        const team = String(q.get("team") || "").trim().slice(0, 100);
+        const position = String(q.get("pos") || "").trim().slice(0, 40);
+        if (!name) return json({ error: "Oyuncu adı gerekli." }, 400);
+        res = await cached("tm-profile-resolve:v1:" + teamSearchKey(name) + ":" + teamSearchKey(team), async () => ({
+          body: await resolveTransfermarktPlayer(env, name, team, position), ttl: 21600
+        }));
       } else if (p === "/tm-player-photo") {
         const tmId=(q.get("tm")||q.get("id")||"").replace(/\D/g,"");
         if(!tmId)return json({error:"Transfermarkt oyuncu kimliği gerekli."},400);

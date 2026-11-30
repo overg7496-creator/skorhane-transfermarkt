@@ -1,0 +1,49 @@
+name: Validate SkorHane Player Profile Read Model
+
+on:
+  push:
+    branches:
+      - history-import-14-leagues-2026
+    paths:
+      - "SkorHane-Worker.js"
+      - "SkorHane-HTML-kodu-kopyalanabilir.txt"
+      - "database/022_profile_read_model_swr_idb.sql"
+      - "tests/test_profile_read_model_architecture.py"
+      - ".github/workflows/test-profile-read-model.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate Worker and embedded browser JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < SkorHane-Worker.js
+          python - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+          html = Path("SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.I)
+          if not scripts:
+              raise SystemExit("HTML içinde script bulunamadı")
+          for number, source in enumerate(scripts, 1):
+              target = Path(f"/tmp/skorhane-profile-{number}.js")
+              target.write_text(source, encoding="utf-8")
+              subprocess.run(["node", "--check", str(target)], check=True)
+          PY
+      - name: Run profile architecture regression tests
+        run: python -m unittest discover -s tests -p "test_profile_read_model_architecture.py" -v

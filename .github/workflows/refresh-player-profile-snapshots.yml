@@ -12,11 +12,12 @@ on:
       - .github/workflows/refresh-player-profile-snapshots.yml
       - sync/refresh_player_profile_snapshots.py
       - database/021_prebuilt_player_profile_snapshots.sql
+      - database/022_profile_read_model_swr_idb.sql
 
 permissions:
   contents: read
 
-# The SQL objects are installed by database/021_prebuilt_player_profile_snapshots.sql.
+# SQL objects are installed by database/021 and 022.
 concurrency:
   group: skorhane-prepared-player-profile-snapshots
   cancel-in-progress: false
@@ -32,7 +33,7 @@ jobs:
       PROFILE_SNAPSHOT_BATCH_SIZE: "10"
       PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
-      SUPABASE_HTTP_MAX_ATTEMPTS: "6"
+      SUPABASE_HTTP_MAX_ATTEMPTS: "8"
     steps:
       - name: Checkout
         uses: actions/checkout@v4

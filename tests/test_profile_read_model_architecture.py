@@ -1,0 +1,56 @@
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ProfileReadModelArchitectureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
+        cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.sql = (ROOT / "database/022_profile_read_model_swr_idb.sql").read_text(encoding="utf-8")
+
+    def test_worker_separates_profile_performance_and_batch_routes(self):
+        self.assertIn('p === "/player-profile"', self.worker)
+        self.assertIn('p === "/player-profile-batch"', self.worker)
+        self.assertIn('p === "/pitch-player-recent"', self.worker)
+        self.assertIn("profileBodyFromSnapshot", self.worker)
+
+    def test_main_profile_reads_snapshot_without_heavy_rpc(self):
+        start = self.worker.index("async function readPlayerSnapshotRow")
+        end = self.worker.index("async function resolveTransfermarktPlayer", start)
+        section = self.worker[start:end]
+        self.assertIn("tm_player_profile_snapshots?select=tm_id,payload,refreshed_at", section)
+        self.assertNotIn("tm_player_profile_snapshot_get", section)
+        self.assertIn("tm_enqueue_player_profile_snapshots", section)
+
+    def test_cloudflare_cache_has_fresh_and_stale_windows(self):
+        self.assertIn("caches.default", self.worker)
+        self.assertIn("PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000", self.worker)
+        self.assertIn("PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000", self.worker)
+        self.assertIn("stale-while-revalidate=604800", self.worker)
+
+    def test_browser_uses_indexeddb_for_profiles(self):
+        self.assertIn("indexedDB.open(PLAYER_PROFILE_DB_NAME", self.html)
+        self.assertIn("PLAYER_PROFILE_CACHE_LIMIT=600", self.html)
+        self.assertIn("/player-profile-batch?ids=", self.html)
+        self.assertIn("/player-profile?tm=", self.html)
+        self.assertNotIn("localStorage.setItem(playerInfoCacheKey", self.html)
+        self.assertNotIn("localStorage.setItem(playerStatsCacheKey", self.html)
+
+    def test_known_profile_shell_renders_before_hydration(self):
+        open_at = self.html.index("function openPlayer(it)")
+        shell_at = self.html.index("renderPlayer(); // Known row data", open_at)
+        fetch_at = self.html.index("fetchPlayerProfile(my.it).then", open_at)
+        self.assertLess(shell_at, fetch_at)
+
+    def test_sql_never_builds_snapshot_synchronously_and_preserves_values(self):
+        self.assertIn("tm_profile_jsonb_preserve_existing", self.sql)
+        self.assertIn("initial_profile_snapshot_backfill", self.sql)
+        self.assertIn("snapshot_pending", self.sql)
+        self.assertNotIn("v_payload := public.tm_player_profile_bundle(p_tm_id)", self.sql)
+
+
+if __name__ == "__main__":
+    unittest.main()
