@@ -76,7 +76,7 @@ class SyncHelperTests(unittest.TestCase):
         copy = (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         self.assertEqual(worker, copy)
         self.assertIn('const repairCutoff = Date.parse("2026-11-26T12:00:00Z")', worker)
-        self.assertIn('tmDbRpc(env, "tm_player_profile_bundle"', worker)
+        self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', worker)
         self.assertIn("tmPayloadArray", worker)
         self.assertIn("transferClubName", worker)
         self.assertIn('"pf54:"', worker)
@@ -86,7 +86,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertNotIn("queueTmPlayerRefresh(", worker)
         self.assertNotIn("executionCtx.waitUntil(refreshPromise)", worker)
         self.assertIn('state: refreshPlan.required ? "preload-required" : "current"', worker)
-        self.assertIn('tmDbRpc(env, "tm_player_profile_bundle"', worker)
+        self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', worker)
         self.assertIn('refreshRetryAt = refreshState.retryAt', worker)
         self.assertIn('tmRefreshState:', worker)
 
@@ -100,7 +100,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("if (!wantStats) tasks.push", worker)
         self.assertIn("if (wantInfo && coach)", worker)
         self.assertIn("else if (!coach && wantStats)", worker)
-        self.assertIn('tmDbRpc(env, "tm_player_profile_bundle"', worker)
+        self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', worker)
         self.assertIn("bundleSeasonRows", worker)
         self.assertIn("bundleTransfers", worker)
         self.assertIn("bundleMarketValues", worker)
@@ -111,7 +111,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("playerInfoCacheKey=tmId", html)
         self.assertIn("playerStatsCacheKey=tmId", html)
         self.assertIn("infoLoaded:!!cachedLegacyInfo", html)
-        self.assertIn("api('/player?part=all'+qs)", html)
+        self.assertIn("fetchPlayerProfile(it).then(j=>{", html)
         self.assertNotIn("api('/player?part=info'+qs)", html)
         self.assertNotIn("api('/player?part=stats'+qs)", html)
 
@@ -895,7 +895,7 @@ class SyncHelperTests(unittest.TestCase):
     def test_transfermarkt_ui_silently_refreshes_all_player_sections_in_place(self):
         html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         self.assertNotIn("function scheduleTmRefreshProbe", html)
-        self.assertIn("api('/player?part=all'+qs)", html)
+        self.assertIn("fetchPlayerProfile(it).then(j=>{", html)
         self.assertIn("my.info=j;my.stats=j", html)
         self.assertNotIn("api('/player?part=info'+qs)", html)
         self.assertNotIn("api('/player?part=stats'+qs)", html)
@@ -1189,7 +1189,7 @@ class HistoryFallbackTests(unittest.TestCase):
         self.assertNotIn("const careerLogoTask", profile)
         self.assertIn("if (coach && out.afCoach", profile)
         tm_player = worker.split("async function tmPlayer(env, id)", 1)[1].split("async function tsdbPlayer", 1)[0]
-        self.assertIn('tmDbRpc(env, "tm_player_profile_bundle"', tm_player)
+        self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', tm_player)
         self.assertNotIn("queueTmPlayerRefresh(", tm_player)
 
     def test_history_checkpoint_refreshes_current_season_but_keeps_old_seasons(self):
