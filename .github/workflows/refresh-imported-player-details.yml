@@ -68,11 +68,15 @@ jobs:
           set -euo pipefail
           test -n "$SUPABASE_URL"
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          headers=(
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY"
+            -H "Content-Type: application/json"
+          )
+          if [[ "$SUPABASE_SERVICE_ROLE_KEY" != sb_secret_* ]]; then
+            headers+=(-H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY")
+          fi
           response="$(curl --fail-with-body --silent --show-error --max-time 120 \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: application/json" \
-            --data '{}' \
+            "${headers[@]}" --data '{}' \
             "${SUPABASE_URL%/}/rest/v1/rpc/tm_refresh_detail_preseed_candidates_cache")"
           echo "Güncel oyuncu işçi önbelleği yenilendi: $response"
 
@@ -350,9 +354,11 @@ jobs:
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
           headers=(
             -H "apikey: $SUPABASE_SERVICE_ROLE_KEY"
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY"
             -H "Content-Type: application/json"
           )
+          if [[ "$SUPABASE_SERVICE_ROLE_KEY" != sb_secret_* ]]; then
+            headers+=(-H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY")
+          fi
           curl --fail-with-body --silent --show-error --max-time 120 \
             "${headers[@]}" --data '{}' \
             "${SUPABASE_URL%/}/rest/v1/rpc/tm_refresh_detail_preseed_candidates_cache" \
