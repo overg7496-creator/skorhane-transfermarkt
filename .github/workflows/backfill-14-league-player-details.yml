@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 # Never cancel an active player-detail run when a newer commit lands.
-# Each 20-job wave starts only after the previous wave finishes; max-parallel protects PostgREST.
+# Each 20-job wave starts only after the previous wave finishes; all 20 workers run concurrently.
 # Planner batches are capped at 150 players to keep all detail-snapshot reads within PostgREST limits.
 concurrency:
   group: skorhane-14-league-player-details-v5
@@ -57,7 +57,7 @@ jobs:
     needs: prepare-matrix
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase1) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -77,7 +77,7 @@ jobs:
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase2) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -97,7 +97,7 @@ jobs:
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase3) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
@@ -117,7 +117,7 @@ jobs:
     if: ${{ !cancelled() && needs.prepare-matrix.result == 'success' }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.phase4) }}
     uses: ./.github/workflows/reusable-refresh-14-league-player-details-worker.yml
     with:
