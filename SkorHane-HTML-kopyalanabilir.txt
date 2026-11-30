@@ -4589,7 +4589,7 @@ function scheduleVisiblePlayerPrefetch(view){
   setTimeout(()=>{
     if(cur!==view)return;
     candidates.forEach(prefetchPlayerProfile);
-  },180);
+  },40);
 }
 function prefetchPlayerFromElement(node){
   if(!node)return;
