@@ -103,6 +103,6 @@ Snapshot sayısını 400 ile sınırlamak, tüm oyuncuların profilini önceden 
 
 Cloudflare dağıtımı ve GitHub Secrets güncellemesi dış hesap panellerinde yapılır. Secret key verildikten sonra ilk canlı çağrıyı yalnızca Osimhen için yap; genel lig/kadro aktarım workflow'larını başlatma.
 
-## 5. Ücretsiz plan kısıtı
+## 6. Ücretsiz plan kısıtı
 
 Supabase Free veritabanı kotası proje başına 500 MB'tır; düşük etkinlikte bir hafta sonra proje duraklatılabilir. Ücretsiz projeyi canlı tutmak için uygulamadan düzenli gerçek istek gelmesi gerekir. Veri bütçesi ve otomatik duraklatma riski birlikte izlenmelidir.
