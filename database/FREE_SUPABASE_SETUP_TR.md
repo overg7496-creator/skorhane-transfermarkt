@@ -42,6 +42,7 @@ Yeni proje boşken mevcut database klasöründeki şema migration'larını sıra
 - tm_players: yalnızca seçilen 14 ligdeki aktif/güncel oyuncular. Kimlik, ad, takım, mevki, fotoğraf URL'si ve küçük bir biyografi nesnesi.
 - tm_player_season_stats: başlangıçta yalnızca 2023/24, 2024/25, 2025/26 ve 2026/27 sezonlarının normalize edilmiş sayısal toplamları.
 - tm_team_season_squads: aynı dört sezon; yalnızca takım/oyuncu/pozisyon/forma/yaş/nationality/market-value sütunları.
+- tm_league_player_season_totals_cache: yalnızca aynı dört sezonun oyuncu-lig toplamları; gereksiz eski sezon cache satırlarını alma.
 - tm_transfers, tm_market_values, tm_injuries: normalize sütunları koru; JSON payload alanlarını boş nesne bırak (kaynak ayrıntısına ihtiyaç duyulmayan alanlarda).
 - tm_source_records: yalnızca küçük kontrol/metadata kayıtları (club_metadata, competition_table, squad_sync_state, league_stats_player_checkpoint). Oyuncu profil/stat/transfer/değer/sakatlık endpoint'lerinin tam ham JSON kopyalarını buraya alma.
 - tm_player_profile_snapshots: toplu ön-doldurma yok. Worker'ın gerçekten açtığı oyuncular için oluştur; düzenli bakımda public.tm_prune_player_profile_snapshots(400) çalıştır.
@@ -59,7 +60,7 @@ Bu kapsam bir başlangıç bütçesidir, kesin boyut garantisi değildir. Hedef 
 
 ## 3. Snapshot kontrolü
 
-23 numaralı migration sonrası profil snapshot'ları yalnızca istek üzerine üretilir. Temizlik sorgusu:
+23 numaralı migration sonrası profil snapshot'ları yalnızca istek üzerine üretilir. İlk boş veritabanı aktarımında yeni INSERT kayıtları snapshot kuyruğunu topluca doldurmaz; Worker profil açılışında tm_enqueue_player_profile_snapshots RPC'si ile yalnızca istenen oyuncuyu kuyruğa ekler. Sonraki UPDATE/DELETE işlemleri mevcut snapshot'ı geçersiz kılar. Temizlik sorgusu:
 
     select public.tm_prune_player_profile_snapshots(400);
 
