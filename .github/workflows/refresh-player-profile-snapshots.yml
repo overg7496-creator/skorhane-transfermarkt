@@ -13,11 +13,13 @@ on:
       - sync/refresh_player_profile_snapshots.py
       - database/021_prebuilt_player_profile_snapshots.sql
       - database/022_profile_read_model_swr_idb.sql
+      - database/023_profile_snapshot_priority_and_fast_player_lookup.sql
+      - database/024_current_squad_only_snapshot_priority.sql
 
 permissions:
   contents: read
 
-# SQL objects are installed by database/021 and 022. Re-trigger after migration 022 is live.
+# SQL read-model and priority objects are installed by database/021 through 024.
 concurrency:
   group: skorhane-prepared-player-profile-snapshots
   cancel-in-progress: false
@@ -30,7 +32,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      PROFILE_SNAPSHOT_BATCH_SIZE: "1"
+      PROFILE_SNAPSHOT_BATCH_SIZE: "8"
       PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
       SUPABASE_HTTP_MAX_ATTEMPTS: "8"
