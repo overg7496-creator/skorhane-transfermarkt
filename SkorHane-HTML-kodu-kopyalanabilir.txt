@@ -4774,19 +4774,13 @@ async function drainPlayerPrefetchQueue(){
           applyPlayerProfileToView(cur,data);
         }
       }else if(selectedJob(job,tm)){
+        // Batch miss is not followed by a serial single-player request.
+        // Open the identity shell now and poll in the background only.
         cur.it.tm=tm;
-        try{
-          const pending=await api('/player-profile?tm='+encodeURIComponent(tm));
-          if(selectedJob(job,tm)){
-            cur.profileLoading=false;
-            applyPlayerProfileToView(cur,pending);
-          }
-        }catch(_){
-          if(selectedJob(job,tm)){
-            cur.profilePending=true;
-            schedulePlayerProfilePoll(cur);
-          }
-        }
+        cur.profileLoading=false;
+        cur.profilePending=true;
+        renderPlayer();
+        schedulePlayerProfilePoll(cur);
       }
     }
   }catch(_){
