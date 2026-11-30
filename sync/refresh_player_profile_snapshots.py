@@ -43,6 +43,12 @@ def refresh_batch() -> dict:
             return result
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:600]
+            if exc.code == 404 and (
+                "tm_refresh_player_profile_snapshots" in detail
+                or "Could not find the function" in detail
+                or "not found" in detail.lower()
+            ):
+                return {"migration_missing": True, "detail": detail}
             last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
             if exc.code not in {408, 425, 429, 500, 502, 503, 504}:
                 raise last_error from exc
@@ -61,6 +67,14 @@ def main() -> int:
     idle_batches = 0
     while time.monotonic() - started < MAX_RUNTIME:
         result = refresh_batch()
+        if result.get("migration_missing"):
+            print(
+                "Profile snapshot migration is not installed yet; no data was changed. "
+                "Apply database/021_prebuilt_player_profile_snapshots.sql, then run again.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 0
         processed = int(result.get("processed") or 0)
         remaining = int(result.get("remaining") or 0)
         total_processed += processed
