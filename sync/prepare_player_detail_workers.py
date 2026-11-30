@@ -22,6 +22,16 @@ HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
 ATTEMPTS = max(1, int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
 
 
+def supabase_headers(key: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = {"apikey": key}
+    # New sb_secret_ API keys are not JWTs and must not be sent as Bearer tokens.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+    if extra:
+        headers.update(extra)
+    return headers
+
+
 def fetch_rows(base: str, key: str, ids: list[str], cutoff: str) -> list[dict]:
     """Fetch every matching source row, not just PostgREST's first max_rows page."""
     query = (
@@ -39,13 +49,11 @@ def fetch_rows(base: str, key: str, ids: list[str], cutoff: str) -> list[dict]:
     while True:
         request = Request(
             base_url,
-            headers={
-                "apikey": key,
-                "Authorization": f"Bearer {key}",
+            headers=supabase_headers(key, {
                 "Accept": "application/json",
                 "Range-Unit": "items",
                 "Range": f"{offset}-{offset + PAGE_SIZE - 1}",
-            },
+            }),
         )
         last_error: Exception | None = None
         payload: list[dict] | None = None
@@ -99,11 +107,7 @@ def fetch_current_values(base: str, key: str, ids: list[str]) -> set[str]:
         )
         request = Request(
             f"{base}/rest/v1/tm_players?{query}",
-            headers={
-                "apikey": key,
-                "Authorization": f"Bearer {key}",
-                "Accept": "application/json",
-            },
+            headers=supabase_headers(key, {"Accept": "application/json"}),
         )
         last_error: Exception | None = None
         payload: list[dict] | None = None
