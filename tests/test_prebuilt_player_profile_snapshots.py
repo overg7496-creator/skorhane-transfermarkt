@@ -58,22 +58,26 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertNotIn("localStorage.setItem(playerStatsCacheKey", self.html)
 
     def test_background_refresher_drains_queue_in_bounded_batches(self):
+        self.assertIn("tm_enqueue_all_player_profile_snapshots", self.refresher)
+        self.assertIn("tm_storage_budget_status", self.refresher)
         self.assertIn("tm_refresh_player_profile_snapshots", self.refresher)
         self.assertIn("BATCH_SIZE", self.refresher)
         self.assertIn("MAX_RUNTIME", self.refresher)
         self.assertIn("remaining", self.refresher)
-        self.assertIn('exc.code == 404', self.refresher)
-        self.assertIn("migration is not installed yet", self.refresher)
-        self.assertIn("520, 522, 523, 524", self.refresher)
-        self.assertIn("verify_snapshot_coverage", self.refresher)
-        self.assertIn("count_exact_rows", self.refresher)
-        self.assertIn("do not mean the backfill is complete", self.refresher)
+        self.assertIn("rpc_missing", self.refresher)
+        self.assertIn("300 MiB soft stop", self.refresher)
+        self.assertIn("player_count", self.refresher)
+        self.assertIn("snapshot_count", self.refresher)
+        self.assertIn("queue_count", self.refresher)
+        self.assertIn("ALL PROFILES READY", self.refresher)
 
     def test_snapshot_queue_has_a_scheduled_background_runner(self):
         self.assertIn("workflow_dispatch:", self.workflow)
         self.assertIn('cron: "*/10 * * * *"', self.workflow)
-        # Free-plan queue draining is deliberately limited to one snapshot per batch.
+        # Keep the write batch small, and run on the active migration branch as well.
         self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
+        self.assertIn("free-db-transition-pitch-fixes-2026-12", self.workflow)
+        self.assertIn("024_all_player_profiles_storage_budget.sql", self.workflow)
         self.assertIn("refresh_player_profile_snapshots.py", self.workflow)
 
     def test_worker_export_copies_remain_identical(self):
