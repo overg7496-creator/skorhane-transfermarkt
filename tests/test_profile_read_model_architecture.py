@@ -50,6 +50,16 @@ class ProfileReadModelArchitectureTests(unittest.TestCase):
         fetch_at = self.html.index("fetchPlayerProfile(my.it).then", open_at)
         self.assertLess(shell_at, fetch_at)
 
+    def test_cold_snapshot_retries_and_name_resolution_is_prefetch_only(self):
+        self.assertIn("function schedulePlayerProfilePoll(my)", self.html)
+        self.assertIn("schedulePlayerProfilePoll(my);", self.html)
+        self.assertIn("profileResolving:true", self.html)
+        shell_fetch = self.html.split("async function fetchPlayerProfileFromWorker(it)", 1)[1].split("function refreshPlayerProfileInBackground", 1)[0]
+        self.assertIn("role==='__profile_shell_only'", shell_fetch)
+        prefetch = self.html.split("async function drainPlayerPrefetchQueue()", 1)[1].split("function scheduleVisiblePlayerPrefetch", 1)[0]
+        self.assertIn("/player-profile-resolve?", prefetch)
+        self.assertIn("/player-profile-batch?ids=", prefetch)
+
     def test_sql_never_builds_snapshot_synchronously_and_preserves_values(self):
         self.assertIn("tm_profile_jsonb_preserve_existing", self.sql)
         self.assertIn("initial_profile_snapshot_backfill", self.sql)
