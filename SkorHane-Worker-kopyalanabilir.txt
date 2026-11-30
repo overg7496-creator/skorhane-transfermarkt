@@ -8730,6 +8730,8 @@ async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = nu
     String(dbPlayer.team_name || ""), String(dbPlayer.position || ""), "",
     String(dbPlayer.photo_url || ""), "", "", "", executionCtx, bundle, true
   );
+  // Recent performance is exclusively the independent PitchAPI layer.
+  profile.recentMatches = [];
   profile.profileReady = true;
   profile.snapshotPending = false;
   profile.snapshotAt = snapshotRow.refreshed_at || "";

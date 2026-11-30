@@ -106,12 +106,16 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("bundleMarketValues", worker)
         self.assertIn("recentAppearanceRows", worker)
         self.assertIn("readPlayerInfoCache", html)
-        self.assertIn("savePlayerInfoCache(resolvedTmId,j)", html)
-        self.assertIn("savePlayerStatsCache(resolvedTmId,j)", html)
+        self.assertIn("function savePlayerInfoCache(tmId,data)", html)
+        self.assertIn("function savePlayerStatsCache(tmId,data)", html)
         self.assertIn("playerInfoCacheKey=tmId", html)
         self.assertIn("playerStatsCacheKey=tmId", html)
-        self.assertIn("infoLoaded:!!cachedLegacyInfo", html)
-        self.assertIn("fetchPlayerProfile(it).then(j=>{", html)
+        self.assertIn("idbSavePlayerProfile", html)
+        self.assertIn("profileLoading:true", html)
+        self.assertIn("fetchPlayerProfile(my.it).then(j=>{", html)
+        self.assertIn("indexedDB.open(PLAYER_PROFILE_DB_NAME", html)
+        self.assertNotIn("localStorage.setItem(playerInfoCacheKey", html)
+        self.assertNotIn("localStorage.setItem(playerStatsCacheKey", html)
         self.assertNotIn("api('/player?part=info'+qs)", html)
         self.assertNotIn("api('/player?part=stats'+qs)", html)
 
@@ -1185,10 +1189,10 @@ class HistoryFallbackTests(unittest.TestCase):
     def test_player_worker_history_tabs_are_supabase_only(self):
         worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
         profile = worker.split("async function playerFull(", 1)[1].split("// ---------- PitchAPI:", 1)[0]
-        self.assertIn("tmPlayer(env, id)", profile)
+        self.assertIn("tmPlayer(env, id, preparedProfileBundle)", profile)
         self.assertNotIn("const careerLogoTask", profile)
         self.assertIn("if (coach && out.afCoach", profile)
-        tm_player = worker.split("async function tmPlayer(env, id)", 1)[1].split("async function tsdbPlayer", 1)[0]
+        tm_player = worker.split("async function tmPlayer(env, id, preparedBundle = null)", 1)[1].split("async function tsdbPlayer", 1)[0]
         self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', tm_player)
         self.assertNotIn("queueTmPlayerRefresh(", tm_player)
 

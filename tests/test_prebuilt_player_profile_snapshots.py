@@ -16,8 +16,8 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         cls.workflow = (ROOT / ".github" / "workflows" / "refresh-player-profile-snapshots.yml").read_text(encoding="utf-8")
 
     def test_worker_reads_prebuilt_snapshot_rpc_not_heavy_bundle_rpc(self):
-        tm_player = self.worker.split("async function tmPlayer(env, id)", 1)[1].split("\nasync function ", 1)[0]
-        self.assertIn("tm-player-profile-bundle:v7:", tm_player)
+        tm_player = self.worker.split("async function tmPlayer(env, id, preparedBundle = null)", 1)[1].split("\nasync function ", 1)[0]
+        self.assertIn("tm-player-profile-bundle:v8:", tm_player)
         self.assertIn('"tm_player_profile_snapshot_get"', tm_player)
         self.assertNotIn('"tm_player_profile_bundle"', tm_player)
         self.assertIn('"pf54:"', self.worker)
@@ -45,13 +45,17 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
 
     def test_first_click_reuses_singleflight_prefetch_and_local_cache(self):
         self.assertIn("function fetchPlayerProfile(it)", self.html)
-        self.assertIn("fetchPlayerProfile(it).then(j=>{", self.html)
+        self.assertIn("fetchPlayerProfile(my.it).then(j=>{", self.html)
         self.assertIn("PLAYER_PROFILE_REQUESTS", self.html)
-        self.assertIn("PLAYER_PREFETCH_CONCURRENCY=2", self.html)
+        self.assertIn("PLAYER_PREFETCH_BATCH_SIZE=8", self.html)
         self.assertIn("scheduleVisiblePlayerPrefetch(cur)", self.html)
         self.assertIn("IntersectionObserver", self.html)
         self.assertIn("event=>{", self.html)
-        self.assertIn("fetchPlayerProfile(job.item).catch(()=>{})", self.html)
+        self.assertIn("/player-profile-batch?ids=", self.html)
+        self.assertIn("idbReadPlayerProfile", self.html)
+        self.assertIn("PLAYER_PROFILE_CACHE_LIMIT=600", self.html)
+        self.assertNotIn("localStorage.setItem(playerInfoCacheKey", self.html)
+        self.assertNotIn("localStorage.setItem(playerStatsCacheKey", self.html)
 
     def test_background_refresher_drains_queue_in_bounded_batches(self):
         self.assertIn("tm_refresh_player_profile_snapshots", self.refresher)
