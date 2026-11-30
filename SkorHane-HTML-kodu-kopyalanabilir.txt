@@ -4375,6 +4375,7 @@ function renderSearch(){
   $('#psr').innerHTML=h;
   loadSearchTransfermarktPhotos(cur);
   loadSearchShowcasePlayers(cur);
+  scheduleVisiblePlayerPrefetch(cur);
 }
 const srcText=j=>'';
 const srcShort=j=>'';
@@ -4494,6 +4495,132 @@ function readPlayerInfoCache(tmId){try{const id=playerCacheTmId(tmId);if(!id)ret
 function savePlayerInfoCache(tmId,data){try{const id=playerCacheTmId(tmId);if(id&&data&&typeof data==='object'&&data.bio&&typeof data.bio==='object')localStorage.setItem(playerInfoCacheKey(id),JSON.stringify({savedAt:Date.now(),data}))}catch(_){}}
 function readPlayerStatsCache(tmId){try{const id=playerCacheTmId(tmId);if(!id)return null;const raw=localStorage.getItem(playerStatsCacheKey(id))||localStorage.getItem('skorhane.playerstats.tm.v14.'+id);if(!raw)return null;const x=JSON.parse(raw),age=Date.now()-Number(x.savedAt||0);return x&&Number.isFinite(age)&&age>=0&&x.data&&Array.isArray(x.data.seasons)?{...x.data,__cacheStale:age>10*60e3}:null}catch(_){return null}}
 function savePlayerStatsCache(tmId,data){try{const id=playerCacheTmId(tmId);if(id&&data&&Array.isArray(data.seasons))localStorage.setItem(playerStatsCacheKey(id),JSON.stringify({savedAt:Date.now(),data}))}catch(_){}}
+// Cold-profile prefetch: visible player rows are prepared before the first click.
+const PLAYER_PROFILE_REQUESTS=new Map();
+const PLAYER_PROFILE_RESULTS=new Map();
+const PLAYER_PREFETCH_QUEUE=[];
+const PLAYER_PREFETCH_QUEUED=new Set();
+let PLAYER_PREFETCH_ACTIVE=0;
+const PLAYER_PREFETCH_CONCURRENCY=2;
+function playerTmValue(it){
+  const value=it&&it.tm;
+  return String(value&&typeof value==='object'?(value.tm_id||value.id||''):value||it&&it.transfermarktId||'').trim();
+}
+function playerProfileQuery(it,part='all'){
+  const photo=Array.isArray(it&&it.photos)&&it.photos.length?it.photos[0]:it&&(it.logo||it.photo||it.image)||'';
+  const params=new URLSearchParams({
+    part,
+    slug:String(it&& (it.slug||slugOf(it.url||it.link))||''),
+    name:String(it&&it.name||''),
+    tm:playerTmValue(it),
+    tsdb:String(it&&(it.tsdb||it.tsdbPlayerId)||''),
+    af:String(it&&(it.af||it.afPlayerId)||''),
+    espn:String(it&&(it.espn||it.espnPlayerId)||''),
+    team:String(it&&(it.team||it.teamName)||''),
+    pos:String(it&&(it.pos||it.position)||''),
+    wiki:String(it&&it.wiki||''),
+    pitch:String(it&&it.pitchId||''),
+    pitchCode:String(it&&(it.pitchCode||it.pitchLeagueCode)||guessPitchCodeFromTeam(it&&(it.team||it.teamName)||'')||''),
+    pitchYear:String(it&&it.pitchYear||''),
+    photo:String(photo||'')
+  });
+  if(it&&it.role==='coach')params.set('role','coach');
+  return params.toString();
+}
+function playerProfileRequestKey(it){
+  const tm=playerCacheTmId(playerTmValue(it));
+  if(tm)return 'tm:'+tm;
+  const name=String(it&&it.name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const team=String(it&&(it.team||it.teamName)||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  return 'name:'+name+'|'+team;
+}
+function fetchPlayerProfile(it){
+  if(!it||!it.name)return Promise.reject(new Error('Oyuncu adı eksik'));
+  const key=playerProfileRequestKey(it),now=Date.now();
+  const saved=PLAYER_PROFILE_RESULTS.get(key);
+  if(saved&&now-saved.at<30000)return Promise.resolve(saved.data);
+  if(PLAYER_PROFILE_REQUESTS.has(key))return PLAYER_PROFILE_REQUESTS.get(key);
+  const request=api('/player?'+playerProfileQuery(it,'all')).then(data=>{
+    const resolved=playerCacheTmId(data&&data.tmId||playerTmValue(it));
+    if(resolved){
+      it.tm=resolved;
+      savePlayerInfoCache(resolved,data);
+      savePlayerStatsCache(resolved,data);
+      const resolvedKey='tm:'+resolved;
+      PLAYER_PROFILE_RESULTS.set(resolvedKey,{at:Date.now(),data});
+    }
+    PLAYER_PROFILE_RESULTS.set(key,{at:Date.now(),data});
+    while(PLAYER_PROFILE_RESULTS.size>80)PLAYER_PROFILE_RESULTS.delete(PLAYER_PROFILE_RESULTS.keys().next().value);
+    return data;
+  }).finally(()=>PLAYER_PROFILE_REQUESTS.delete(key));
+  PLAYER_PROFILE_REQUESTS.set(key,request);
+  return request;
+}
+function drainPlayerPrefetchQueue(){
+  while(PLAYER_PREFETCH_ACTIVE<PLAYER_PREFETCH_CONCURRENCY&&PLAYER_PREFETCH_QUEUE.length){
+    const job=PLAYER_PREFETCH_QUEUE.shift();
+    PLAYER_PREFETCH_QUEUED.delete(job.key);
+    PLAYER_PREFETCH_ACTIVE++;
+    fetchPlayerProfile(job.item).catch(()=>{}).finally(()=>{
+      PLAYER_PREFETCH_ACTIVE=Math.max(0,PLAYER_PREFETCH_ACTIVE-1);
+      drainPlayerPrefetchQueue();
+    });
+  }
+}
+function prefetchPlayerProfile(it){
+  if(!it||!it.name||it.role==='coach')return;
+  const tm=playerCacheTmId(playerTmValue(it));
+  if(tm){
+    const info=readPlayerInfoCache(tm),stats=readPlayerStatsCache(tm);
+    if(info&&stats&&!info.__cacheStale&&!stats.__cacheStale)return;
+  }
+  const key=playerProfileRequestKey(it);
+  const hit=PLAYER_PROFILE_RESULTS.get(key);
+  if(hit&&Date.now()-hit.at<30000||PLAYER_PROFILE_REQUESTS.has(key)||PLAYER_PREFETCH_QUEUED.has(key))return;
+  if(PLAYER_PREFETCH_QUEUE.length>=24)return;
+  PLAYER_PREFETCH_QUEUED.add(key);
+  PLAYER_PREFETCH_QUEUE.push({key,item:{...it}});
+  drainPlayerPrefetchQueue();
+}
+function scheduleVisiblePlayerPrefetch(view){
+  if(!view||view!==cur||view.kind!=='search'||view.type!=='player'||!Array.isArray(view.items))return;
+  const candidates=view.items.slice(0,6).filter(item=>playerCacheTmId(playerTmValue(item)));
+  if(!candidates.length)return;
+  setTimeout(()=>{
+    if(cur!==view)return;
+    candidates.forEach(prefetchPlayerProfile);
+  },180);
+}
+function prefetchPlayerFromElement(node){
+  if(!node)return;
+  const row=node.closest('.pr[data-pr]');
+  if(row&&cur&&cur.kind==='search'&&Array.isArray(cur.items)){
+    const item=cur.items[Number(row.dataset.pr)];
+    if(item)prefetchPlayerProfile(item);
+    return;
+  }
+  const name=node.dataset.playerProfile||'';
+  if(!name)return;
+  prefetchPlayerProfile({
+    name,
+    team:node.dataset.playerTeam||'',
+    pos:node.dataset.playerPos||'',
+    tm:node.dataset.tmId||'',
+    pitchId:node.dataset.pitchId||node.dataset.matchPlayerId||'',
+    pitchCode:node.dataset.pitchCode||'',
+    pitchYear:node.dataset.pitchYear||'',
+    role:node.dataset.playerRole||'player'
+  });
+}
+document.addEventListener('pointerover',event=>{
+  const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile]');
+  if(!node||node.contains(event.relatedTarget))return;
+  prefetchPlayerFromElement(node);
+},{passive:true});
+document.addEventListener('touchstart',event=>{
+  const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile]');
+  if(node)prefetchPlayerFromElement(node);
+},{passive:true});
 function loadPitchPlayerRecent(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return;
   const base=Array.isArray(my.stats&&my.stats.recentMatches)?my.stats.recentMatches:[];
@@ -4559,7 +4686,7 @@ async function loadPitchPlayerProfilePhoto(my){
 }
 function openPlayer(it){
   if(!it||!it.name)return;
-  const initialTmId=playerCacheTmId(it.tm||it.transfermarktId||'');
+  const initialTmId=playerCacheTmId(playerTmValue(it));
   const cachedLegacyInfo=it.role==='coach'?null:readPlayerInfoCache(initialTmId);
   const cachedLegacyStats=it.role==='coach'?null:readPlayerStatsCache(initialTmId);
   const cachedRecent=Array.isArray(cachedLegacyStats&&cachedLegacyStats.recentMatches)?cachedLegacyStats.recentMatches:[];
@@ -4574,8 +4701,8 @@ function openPlayer(it){
   };
   $('#shTitle').textContent=trPlayerName(it.name);$('#sheet').scrollTop=0;
   renderPlayer();
-  const my=cur,qs='&slug='+encodeURIComponent(it.slug||slugOf(it.url||it.link)||'')+'&name='+encodeURIComponent(it.name)+'&tm='+encodeURIComponent(it.tm||it.transfermarktId||'')+'&tsdb='+encodeURIComponent(it.tsdb||it.tsdbPlayerId||'')+'&af='+encodeURIComponent(it.af||it.afPlayerId||'')+'&espn='+encodeURIComponent(it.espn||it.espnPlayerId||'')+'&team='+encodeURIComponent(it.team||it.teamName||'')+'&pos='+encodeURIComponent(it.pos||it.position||'')+'&wiki='+encodeURIComponent(it.wiki||'')+'&pitch='+encodeURIComponent(it.pitchId||'')+'&pitchCode='+encodeURIComponent(it.pitchCode||it.pitchLeagueCode||guessPitchCodeFromTeam(it.team||it.teamName||'')||'')+'&pitchYear='+encodeURIComponent(it.pitchYear||'')+'&photo='+encodeURIComponent((Array.isArray(it.photos)&&it.photos[0])||it.logo||it.photo||'')+(it.role==='coach'?'&role=coach':'');
-  api('/player?part=all'+qs).then(j=>{
+  const my=cur;
+  fetchPlayerProfile(it).then(j=>{
     if(cur!==my)return;
     const resolvedTmId=playerCacheTmId(j.tmId||my.it.tm||my.it.transfermarktId||'');
     if(resolvedTmId)my.it.tm=resolvedTmId;
