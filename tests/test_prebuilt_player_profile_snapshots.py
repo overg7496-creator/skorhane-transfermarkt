@@ -1,0 +1,67 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
+        cls.worker_copy = (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.worker_copy_alt = (ROOT / "SkorHane-Worker-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.sql = (ROOT / "database" / "021_prebuilt_player_profile_snapshots.sql").read_text(encoding="utf-8")
+        cls.refresher = (ROOT / "sync" / "refresh_player_profile_snapshots.py").read_text(encoding="utf-8")
+
+    def test_worker_reads_prebuilt_snapshot_rpc_not_heavy_bundle_rpc(self):
+        tm_player = self.worker.split("async function tmPlayer(env, id)", 1)[1].split("\nasync function ", 1)[0]
+        self.assertIn("tm-player-profile-bundle:v7:", tm_player)
+        self.assertIn('"tm_player_profile_snapshot_get"', tm_player)
+        self.assertNotIn('"tm_player_profile_bundle"', tm_player)
+        self.assertIn('"pf54:"', self.worker)
+
+    def test_snapshot_payload_keeps_existing_full_bundle_history(self):
+        self.assertIn("public.tm_player_profile_bundle(p_tm_id)", self.sql)
+        self.assertIn("payload jsonb not null", self.sql)
+        self.assertIn("tm_player_profile_snapshot_get", self.sql)
+        self.assertIn("tm_refresh_player_profile_snapshots", self.sql)
+        self.assertIn("for update skip locked", self.sql.lower())
+        # No broad write/re-import of player history is part of the snapshot migration.
+        self.assertNotIn("delete from public.tm_appearances", self.sql)
+        self.assertNotIn("delete from public.tm_transfers", self.sql)
+        self.assertNotIn("delete from public.tm_player_season_stats", self.sql)
+
+    def test_source_changes_enqueue_only_related_player(self):
+        self.assertIn("tm_player_season_stats", self.sql)
+        self.assertIn("tm_transfers", self.sql)
+        self.assertIn("tm_market_values", self.sql)
+        self.assertIn("tm_appearances", self.sql)
+        self.assertIn("tm_injuries", self.sql)
+        self.assertIn("tm_source_records", self.sql)
+        self.assertIn("tm_team_season_squads", self.sql)
+        self.assertIn("insert into public.tm_player_profile_snapshot_refresh_queue", self.sql)
+
+    def test_first_click_reuses_singleflight_prefetch_and_local_cache(self):
+        self.assertIn("function fetchPlayerProfile(it)", self.html)
+        self.assertIn("fetchPlayerProfile(it).then(j=>{", self.html)
+        self.assertIn("PLAYER_PROFILE_REQUESTS", self.html)
+        self.assertIn("PLAYER_PREFETCH_CONCURRENCY=2", self.html)
+        self.assertIn("scheduleVisiblePlayerPrefetch(cur)", self.html)
+        self.assertIn("IntersectionObserver", self.html)
+        self.assertIn("event=>{", self.html)
+        self.assertIn("fetchPlayerProfile(job.item).catch(()=>{})", self.html)
+
+    def test_background_refresher_drains_queue_in_bounded_batches(self):
+        self.assertIn("tm_refresh_player_profile_snapshots", self.refresher)
+        self.assertIn("BATCH_SIZE", self.refresher)
+        self.assertIn("MAX_RUNTIME", self.refresher)
+        self.assertIn("remaining", self.refresher)
+
+    def test_worker_export_copies_remain_identical(self):
+        self.assertEqual(self.worker, self.worker_copy)
+        self.assertEqual(self.worker, self.worker_copy_alt)
+
+
+if __name__ == "__main__":
+    unittest.main()
