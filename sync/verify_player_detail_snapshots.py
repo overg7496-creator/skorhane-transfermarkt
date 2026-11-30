@@ -30,6 +30,16 @@ HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
 HTTP_ATTEMPTS = max(1, int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
 
 
+def supabase_headers(key: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = {"apikey": key}
+    # New sb_secret_ API keys are not JWTs and must not be sent as Bearer tokens.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+    if extra:
+        headers.update(extra)
+    return headers
+
+
 def fetch_json_with_retry(request: Request, *, operation: str) -> list[dict]:
     """Retry transient Supabase/PostgREST overload with bounded exponential backoff."""
     transient_statuses = {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}
@@ -110,7 +120,7 @@ def fetch_current_values(player_ids: list[str]) -> set[str]:
         query = f"select=tm_id,current_market_value_eur&tm_id=in.({','.join(chunk)})&limit=1000"
         request = Request(
             f"{base}/rest/v1/tm_players?{query}",
-            headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"},
+            headers=supabase_headers(key, {"Accept": "application/json"}),
         )
         payload = fetch_json_with_retry(request, operation="Güncel piyasa değeri kontrolü")
         for row in payload:
@@ -149,13 +159,11 @@ def fetch_records(player_ids: list[str]) -> set[tuple[str, str]]:
         while True:
             request = Request(
                 base_url,
-                headers={
-                    "apikey": key,
-                    "Authorization": f"Bearer {key}",
+                headers=supabase_headers(key, {
                     "Accept": "application/json",
                     "Range-Unit": "items",
                     "Range": f"{page_offset}-{page_offset + VERIFY_PAGE_SIZE - 1}",
-                },
+                }),
             )
             payload = fetch_json_with_retry(request, operation="Supabase kayıt kontrolü")
             for row in payload:
