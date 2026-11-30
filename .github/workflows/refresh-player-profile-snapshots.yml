@@ -16,6 +16,7 @@ on:
 permissions:
   contents: read
 
+# The SQL objects are installed by database/021_prebuilt_player_profile_snapshots.sql.
 concurrency:
   group: skorhane-prepared-player-profile-snapshots
   cancel-in-progress: false
