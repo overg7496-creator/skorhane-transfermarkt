@@ -15,6 +15,7 @@ permissions:
 # Each wave retains its 20 fixed workers, but only TWO workers may query Supabase at the same time.
 # Previous 20-way fan-out caused slow tm_players reads and Cloudflare 522 origin timeouts.
 # The planner still caps source-record batches at 150 rows to stay under PostgREST page limits.
+# Supabase 520/522/523/524 responses are retried using Cloudflare Retry-After hints.
 concurrency:
   group: skorhane-14-league-player-details-v5
   cancel-in-progress: true
