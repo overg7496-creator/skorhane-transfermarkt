@@ -8738,6 +8738,7 @@ async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = nu
   profile.profileSource = "Transfermarkt/Supabase snapshot";
   return profile;
 }
+// Profile misses return a lightweight shell; queueing is detached from the user response.
 function pendingPlayerProfile(tmId) {
   // Never make a profile miss wait for a second player lookup or an external source.
   // The clicked list row already supplies the identity shell; the UI hydrates it later.
