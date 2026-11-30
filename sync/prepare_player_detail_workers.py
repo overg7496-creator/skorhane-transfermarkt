@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 MANIFEST = Path(__file__).resolve().parents[1] / "config" / "14-league-player-detail-workers.json"
 REQUIRED = {"player_market_values", "player_transfers", "player_stats", "player_injuries"}
 PROFILE = "player_profile"
-BATCH = 150  # Keep five source snapshots per player below the 1,000-row PostgREST page cap.
+BATCH = 50  # Small indexed reads reduce PostgREST/DB pressure; five snapshot types stay below the page cap.
 PAGE_SIZE = 1000
 HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
 ATTEMPTS = max(1, int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
@@ -108,21 +108,33 @@ def fetch_current_values(base: str, key: str, ids: list[str]) -> set[str]:
         last_error: Exception | None = None
         payload: list[dict] | None = None
         for attempt in range(ATTEMPTS):
+            retry_after_seconds = 0.0
             try:
-                with urlopen(request, timeout=90) as response:
+                with urlopen(request, timeout=HTTP_TIMEOUT) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                 if not isinstance(payload, list):
                     raise RuntimeError("Güncel piyasa değeri yanıtı liste değil.")
                 break
             except HTTPError as exc:
-                detail = exc.read().decode("utf-8", errors="replace")[:500]
+                detail = exc.read().decode("utf-8", errors="replace")[:1000]
                 last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
-                if exc.code not in {408, 425, 429, 500, 502, 503, 504}:
+                if exc.code not in {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}:
                     raise last_error from exc
+                try:
+                    retry_after_seconds = max(retry_after_seconds, float(exc.headers.get("Retry-After") or 0))
+                except (TypeError, ValueError):
+                    pass
+                try:
+                    error_payload = json.loads(detail)
+                    if isinstance(error_payload, dict):
+                        retry_after_seconds = max(retry_after_seconds, float(error_payload.get("retry_after") or 0))
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    pass
             except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 last_error = exc
             if attempt + 1 < ATTEMPTS:
-                wait = min(60, 5 * (2 ** attempt)) + random.uniform(1, 5)
+                backoff = min(45, 3 * (2 ** attempt))
+                wait = min(180, max(backoff, retry_after_seconds)) + random.uniform(1, 4)
                 print(f"Güncel piyasa değeri ön kontrol geçici hata: {last_error}; {wait:.1f} sn bekleniyor", flush=True)
                 time.sleep(wait)
         if payload is None:
