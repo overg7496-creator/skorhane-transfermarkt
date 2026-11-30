@@ -899,7 +899,7 @@ class SyncHelperTests(unittest.TestCase):
     def test_transfermarkt_ui_silently_refreshes_all_player_sections_in_place(self):
         html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         self.assertNotIn("function scheduleTmRefreshProbe", html)
-        self.assertIn("fetchPlayerProfile(it).then(j=>{", html)
+        self.assertIn("fetchPlayerProfile(my.it).then(j=>{", html)
         self.assertIn("my.info=j;my.stats=j", html)
         self.assertNotIn("api('/player?part=info'+qs)", html)
         self.assertNotIn("api('/player?part=stats'+qs)", html)

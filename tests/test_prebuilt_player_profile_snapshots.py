@@ -65,6 +65,9 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn('exc.code == 404', self.refresher)
         self.assertIn("migration is not installed yet", self.refresher)
         self.assertIn("520, 522, 523, 524", self.refresher)
+        self.assertIn("verify_snapshot_coverage", self.refresher)
+        self.assertIn("count_exact_rows", self.refresher)
+        self.assertIn("do not mean the backfill is complete", self.refresher)
 
     def test_snapshot_queue_has_a_scheduled_background_runner(self):
         self.assertIn("workflow_dispatch:", self.workflow)

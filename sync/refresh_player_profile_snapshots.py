@@ -61,6 +61,65 @@ def refresh_batch() -> dict:
     raise RuntimeError(f"Snapshot refresh failed after {MAX_ATTEMPTS} attempts: {last_error}") from last_error
 
 
+def count_exact_rows(table_name: str) -> int:
+    if table_name not in {"tm_players", "tm_player_profile_snapshots"}:
+        raise ValueError("Unexpected table for snapshot readiness check.")
+    url = SUPABASE_URL + "/rest/v1/" + table_name + "?select=tm_id&limit=1"
+    request = Request(
+        url,
+        method="GET",
+        headers={
+            "apikey": SERVICE_ROLE_KEY,
+            "Authorization": "Bearer " + SERVICE_ROLE_KEY,
+            "Accept": "application/json",
+            "Prefer": "count=exact",
+            "Range": "0-0",
+        },
+    )
+    last_error: Exception | None = None
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            with urlopen(request, timeout=HTTP_TIMEOUT) as response:
+                response.read()
+                content_range = response.headers.get("Content-Range", "")
+            total = content_range.rsplit("/", 1)[-1]
+            if total == "*" or not total.isdigit():
+                raise RuntimeError(
+                    f"Supabase did not return an exact count for {table_name}: {content_range!r}"
+                )
+            return int(total)
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:600]
+            last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
+            if exc.code not in {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}:
+                raise last_error from exc
+        except (URLError, TimeoutError, OSError, RuntimeError) as exc:
+            last_error = exc
+        if attempt + 1 < MAX_ATTEMPTS:
+            delay = min(60, 5 * (2**attempt)) + random.uniform(0.5, 3.0)
+            print(f"Temporary count-check error; retry {attempt + 1}/{MAX_ATTEMPTS} in {delay:.1f}s: {last_error}", flush=True)
+            time.sleep(delay)
+    raise RuntimeError(
+        f"Could not verify {table_name} row count after {MAX_ATTEMPTS} attempts: {last_error}"
+    ) from last_error
+
+
+def verify_snapshot_coverage() -> tuple[int, int]:
+    player_count = count_exact_rows("tm_players")
+    snapshot_count = count_exact_rows("tm_player_profile_snapshots")
+    print(
+        f"Prepared snapshot coverage: {snapshot_count}/{player_count} imported players",
+        flush=True,
+    )
+    if snapshot_count < player_count:
+        raise RuntimeError(
+            f"Snapshot queue is empty but {player_count - snapshot_count} imported players "
+            "still have no prepared profile. Apply database/022_profile_read_model_swr_idb.sql "
+            "and rerun the snapshot queue; zero queued rows do not mean the backfill is complete."
+        )
+    return player_count, snapshot_count
+
+
 def main() -> int:
     started = time.monotonic()
     total_processed = 0
@@ -83,7 +142,12 @@ def main() -> int:
             flush=True,
         )
         if remaining == 0:
-            print(f"All profile snapshots are ready. Total refreshed: {total_processed}", flush=True)
+            player_count, snapshot_count = verify_snapshot_coverage()
+            print(
+                f"All profile snapshots are ready. Players={player_count}, snapshots={snapshot_count}, "
+                f"refreshed in this run={total_processed}",
+                flush=True,
+            )
             return 0
         if processed == 0:
             idle_batches += 1
