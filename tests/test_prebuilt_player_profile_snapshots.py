@@ -13,6 +13,7 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.sql = (ROOT / "database" / "021_prebuilt_player_profile_snapshots.sql").read_text(encoding="utf-8")
         cls.refresher = (ROOT / "sync" / "refresh_player_profile_snapshots.py").read_text(encoding="utf-8")
+        cls.workflow = (ROOT / ".github" / "workflows" / "refresh-player-profile-snapshots.yml").read_text(encoding="utf-8")
 
     def test_worker_reads_prebuilt_snapshot_rpc_not_heavy_bundle_rpc(self):
         tm_player = self.worker.split("async function tmPlayer(env, id)", 1)[1].split("\nasync function ", 1)[0]
@@ -57,6 +58,14 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("BATCH_SIZE", self.refresher)
         self.assertIn("MAX_RUNTIME", self.refresher)
         self.assertIn("remaining", self.refresher)
+        self.assertIn('exc.code == 404', self.refresher)
+        self.assertIn("migration is not installed yet", self.refresher)
+
+    def test_snapshot_queue_has_a_scheduled_background_runner(self):
+        self.assertIn("workflow_dispatch:", self.workflow)
+        self.assertIn('cron: "*/10 * * * *"', self.workflow)
+        self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"10\"", self.workflow)
+        self.assertIn("refresh_player_profile_snapshots.py", self.workflow)
 
     def test_worker_export_copies_remain_identical(self):
         self.assertEqual(self.worker, self.worker_copy)
