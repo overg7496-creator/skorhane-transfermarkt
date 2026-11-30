@@ -72,7 +72,8 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
     def test_snapshot_queue_has_a_scheduled_background_runner(self):
         self.assertIn("workflow_dispatch:", self.workflow)
         self.assertIn('cron: "*/10 * * * *"', self.workflow)
-        self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"4\"", self.workflow)
+        # Free-plan queue draining is deliberately limited to one snapshot per batch.
+        self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
         self.assertIn("refresh_player_profile_snapshots.py", self.workflow)
 
     def test_worker_export_copies_remain_identical(self):
