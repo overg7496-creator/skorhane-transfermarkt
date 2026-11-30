@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       phase:
-        description: Sequential wave number (1-3)
+        description: Sequential wave number (1-4)
         required: true
         type: number
       competition_id:
