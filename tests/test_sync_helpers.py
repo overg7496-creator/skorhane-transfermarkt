@@ -60,6 +60,45 @@ class SyncHelperTests(unittest.TestCase):
     def test_player_id_from_profile_url(self):
         self.assertEqual(sync.player_id_from_row({"url": "https://www.transfermarkt.com/x/profil/spieler/12345"}), "12345")
 
+    def test_one_player_bootstrap_creates_missing_tm_player_from_felipe_profile(self):
+        from unittest.mock import patch
+
+        profile = {
+            "id": "401923",
+            "name": "Victor Osimhen",
+            "currentClub": {"id": "14171", "name": "Galatasaray"},
+            "position": {"main": "Centre-Forward"},
+            "imageUrl": "https://img.example.test/osimhen.jpg",
+        }
+        with (
+            patch.object(sync, "fetch_player_payload", return_value=profile) as fetch,
+            patch.object(sync, "upsert_player") as upsert,
+        ):
+            result = sync.seed_missing_player_from_felipe_profile("401923")
+
+        self.assertEqual(result["tm_id"], "401923")
+        self.assertEqual(result["name"], "Victor Osimhen")
+        fetch.assert_called_once()
+        upsert.assert_called_once_with("401923", "felipeall", {
+            "name": "Victor Osimhen",
+            "team_name": "Galatasaray",
+            "position": "Centre-Forward",
+            "photo_url": "https://img.example.test/osimhen.jpg",
+            "profile_payload": profile,
+        })
+
+    def test_one_player_bootstrap_rejects_mismatched_transfermarkt_id(self):
+        from unittest.mock import patch
+
+        with (
+            patch.object(sync, "fetch_player_payload", return_value={"id": "999999", "name": "Wrong Player"}),
+            patch.object(sync, "upsert_player") as upsert,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "profil ID'si eşleşmedi"):
+                sync.seed_missing_player_from_felipe_profile("401923")
+        upsert.assert_not_called()
+
+
     def test_query_tokens_are_redacted_from_logged_urls(self):
         self.assertEqual(
             sync.safe_url_for_log("https://api.example.test/v2/runs?token=ABC123&wait=10"),
