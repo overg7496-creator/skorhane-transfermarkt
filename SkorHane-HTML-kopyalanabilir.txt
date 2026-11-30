@@ -4887,66 +4887,33 @@ if(typeof MutationObserver!=='undefined'&&document.body){
 }
 function loadPitchPlayerRecent(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return;
+  // Render only the last matches already stored in the prebuilt Supabase profile.
+  // No PitchAPI request is made after a player click.
   const base=Array.isArray(my.stats&&my.stats.recentMatches)?my.stats.recentMatches:[];
-  if(base.length){
-    my.pitchRecentMatches=base;
-    my.pitchRecentLoading=false;my.pitchRecentLoaded=true;my.pitchRecentError='';
-  }else{
-    my.pitchRecentLoading=true;my.pitchRecentLoaded=false;my.pitchRecentError='';
-  }
-  renderPlayer();
-  if(my.pitchRecentEnrichmentAttempted)return;
-  const team=String(my.info&&my.info.bio&&my.info.bio['Şu Anki Takım']||my.it.team||my.it.teamName||'').trim();
-  const code=String(my.info&&my.info.pitchCode||my.it.pitchCode||my.it.pitchLeagueCode||my.it.leagueCode||guessPitchCodeFromTeam(team)||my.prev&&my.prev.code||'').trim();
-  if(!team||!code){
-    if(!my.infoLoaded)return;
-    my.pitchRecentEnrichmentAttempted=true;
-    my.pitchRecentLoading=false;my.pitchRecentLoaded=true;my.pitchRecentError='';
-    renderPlayer();return;
-  }
+  my.pitchRecentMatches=base.slice(0,13);
+  my.pitchRecentLoading=false;
+  my.pitchRecentLoaded=true;
+  my.pitchRecentError='';
   my.pitchRecentEnrichmentAttempted=true;
-  const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(Number(my.it.pitchYear)||currentTeamSeason()),player:String(my.it.pitchId||''),limit:'13'});
-  api('/pitch-player-recent?'+params.toString()).then(result=>{
-    if(cur!==my)return;
-    const pitchRows=Array.isArray(result&&result.matches)?result.matches:[];
-    const current=Array.isArray(my.pitchRecentMatches)?my.pitchRecentMatches:[];
-    if(!pitchRows.length){
-      my.pitchRecentMatches=current;
-      my.pitchRecentLoading=false;my.pitchRecentLoaded=true;my.pitchRecentError='';
-      renderPlayer();return;
-    }
-    const used=new Set();
-    const merged=pitchRows.map(row=>{
-      const key=String(row.date||'').slice(0,10)+'|'+pitchClientTeamKey(row.opponent||'');
-      const match=current.find(item=>{
-        const rival=item.isHome===false?(item.home&&item.home.name):(item.away&&item.away.name);
-        return String(item.date||'').slice(0,10)+'|'+pitchClientTeamKey(rival||'')===key;
-      });
-      if(match)used.add(match);
-      return {...(match||{}),...row,goals:match&&match.goals!=null?match.goals:row.goals,assists:match&&match.assists!=null?match.assists:row.assists,minutes:match&&match.minutes!=null?match.minutes:row.minutes,rating:row.rating??(match&&match.rating)};
-    });
-    my.pitchRecentMatches=merged.concat(current.filter(item=>!used.has(item))).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-    my.pitchRecentLoading=false;my.pitchRecentLoaded=true;my.pitchRecentError='';
-    if(my.stats){my.stats.recentMatches=my.pitchRecentMatches;void idbSavePlayerProfile(my.it.tm||my.it.transfermarktId||'',my.stats,my.it);}
-    renderPlayer();
-  }).catch(error=>{
-    if(cur!==my)return;
-    my.pitchRecentLoading=false;my.pitchRecentLoaded=true;
-    my.pitchRecentError=my.pitchRecentMatches.length?'':'Maç performansı şu anda kaynağa bağlanamıyor.';
-    renderPlayer();
-  });
+  renderPlayer();
 }
 async function loadPitchPlayerProfilePhoto(my){
-  if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||my.pitchProfilePhotoLoading||my.pitchProfilePhotoLoaded)return;
-  const bio=my.info&&my.info.bio||my.stats&&my.stats.bio||{};
-  const team=String(my.it.team||my.it.teamName||bio['Şu Anki Takım']||bio['Takım']||'').trim();
-  const code=String(my.it.pitchCode||my.it.pitchLeagueCode||my.it.leagueCode||guessPitchCodeFromTeam(team)||my.prev&&my.prev.code||'').trim();
-  if(!team||!code)return;
-  my.pitchProfilePhotoLoading=true;
-  const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(Number(my.it.pitchYear)||currentTeamSeason()),player:String(my.it.pitchId||''),pos:String(my.it.pos||my.it.position||'')});
-  try{const result=await api('/pitch-player-photo?'+params.toString());const photo=String(result&&result.photo||'');if(cur===my&&/^https:\/\//i.test(photo)){my.pitchPhoto=photo;my.pitchProfilePhotoLoaded=true;renderPlayer();}}
-  catch(_){}
-  finally{if(cur===my)my.pitchProfilePhotoLoading=false;}
+  if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||my.pitchProfilePhotoLoaded)return;
+  // The portrait is part of the local player profile; never fetch it from PitchAPI on click.
+  const profile=my.info||my.stats||{};
+  const player=profile.player&&typeof profile.player==='object'?profile.player:{};
+  const candidates=[
+    profile.photo,
+    ...(Array.isArray(profile.photos)?profile.photos:[]),
+    player.logo,
+    ...(Array.isArray(player.photos)?player.photos:[]),
+    my.it.photo
+  ];
+  const photo=candidates.find(value=>typeof value==='string'&&/^https?:\/\//i.test(value))||'';
+  if(photo)my.pitchPhoto=photo;
+  my.pitchProfilePhotoLoading=false;
+  my.pitchProfilePhotoLoaded=true;
+  if(photo)renderPlayer();
 }
 function schedulePlayerProfilePoll(my){
   if(!my||my!==cur||my.kind!=='player'||!my.profilePending||my.profilePollTimer)return;
