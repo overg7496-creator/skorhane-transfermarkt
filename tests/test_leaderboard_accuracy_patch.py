@@ -116,7 +116,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("skorhane.playerinfo.tm.v7.", self.html)
         self.assertIn("resolvedTmId", self.html)
         self.assertNotIn("playerstats.legacy.v13.", self.html)
-        self.assertIn("api('/player?part=all'+qs)", self.html)
+        self.assertIn("fetchPlayerProfile(it).then(j=>{", self.html)
 
     def test_league_sync_writes_canonical_ids_and_versions_checkpoints(self):
         self.assertIn('"competition_id": str(target.get("competition_id") or "")', self.league_sync)
