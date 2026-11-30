@@ -49,12 +49,14 @@ class LeagueSyncDashboardSqlTests(unittest.TestCase):
             with self.subTest(column=column):
                 self.assertIn("as " + column, self.sql)
 
-    def test_reports_all_raw_numeric_stat_metrics(self):
-        self.assertIn("tm_dashboard_flatten_stat_metrics", self.sql)
-        self.assertIn("raw_stat_metric_coverage", self.sql)
-        self.assertIn("jsonb_object_agg(metric_key", self.sql)
-        self.assertIn("numeric_total", self.sql)
-        self.assertIn("league_raw_metric_summary", self.sql)
+    def test_omits_expansive_raw_stat_metric_summary_for_free_database(self):
+        # Free-plan profile storage keeps only normalized stat columns in this dashboard.
+        # Raw arbitrary JSON metric flattening is intentionally excluded to avoid
+        # scanning and expanding provider payloads across every rostered player.
+        self.assertNotIn("tm_dashboard_flatten_stat_metrics", self.sql)
+        self.assertNotIn("raw_stat_metric_coverage", self.sql)
+        self.assertNotIn("league_raw_metric_summary", self.sql)
+        self.assertNotIn("s.payload", self.sql)
 
     def test_statistics_are_matched_to_exact_league_season_and_club(self):
         self.assertIn("lower(trim(coalesce(s.competition_name, ''))) = lower(trim(q.competition_name))", self.sql)
