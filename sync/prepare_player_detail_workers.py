@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 MANIFEST = Path(__file__).resolve().parents[1] / "config" / "14-league-player-detail-workers.json"
 REQUIRED = {"player_market_values", "player_transfers", "player_stats", "player_injuries"}
 PROFILE = "player_profile"
-BATCH = 250
+BATCH = 150  # Keep five source snapshots per player below the 1,000-row PostgREST page cap.
 PAGE_SIZE = 1000
 ATTEMPTS = 6
 
