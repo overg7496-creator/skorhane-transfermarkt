@@ -8738,28 +8738,48 @@ async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = nu
   profile.profileSource = "Transfermarkt/Supabase snapshot";
   return profile;
 }
-async function pendingPlayerProfile(env, tmId) {
-  let summary = { name: "", photo: "", bio: {}, tmId };
-  try { summary = await tmPlayerSummary(env, tmId); } catch (_) {}
-  const name = summary.name || "Oyuncu", photo = summary.photo || "";
+function pendingPlayerProfile(tmId) {
+  // Never make a profile miss wait for a second player lookup or an external source.
+  // The clicked list row already supplies the identity shell; the UI hydrates it later.
   return {
     part: "all", role: "player", tmId, profileReady: false, snapshotPending: true,
     profileSource: "Transfermarkt/Supabase",
-    player: { name, logo: photo, photos: photo ? [photo] : [], slug: "" },
-    photo, photos: photo ? [photo] : [], bio: summary.bio || {},
+    player: { name: "", logo: "", photos: [], slug: "" },
+    photo: "", photos: [], bio: {},
     seasons: [], national: [], coach: [], transfers: [], injuries: [], absences: [],
     marketValueHistory: [], recentMatches: [],
     sources: { transfermarkt: "Hazır profil paketi arka planda hazırlanıyor." }
   };
 }
 async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
-  const row = await readPlayerSnapshotRow(env, tmId);
-  if (row && row.payload && row.payload.player) {
-    const profile = await profileBodyFromSnapshot(env, tmId, row, executionCtx);
-    if (profile) return profile;
+  let row = null;
+  try {
+    row = await readPlayerSnapshotRow(env, tmId);
+  } catch (error) {
+    console.warn("Player snapshot read deferred:", tmId, String(error && error.message || error));
+    if (executionCtx && typeof executionCtx.waitUntil === "function") {
+      executionCtx.waitUntil(enqueuePlayerSnapshots(env, [tmId], "profile_read_retry").catch(() => {}));
+    }
+    return pendingPlayerProfile(tmId);
   }
-  await enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss");
-  return await pendingPlayerProfile(env, tmId);
+  if (row && row.payload && row.payload.player) {
+    const payloadId = String(row.payload.player.tm_id || "").replace(/\\D/g, "");
+    if (payloadId && payloadId !== tmId) {
+      console.error("Player snapshot ID mismatch:", { requested: tmId, payload: payloadId });
+    } else {
+      const profile = await profileBodyFromSnapshot(env, tmId, row, executionCtx);
+      if (profile) return profile;
+    }
+  }
+  if (executionCtx && typeof executionCtx.waitUntil === "function") {
+    executionCtx.waitUntil(enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss").catch(error => {
+      console.warn("Player snapshot enqueue deferred:", tmId, String(error && error.message || error));
+    }));
+  } else {
+    // This branch is used by background edge refreshes, never by a user click.
+    await enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss").catch(() => {});
+  }
+  return pendingPlayerProfile(tmId);
 }
 async function refreshPlayerProfileEdgeEntry(env, key, tmId) {
   try {
