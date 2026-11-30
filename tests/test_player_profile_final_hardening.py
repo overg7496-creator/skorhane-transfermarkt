@@ -58,8 +58,8 @@ class PlayerProfileFinalHardeningTests(unittest.TestCase):
             "toLogo",
             "scoreHome",
             "scoreAway",
-            "tm-player-profile-bundle:v4:",
-            "pf50:",
+            "tm-player-profile-bundle:v6:",
+            "pf53:",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.worker)
