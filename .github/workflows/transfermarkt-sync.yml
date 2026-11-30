@@ -165,11 +165,12 @@ jobs:
           key = os.environ['SUPABASE_SERVICE_ROLE_KEY']
           headers = {
               'apikey': key,
-              'Authorization': f'Bearer {key}',
               'Accept': 'application/json',
               'Prefer': 'count=exact',
               'Range': '0-0',
           }
+          if not key.startswith('sb_secret_'):
+              headers['Authorization'] = f'Bearer {key}'
           ids = list(dict.fromkeys(x for x in re.split(r'[,;\s]+', os.environ.get('TM_PRESEED_PLAYER_IDS', '').strip()) if x))
           if not ids or len(ids) > 20 or any(not x.isdigit() for x in ids):
               raise SystemExit('TM_PRESEED_PLAYER_IDS boş, geçersiz veya 20 ID sınırını aşıyor.')
@@ -219,7 +220,9 @@ jobs:
           base = os.environ['SUPABASE_URL'].rstrip('/')
           key = os.environ['SUPABASE_SERVICE_ROLE_KEY']
           player_id = os.environ['TM_TEST_PLAYER_ID']
-          headers = {'apikey': key, 'Authorization': f'Bearer {key}', 'Accept': 'application/json'}
+          headers = {'apikey': key, 'Accept': 'application/json'}
+          if not key.startswith('sb_secret_'):
+              headers['Authorization'] = f'Bearer {key}'
 
           def get_rows(path):
               request = Request(f'{base}/rest/v1/{path}', headers=headers)
