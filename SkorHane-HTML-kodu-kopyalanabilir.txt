@@ -4621,6 +4621,39 @@ document.addEventListener('touchstart',event=>{
   const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile]');
   if(node)prefetchPlayerFromElement(node);
 },{passive:true});
+
+// Observe visible roster/stat/search rows, not only the search result list.
+// Prefetch is bounded to two requests at a time and never surfaces errors in the UI.
+const PLAYER_PROFILE_OBSERVED=new WeakSet();
+let PLAYER_PROFILE_VISIBILITY_OBSERVER=null;
+function observePlayerProfileElements(root){
+  if(!root||typeof root.querySelectorAll!=='function'||typeof IntersectionObserver==='undefined')return;
+  if(!PLAYER_PROFILE_VISIBILITY_OBSERVER){
+    PLAYER_PROFILE_VISIBILITY_OBSERVER=new IntersectionObserver(entries=>{
+      entries.forEach(entry=>{
+        if(!entry.isIntersecting)return;
+        PLAYER_PROFILE_VISIBILITY_OBSERVER.unobserve(entry.target);
+        prefetchPlayerFromElement(entry.target);
+      });
+    },{root:null,rootMargin:'480px 0px',threshold:0});
+  }
+  if(root.matches&&root.matches('[data-player-profile],.player-search-row'))observeOne(root);
+  root.querySelectorAll('[data-player-profile],.player-search-row').forEach(observeOne);
+  function observeOne(node){
+    if(!node||PLAYER_PROFILE_OBSERVED.has(node))return;
+    PLAYER_PROFILE_OBSERVED.add(node);
+    PLAYER_PROFILE_VISIBILITY_OBSERVER.observe(node);
+  }
+}
+if(typeof MutationObserver!=='undefined'&&document.body){
+  const playerProfileDomObserver=new MutationObserver(records=>{
+    records.forEach(record=>record.addedNodes.forEach(node=>{
+      if(node&&node.nodeType===1)observePlayerProfileElements(node);
+    }));
+  });
+  playerProfileDomObserver.observe(document.body,{childList:true,subtree:true});
+  observePlayerProfileElements(document.body);
+}
 function loadPitchPlayerRecent(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return;
   const base=Array.isArray(my.stats&&my.stats.recentMatches)?my.stats.recentMatches:[];
