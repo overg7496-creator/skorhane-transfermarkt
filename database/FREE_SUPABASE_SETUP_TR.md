@@ -83,17 +83,25 @@ Tablo boyutları:
 
 Snapshot sayısını 400 ile sınırlamak, tüm oyuncuların profilini önceden çoğaltmaktan daha düşük depolama maliyeti sağlar. Eski snapshot silinince oyuncunun normalize kaynağı silinmez; sonraki profil talebinde yeniden kuyruğa alınabilir.
 
-## 4. Osimhen + PitchAPI test sırası
+## 4. Supabase anahtarları ve veritabanı parolası
 
-1. Supabase Project URL ve service_role anahtarını yeni projeden al.
-2. GitHub Actions Secrets içindeki SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY değerlerini yeni proje bilgileriyle değiştir.
-3. Cloudflare Worker Secrets içindeki aynı iki değeri değiştir. PITCH_API_KEY mevcutsa koru; yoksa kendi sağlayıcı panelinden gizli değişken olarak ekle. Anahtarları sohbete veya HTML'e yazma.
+- Project URL: Supabase Dashboard -> Project Settings / API veya Connect.
+- Backend anahtarı: Settings -> API Keys -> Secret keys bölümünden `sb_secret_...` biçimindeki anahtarı oluştur/kopyala. Publishable key kullanma.
+- GitHub Actions ve Cloudflare değişkeninin adı geriye dönük uyumluluk için hâlâ `SUPABASE_SERVICE_ROLE_KEY` olarak kalır; bu değişkene yeni `sb_secret_...` değerini koy. Worker ve Python senkron kodları bu anahtarı yalnızca `apikey` başlığında gönderir; legacy JWT `service_role` kullanılırsa Authorization Bearer da eklenir.
+- Secret key'i asla HTML'e, Git deposuna veya sohbete yazma. Sadece GitHub Actions Secrets ve Cloudflare Worker Secrets içinde sakla.
+- Veritabanı parolası Worker ve GitHub Actions REST/RPC bağlantısı için gerekmez. Yalnızca psql/DBeaver gibi doğrudan PostgreSQL bağlantısı yapacaksan gerekir. Parolayı Dashboard'da Connect penceresinden veya Database Settings bölümünden Reset database password ile kendin belirle; panel parolayı tekrar göstermez. Bağlantı URI'sinde özel karakterleri yüzde kodla.
+
+## 5. Osimhen + PitchAPI test sırası
+
+1. Project URL değerini GitHub Actions Secrets ve Cloudflare Worker değişkenlerine koy.
+2. Settings -> API Keys -> Secret keys bölümünden aldığın `sb_secret_...` anahtarını iki yerde de `SUPABASE_SERVICE_ROLE_KEY` adıyla kaydet.
+3. Cloudflare Worker'da mevcut `PITCH_API_KEY` değerini koru; tanımlı değilse kendi sağlayıcı panelinden Secret olarak ekle. Anahtarları sohbete veya HTML'e yazma.
 4. Worker kodunu bu dalın SkorHane-Worker.js dosyasından dağıt.
-5. Transfermarkt senkronunu yalnızca Osimhen ID 401923 ile çalıştır; ardından snapshot queue iş akışını çalıştır.
+5. GitHub Actions'tan yalnızca tek oyuncu yenileme iş akışını Osimhen ID 401923 ile çalıştır; ardından snapshot queue iş akışını çalıştır.
 6. GET /player-profile?tm=401923 sonucunda profileReady: true, doğru oyuncu adı ve en az bir gerçek profil alanını doğrula.
 7. PitchAPI için oyuncunun güncel takım/lig/sezonu snapshot'taki current_squad alanında olmalı. Ardından /pitch-player-recent?name=...&team=...&code=tur.1&season=2026&limit=13 test edilir. Bu testte gerçek takım adı ve PitchAPI'nin erişim planı esas alınır.
 
-Cloudflare dağıtımı ve GitHub Secrets güncellemesi dış hesap panelinde yapılır; yeni Supabase projesi oluşturulmadan bu değerleri değiştirmek veya canlı istek atmak mümkün değildir.
+Cloudflare dağıtımı ve GitHub Secrets güncellemesi dış hesap panellerinde yapılır. Secret key verildikten sonra ilk canlı çağrıyı yalnızca Osimhen için yap; genel lig/kadro aktarım workflow'larını başlatma.
 
 ## 5. Ücretsiz plan kısıtı
 
