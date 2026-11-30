@@ -396,12 +396,15 @@ def fetch_squad_with_retries(
 
 
 def db_headers() -> dict[str, str]:
-    return {
+    headers = {
         "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
+    # sb_secret_ keys are API keys, not JWTs: do not send them as Bearer tokens.
+    if not SUPABASE_SERVICE_ROLE_KEY.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
+    return headers
 
 
 def db_get(path: str) -> Any:
