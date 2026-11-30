@@ -76,11 +76,9 @@ jobs:
               raise SystemExit("Supabase secrets eksik.")
 
           def get(path):
-              headers = {
-                  "apikey": key,
-                  "Authorization": f"Bearer {key}",
-                  "Accept": "application/json",
-              }
+              headers = {"apikey": key, "Accept": "application/json"}
+              if not key.startswith("sb_secret_"):
+                  headers["Authorization"] = f"Bearer {key}"
               request = Request(f"{base}/rest/v1/{path}", headers=headers, method="GET")
               with urlopen(request, timeout=60) as response:
                   body = response.read()
@@ -194,11 +192,12 @@ jobs:
                           })
                           headers = {
                               "apikey": key,
-                              "Authorization": f"Bearer {key}",
                               "Accept": "application/json",
                               "Content-Type": "application/json",
                               "Prefer": "return=representation",
                           }
+                          if not key.startswith("sb_secret_"):
+                              headers["Authorization"] = f"Bearer {key}"
                           request = Request(
                               f"{base}/rest/v1/tm_source_records?{patch_query}",
                               data=json.dumps({"payload": prior}).encode("utf-8"),
@@ -373,11 +372,9 @@ jobs:
               raise SystemExit("Supabase secrets eksik.")
 
           def request_json(path, *, method="GET", body=None, count=False):
-              headers = {
-                  "apikey": key,
-                  "Authorization": f"Bearer {key}",
-                  "Accept": "application/json",
-              }
+              headers = {"apikey": key, "Accept": "application/json"}
+              if not key.startswith("sb_secret_"):
+                  headers["Authorization"] = f"Bearer {key}"
               data = None
               if body is not None:
                   headers["Content-Type"] = "application/json"
