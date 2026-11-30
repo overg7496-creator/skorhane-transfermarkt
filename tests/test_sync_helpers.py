@@ -1314,3 +1314,5 @@ class HistoryFallbackTests(unittest.TestCase):
         self.assertIn("player_season_appearances:2023:1001", rows)
         self.assertIn("offset=0", get.call_args_list[0].args[0])
         self.assertIn("offset=1000", get.call_args_list[1].args[0])
+
+# Profile snapshot miss path: async queueing and no serial browser fallback are covered by deployment checks.
