@@ -153,7 +153,16 @@ begin
   values (p_tm_id, now(), 'snapshot_cache_miss')
   on conflict (tm_id) do nothing;
 
-  v_payload := public.tm_player_profile_bundle(p_tm_id);
+  begin
+    v_payload := public.tm_player_profile_bundle(p_tm_id);
+  exception when others then
+    -- The cache-miss queue insert above survives this subtransaction. A background
+    -- retry can rebuild the package without turning prefetch into a UI error surface.
+    return jsonb_build_object(
+      'player', null,
+      'snapshot_error', left(sqlerrm, 500)
+    );
+  end;
   v_actual_id := nullif(v_payload->'player'->>'tm_id','');
 
   if v_actual_id is not null and v_payload->'player' is not null
@@ -192,7 +201,16 @@ begin
     limit v_limit
     for update skip locked
   loop
-    v_payload := public.tm_player_profile_bundle(v_item.tm_id);
+    begin
+      v_payload := public.tm_player_profile_bundle(v_item.tm_id);
+    exception when others then
+      update public.tm_player_profile_snapshot_refresh_queue
+      set requested_at = now() + interval '10 minutes',
+          reason = left('refresh_error:' || sqlerrm, 240)
+      where tm_id = v_item.tm_id
+        and requested_at = v_item.requested_at;
+      continue;
+    end;
 
     if v_payload->'player' is not null and v_payload->'player' <> 'null'::jsonb then
       insert into public.tm_player_profile_snapshots (tm_id, payload, refreshed_at)
