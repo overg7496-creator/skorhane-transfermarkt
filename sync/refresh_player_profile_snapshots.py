@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-BATCH_SIZE = max(1, min(int(os.environ.get("PROFILE_SNAPSHOT_BATCH_SIZE", "50")), 200))
+BATCH_SIZE = max(1, min(int(os.environ.get("PROFILE_SNAPSHOT_BATCH_SIZE", "4")), 200))
 HTTP_TIMEOUT = int(os.environ.get("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
 MAX_RUNTIME = int(os.environ.get("PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS", "20400"))
 MAX_ATTEMPTS = int(os.environ.get("SUPABASE_HTTP_MAX_ATTEMPTS", "6"))
@@ -129,11 +129,11 @@ def main() -> int:
         if result.get("migration_missing"):
             print(
                 "Profile snapshot migration is not installed yet; no data was changed. "
-                "Apply database/021_prebuilt_player_profile_snapshots.sql, then run again.",
+                "Apply database/021_prebuilt_player_profile_snapshots.sql and database/022_profile_read_model_swr_idb.sql, then run again.",
                 file=sys.stderr,
                 flush=True,
             )
-            return 0
+            return 1
         processed = int(result.get("processed") or 0)
         remaining = int(result.get("remaining") or 0)
         total_processed += processed
