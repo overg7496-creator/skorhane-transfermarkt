@@ -4599,7 +4599,17 @@ function prefetchPlayerFromElement(node){
     if(item)prefetchPlayerProfile(item);
     return;
   }
-  const name=node.dataset.playerProfile||'';
+  const showcase=node.closest('[data-search-showcase-player]');
+  if(showcase){
+    const name=String(showcase.getAttribute('data-search-name')||'').trim();
+    const item=name&&typeof SEARCH_SHOWCASE_PLAYER_CACHE!=='undefined'
+      ? SEARCH_SHOWCASE_PLAYER_CACHE.get(searchShowcaseNameKey(name)) : null;
+    if(item)prefetchPlayerProfile(item);
+    else if(name)prefetchPlayerProfile({name});
+    return;
+  }
+  const follow=node.closest('[data-follow-kind="player"]');
+  const name=node.dataset.playerProfile||follow&&follow.dataset.followName||'';
   if(!name)return;
   prefetchPlayerProfile({
     name,
@@ -4613,12 +4623,12 @@ function prefetchPlayerFromElement(node){
   });
 }
 document.addEventListener('pointerover',event=>{
-  const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile]');
+  const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile],[data-search-showcase-player],[data-follow-kind="player"]');
   if(!node||node.contains(event.relatedTarget))return;
   prefetchPlayerFromElement(node);
 },{passive:true});
 document.addEventListener('touchstart',event=>{
-  const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile]');
+  const node=event.target&&event.target.closest&&event.target.closest('.player-search-row,[data-player-profile],[data-search-showcase-player],[data-follow-kind="player"]');
   if(node)prefetchPlayerFromElement(node);
 },{passive:true});
 
@@ -4637,8 +4647,8 @@ function observePlayerProfileElements(root){
       });
     },{root:null,rootMargin:'480px 0px',threshold:0});
   }
-  if(root.matches&&root.matches('[data-player-profile],.player-search-row'))observeOne(root);
-  root.querySelectorAll('[data-player-profile],.player-search-row').forEach(observeOne);
+  if(root.matches&&root.matches('[data-player-profile],.player-search-row,[data-search-showcase-player],[data-follow-kind="player"]'))observeOne(root);
+  root.querySelectorAll('[data-player-profile],.player-search-row,[data-search-showcase-player],[data-follow-kind="player"]').forEach(observeOne);
   function observeOne(node){
     if(!node||PLAYER_PROFILE_OBSERVED.has(node))return;
     PLAYER_PROFILE_OBSERVED.add(node);
