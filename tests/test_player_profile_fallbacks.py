@@ -86,8 +86,8 @@ class PlayerProfileFallbackTests(unittest.TestCase):
         self.assertIn("BATCH_SUPABASE_VERIFY_OK", self.workflow)
 
     def test_player_profile_is_read_only_and_uses_the_supabase_bundle(self):
-        player = self.worker.split("async function tmPlayer(env, id)", 1)[1].split("async function tsdbPlayer", 1)[0]
-        self.assertIn('tmDbRpc(env, "tm_player_profile_bundle"', self.worker)
+        player = self.worker.split("async function tmPlayer(env, id, preparedBundle = null)", 1)[1].split("async function tsdbPlayer", 1)[0]
+        self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', self.worker)
         self.assertIn('state: refreshPlan.required ? "preload-required" : "current"', player)
         self.assertNotIn("queueTmPlayerRefresh(", self.worker)
         self.assertNotIn("tmDbWrite(", self.worker)
