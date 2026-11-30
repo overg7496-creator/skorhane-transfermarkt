@@ -13,7 +13,7 @@ on:
       - "SkorHane-HTML-kopyalanabilir.txt"
       - ".github/workflows/test-sync-workers.yml"
   push:
-    branches: [main, history-import-14-leagues-2026]
+    branches: [main, history-import-14-leagues-2026, free-db-transition-pitch-fixes-2026-12]
     paths:
       - "sync/**"
       - "tests/**"
