@@ -147,8 +147,9 @@ jobs:
           FELIPE_DELAY_MAX_SECONDS: "9.5"
           TM_MAX_MATCH_PAGES: "5"
           HTTP_MAX_RETRIES: "4"
-          HTTP_TIMEOUT_SECONDS: "90"
-          SUPABASE_HTTP_TIMEOUT_SECONDS: "90"
+          HTTP_TIMEOUT_SECONDS: "120"
+          SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
+          SUPABASE_HTTP_MAX_ATTEMPTS: "8"
           SUPABASE_HTTP_MAX_ATTEMPTS: "6"
         run: |
           set -euo pipefail
