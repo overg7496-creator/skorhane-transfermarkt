@@ -540,6 +540,19 @@ function seasonStartYear() {
   const now = new Date(Date.now() + 3 * 3600e3);
   return now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
 }
+function parsePitchSeasonStartYear(value) {
+  const raw = String(value == null ? "" : value).trim();
+  if (!raw) return seasonStartYear();
+  const match = raw.match(/^((?:19|20)\d{2})(?:\s*[\/-]\s*((?:19|20)\d{2}|\d{2}))?$/);
+  if (!match) return NaN;
+  const start = Number(match[1]);
+  if (match[2]) {
+    const suffix = match[2];
+    const end = Number(suffix.length === 2 ? String(Math.floor(start / 100)) + suffix : suffix);
+    if (end < start || end > start + 1) return NaN;
+  }
+  return start;
+}
 function seasonMonths(year) {
   return Array.from({ length: 12 }, (_, i) => {
     const from = new Date(Date.UTC(year, 6 + i, 1)), to = new Date(Date.UTC(year, 7 + i, 0));
@@ -1817,7 +1830,7 @@ const PITCH_LEAGUE_ALIASES = {
   "per.1":["Liga 1","Peruvian Primera Division","Peru Liga 1"]
 };
 function canonicalPitchLeagueCode(code) {
-  const raw = String(code || "").trim();
+  const raw = String(code || "").trim().toLowerCase();
   if (META[raw]) return raw;
   const af = raw.match(/^af-(\d+)$/i);
   return af ? (espnCodeFromAfLeague(af[1]) || "") : "";
@@ -8721,17 +8734,57 @@ async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") 
   if (!ids.length) return { enqueued: 0 };
   return await tmDbRpc(env, "tm_enqueue_player_profile_snapshots", { p_tm_ids: ids, p_reason: String(reason || "profile_read_miss").slice(0, 120) });
 }
+function hasRenderableData(profile) {
+  if (!profile || typeof profile !== "object") return false;
+  const player = profile.player && typeof profile.player === "object" ? profile.player : {};
+  const hasValue = (value, depth = 0) => {
+    if (value == null) return false;
+    if (typeof value === "number") return Number.isFinite(value);
+    if (typeof value === "boolean") return true;
+    if (typeof value === "string") {
+      const text = value.trim();
+      return !!text && !/^(?:[-–—]|n\/?a|unknown|not available|undefined|null)$/i.test(text);
+    }
+    if (depth >= 3) return false;
+    if (Array.isArray(value)) return value.some(item => hasValue(item, depth + 1));
+    if (typeof value === "object") return Object.values(value).some(item => hasValue(item, depth + 1));
+    return false;
+  };
+  const name = String(player.name || profile.name || "").trim();
+  if (!hasValue(name) || /^oyuncu$/i.test(name)) return false;
+
+  const imageUrls = [
+    profile.photo, player.logo,
+    ...(Array.isArray(profile.photos) ? profile.photos : []),
+    ...(Array.isArray(player.photos) ? player.photos : [])
+  ];
+  const hasPhoto = imageUrls.some(value => typeof value === "string" && /^https?:\/\//i.test(value));
+  const hasBio = hasValue(profile.bio);
+  const hasAbout = hasValue(profile.about);
+  const recordFields = ["seasons", "national", "coach", "transfers", "injuries", "absences", "marketValueHistory", "recentMatches"];
+  const hasRecords = recordFields.some(key => Array.isArray(profile[key]) && hasValue(profile[key]));
+  return hasPhoto || hasBio || hasAbout || hasRecords;
+}
+
 async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = null) {
   const bundle = snapshotRow && snapshotRow.payload;
-  if (!bundle || !bundle.player || !bundle.player.tm_id) return null;
+  const expectedTmId = String(tmId || "").replace(/\D/g, "");
+  const rowTmId = String(snapshotRow && snapshotRow.tm_id || "").replace(/\D/g, "");
+  const payloadTmId = String(bundle && bundle.player && bundle.player.tm_id || "").replace(/\D/g, "");
+  if (!expectedTmId || !bundle || !bundle.player || !payloadTmId) return null;
+  if (payloadTmId !== expectedTmId || (rowTmId && rowTmId !== expectedTmId)) return null;
+
   const dbPlayer = bundle.player;
+  const playerName = String(dbPlayer.name || "").trim();
+  if (!playerName) return null;
   const profile = await playerFull(
-    env, "", String(dbPlayer.name || ""), tmId, "", "", "all", "player", "",
+    env, "", playerName, expectedTmId, "", "", "all", "player", "",
     String(dbPlayer.team_name || ""), String(dbPlayer.position || ""), "",
     String(dbPlayer.photo_url || ""), "", "", "", executionCtx, bundle, true
   );
   // Recent performance is exclusively the independent PitchAPI layer.
   profile.recentMatches = [];
+  if (!hasRenderableData(profile)) return null;
   profile.profileReady = true;
   profile.snapshotPending = false;
   profile.snapshotAt = snapshotRow.refreshed_at || "";
@@ -9464,15 +9517,41 @@ export default {
         const cacheKey = "pitch:team-player-photos:v1:" + [pitchNorm(teamName), code, year].join(":");
         res = await cached(cacheKey, async () => ({ body: { photos: await pitchTeamRosterPhotoMap(env, teamName, code, year), source: "PitchAPI" }, ttl: 86400 }));
       } else if (p === "/pitch-player-recent") {
-        const playerId = (q.get("player") || "").trim();
+        const rawPlayerId = (q.get("player") || "").trim();
+        const playerId = /^p_[A-Za-z0-9]+$/.test(rawPlayerId) ? rawPlayerId : "";
         const playerName = (q.get("name") || "").trim().slice(0, 100);
         const teamName = (q.get("team") || "").trim().slice(0, 100);
-        const code = canonicalPitchLeagueCode(q.get("code") || "");
-        const year = Number(q.get("season") || seasonStartYear());
-        if ((!/^p_[A-Za-z0-9]+$/.test(playerId) && !playerName) || !code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz PitchAPI oyuncusu, takım, lig veya sezon." }, 400);
+        const rawCode = (q.get("code") || "").trim();
+        const code = canonicalPitchLeagueCode(rawCode);
+        const rawSeason = q.get("season");
+        const year = parsePitchSeasonStartYear(rawSeason);
+        const invalidFields = {};
+        if (!playerId && !playerName) {
+          invalidFields.player = "PitchAPI player ID (p_...) veya oyuncu adı gerekli.";
+        }
+        if (!playerId && playerName && !teamName) {
+          invalidFields.team = "ID ile değil adla eşleştirme yapılırken takım adı da gerekli.";
+        }
+        if (!rawCode) {
+          invalidFields.code = "Lig kodu gerekli (ör. tur.1).";
+        } else if (!code) {
+          invalidFields.code = "Desteklenmeyen lig kodu. ESPN lig kodu veya eşlenmiş af-<id> kullanın.";
+        }
+        if (!Number.isInteger(year)) {
+          invalidFields.season = "Sezon YYYY, YYYY/YYYY veya YYYY/YY biçiminde olmalı.";
+        } else if (year < 1900 || year > seasonStartYear() + 1) {
+          invalidFields.season = "Sezon yılı izin verilen aralığın dışında.";
+        }
+        if (Object.keys(invalidFields).length) {
+          return json({
+            error: "PitchAPI oyuncu performansı isteği geçersiz.",
+            code: "PITCH_PLAYER_RECENT_INVALID_PARAMS",
+            invalidFields
+          }, 400);
+        }
         if (!pitchApiKey(env)) return json({ error: "PitchAPI entegrasyonu için PITCH_API_KEY gizli değişkeni gerekli." }, 400);
         const rawLimit=Number(q.get("limit")||60),scanLimit=rawLimit===13?13:60;
-        const cacheKey = "pitch:player-recent:v8:" + [playerId, pitchNorm(playerName), pitchNorm(teamName), code, year, scanLimit].join(":");
+        const cacheKey = "pitch:player-recent:v9:" + [playerId, pitchNorm(playerName), pitchNorm(teamName), code, year, scanLimit].join(":");
         res = await cached(cacheKey, async () => ({ body: await pitchPlayerRecentBatch(env, playerId, playerName, teamName, code, year, scanLimit), ttl: 300 }));
       } else if (p === "/pitch-player-resolve") {
         const name = (q.get("name") || "").trim().slice(0, 100);
