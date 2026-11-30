@@ -1,0 +1,59 @@
+name: Deploy SkorHane Worker and HTML
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - SkorHane-Worker.js
+      - public/**
+      - wrangler.jsonc
+      - .github/workflows/deploy-cloudflare-worker.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate and deploy skor3
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate Worker and HTML JavaScript
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < SkorHane-Worker.js
+          python - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          source = Path("public/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", source, flags=re.IGNORECASE)
+          if not scripts:
+              raise SystemExit("public/index.html içinde JavaScript bulunamadı.")
+          for index, script in enumerate(scripts, 1):
+              path = Path(f"/tmp/skorhane-static-{index}.js")
+              path.write_text(script, encoding="utf-8")
+              subprocess.run(["node", "--check", str(path)], check=True)
+          PY
+
+      - name: Deploy Worker and static HTML to Cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
