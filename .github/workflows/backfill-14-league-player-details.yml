@@ -13,6 +13,7 @@ permissions:
 
 # Never cancel an active player-detail run when a newer commit lands.
 # Each 20-job wave starts only after the previous wave finishes; max-parallel protects PostgREST.
+# Planner batches are capped at 150 players to keep all detail-snapshot reads within PostgREST limits.
 concurrency:
   group: skorhane-14-league-player-details-v5
   cancel-in-progress: false
