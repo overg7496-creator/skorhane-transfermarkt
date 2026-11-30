@@ -1,0 +1,33 @@
+name: SkorHane Legacy Supabase Read-Only Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-legacy-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: free-db-transition-pitch-fixes-2026-12
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Audit old Supabase without changing data
+        env:
+          OLD_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.OLD_SUPABASE_SERVICE_ROLE_KEY }}
+          OLD_SUPABASE_URL: https://cbsspqhjkpvzceokjdhp.supabase.co
+          LEGACY_AUDIT_SAMPLE_PLAYERS: "25"
+        run: python sync/audit_legacy_supabase.py
