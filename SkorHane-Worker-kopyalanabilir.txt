@@ -8792,8 +8792,9 @@ async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = nu
     String(dbPlayer.team_name || ""), String(dbPlayer.position || ""), "",
     String(dbPlayer.photo_url || ""), "", "", "", executionCtx, bundle, true
   );
-  // Recent performance is exclusively the independent PitchAPI layer.
-  profile.recentMatches = [];
+  // Recent matches are already included in the prepared Supabase snapshot.
+  // Never call PitchAPI when a player profile is opened.
+  profile.recentMatches = Array.isArray(profile.recentMatches) ? profile.recentMatches.slice(0, 13) : [];
   if (!hasRenderableData(profile)) return null;
   profile.profileReady = true;
   profile.snapshotPending = false;
