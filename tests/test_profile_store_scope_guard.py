@@ -2,6 +2,7 @@ import unittest
 
 from sync.profile_store_guard import (
     block_roster_import_into_profile_store,
+    block_canonical_player_data_writes,
     is_profile_store_url,
     require_verified_legacy_scope,
     supabase_project_ref,
@@ -22,6 +23,13 @@ class ProfileStoreScopeGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Full roster imports are disabled"):
             block_roster_import_into_profile_store(NEW)
         block_roster_import_into_profile_store(OLD)
+
+    def test_canonical_player_tables_and_detail_jobs_never_target_profile_store(self):
+        with self.assertRaisesRegex(RuntimeError, "supplementary profile store"):
+            block_canonical_player_data_writes(NEW, "season statistics import")
+        with self.assertRaisesRegex(RuntimeError, "supplementary profile store"):
+            block_canonical_player_data_writes(NEW, "Transfermarkt detail import")
+        block_canonical_player_data_writes(OLD, "season statistics import")
 
     def test_profile_writes_wait_until_legacy_player_ids_are_verified(self):
         with self.assertRaisesRegex(RuntimeError, "scope has not been verified"):
