@@ -172,8 +172,51 @@ def paged_player_ids(table_name: str, select_fields: str = "tm_id") -> list[dict
     return rows_out
 
 
+def priority_seven_league_player_ids() -> list[str]:
+    """Select only current-season players from the approved priority seven leagues."""
+    competitions = {"TR1", "TR2", "GB1", "ES1", "L1", "IT1", "FR1"}
+    ids: set[str] = set()
+    found_competitions: set[str] = set()
+    offset = 0
+    while True:
+        url = (
+            BASE + "/rest/v1/tm_profile_seed_memberships?select=tm_id,competition_id,club_id"
+            "&season_id=eq.2026"
+            "&competition_id=in.(TR1,TR2,GB1,ES1,L1,IT1,FR1)"
+            f"&order=tm_id.asc,competition_id.asc,club_id.asc&limit={PAGE_SIZE}&offset={offset}"
+        )
+        rows = request_json(url)
+        if not isinstance(rows, list):
+            raise RuntimeError("tm_profile_seed_memberships did not return a JSON array.")
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            tm_id = str(row.get("tm_id") or "").strip()
+            competition = str(row.get("competition_id") or "").strip().upper()
+            if not tm_id.isdigit() or competition not in competitions:
+                raise RuntimeError("Priority league membership contains an invalid player or league ID.")
+            ids.add(tm_id)
+            found_competitions.add(competition)
+        print(
+            f"Priority roster page: offset={offset}, rows={len(rows)}, "
+            f"unique_players={len(ids)}, leagues={len(found_competitions)}/7",
+            flush=True,
+        )
+        if len(rows) < PAGE_SIZE:
+            break
+        offset += len(rows)
+
+    missing = sorted(competitions - found_competitions)
+    if missing:
+        raise RuntimeError(
+            "Priority seven-league roster stage is incomplete; missing league memberships: "
+            + ", ".join(missing)
+        )
+    return sorted(ids, key=int)
+
+
 def all_local_verified_profile_ids() -> list[str]:
-    """Use only the local numeric-ID allowlist; never read or write the legacy project."""
+    """Verify the full local scope, then select the priority leagues for the first detail pass."""
     scope_rows = paged_player_ids(
         "tm_verified_player_profile_scope", "tm_id,source_project_ref"
     )
@@ -204,7 +247,28 @@ def all_local_verified_profile_ids() -> list[str]:
             f"scope={len(scope_ids)}, players={len(player_ids)}, "
             f"missing_player_rows={missing_players}, missing_scope_rows={missing_scope}"
         )
-    return sorted(scope_ids, key=int)
+
+    selection = os.getenv("PROFILE_SCOPE_SELECTION", "priority-seven").strip().lower()
+    if selection == "priority-seven":
+        ids = priority_seven_league_player_ids()
+        outside_scope = sorted(set(ids) - scope_ids, key=int)[:10]
+        if outside_scope:
+            raise RuntimeError(
+                f"Priority league membership includes unverified IDs: {outside_scope}"
+            )
+    elif selection in {"all", "all-local"}:
+        ids = sorted(scope_ids, key=int)
+    else:
+        raise RuntimeError(
+            "PROFILE_SCOPE_SELECTION must be 'priority-seven' or 'all-local'."
+        )
+    if not ids:
+        raise RuntimeError("The selected local player-profile scope is empty.")
+    print(
+        f"Selected {len(ids)} local player IDs using scope selection '{selection}'.",
+        flush=True,
+    )
+    return ids
 
 
 def main() -> int:
