@@ -11,6 +11,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 LEGACY_REF = "cbsspqhjkpvzceokjdhp"
+PROFILE_STORE_REF = "olhrzxtwpxdwsnifpnlu"
 PAGE_SIZE = 1000
 TIMEOUT = int(os.getenv("SUPABASE_HTTP_TIMEOUT_SECONDS", "30"))
 MAX_ATTEMPTS = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "4")))
@@ -100,8 +101,10 @@ def verify_scope() -> dict:
 
     if project_ref(legacy_url) != LEGACY_REF:
         raise RuntimeError("PROFILE_SCOPE_SOURCE_SUPABASE_URL must point to the canonical legacy project.")
-    if not profile_url or not profile_key:
-        raise RuntimeError("Profile-store SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY are missing.")
+    if project_ref(profile_url) != PROFILE_STORE_REF:
+        raise RuntimeError("SUPABASE_URL must point to the dedicated SkorHane-Free profile-store project.")
+    if not profile_key:
+        raise RuntimeError("Profile-store SUPABASE_SERVICE_ROLE_KEY is missing.")
 
     legacy_ids = read_player_ids(legacy_url, legacy_key, "Legacy canonical store")
     profile_ids = read_player_ids(profile_url, profile_key, "New profile store")
