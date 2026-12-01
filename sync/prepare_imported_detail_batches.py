@@ -215,6 +215,118 @@ def priority_seven_league_player_ids() -> list[str]:
     return sorted(ids, key=int)
 
 
+def priority_seven_league_worker_assignments() -> list[dict]:
+    """Build 21 immutable league/club cohorts; a club and all its players belong to one worker."""
+    competitions = {"TR1", "TR2", "GB1", "ES1", "L1", "IT1", "FR1"}
+    groups: dict[tuple[str, int], dict] = {
+        (competition, worker): {
+            "competition": competition,
+            "worker_index": worker,
+            "worker_count": 3,
+            "player_ids": set(),
+            "club_ids": set(),
+        }
+        for competition in sorted(competitions)
+        for worker in range(3)
+    }
+    owners: dict[str, tuple[str, str, int]] = {}
+    found_competitions: set[str] = set()
+    offset = 0
+    while True:
+        url = (
+            BASE + "/rest/v1/tm_profile_seed_memberships?select=tm_id,competition_id,club_id"
+            "&season_id=eq.2026"
+            "&competition_id=in.(TR1,TR2,GB1,ES1,L1,IT1,FR1)"
+            "&order=competition_id.asc,club_id.asc,tm_id.asc"
+            f"&limit={PAGE_SIZE}&offset={offset}"
+        )
+        rows = request_json(url)
+        if not isinstance(rows, list):
+            raise RuntimeError("Priority team-worker memberships did not return a JSON array.")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise RuntimeError("Priority membership page contains a non-object row.")
+            tm_id = str(row.get("tm_id") or "").strip()
+            competition = str(row.get("competition_id") or "").strip().upper()
+            club_id = str(row.get("club_id") or "").strip()
+            if not tm_id.isdigit() or competition not in competitions or not club_id.isdigit():
+                raise RuntimeError(
+                    f"Invalid priority team-worker membership: league={competition!r}, "
+                    f"club={club_id!r}, player={tm_id!r}"
+                )
+            worker_index = int(club_id) % 3
+            owner = (competition, club_id, worker_index)
+            previous = owners.get(tm_id)
+            if previous is not None:
+                raise RuntimeError(
+                    f"Player {tm_id} appears more than once in priority memberships: "
+                    f"{previous} and {owner}; dispatch blocked to prevent overlapping workers."
+                )
+            owners[tm_id] = owner
+            found_competitions.add(competition)
+            group = groups[(competition, worker_index)]
+            group["player_ids"].add(tm_id)
+            group["club_ids"].add(club_id)
+
+        print(
+            f"Team assignment page: offset={offset}, rows={len(rows)}, "
+            f"unique_players={len(owners)}, leagues={len(found_competitions)}/7",
+            flush=True,
+        )
+        if len(rows) < PAGE_SIZE:
+            break
+        offset += len(rows)
+
+    missing = sorted(competitions - found_competitions)
+    if missing:
+        raise RuntimeError(
+            "Priority-seven roster is incomplete; missing leagues: " + ", ".join(missing)
+        )
+
+    result = []
+    assigned_players: set[str] = set()
+    for key in sorted(groups):
+        group = groups[key]
+        player_ids = sorted(group["player_ids"], key=int)
+        club_ids = sorted(group["club_ids"], key=int)
+        if not player_ids or not club_ids:
+            raise RuntimeError(
+                f"Empty worker assignment: league={group['competition']}, "
+                f"worker={group['worker_index']}."
+            )
+        if len(player_ids) > 1000:
+            raise RuntimeError(
+                f"{group['competition']} worker {group['worker_index']} has {len(player_ids)} players; "
+                "a fixed worker may process at most 1000 player IDs."
+            )
+        overlap = assigned_players.intersection(player_ids)
+        if overlap:
+            raise RuntimeError(
+                f"Player IDs were assigned to more than one worker: {sorted(overlap, key=int)[:10]}"
+            )
+        assigned_players.update(player_ids)
+        result.append({
+            **group,
+            "player_ids": player_ids,
+            "club_ids": club_ids,
+            "player_count": len(player_ids),
+            "club_count": len(club_ids),
+        })
+
+    if len(result) != 21 or len(assigned_players) != len(owners):
+        raise RuntimeError(
+            f"Expected 21 disjoint team workers; built={len(result)}, "
+            f"players={len(assigned_players)}, membership_owners={len(owners)}."
+        )
+    print(
+        f"Verified disjoint team assignment: {len(result)} workers, "
+        f"{sum(x['club_count'] for x in result)} club assignments, "
+        f"{len(assigned_players)} unique players.",
+        flush=True,
+    )
+    return result
+
+
 def all_local_verified_profile_ids() -> list[str]:
     """Verify the full local scope, then select the priority leagues for the first detail pass."""
     scope_rows = paged_player_ids(
@@ -272,6 +384,7 @@ def all_local_verified_profile_ids() -> list[str]:
 
 
 def main() -> int:
+    team_workers: list[dict] | None = None
     if is_profile_store_url(BASE):
         require_local_verified_profile_scope(
             BASE,
@@ -279,6 +392,21 @@ def main() -> int:
             "refresh-imported-details",
         )
         ids = all_local_verified_profile_ids()
+        if os.getenv("PROFILE_SCOPE_SELECTION", "priority-seven").strip().lower() != "priority-seven":
+            raise RuntimeError("This team-worker workflow is restricted to PROFILE_SCOPE_SELECTION=priority-seven.")
+        team_workers = priority_seven_league_worker_assignments()
+        assigned_ids = {
+            player_id
+            for worker in team_workers
+            for player_id in worker["player_ids"]
+        }
+        if assigned_ids != set(ids):
+            missing = sorted(set(ids) - assigned_ids, key=int)[:20]
+            extra = sorted(assigned_ids - set(ids), key=int)[:20]
+            raise RuntimeError(
+                "Team-worker membership does not match the verified priority player scope; "
+                f"missing={missing}, extra={extra}."
+            )
     else:
         block_canonical_player_data_writes(BASE, "Imported player detail batch planning")
         require_verified_legacy_scope(
@@ -296,18 +424,33 @@ def main() -> int:
     if not ids:
         raise RuntimeError("No imported roster players found; detail workers were not created.")
 
-    batches = [
-        ids[index:index + BATCH_SIZE]
-        for index in range(0, len(ids), BATCH_SIZE)
-    ]
-    if len(batches) > 256:
-        raise RuntimeError(
-            f"{len(ids)} players require {len(batches)} batches; reduce DETAIL_PLAYER_BATCH_SIZE "
-            "or split the selected scope before dispatch."
-        )
-
-    matrix = {
-        "include": [
+    if team_workers is not None:
+        include = [
+            {
+                "batch_id": f"{worker['competition']}-worker-{worker['worker_index']}",
+                "competition": worker["competition"],
+                "worker_index": worker["worker_index"],
+                "worker_count": worker["worker_count"],
+                "player_count": worker["player_count"],
+                "club_count": worker["club_count"],
+                "club_ids": ",".join(worker["club_ids"]),
+                "player_ids": ",".join(worker["player_ids"]),
+            }
+            for worker in team_workers
+        ]
+        if len(include) != 21:
+            raise RuntimeError(f"Expected 21 league/team workers, created {len(include)}.")
+    else:
+        batches = [
+            ids[index:index + BATCH_SIZE]
+            for index in range(0, len(ids), BATCH_SIZE)
+        ]
+        if len(batches) > 256:
+            raise RuntimeError(
+                f"{len(ids)} players require {len(batches)} batches; reduce DETAIL_PLAYER_BATCH_SIZE "
+                "or split the selected scope before dispatch."
+            )
+        include = [
             {
                 "batch_id": f"players-{index + 1:03d}",
                 "player_count": len(batch),
@@ -315,29 +458,34 @@ def main() -> int:
             }
             for index, batch in enumerate(batches)
         ]
-    }
+
+    matrix = {"include": include}
     output = os.environ.get("GITHUB_OUTPUT")
     if not output:
         raise RuntimeError("GITHUB_OUTPUT is missing.")
     with open(output, "a", encoding="utf-8") as handle:
         handle.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
         handle.write(f"player_count={len(ids)}\n")
-        handle.write(f"batch_count={len(batches)}\n")
+        handle.write(f"batch_count={len(include)}\n")
 
     after = storage_budget()
     report = (
         f"DB {after['database_mb']} MiB; WAL {after['wal_mb']} MiB; "
         f"DB+WAL {after['database_plus_wal_mb']} MiB"
     )
-    print(f"Planned {len(ids)} unique players in {len(batches)} batches of up to {BATCH_SIZE}. {report}", flush=True)
+    print(f"Planned {len(ids)} unique players in {len(include)} fixed workers. {report}", flush=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write("# Imported player detail batches\n\n")
             handle.write(f"- Unique imported players: **{len(ids)}**\n")
-            handle.write(f"- Batches: **{len(batches)}** (max {BATCH_SIZE} players)\n")
+            handle.write(f"- Fixed workers: **{len(include)}** (7 leagues × 3 team owners)\n")
             handle.write(f"- Storage: {report}\n")
-            handle.write("- Profiles are rebuilt from normalized Supabase rows after detail import.\n")
+            handle.write("- Each club is assigned by numeric club_id modulo 3; all players in that club stay on exactly one worker.\n")
+            if team_workers is not None:
+                for worker in team_workers:
+                    handle.write(f"- {worker['competition']} worker {worker['worker_index']}: {worker['club_count']} clubs / {worker['player_count']} players\n")
+            handle.write("- Prepared profile snapshots are rebuilt only after every detail worker succeeds.\n")
     return 0
 
 
