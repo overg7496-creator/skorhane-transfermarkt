@@ -21,7 +21,7 @@ class LegacySupabaseAuditTests(unittest.TestCase):
         self.assertIn("READ-ONLY", source)
         self.assertNotIn("tm_upsert_player", source)
         self.assertNotIn("method=\"POST\"", source)
-        self.assertIn("select=*", source)
+        self.assertIn("select=tm_id", source)
 
     def test_manual_workflow_uses_secret_not_a_committed_server_key(self):
         workflow = (ROOT / ".github/workflows/audit-legacy-supabase.yml").read_text(encoding="utf-8")
