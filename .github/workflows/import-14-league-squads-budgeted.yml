@@ -1,4 +1,4 @@
-name: SkorHane Budgeted 14-League Player and Squad Rebuild
+name: SkorHane Legacy Roster Sync (manual only)
 
 on:
   workflow_dispatch:
@@ -8,11 +8,6 @@ on:
         required: true
         type: string
         default: "2023,2024,2025,2026"
-  push:
-    branches:
-      - free-db-transition-pitch-fixes-2026-12
-    paths:
-      - sync/launch-budgeted-reseed.txt
 
 permissions:
   contents: read
@@ -198,7 +193,7 @@ jobs:
             exit 1
           fi
 
-      - name: Import verified league-season roster into new Supabase
+      - name: Import verified league-season roster into the selected canonical Supabase
         run: |
           set -euo pipefail
           python sync/sync_squads_and_clubs.py
@@ -238,26 +233,6 @@ jobs:
           if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
             kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
           fi
-
-  start-details:
-    name: Start full player-detail and prepared-profile pass after all rosters
-    needs: [preflight, import-rosters]
-    if: ${{ needs.preflight.result == 'success' && needs.import-rosters.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Dispatch all imported player details and prepared profiles
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ github.token }}
-          script: |
-            const response = await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: "refresh-all-imported-player-profiles.yml",
-              ref: "free-db-transition-pitch-fixes-2026-12"
-            });
-            core.info("All roster jobs succeeded. The 53-scope detail preflight has been dispatched.");
 
   summary:
     name: Import summary and unresolved season pairs
