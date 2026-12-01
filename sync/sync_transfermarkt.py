@@ -25,6 +25,11 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
+
+try:
+    from .profile_store_guard import require_verified_legacy_scope
+except ImportError:  # Direct execution: python sync/sync_transfermarkt.py
+    from profile_store_guard import require_verified_legacy_scope
 from urllib.request import Request, urlopen
 
 LOG = logging.getLogger("skorhane.transfermarkt")
@@ -3626,6 +3631,17 @@ def main() -> int:
     parser.add_argument("--player-ids", default=os.getenv("TM_PRESEED_PLAYER_IDS", ""))
     parser.add_argument("--seasons", default=os.getenv("TM_PRESEED_SEASONS", str(TM_SEASON)))
     args = parser.parse_args()
+    write_modes = {
+        "sync", "import-squads", "refresh-details", "refresh-imported-details",
+        "refresh-rotation", "seed-history", "one-player-test",
+        "refresh-player-missing", "preseed-players", "seed-player-matches",
+    }
+    if args.mode in write_modes:
+        require_verified_legacy_scope(
+            SUPABASE_URL,
+            os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
+            os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+        )
     require_db()
     if args.mode == "preseed-players":
         logged_run(
