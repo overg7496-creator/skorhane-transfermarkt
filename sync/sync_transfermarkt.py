@@ -618,21 +618,32 @@ def player_detail_refresh_plan(
                 # post-repair source fetch. Old [] values are treated as missing.
                 has_payload = has_rows or (fresh and has_schema)
 
-        # Source metadata is only a freshness receipt. For injuries, the profile
-        # bundle reads normalized tm_injuries rows; if the provider reported injury
-        # history but normalization failed, re-fetch this endpoint even when its
-        # source receipt is fresh.
+        # Source metadata is only a freshness receipt. The profile bundle reads
+        # normalized tables, so a positive provider row_count must be backed by at
+        # least one persisted normalized row before the endpoint is considered ready.
+        normalized_table = {
+            "stats": "tm_player_season_stats",
+            "transfers": "tm_transfers",
+            "market_value": "tm_market_values",
+            "injuries": "tm_injuries",
+            "matches": "tm_appearances",
+        }.get(endpoint)
         if (
-            endpoint == "injuries"
+            normalized_table
             and isinstance(compact_meta, dict)
             and int(compact_meta.get("row_count") or 0) > 0
         ):
-            normalized_injuries = db_get(
-                "tm_injuries?select=injury_key"
-                f"&tm_id=eq.{quote(str(tm_id), safe='')}"
-                "&source=eq.felipeall&limit=1"
-            )
-            if not normalized_injuries:
+            if endpoint == "injuries":
+                normalized_rows = db_get(
+                    "tm_injuries?select=injury_key"
+                    f"&tm_id=eq.{quote(str(tm_id), safe='')}"
+                    "&source=eq.felipeall&limit=1"
+                )
+            else:
+                normalized_rows = db_get(
+                    f"{normalized_table}?select=id&tm_id=eq.{quote(str(tm_id), safe='')}&limit=1"
+                )
+            if not normalized_rows:
                 has_payload = False
 
         if force_missing_field_refresh:
