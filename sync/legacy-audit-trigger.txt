@@ -1,1 +1,3 @@
 Trigger read-only legacy Supabase audit after OLD_SUPABASE_SERVICE_ROLE_KEY was added.
+
+Retry the read-only audit with partial-result preservation.
