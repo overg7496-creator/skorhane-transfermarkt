@@ -4763,10 +4763,24 @@ async function tmPlayer(env, id, preparedBundle = null) {
   const clubDirectoryById = new Map(bundleClubDirectory.map(club => [String(club.club_id || ""), club]).filter(([id]) => id));
   const clubDirectoryByName = new Map(bundleClubDirectory.map(club => [teamSearchKey(club.name || ""), club]).filter(([key]) => key));
   const resolvePlayerClub = (value, clubId = "") => {
-    const rawName = value && typeof value === "object" ? (value.name || value.displayName || value.clubName || value.teamName || "") : String(value == null ? "" : value);
-    const rawId = String(clubId || value && typeof value === "object" && (value.id || value.clubId || value.club_id) || (/^[0-9]+$/.test(rawName) ? rawName : ""));
+    const rawName = value && typeof value === "object"
+      ? (value.name || value.displayName || value.display_name || value.clubName || value.club_name || value.teamName || value.team_name || "")
+      : String(value == null ? "" : value);
+    const rawId = String(
+      clubId ||
+      value && typeof value === "object" && (value.id || value.clubId || value.club_id || value.teamId || value.team_id) ||
+      (/^\\d+$/.test(rawName) ? rawName : "")
+    ).trim();
     const found = (rawId && clubDirectoryById.get(rawId)) || clubDirectoryByName.get(teamSearchKey(rawName));
-    return { name:found && found.name || (/^[0-9]+$/.test(rawName) ? "" : rawName), logo:found && found.logo_url || "", id:rawId };
+    const suppliedLogo = value && typeof value === "object"
+      ? [value.logo_url, value.logoUrl, value.logo, value.crest, value.badge, value.image_url, value.imageUrl].find(isPngLogo) || ""
+      : "";
+    const logo = (found && isPngLogo(found.logo_url) && found.logo_url) || suppliedLogo || transfermarktClubPng(rawId);
+    return {
+      name: found && found.name || (/^\\d+$/.test(rawName) ? "" : rawName),
+      logo: logo || "",
+      id: rawId
+    };
   };
   const recentAppearanceRows = Array.isArray(bundle && bundle.recent_appearances) ? bundle.recent_appearances : [];
   const bundleAppearanceRows = Array.isArray(bundle && bundle.appearances) ? bundle.appearances : [];
@@ -4774,6 +4788,82 @@ async function tmPlayer(env, id, preparedBundle = null) {
   if (!dbRow) return { ...out, err: "Transfermarkt oyuncusu henüz veritabanına senkronize edilmemiş" };
   const sourceByType = Object.fromEntries(sourceRecords.filter(item => item && item.record_type)
     .map(item => [String(item.record_type), item.payload || {}]));
+
+  // Recover the per-player club dictionary from the player's own source records.
+  // Some prepared snapshots have an empty relational club_directory, while the
+  // transfer/value/profile source payloads still carry the club IDs and names.
+  const transfermarktClubPng = id => /^\\d+$/.test(String(id || ""))
+    ? "https://img.a.transfermarkt.technology/wappen/big/" + String(id) + ".png"
+    : "";
+  const isPngLogo = value => typeof value === "string" && /^https?:\\/\\//i.test(value) && /\\.png(?:[?#]|$)/i.test(value);
+  const registerProfileClub = (value, idHint = "") => {
+    if (value == null) return;
+    const object = value && typeof value === "object" ? value : {};
+    const id = String(idHint || object.id || object.clubId || object.club_id || object.teamId || object.team_id || "").trim();
+    const name = String(typeof value === "string" ? value : (
+      object.name || object.displayName || object.display_name || object.clubName ||
+      object.club_name || object.teamName || object.team_name || object.shortName || ""
+    )).trim();
+    const suppliedLogo = [
+      object.logo_url, object.logoUrl, object.logo, object.crest, object.badge,
+      object.image_url, object.imageUrl
+    ].find(isPngLogo) || "";
+    const logo = suppliedLogo || transfermarktClubPng(id);
+    if (id && name) {
+      const previous = clubDirectoryById.get(id) || {};
+      clubDirectoryById.set(id, {
+        ...previous, club_id: id, name: name || previous.name || "",
+        logo_url: (isPngLogo(previous.logo_url) && previous.logo_url) || logo || ""
+      });
+    }
+    if (name) {
+      const key = teamSearchKey(name);
+      if (key) {
+        const previous = clubDirectoryByName.get(key) || {};
+        clubDirectoryByName.set(key, {
+          ...previous, club_id: id || previous.club_id || "", name,
+          logo_url: (isPngLogo(previous.logo_url) && previous.logo_url) || logo || ""
+        });
+      }
+    }
+  };
+  for (const item of sourceRecords) {
+    if (!item || !item.record_type || !item.payload) continue;
+    const type = String(item.record_type), payload = item.payload;
+    if (type === "player_profile") {
+      const profile = payload.player || payload.data || payload.profile || payload;
+      registerProfileClub(profile.club || profile.currentClub || profile.current_club || profile.team);
+    } else if (type === "player_transfers") {
+      const rows = tmPayloadArray(payload, ["transfers", "history", "items", "data"]) || [];
+      for (const transfer of rows) {
+        registerProfileClub(transfer.clubFrom || transfer.club_from || transfer.fromClub || transfer.from_club);
+        registerProfileClub(transfer.clubTo || transfer.club_to || transfer.toClub || transfer.to_club);
+      }
+    } else if (type === "player_market_values") {
+      const rows = tmPayloadArray(payload, ["marketValueHistory", "market_value_history", "history", "marketValues", "valuations", "items", "data"]) || [];
+      for (const entry of rows) {
+        const club = entry.club || entry.team;
+        registerProfileClub(club, entry.clubId || entry.club_id || entry.teamId || entry.team_id || "");
+        if (!club) registerProfileClub({
+          id: entry.clubId || entry.club_id || entry.teamId || entry.team_id || "",
+          name: entry.clubName || entry.club_name || entry.teamName || entry.team_name || ""
+        });
+      }
+    } else if (type === "player_stats") {
+      const rows = tmPayloadArray(payload, ["stats", "statistics", "playerStats", "data", "items"]) || [];
+      for (const entry of rows) {
+        const club = entry.club || entry.team;
+        registerProfileClub(club, entry.clubId || entry.clubID || entry.club_id || entry.teamId || entry.team_id || "");
+        if (!club && (entry.clubName || entry.club_name || entry.teamName || entry.team_name)) {
+          registerProfileClub({
+            id: entry.clubId || entry.clubID || entry.club_id || entry.teamId || entry.team_id || "",
+            name: entry.clubName || entry.club_name || entry.teamName || entry.team_name || ""
+          });
+        }
+      }
+    }
+  }
+
   const chooseSnapshot = (field, recordType, keys) => {
     const local = dbRow[field];
     const source = sourceByType[recordType];
@@ -4926,8 +5016,15 @@ async function tmPlayer(env, id, preparedBundle = null) {
   out.photo = row.photo_url || b.imageUrl || b.image_url || b.image || b.photo || "";
   const nationality = pick(b, "citizenship", "nationality", "nationalities");
   const nat = Array.isArray(nationality) ? nationality.join(", ") : nationality || "";
-  const club = b.currentClub || b.club || b.team || {};
-  const clubName = typeof club === "string" ? club : (club && (club.name || club.displayName)) || b.clubName || b.currentClub || row.team_name || "";
+  const club = b.currentClub || b.current_club || b.club || b.team || {};
+  const clubId = club && typeof club === "object"
+    ? (club.id || club.clubId || club.club_id || club.teamId || club.team_id || "")
+    : "";
+  const currentClub = resolvePlayerClub(club, clubId || currentSquad.club_id || "");
+  const clubName = currentClub.name || (typeof club === "string" ? club : (club && (club.name || club.displayName || club.display_name)) || b.clubName || b.currentClub || row.team_name || "");
+  out.currentTeamName = String(clubName || currentSquad.club_name || row.team_name || "");
+  out.currentTeamId = String(currentClub.id || currentSquad.club_id || "");
+  out.currentTeamLogo = currentClub.logo || transfermarktClubPng(out.currentTeamId) || "";
   const position = b.position || {};
   const height = pick(b, "height", "heightM", "heightMeters", "height_cm");
   const latestMarketValue = Array.isArray(out.marketValueHistory) ? (out.marketValueHistory[0] || {}) : {};
@@ -5407,7 +5504,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     if(executionCtx&&typeof executionCtx.waitUntil==="function")executionCtx.waitUntil(logoTask);
     await Promise.race([logoTask,new Promise(resolve=>setTimeout(resolve,120))]);
   }
-  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.pitchCode || pitchCode || "", pitchYear: out.pitchYear || pitchYear || "", currentTeamName: out.currentTeamName || "", player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
+  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.pitchCode || pitchCode || "", pitchYear: out.pitchYear || pitchYear || "", currentTeamName: out.currentTeamName || "", currentTeamId: out.tm && out.tm.currentTeamId || "", currentTeamLogo: out.tm && out.tm.currentTeamLogo || "", player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
 }
 
 // ---------- PitchAPI: seçilen oyuncunun erişilebilir geçmiş sezonlarını maç maç birleştir ----------
