@@ -69,7 +69,7 @@ def require_local_verified_profile_scope(
     """Allow only the explicit profile-detail refresh path against the local profile store."""
     if not is_profile_store_url(destination_url):
         return
-    if operation != "refresh-imported-details":
+    if operation not in {"refresh-imported-details", "refresh-player-profile-snapshots"}:
         raise RuntimeError(
             f"{operation} is not permitted against the local player-profile store. "
             "Only the verified player-detail refresh workflow is allowed."
