@@ -1336,14 +1336,13 @@ def load_player_detail_queue_states(
     return states
 
 def load_worker_detail_queue_states(explicit_player_ids: list[str]) -> dict[str, dict[str, Any]]:
-    """Avoid redundant queue reads for immutable, disjoint manifest workers."""
+    """Load only this fixed worker's queue states so old blocked rows can be retried and cleared."""
     if explicit_player_ids:
         LOG.info(
-            "Sabit oyuncu işçisi: kuyruk durumu toplu okuması atlandı; "
-            "%s atanmış oyuncu doğrudan işlenecek.",
+            "Sabit oyuncu işçisi: yalnızca kendisine atanmış %s oyuncunun kuyruk durumu okunuyor.",
             len(explicit_player_ids),
         )
-        return {}
+        return load_player_detail_queue_states(tm_ids=explicit_player_ids)
     return load_player_detail_queue_states()
 
 
