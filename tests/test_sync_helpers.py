@@ -748,7 +748,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("last_felipe_synced_at.asc.nullsfirst,tm_id.asc", script)
         self.assertIn('"last_felipe_synced_at": datetime.now(timezone.utc).isoformat()', script)
 
-    def test_source_record_snapshot_replaces_authoritative_empty_arrays(self):
+    def test_source_record_snapshot_stores_compact_metadata_not_raw_rows(self):
         from unittest.mock import patch
 
         with (
@@ -759,8 +759,30 @@ class SyncHelperTests(unittest.TestCase):
                 "felipeall", "player_injuries", "123", "",
                 {"id": "123", "pageNumber": 1, "lastPageNumber": 1, "injuries": []},
             )
-        self.assertEqual(patch_db.call_args.args[1]["payload"]["injuries"], [])
+        payload = patch_db.call_args.args[1]["payload"]
+        self.assertNotIn("injuries", payload)
+        self.assertEqual(payload["_skorhane_sync"]["row_count"], 0)
+        self.assertTrue(payload["_skorhane_sync"]["has_schema"])
+        self.assertTrue(payload["_skorhane_sync"]["provider_returned_empty"])
         self.assertEqual(patch_db.call_args.args[0], "tm_source_records?id=eq.77")
+
+    def test_source_record_snapshot_compacts_large_transfer_payloads(self):
+        from unittest.mock import patch
+
+        full_payload = {
+            "id": "123",
+            "transfers": [{"date": "2026-07-01", "clubFrom": {"name": "A"}, "clubTo": {"name": "B"}}] * 25,
+            "updatedAt": "2026-12-01T00:00:00Z",
+        }
+        with (
+            patch.object(sync, "db_get", return_value=[]),
+            patch.object(sync, "db_insert") as insert_db,
+        ):
+            sync.source_record_snapshot("felipeall", "player_transfers", "123", "", full_payload)
+        stored = insert_db.call_args.args[1]["payload"]
+        self.assertEqual(stored["_skorhane_sync"]["row_count"], 25)
+        self.assertNotIn("transfers", stored)
+        self.assertNotIn("updatedAt", stored)
 
     def test_player_snapshot_columns_allow_authoritative_empty_lists(self):
         from unittest.mock import patch
@@ -907,10 +929,10 @@ class SyncHelperTests(unittest.TestCase):
         self.assertEqual(payload["status"], "completed")
         self.assertEqual(payload["player_id"], "123")
 
-    def test_source_empty_snapshot_preserves_existing_rows_but_marks_fresh_check(self):
+    def test_source_empty_snapshot_records_empty_result_without_raw_row_duplication(self):
         from unittest.mock import patch
 
-        existing = {"id": 77, "payload": {"id": "123", "injuries": [{"injury": "Old"}]}}
+        existing = {"id": 77, "payload": {"_skorhane_sync": {"row_count": 4}}}
         with (
             patch.object(sync, "db_get", return_value=[existing]),
             patch.object(sync, "db_patch") as patch_db,
@@ -920,7 +942,8 @@ class SyncHelperTests(unittest.TestCase):
                 {"id": "123", "pageNumber": 1, "lastPageNumber": 1, "injuries": []},
             )
         payload = patch_db.call_args.args[1]["payload"]
-        self.assertEqual(payload["injuries"], [{"injury": "Old"}])
+        self.assertNotIn("injuries", payload)
+        self.assertEqual(payload["_skorhane_sync"]["row_count"], 0)
         self.assertTrue(payload["_skorhane_sync"]["provider_returned_empty"])
         self.assertIn("last_checked_at", payload["_skorhane_sync"])
 
