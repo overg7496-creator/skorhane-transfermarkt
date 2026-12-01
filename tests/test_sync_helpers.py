@@ -127,7 +127,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("tmPayloadArray", worker)
         self.assertIn("transferClubName", worker)
         self.assertIn('"pf54:"', worker)
-        self.assertIn("function tmSupabaseBase(env)", worker)
+        self.assertIn('function tmSupabaseBase(env, store = "core")', worker)
         self.assertIn("SUPABASE_URL Project URL olmalı", worker)
         self.assertIn("function tmPlayerRefreshPlan(row, sourceRecords = [], normalizedCoverage = {})", worker)
         self.assertNotIn("queueTmPlayerRefresh(", worker)
