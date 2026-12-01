@@ -300,9 +300,9 @@ begin
 
   -- Each replacement includes the following newline/statement so it cannot
   -- match the prefix of an already-patched JOIN on a second migration run.
-  if pg_catalog.position(
+  if pg_catalog.strpos(
+    v_definition,
     'from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id'
-    in v_definition
   ) = 0 then
     v_next := pg_catalog.replace(
       v_patched,
@@ -315,9 +315,9 @@ begin
     v_patched := v_next;
   end if;
 
-  if pg_catalog.position(
+  if pg_catalog.strpos(
+    v_definition,
     'from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id;'
-    in v_definition
   ) = 0 then
     v_next := pg_catalog.replace(
       v_patched,
@@ -345,9 +345,9 @@ begin
   v_definition := pg_catalog.pg_get_functiondef(
     'public.tm_enqueue_player_profile_snapshot()'::regprocedure
   );
-  if pg_catalog.position(
+  if pg_catalog.strpos(
+    v_definition,
     'where exists (select 1 from public.tm_verified_player_profile_scope s where s.tm_id = v_id)'
-    in v_definition
   ) = 0 then
     v_patched := pg_catalog.replace(
       v_definition,
@@ -380,9 +380,9 @@ begin
 
   -- Storage metrics are either all on the canonical source or all on the
   -- verified profile scope. Skip a complete prior patch on repeat execution.
-  if pg_catalog.position(
+  if pg_catalog.strpos(
+    v_definition,
     '''player_count'', (select count(*) from public.tm_verified_player_profile_scope),'
-    in v_definition
   ) = 0 then
     v_patched := v_definition;
     v_patched := pg_catalog.replace(
