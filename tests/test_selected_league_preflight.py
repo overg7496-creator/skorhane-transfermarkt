@@ -30,12 +30,12 @@ class SelectedLeaguePreflightTests(unittest.TestCase):
         self.assertIsNone(row)
         self.assertEqual(reason, "takım listesi boş")
 
-    def test_roster_workflow_dispatches_detail_preload_only_after_all_rosters(self):
+    def test_roster_workflow_is_manual_only_and_never_auto_dispatches_profile_build(self):
         workflow = (ROOT / ".github/workflows/import-14-league-squads-budgeted.yml").read_text(encoding="utf-8")
-        self.assertIn("actions: write", workflow)
-        self.assertIn("needs: [preflight, import-rosters]", workflow)
-        self.assertIn("needs.import-rosters.result == 'success'", workflow)
-        self.assertIn('workflow_id: "refresh-all-imported-player-profiles.yml"', workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("\n  push:", workflow)
+        self.assertNotIn("start-details:", workflow)
+        self.assertNotIn('workflow_id: "refresh-all-imported-player-profiles.yml"', workflow)
 
     def test_worker_workflow_limits_concurrency_and_uses_new_target(self):
         workflow = (ROOT / ".github/workflows/import-14-league-squads-budgeted.yml").read_text(encoding="utf-8")
