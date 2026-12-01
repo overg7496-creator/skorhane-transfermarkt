@@ -5,7 +5,13 @@ Uygulama ve API tek Cloudflare Worker alan adında yayımlanır:
 - Ana sayfa: `https://skor3.overg7496.workers.dev/`
 - API: aynı alan adında `/player-profile`, `/player-profile-batch`, `/pitch-player-recent` vb.
 
-`wrangler.jsonc`, `SkorHane-Worker.js` dosyasını ve `public/index.html` statik varlığını tek bir Worker dağıtımına bağlar. Wrangler deploy, daha önce Dashboard üzerinden tanımlanmış düz metin değişkenlerini `keep_vars: true` sayesinde korur. Worker secret'ları da dağıtımda silinmez. Mevcut `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PITCH_API_KEY` ve diğer API anahtarlarını HTML'e taşımayın.
+`wrangler.jsonc`, `SkorHane-Worker.js` dosyasını ve `public/index.html` statik varlığını tek bir Worker dağıtımına bağlar. Wrangler deploy, daha önce Dashboard üzerinden tanımlanmış düz metin değişkenlerini `keep_vars: true` sayesinde korur. Worker secret'ları da dağıtımda silinmez. Mevcut `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` takım/lig ve çekirdek veriler için aynen kalır.
+
+Oyuncu profilleri ve Transfermarkt oyuncu-ID çözümlemesi ayrı, hazır profil veritabanını kullanır. Cloudflare Worker Production ayarlarında şu iki değişken tanımlı olmalıdır:
+- `PLAYER_PROFILE_SUPABASE_URL` (Text): SkorHane-Free proje URL'si.
+- `PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY` (Secret): SkorHane-Free service_role anahtarı.
+
+Bu iki profil değişkeni varsa profil arama, snapshot okuma, toplu profil okuma ve snapshot kuyruğu yalnızca bu veritabanını kullanır. Eski `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` değiştirilmez. Hiçbir service_role anahtarını HTML'e veya GitHub dosyalarına koymayın.
 
 ## GitHub'da bir defalık gerekli işlem
 
