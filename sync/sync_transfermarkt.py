@@ -1414,8 +1414,8 @@ def load_pending_player_detail_candidates(
             candidates.extend(
                 {
                     **row,
-                    "needs_photo": False,
-                    "needs_position": False,
+                    "needs_photo": not is_valid_player_photo_url(row.get("photo_url")),
+                    "needs_position": not bool(safe_text(row.get("position"))),
                     "needs_market_value": not is_positive_eur_value(row.get("current_market_value_eur")),
                     "needs_current_season_stats": False,
                 }
@@ -1856,6 +1856,16 @@ def sync_felipeall(
                 and native_player_repair_data(native_details.get(str(row.get("tm_id") or "").strip(), {})).get("current_market_value_eur") is None
             ]
             native_profile_ids = list(dict.fromkeys(native_profile_ids))
+            native_profile_fallback_limit_raw = os.getenv("TM_NATIVE_PROFILE_FALLBACK_MAX", "").strip()
+            if native_profile_fallback_limit_raw:
+                native_profile_fallback_limit = max(0, int(native_profile_fallback_limit_raw))
+                if len(native_profile_ids) > native_profile_fallback_limit:
+                    LOG.info(
+                        "Tekil Transfermarkt profil istekleri sınırlandı: aday=%s, bu işçi için üst sınır=%s; "
+                        "diğer oyuncular ana profil/market-value uç noktasıyla işlenecek.",
+                        len(native_profile_ids), native_profile_fallback_limit,
+                    )
+                    native_profile_ids = native_profile_ids[:native_profile_fallback_limit]
             native_profile_value_found = 0
             for native_id in native_profile_ids:
                 profile_record = fetch_native_player_profile(native_id)
