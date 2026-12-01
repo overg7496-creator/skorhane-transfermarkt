@@ -98,7 +98,7 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("queue_count", self.refresher)
         self.assertIn("ALL PROFILES READY", self.refresher)
 
-    def test_snapshot_queue_has_a_scheduled_background_runner(self):
+    def test_snapshot_queue_has_a_manual_verified_scope_runner(self):
         self.assertIn("workflow_dispatch:", self.workflow)
         self.assertNotIn("schedule:", self.workflow)
         self.assertNotIn("cron:", self.workflow)
@@ -106,8 +106,9 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn('PROFILE_SCOPE_VERIFIED: "true"', self.workflow)
         # Manual execution only, after dual-project ID intersection verification.
         self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
-        self.assertIn("free-db-transition-pitch-fixes-2026-12", self.workflow)
-        self.assertIn("024_all_player_profiles_storage_budget.sql", self.workflow)
+        self.assertNotIn("free-db-transition-pitch-fixes-2026-12", self.workflow)
+        self.assertIn("tm_sync_verified_player_profile_scope", self.scope_sql)
+        self.assertIn("027_verified_profile_scope_guard.sql", self.scope_sql)
         self.assertIn("refresh_player_profile_snapshots.py", self.workflow)
 
     def test_worker_export_copies_remain_identical(self):
