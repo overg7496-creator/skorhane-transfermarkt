@@ -27,9 +27,15 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 try:
-    from .profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
+    from .profile_store_guard import (
+        require_verified_legacy_scope, block_canonical_player_data_writes,
+        is_profile_store_url, require_local_verified_profile_scope,
+    )
 except ImportError:  # Direct execution: python sync/sync_transfermarkt.py
-    from profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
+    from profile_store_guard import (
+        require_verified_legacy_scope, block_canonical_player_data_writes,
+        is_profile_store_url, require_local_verified_profile_scope,
+    )
 from urllib.request import Request, urlopen
 
 LOG = logging.getLogger("skorhane.transfermarkt")
