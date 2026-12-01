@@ -180,7 +180,7 @@ def seed_competition() -> int:
 
     validated_clubs: list[tuple[int, dict]] = []
     seen_club_ids: set[str] = set()
-    for club in assigned_clubs:
+    for club in clubs:
         club_id = squad_sync.as_text(squad_sync.get_value(club, "id", "clubId", "club_id"))
         club_name = squad_sync.as_text(squad_sync.get_value(club, "name", "clubName", "club_name"))
         if club_id in seen_club_ids:
@@ -211,7 +211,7 @@ def seed_competition() -> int:
     completed_clubs = 0
     seen_memberships: set[tuple[str, str]] = set()
 
-    for club in clubs:
+    for club in assigned_clubs:
         club_id = squad_sync.as_text(squad_sync.get_value(club, "id", "clubId", "club_id"))
         club_name = squad_sync.as_text(squad_sync.get_value(club, "name", "clubName", "club_name"))
         if not club_id or not club_id.isdigit() or not club_name:
