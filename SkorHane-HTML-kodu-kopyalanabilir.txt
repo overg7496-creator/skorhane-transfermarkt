@@ -4712,8 +4712,11 @@ function fetchPlayerProfile(it){
           return local.data;
         }
       }else{
-        prefetchPlayerProfile(it);
-        return await fetchPlayerProfileFromWorker({...it,role:'__profile_shell_only'});
+        // Resolve the player ID and read the already-built profile snapshot during this click.
+        // Returning an empty shell here leaves the selected player without a usable profile.
+        const data=await fetchPlayerProfileFromWorker(it);
+        if(data&&data.profileReady)rememberPlayerProfile(it,data);
+        return data;
       }
     }
     const data=await fetchPlayerProfileFromWorker(it);
