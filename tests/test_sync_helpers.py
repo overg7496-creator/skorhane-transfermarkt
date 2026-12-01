@@ -826,6 +826,39 @@ class SyncHelperTests(unittest.TestCase):
         with patch.object(sync, "db_get", return_value=records):
             self.assertEqual(sync.player_detail_refresh_plan("123", {"tm_id": "123"}), {"market_value"})
 
+    def test_detail_refresh_plan_retries_injuries_missing_from_normalized_table(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+
+        now = datetime.now(timezone.utc).isoformat()
+        records = []
+        for endpoint, (_column, record_type, _keys) in sync.DETAIL_ENDPOINTS.items():
+            row_count = 2 if endpoint == "injuries" else (1 if endpoint not in {"absences", "matches"} else 0)
+            meta = {
+                "version": 1, "last_checked_at": now, "has_schema": True,
+                "row_count": row_count, "provider_returned_empty": row_count == 0,
+            }
+            if endpoint == "profile":
+                meta.update({"has_profile": True, "has_photo": True, "has_position": True, "has_market_value": True})
+            records.append({
+                "record_type": record_type,
+                "record_key": str(sync.TM_SEASON) if record_type == "current_season_matches" else "",
+                "fetched_at": now,
+                "payload": {"_skorhane_sync": meta},
+            })
+
+        with patch.object(sync, "db_get", side_effect=[records, []]):
+            self.assertEqual(sync.player_detail_refresh_plan("123", {"tm_id": "123"}), {"injuries"})
+
+        with patch.object(sync, "db_get", side_effect=[records, [{"injury_key": "existing"}]]):
+            self.assertEqual(sync.player_detail_refresh_plan("123", {"tm_id": "123"}), set())
+
+    def test_injury_normalizer_uses_builtin_md5_without_pgcrypto(self):
+        sql = (ROOT / "database/026_fix_injury_normalization_without_pgcrypto.sql").read_text(encoding="utf-8")
+        self.assertIn("pg_catalog.md5(item::text)", sql)
+        self.assertNotIn("digest(", sql)
+        self.assertIn("tm_replace_player_injuries", sql)
+
     def test_upsert_player_does_not_duplicate_normalized_detail_payloads(self):
         from unittest.mock import patch
 
