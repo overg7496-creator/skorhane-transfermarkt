@@ -8748,8 +8748,9 @@ function profileHttpResponse(body, cacheState = "MISS") {
   return new Response(JSON.stringify(body), { status: 200, headers });
 }
 async function readPlayerSnapshotRow(env, tmId) {
-  const rows = await tmDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1", "profile");
-  return rows[0] || null;
+  // The profile-store RPC enforces the verified legacy-ID allowlist.
+  const row = await tmDbRpc(env, "tm_player_profile_snapshot_read", { p_tm_id: String(tmId || "") }, "profile");
+  return row && typeof row === "object" && !Array.isArray(row) ? row : null;
 }
 async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") {
   const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))];
@@ -8888,8 +8889,10 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
 async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
   const uniqueIds = [...new Set((ids || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))].slice(0, 8);
   if (!uniqueIds.length) return { profiles: [], pending: [] };
-  const rows = await tmDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=in.(" + uniqueIds.join(",") + ")", "profile");
-  const byId = new Map(rows.map(row => [String(row.tm_id), row]));
+  // One scoped RPC returns only snapshots whose IDs were verified against legacy Supabase.
+  const rows = await tmDbRpc(env, "tm_player_profile_snapshot_read_batch", { p_tm_ids: uniqueIds }, "profile");
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const byId = new Map(safeRows.filter(row => row && row.tm_id).map(row => [String(row.tm_id), row]));
   const missing = uniqueIds.filter(id => !byId.has(id));
   if (missing.length) await enqueuePlayerSnapshots(env, missing, "visible_roster_prefetch");
   const profiles = [];
