@@ -34,6 +34,16 @@ def block_roster_import_into_profile_store(destination_url: str | None) -> None:
         )
 
 
+def block_canonical_player_data_writes(destination_url: str | None, operation: str) -> None:
+    """The profile project is never a destination for canonical player/roster/stat imports."""
+    if is_profile_store_url(destination_url):
+        raise RuntimeError(
+            f"{operation} is disabled for the supplementary profile store. "
+            "Canonical players, squads, season stats, transfers, market history and match rows "
+            "must remain in the legacy Supabase."
+        )
+
+
 def require_verified_legacy_scope(
     destination_url: str | None,
     source_url: str | None,
