@@ -12,7 +12,9 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         cls.worker_copy_alt = (ROOT / "SkorHane-Worker-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.sql = (ROOT / "database" / "021_prebuilt_player_profile_snapshots.sql").read_text(encoding="utf-8")
+        cls.scope_sql = (ROOT / "database" / "027_verified_profile_scope_guard.sql").read_text(encoding="utf-8")
         cls.refresher = (ROOT / "sync" / "refresh_player_profile_snapshots.py").read_text(encoding="utf-8")
+        cls.scope_verifier = (ROOT / "sync" / "verify_profile_store_scope.py").read_text(encoding="utf-8")
         cls.workflow = (ROOT / ".github" / "workflows" / "refresh-player-profile-snapshots.yml").read_text(encoding="utf-8")
 
     def test_worker_reads_prebuilt_snapshot_rpc_not_heavy_bundle_rpc(self):
@@ -34,6 +36,18 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("require_verified_legacy_scope", self.refresher)
         self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_URL", self.refresher)
         self.assertIn("PROFILE_SCOPE_VERIFIED", self.refresher)
+        self.assertIn("verify_scope()", self.refresher)
+        self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY", self.scope_verifier)
+        self.assertIn("legacy_ids & profile_ids", self.scope_verifier)
+        self.assertIn("tm_sync_verified_player_profile_scope", self.scope_verifier)
+
+    def test_profile_store_scope_rpc_blocks_unverified_ids_and_queues(self):
+        self.assertIn("tm_verified_player_profile_scope", self.scope_sql)
+        self.assertIn("tm_sync_verified_player_profile_scope", self.scope_sql)
+        self.assertIn("tm_player_profile_snapshot_read", self.scope_sql)
+        self.assertIn("tm_player_profile_snapshot_read_batch", self.scope_sql)
+        self.assertIn("PROFILE_SCOPE_EMPTY", self.scope_sql)
+        self.assertIn("tm_verified_player_profile_scope s", self.scope_sql)
 
     def test_snapshot_payload_keeps_existing_full_bundle_history(self):
         self.assertIn("public.tm_player_profile_bundle(p_tm_id)", self.sql)
