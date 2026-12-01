@@ -27,9 +27,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 try:
-    from .profile_store_guard import require_verified_legacy_scope
+    from .profile_store_guard import require_verified_legacy_scope, block_canonical_player_data_writes
 except ImportError:  # Direct execution: python sync/sync_transfermarkt.py
-    from profile_store_guard import require_verified_legacy_scope
+    from profile_store_guard import require_verified_legacy_scope, block_canonical_player_data_writes
 from urllib.request import Request, urlopen
 
 LOG = logging.getLogger("skorhane.transfermarkt")
@@ -3637,6 +3637,7 @@ def main() -> int:
         "refresh-player-missing", "preseed-players", "seed-player-matches",
     }
     if args.mode in write_modes:
+        block_canonical_player_data_writes(SUPABASE_URL, f"Transfermarkt {args.mode}")
         require_verified_legacy_scope(
             SUPABASE_URL,
             os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
