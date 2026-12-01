@@ -103,6 +103,10 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertNotIn("schedule:", self.workflow)
         self.assertNotIn("cron:", self.workflow)
         self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY", self.workflow)
+        self.assertIn('SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}', self.workflow)
+        self.assertIn('SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}', self.workflow)
+        self.assertIn('PROFILE_SCOPE_SOURCE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}', self.workflow)
+        self.assertIn('PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}', self.workflow)
         self.assertIn('PROFILE_SCOPE_VERIFIED: "true"', self.workflow)
         # Manual execution only, after dual-project ID intersection verification.
         self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
