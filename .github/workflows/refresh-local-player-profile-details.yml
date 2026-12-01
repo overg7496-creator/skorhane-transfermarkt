@@ -1,36 +1,71 @@
-name: SkorHane Verified Local Player Detail Refresh
+name: SkorHane Priority Seven-League Detail + Prepared Profile Refresh
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/refresh-local-player-profile-details.yml
   workflow_dispatch:
-    inputs:
-      batch_size:
-        description: "Players per worker (50–500)"
-        required: true
-        type: string
-        default: "250"
 
 permissions:
   contents: read
 
 concurrency:
-  group: skorhane-local-profile-detail-refresh
+  group: skorhane-priority-seven-team-detail-and-snapshot-refresh
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Verify isolated profile-store destination
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Validate destination and storage headroom
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_URL" = "https://olhrzxtwpxdwsnifpnlu.supabase.co"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          python - <<'PY'
+          import json, os
+          from urllib.request import Request, urlopen
+          key=os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          headers={"apikey":key,"Content-Type":"application/json"}
+          if not key.startswith("sb_secret_"):
+              headers["Authorization"]="Bearer "+key
+          request=Request(os.environ["SUPABASE_URL"].rstrip("/")+"/rest/v1/rpc/tm_storage_budget_status",
+                          data=b"{}",headers=headers,method="POST")
+          with urlopen(request,timeout=60) as response:
+              status=json.loads(response.read().decode("utf-8"))
+          db=int(status.get("database_bytes") or 0)
+          wal=int(status.get("wal_bytes") or 0)
+          total=int(status.get("database_plus_wal_bytes") or db+wal)
+          if db >= int(status.get("soft_limit_bytes") or 300*1048576):
+              raise SystemExit("Profile-store DB soft storage limit reached.")
+          if wal >= int(status.get("wal_soft_limit_bytes") or 250*1048576):
+              raise SystemExit("Profile-store WAL soft storage limit reached.")
+          if total >= int(status.get("combined_soft_limit_bytes") or 550*1048576):
+              raise SystemExit("Profile-store combined soft storage limit reached.")
+          print(f"Preflight OK: DB={db/1048576:.1f} MiB; WAL={wal/1048576:.1f} MiB; total={total/1048576:.1f} MiB")
+          PY
+
   plan:
-    name: Verify local player scope and build fixed-ID batches
+    name: Verify priority scope and assign every club to one worker
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      player_count: ${{ steps.plan.outputs.player_count }}
-      batch_count: ${{ steps.plan.outputs.batch_count }}
+      matrix: \${{ steps.plan.outputs.matrix }}
+      player_count: \${{ steps.plan.outputs.player_count }}
+      batch_count: \${{ steps.plan.outputs.batch_count }}
     env:
-      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
-      DETAIL_PLAYER_BATCH_SIZE: ${{ github.event.inputs.batch_size || '250' }}
+      DETAIL_PLAYER_BATCH_SIZE: "250"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
       SUPABASE_HTTP_MAX_ATTEMPTS: "8"
     steps:
@@ -42,40 +77,45 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify destination and local ID allowlist
+      - name: Validate scope and build seven-league × three-team-worker matrix
+        id: plan
         run: |
           set -euo pipefail
-          test "$SUPABASE_URL" = "https://olhrzxtwpxdwsnifpnlu.supabase.co"
-          test -n "$SUPABASE_SERVICE_ROLE_KEY"
           python -m py_compile sync/profile_store_guard.py sync/verify_profile_store_scope.py sync/prepare_imported_detail_batches.py
           python sync/prepare_imported_detail_batches.py
 
   enrich:
-    name: ${{ matrix.batch_id }} · ${{ matrix.player_count }} players
+    name: \${{ matrix.competition }} · worker \${{ matrix.worker_index }} · \${{ matrix.club_count }} clubs / \${{ matrix.player_count }} players
     needs: plan
     if: needs.plan.result == 'success'
     strategy:
       fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      max-parallel: 9
+      matrix: \${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     concurrency:
-      group: skorhane-local-profile-detail-${{ matrix.batch_id }}
+      group: skorhane-detail-\${{ matrix.competition }}-worker-\${{ matrix.worker_index }}
       cancel-in-progress: false
     env:
-      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
       FELIPE_API_BASE: http://127.0.0.1:8000
-      TM_DETAIL_PLAYER_IDS: ${{ matrix.player_ids }}
+      TM_DETAIL_PLAYER_IDS: \${{ matrix.player_ids }}
       TM_DETAIL_REQUESTED_ENDPOINTS: "profile,market_value,transfers,stats,injuries,absences,matches"
       TM_DETAIL_MISSING_ONLY: "true"
       TM_DETAIL_PRESEED_ALL_HISTORY: "false"
       TM_DETAIL_MAX_RUNTIME_SECONDS: "20400"
       TM_DETAIL_STALE_DAYS: "7"
-      TM_DETAIL_WORKER_LABEL: ${{ matrix.batch_id }}
+      TM_DETAIL_WORKER_LABEL: \${{ matrix.batch_id }}
+      TM_DETAIL_EXPECTED_PLAYER_COUNT: \${{ matrix.player_count }}
+      TM_DETAIL_EXPECTED_CLUB_COUNT: \${{ matrix.club_count }}
+      TM_DETAIL_EXPECTED_CLUB_IDS: \${{ matrix.club_ids }}
+      TM_PRIORITY_COMPETITION: \${{ matrix.competition }}
+      TM_PRIORITY_WORKER_INDEX: \${{ matrix.worker_index }}
+      TM_PRIORITY_WORKER_COUNT: \${{ matrix.worker_count }}
       TM_SEASON: "2026"
       TM_NATIVE_API_BASE: https://tmapi-alpha.transfermarkt.technology
       TM_NATIVE_API_BATCH_SIZE: "25"
@@ -96,23 +136,36 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate immutable player batch and storage budget
-        env:
-          EXPECTED_PLAYER_COUNT: ${{ matrix.player_count }}
+      - name: Validate immutable player + club assignment and storage budget
         run: |
           set -euo pipefail
           python -m py_compile sync/sync_transfermarkt.py
           python - <<'PY'
-          import os, sys
-          sys.path.insert(0, "sync")
-          import sync_transfermarkt as tm
+          import os
           ids=[x.strip() for x in os.environ["TM_DETAIL_PLAYER_IDS"].split(",") if x.strip()]
-          if len(ids)!=int(os.environ["EXPECTED_PLAYER_COUNT"]):
-              raise SystemExit("Player batch count does not match fixed assignment.")
+          clubs=[x.strip() for x in os.environ["TM_DETAIL_EXPECTED_CLUB_IDS"].split(",") if x.strip()]
+          if len(ids)!=int(os.environ["TM_DETAIL_EXPECTED_PLAYER_COUNT"]):
+              raise SystemExit("Assigned player count does not match the immutable worker manifest.")
           if len(ids)!=len(set(ids)) or any(not x.isdigit() for x in ids):
-              raise SystemExit("Player batch contains duplicate or invalid IDs.")
-          tm.require_storage_budget("local profile detail batch preflight")
-          print(f"Storage guard accepted; {len(ids)} verified player IDs assigned.")
+              raise SystemExit("Player assignment contains duplicates or invalid IDs.")
+          if len(clubs)!=int(os.environ["TM_DETAIL_EXPECTED_CLUB_COUNT"]):
+              raise SystemExit("Assigned club count does not match the immutable worker manifest.")
+          if len(clubs)!=len(set(clubs)) or any(not x.isdigit() for x in clubs):
+              raise SystemExit("Club assignment contains duplicates or invalid IDs.")
+          if any(int(club)%3!=int(os.environ["TM_PRIORITY_WORKER_INDEX"]) for club in clubs):
+              raise SystemExit("A club was assigned to the wrong worker; no player will be processed.")
+          if os.environ["TM_PRIORITY_WORKER_COUNT"]!="3":
+              raise SystemExit("Exactly three workers per league are required.")
+          if os.environ["SUPABASE_URL"]!="https://olhrzxtwpxdwsnifpnlu.supabase.co":
+              raise SystemExit("Wrong database destination.")
+          print(f"Exclusive assignment validated: league={os.environ['TM_PRIORITY_COMPETITION']}; "
+                f"worker={os.environ['TM_PRIORITY_WORKER_INDEX']}; clubs={len(clubs)}; players={len(ids)}")
+          PY
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0,"sync")
+          import sync_transfermarkt as tm
+          tm.require_storage_budget("priority team detail worker preflight")
           PY
       - name: Start isolated Transfermarkt API (one upstream worker)
         env:
@@ -138,11 +191,11 @@ jobs:
             echo "Felipe API did not start within 120 seconds."
             exit 1
           fi
-      - name: Refresh only verified player-detail records
+      - name: Refresh only this worker's assigned club players
         run: |
           set -euo pipefail
           python sync/sync_transfermarkt.py refresh-imported-details
-      - name: Report DB and WAL usage after this batch
+      - name: Report storage after this team's detail assignment
         if: always()
         run: |
           python - <<'PY'
@@ -157,8 +210,11 @@ jobs:
           print("DB={database_mb} MiB; WAL={wal_mb} MiB; DB+WAL={database_plus_wal_mb} MiB; "
                 "players={player_count}; snapshots={snapshot_count}; queue={queue_count}".format(**budget))
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
-              f.write("\n- Profile-store storage after detail batch: DB {database_mb} MiB; WAL {wal_mb} MiB; "
-                      "combined {database_plus_wal_mb} MiB\n".format(**budget))
+              f.write("\\n- Detail assignment: "+os.environ["TM_PRIORITY_COMPETITION"]+
+                      " / worker "+os.environ["TM_PRIORITY_WORKER_INDEX"]+"\\n")
+              f.write("- Clubs: "+os.environ["TM_DETAIL_EXPECTED_CLUB_IDS"]+"\\n")
+              f.write("- Assigned players: "+os.environ["TM_DETAIL_EXPECTED_PLAYER_COUNT"]+"\\n")
+              f.write("- DB {database_mb} MiB; WAL {wal_mb} MiB; combined {database_plus_wal_mb} MiB\\n".format(**budget))
           PY
       - name: Stop local API
         if: always()
@@ -167,18 +223,62 @@ jobs:
             kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
           fi
 
-  prebuild:
-    name: Rebuild changed prepared player profiles
+  snapshot_plan:
+    name: Queue prepared profiles and assign the same 21 team workers
     needs: [plan, enrich]
-    if: always() && needs.plan.result == 'success'
+    if: needs.plan.result == 'success' && needs.enrich.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: \${{ steps.snapshot_plan.outputs.matrix }}
+      player_count: \${{ steps.snapshot_plan.outputs.player_count }}
+      club_count: \${{ steps.snapshot_plan.outputs.club_count }}
+      worker_count: \${{ steps.snapshot_plan.outputs.worker_count }}
+    env:
+      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
+      TM_SEASON: "2026"
+      SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
+      SUPABASE_HTTP_MAX_ATTEMPTS: "8"
+    steps:
+      - name: Checkout verified profile-store code
+        uses: actions/checkout@v4
+        with:
+          ref: free-db-transition-pitch-fixes-2026-12
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Enqueue only priority-seven player snapshots
+        id: snapshot_plan
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/profile_store_guard.py sync/prepare_priority_profile_snapshot_workers.py
+          python sync/prepare_priority_profile_snapshot_workers.py
+
+  snapshots:
+    name: Prepared profile \${{ matrix.competition }} · worker \${{ matrix.worker_index }}
+    needs: snapshot_plan
+    if: needs.snapshot_plan.result == 'success'
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix: \${{ fromJSON(needs.snapshot_plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    concurrency:
+      group: skorhane-snapshot-\${{ matrix.competition }}-worker-\${{ matrix.worker_index }}
+      cancel-in-progress: false
     env:
-      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
-      PROFILE_SCOPE_SELECTION: "priority-seven"
-      PROFILE_SNAPSHOT_BATCH_SIZE: "10"
+      TM_SEASON: "2026"
+      TM_PRIORITY_COMPETITION: \${{ matrix.competition }}
+      TM_PRIORITY_WORKER_INDEX: \${{ matrix.worker_index }}
+      TM_PRIORITY_WORKER_COUNT: \${{ matrix.worker_count }}
+      PROFILE_SNAPSHOT_BATCH_SIZE: "50"
       PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
       SUPABASE_HTTP_MAX_ATTEMPTS: "8"
@@ -191,33 +291,68 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify local scope and rebuild prepared snapshots
+      - name: Validate and rebuild only this worker's club snapshots
         run: |
           set -euo pipefail
-          python -m py_compile sync/profile_store_guard.py sync/verify_profile_store_scope.py sync/refresh_player_profile_snapshots.py
-          python sync/refresh_player_profile_snapshots.py
+          python -m py_compile sync/profile_store_guard.py sync/refresh_priority_league_profile_snapshots.py
+          python sync/refresh_priority_league_profile_snapshots.py
+
+  verify:
+    name: Verify all priority-seven snapshots are ready
+    needs: [plan, enrich, snapshot_plan, snapshots]
+    if: needs.plan.result == 'success' && needs.enrich.result == 'success' && needs.snapshot_plan.result == 'success' && needs.snapshots.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
+      SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
+      SUPABASE_HTTP_MAX_ATTEMPTS: "8"
+    steps:
+      - name: Checkout verified profile-store code
+        uses: actions/checkout@v4
+        with:
+          ref: free-db-transition-pitch-fixes-2026-12
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check unique-player, per-league, and per-worker coverage
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/profile_store_guard.py sync/verify_priority_profile_snapshot_coverage.py
+          python sync/verify_priority_profile_snapshot_coverage.py
 
   summary:
-    name: Report player detail and snapshot coverage
-    needs: [plan, enrich, prebuild]
+    name: Report detail + prepared profile coverage
+    needs: [preflight, plan, enrich, snapshot_plan, snapshots, verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Report outcomes
         env:
-          PLAN_RESULT: ${{ needs.plan.result }}
-          ENRICH_RESULT: ${{ needs.enrich.result }}
-          PREBUILD_RESULT: ${{ needs.prebuild.result }}
-          PLAYERS: ${{ needs.plan.outputs.player_count }}
-          BATCHES: ${{ needs.plan.outputs.batch_count }}
+          PREFLIGHT_RESULT: \${{ needs.preflight.result }}
+          PLAN_RESULT: \${{ needs.plan.result }}
+          ENRICH_RESULT: \${{ needs.enrich.result }}
+          SNAPSHOT_PLAN_RESULT: \${{ needs.snapshot_plan.result }}
+          SNAPSHOTS_RESULT: \${{ needs.snapshots.result }}
+          VERIFY_RESULT: \${{ needs.verify.result }}
+          PLAYERS: \${{ needs.plan.outputs.player_count }}
+          DETAIL_WORKERS: \${{ needs.plan.outputs.batch_count }}
+          SNAPSHOT_WORKERS: \${{ needs.snapshot_plan.outputs.worker_count }}
         run: |
           {
-            echo "## SkorHane verified local player-detail refresh"
-            echo "- Planner: \${PLAN_RESULT}"
-            echo "- Detail workers: \${ENRICH_RESULT}"
-            echo "- Prepared snapshots: \${PREBUILD_RESULT}"
-            echo "- Verified local players: \${PLAYERS:-0}"
-            echo "- Fixed-ID batches: \${BATCHES:-0}"
-            echo "- Max parallel detail workers: 2"
+            echo "## SkorHane priority-seven detail + prepared-profile refresh"
+            echo "- Preflight: \${PREFLIGHT_RESULT}"
+            echo "- Team worker plan: \${PLAN_RESULT}"
+            echo "- Detailed player records: \${ENRICH_RESULT}"
+            echo "- Prepared-profile queue: \${SNAPSHOT_PLAN_RESULT}"
+            echo "- Team-partitioned snapshots: \${SNAPSHOTS_RESULT}"
+            echo "- Final coverage verification: \${VERIFY_RESULT}"
+            echo "- Unique priority players: \${PLAYERS:-0}"
+            echo "- Detail workers: \${DETAIL_WORKERS:-0}"
+            echo "- Snapshot workers: \${SNAPSHOT_WORKERS:-0}"
+            echo "- Each league has three workers; every club is assigned by club_id modulo 3."
             echo "- Legacy/core Supabase is not configured in this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
