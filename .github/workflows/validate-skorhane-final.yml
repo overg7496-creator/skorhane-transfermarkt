@@ -77,7 +77,7 @@ jobs:
               "PNG team-logo fallback": "TEAM_LOGO_FALLBACK_PNG" in html,
               "yellow equal-value SVG": "market-trend-icon equal" in html and "direction==='equal'" in html,
               "Turkish injury fallback": "Diğer sakatlık" in html and "function playerInjuryTitle" in html,
-              "PitchAPI recent-13 request": "pitch-player-recent" in html and "limit:'13'" in html,
+              "prebuilt snapshot supplies recent 13 matches": "my.pitchRecentMatches=base.slice(0,13);" in html and "No PitchAPI request is made after a player click." in html,
               "club directory RPC patch": "club_directory" in sql,
               "bounded migration (no unfiltered totals-cache insert)": "from public.tm_league_player_season_totals v\non conflict" not in sql,
               "request-scoped cache values (no cross-request promises)": "const INFLIGHT = new Map()" not in worker and "Cloudflare isolates share module globals" in worker,
