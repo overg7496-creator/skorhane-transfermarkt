@@ -22,6 +22,14 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertNotIn('"tm_player_profile_bundle"', tm_player)
         self.assertIn('"pf54:"', self.worker)
 
+    def test_profile_snapshots_use_separate_supabase_store_when_configured(self):
+        self.assertIn("PLAYER_PROFILE_SUPABASE_URL", self.worker)
+        self.assertIn("PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY", self.worker)
+        self.assertIn('"profile")', self.worker.split("async function readPlayerSnapshotRow", 1)[1])
+        self.assertIn('"profile")', self.worker.split("async function enqueuePlayerSnapshots", 1)[1])
+        self.assertIn("SUPABASE_URL", self.worker)
+        self.assertIn("tm_player_profile_snapshot_get", self.worker)
+
     def test_snapshot_payload_keeps_existing_full_bundle_history(self):
         self.assertIn("public.tm_player_profile_bundle(p_tm_id)", self.sql)
         self.assertIn("payload jsonb not null", self.sql)
