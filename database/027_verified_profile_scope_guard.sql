@@ -291,27 +291,48 @@ do $scope_refresh_patch$
 declare
   v_definition text;
   v_patched text;
+  v_next text;
 begin
   v_definition := pg_catalog.pg_get_functiondef(
     'public.tm_refresh_player_profile_snapshots(integer)'::regprocedure
   );
-  v_patched := pg_catalog.replace(
-    v_definition,
-    'from public.tm_player_profile_snapshot_refresh_queue q',
+  v_patched := v_definition;
+
+  -- Each replacement includes the following newline/statement so it cannot
+  -- match the prefix of an already-patched JOIN on a second migration run.
+  if pg_catalog.position(
     'from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id'
-  );
-  if v_patched = v_definition then
-    raise exception 'Could not scope tm_refresh_player_profile_snapshots queue selection';
+    in v_definition
+  ) = 0 then
+    v_next := pg_catalog.replace(
+      v_patched,
+      E'from public.tm_player_profile_snapshot_refresh_queue q\n    order by q.requested_at, q.tm_id',
+      E'from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id\n    order by q.requested_at, q.tm_id'
+    );
+    if v_next = v_patched then
+      raise exception 'Could not scope tm_refresh_player_profile_snapshots queue selection';
+    end if;
+    v_patched := v_next;
   end if;
-  v_patched := pg_catalog.replace(
-    v_patched,
-    'from public.tm_player_profile_snapshot_refresh_queue;',
+
+  if pg_catalog.position(
     'from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id;'
-  );
-  if v_patched = v_definition then
-    raise exception 'Could not scope tm_refresh_player_profile_snapshots remaining count';
+    in v_definition
+  ) = 0 then
+    v_next := pg_catalog.replace(
+      v_patched,
+      E'from public.tm_player_profile_snapshot_refresh_queue;\n\n  return jsonb_build_object',
+      E'from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id;\n\n  return jsonb_build_object'
+    );
+    if v_next = v_patched then
+      raise exception 'Could not scope tm_refresh_player_profile_snapshots remaining count';
+    end if;
+    v_patched := v_next;
   end if;
-  execute v_patched;
+
+  if v_patched <> v_definition then
+    execute v_patched;
+  end if;
 end;
 $scope_refresh_patch$;
 
@@ -324,20 +345,25 @@ begin
   v_definition := pg_catalog.pg_get_functiondef(
     'public.tm_enqueue_player_profile_snapshot()'::regprocedure
   );
-  v_patched := pg_catalog.replace(
-    v_definition,
-    $old$insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
+  if pg_catalog.position(
+    'where exists (select 1 from public.tm_verified_player_profile_scope s where s.tm_id = v_id)'
+    in v_definition
+  ) = 0 then
+    v_patched := pg_catalog.replace(
+      v_definition,
+      $old$insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
       values (v_id, now(), tg_table_name || ':' || pg_catalog.lower(tg_op))
       on conflict (tm_id) do nothing;$old$,
-    $new$insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
+      $new$insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
       select v_id, now(), tg_table_name || ':' || pg_catalog.lower(tg_op)
       where exists (select 1 from public.tm_verified_player_profile_scope s where s.tm_id = v_id)
       on conflict (tm_id) do nothing;$new$
-  );
-  if v_patched = v_definition then
-    raise exception 'Could not scope tm_enqueue_player_profile_snapshot trigger function';
+    );
+    if v_patched = v_definition then
+      raise exception 'Could not scope tm_enqueue_player_profile_snapshot trigger function';
+    end if;
+    execute v_patched;
   end if;
-  execute v_patched;
 end;
 $scope_trigger_patch$;
 
@@ -351,39 +377,47 @@ begin
   v_definition := pg_catalog.pg_get_functiondef(
     'public.tm_storage_budget_status()'::regprocedure
   );
-  v_patched := v_definition;
-  v_patched := pg_catalog.replace(
-    v_patched,
-    '''player_count'', (select count(*) from public.tm_players),',
+
+  -- Storage metrics are either all on the canonical source or all on the
+  -- verified profile scope. Skip a complete prior patch on repeat execution.
+  if pg_catalog.position(
     '''player_count'', (select count(*) from public.tm_verified_player_profile_scope),'
-  );
-  v_patched := pg_catalog.replace(
-    v_patched,
-    '''snapshot_count'', (select count(*) from public.tm_player_profile_snapshots),',
-    '''snapshot_count'', (select count(*) from public.tm_player_profile_snapshots snap join public.tm_verified_player_profile_scope scope on scope.tm_id = snap.tm_id),'
-  );
-  v_patched := pg_catalog.replace(
-    v_patched,
-    '''queue_count'', (select count(*) from public.tm_player_profile_snapshot_refresh_queue),',
-    '''queue_count'', (select count(*) from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id),'
-  );
-  v_patched := pg_catalog.replace(
-    v_patched,
-    '''profiles_ready'', (
+    in v_definition
+  ) = 0 then
+    v_patched := v_definition;
+    v_patched := pg_catalog.replace(
+      v_patched,
+      '''player_count'', (select count(*) from public.tm_players),',
+      '''player_count'', (select count(*) from public.tm_verified_player_profile_scope),'
+    );
+    v_patched := pg_catalog.replace(
+      v_patched,
+      '''snapshot_count'', (select count(*) from public.tm_player_profile_snapshots),',
+      '''snapshot_count'', (select count(*) from public.tm_player_profile_snapshots snap join public.tm_verified_player_profile_scope scope on scope.tm_id = snap.tm_id),'
+    );
+    v_patched := pg_catalog.replace(
+      v_patched,
+      '''queue_count'', (select count(*) from public.tm_player_profile_snapshot_refresh_queue),',
+      '''queue_count'', (select count(*) from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id),'
+    );
+    v_patched := pg_catalog.replace(
+      v_patched,
+      '''profiles_ready'', (
       (select count(*) from public.tm_players) =
       (select count(*) from public.tm_player_profile_snapshots)
     )',
-    '''profiles_ready'', (
+      '''profiles_ready'', (
       (select count(*) from public.tm_verified_player_profile_scope) > 0
       and (select count(*) from public.tm_verified_player_profile_scope) =
           (select count(*) from public.tm_player_profile_snapshots snap join public.tm_verified_player_profile_scope scope on scope.tm_id = snap.tm_id)
       and (select count(*) from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id) = 0
     )'
-  );
-  if v_patched = v_definition then
-    raise exception 'Could not patch verified-scope storage metrics';
+    );
+    if v_patched = v_definition then
+      raise exception 'Could not patch verified-scope storage metrics';
+    end if;
+    execute v_patched;
   end if;
-  execute v_patched;
 end;
 $scope_storage_patch$;
 
