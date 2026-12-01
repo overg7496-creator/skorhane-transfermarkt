@@ -4769,7 +4769,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
     const rawId = String(
       clubId ||
       value && typeof value === "object" && (value.id || value.clubId || value.club_id || value.teamId || value.team_id) ||
-      (/^\\d+$/.test(rawName) ? rawName : "")
+      (isNumericClubId(rawName) ? rawName : "")
     ).trim();
     const found = (rawId && clubDirectoryById.get(rawId)) || clubDirectoryByName.get(teamSearchKey(rawName));
     const suppliedLogo = value && typeof value === "object"
@@ -4777,7 +4777,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
       : "";
     const logo = (found && isPngLogo(found.logo_url) && found.logo_url) || suppliedLogo || transfermarktClubPng(rawId);
     return {
-      name: found && found.name || (/^\\d+$/.test(rawName) ? "" : rawName),
+      name: found && found.name || (isNumericClubId(rawName) ? "" : rawName),
       logo: logo || "",
       id: rawId
     };
@@ -4792,10 +4792,16 @@ async function tmPlayer(env, id, preparedBundle = null) {
   // Recover the per-player club dictionary from the player's own source records.
   // Some prepared snapshots have an empty relational club_directory, while the
   // transfer/value/profile source payloads still carry the club IDs and names.
-  const transfermarktClubPng = id => /^\\d+$/.test(String(id || ""))
+  const isNumericClubId = value => {
+    const text = String(value || "");
+    return text.length > 0 && [...text].every(char => char >= "0" && char <= "9");
+  };
+  const transfermarktClubPng = id => isNumericClubId(id)
     ? "https://img.a.transfermarkt.technology/wappen/big/" + String(id) + ".png"
     : "";
-  const isPngLogo = value => typeof value === "string" && /^https?:\\/\\//i.test(value) && /\\.png(?:[?#]|$)/i.test(value);
+  const isPngLogo = value => typeof value === "string" &&
+    (value.startsWith("https://") || value.startsWith("http://")) &&
+    value.toLowerCase().includes(".png");
   const registerProfileClub = (value, idHint = "") => {
     if (value == null) return;
     const object = value && typeof value === "object" ? value : {};
