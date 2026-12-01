@@ -93,6 +93,17 @@ def read_player_ids(base_url: str, key: str, label: str) -> set[str]:
     return ids
 
 
+def parse_requested_player_ids(raw: str) -> set[str]:
+    requested = {
+        item.strip()
+        for item in raw.replace(";", ",").replace(" ", ",").split(",")
+        if item.strip()
+    }
+    if any(not item.isdigit() for item in requested):
+        raise RuntimeError("PROFILE_SCOPE_PLAYER_IDS must contain only numeric Transfermarkt IDs.")
+    return requested
+
+
 def verify_scope() -> dict:
     legacy_url = os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", "").rstrip("/")
     legacy_key = os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY", "")
@@ -108,7 +119,21 @@ def verify_scope() -> dict:
 
     legacy_ids = read_player_ids(legacy_url, legacy_key, "Legacy canonical store")
     profile_ids = read_player_ids(profile_url, profile_key, "New profile store")
-    intersection = sorted(legacy_ids & profile_ids, key=int)
+    full_intersection = legacy_ids & profile_ids
+    requested_ids = parse_requested_player_ids(os.getenv("PROFILE_SCOPE_PLAYER_IDS", ""))
+    if requested_ids:
+        missing_legacy = sorted(requested_ids - legacy_ids, key=int)
+        missing_profile = sorted(requested_ids - profile_ids, key=int)
+        if missing_legacy or missing_profile:
+            raise RuntimeError(
+                "Requested single-player scope is not present in both databases; no scope changed: "
+                f"missing_from_legacy={missing_legacy}, missing_from_profile_store={missing_profile}"
+            )
+        selected_ids = requested_ids
+    else:
+        selected_ids = full_intersection
+
+    intersection = sorted(selected_ids & full_intersection, key=int)
     if not intersection:
         raise RuntimeError("Legacy/new ID intersection is empty; existing scope and queues were not changed.")
 
@@ -132,10 +157,39 @@ def verify_scope() -> dict:
             "Scope verification count mismatch; preload was not started: "
             f"intersection={expected}, scope={scope_count}, matching_profile_rows={matching_count}"
         )
+
+    force_refresh = os.getenv("PROFILE_SCOPE_FORCE_REFRESH", "").strip().lower() in {"1", "true", "yes", "on"}
+    force_refresh_result = None
+    if force_refresh:
+        force_refresh_result = request_json(
+            profile_url + "/rest/v1/rpc/tm_enqueue_player_profile_snapshots",
+            profile_key,
+            method="POST",
+            body=json.dumps({
+                "p_tm_ids": intersection,
+                "p_reason": "verified_scope_force_refresh",
+            }, separators=(",", ":")).encode("utf-8"),
+        )
+        if not isinstance(force_refresh_result, dict):
+            raise RuntimeError("Profile store did not confirm forced snapshot refresh queueing.")
+        if int(force_refresh_result.get("rejected_unverified_or_missing") or 0) != 0:
+            raise RuntimeError(
+                "Some selected legacy player IDs were rejected by the profile scope: "
+                + repr(force_refresh_result)
+            )
+        if int(force_refresh_result.get("requested") or 0) != expected:
+            raise RuntimeError(
+                "Forced refresh queue count differs from the verified scope: "
+                + repr(force_refresh_result)
+            )
+
     summary = {
         "legacy_players": len(legacy_ids),
         "profile_store_players": len(profile_ids),
         "verified_intersection": expected,
+        "requested_player_ids": sorted(requested_ids, key=int),
+        "force_refresh": force_refresh,
+        "force_refresh_result": force_refresh_result,
         "scope_count": scope_count,
         "matching_profile_store_player_rows": matching_count,
         "snapshots_ready_in_scope": int(result.get("snapshots_ready_in_scope") or 0),
