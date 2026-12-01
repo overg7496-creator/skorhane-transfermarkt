@@ -10,6 +10,14 @@ import sync_transfermarkt as sync  # noqa: E402
 
 
 class SyncHelperTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        # Unit tests do not connect to a real Supabase project. Production runs
+        # always enforce the live DB+WAL budget through require_storage_budget.
+        guard = patch.object(sync, "require_storage_budget", return_value={})
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_parse_money_eur(self):
         self.assertEqual(sync.parse_money_eur("€3.50m"), 3_500_000)
         self.assertEqual(sync.parse_money_eur("€250k"), 250_000)
