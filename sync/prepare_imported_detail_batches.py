@@ -10,8 +10,8 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-BASE = os.environ["SUPABASE_URL"].rstrip("/")
-KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+BASE = os.getenv("SUPABASE_URL", "https://example.supabase.co").rstrip("/")
+KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 PAGE_SIZE = 1000
 BATCH_SIZE = max(50, min(int(os.getenv("DETAIL_PLAYER_BATCH_SIZE", "250")), 500))
 ATTEMPTS = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
@@ -19,6 +19,8 @@ TIMEOUT = int(os.getenv("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
 
 
 def headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    if not KEY:
+        raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY is required for detail batch planning.")
     value = {"apikey": KEY, "Accept": "application/json"}
     if not KEY.startswith("sb_secret_"):
         value["Authorization"] = "Bearer " + KEY
