@@ -8,14 +8,14 @@ on:
 permissions:
   contents: read
 
-# SQL objects 021, 022, 024 and 027 must be installed. Only the verified legacy-ID intersection is queued.
+# SQL objects 021, 022, 024 and 027 must be installed. First run verifies and refreshes Osimhen 401923 only.
 concurrency:
   group: skorhane-prepared-player-profile-snapshots
   cancel-in-progress: false
 
 jobs:
   refresh:
-    name: Prebuild verified legacy player profile snapshots
+    name: Test one verified legacy player profile snapshot (Osimhen)
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
@@ -25,6 +25,9 @@ jobs:
       PROFILE_SCOPE_SOURCE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_SCOPE_VERIFIED: "true"
+      # First delivery is deliberately limited to Victor Osimhen; expand only after his test passes.
+      PROFILE_SCOPE_PLAYER_IDS: "401923"
+      PROFILE_SCOPE_FORCE_REFRESH: "true"
       PROFILE_SNAPSHOT_BATCH_SIZE: "1"
       PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
@@ -41,7 +44,7 @@ jobs:
       - name: Validate refresher and scope verifier syntax
         run: python -m py_compile sync/refresh_player_profile_snapshots.py sync/verify_profile_store_scope.py
 
-      - name: Queue and prebuild verified legacy player profiles (stop at 300 MiB)
+      - name: Verify both databases and prebuild Osimhen 401923 only (stop at 300 MiB)
         run: |
           set -euo pipefail
           test -n "$SUPABASE_URL"
