@@ -12,11 +12,14 @@ class ImportedDetailBatchPlannerTests(unittest.TestCase):
         cls.planner = planner
 
     def test_batches_deduplicated_roster_ids(self):
-        with patch.object(
-            self.planner, "request_json", side_effect=[
-                [{"id": 1, "tm_id": "123"}, {"id": 2, "tm_id": "123"}],
-                [{"id": 3, "tm_id": "456"}],
-            ]
+        with (
+            patch.object(self.planner, "PAGE_SIZE", 2),
+            patch.object(
+                self.planner, "request_json", side_effect=[
+                    [{"id": 1, "tm_id": "123"}, {"id": 2, "tm_id": "123"}],
+                    [{"id": 3, "tm_id": "456"}],
+                ]
+            ),
         ):
             self.assertEqual(self.planner.all_player_ids(), ["123", "456"])
 
