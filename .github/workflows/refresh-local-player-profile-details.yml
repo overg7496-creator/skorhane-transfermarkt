@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - name: Validate destination and storage headroom
         run: |
@@ -57,12 +57,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      matrix: \${{ steps.plan.outputs.matrix }}
-      player_count: \${{ steps.plan.outputs.player_count }}
-      batch_count: \${{ steps.plan.outputs.batch_count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      player_count: ${{ steps.plan.outputs.player_count }}
+      batch_count: ${{ steps.plan.outputs.batch_count }}
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
       DETAIL_PLAYER_BATCH_SIZE: "250"
@@ -85,37 +85,37 @@ jobs:
           python sync/prepare_imported_detail_batches.py
 
   enrich:
-    name: \${{ matrix.competition }} · worker \${{ matrix.worker_index }} · \${{ matrix.club_count }} clubs / \${{ matrix.player_count }} players
+    name: ${{ matrix.competition }} · worker ${{ matrix.worker_index }} · ${{ matrix.club_count }} clubs / ${{ matrix.player_count }} players
     needs: plan
     if: needs.plan.result == 'success'
     strategy:
       fail-fast: false
       max-parallel: 9
-      matrix: \${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     concurrency:
-      group: skorhane-detail-\${{ matrix.competition }}-worker-\${{ matrix.worker_index }}
+      group: skorhane-detail-${{ matrix.competition }}-worker-${{ matrix.worker_index }}
       cancel-in-progress: false
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
       FELIPE_API_BASE: http://127.0.0.1:8000
-      TM_DETAIL_PLAYER_IDS: \${{ matrix.player_ids }}
+      TM_DETAIL_PLAYER_IDS: ${{ matrix.player_ids }}
       TM_DETAIL_REQUESTED_ENDPOINTS: "profile,market_value,transfers,stats,injuries,absences,matches"
       TM_DETAIL_MISSING_ONLY: "true"
       TM_DETAIL_PRESEED_ALL_HISTORY: "false"
       TM_DETAIL_MAX_RUNTIME_SECONDS: "20400"
       TM_DETAIL_STALE_DAYS: "7"
-      TM_DETAIL_WORKER_LABEL: \${{ matrix.batch_id }}
-      TM_DETAIL_EXPECTED_PLAYER_COUNT: \${{ matrix.player_count }}
-      TM_DETAIL_EXPECTED_CLUB_COUNT: \${{ matrix.club_count }}
-      TM_DETAIL_EXPECTED_CLUB_IDS: \${{ matrix.club_ids }}
-      TM_PRIORITY_COMPETITION: \${{ matrix.competition }}
-      TM_PRIORITY_WORKER_INDEX: \${{ matrix.worker_index }}
-      TM_PRIORITY_WORKER_COUNT: \${{ matrix.worker_count }}
+      TM_DETAIL_WORKER_LABEL: ${{ matrix.batch_id }}
+      TM_DETAIL_EXPECTED_PLAYER_COUNT: ${{ matrix.player_count }}
+      TM_DETAIL_EXPECTED_CLUB_COUNT: ${{ matrix.club_count }}
+      TM_DETAIL_EXPECTED_CLUB_IDS: ${{ matrix.club_ids }}
+      TM_PRIORITY_COMPETITION: ${{ matrix.competition }}
+      TM_PRIORITY_WORKER_INDEX: ${{ matrix.worker_index }}
+      TM_PRIORITY_WORKER_COUNT: ${{ matrix.worker_count }}
       TM_SEASON: "2026"
       TM_NATIVE_API_BASE: https://tmapi-alpha.transfermarkt.technology
       TM_NATIVE_API_BATCH_SIZE: "25"
@@ -230,13 +230,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      matrix: \${{ steps.snapshot_plan.outputs.matrix }}
-      player_count: \${{ steps.snapshot_plan.outputs.player_count }}
-      club_count: \${{ steps.snapshot_plan.outputs.club_count }}
-      worker_count: \${{ steps.snapshot_plan.outputs.worker_count }}
+      matrix: ${{ steps.snapshot_plan.outputs.matrix }}
+      player_count: ${{ steps.snapshot_plan.outputs.player_count }}
+      club_count: ${{ steps.snapshot_plan.outputs.club_count }}
+      worker_count: ${{ steps.snapshot_plan.outputs.worker_count }}
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       TM_SEASON: "2026"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
@@ -258,26 +258,26 @@ jobs:
           python sync/prepare_priority_profile_snapshot_workers.py
 
   snapshots:
-    name: Prepared profile \${{ matrix.competition }} · worker \${{ matrix.worker_index }}
+    name: Prepared profile ${{ matrix.competition }} · worker ${{ matrix.worker_index }}
     needs: snapshot_plan
     if: needs.snapshot_plan.result == 'success'
     strategy:
       fail-fast: false
       max-parallel: 9
-      matrix: \${{ fromJSON(needs.snapshot_plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.snapshot_plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     concurrency:
-      group: skorhane-snapshot-\${{ matrix.competition }}-worker-\${{ matrix.worker_index }}
+      group: skorhane-snapshot-${{ matrix.competition }}-worker-${{ matrix.worker_index }}
       cancel-in-progress: false
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       TM_SEASON: "2026"
-      TM_PRIORITY_COMPETITION: \${{ matrix.competition }}
-      TM_PRIORITY_WORKER_INDEX: \${{ matrix.worker_index }}
-      TM_PRIORITY_WORKER_COUNT: \${{ matrix.worker_count }}
+      TM_PRIORITY_COMPETITION: ${{ matrix.competition }}
+      TM_PRIORITY_WORKER_INDEX: ${{ matrix.worker_index }}
+      TM_PRIORITY_WORKER_COUNT: ${{ matrix.worker_count }}
       PROFILE_SNAPSHOT_BATCH_SIZE: "50"
       PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
@@ -304,8 +304,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
       SUPABASE_HTTP_MAX_ATTEMPTS: "8"
@@ -332,27 +332,27 @@ jobs:
     steps:
       - name: Report outcomes
         env:
-          PREFLIGHT_RESULT: \${{ needs.preflight.result }}
-          PLAN_RESULT: \${{ needs.plan.result }}
-          ENRICH_RESULT: \${{ needs.enrich.result }}
-          SNAPSHOT_PLAN_RESULT: \${{ needs.snapshot_plan.result }}
-          SNAPSHOTS_RESULT: \${{ needs.snapshots.result }}
-          VERIFY_RESULT: \${{ needs.verify.result }}
-          PLAYERS: \${{ needs.plan.outputs.player_count }}
-          DETAIL_WORKERS: \${{ needs.plan.outputs.batch_count }}
-          SNAPSHOT_WORKERS: \${{ needs.snapshot_plan.outputs.worker_count }}
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          ENRICH_RESULT: ${{ needs.enrich.result }}
+          SNAPSHOT_PLAN_RESULT: ${{ needs.snapshot_plan.result }}
+          SNAPSHOTS_RESULT: ${{ needs.snapshots.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          PLAYERS: ${{ needs.plan.outputs.player_count }}
+          DETAIL_WORKERS: ${{ needs.plan.outputs.batch_count }}
+          SNAPSHOT_WORKERS: ${{ needs.snapshot_plan.outputs.worker_count }}
         run: |
           {
             echo "## SkorHane priority-seven detail + prepared-profile refresh"
-            echo "- Preflight: \${PREFLIGHT_RESULT}"
-            echo "- Team worker plan: \${PLAN_RESULT}"
-            echo "- Detailed player records: \${ENRICH_RESULT}"
-            echo "- Prepared-profile queue: \${SNAPSHOT_PLAN_RESULT}"
-            echo "- Team-partitioned snapshots: \${SNAPSHOTS_RESULT}"
-            echo "- Final coverage verification: \${VERIFY_RESULT}"
-            echo "- Unique priority players: \${PLAYERS:-0}"
-            echo "- Detail workers: \${DETAIL_WORKERS:-0}"
-            echo "- Snapshot workers: \${SNAPSHOT_WORKERS:-0}"
+            echo "- Preflight: ${PREFLIGHT_RESULT}"
+            echo "- Team worker plan: ${PLAN_RESULT}"
+            echo "- Detailed player records: ${ENRICH_RESULT}"
+            echo "- Prepared-profile queue: ${SNAPSHOT_PLAN_RESULT}"
+            echo "- Team-partitioned snapshots: ${SNAPSHOTS_RESULT}"
+            echo "- Final coverage verification: ${VERIFY_RESULT}"
+            echo "- Unique priority players: ${PLAYERS:-0}"
+            echo "- Detail workers: ${DETAIL_WORKERS:-0}"
+            echo "- Snapshot workers: ${SNAPSHOT_WORKERS:-0}"
             echo "- Each league has three workers; every club is assigned by club_id modulo 3."
             echo "- Legacy/core Supabase is not configured in this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
