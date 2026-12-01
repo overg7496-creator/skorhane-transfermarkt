@@ -1,3 +1,4 @@
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +14,7 @@ class ImportedDetailBatchPlannerTests(unittest.TestCase):
 
     def test_batches_deduplicated_roster_ids(self):
         with (
+            patch.dict(os.environ, {"REQUIRE_COMPLETE_ROSTER_SCOPE": "0"}),
             patch.object(self.planner, "PAGE_SIZE", 2),
             patch.object(
                 self.planner, "request_json", side_effect=[
@@ -22,6 +24,12 @@ class ImportedDetailBatchPlannerTests(unittest.TestCase):
             ),
         ):
             self.assertEqual(self.planner.all_player_ids(), ["123", "456"])
+
+    def test_detail_preload_requires_all_53_verified_roster_scopes(self):
+        self.assertEqual(len(self.planner.EXPECTED_SCOPES), 53)
+        with self.assertRaisesRegex(RuntimeError, "Roster import is not complete"):
+            self.planner.validate_roster_scope_coverage(set())
+        self.planner.validate_roster_scope_coverage(set(self.planner.EXPECTED_SCOPES))
 
     def test_storage_budget_stops_detail_batch_planning(self):
         self.assertIn("WAL", self.planner.stop_reason({
