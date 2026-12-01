@@ -10,9 +10,9 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 try:
-    from .profile_store_guard import require_verified_legacy_scope, block_canonical_player_data_writes
+    from .profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
 except ImportError:  # Direct execution: python sync/prepare_imported_detail_batches.py
-    from profile_store_guard import require_verified_legacy_scope, block_canonical_player_data_writes
+    from profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
 
 BASE = os.getenv("SUPABASE_URL", "https://example.supabase.co").rstrip("/")
 KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -140,19 +140,89 @@ def all_player_ids() -> list[str]:
     return sorted(ids, key=int)
 
 
-def main() -> int:
-    block_canonical_player_data_writes(BASE, "Imported player detail batch planning")
-    require_verified_legacy_scope(
-        BASE,
-        os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
-        os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+def paged_player_ids(table_name: str, select_fields: str = "tm_id") -> list[dict]:
+    """Read all player-ID rows from the configured project using stable pagination."""
+    if table_name not in {"tm_players", "tm_verified_player_profile_scope"}:
+        raise ValueError("Unexpected local profile scope table.")
+    rows_out: list[dict] = []
+    offset = 0
+    while True:
+        url = (
+            BASE + f"/rest/v1/{table_name}?select={select_fields}"
+            f"&order=tm_id.asc&limit={PAGE_SIZE}&offset={offset}"
+        )
+        rows = request_json(url)
+        if not isinstance(rows, list):
+            raise RuntimeError(f"{table_name} did not return a JSON array.")
+        rows_out.extend(row for row in rows if isinstance(row, dict))
+        print(
+            f"Verified-scope page: table={table_name}, offset={offset}, "
+            f"rows={len(rows)}, total={len(rows_out)}",
+            flush=True,
+        )
+        if len(rows) < PAGE_SIZE:
+            break
+        offset += len(rows)
+    return rows_out
+
+
+def all_local_verified_profile_ids() -> list[str]:
+    """Use only the local numeric-ID allowlist; never read or write the legacy project."""
+    scope_rows = paged_player_ids(
+        "tm_verified_player_profile_scope", "tm_id,source_project_ref"
     )
+    scope_ids: set[str] = set()
+    for row in scope_rows:
+        tm_id = str(row.get("tm_id") or "").strip()
+        if not tm_id.isdigit():
+            raise RuntimeError(f"Invalid ID in local verified profile scope: {tm_id!r}")
+        if row.get("source_project_ref") != "olhrzxtwpxdwsnifpnlu":
+            raise RuntimeError(
+                "Local profile scope contains an ID marked for a different Supabase project."
+            )
+        scope_ids.add(tm_id)
+
+    player_rows = paged_player_ids("tm_players", "tm_id")
+    player_ids = {
+        str(row.get("tm_id") or "").strip()
+        for row in player_rows
+        if str(row.get("tm_id") or "").strip().isdigit()
+    }
+    if not scope_ids:
+        raise RuntimeError("The local verified player-profile scope is empty.")
+    if scope_ids != player_ids:
+        missing_players = sorted(scope_ids - player_ids, key=int)[:10]
+        missing_scope = sorted(player_ids - scope_ids, key=int)[:10]
+        raise RuntimeError(
+            "Local profile scope and tm_players do not match exactly. "
+            f"scope={len(scope_ids)}, players={len(player_ids)}, "
+            f"missing_player_rows={missing_players}, missing_scope_rows={missing_scope}"
+        )
+    return sorted(scope_ids, key=int)
+
+
+def main() -> int:
+    if is_profile_store_url(BASE):
+        require_local_verified_profile_scope(
+            BASE,
+            os.getenv("PROFILE_STORE_LOCAL_SCOPE_ONLY", ""),
+            "refresh-imported-details",
+        )
+        ids = all_local_verified_profile_ids()
+    else:
+        block_canonical_player_data_writes(BASE, "Imported player detail batch planning")
+        require_verified_legacy_scope(
+            BASE,
+            os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
+            os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+        )
+        ids = all_player_ids()
+
     before = storage_budget()
     reason = stop_reason(before)
     if reason:
         raise RuntimeError(f"Storage soft stop before detail planning: {reason}")
 
-    ids = all_player_ids()
     if not ids:
         raise RuntimeError("No imported roster players found; detail workers were not created.")
 
