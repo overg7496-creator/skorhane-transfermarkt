@@ -60,7 +60,7 @@ for (const page of pages) {
   const inlineRx = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
   for (const match of page.text.matchAll(inlineRx)) {
     const body = match[1] || "";
-    if (/(?:player|oyuncu|statistics|api\/|graphql)/i.test(body)) {
+    if (!body.includes("_cf_chl_opt") && /(?:player|oyuncu|statistics|api\/|graphql)/i.test(body)) {
       console.log("INLINE_SCRIPT_MATCH", body.slice(0, 5000).replace(/\s+/g, " "));
     }
   }
@@ -74,6 +74,8 @@ const staticUrls = [
 ];
 const staticResults = await Promise.all(staticUrls.map(url => get(url, 1_000_000)));
 console.log("STATIC_STATUS", JSON.stringify(staticResults.map(({url,requested,status,type,error}) => ({url,requested,status,type,error}))));
+const robots = staticResults.find(item => item.requested && item.requested.endsWith("/robots.txt"));
+if (robots && robots.text) console.log("ROBOTS_BODY", robots.text.slice(0, 5000));
 for (const item of staticResults) {
   if (!item.text) continue;
   const locRx = /<loc>([^<]+)<\/loc>/gi;
