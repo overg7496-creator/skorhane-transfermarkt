@@ -11,11 +11,17 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 try:
-    from .profile_store_guard import require_verified_legacy_scope
-    from .verify_profile_store_scope import verify_scope
+    from .profile_store_guard import (
+        require_verified_legacy_scope, is_profile_store_url,
+        require_local_verified_profile_scope,
+    )
+    from .verify_profile_store_scope import verify_scope, verify_local_scope
 except ImportError:  # Direct execution: python sync/refresh_player_profile_snapshots.py
-    from profile_store_guard import require_verified_legacy_scope
-    from verify_profile_store_scope import verify_scope
+    from profile_store_guard import (
+        require_verified_legacy_scope, is_profile_store_url,
+        require_local_verified_profile_scope,
+    )
+    from verify_profile_store_scope import verify_scope, verify_local_scope
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -130,14 +136,22 @@ def report_storage(budget: dict, prefix: str = "Storage") -> tuple[int, int, int
 
 
 def main() -> int:
-    require_verified_legacy_scope(
-        SUPABASE_URL,
-        os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
-        os.getenv("PROFILE_SCOPE_VERIFIED", ""),
-    )
-    # Re-read BOTH databases and rebuild the exact legacy player-ID intersection
-    # before enqueueing or refreshing any profile snapshot.
-    verified_scope = verify_scope()
+    if is_profile_store_url(SUPABASE_URL):
+        require_local_verified_profile_scope(
+            SUPABASE_URL,
+            os.getenv("PROFILE_STORE_LOCAL_SCOPE_ONLY", ""),
+            "refresh-player-profile-snapshots",
+        )
+        # Re-read only the local allowlist and local player table. The legacy/core
+        # Supabase is never contacted by this profile-store workflow.
+        verified_scope = verify_local_scope()
+    else:
+        require_verified_legacy_scope(
+            SUPABASE_URL,
+            os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
+            os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+        )
+        verified_scope = verify_scope()
     print(
         "Verified legacy/profile-store scope: "
         f"{verified_scope['verified_intersection']} matching players; "
