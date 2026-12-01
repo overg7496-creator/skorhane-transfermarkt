@@ -758,14 +758,15 @@ const careerTeamClean=v=>String(v==null?'':v).trim().replace(LOAN_RE,'').replace
 const careerSeasonYear=v=>{const m=String(v==null?'':v).match(/(?:19|20)\d{2}/);return m?Number(m[0]):currentTeamSeason()};
 const careerTeamPayload=r=>{const n=careerTeamClean(r.t||r['Takım']||'');const logo=[r.logo,...(Array.isArray(r.logoCandidates)?r.logoCandidates:[])].find(x=>typeof x==='string'&&/^https?:\/\//i.test(x))||'';return JSON.stringify([r.teamId||'',r.teamCode||r.code||'',n,n,r.tsdbId||'',r.teamAfId||'',careerSeasonYear(r.s||r['Dönem']),logo])};
 const careerLogoCandidates=r=>{
-  const tmIds=[r&&r.clubId,r&&r.club_id,r&&r.transfermarktClubId,r&&r.tmClubId].map(x=>String(x||'')).filter(x=>/^\\d+$/.test(x));
+  const numeric=value=>{const text=String(value||'');return text.length>0&&[...text].every(char=>char>='0'&&char<='9')};
+  const png=value=>typeof value==='string'&&(value.startsWith('https://')||value.startsWith('http://'))&&value.toLowerCase().includes('.png');
+  const tmIds=[r&&r.clubId,r&&r.club_id,r&&r.transfermarktClubId,r&&r.tmClubId].map(x=>String(x||'')).filter(numeric);
   const tm=[...new Set(tmIds)].map(id=>'https://img.a.transfermarkt.technology/wappen/big/'+id+'.png');
-  const afIds=[r&&r.teamAfId,r&&r.afId,r&&r.team_af_id,r&&r.af_id].map(x=>String(x||'')).filter(x=>/^\\d+$/.test(x));
+  const afIds=[r&&r.teamAfId,r&&r.afId,r&&r.team_af_id,r&&r.af_id].map(x=>String(x||'')).filter(numeric);
   const af=[...new Set(afIds)].map(id=>'https://media.api-sports.io/football/teams/'+id+'.png');
-  const supplied=[r&&r.logo,...(Array.isArray(r&&r.logoCandidates)?r.logoCandidates:[])].filter(x=>typeof x==='string'&&/^https?:\\/\\//i.test(x)&&/\\.png(?:[?#]|$)/i.test(x));
+  const supplied=[r&&r.logo,...(Array.isArray(r&&r.logoCandidates)?r.logoCandidates:[])].filter(png);
   return [...new Set([...supplied,...tm,...af])];
-}
-const trTeam0=v=>{
+};const trTeam0=v=>{
   let s=String(v==null?'':v).trim();if(!s)return v;
   {const k=nk(s);if(TRC[k])return TRC[k]}
   if(NTM[s]&&!NT_EX.has(s))return NTM[s];
@@ -5380,9 +5381,10 @@ function playerHTML(it,j,loadingStats,tab,f){
       const tmMatch=tmCareerRows.find(item=>careerSeasonYear(item['Sezon'])===careerSeasonYear(season)&&(
         (row.clubId&&String(item.clubId||'')===String(row.clubId)) ||
         pitchClientTeamKey(item['Takım'])===pitchClientTeamKey(rawTeam) ||
-        (/^Kulüp #\\d+$/.test(rawTeam)&&String(item.clubId||'')===rawTeam.replace(/\\D/g,''))
+        (rawTeam.startsWith('Kulüp #')&&String(item.clubId||'')===rawTeam.slice(7))
       ));
-      const team=/^Kulüp #\\d+$/.test(rawTeam)&&tmMatch?String(tmMatch['Takım']||rawTeam):rawTeam;
+      const numericClubLabel=rawTeam.startsWith('Kulüp #')&&rawTeam.slice(7).length>0&&[...rawTeam.slice(7)].every(char=>char>='0'&&char<='9');
+      const team=numericClubLabel&&tmMatch?String(tmMatch['Takım']||rawTeam):rawTeam;
       const clubId=row.clubId||row.club_id||(tmMatch&&tmMatch.clubId)||'';
       const rowLogo=row['Takım Logosu']||row.logo||row.teamLogo||(tmMatch&&tmMatch.logo)||'';
       const key=careerSeasonYear(season)+'|'+pitchClientTeamKey(team);
