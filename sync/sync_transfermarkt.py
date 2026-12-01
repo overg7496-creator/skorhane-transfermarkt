@@ -606,6 +606,24 @@ def player_detail_refresh_plan(
                 # A genuinely empty endpoint is accepted only after a fresh,
                 # post-repair source fetch. Old [] values are treated as missing.
                 has_payload = has_rows or (fresh and has_schema)
+
+        # Source metadata is only a freshness receipt. For injuries, the profile
+        # bundle reads normalized tm_injuries rows; if the provider reported injury
+        # history but normalization failed, re-fetch this endpoint even when its
+        # source receipt is fresh.
+        if (
+            endpoint == "injuries"
+            and isinstance(compact_meta, dict)
+            and int(compact_meta.get("row_count") or 0) > 0
+        ):
+            normalized_injuries = db_get(
+                "tm_injuries?select=injury_key"
+                f"&tm_id=eq.{quote(str(tm_id), safe='')}"
+                "&source=eq.felipeall&limit=1"
+            )
+            if not normalized_injuries:
+                has_payload = False
+
         if force_missing_field_refresh:
             # One explicitly triggered sweep can bypass fresh-but-empty snapshots.
             # Only endpoints selected above for an audited missing field are forced.
