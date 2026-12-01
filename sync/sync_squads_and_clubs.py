@@ -26,6 +26,11 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from typing import Any
 
+try:
+    from .profile_store_guard import block_roster_import_into_profile_store
+except ImportError:  # Direct execution: python sync/sync_squads_and_clubs.py
+    from profile_store_guard import block_roster_import_into_profile_store
+
 LOG = logging.getLogger("skorhane.squads")
 LOG.setLevel(logging.INFO)
 _handler = logging.StreamHandler(sys.stdout)
@@ -64,6 +69,7 @@ def valid_tm_club_ids(club_ids: set[str]) -> bool:
 
 
 def require_config() -> None:
+    block_roster_import_into_profile_store(SUPABASE_URL)
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY GitHub Secrets içinde tanımlanmalı.")
     if not FELIPE_API_BASE:
