@@ -34,7 +34,7 @@ HTTP_TIMEOUT = int(os.getenv("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
 HTTP_ATTEMPTS = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
 
 
-def require_environment() -> tuple[str, str, str, str]:
+def require_environment() -> tuple[str, str, str, str, int, int]:
     url = os.getenv("SUPABASE_URL", "").rstrip("/")
     key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     season = os.getenv("TM_SEASON", "")
@@ -49,7 +49,14 @@ def require_environment() -> tuple[str, str, str, str]:
         raise RuntimeError("This seed is restricted to the 2026/27 season (Transfermarkt season id 2026).")
     if competition_id not in ALLOWED_COMPETITIONS:
         raise RuntimeError("TM_PRIORITY_COMPETITION must be one of the approved seven league IDs.")
-    return url, key, season, competition_id
+    try:
+        worker_index = int(os.getenv("TM_PRIORITY_WORKER_INDEX", ""))
+        worker_count = int(os.getenv("TM_PRIORITY_WORKER_COUNT", ""))
+    except ValueError as exc:
+        raise RuntimeError("TM_PRIORITY_WORKER_INDEX and TM_PRIORITY_WORKER_COUNT are required integers.") from exc
+    if worker_count != 3 or worker_index not in {0, 1, 2}:
+        raise RuntimeError("Exactly three league workers are required: worker index must be 0, 1, or 2.")
+    return url, key, season, competition_id, worker_index, worker_count
 
 
 def db_headers(key: str) -> dict[str, str]:
@@ -151,11 +158,11 @@ def normalized_player_payload(player: dict, club_name: str) -> dict:
 
 
 def seed_competition() -> int:
-    url, key, season, competition_id = require_environment()
+    url, key, season, competition_id, worker_index, worker_count = require_environment()
     competition_name = ALLOWED_COMPETITIONS[competition_id]
     print(
         f"Starting {competition_name} ({competition_id}), season {season}; "
-        "destination=dedicated profile store only.",
+        f"worker={worker_index + 1}/{worker_count}; destination=dedicated profile store only.",
         flush=True,
     )
     storage_budget(url, key)
@@ -170,6 +177,32 @@ def seed_competition() -> int:
     clubs = squad_sync.get_value(competition, "clubs")
     if not isinstance(clubs, list) or not clubs:
         raise RuntimeError(f"{competition_id}/{season} returned no clubs; nothing marked complete.")
+
+    validated_clubs: list[tuple[int, dict]] = []
+    seen_club_ids: set[str] = set()
+    for club in assigned_clubs:
+        club_id = squad_sync.as_text(squad_sync.get_value(club, "id", "clubId", "club_id"))
+        club_name = squad_sync.as_text(squad_sync.get_value(club, "name", "clubName", "club_name"))
+        if club_id in seen_club_ids:
+            raise RuntimeError(f"{competition_id}/{season} returned duplicate club ID {club_id}.")
+        seen_club_ids.add(club_id)
+        validated_clubs.append((int(club_id), club))
+
+    # Stable disjoint assignment. A club's numeric Transfermarkt ID modulo three
+    # decides its one and only worker; all players of that club stay on that worker.
+    assigned_clubs = [
+        club for numeric_id, club in sorted(validated_clubs, key=lambda item: item[0])
+        if numeric_id % worker_count == worker_index
+    ]
+    if not assigned_clubs:
+        raise RuntimeError(
+            f"{competition_id}/{season} worker {worker_index + 1}/{worker_count} has no assigned clubs."
+        )
+    print(
+        f"League clubs={len(validated_clubs)}; assigned_to_this_worker={len(assigned_clubs)}; "
+        f"club_partition=club_id%{worker_count}={worker_index}; no team overlap.",
+        flush=True,
+    )
 
     batch: list[dict] = []
     membership_count = 0
@@ -222,6 +255,8 @@ def seed_competition() -> int:
                 "club_id": club_id,
                 "club_name": club_name,
                 "tm_id": tm_id,
+                "worker_index": worker_index,
+                "worker_count": worker_count,
                 "player": normalized_player_payload(player, club_name),
             }
             batch.append(row)
@@ -262,8 +297,10 @@ def seed_competition() -> int:
 
     print(
         f"LEAGUE_SEED_COMPLETE competition={competition_id} season={season} "
-        f"clubs={completed_clubs}/{len(clubs)} valid_player_memberships={valid_player_count} "
-        f"memberships_upserted={membership_count} invalid_rows_skipped={invalid_player_count}",
+        f"worker={worker_index + 1}/{worker_count} "
+        f"clubs={completed_clubs}/{len(assigned_clubs)} of_total={len(clubs)} "
+        f"valid_player_memberships={valid_player_count} memberships_upserted={membership_count} "
+        f"invalid_rows_skipped={invalid_player_count}",
         flush=True,
     )
     return valid_player_count
