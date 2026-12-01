@@ -25,6 +25,12 @@ class ImportedDetailBatchPlannerTests(unittest.TestCase):
         ):
             self.assertEqual(self.planner.all_player_ids(), ["123", "456"])
 
+    def test_profile_store_batch_planner_requires_verified_legacy_scope(self):
+        source=(ROOT / "sync/prepare_imported_detail_batches.py").read_text(encoding="utf-8")
+        self.assertIn("require_verified_legacy_scope", source)
+        self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_URL", source)
+        self.assertIn("PROFILE_SCOPE_VERIFIED", source)
+
     def test_detail_preload_requires_all_53_verified_roster_scopes(self):
         self.assertEqual(len(self.planner.EXPECTED_SCOPES), 53)
         with self.assertRaisesRegex(RuntimeError, "Roster import is not complete"):
