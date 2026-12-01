@@ -39,6 +39,10 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("verify_scope()", self.refresher)
         self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY", self.scope_verifier)
         self.assertIn("legacy_ids & profile_ids", self.scope_verifier)
+        self.assertIn("PROFILE_SCOPE_PLAYER_IDS", self.scope_verifier)
+        self.assertIn("PROFILE_SCOPE_FORCE_REFRESH", self.scope_verifier)
+        self.assertIn("missing_from_legacy", self.scope_verifier)
+        self.assertIn("tm_enqueue_player_profile_snapshots", self.scope_verifier)
         self.assertIn("tm_sync_verified_player_profile_scope", self.scope_verifier)
 
     def test_profile_store_scope_rpc_blocks_unverified_ids_and_queues(self):
@@ -118,6 +122,9 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn('PROFILE_SCOPE_SOURCE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}', self.workflow)
         self.assertIn('PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}', self.workflow)
         self.assertIn('PROFILE_SCOPE_VERIFIED: "true"', self.workflow)
+        self.assertIn('PROFILE_SCOPE_PLAYER_IDS: "401923"', self.workflow)
+        self.assertIn('PROFILE_SCOPE_FORCE_REFRESH: "true"', self.workflow)
+        self.assertIn("Osimhen 401923 only", self.workflow)
         # Manual execution only, after dual-project ID intersection verification.
         self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
         self.assertNotIn("free-db-transition-pitch-fixes-2026-12", self.workflow)
