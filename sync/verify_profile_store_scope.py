@@ -104,6 +104,83 @@ def parse_requested_player_ids(raw: str) -> set[str]:
     return requested
 
 
+def read_scope_ids(base_url: str, key: str) -> set[str]:
+    """Read only the local scope allowlist and verify its project marker."""
+    ids: set[str] = set()
+    offset = 0
+    while True:
+        query = urlencode({
+            "select": "tm_id,source_project_ref",
+            "order": "tm_id.asc",
+            "limit": str(PAGE_SIZE),
+            "offset": str(offset),
+        })
+        rows = request_json(
+            base_url.rstrip("/") + "/rest/v1/tm_verified_player_profile_scope?" + query,
+            key,
+        )
+        if not isinstance(rows, list):
+            raise RuntimeError("Local verified profile scope returned a non-array response.")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise RuntimeError("Local verified profile scope contains a malformed row.")
+            tm_id = str(row.get("tm_id") or "").strip()
+            if not tm_id.isdigit():
+                raise RuntimeError(f"Local verified scope contains an invalid Transfermarkt ID: {tm_id!r}")
+            if row.get("source_project_ref") != PROFILE_STORE_REF:
+                raise RuntimeError("Local verified scope contains a different Supabase project marker.")
+            ids.add(tm_id)
+        if len(rows) < PAGE_SIZE:
+            break
+        offset += len(rows)
+    return ids
+
+
+def verify_local_scope() -> dict:
+    """Verify the profile store against itself; never connect to legacy/core Supabase."""
+    profile_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    profile_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if project_ref(profile_url) != PROFILE_STORE_REF:
+        raise RuntimeError("SUPABASE_URL must point to the dedicated SkorHane-Free profile-store project.")
+    if not profile_key:
+        raise RuntimeError("Profile-store SUPABASE_SERVICE_ROLE_KEY is missing.")
+
+    profile_ids = read_player_ids(profile_url, profile_key, "Local profile store")
+    scope_ids = read_scope_ids(profile_url, profile_key)
+    if not profile_ids or profile_ids != scope_ids:
+        raise RuntimeError(
+            "Local verified scope does not exactly match tm_players: "
+            f"players={len(profile_ids)}, scope={len(scope_ids)}."
+        )
+
+    payload = json.dumps({"p_force_refresh": False}, separators=(",", ":")).encode("utf-8")
+    result = request_json(
+        profile_url + "/rest/v1/rpc/tm_sync_local_player_profile_scope",
+        profile_key,
+        method="POST",
+        body=payload,
+    )
+    if not isinstance(result, dict) or result.get("verified") is not True:
+        raise RuntimeError("Profile store did not confirm its local verified ID scope: " + repr(result))
+    if int(result.get("scope_count") or 0) != len(profile_ids):
+        raise RuntimeError(
+            "Local scope count mismatch: "
+            f"players={len(profile_ids)}, scope={result.get('scope_count')}"
+        )
+
+    summary = {
+        "source": "same_profile_store",
+        "profile_store_players": len(profile_ids),
+        "verified_intersection": len(profile_ids),
+        "scope_count": int(result.get("scope_count") or 0),
+        "snapshots_ready_in_scope": int(result.get("snapshots_ready") or 0),
+        "queued_in_scope": int(result.get("queued_in_scope") or 0),
+        "queue_upserted": int(result.get("queue_upserted") or 0),
+    }
+    print("VERIFIED LOCAL PROFILE SCOPE: " + json.dumps(summary, ensure_ascii=False), flush=True)
+    return summary
+
+
 def verify_scope() -> dict:
     legacy_url = os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", "").rstrip("/")
     legacy_key = os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY", "")
