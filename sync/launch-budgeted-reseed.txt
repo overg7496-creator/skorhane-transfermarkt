@@ -1,0 +1,1 @@
+Start the budget-guarded automatic 14-league, four-season roster rebuild from Transfermarkt/Felipe; no legacy DB reads.\n
