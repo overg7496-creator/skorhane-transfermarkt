@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sync"))
+from profile_store_guard import block_canonical_player_data_writes  # noqa: E402
 import sync_transfermarkt as tm  # noqa: E402
 
 LOG = logging.getLogger("skorhane.league_stats")
@@ -539,6 +540,7 @@ def require_cache_schema_ready() -> None:
 
 
 def run() -> int:
+    block_canonical_player_data_writes(tm.SUPABASE_URL, "League/player season statistics import")
     if not tm.SUPABASE_URL or not tm.SUPABASE_SERVICE_ROLE_KEY:
         raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY tanımlı değil.")
     if not FELIPE_API_BASE:
