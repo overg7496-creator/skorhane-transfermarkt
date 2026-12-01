@@ -59,3 +59,23 @@ def require_verified_legacy_scope(
             "the legacy Supabase tm_players table. Set PROFILE_SCOPE_SOURCE_SUPABASE_URL to the "
             "legacy project and PROFILE_SCOPE_VERIFIED=true only after the planner reads that table."
         )
+
+
+def require_local_verified_profile_scope(
+    destination_url: str | None,
+    enabled: str | None,
+    operation: str,
+) -> None:
+    """Allow only the explicit profile-detail refresh path against the local profile store."""
+    if not is_profile_store_url(destination_url):
+        return
+    if operation != "refresh-imported-details":
+        raise RuntimeError(
+            f"{operation} is not permitted against the local player-profile store. "
+            "Only the verified player-detail refresh workflow is allowed."
+        )
+    if str(enabled or "").strip().lower() not in _TRUE:
+        raise RuntimeError(
+            "Local profile-store writes require PROFILE_STORE_LOCAL_SCOPE_ONLY=true. "
+            "The database trigger separately verifies every affected Transfermarkt ID."
+        )
