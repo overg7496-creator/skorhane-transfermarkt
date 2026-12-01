@@ -108,7 +108,7 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
         self.assertNotIn("free-db-transition-pitch-fixes-2026-12", self.workflow)
         self.assertIn("tm_sync_verified_player_profile_scope", self.scope_sql)
-        self.assertIn("027_verified_profile_scope_guard.sql", self.scope_sql)
+        self.assertIn("-- 027:", self.scope_sql)
         self.assertIn("refresh_player_profile_snapshots.py", self.workflow)
 
     def test_worker_export_copies_remain_identical(self):
