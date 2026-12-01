@@ -9,6 +9,10 @@ import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+try:
+    from .profile_store_guard import require_verified_legacy_scope
+except ImportError:  # Direct execution: python sync/prepare_imported_detail_batches.py
+    from profile_store_guard import require_verified_legacy_scope
 
 BASE = os.getenv("SUPABASE_URL", "https://example.supabase.co").rstrip("/")
 KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -137,6 +141,11 @@ def all_player_ids() -> list[str]:
 
 
 def main() -> int:
+    require_verified_legacy_scope(
+        BASE,
+        os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
+        os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+    )
     before = storage_budget()
     reason = stop_reason(before)
     if reason:
