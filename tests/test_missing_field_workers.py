@@ -31,11 +31,12 @@ class MissingFieldWorkerTests(unittest.TestCase):
         row.update(overrides)
         return row
 
-    def test_explicit_detail_worker_skips_queue_state_reads(self):
-        with patch.object(sync, "load_player_detail_queue_states") as load_states:
+    def test_explicit_detail_worker_reads_only_its_fixed_ids_queue_states(self):
+        expected = {"12345": {"status": "blocked"}, "54321": {"status": "completed"}}
+        with patch.object(sync, "load_player_detail_queue_states", return_value=expected) as load_states:
             states = sync.load_worker_detail_queue_states(["12345", "54321"])
-        self.assertEqual(states, {})
-        load_states.assert_not_called()
+        self.assertEqual(states, expected)
+        load_states.assert_called_once_with(tm_ids=["12345", "54321"])
 
     def test_non_explicit_worker_still_reads_queue_state(self):
         expected = {"12345": {"status": "retry"}}
