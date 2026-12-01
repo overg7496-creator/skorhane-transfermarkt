@@ -1,6 +1,7 @@
 name: SkorHane Prepared Player Profile Snapshots
 
 on:
+  workflow_dispatch:
   # Deliberately manual only: the profile store must be reconciled against the legacy
   # canonical player IDs before any background queue is allowed to run.
 
