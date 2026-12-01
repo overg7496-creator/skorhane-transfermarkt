@@ -1,0 +1,1 @@
+Start the all-imported-player detail pass only after the 14-league roster workflow has completed.
