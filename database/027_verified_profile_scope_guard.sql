@@ -374,8 +374,9 @@ begin
       (select count(*) from public.tm_player_profile_snapshots)
     )',
     '''profiles_ready'', (
-      (select count(*) from public.tm_verified_player_profile_scope) =
-      (select count(*) from public.tm_player_profile_snapshots snap join public.tm_verified_player_profile_scope scope on scope.tm_id = snap.tm_id)
+      (select count(*) from public.tm_verified_player_profile_scope) > 0
+      and (select count(*) from public.tm_verified_player_profile_scope) =
+          (select count(*) from public.tm_player_profile_snapshots snap join public.tm_verified_player_profile_scope scope on scope.tm_id = snap.tm_id)
       and (select count(*) from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope on scope.tm_id = q.tm_id) = 0
     )'
   );
