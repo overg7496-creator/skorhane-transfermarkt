@@ -21,9 +21,20 @@ class ProfileReadModelArchitectureTests(unittest.TestCase):
         start = self.worker.index("async function readPlayerSnapshotRow")
         end = self.worker.index("async function resolveTransfermarktPlayer", start)
         section = self.worker[start:end]
-        self.assertIn("tm_player_profile_snapshots?select=tm_id,payload,refreshed_at", section)
-        self.assertNotIn("tm_player_profile_snapshot_get", section)
+        self.assertIn("tm_player_profile_snapshot_read", section)
+        self.assertIn("tm_player_profile_snapshot_read_batch", section)
+        self.assertNotIn("tm_player_profile_snapshots?select=tm_id,payload,refreshed_at", section)
         self.assertIn("tm_enqueue_player_profile_snapshots", section)
+
+    def test_prepared_snapshot_profile_path_skips_external_enrichment(self):
+        helper = self.worker.split("async function profileBodyFromSnapshot", 1)[1].split("async function pendingPlayerProfile", 1)[0]
+        self.assertIn('env, "", playerName, expectedTmId', helper)
+        self.assertIn('"all", "player"', helper)
+        self.assertIn("bundle, true", helper)
+        player_full = self.worker.split("async function playerFull(", 1)[1].split("\\nasync function ", 1)[0]
+        self.assertIn("if (!wantStats) tasks.push", player_full)
+        self.assertIn("if(!skipExternalEnrichment&&!coach", player_full)
+        self.assertIn("const result = await tmPlayer(env, id, preparedProfileBundle)", player_full)
 
     def test_cloudflare_cache_has_fresh_and_stale_windows(self):
         self.assertIn("caches.default", self.worker)
