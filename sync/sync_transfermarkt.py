@@ -505,41 +505,47 @@ def player_detail_refresh_plan(
                 fresh = parsed >= cutoff
             except ValueError:
                 fresh = False
+        compact_meta = payload.get("_skorhane_sync") if isinstance(payload, dict) else None
         if endpoint == "profile":
-            profile_player = (
-                payload.get("player") or payload.get("data") or payload.get("profile") or payload
-            ) if isinstance(payload, dict) else {}
-            position_obj = profile_player.get("position") if isinstance(profile_player, dict) else {}
-            if not isinstance(position_obj, dict):
-                position_obj = {}
-            cached_position = safe_text(
-                position_obj.get("main"), position_obj.get("name"), position_obj.get("group")
-            )
-            cached_photo = safe_text(
-                profile_player.get("image_url"), profile_player.get("imageUrl"), profile_player.get("photo")
-            ) if isinstance(profile_player, dict) else None
+            if isinstance(compact_meta, dict):
+                cached_position = bool(compact_meta.get("has_position"))
+                cached_photo = bool(compact_meta.get("has_photo"))
+                cached_market = bool(compact_meta.get("has_market_value"))
+                has_payload = bool(compact_meta.get("has_profile"))
+            else:
+                profile_player = (
+                    payload.get("player") or payload.get("data") or payload.get("profile") or payload
+                ) if isinstance(payload, dict) else {}
+                position_obj = profile_player.get("position") if isinstance(profile_player, dict) else {}
+                if not isinstance(position_obj, dict):
+                    position_obj = {}
+                cached_position = bool(safe_text(
+                    position_obj.get("main"), position_obj.get("name"), position_obj.get("group")
+                ))
+                cached_photo = is_valid_player_photo_url(
+                    safe_text(profile_player.get("image_url"), profile_player.get("imageUrl"), profile_player.get("photo"))
+                ) if isinstance(profile_player, dict) else False
+                cached_market = is_positive_eur_value(value_from(
+                    profile_player, ("market_value", "marketValue")
+                )) if isinstance(profile_player, dict) else False
+                has_payload = isinstance(payload, dict) and bool(payload)
+
             # A profile is useful for this repair only when it contains every
             # requested field. A valid position does not satisfy a missing portrait.
             profile_targets_satisfied = (
-                (not (missing_fields_only and player.get("needs_position")) or bool(cached_position))
-                and (
-                    not (missing_fields_only and player.get("needs_photo"))
-                    or is_valid_player_photo_url(cached_photo)
-                )
-                and (
-                    not (missing_fields_only and player.get("needs_market_value"))
-                    or is_positive_eur_value(value_from(
-                        profile_player, ("market_value", "marketValue")
-                    ))
-                )
+                (not (missing_fields_only and player.get("needs_position")) or cached_position)
+                and (not (missing_fields_only and player.get("needs_photo")) or cached_photo)
+                and (not (missing_fields_only and player.get("needs_market_value")) or cached_market)
             )
-            has_payload = (
-                isinstance(payload, dict) and bool(payload) and profile_targets_satisfied
-            )
+            has_payload = has_payload and profile_targets_satisfied
         else:
-            arrays = [payload.get(key) for key in keys] if isinstance(payload, dict) else []
-            has_schema = any(isinstance(value, list) for value in arrays)
-            has_rows = any(isinstance(value, list) and len(value) > 0 for value in arrays)
+            if isinstance(compact_meta, dict):
+                has_schema = bool(compact_meta.get("has_schema"))
+                has_rows = int(compact_meta.get("row_count") or 0) > 0
+            else:
+                arrays = [payload.get(key) for key in keys] if isinstance(payload, dict) else []
+                has_schema = any(isinstance(value, list) for value in arrays)
+                has_rows = any(isinstance(value, list) and len(value) > 0 for value in arrays)
             if endpoint == "market_value" and missing_fields_only and player.get("needs_market_value"):
                 # Historical valuation rows are not a current valuation. Re-run the
                 # mapper because tm_players still has no positive current EUR amount.
@@ -561,10 +567,45 @@ def player_detail_refresh_plan(
     return due
 
 
+def compact_source_record_payload(record_type: str, payload: dict[str, Any], checked_at: str) -> dict[str, Any]:
+    """Keep freshness/shape metadata only; actual detail rows live in normalized tables."""
+    row_keys = SOURCE_RECORD_ROW_KEYS.get(record_type, ())
+    arrays = [payload.get(key) for key in row_keys if isinstance(payload.get(key), list)]
+    row_count = max((len(value) for value in arrays), default=0)
+    has_schema = bool(arrays)
+    meta: dict[str, Any] = {
+        "version": 1,
+        "last_checked_at": checked_at,
+        "has_schema": has_schema,
+        "row_count": row_count,
+        "provider_returned_empty": has_schema and row_count == 0,
+    }
+    if record_type == "player_profile":
+        profile_player = payload.get("player") or payload.get("data") or payload.get("profile") or payload
+        if not isinstance(profile_player, dict):
+            profile_player = {}
+        position_obj = profile_player.get("position")
+        if not isinstance(position_obj, dict):
+            position_obj = {"main": position_obj} if position_obj else {}
+        meta.update({
+            "has_profile": bool(payload),
+            "has_photo": is_valid_player_photo_url(
+                safe_text(profile_player.get("image_url"), profile_player.get("imageUrl"), profile_player.get("photo"))
+            ),
+            "has_position": bool(safe_text(
+                position_obj.get("main"), position_obj.get("name"), position_obj.get("group")
+            )),
+            "has_market_value": is_positive_eur_value(value_from(
+                profile_player, ("market_value", "marketValue")
+            )),
+        })
+    return {"_skorhane_sync": meta}
+
+
 def source_record_snapshot(
     source: str, record_type: str, external_id: str, record_key: str, payload: dict[str, Any]
 ) -> None:
-    """Store provider responses without replacing a populated snapshot with an empty one."""
+    """Persist freshness metadata only; detailed rows are normalized in their own tables."""
     if not isinstance(payload, dict):
         raise RuntimeError(f"{record_type} anlık görüntüsü JSON nesnesi değil.")
     external_id, record_key = str(external_id or ""), str(record_key or "")
@@ -574,24 +615,9 @@ def source_record_snapshot(
         f"&external_id=eq.{quote(external_id)}&record_key=eq.{quote(record_key)}&limit=1"
     )
     rows = db_get(query)
-    row_keys = SOURCE_RECORD_ROW_KEYS.get(record_type)
     now = datetime.now(timezone.utc).isoformat()
-    if rows and row_keys and snapshot_has_rows(rows[0].get("payload"), row_keys) and not snapshot_has_rows(payload, row_keys):
-        # Preserve useful historical rows but record that this endpoint was checked
-        # successfully and returned empty, avoiding an endless re-fetch loop.
-        old_payload = rows[0].get("payload") if isinstance(rows[0].get("payload"), dict) else {}
-        preserved = {
-            **old_payload,
-            "_skorhane_sync": {"last_checked_at": now, "provider_returned_empty": True},
-        }
-        row_id = rows[0].get("id")
-        if row_id is None:
-            raise RuntimeError(f"{record_type} anlık görüntüsünün DB kimliği okunamadı.")
-        db_patch(f"tm_source_records?id=eq.{quote(str(row_id))}",
-                 {"payload": preserved, "fetched_at": now})
-        LOG.warning("%s boş yanıtı mevcut dolu kaynak anlık görüntüsünü korudu; kontrol zamanı yenilendi (ID=%s).", record_type, external_id)
-        return
-    snapshot = {"payload": payload, "fetched_at": now}
+    compacted = compact_source_record_payload(record_type, payload, now)
+    snapshot = {"payload": compacted, "fetched_at": now}
     if rows:
         row_id = rows[0].get("id")
         if row_id is None:
@@ -691,8 +717,9 @@ def upsert_player(tm_id: str, source: str, row: dict[str, Any]) -> None:
     for field in ("current_market_value_eur", "current_market_value_text", "current_market_value_date", "current_market_value_observed_at"):
         if row.get(field) not in (None, ""):
             player[field] = row[field]
-    for field in ("stats_payload", "current_season_payload", "transfers_payload", "market_value_payload",
-                  "injuries_payload", "absences_payload", "national_career_payload"):
+    # Detailed rows are persisted once in normalized tables. Keep only compact
+    # profile-side sections that do not have their own normalized read path.
+    for field in ("absences_payload", "national_career_payload"):
         value = row.get(field)
         if not is_empty_payload(value):
             player[field] = value
@@ -1924,21 +1951,12 @@ def sync_felipeall(
                     native_repair.get("current_market_value_eur"),
                 )
 
-            # All seven detail endpoints were validated and fully paginated.
-            # Empty injury/absence arrays are authoritative only after this point.
+            # Detailed rows are now read from normalized tables and the prepared
+            # profile snapshot. Only absences stay in tm_players because that is
+            # currently the canonical read path for this section.
             snapshot_updates = {}
-            if "market_value" in refresh_endpoints:
-                snapshot_updates["market_value_payload"] = market_payload
-            if "transfers" in refresh_endpoints:
-                snapshot_updates["transfers_payload"] = transfer_payload
-            if "stats" in refresh_endpoints:
-                snapshot_updates["stats_payload"] = stats_payload
-            if "injuries" in refresh_endpoints:
-                snapshot_updates["injuries_payload"] = injuries_payload
             if "absences" in refresh_endpoints:
                 snapshot_updates["absences_payload"] = absences_payload
-            if "matches" in refresh_endpoints:
-                snapshot_updates["current_season_payload"] = current_payload
             replace_player_snapshots(tm_id, snapshot_updates)
             if "profile" in refresh_endpoints:
                 source_record_snapshot("felipeall", "player_profile", tm_id, "", profile)
