@@ -833,7 +833,7 @@ class SyncHelperTests(unittest.TestCase):
         now = datetime.now(timezone.utc).isoformat()
         records = []
         for endpoint, (_column, record_type, _keys) in sync.DETAIL_ENDPOINTS.items():
-            row_count = 2 if endpoint == "injuries" else (1 if endpoint not in {"absences", "matches"} else 0)
+            row_count = 2 if endpoint == "injuries" else 0
             meta = {
                 "version": 1, "last_checked_at": now, "has_schema": True,
                 "row_count": row_count, "provider_returned_empty": row_count == 0,
