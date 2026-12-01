@@ -784,6 +784,69 @@ class SyncHelperTests(unittest.TestCase):
         self.assertNotIn("transfers", stored)
         self.assertNotIn("updatedAt", stored)
 
+    def test_detail_refresh_plan_accepts_compact_endpoint_metadata(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+
+        now = datetime.now(timezone.utc).isoformat()
+        records = []
+        for endpoint, (_column, record_type, _keys) in sync.DETAIL_ENDPOINTS.items():
+            meta = {
+                "version": 1,
+                "last_checked_at": now,
+                "has_schema": True,
+                "row_count": 1 if endpoint not in {"injuries", "absences", "matches"} else 0,
+                "provider_returned_empty": endpoint in {"injuries", "absences", "matches"},
+            }
+            if endpoint == "profile":
+                meta.update({
+                    "has_profile": True,
+                    "has_photo": True,
+                    "has_position": True,
+                    "has_market_value": True,
+                })
+            records.append({
+                "record_type": record_type,
+                "record_key": str(sync.TM_SEASON) if record_type == "current_season_matches" else "",
+                "fetched_at": now,
+                "payload": {"_skorhane_sync": meta},
+            })
+        with patch.object(sync, "db_get", return_value=records):
+            self.assertEqual(sync.player_detail_refresh_plan("123", {"tm_id": "123"}), set())
+
+        records[1]["fetched_at"] = "2020-01-01T00:00:00+00:00"
+        with patch.object(sync, "db_get", return_value=records):
+            self.assertEqual(sync.player_detail_refresh_plan("123", {"tm_id": "123"}), {"market_value"})
+
+    def test_upsert_player_does_not_duplicate_normalized_detail_payloads(self):
+        from unittest.mock import patch
+
+        row = {
+            "name": "Test Player",
+            "team_name": "Test Club",
+            "position": "Forward",
+            "photo_url": "https://img.example/player.jpg",
+            "profile_payload": {"name": "Test Player", "bio": {"height": "180 cm"}},
+            "stats_payload": {"stats": [{"season": "2026"}]},
+            "current_season_payload": {"matches": [{"id": "m1"}]},
+            "transfers_payload": {"transfers": [{"id": "t1"}]},
+            "market_value_payload": {"marketValueHistory": [{"value": 1000000}]},
+            "injuries_payload": {"injuries": [{"injury": "Old"}]},
+            "absences_payload": {"absences": [{"reason": "Call-up"}]},
+            "national_career_payload": {"national": [{"caps": 1}]},
+        }
+        with patch.object(sync, "rpc") as rpc_mock:
+            sync.upsert_player("123", "felipeall", row)
+        stored = rpc_mock.call_args.args[1]["p_player"]
+        for field in (
+            "stats_payload", "current_season_payload", "transfers_payload",
+            "market_value_payload", "injuries_payload",
+        ):
+            self.assertNotIn(field, stored)
+        self.assertIn("absences_payload", stored)
+        self.assertIn("national_career_payload", stored)
+        self.assertIn("profile_payload", stored)
+
     def test_player_snapshot_columns_allow_authoritative_empty_lists(self):
         from unittest.mock import patch
 
