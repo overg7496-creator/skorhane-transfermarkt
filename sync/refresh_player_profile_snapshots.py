@@ -12,8 +12,10 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 try:
     from .profile_store_guard import require_verified_legacy_scope
+    from .verify_profile_store_scope import verify_scope
 except ImportError:  # Direct execution: python sync/refresh_player_profile_snapshots.py
     from profile_store_guard import require_verified_legacy_scope
+    from verify_profile_store_scope import verify_scope
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -132,6 +134,16 @@ def main() -> int:
         SUPABASE_URL,
         os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
         os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+    )
+    # Re-read BOTH databases and rebuild the exact legacy player-ID intersection
+    # before enqueueing or refreshing any profile snapshot.
+    verified_scope = verify_scope()
+    print(
+        "Verified legacy/profile-store scope: "
+        f"{verified_scope['verified_intersection']} matching players; "
+        f"{verified_scope['snapshots_ready_in_scope']} snapshots already ready; "
+        f"{verified_scope['queued_in_scope']} scoped jobs queued.",
+        flush=True,
     )
     started = time.monotonic()
     total_processed = 0
