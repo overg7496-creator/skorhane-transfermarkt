@@ -84,6 +84,27 @@ class ProfileReadModelArchitectureTests(unittest.TestCase):
         self.assertIn("snapshot_pending", self.sql)
         self.assertNotIn("v_payload := public.tm_player_profile_bundle(p_tm_id)", self.sql)
 
+    def test_profile_reads_fail_closed_to_the_dedicated_store(self):
+        base = self.worker.split("function tmSupabaseBase(", 1)[1].split("function tmSupabaseApiHeaders(", 1)[0]
+        self.assertIn('const profileStore = store === "profile";', base)
+        self.assertIn("env.PLAYER_PROFILE_SUPABASE_URL", base)
+        self.assertNotIn("dedicatedProfileUrl &&", base)
+        search = self.worker.split("async function tmSearch(", 1)[1].split("async function espnPlayerPortrait", 1)[0]
+        self.assertIn('store = "profile"', search)
+        self.assertIn("tmDbRows(env, \"tm_players?\" + params.toString(), store)", search)
+
+    def test_local_scope_and_refresher_do_not_require_legacy_supabase(self):
+        migration = (ROOT / "database/028_local_player_profile_scope.sql").read_text(encoding="utf-8")
+        refresher = (ROOT / "sync/refresh_local_player_profile_snapshots.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/refresh-player-profile-snapshots.yml").read_text(encoding="utf-8")
+        self.assertIn("tm_sync_local_player_profile_scope", migration)
+        self.assertIn("olhrzxtwpxdwsnifpnlu", migration)
+        self.assertIn("tm_sync_local_player_profile_scope", refresher)
+        self.assertNotIn("PROFILE_SCOPE_SOURCE_SUPABASE_URL", refresher)
+        self.assertNotIn("cbsspqhjkpvzceokjdhp", refresher)
+        self.assertNotIn("secrets.SUPABASE_URL", workflow)
+        self.assertNotIn("PROFILE_SCOPE_SOURCE_SUPABASE", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
