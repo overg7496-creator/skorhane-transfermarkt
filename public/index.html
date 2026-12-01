@@ -4667,9 +4667,20 @@ async function fetchPlayerProfileFromWorker(it){
   let tm=playerCacheTmId(playerTmValue(it));
   if(!tm){
     const params=new URLSearchParams({name:String(it&&it.name||''),team:String(it&&(it.team||it.teamName)||''),pos:String(it&&(it.pos||it.position)||'')});
-    const resolved=await api('/player-profile-resolve?'+params.toString());
+    let resolved;
+    try{
+      resolved=await api('/player-profile-resolve?'+params.toString());
+    }catch(error){
+      // A transient resolver failure must not disable the existing background batch retry.
+      setTimeout(()=>prefetchPlayerProfile(it),0);
+      throw error;
+    }
     tm=playerCacheTmId(resolved&&resolved.tmId);
-    if(tm)it.tm=tm;
+    if(tm){
+      it.tm=tm;
+      // Save the name/team -> Transfermarkt ID mapping immediately for the next open.
+      void idbSavePlayerAlias(it,tm);
+    }
   }
   if(!tm)return {profileReady:false,snapshotPending:false,profileResolving:true,tmId:'',player:{name:it.name||'',logo:it.logo||'',photos:it.logo?[it.logo]:[]},bio:{},seasons:[],transfers:[],injuries:[],absences:[],marketValueHistory:[],recentMatches:[]};
   return await api('/player-profile?tm='+encodeURIComponent(tm));
@@ -4712,8 +4723,14 @@ function fetchPlayerProfile(it){
           return local.data;
         }
       }else{
-        prefetchPlayerProfile(it);
-        return await fetchPlayerProfileFromWorker({...it,role:'__profile_shell_only'});
+        // Resolve the player ID and read the already-built profile snapshot during this click.
+        // Returning an empty shell here leaves the selected player without a usable profile.
+        const data=await fetchPlayerProfileFromWorker(it);
+        if(data&&data.profileReady)rememberPlayerProfile(it,data);
+        // If the resolver cannot identify the player on the first request, let the
+        // existing background resolver queue retry after this click request settles.
+        if(data&&data.profileResolving&&!playerCacheTmId(playerTmValue(it)))setTimeout(()=>prefetchPlayerProfile(it),0);
+        return data;
       }
     }
     const data=await fetchPlayerProfileFromWorker(it);
