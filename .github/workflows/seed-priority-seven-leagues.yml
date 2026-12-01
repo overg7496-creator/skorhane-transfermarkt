@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - name: Validate destination and storage headroom
         run: |
@@ -52,7 +52,7 @@ jobs:
           PY
 
   seed:
-    name: Seed \${{ matrix.competition }}
+    name: Seed ${{ matrix.competition }}
     needs: preflight
     strategy:
       fail-fast: false
@@ -62,11 +62,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       FELIPE_API_BASE: http://127.0.0.1:8000
-      TM_PRIORITY_COMPETITION: \${{ matrix.competition }}
+      TM_PRIORITY_COMPETITION: ${{ matrix.competition }}
       TM_SEASON: "2026"
       TM_LEAGUES: "TR1,TR2,GB1,ES1,L1,IT1,FR1"
       REQUEST_DELAY_MIN_SECONDS: "2.0"
