@@ -27,9 +27,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 try:
-    from .profile_store_guard import require_verified_legacy_scope, block_canonical_player_data_writes
+    from .profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
 except ImportError:  # Direct execution: python sync/sync_transfermarkt.py
-    from profile_store_guard import require_verified_legacy_scope, block_canonical_player_data_writes
+    from profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
 from urllib.request import Request, urlopen
 
 LOG = logging.getLogger("skorhane.transfermarkt")
@@ -3637,12 +3637,19 @@ def main() -> int:
         "refresh-player-missing", "preseed-players", "seed-player-matches",
     }
     if args.mode in write_modes:
-        block_canonical_player_data_writes(SUPABASE_URL, f"Transfermarkt {args.mode}")
-        require_verified_legacy_scope(
-            SUPABASE_URL,
-            os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
-            os.getenv("PROFILE_SCOPE_VERIFIED", ""),
-        )
+        if is_profile_store_url(SUPABASE_URL):
+            require_local_verified_profile_scope(
+                SUPABASE_URL,
+                os.getenv("PROFILE_STORE_LOCAL_SCOPE_ONLY", ""),
+                args.mode,
+            )
+        else:
+            block_canonical_player_data_writes(SUPABASE_URL, f"Transfermarkt {args.mode}")
+            require_verified_legacy_scope(
+                SUPABASE_URL,
+                os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
+                os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+            )
     require_db()
     if args.mode == "preseed-players":
         logged_run(
