@@ -10,6 +10,10 @@ import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+try:
+    from .profile_store_guard import require_verified_legacy_scope
+except ImportError:  # Direct execution: python sync/refresh_player_profile_snapshots.py
+    from profile_store_guard import require_verified_legacy_scope
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -124,6 +128,11 @@ def report_storage(budget: dict, prefix: str = "Storage") -> tuple[int, int, int
 
 
 def main() -> int:
+    require_verified_legacy_scope(
+        SUPABASE_URL,
+        os.getenv("PROFILE_SCOPE_SOURCE_SUPABASE_URL", ""),
+        os.getenv("PROFILE_SCOPE_VERIFIED", ""),
+    )
     started = time.monotonic()
     total_processed = 0
     idle_batches = 0
