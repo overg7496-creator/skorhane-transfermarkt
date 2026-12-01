@@ -326,13 +326,13 @@ begin
   );
   v_patched := pg_catalog.replace(
     v_definition,
-    'insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
-      values (v_id, now(), tg_table_name || '':'' || pg_catalog.lower(tg_op))
-      on conflict (tm_id) do nothing;',
-    'insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
-      select v_id, now(), tg_table_name || '':'' || pg_catalog.lower(tg_op)
+    $old$insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
+      values (v_id, now(), tg_table_name || ':' || pg_catalog.lower(tg_op))
+      on conflict (tm_id) do nothing;$old$,
+    $new$insert into public.tm_player_profile_snapshot_refresh_queue (tm_id, requested_at, reason)
+      select v_id, now(), tg_table_name || ':' || pg_catalog.lower(tg_op)
       where exists (select 1 from public.tm_verified_player_profile_scope s where s.tm_id = v_id)
-      on conflict (tm_id) do nothing;'
+      on conflict (tm_id) do nothing;$new$
   );
   if v_patched = v_definition then
     raise exception 'Could not scope tm_enqueue_player_profile_snapshot trigger function';
