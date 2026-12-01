@@ -30,6 +30,11 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("SUPABASE_URL", self.worker)
         self.assertIn("tm_player_profile_snapshot_get", self.worker)
 
+    def test_profile_store_scope_is_required_before_building_snapshots(self):
+        self.assertIn("require_verified_legacy_scope", self.refresher)
+        self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_URL", self.refresher)
+        self.assertIn("PROFILE_SCOPE_VERIFIED", self.refresher)
+
     def test_snapshot_payload_keeps_existing_full_bundle_history(self):
         self.assertIn("public.tm_player_profile_bundle(p_tm_id)", self.sql)
         self.assertIn("payload jsonb not null", self.sql)
