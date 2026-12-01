@@ -3179,6 +3179,65 @@ async function tmDbRpc(env, functionName, payload) {
   return await response.json();
 }
 
+// Dedicated profile database. The core/team database credentials remain untouched.
+// If the dedicated pair is configured, profile requests never fall back to the core database.
+function profileSupabaseConfig(env) {
+  const dedicated = !!(env && (
+    String(env.PLAYER_PROFILE_SUPABASE_URL || "").trim() ||
+    String(env.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY || "").trim()
+  ));
+  const raw = String(dedicated
+    ? env.PLAYER_PROFILE_SUPABASE_URL || ""
+    : env && env.SUPABASE_URL || "").trim();
+  const key = String(dedicated
+    ? env.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY || ""
+    : env && env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!raw || !key) {
+    throw new Error(dedicated
+      ? "PLAYER_PROFILE_SUPABASE_URL / PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı"
+      : "SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı");
+  }
+  let parsed;
+  try { parsed = new URL(raw); }
+  catch (_) { throw new Error("Oyuncu profil Supabase URL değeri geçerli değil"); }
+  const path = parsed.pathname.replace(/\/+$/, "").replace(/(?:\/rest\/v1)+$/i, "");
+  if (path) throw new Error("Oyuncu profil Supabase URL değeri Project URL olmalı");
+  parsed.pathname = "";
+  parsed.search = "";
+  parsed.hash = "";
+  return { base: parsed.origin, key };
+}
+
+async function profileDbRows(env, query) {
+  const config = profileSupabaseConfig(env);
+  const response = await fetch(config.base + "/rest/v1/" + query, {
+    headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
+    const table = String(query || "").split("?")[0].replace(/[^a-zA-Z0-9_./-]/g, "").slice(0, 120);
+    throw new Error("Profil Supabase REST HTTP " + response.status + " (" + table + "): " + (detail || "response body empty"));
+  }
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function profileDbRpc(env, functionName, payload) {
+  const config = profileSupabaseConfig(env);
+  const response = await fetch(config.base + "/rest/v1/rpc/" + encodeURIComponent(functionName), {
+    method: "POST",
+    headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
+    throw new Error("Profil Supabase RPC " + functionName + " HTTP " + response.status + ": " + (detail || "response body empty"));
+  }
+  return await response.json();
+}
+
 function tmSeasonLabel(value) {
   if (value == null) return "";
   const raw = String(value).trim().replace(/[–-]/g, "/");
@@ -3396,6 +3455,27 @@ async function tmSearch(env, q) {
     limit: "15"
   });
   const rows = await tmDbRows(env, "tm_players?" + params.toString());
+  return rows.map(x => ({
+    name: x.name || "",
+    tm: String(x.tm_id || ""),
+    team: x.team_name || "",
+    pos: x.position || "",
+    logo: x.photo_url || "",
+    photos: x.photo_url ? [x.photo_url] : []
+  })).filter(x => x.name && x.tm);
+}
+
+// The click resolver searches the imported player set in the dedicated profile DB.
+async function profileTmSearch(env, q) {
+  const term = String(q || "").trim().replace(/[,*()]/g, " ").replace(/\s+/g, " ").slice(0, 60);
+  if (!term) return [];
+  const params = new URLSearchParams({
+    select: "tm_id,name,team_name,position,photo_url",
+    name: "ilike.*" + term + "*",
+    order: "name.asc",
+    limit: "15"
+  });
+  const rows = await profileDbRows(env, "tm_players?" + params.toString());
   return rows.map(x => ({
     name: x.name || "",
     tm: String(x.tm_id || ""),
@@ -8695,7 +8775,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v2";
+const PROFILE_EDGE_VERSION = "v3";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
@@ -8713,13 +8793,13 @@ function profileHttpResponse(body, cacheState = "MISS") {
   return new Response(JSON.stringify(body), { status: 200, headers });
 }
 async function readPlayerSnapshotRow(env, tmId) {
-  const rows = await tmDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1");
+  const rows = await profileDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1");
   return rows[0] || null;
 }
 async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") {
   const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))];
   if (!ids.length) return { enqueued: 0 };
-  return await tmDbRpc(env, "tm_enqueue_player_profile_snapshots", { p_tm_ids: ids, p_reason: String(reason || "profile_read_miss").slice(0, 120) });
+  return await profileDbRpc(env, "tm_enqueue_player_profile_snapshots", { p_tm_ids: ids, p_reason: String(reason || "profile_read_miss").slice(0, 120) });
 }
 async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = null) {
   const bundle = snapshotRow && snapshotRow.payload;
@@ -8738,28 +8818,50 @@ async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = nu
   profile.profileSource = "Transfermarkt/Supabase snapshot";
   return profile;
 }
-async function pendingPlayerProfile(env, tmId) {
-  let summary = { name: "", photo: "", bio: {}, tmId };
-  try { summary = await tmPlayerSummary(env, tmId); } catch (_) {}
-  const name = summary.name || "Oyuncu", photo = summary.photo || "";
+// Profile misses return a lightweight shell; queueing is detached from the user response.
+// This keeps the profile header interactive during a Supabase snapshot miss.
+function pendingPlayerProfile(tmId) {
+  // Never make a profile miss wait for a second player lookup or an external source.
+  // The clicked list row already supplies the identity shell; the UI hydrates it later.
   return {
     part: "all", role: "player", tmId, profileReady: false, snapshotPending: true,
     profileSource: "Transfermarkt/Supabase",
-    player: { name, logo: photo, photos: photo ? [photo] : [], slug: "" },
-    photo, photos: photo ? [photo] : [], bio: summary.bio || {},
+    player: { name: "", logo: "", photos: [], slug: "" },
+    photo: "", photos: [], bio: {},
     seasons: [], national: [], coach: [], transfers: [], injuries: [], absences: [],
     marketValueHistory: [], recentMatches: [],
     sources: { transfermarkt: "Hazır profil paketi arka planda hazırlanıyor." }
   };
 }
 async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
-  const row = await readPlayerSnapshotRow(env, tmId);
-  if (row && row.payload && row.payload.player) {
-    const profile = await profileBodyFromSnapshot(env, tmId, row, executionCtx);
-    if (profile) return profile;
+  let row = null;
+  try {
+    row = await readPlayerSnapshotRow(env, tmId);
+  } catch (error) {
+    console.warn("Player snapshot read deferred:", tmId, String(error && error.message || error));
+    if (executionCtx && typeof executionCtx.waitUntil === "function") {
+      executionCtx.waitUntil(enqueuePlayerSnapshots(env, [tmId], "profile_read_retry").catch(() => {}));
+    }
+    return pendingPlayerProfile(tmId);
   }
-  await enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss");
-  return await pendingPlayerProfile(env, tmId);
+  if (row && row.payload && row.payload.player) {
+    const payloadId = String(row.payload.player.tm_id || "").replace(/[^0-9]/g, "");
+    if (payloadId && payloadId !== tmId) {
+      console.error("Player snapshot ID mismatch:", { requested: tmId, payload: payloadId });
+    } else {
+      const profile = await profileBodyFromSnapshot(env, tmId, row, executionCtx);
+      if (profile) return profile;
+    }
+  }
+  if (executionCtx && typeof executionCtx.waitUntil === "function") {
+    executionCtx.waitUntil(enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss").catch(error => {
+      console.warn("Player snapshot enqueue deferred:", tmId, String(error && error.message || error));
+    }));
+  } else {
+    // This branch is used by background edge refreshes, never by a user click.
+    await enqueuePlayerSnapshots(env, [tmId], "profile_cache_miss").catch(() => {});
+  }
+  return pendingPlayerProfile(tmId);
 }
 async function refreshPlayerProfileEdgeEntry(env, key, tmId) {
   try {
@@ -8812,7 +8914,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
 async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
   const uniqueIds = [...new Set((ids || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))].slice(0, 8);
   if (!uniqueIds.length) return { profiles: [], pending: [] };
-  const rows = await tmDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=in.(" + uniqueIds.join(",") + ")");
+  const rows = await profileDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=in.(" + uniqueIds.join(",") + ")");
   const byId = new Map(rows.map(row => [String(row.tm_id), row]));
   const missing = uniqueIds.filter(id => !byId.has(id));
   if (missing.length) await enqueuePlayerSnapshots(env, missing, "visible_roster_prefetch");
@@ -8828,7 +8930,7 @@ async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
 async function resolveTransfermarktPlayer(env, name, team, position = "") {
   const safeName = String(name || "").trim().slice(0, 100);
   if (!safeName) return { found: false, tmId: "", reason: "Oyuncu adı gerekli." };
-  const candidates = await tmSearch(env, safeName);
+  const candidates = await profileTmSearch(env, safeName);
   const match = selectPlayerCandidate(candidates, safeName, String(team || "").slice(0, 100), String(position || "").slice(0, 40));
   return match && match.tm
     ? { found: true, tmId: String(match.tm), name: match.name || safeName, team: match.team || team || "" }
@@ -8956,7 +9058,7 @@ export default {
         const team = String(q.get("team") || "").trim().slice(0, 100);
         const position = String(q.get("pos") || "").trim().slice(0, 40);
         if (!name) return json({ error: "Oyuncu adı gerekli." }, 400);
-        res = await cached("tm-profile-resolve:v1:" + teamSearchKey(name) + ":" + teamSearchKey(team), async () => ({
+        res = await cached("tm-profile-resolve:v2:" + teamSearchKey(name) + ":" + teamSearchKey(team), async () => ({
           body: await resolveTransfermarktPlayer(env, name, team, position), ttl: 21600
         }));
       } else if (p === "/tm-player-photo") {
