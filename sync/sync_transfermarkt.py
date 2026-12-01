@@ -206,6 +206,55 @@ def rpc(name: str, payload: dict[str, Any]) -> Any:
     )
 
 
+def storage_budget_stop_reason(budget: dict[str, Any]) -> str | None:
+    """Soft-stop bulk detail ingestion before DB/WAL usage reaches hard limits."""
+    db_bytes = int(budget.get("database_bytes") or 0)
+    wal_bytes = int(budget.get("wal_bytes") or 0)
+    combined = int(budget.get("database_plus_wal_bytes") or db_bytes + wal_bytes)
+    db_soft = int(budget.get("soft_limit_bytes") or 300 * 1048576)
+    wal_soft = int(budget.get("wal_soft_limit_bytes") or 250 * 1048576)
+    combined_soft = int(budget.get("combined_soft_limit_bytes") or 550 * 1048576)
+    db_hard = int(budget.get("hard_limit_bytes") or 350 * 1048576)
+    wal_hard = int(budget.get("wal_hard_limit_bytes") or 400 * 1048576)
+    combined_hard = int(budget.get("combined_hard_limit_bytes") or 700 * 1048576)
+    reasons = []
+    if db_bytes >= db_soft:
+        reasons.append(f"DB {db_bytes / 1048576:.1f} MiB (yumuşak sınır {db_soft / 1048576:.0f})")
+    if wal_bytes >= wal_soft:
+        reasons.append(f"WAL {wal_bytes / 1048576:.1f} MiB (yumuşak sınır {wal_soft / 1048576:.0f})")
+    if combined >= combined_soft:
+        reasons.append(f"DB+WAL {combined / 1048576:.1f} MiB (yumuşak sınır {combined_soft / 1048576:.0f})")
+    if db_bytes >= db_hard or wal_bytes >= wal_hard or combined >= combined_hard:
+        reasons.append("SQL hard-stop sınırı da aşılmış")
+    return "; ".join(reasons) if reasons else None
+
+
+def require_storage_budget(stage: str) -> dict[str, Any]:
+    """Read the database+WAL guard RPC and abort before the next player write."""
+    budget = rpc("tm_storage_budget_status", {})
+    if not isinstance(budget, dict) or not {
+        "database_bytes", "wal_bytes", "database_plus_wal_bytes"
+    }.issubset(budget):
+        raise RuntimeError(
+            "WAL depolama koruması bulunamadı. Migration 024 ve 025 uygulanmadan "
+            "oyuncu detay aktarımı başlatılamaz."
+        )
+    db_mb = int(budget["database_bytes"]) / 1048576
+    wal_mb = int(budget["wal_bytes"]) / 1048576
+    combined_mb = int(budget["database_plus_wal_bytes"]) / 1048576
+    LOG.info(
+        "Depolama kontrolü (%s): DB=%.2f MiB, WAL=%.2f MiB, DB+WAL=%.2f MiB.",
+        stage, db_mb, wal_mb, combined_mb,
+    )
+    stop_reason = storage_budget_stop_reason(budget)
+    if stop_reason:
+        raise RuntimeError(
+            f"SKORHANE_SOFT_STORAGE_STOP ({stage}): {stop_reason}. "
+            "Kalan oyuncular mevcut kuyrukta tutuldu; yeni oyuncuya geçilmedi."
+        )
+    return budget
+
+
 def db_get(path: str) -> Any:
     url = f"{SUPABASE_URL}/rest/v1/{path}"
     return supabase_http_request(
@@ -1657,6 +1706,8 @@ def sync_felipeall(
     if not isinstance(players, list):
         raise RuntimeError("DB oyuncu listesi okunamadı.")
 
+    # Refuse to start a large player-detail run unless both DB and WAL budgets are safe.
+    require_storage_budget("oyuncu detay işi başlangıcı")
     now = datetime.now(timezone.utc)
     explicit_player_ids = parse_detail_player_ids_from_env()
     missing_field_worker = backfill_only and bool(
@@ -1799,6 +1850,9 @@ def sync_felipeall(
             stopped_for_time = True
             LOG.warning("Güvenli çalışma süresine ulaşıldı; kalan oyuncular kalıcı kuyrukta bırakılıyor.")
             break
+        # Check at every player boundary. The SQL trigger remains the final hard stop
+        # if a single player's normalized rows cause an unusually large WAL increase.
+        require_storage_budget(f"{idx}/{len(players)} oyuncu öncesi")
         attempted += 1
         try:
             tm_id = str(player.get("tm_id") or "").strip()
@@ -2272,6 +2326,9 @@ def sync_felipeall(
                     last_endpoint=state["last_endpoint"],
                 )
             LOG.error("Oyuncu detay hatası; sıradaki oyuncuya geçiliyor: ID=%s, endpoint=%s, HTTP=%s, deneme=%s, durum=%s, hata=%s", tm_id, state["last_endpoint"], http_status or "bilinmiyor", attempts, state["status"], message)
+    # Re-check after the final player as well; the next batch will not start on an unsafe budget.
+    if attempted:
+        require_storage_budget("oyuncu detay grubu bitişi")
     remaining_due = [
         player for player in players
         if str(player.get("tm_id") or "").strip()
