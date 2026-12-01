@@ -4704,18 +4704,24 @@ async function tmLeagueData(env, code, year) {
 }
 
 async function tmPlayerSummary(env, id, fallback = {}) {
-  const playerId = String(id || "").replace(/\D/g, "");
+  const playerId = String(id || "").replace(/\\D/g, "");
   if (!playerId) return { photo: "", bio: {}, err: "geçersiz Transfermarkt oyuncu kimliği" };
   const fields = "tm_id,name,team_name,position,photo_url,profile_payload,current_market_value_eur,current_market_value_text,current_market_value_date";
-  const rows = await tmDbRows(env, "tm_players?select=" + fields + "&tm_id=eq." + encodeURIComponent(playerId) + "&limit=1");
+  const rows = await profileDbRows(env, "tm_players?select=" + fields + "&tm_id=eq." + encodeURIComponent(playerId) + "&limit=1");
   const row = rows[0];
   if (!row) return { photo: "", bio: {}, err: "Transfermarkt oyuncusu henüz veritabanına senkronize edilmemiş" };
   const raw = row.profile_payload && typeof row.profile_payload === "object" ? row.profile_payload : {};
   const b = raw.player || raw.data || raw.profile || raw;
   const nationality = pick(b, "citizenship", "nationality", "nationalities");
   const nat = Array.isArray(nationality) ? nationality.join(", ") : nationality || "";
-  const club = b.currentClub || b.club || b.team || {};
-  const clubName = (typeof club === "string" ? club : (club && (club.name || club.displayName)) || b.clubName || "") || row.team_name || fallback.team || "";
+  const club = b.currentClub || b.current_club || b.club || b.team || {};
+  const clubId = club && typeof club === "object"
+    ? String(club.id || club.clubId || club.club_id || club.teamId || club.team_id || "")
+    : "";
+  const clubName = (typeof club === "string" ? club : (club && (club.name || club.displayName || club.display_name)) || b.clubName || "") || row.team_name || fallback.team || "";
+  const currentTeamLogo = clubId && [...clubId].every(char => char >= "0" && char <= "9")
+    ? "https://img.a.transfermarkt.technology/wappen/big/" + clubId + ".png"
+    : "";
   const position = b.position || {};
   const height = pick(b, "height", "heightM", "heightMeters", "height_cm");
   const currentValueRaw = pick(b, "marketValue", "marketValueFormatted", "market_value");
@@ -4735,14 +4741,17 @@ async function tmPlayerSummary(env, id, fallback = {}) {
   };
   const contract = (club && (club.contractExpires || club.contract_expires)) || b.contractUntil || b.contract_until || b.contractExpires || b.contract_expires;
   if (contract) bio["Sözleşme Bitişi"] = contract;
-  return { photo: row.photo_url || b.imageUrl || b.image_url || b.image || b.photo || "", bio, name: row.name || b.name || fallback.name || "", tmId: playerId };
+  return {
+    photo: row.photo_url || b.imageUrl || b.image_url || b.image || b.photo || "",
+    bio, name: row.name || b.name || fallback.name || "", tmId: playerId,
+    currentTeamName: clubName, currentTeamId: clubId, currentTeamLogo
+  };
 }
-
 async function tmPlayer(env, id, preparedBundle = null) {
   const out = { photo: "", bio: {}, seasons: [], transfers: [], marketValueHistory: [], injuries: [], absences: [], recentMatches: [] };
   const playerId = String(id || "").replace(/\D/g, "");
   if (!playerId) return { ...out, err: "geçersiz Transfermarkt oyuncu kimliği" };
-  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v8:" + playerId, async () => {
+  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v9:" + playerId, async () => {
     // Legacy route: this RPC now reads only a ready snapshot and queues a cache miss.
     const value = await tmDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
     return { body: value, ttl: value && value.player ? 60 : 5 };
@@ -4949,7 +4958,9 @@ async function tmPlayer(env, id, preparedBundle = null) {
       const fromClub = resolvePlayerClub(fromRaw, payload.fromClubId || payload.from_club_id || payload.clubFromId);
       const toClub = resolvePlayerClub(toRaw, payload.toClubId || payload.to_club_id || payload.clubToId);
       return { date:x.transfer_date || "", from:fromClub.name || transferClubName(fromRaw) || "Bilinmeyen takım",
-        to:toClub.name || transferClubName(toRaw) || "Bilinmeyen takım", fromLogo:fromClub.logo, toLogo:toClub.logo,
+        to:toClub.name || transferClubName(toRaw) || "Bilinmeyen takım",
+        fromId:fromClub.id || "", toId:toClub.id || "",
+        fromLogo:fromClub.logo || transfermarktClubPng(fromClub.id), toLogo:toClub.logo || transfermarktClubPng(toClub.id),
         kind:x.transfer_type || "", fee:x.fee_text || (x.fee_eur != null ? Number(x.fee_eur).toLocaleString("tr-TR") + " €" : "") };
     }) : payloadTransfers.map(x => {
       const fromRaw = x.clubFrom || x.club_from || x.from_club || x.from || x.fromClub;
@@ -4957,7 +4968,9 @@ async function tmPlayer(env, id, preparedBundle = null) {
       const fromClub = resolvePlayerClub(fromRaw, x.fromClubId || x.from_club_id);
       const toClub = resolvePlayerClub(toRaw, x.toClubId || x.to_club_id);
       return { date:x.date || x.transferDate || x.transfer_date || "", from:fromClub.name || transferClubName(fromRaw),
-        to:toClub.name || transferClubName(toRaw), fromLogo:fromClub.logo, toLogo:toClub.logo,
+        to:toClub.name || transferClubName(toRaw),
+        fromId:fromClub.id || "", toId:toClub.id || "",
+        fromLogo:fromClub.logo || transfermarktClubPng(fromClub.id), toLogo:toClub.logo || transfermarktClubPng(toClub.id),
         kind:x.transferType || x.transfer_type || x.type || "",
         fee:transferFeeText(x.fee || x.feeText || x.fee_text || x.transferFee || x.transfer_fee) };
     }).sort((a,b)=>String(b.date || "").localeCompare(String(a.date || "")));
@@ -5101,6 +5114,11 @@ async function tmPlayer(env, id, preparedBundle = null) {
     out.seasons = [...mp.values()];
   }
 
+  out.clubDirectory = [...clubDirectoryById.values()].map(club => ({
+    clubId: String(club.club_id || ""),
+    name: String(club.name || ""),
+    logo: String(club.logo_url || "")
+  })).filter(club => club.clubId || club.name);
   out.name = row.name || b.name || "";
   out.dataCoverage = {
     recentMatches: out.recentMatches.length,
@@ -5398,6 +5416,27 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
   const esRows = (out.es && out.es.seasons || []).map((r) => ({ ...r, "Sezon": String(r["Sezon"] || ""), "Takım": r["Takım"] || "", "Maç": r["Maç"] == null ? null : num(r["Maç"]), "Gol": r["Gol"] == null ? null : num(r["Gol"]), "Asist": r["Asist"] == null ? null : num(r["Asist"]), "İlk 11": r["İlk 11"] == null ? null : num(r["İlk 11"]), "Sarı Kart": r["Sarı Kart"] == null ? null : num(r["Sarı Kart"]), "Kırmızı Kart": r["Kırmızı Kart"] == null ? null : num(r["Kırmızı Kart"]), cats: r.cats || null }));
   // Oyuncu kariyer tablosunun tek veri kaynağı Transfermarkt'tır.
   // PitchAPI, API-Football, ESPN ve diğer sağlayıcılar sezon istatistiklerine eklenmez.
+  const profileClubs = Array.isArray(out.tm && out.tm.clubDirectory) ? out.tm.clubDirectory : [];
+  const clubsById = new Map(profileClubs.map(club => [String(club.clubId || ""), club]).filter(([id]) => id));
+  const clubsByName = new Map(profileClubs.map(club => [teamSearchKey(club.name || ""), club]).filter(([key]) => key));
+  for (const row of Array.isArray(out.tm && out.tm.seasons) ? out.tm.seasons : []) {
+    const id = String(row.clubId || row.club_id || "");
+    const club = (id && clubsById.get(id)) || clubsByName.get(teamSearchKey(row["Takım"] || ""));
+    if (club) {
+      if (!row["Takım"] || row["Takım"] === "Kulüp #" + id || String(row["Takım"]).startsWith("Kulüp #")) row["Takım"] = club.name || row["Takım"];
+      if (!row.logo && club.logo) row.logo = club.logo;
+      if (!row.logo && club.clubId && [...String(club.clubId)].every(char => char >= "0" && char <= "9")) row.logo = "https://img.a.transfermarkt.technology/wappen/big/" + club.clubId + ".png";
+      if (!row.clubId && club.clubId) row.clubId = club.clubId;
+    }
+  }
+  for (const move of Array.isArray(out.tm && out.tm.transfers) ? out.tm.transfers : []) {
+    if (!move.fromLogo && move.fromId) move.fromLogo = "https://img.a.transfermarkt.technology/wappen/big/" + move.fromId + ".png";
+    if (!move.toLogo && move.toId) move.toLogo = "https://img.a.transfermarkt.technology/wappen/big/" + move.toId + ".png";
+    const fromClub = move.fromId && clubsById.get(String(move.fromId));
+    const toClub = move.toId && clubsById.get(String(move.toId));
+    if (fromClub) move.from = fromClub.name || move.from;
+    if (toClub) move.to = toClub.name || move.to;
+  }
   const rows = wantStats ? mergeCareerRows([out.tm && out.tm.seasons]) : [];
   // Cross-check API-Football's transfer chronology with Transfermarkt transfer history.
   // Both sources write chronological timestamps onto the season/team rows, oldest stint first.
@@ -5476,7 +5515,10 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     const loan=/loan|kiral/i.test(rawType),free=/free|bedelsiz/i.test(rawType),endLoan=/endOfLoan|end of loan|kiralıktan dönüş/i.test(rawType);
     const numericFee=rawFee!==''&&rawFee!=null&&Number.isFinite(Number(rawFee))?Number(rawFee):null;
     const fee=numericFee!==null?(numericFee===0?'Bedelsiz':new Intl.NumberFormat('tr-TR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(numericFee)):(rawFee!==''?String(rawFee):(/€|£|\$|\b\d/.test(rawType)&&!loan?rawType:''));
-    return {date,from,to,fromLogo:move.fromLogo||move.from_logo||'',toLogo:move.toLogo||move.to_logo||'',kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee};
+    const fromId=String(move.fromId||move.fromClubId||move.from_club_id||"");
+    const toId=String(move.toId||move.toClubId||move.to_club_id||"");
+    const png=id=>id&&[...id].every(char=>char>="0"&&char<="9")?"https://img.a.transfermarkt.technology/wappen/big/"+id+".png":"";
+    return {date,from,to,fromId,toId,fromLogo:move.fromLogo||move.from_logo||png(fromId),toLogo:move.toLogo||move.to_logo||png(toId),kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee};
   }).filter(x=>x.from||x.to||x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const transfers=tmTransfers;
   if(!skipExternalEnrichment&&!coach&&(rows.length||transfers.length)){
@@ -5510,7 +5552,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     if(executionCtx&&typeof executionCtx.waitUntil==="function")executionCtx.waitUntil(logoTask);
     await Promise.race([logoTask,new Promise(resolve=>setTimeout(resolve,120))]);
   }
-  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.pitchCode || pitchCode || "", pitchYear: out.pitchYear || pitchYear || "", currentTeamName: out.currentTeamName || "", currentTeamId: out.tm && out.tm.currentTeamId || "", currentTeamLogo: out.tm && out.tm.currentTeamLogo || "", player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
+  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.pitchCode || pitchCode || "", pitchYear: out.pitchYear || pitchYear || "", currentTeamName: (out.tm && out.tm.currentTeamName) || bio["Şu Anki Takım"] || out.currentTeamName || "", currentTeamId: out.tm && out.tm.currentTeamId || "", currentTeamLogo: out.tm && out.tm.currentTeamLogo || "", clubDirectory: Array.isArray(out.tm && out.tm.clubDirectory) ? out.tm.clubDirectory : [], player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
 }
 
 // ---------- PitchAPI: seçilen oyuncunun erişilebilir geçmiş sezonlarını maç maç birleştir ----------
@@ -8878,7 +8920,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v3";
+const PROFILE_EDGE_VERSION = "v4";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
