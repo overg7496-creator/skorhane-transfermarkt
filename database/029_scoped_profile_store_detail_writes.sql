@@ -22,6 +22,11 @@ declare
   v_new_source text;
   v_old_source text;
 begin
+  if tg_table_name = 'tm_players' and tg_op = 'DELETE' then
+    raise exception 'PROFILE_STORE_PLAYER_DELETE_BLOCKED: player directory rows cannot be deleted from the profile store'
+      using errcode = '55000';
+  end if;
+
   if tg_op <> 'DELETE' then v_new := pg_catalog.to_jsonb(new); end if;
   if tg_op <> 'INSERT' then v_old := pg_catalog.to_jsonb(old); end if;
 
@@ -93,7 +98,7 @@ end;
 $function$;
 
 comment on function public.tm_profile_store_write_quarantine() is
-  'Allows only approved player-detail and derived appearance writes for numeric IDs in the local verified profile scope. Roster/league/team writes remain blocked.';
+  'Allows only approved player-detail and derived appearance writes for numeric IDs in the local verified profile scope. Team/roster writes and player-directory deletion remain blocked.';
 
 notify pgrst, 'reload schema';
 commit;
