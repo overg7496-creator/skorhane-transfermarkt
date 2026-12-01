@@ -22,7 +22,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Test roster import and storage guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: free-db-transition-pitch-fixes-2026-12
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile, run regression tests and validate workflow syntax
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_squads_and_clubs.py sync/preflight_selected_leagues.py
+          python -m unittest discover -s tests -v
+
   preflight:
+    needs: validate
     name: Verify exact league-season rosters before any database writes
     runs-on: ubuntu-latest
     timeout-minutes: 30
