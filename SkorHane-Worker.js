@@ -3131,16 +3131,18 @@ async function ssFindByTeams(env, date, home, away, todayTR) {
 // Transfermarkt verisi yalnızca senkronizasyon cron'u tarafından PostgreSQL'e yazılır.
 // Bu Worker'ın HTTP endpoint'leri Transfermarkt'a doğrudan istek atmaz.
 function tmSupabaseBase(env, store = "core") {
-  const dedicatedProfileUrl = String(env && env.PLAYER_PROFILE_SUPABASE_URL || "").trim();
-  const profileStore = store === "profile" && !!dedicatedProfileUrl;
-  const raw = String(profileStore ? dedicatedProfileUrl : (env && env.SUPABASE_URL) || "").trim();
-  if (!raw) throw new Error(profileStore ? "PLAYER_PROFILE_SUPABASE_URL yapılandırılmadı" : "SUPABASE_URL yapılandırılmadı");
+  // Player-profile reads MUST use the dedicated profile project. Never fall back
+  // to the legacy/core database when a profile secret is missing.
+  const profileStore = store === "profile";
+  const settingName = profileStore ? "PLAYER_PROFILE_SUPABASE_URL" : "SUPABASE_URL";
+  const raw = String(env && (profileStore ? env.PLAYER_PROFILE_SUPABASE_URL : env.SUPABASE_URL) || "").trim();
+  if (!raw) throw new Error(settingName + " yapılandırılmadı");
   let parsed;
   try { parsed = new URL(raw); }
-  catch (_) { throw new Error("SUPABASE_URL geçerli bir Project URL değil"); }
+  catch (_) { throw new Error(settingName + " geçerli bir Project URL değil"); }
   // Strip an accidentally pasted REST suffix so /rest/v1 is never duplicated.
   const path = parsed.pathname.replace(/\/+$/, "").replace(/(?:\/rest\/v1)+$/i, "");
-  if (path) throw new Error("SUPABASE_URL Project URL olmalı; beklenmeyen yol: " + path);
+  if (path) throw new Error(settingName + " Project URL olmalı; beklenmeyen yol: " + path);
   parsed.pathname = "";
   parsed.search = "";
   parsed.hash = "";
@@ -3158,14 +3160,11 @@ function tmSupabaseApiHeaders(key, extra = {}) {
 }
 
 async function tmDbRows(env, query, store = "core") {
-  const dedicatedProfileStore = store === "profile" && !!String(env && env.PLAYER_PROFILE_SUPABASE_URL || "").trim();
+  const profileStore = store === "profile";
   const base = tmSupabaseBase(env, store);
-  const key = String(env && (dedicatedProfileStore
-    ? env.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY
-    : env.SUPABASE_SERVICE_ROLE_KEY) || "");
-  if (!base || !key) throw new Error(dedicatedProfileStore
-    ? "PLAYER_PROFILE_SUPABASE_URL / PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı"
-    : "SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı");
+  const keyName = profileStore ? "PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY" : "SUPABASE_SERVICE_ROLE_KEY";
+  const key = String(env && (profileStore ? env.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY : env.SUPABASE_SERVICE_ROLE_KEY) || "");
+  if (!key) throw new Error(keyName + " yapılandırılmadı");
   const url = base + "/rest/v1/" + query;
   const response = await fetch(url, {
     headers: tmSupabaseApiHeaders(key, { Accept: "application/json" }),
@@ -3193,14 +3192,11 @@ async function tmDbRowsPaged(env, query, pageSize = 1000, maxRows = 10000) {
 }
 
 async function tmDbRpc(env, functionName, payload, store = "core") {
-  const dedicatedProfileStore = store === "profile" && !!String(env && env.PLAYER_PROFILE_SUPABASE_URL || "").trim();
+  const profileStore = store === "profile";
   const base = tmSupabaseBase(env, store);
-  const key = String(env && (dedicatedProfileStore
-    ? env.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY
-    : env.SUPABASE_SERVICE_ROLE_KEY) || "");
-  if (!base || !key) throw new Error(dedicatedProfileStore
-    ? "PLAYER_PROFILE_SUPABASE_URL / PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı"
-    : "SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY yapılandırılmadı");
+  const keyName = profileStore ? "PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY" : "SUPABASE_SERVICE_ROLE_KEY";
+  const key = String(env && (profileStore ? env.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY : env.SUPABASE_SERVICE_ROLE_KEY) || "");
+  if (!key) throw new Error(keyName + " yapılandırılmadı");
   const response = await fetch(base + "/rest/v1/rpc/" + encodeURIComponent(functionName), {
     method: "POST",
     headers: tmSupabaseApiHeaders(key, { Accept: "application/json", "Content-Type": "application/json" }),
@@ -3421,7 +3417,7 @@ function collectPhotoUrls(...values) {
   for (const value of values) visit(value);
   return out;
 }
-async function tmSearch(env, q) {
+async function tmSearch(env, q, store = "profile") {
   const term = String(q || "").trim().replace(/[,*()]/g, " ").replace(/\s+/g, " ").slice(0, 60);
   if (!term) return [];
   const params = new URLSearchParams({
@@ -3430,7 +3426,7 @@ async function tmSearch(env, q) {
     order: "name.asc",
     limit: "15"
   });
-  const rows = await tmDbRows(env, "tm_players?" + params.toString());
+  const rows = await tmDbRows(env, "tm_players?" + params.toString(), store);
   return rows.map(x => ({
     name: x.name || "",
     tm: String(x.tm_id || ""),
@@ -3464,7 +3460,7 @@ async function tmTeamRoster(env, teamName) {
     order: "name.asc",
     limit: "120"
   });
-  const rows = await tmDbRows(env, "tm_players?" + params.toString());
+  const rows = await tmDbRows(env, "tm_players?" + params.toString(), "profile");
   return rows.map(x => ({
     name: x.name || "",
     tm: String(x.tm_id || ""),
@@ -3481,7 +3477,7 @@ async function tmPlayerPortrait(env, id) {
   const playerId = String(id || "").replace(/\D/g, "");
   if (!playerId) return [];
   try {
-    const rows = await tmDbRows(env, "tm_players?select=photo_url&tm_id=eq." + encodeURIComponent(playerId) + "&limit=1");
+    const rows = await tmDbRows(env, "tm_players?select=photo_url&tm_id=eq." + encodeURIComponent(playerId) + "&limit=1", "profile");
     return rows[0] && rows[0].photo_url ? [rows[0].photo_url] : [];
   } catch (_) { return []; }
 }
@@ -4658,11 +4654,11 @@ async function tmLeagueData(env, code, year) {
   };
 }
 
-async function tmPlayerSummary(env, id, fallback = {}) {
+async function tmPlayerSummary(env, id, fallback = {}, store = "profile") {
   const playerId = String(id || "").replace(/\D/g, "");
   if (!playerId) return { photo: "", bio: {}, err: "geçersiz Transfermarkt oyuncu kimliği" };
   const fields = "tm_id,name,team_name,position,photo_url,profile_payload,current_market_value_eur,current_market_value_text,current_market_value_date";
-  const rows = await tmDbRows(env, "tm_players?select=" + fields + "&tm_id=eq." + encodeURIComponent(playerId) + "&limit=1");
+  const rows = await tmDbRows(env, "tm_players?select=" + fields + "&tm_id=eq." + encodeURIComponent(playerId) + "&limit=1", store);
   const row = rows[0];
   if (!row) return { photo: "", bio: {}, err: "Transfermarkt oyuncusu henüz veritabanına senkronize edilmemiş" };
   const raw = row.profile_payload && typeof row.profile_payload === "object" ? row.profile_payload : {};
