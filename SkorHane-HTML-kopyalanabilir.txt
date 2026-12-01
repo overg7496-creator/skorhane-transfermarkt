@@ -4712,8 +4712,11 @@ function fetchPlayerProfile(it){
           return local.data;
         }
       }else{
-        prefetchPlayerProfile(it);
-        return await fetchPlayerProfileFromWorker({...it,role:'__profile_shell_only'});
+        // A click must resolve the Transfermarkt ID immediately; background-only
+        // prefetch can leave the visible profile stuck on an empty shell.
+        const data=await fetchPlayerProfileFromWorker(it);
+        if(data&&data.profileReady)rememberPlayerProfile(it,data);
+        return data;
       }
     }
     const data=await fetchPlayerProfileFromWorker(it);
