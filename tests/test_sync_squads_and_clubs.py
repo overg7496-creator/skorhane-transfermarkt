@@ -42,10 +42,12 @@ class StorageBudgetTests(unittest.TestCase):
             "wal_bytes": 370 * 1048576,
             "database_plus_wal_bytes": 710 * 1048576,
         }
-        # Both components are below their individual hard stops, but the combined
-        # hard ceiling is enforced by PostgreSQL as a last line of defence.
+        # The importer stops at the earlier DB/WAL soft limits; SQL also has a
+        # combined 700 MiB hard stop as a final safeguard.
         reason = squads.storage_budget_stop_reason(budget)
-        self.assertIsNone(reason)
+        self.assertIsNotNone(reason)
+        self.assertIn("DB", reason)
+        self.assertIn("WAL", reason)
         self.assertGreater(budget["database_plus_wal_bytes"], 700 * 1048576)
 
 
@@ -201,6 +203,13 @@ class SquadPersistenceTests(unittest.TestCase):
 
 
 class SquadSyncTests(unittest.TestCase):
+    def setUp(self):
+        # Unit tests exercise roster API/checkpoint logic without real Supabase
+        # requests. The production workflow checks the live DB+WAL budget.
+        patcher = patch.object(squads, "require_storage_budget", return_value={})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
 
     def test_tm_only_club_ids_accept_ascii_numeric_transfermarkt_ids(self):
         self.assertTrue(squads.valid_tm_club_ids({"2420", "7179", "4294"}))
