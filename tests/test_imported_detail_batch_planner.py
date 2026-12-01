@@ -32,7 +32,8 @@ class ImportedDetailBatchPlannerTests(unittest.TestCase):
 
     def test_detail_worker_stops_at_soft_storage_limits(self):
         from sync import sync_transfermarkt as sync
-        self.assertIn("tm_storage_budget_status", sync.__dict__["require_storage_budget"].__code__.co_names)
+        source=(ROOT / "sync/sync_transfermarkt.py").read_text(encoding="utf-8")
+        self.assertIn('rpc("tm_storage_budget_status", {})', source)
         budget = {
             "database_bytes": 12 * 1048576,
             "wal_bytes": 250 * 1048576,
