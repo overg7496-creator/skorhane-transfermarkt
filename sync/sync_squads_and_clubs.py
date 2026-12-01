@@ -461,6 +461,15 @@ def storage_budget_stop_reason(budget: dict[str, Any]) -> str | None:
         reasons.append(f"WAL {wal_bytes / 1048576:.1f} MiB >= {wal_soft / 1048576:.0f} MiB")
     if combined >= combined_soft:
         reasons.append(f"DB+WAL {combined / 1048576:.1f} MiB >= {combined_soft / 1048576:.0f} MiB")
+    db_hard = int(budget.get("hard_limit_bytes") or 350 * 1048576)
+    wal_hard = int(budget.get("wal_hard_limit_bytes") or 400 * 1048576)
+    combined_hard = int(budget.get("combined_hard_limit_bytes") or 700 * 1048576)
+    if db_bytes >= db_hard:
+        reasons.append(f"DB hard stop {db_bytes / 1048576:.1f} MiB")
+    if wal_bytes >= wal_hard:
+        reasons.append(f"WAL hard stop {wal_bytes / 1048576:.1f} MiB")
+    if combined >= combined_hard:
+        reasons.append(f"DB+WAL hard stop {combined / 1048576:.1f} MiB")
     return "; ".join(reasons) if reasons else None
 
 
