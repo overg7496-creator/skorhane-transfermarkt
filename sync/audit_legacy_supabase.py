@@ -92,7 +92,7 @@ def audit_table(table: str) -> dict:
     # One tiny row plus exact Content-Range count; no data is changed.
     try:
         _, response_headers, response_bytes = request_json(
-            f"{quote(table)}?select=*&limit=1",
+            f"{quote(table)}?select=tm_id&limit=1",
             {"Prefer": "count=exact", "Range": "0-0"},
         )
         count = parse_count(
@@ -127,10 +127,23 @@ def main() -> int:
     headers()
     print("READ-ONLY legacy Supabase audit starting", flush=True)
     table_results = [audit_table(table) for table in TABLES]
-    player_sample = sample_player_payloads()
+    print("Legacy table count results:", json.dumps(table_results, ensure_ascii=False), flush=True)
+    try:
+        player_sample = sample_player_payloads()
+        sample_error = None
+    except Exception as exc:
+        player_sample = {
+            "sample_rows": 0,
+            "sample_active_rows": 0,
+            "sample_http_bytes": 0,
+            "average_player_payload_bytes": 0,
+            "estimated_all_players_payload_mib": None,
+        }
+        sample_error = str(exc)[:1000]
+        print(f"Player payload sample unavailable: {sample_error}", flush=True)
 
     players = next((row.get("rows") for row in table_results if row["table"] == "tm_players"), None)
-    if isinstance(players, int):
+    if isinstance(players, int) and player_sample["average_player_payload_bytes"]:
         projected = players * player_sample["average_player_payload_bytes"]
         player_sample["estimated_all_players_payload_mib"] = round(projected / 1048576, 2)
 
@@ -139,6 +152,7 @@ def main() -> int:
         "read_only": True,
         "tables": table_results,
         "player_sample": player_sample,
+        "player_sample_error": sample_error,
         "warning": (
             "Payload estimate is only a first-pass sample. It is not permission to import; "
             "compare it with table counts and the 300 MiB destination soft limit first."
@@ -171,8 +185,9 @@ def main() -> int:
             handle.write("\n".join(lines) + "\n")
 
     failures = [row for row in table_results if row["error"]]
-    if failures:
-        print(f"Audit completed with {len(failures)} table access warning(s).", flush=True)
+    if failures or sample_error:
+        print(f"Audit completed with {len(failures)} table access warning(s); player sample error={bool(sample_error)}.", flush=True)
+        # Partial results are still useful: do not discard table-count diagnostics.
     return 0
 
 
