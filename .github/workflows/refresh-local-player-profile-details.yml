@@ -77,6 +77,7 @@ jobs:
       TM_SEASON: "2026"
       TM_NATIVE_API_BASE: https://tmapi-alpha.transfermarkt.technology
       TM_NATIVE_API_BATCH_SIZE: "25"
+      TM_NATIVE_PROFILE_FALLBACK_MAX: "50"
       TM_MAX_MATCH_PAGES: "1"
       FELIPE_DELAY_MIN_SECONDS: "2.0"
       FELIPE_DELAY_MAX_SECONDS: "3.0"
