@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Build resumable fixed player-ID batches for prebuilding every imported profile."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+BASE = os.environ["SUPABASE_URL"].rstrip("/")
+KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+PAGE_SIZE = 1000
+BATCH_SIZE = max(50, min(int(os.getenv("DETAIL_PLAYER_BATCH_SIZE", "250")), 500))
+ATTEMPTS = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
+TIMEOUT = int(os.getenv("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
+
+
+def headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    value = {"apikey": KEY, "Accept": "application/json"}
+    if not KEY.startswith("sb_secret_"):
+        value["Authorization"] = "Bearer " + KEY
+    if extra:
+        value.update(extra)
+    return value
+
+
+def request_json(url: str, method: str = "GET", body: bytes | None = None) -> object:
+    last_error: Exception | None = None
+    for attempt in range(ATTEMPTS):
+        request = Request(
+            url,
+            data=body,
+            method=method,
+            headers=headers({"Content-Type": "application/json"} if body is not None else None),
+        )
+        try:
+            with urlopen(request, timeout=TIMEOUT) as response:
+                raw = response.read()
+            return json.loads(raw.decode("utf-8")) if raw else None
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:700]
+            last_error = RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}")
+            if exc.code not in {408, 425, 429, 500, 502, 503, 504, 520, 522, 523, 524}:
+                raise last_error from exc
+        except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            last_error = exc
+        if attempt + 1 < ATTEMPTS:
+            delay = min(45, 3 * (2**attempt))
+            print(f"Supabase read retry {attempt + 1}/{ATTEMPTS} in {delay}s: {last_error}", flush=True)
+            time.sleep(delay)
+    raise RuntimeError(f"Supabase request failed after {ATTEMPTS} attempts: {last_error}") from last_error
+
+
+def storage_budget() -> dict:
+    value = request_json(BASE + "/rest/v1/rpc/tm_storage_budget_status", "POST", b"{}")
+    if not isinstance(value, dict) or not {
+        "database_bytes", "wal_bytes", "database_plus_wal_bytes",
+        "soft_limit_bytes", "wal_soft_limit_bytes", "combined_soft_limit_bytes",
+    }.issubset(value):
+        raise RuntimeError("WAL-aware storage guard is missing; apply migrations 024 and 025 first.")
+    return value
+
+
+def stop_reason(value: dict) -> str | None:
+    db_bytes = int(value.get("database_bytes") or 0)
+    wal_bytes = int(value.get("wal_bytes") or 0)
+    combined = int(value.get("database_plus_wal_bytes") or db_bytes + wal_bytes)
+    checks = [
+        (db_bytes >= int(value["soft_limit_bytes"]), f"DB={db_bytes/1048576:.1f} MiB >= 300 MiB"),
+        (wal_bytes >= int(value["wal_soft_limit_bytes"]), f"WAL={wal_bytes/1048576:.1f} MiB >= 250 MiB"),
+        (combined >= int(value["combined_soft_limit_bytes"]), f"DB+WAL={combined/1048576:.1f} MiB >= 550 MiB"),
+    ]
+    return "; ".join(message for reached, message in checks if reached) or None
+
+
+def all_player_ids() -> list[str]:
+    ids: set[str] = set()
+    offset = 0
+    while True:
+        url = (
+            BASE + "/rest/v1/tm_team_season_squads?select=id,tm_id"
+            f"&order=id.asc&limit={PAGE_SIZE}&offset={offset}"
+        )
+        rows = request_json(url)
+        if not isinstance(rows, list):
+            raise RuntimeError("tm_team_season_squads did not return a JSON array.")
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            tm_id = str(row.get("tm_id") or "").strip()
+            if not tm_id.isdigit():
+                raise RuntimeError(f"Invalid Transfermarkt ID in roster table: {tm_id!r}")
+            ids.add(tm_id)
+        print(f"Scanned roster page: offset={offset}, rows={len(rows)}, unique_players={len(ids)}", flush=True)
+        if len(rows) < PAGE_SIZE:
+            break
+        offset += len(rows)
+    return sorted(ids, key=int)
+
+
+def main() -> int:
+    before = storage_budget()
+    reason = stop_reason(before)
+    if reason:
+        raise RuntimeError(f"Storage soft stop before detail planning: {reason}")
+
+    ids = all_player_ids()
+    if not ids:
+        raise RuntimeError("No imported roster players found; detail workers were not created.")
+
+    batches = [
+        ids[index:index + BATCH_SIZE]
+        for index in range(0, len(ids), BATCH_SIZE)
+    ]
+    if len(batches) > 256:
+        raise RuntimeError(
+            f"{len(ids)} players require {len(batches)} batches; reduce DETAIL_PLAYER_BATCH_SIZE "
+            "or split the selected scope before dispatch."
+        )
+
+    matrix = {
+        "include": [
+            {
+                "batch_id": f"players-{index + 1:03d}",
+                "player_count": len(batch),
+                "player_ids": ",".join(batch),
+            }
+            for index, batch in enumerate(batches)
+        ]
+    }
+    output = os.environ.get("GITHUB_OUTPUT")
+    if not output:
+        raise RuntimeError("GITHUB_OUTPUT is missing.")
+    with open(output, "a", encoding="utf-8") as handle:
+        handle.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+        handle.write(f"player_count={len(ids)}\n")
+        handle.write(f"batch_count={len(batches)}\n")
+
+    after = storage_budget()
+    report = (
+        f"DB {after['database_mb']} MiB; WAL {after['wal_mb']} MiB; "
+        f"DB+WAL {after['database_plus_wal_mb']} MiB"
+    )
+    print(f"Planned {len(ids)} unique players in {len(batches)} batches of up to {BATCH_SIZE}. {report}", flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write("# Imported player detail batches\n\n")
+            handle.write(f"- Unique imported players: **{len(ids)}**\n")
+            handle.write(f"- Batches: **{len(batches)}** (max {BATCH_SIZE} players)\n")
+            handle.write(f"- Storage: {report}\n")
+            handle.write("- Profiles are rebuilt from normalized Supabase rows after detail import.\n")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr, flush=True)
+        raise
