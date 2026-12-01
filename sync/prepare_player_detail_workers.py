@@ -13,6 +13,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+try:
+    from .profile_store_guard import block_canonical_player_data_writes
+except ImportError:  # Direct execution
+    from profile_store_guard import block_canonical_player_data_writes
+
 MANIFEST = Path(__file__).resolve().parents[1] / "config" / "14-league-player-detail-workers.json"
 REQUIRED = {"player_market_values", "player_transfers", "player_stats", "player_injuries"}
 PROFILE = "player_profile"
@@ -161,6 +166,7 @@ def main() -> int:
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     if not base or not key:
         raise RuntimeError("Supabase secrets eksik.")
+    block_canonical_player_data_writes(base, "Player detail worker planning")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     workers = manifest.get("workers")
     if not isinstance(workers, list) or len(workers) != 80:
