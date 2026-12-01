@@ -22,15 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      matrix: \${{ steps.plan.outputs.matrix }}
-      player_count: \${{ steps.plan.outputs.player_count }}
-      batch_count: \${{ steps.plan.outputs.batch_count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      player_count: ${{ steps.plan.outputs.player_count }}
+      batch_count: ${{ steps.plan.outputs.batch_count }}
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
-      DETAIL_PLAYER_BATCH_SIZE: \${{ github.event.inputs.batch_size || '250' }}
+      DETAIL_PLAYER_BATCH_SIZE: ${{ github.event.inputs.batch_size || '250' }}
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
       SUPABASE_HTTP_MAX_ATTEMPTS: "8"
     steps:
@@ -51,31 +51,31 @@ jobs:
           python sync/prepare_imported_detail_batches.py
 
   enrich:
-    name: \${{ matrix.batch_id }} · \${{ matrix.player_count }} players
+    name: ${{ matrix.batch_id }} · ${{ matrix.player_count }} players
     needs: plan
     if: needs.plan.result == 'success'
     strategy:
       fail-fast: false
       max-parallel: 2
-      matrix: \${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     concurrency:
-      group: skorhane-local-profile-detail-\${{ matrix.batch_id }}
+      group: skorhane-local-profile-detail-${{ matrix.batch_id }}
       cancel-in-progress: false
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
       FELIPE_API_BASE: http://127.0.0.1:8000
-      TM_DETAIL_PLAYER_IDS: \${{ matrix.player_ids }}
+      TM_DETAIL_PLAYER_IDS: ${{ matrix.player_ids }}
       TM_DETAIL_REQUESTED_ENDPOINTS: "profile,market_value,transfers,stats,injuries,absences,matches"
       TM_DETAIL_MISSING_ONLY: "true"
       TM_DETAIL_PRESEED_ALL_HISTORY: "false"
       TM_DETAIL_MAX_RUNTIME_SECONDS: "20400"
       TM_DETAIL_STALE_DAYS: "7"
-      TM_DETAIL_WORKER_LABEL: \${{ matrix.batch_id }}
+      TM_DETAIL_WORKER_LABEL: ${{ matrix.batch_id }}
       TM_SEASON: "2026"
       TM_NATIVE_API_BASE: https://tmapi-alpha.transfermarkt.technology
       TM_NATIVE_API_BATCH_SIZE: "25"
@@ -98,7 +98,7 @@ jobs:
           python-version: "3.12"
       - name: Validate immutable player batch and storage budget
         env:
-          EXPECTED_PLAYER_COUNT: \${{ matrix.player_count }}
+          EXPECTED_PLAYER_COUNT: ${{ matrix.player_count }}
         run: |
           set -euo pipefail
           python -m py_compile sync/sync_transfermarkt.py
@@ -174,8 +174,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      SUPABASE_URL: \${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       PROFILE_SCOPE_SELECTION: "priority-seven"
       PROFILE_SNAPSHOT_BATCH_SIZE: "10"
@@ -205,11 +205,11 @@ jobs:
     steps:
       - name: Report outcomes
         env:
-          PLAN_RESULT: \${{ needs.plan.result }}
-          ENRICH_RESULT: \${{ needs.enrich.result }}
-          PREBUILD_RESULT: \${{ needs.prebuild.result }}
-          PLAYERS: \${{ needs.plan.outputs.player_count }}
-          BATCHES: \${{ needs.plan.outputs.batch_count }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          ENRICH_RESULT: ${{ needs.enrich.result }}
+          PREBUILD_RESULT: ${{ needs.prebuild.result }}
+          PLAYERS: ${{ needs.plan.outputs.player_count }}
+          BATCHES: ${{ needs.plan.outputs.batch_count }}
         run: |
           {
             echo "## SkorHane verified local player-detail refresh"
