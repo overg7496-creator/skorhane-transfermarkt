@@ -69,28 +69,31 @@ Tam 9 lig × 2022–2026 kapsamını tek tabloda kontrol etmek için aktarım bi
 
 ## 2. GitHub Secrets
 
-GitHub deposunda **Settings → Secrets and variables → Actions → Secrets** bölümüne ekle:
+GitHub deposunda **Settings → Secrets and variables → Actions → Secrets** bölümünde şu anahtarlar bulunmalı:
 
-| Secret | İçerik |
-|---|---|
-| `SUPABASE_URL` | Supabase Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role / secret anahtarı |
+| Secret | İçerik | Kullanım |
+|---|---|---|
+| `SUPABASE_URL` | Eski/core Supabase Project URL | Takım/lig gibi mevcut ana veriler |
+| `SUPABASE_SERVICE_ROLE_KEY` | Eski/core Supabase service-role / secret anahtarı | Eski/core veri işçileri |
+| `PLAYER_PROFILE_SUPABASE_URL` | `https://olhrzxtwpxdwsnifpnlu.supabase.co` | Oyuncu profili deposu |
+| `PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY` | Yeni `SkorHane-Free` projesinin service-role / secret anahtarı | Oyuncu profil snapshot işçisi |
 
-Bu iki secret GitHub Actions işçisi içindir. Workflow dosyalarında gerçek anahtar bulunmamalıdır.
+Oyuncu profil snapshot workflow'u yalnızca `PLAYER_PROFILE_*` anahtarlarını kullanır; eski/core Supabase'e bağlanmaz. Gerçek anahtarları workflow dosyalarına yazma.
 
 ## 3. Cloudflare Worker (skor3)
 
-Cloudflare Worker → Settings → Variables and Secrets bölümünde şu secret/binding değerleri bulunmalı:
+Cloudflare → **Workers & Pages → skor3 → Settings → Variables and Secrets** bölümünde şu iki yeni secret'ı ekle:
 
-| Secret / değişken | Kullanım |
+| Secret | İçerik |
 |---|---|
-| `SUPABASE_URL` | Aynı Supabase Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Worker'ın sunucu tarafı Supabase erişimi |
-| `GITHUB_ACTIONS_TOKEN` | Tek oyuncu workflow'unu tetikleyen fine-grained GitHub PAT |
+| `PLAYER_PROFILE_SUPABASE_URL` | `https://olhrzxtwpxdwsnifpnlu.supabase.co` |
+| `PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY` | Yeni `SkorHane-Free` projesinin service-role / secret anahtarı |
 
-`GITHUB_ACTIONS_TOKEN` için yalnızca bu depoya erişim ver. Fine-grained PAT için yalnızca bu depoda `Actions: Read and write` izni ver; workflow dispatch endpoint'i için gereken izin budur. Token'ı `SkorHane-HTML-kodu-kopyalanabilir.txt` içine koyma; yalnızca Cloudflare secret olarak sakla. Token sızdıysa GitHub'dan iptal edip yenisini üret.
+Mevcut `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` değerlerini silme/değiştirme; takım ve lig uçları eski/core projeyi kullanmaya devam eder. Oyuncu arama, oyuncu kadrosu, fotoğraf ve profil uçları yalnızca `PLAYER_PROFILE_*` ile yeni projeye gider. Bu iki yeni anahtar eksikse Worker eski veritabanına geri düşmez; hata verir.
 
-`SkorHane-Worker.js` dosyasının tamamını Cloudflare `skor3` Worker koduyla değiştir ve Deploy et. `SkorHane-Worker-kodu-kopyalanabilir.txt` aynı içeriğin kopyasıdır.
+Diğer mevcut secret'ları (ör. `GITHUB_ACTIONS_TOKEN`, `PITCH_API_KEY`, `API_FOOTBALL_KEY`) koru. `GITHUB_ACTIONS_TOKEN` kullanılıyorsa yalnızca bu depoda `Actions: Read and write` izni ver; token'ı HTML'e veya GitHub kaynak dosyalarına koyma.
+
+Son olarak GitHub'daki [`SkorHane-Worker.js` dosyasının](https://github.com/overg7496-creator/skorhane-transfermarkt/blob/free-db-transition-pitch-fixes-2026-12/SkorHane-Worker.js) tamamını Cloudflare `skor3` Worker koduyla değiştirip **Deploy** et. `SkorHane-Worker-kodu-kopyalanabilir.txt` aynı Worker kodunun kopyasıdır.
 
 ## 4. GitHub Actions çalışma biçimi
 
