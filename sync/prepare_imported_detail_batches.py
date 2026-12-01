@@ -13,6 +13,15 @@ from urllib.request import Request, urlopen
 BASE = os.getenv("SUPABASE_URL", "https://example.supabase.co").rstrip("/")
 KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 PAGE_SIZE = 1000
+LEAGUES = ("GB2","L2","ES2","IT2","FR2","NL1","PO1","BE1","SC1","A1","C1","BRA1","ARG1","SA1")
+SEASONS = ("2023","2024","2025","2026")
+SKIPPED_SCOPES = {("BRA1","2026"),("ARG1","2023"),("ARG1","2026")}
+EXPECTED_SCOPES = {
+    (league, season)
+    for league in LEAGUES
+    for season in SEASONS
+    if (league, season) not in SKIPPED_SCOPES
+}
 BATCH_SIZE = max(50, min(int(os.getenv("DETAIL_PLAYER_BATCH_SIZE", "250")), 500))
 ATTEMPTS = max(1, int(os.getenv("SUPABASE_HTTP_MAX_ATTEMPTS", "8")))
 TIMEOUT = int(os.getenv("SUPABASE_HTTP_TIMEOUT_SECONDS", "120"))
@@ -78,12 +87,25 @@ def stop_reason(value: dict) -> str | None:
     return "; ".join(message for reached, message in checks if reached) or None
 
 
+def validate_roster_scope_coverage(found_scopes: set[tuple[str, str]]) -> None:
+    missing = sorted(EXPECTED_SCOPES - found_scopes)
+    if missing:
+        preview = ", ".join(f"{league}/{season}" for league, season in missing[:18])
+        more = "" if len(missing) <= 18 else f" (+{len(missing)-18} more)"
+        raise RuntimeError(
+            f"Roster import is not complete: found {len(found_scopes)}/{len(EXPECTED_SCOPES)} "
+            f"verified league-season scopes. Missing: {preview}{more}. "
+            "Player-detail refresh is blocked until the roster stage finishes."
+        )
+
+
 def all_player_ids() -> list[str]:
     ids: set[str] = set()
+    found_scopes: set[tuple[str, str]] = set()
     offset = 0
     while True:
         url = (
-            BASE + "/rest/v1/tm_team_season_squads?select=id,tm_id"
+            BASE + "/rest/v1/tm_team_season_squads?select=id,tm_id,competition_id,season_id"
             f"&order=id.asc&limit={PAGE_SIZE}&offset={offset}"
         )
         rows = request_json(url)
@@ -96,10 +118,21 @@ def all_player_ids() -> list[str]:
             if not tm_id.isdigit():
                 raise RuntimeError(f"Invalid Transfermarkt ID in roster table: {tm_id!r}")
             ids.add(tm_id)
-        print(f"Scanned roster page: offset={offset}, rows={len(rows)}, unique_players={len(ids)}", flush=True)
+            league = str(row.get("competition_id") or "").strip().upper()
+            season = str(row.get("season_id") or "").strip()
+            if league and season:
+                found_scopes.add((league, season))
+        print(
+            f"Scanned roster page: offset={offset}, rows={len(rows)}, "
+            f"unique_players={len(ids)}, scopes={len(found_scopes)}/{len(EXPECTED_SCOPES)}",
+            flush=True,
+        )
         if len(rows) < PAGE_SIZE:
             break
         offset += len(rows)
+
+    if os.getenv("REQUIRE_COMPLETE_ROSTER_SCOPE", "true").strip().lower() not in {"0","false","no"}:
+        validate_roster_scope_coverage(found_scopes)
     return sorted(ids, key=int)
 
 
