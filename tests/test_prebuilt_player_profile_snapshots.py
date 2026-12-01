@@ -49,6 +49,16 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
         self.assertIn("PROFILE_SCOPE_EMPTY", self.scope_sql)
         self.assertIn("tm_verified_player_profile_scope s", self.scope_sql)
 
+    def test_verified_scope_migration_is_repeatable_without_duplicate_joins(self):
+        self.assertIn("pg_catalog.strpos(", self.scope_sql)
+        self.assertIn("if v_patched <> v_definition then", self.scope_sql)
+        self.assertIn("if pg_catalog.strpos(", self.scope_sql)
+        self.assertNotIn("pg_catalog.position(", self.scope_sql)
+        self.assertIn("from public.tm_player_profile_snapshot_refresh_queue q join public.tm_verified_player_profile_scope scope", self.scope_sql)
+        self.assertIn("where exists (select 1 from public.tm_verified_player_profile_scope s where s.tm_id = v_id)", self.scope_sql)
+        self.assertIn("profiles_ready", self.scope_sql)
+        self.assertIn("count(*) from public.tm_verified_player_profile_scope) > 0", self.scope_sql)
+
     def test_snapshot_payload_keeps_existing_full_bundle_history(self):
         self.assertIn("public.tm_player_profile_bundle(p_tm_id)", self.sql)
         self.assertIn("payload jsonb not null", self.sql)
