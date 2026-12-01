@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - history-import-14-leagues-2026
+      - free-db-transition-pitch-fixes-2026-12
     paths:
       - "SkorHane-HTML-kopyalanabilir.txt"
       - "SkorHane-HTML-kodu-kopyalanabilir.txt"
@@ -80,6 +81,7 @@ jobs:
               "club directory RPC patch": "club_directory" in sql,
               "bounded migration (no unfiltered totals-cache insert)": "from public.tm_league_player_season_totals v\non conflict" not in sql,
               "request-scoped cache values (no cross-request promises)": "const INFLIGHT = new Map()" not in worker and "Cloudflare isolates share module globals" in worker,
+              "click resolves missing Transfermarkt ID immediately": "const data=await fetchPlayerProfileFromWorker(it);" in html,
               "cached player profile snapshot": "tm-player-profile-bundle:v8:" in worker and 'pf54:' in worker and "tm_player_profile_snapshot_get" in worker,
               "prepared profile edge endpoint": 'p === "/player-profile"' in worker and "caches.default" in worker and "stale-while-revalidate=604800" in worker,
               "separate PitchAPI performance route": 'p === "/pitch-player-recent"' in worker and "/player-profile" in html,
