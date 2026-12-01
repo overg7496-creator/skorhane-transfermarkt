@@ -4716,6 +4716,9 @@ function fetchPlayerProfile(it){
         // Returning an empty shell here leaves the selected player without a usable profile.
         const data=await fetchPlayerProfileFromWorker(it);
         if(data&&data.profileReady)rememberPlayerProfile(it,data);
+        // If the resolver cannot identify the player on the first request, let the
+        // existing background resolver queue retry after this click request settles.
+        if(data&&data.profileResolving&&!playerCacheTmId(playerTmValue(it)))setTimeout(()=>prefetchPlayerProfile(it),0);
         return data;
       }
     }
