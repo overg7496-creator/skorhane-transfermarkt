@@ -10,9 +10,15 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 try:
-    from .profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
+    from .profile_store_guard import (
+        require_verified_legacy_scope, block_canonical_player_data_writes,
+        is_profile_store_url, require_local_verified_profile_scope,
+    )
 except ImportError:  # Direct execution: python sync/prepare_imported_detail_batches.py
-    from profile_store_guard import (\n        require_verified_legacy_scope, block_canonical_player_data_writes,\n        is_profile_store_url, require_local_verified_profile_scope,\n    )
+    from profile_store_guard import (
+        require_verified_legacy_scope, block_canonical_player_data_writes,
+        is_profile_store_url, require_local_verified_profile_scope,
+    )
 
 BASE = os.getenv("SUPABASE_URL", "https://example.supabase.co").rstrip("/")
 KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
