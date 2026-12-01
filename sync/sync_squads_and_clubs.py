@@ -425,6 +425,63 @@ def db_rpc(name: str, payload: dict[str, Any]) -> Any:
         return response.read()
 
 
+def read_storage_budget() -> dict[str, Any]:
+    """Read live DB+WAL usage from the new project's service-only guard RPC."""
+    request = Request(
+        f"{SUPABASE_URL}/rest/v1/rpc/tm_storage_budget_status",
+        data=b"{}",
+        headers=db_headers(),
+        method="POST",
+    )
+    with urlopen(request, timeout=HTTP_TIMEOUT) as response:
+        raw = response.read()
+    value = json.loads(raw.decode("utf-8")) if raw else None
+    if not isinstance(value, dict):
+        raise RuntimeError("tm_storage_budget_status beklenmeyen yanıt döndürdü.")
+    required = {"database_bytes", "wal_bytes", "database_plus_wal_bytes"}
+    if not required.issubset(value):
+        raise RuntimeError(
+            "WAL korumalı depolama migration'ı eksik; 024 ve 025 uygulanmadan toplu içe aktarma yapılamaz."
+        )
+    return value
+
+
+def storage_budget_stop_reason(budget: dict[str, Any]) -> str | None:
+    """Conservative soft stops before the SQL trigger's hard write ceiling."""
+    db_bytes = int(budget.get("database_bytes") or 0)
+    wal_bytes = int(budget.get("wal_bytes") or 0)
+    combined = int(budget.get("database_plus_wal_bytes") or db_bytes + wal_bytes)
+    db_soft = int(budget.get("soft_limit_bytes") or 300 * 1048576)
+    wal_soft = int(budget.get("wal_soft_limit_bytes") or 250 * 1048576)
+    combined_soft = int(budget.get("combined_soft_limit_bytes") or 550 * 1048576)
+    reasons = []
+    if db_bytes >= db_soft:
+        reasons.append(f"DB {db_bytes / 1048576:.1f} MiB >= {db_soft / 1048576:.0f} MiB")
+    if wal_bytes >= wal_soft:
+        reasons.append(f"WAL {wal_bytes / 1048576:.1f} MiB >= {wal_soft / 1048576:.0f} MiB")
+    if combined >= combined_soft:
+        reasons.append(f"DB+WAL {combined / 1048576:.1f} MiB >= {combined_soft / 1048576:.0f} MiB")
+    return "; ".join(reasons) if reasons else None
+
+
+def require_storage_budget(stage: str) -> dict[str, Any]:
+    budget = read_storage_budget()
+    reason = storage_budget_stop_reason(budget)
+    LOG.info(
+        "Depolama kontrolü (%s): DB=%.1f MiB, WAL=%.1f MiB, toplam=%.1f MiB.",
+        stage,
+        int(budget["database_bytes"]) / 1048576,
+        int(budget["wal_bytes"]) / 1048576,
+        int(budget["database_plus_wal_bytes"]) / 1048576,
+    )
+    if reason:
+        raise RuntimeError(
+            f"SKORHANE_SOFT_STORAGE_STOP ({stage}): {reason}. "
+            "Kalan oyuncular checkpoint'te tutuldu; yeni kayıt yazılmadı."
+        )
+    return budget
+
+
 def db_insert(path: str, payload: dict[str, Any]) -> dict[str, Any] | None:
     request = Request(
         f"{SUPABASE_URL}/rest/v1/{path}",
@@ -952,6 +1009,7 @@ def is_historical_season(api_season: str) -> bool:
 def sync_squads_and_clubs(*, force: bool = False) -> int:
     """Import team metadata or season squads from disjoint, resumable worker shards."""
     require_config()
+    require_storage_budget("başlangıç")
     today = datetime.now(timezone.utc).date().isoformat()
     started = time.monotonic()
     total_players = 0
@@ -1045,6 +1103,10 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                     continue
                 if club_id in completed:
                     continue
+                # Check DB and WAL usage at each club boundary. The database trigger is
+                # the final hard stop; this soft check leaves completed club checkpoints
+                # intact and avoids starting another large roster batch at 300/250/550 MiB.
+                require_storage_budget(f"{competition_id}/{api_season}/{club_id} öncesi")
                 if time.monotonic() - started >= SQUAD_SYNC_MAX_RUNTIME_SECONDS:
                     stopped_for_time = True
                     LOG.warning("Süre sınırına ulaşıldı; %s kulübünde checkpoint bırakılıyor.", club_name)
@@ -1138,6 +1200,7 @@ def sync_squads_and_clubs(*, force: bool = False) -> int:
                 season_players_added += saved_here
                 LOG.info("%s: %s oyuncu yazıldı (%s/%s kulüp).",
                          club_name, saved_here, len(completed), len(assigned_club_ids))
+                require_storage_budget(f"{competition_id}/{api_season}/{club_id} sonrası")
 
             if assigned_club_ids.issubset(completed):
                 persist_checkpoint("completed")
