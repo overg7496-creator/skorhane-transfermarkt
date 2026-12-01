@@ -92,18 +92,35 @@ def refresh_batch() -> dict:
     return result
 
 
-def report_storage(budget: dict, prefix: str = "Storage") -> tuple[int, int]:
-    used = int(budget.get("database_bytes") or 0)
-    soft_limit = int(budget.get("soft_limit_bytes") or DEFAULT_SOFT_LIMIT_BYTES)
-    hard_limit = int(budget.get("hard_limit_bytes") or 350 * 1024 * 1024)
+def storage_stop_reason(budget: dict) -> str | None:
+    database_bytes = int(budget.get("database_bytes") or 0)
+    wal_bytes = int(budget.get("wal_bytes") or 0)
+    combined_bytes = int(budget.get("database_plus_wal_bytes") or (database_bytes + wal_bytes))
+    database_soft = int(budget.get("soft_limit_bytes") or DEFAULT_SOFT_LIMIT_BYTES)
+    wal_soft = int(budget.get("wal_soft_limit_bytes") or 250 * 1024 * 1024)
+    combined_soft = int(budget.get("combined_soft_limit_bytes") or 550 * 1024 * 1024)
+    if database_bytes >= database_soft:
+        return "database 300 MiB soft stop"
+    if wal_bytes >= wal_soft:
+        return "WAL 250 MiB soft stop"
+    if combined_bytes >= combined_soft:
+        return "database + WAL 550 MiB soft stop"
+    return None
+
+
+def report_storage(budget: dict, prefix: str = "Storage") -> tuple[int, int, int]:
+    database_bytes = int(budget.get("database_bytes") or 0)
+    wal_bytes = int(budget.get("wal_bytes") or 0)
+    combined_bytes = int(budget.get("database_plus_wal_bytes") or (database_bytes + wal_bytes))
     print(
-        f"{prefix}: {used / 1048576:.2f} MiB / soft-stop {soft_limit / 1048576:.0f} MiB / "
-        f"hard-stop {hard_limit / 1048576:.0f} MiB; "
+        f"{prefix}: DB {database_bytes / 1048576:.2f} MiB / soft-stop 300 MiB; "
+        f"WAL {wal_bytes / 1048576:.2f} MiB / soft-stop 250 MiB; "
+        f"DB+WAL {combined_bytes / 1048576:.2f} MiB / soft-stop 550 MiB; "
         f"profiles {budget.get('snapshot_count', 0)}/{budget.get('player_count', 0)}; "
         f"queue {budget.get('queue_count', 0)}",
         flush=True,
     )
-    return used, soft_limit
+    return database_bytes, wal_bytes, combined_bytes
 
 
 def main() -> int:
@@ -112,11 +129,12 @@ def main() -> int:
     idle_batches = 0
 
     budget = read_storage_budget()
-    used, soft_limit = report_storage(budget, "Before preload")
-    if used >= soft_limit:
+    report_storage(budget, "Before preload")
+    stop_reason = storage_stop_reason(budget)
+    if stop_reason:
         print(
-            "::warning::Storage reached the 300 MiB soft stop. Profile building is paused; "
-            "no new batches were written. Review storage before resuming.",
+            f"::warning::{stop_reason}. Profile building is paused; no new batches were written. "
+            "Let WAL recycle or reduce stored data before resuming.",
             flush=True,
         )
         return 0
@@ -131,11 +149,12 @@ def main() -> int:
 
     while time.monotonic() - started < MAX_RUNTIME:
         budget = read_storage_budget()
-        used, soft_limit = report_storage(budget, "Before batch")
-        if used >= soft_limit:
+        report_storage(budget, "Before batch")
+        stop_reason = storage_stop_reason(budget)
+        if stop_reason:
             print(
-                "::warning::300 MiB soft stop reached. Remaining player profiles stay queued "
-                "and will not be evicted; review storage before the next run.",
+                f"::warning::{stop_reason}. Remaining player profiles stay queued and will not be evicted; "
+                "review storage before the next run.",
                 flush=True,
             )
             return 0
@@ -159,10 +178,11 @@ def main() -> int:
 
         # Check the physical database size after every batch, before writing another one.
         budget = read_storage_budget()
-        used, soft_limit = report_storage(budget, "After batch")
-        if used >= soft_limit:
+        report_storage(budget, "After batch")
+        stop_reason = storage_stop_reason(budget)
+        if stop_reason:
             print(
-                "::warning::300 MiB soft stop reached after this batch. "
+                f"::warning::{stop_reason} reached after this batch. "
                 f"{remaining} profiles remain queued; no further profile snapshots will be written.",
                 flush=True,
             )
