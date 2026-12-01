@@ -100,8 +100,11 @@ class PreparedPlayerProfileSnapshotTests(unittest.TestCase):
 
     def test_snapshot_queue_has_a_scheduled_background_runner(self):
         self.assertIn("workflow_dispatch:", self.workflow)
-        self.assertIn('cron: "*/10 * * * *"', self.workflow)
-        # Keep the write batch small, and run on the active migration branch as well.
+        self.assertNotIn("schedule:", self.workflow)
+        self.assertNotIn("cron:", self.workflow)
+        self.assertIn("PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY", self.workflow)
+        self.assertIn('PROFILE_SCOPE_VERIFIED: "true"', self.workflow)
+        # Manual execution only, after dual-project ID intersection verification.
         self.assertIn("PROFILE_SNAPSHOT_BATCH_SIZE: \"1\"", self.workflow)
         self.assertIn("free-db-transition-pitch-fixes-2026-12", self.workflow)
         self.assertIn("024_all_player_profiles_storage_budget.sql", self.workflow)
