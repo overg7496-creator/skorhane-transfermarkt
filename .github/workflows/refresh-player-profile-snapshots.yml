@@ -1,21 +1,8 @@
 name: SkorHane Prepared Player Profile Snapshots
 
 on:
-  workflow_dispatch:
-  schedule:
-    # GitHub schedules run from the default branch after this workflow is merged there.
-    - cron: "*/10 * * * *"
-  push:
-    branches:
-      - history-import-14-leagues-2026
-      - free-db-transition-pitch-fixes-2026-12
-    paths:
-      - .github/workflows/refresh-player-profile-snapshots.yml
-      - sync/refresh_player_profile_snapshots.py
-      - database/021_prebuilt_player_profile_snapshots.sql
-      - database/022_profile_read_model_swr_idb.sql
-      - database/023_free_supabase_storage_controls.sql
-      - database/024_all_player_profiles_storage_budget.sql
+  # Deliberately manual only: the profile store must be reconciled against the legacy
+  # canonical player IDs before any background queue is allowed to run.
 
 permissions:
   contents: read
@@ -33,6 +20,9 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PROFILE_SCOPE_SOURCE_SUPABASE_URL: ${{ secrets.PROFILE_SCOPE_SOURCE_SUPABASE_URL }}
+      PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY }}
+      PROFILE_SCOPE_VERIFIED: "true"
       PROFILE_SNAPSHOT_BATCH_SIZE: "1"
       PROFILE_SNAPSHOT_MAX_RUNTIME_SECONDS: "20400"
       SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
@@ -46,12 +36,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate refresher syntax
-        run: python -m py_compile sync/refresh_player_profile_snapshots.py
+      - name: Validate refresher and scope verifier syntax
+        run: python -m py_compile sync/refresh_player_profile_snapshots.py sync/verify_profile_store_scope.py
 
       - name: Queue and prebuild every imported player profile (stop at 300 MiB)
         run: |
           set -euo pipefail
           test -n "$SUPABASE_URL"
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          test -n "$PROFILE_SCOPE_SOURCE_SUPABASE_URL"
+          test -n "$PROFILE_SCOPE_SOURCE_SUPABASE_SERVICE_ROLE_KEY"
           python sync/refresh_player_profile_snapshots.py
