@@ -51,6 +51,23 @@ class StorageBudgetTests(unittest.TestCase):
         self.assertGreater(budget["database_plus_wal_bytes"], 700 * 1048576)
 
 
+class ProfileStoreRosterSafetyTests(unittest.TestCase):
+    def test_profile_store_rejects_full_roster_import(self):
+        with patch.object(squads, "SUPABASE_URL", "https://olhrzxtwpxdwsnifpnlu.supabase.co"):
+            with self.assertRaisesRegex(RuntimeError, "Full roster imports are disabled"):
+                squads.require_config()
+
+    def test_legacy_project_remains_eligible_for_roster_sync(self):
+        with patch.object(squads, "SUPABASE_URL", "https://cbsspqhjkpvzceokjdhp.supabase.co"):
+            with patch.object(squads, "SUPABASE_SERVICE_ROLE_KEY", "test-key"):
+                with patch.object(squads, "FELIPE_API_BASE", "http://127.0.0.1:8000"):
+                    with patch.object(squads, "TM_LEAGUES", ["TR1"]):
+                        with patch.object(squads, "TM_SEASONS", ["2026"]):
+                            with patch.object(squads, "TM_WORKER_COUNT", 1):
+                                with patch.object(squads, "TM_WORKER_INDEX", 0):
+                                    squads.require_config()
+
+
 class SquadNormalizationTests(unittest.TestCase):
     def test_maps_felipe_api_camel_case_response(self):
         row = {
