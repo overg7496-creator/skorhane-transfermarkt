@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-priority-seven-league-profile-seed
+  group: skorhane-priority-seven-league-profile-seed-v2-three-workers
   cancel-in-progress: false
 
 jobs:
