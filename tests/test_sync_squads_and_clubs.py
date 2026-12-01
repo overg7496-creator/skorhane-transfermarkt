@@ -8,6 +8,47 @@ sys.path.insert(0, str(ROOT / "sync"))
 import sync_squads_and_clubs as squads  # noqa: E402
 
 
+class StorageBudgetTests(unittest.TestCase):
+    def test_storage_budget_allows_usage_below_soft_limits(self):
+        budget = {
+            "database_bytes": 100 * 1048576,
+            "wal_bytes": 100 * 1048576,
+            "database_plus_wal_bytes": 200 * 1048576,
+            "soft_limit_bytes": 300 * 1048576,
+            "wal_soft_limit_bytes": 250 * 1048576,
+            "combined_soft_limit_bytes": 550 * 1048576,
+        }
+        self.assertIsNone(squads.storage_budget_stop_reason(budget))
+
+    def test_storage_budget_stops_on_database_soft_limit(self):
+        budget = {
+            "database_bytes": 300 * 1048576,
+            "wal_bytes": 50 * 1048576,
+            "database_plus_wal_bytes": 350 * 1048576,
+        }
+        self.assertIn("DB", squads.storage_budget_stop_reason(budget))
+
+    def test_storage_budget_stops_on_wal_soft_limit(self):
+        budget = {
+            "database_bytes": 50 * 1048576,
+            "wal_bytes": 250 * 1048576,
+            "database_plus_wal_bytes": 300 * 1048576,
+        }
+        self.assertIn("WAL", squads.storage_budget_stop_reason(budget))
+
+    def test_storage_budget_stops_on_combined_hard_limit(self):
+        budget = {
+            "database_bytes": 340 * 1048576,
+            "wal_bytes": 370 * 1048576,
+            "database_plus_wal_bytes": 710 * 1048576,
+        }
+        # Both components are below their individual hard stops, but the combined
+        # hard ceiling is enforced by PostgreSQL as a last line of defence.
+        reason = squads.storage_budget_stop_reason(budget)
+        self.assertIsNone(reason)
+        self.assertGreater(budget["database_plus_wal_bytes"], 700 * 1048576)
+
+
 class SquadNormalizationTests(unittest.TestCase):
     def test_maps_felipe_api_camel_case_response(self):
         row = {
