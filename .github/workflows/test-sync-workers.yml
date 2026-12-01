@@ -43,7 +43,7 @@ jobs:
       - name: Validate Python workers
         run: |
           set -euo pipefail
-          python -m py_compile sync/sync_transfermarkt.py sync/sync_squads_and_clubs.py sync/sync_league_statistics.py sync/refresh_player_profile_snapshots.py sync/verify_profile_store_scope.py sync/prepare_imported_detail_batches.py sync/prepare_player_detail_workers.py sync/profile_store_guard.py
+          python -m py_compile sync/sync_transfermarkt.py sync/sync_squads_and_clubs.py sync/sync_league_statistics.py sync/refresh_player_profile_snapshots.py sync/refresh_local_player_profile_snapshots.py sync/verify_profile_store_scope.py sync/prepare_imported_detail_batches.py sync/prepare_player_detail_workers.py sync/profile_store_guard.py
           python -m unittest discover -s tests -v
           python - <<'PY'
           import re
