@@ -55,16 +55,7 @@ def get_json(path: str) -> dict:
     raise RuntimeError(f"Kaynak API 4 denemede yanıt vermedi: {last_error}") from last_error
 
 
-def preflight_pair(league: str, season: str) -> tuple[dict | None, str]:
-    try:
-        payload = get_json(
-            f"/competitions/{quote(league, safe='')}/clubs?season_id={quote(season, safe='')}"
-        )
-    except HTTPError as exc:
-        if exc.code in (404, 422):
-            return None, f"API HTTP {exc.code}; bu sezon kaynaktan bulunamadı"
-        raise
-
+def validate_competition_payload(league: str, season: str, payload: dict) -> tuple[dict | None, str]:
     clubs = payload.get("clubs")
     actual_season = str(payload.get("seasonId") or payload.get("season_id") or "").strip()
     if not isinstance(clubs, list) or not clubs:
@@ -79,6 +70,19 @@ def preflight_pair(league: str, season: str) -> tuple[dict | None, str]:
         "club_count": len(clubs),
         "competition_name": str(payload.get("name") or league),
     }, "OK"
+
+
+def preflight_pair(league: str, season: str) -> tuple[dict | None, str]:
+    try:
+        payload = get_json(
+            f"/competitions/{quote(league, safe='')}/clubs?season_id={quote(season, safe='')}"
+        )
+    except HTTPError as exc:
+        if exc.code in (404, 422):
+            return None, f"API HTTP {exc.code}; bu sezon kaynaktan bulunamadı"
+        raise
+
+    return validate_competition_payload(league, season, payload)
 
 
 def main() -> int:
