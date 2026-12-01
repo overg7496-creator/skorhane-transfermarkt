@@ -1,0 +1,242 @@
+name: SkorHane Budgeted 14-League Player and Squad Rebuild
+
+on:
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Doğrulanacak sezon başlangıç yılları"
+        required: true
+        type: string
+        default: "2023,2024,2025,2026"
+  push:
+    branches:
+      - free-db-transition-pitch-fixes-2026-12
+    paths:
+      - sync/launch-budgeted-reseed.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-budgeted-14-league-reseed
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify exact league-season rosters before any database writes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+      supported: ${{ steps.scope.outputs.supported }}
+      skipped: ${{ steps.scope.outputs.skipped }}
+    env:
+      FELIPE_API_BASE: http://127.0.0.1:8000
+      TM_SEASONS: ${{ github.event.inputs.seasons || '2023,2024,2025,2026' }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: free-db-transition-pitch-fixes-2026-12
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start isolated Transfermarkt API
+        env:
+          RATE_LIMITING_ENABLE: "false"
+          TFMKT_MAX_CONCURRENCY: "1"
+          TFMKT_TIMEOUT_SECONDS: "45"
+          CACHE_TTL_SECONDS: "600"
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Felipe API 120 saniye içinde başlamadı."
+            exit 1
+          fi
+
+      - name: Preflight all 14 leagues and requested seasons
+        id: scope
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/preflight_selected_leagues.py
+          python sync/preflight_selected_leagues.py
+
+      - name: Stop preflight API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
+
+  import-rosters:
+    name: ${{ matrix.league_code }} / ${{ matrix.season }} · full roster
+    needs: preflight
+    if: needs.preflight.result == 'success'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    concurrency:
+      group: skorhane-budgeted-roster-${{ matrix.league_code }}-${{ matrix.season }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FELIPE_API_BASE: http://127.0.0.1:8000
+      TM_LEAGUES: ${{ matrix.league_code }}
+      TM_SEASONS: ${{ matrix.season }}
+      TM_SEASON: ${{ matrix.season }}
+      TM_CURRENT_SEASON: "2026"
+      TM_WORKER_INDEX: "0"
+      TM_WORKER_COUNT: "1"
+      TM_TEAMS_ONLY: "0"
+      SQUAD_AUTO_CONTINUE: "0"
+      REQUEST_DELAY_MIN_SECONDS: "4.0"
+      REQUEST_DELAY_MAX_SECONDS: "6.0"
+      HTTP_MAX_RETRIES: "4"
+      HTTP_TIMEOUT_SECONDS: "60"
+      EMPTY_SQUAD_RETRIES: "3"
+      SQUAD_SYNC_MAX_RUNTIME_SECONDS: "20400"
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: free-db-transition-pitch-fixes-2026-12
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate worker and WAL guard before writes
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_squads_and_clubs.py
+          python - <<'PY'
+          import os
+          import sys
+          sys.path.insert(0, "sync")
+          import sync_squads_and_clubs as worker
+          worker.require_config()
+          budget = worker.read_storage_budget()
+          reason = worker.storage_budget_stop_reason(budget)
+          print(
+              f"Before import: DB={budget['database_bytes']/1048576:.1f} MiB; "
+              f"WAL={budget['wal_bytes']/1048576:.1f} MiB; "
+              f"combined={budget['database_plus_wal_bytes']/1048576:.1f} MiB"
+          )
+          if reason:
+              raise SystemExit(f"Storage soft stop: {reason}")
+          PY
+
+      - name: Start isolated Transfermarkt API
+        env:
+          RATE_LIMITING_ENABLE: "false"
+          TFMKT_MAX_CONCURRENCY: "1"
+          TFMKT_TIMEOUT_SECONDS: "45"
+          CACHE_TTL_SECONDS: "600"
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Felipe API 120 saniye içinde başlamadı."
+            exit 1
+          fi
+
+      - name: Import verified league-season roster into new Supabase
+        run: |
+          set -euo pipefail
+          python sync/sync_squads_and_clubs.py
+
+      - name: Report storage after roster shard
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from urllib.request import Request, urlopen
+          key=os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          headers={"apikey":key,"Content-Type":"application/json"}
+          if not key.startswith("sb_secret_"):
+              headers["Authorization"]="Bearer "+key
+          req=Request(os.environ["SUPABASE_URL"].rstrip("/")+"/rest/v1/rpc/tm_storage_budget_status",
+                      data=b"{}",headers=headers,method="POST")
+          with urlopen(req,timeout=60) as response:
+              data=json.loads(response.read().decode("utf-8"))
+          print(
+              f"DB={data['database_mb']} MiB; WAL={data['wal_mb']} MiB; "
+              f"DB+WAL={data['database_plus_wal_mb']} MiB; "
+              f"players={data['player_count']}; snapshots={data['snapshot_count']}"
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
+              f.write(
+                  f"\n- Storage: DB {data['database_mb']} MiB; WAL {data['wal_mb']} MiB; "
+                  f"combined {data['database_plus_wal_mb']} MiB\n"
+              )
+          PY
+
+      - name: Stop local API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
+
+  summary:
+    name: Import summary and unresolved season pairs
+    needs: [preflight, import-rosters]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report outcomes
+        env:
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          IMPORT_RESULT: ${{ needs.import-rosters.result }}
+          SUPPORTED: ${{ needs.preflight.outputs.supported }}
+          SKIPPED: ${{ needs.preflight.outputs.skipped }}
+        run: |
+          {
+            echo "## SkorHane budgeted roster rebuild"
+            echo "- Preflight: ${PREFLIGHT_RESULT}"
+            echo "- Import: ${IMPORT_RESULT}"
+            echo "- Verified league-season pairs: ${SUPPORTED:-0}"
+            echo "- Skipped pairs (no exact source season): ${SKIPPED:-0}"
+            echo "- At most two import workers were allowed at once."
+            echo "- Profile opens continue to use prebuilt Supabase snapshots only."
+          } >> "$GITHUB_STEP_SUMMARY"
