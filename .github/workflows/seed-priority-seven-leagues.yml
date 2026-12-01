@@ -52,13 +52,14 @@ jobs:
           PY
 
   seed:
-    name: Seed ${{ matrix.competition }}
+    name: Seed ${{ matrix.competition }} · worker ${{ matrix.worker_index }}
     needs: preflight
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 9
       matrix:
         competition: [TR1, TR2, GB1, ES1, L1, IT1, FR1]
+        worker_index: [0, 1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
@@ -67,6 +68,8 @@ jobs:
       PROFILE_STORE_LOCAL_SCOPE_ONLY: "true"
       FELIPE_API_BASE: http://127.0.0.1:8000
       TM_PRIORITY_COMPETITION: ${{ matrix.competition }}
+      TM_PRIORITY_WORKER_INDEX: ${{ matrix.worker_index }}
+      TM_PRIORITY_WORKER_COUNT: "3"
       TM_SEASON: "2026"
       TM_LEAGUES: "TR1,TR2,GB1,ES1,L1,IT1,FR1"
       REQUEST_DELAY_MIN_SECONDS: "2.0"
@@ -93,6 +96,8 @@ jobs:
           allowed={"TR1","TR2","GB1","ES1","L1","IT1","FR1"}
           if os.environ["TM_PRIORITY_COMPETITION"] not in allowed:
               raise SystemExit("Unexpected competition.")
+          if os.environ["TM_PRIORITY_WORKER_INDEX"] not in {"0","1","2"} or os.environ["TM_PRIORITY_WORKER_COUNT"] != "3":
+              raise SystemExit("Expected exactly three isolated club workers.")
           if os.environ["TM_SEASON"] != "2026":
               raise SystemExit("Unexpected Transfermarkt season.")
           if os.environ["SUPABASE_URL"] != "https://olhrzxtwpxdwsnifpnlu.supabase.co":
