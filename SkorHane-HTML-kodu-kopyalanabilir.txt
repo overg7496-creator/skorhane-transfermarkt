@@ -4667,9 +4667,20 @@ async function fetchPlayerProfileFromWorker(it){
   let tm=playerCacheTmId(playerTmValue(it));
   if(!tm){
     const params=new URLSearchParams({name:String(it&&it.name||''),team:String(it&&(it.team||it.teamName)||''),pos:String(it&&(it.pos||it.position)||'')});
-    const resolved=await api('/player-profile-resolve?'+params.toString());
+    let resolved;
+    try{
+      resolved=await api('/player-profile-resolve?'+params.toString());
+    }catch(error){
+      // A transient resolver failure must not disable the existing background batch retry.
+      setTimeout(()=>prefetchPlayerProfile(it),0);
+      throw error;
+    }
     tm=playerCacheTmId(resolved&&resolved.tmId);
-    if(tm)it.tm=tm;
+    if(tm){
+      it.tm=tm;
+      // Save the name/team -> Transfermarkt ID mapping immediately for the next open.
+      void idbSavePlayerAlias(it,tm);
+    }
   }
   if(!tm)return {profileReady:false,snapshotPending:false,profileResolving:true,tmId:'',player:{name:it.name||'',logo:it.logo||'',photos:it.logo?[it.logo]:[]},bio:{},seasons:[],transfers:[],injuries:[],absences:[],marketValueHistory:[],recentMatches:[]};
   return await api('/player-profile?tm='+encodeURIComponent(tm));
