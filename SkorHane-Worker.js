@@ -9975,7 +9975,14 @@ async function skAiOpenAI(env, messages, options) {
   }
   const model = skAiCleanText(env.AI_MODEL || "gpt-6.2-sol", 100);
   const latest = messages[messages.length - 1] || { role: "user", content: "" };
-  const fresh = /son dakika|güncel|bugün|şu an|şimdi|son durum|transfer|sakat|cezalı|kadrosu|ilk 11|puan durumu|istatistik|bu sezon|canlı|latest|today|current|injur|suspend|transfer/i.test(String(latest.content || ""));
+  const latestText = String(latest.content || "");
+  const fresh = /son dakika|güncel|bugün|şu an|şimdi|son durum|haber|transfer|sakat|cezalı|kadrosu|ilk 11|puan durumu|istatistik|bu sezon|canlı|latest|today|current|injur|suspend|news/i.test(latestText);
+  const answerLength = options.answerLength || "auto";
+  const explicitlyShort = /kısaca|kısa anlat|özetle|briefly|in short/i.test(latestText);
+  const explicitlyDetailed = /detaylı|ayrıntılı|kapsamlı|derinlemesine|detailed|in depth/i.test(latestText);
+  const advancedAnalysis = /taktik|karşılaştır|şampiyon|küme düş|transfer|tahmin|hakem|kariyer|form grafi|başarı olasılığı|title race|relegation|compare|tactical|referee|career/i.test(latestText);
+  const maxOutputTokens = answerLength === "short" || explicitlyShort ? 600 : answerLength === "detailed" || explicitlyDetailed ? 2600 : answerLength === "medium" ? 1400 : advancedAnalysis ? 2200 : 1400;
+  const reasoningEffort = advancedAnalysis && !explicitlyShort ? "medium" : "low";
   const toolDefinitions = skAiToolDefinitions();
   if (fresh && env.AI_WEB_SEARCH !== "false") {
     toolDefinitions.push({ type: "web_search", search_context_size: "low" });
@@ -10000,8 +10007,8 @@ async function skAiOpenAI(env, messages, options) {
   const common = {
     model,
     instructions: skAiSystemInstructions(options),
-    reasoning: { effort: "low" },
-    max_output_tokens: 1100,
+    reasoning: { effort: reasoningEffort },
+    max_output_tokens: maxOutputTokens,
     store: false,
     text: {
       format: {
