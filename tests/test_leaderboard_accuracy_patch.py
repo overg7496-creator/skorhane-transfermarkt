@@ -149,11 +149,11 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('"pf54:"', self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("tm-league-data:v6:", self.worker)
-        self.assertIn("tm-team-data:v3:", self.worker)
+        self.assertIn("tm-team-data:v4:", self.worker)
         self.assertIn("player-recent:v9:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("match-absences-transfermarkt:v4:", self.worker)
-        self.assertIn("team-player-photos:v3:", self.worker)
+        self.assertIn("team-player-photos:v5:", self.worker)
         self.assertIn('PROFILE_EDGE_VERSION = "v5"', self.worker)
         self.assertEqual(self.worker, self.worker_copy)
         self.assertEqual(self.worker, self.requested_worker_copy)
@@ -209,7 +209,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
     def test_worker_reads_canonical_transfermarkt_season_stats(self):
         start = self.worker.index("async function tmLeagueData(env, code, year) {")
-        end = self.worker.index("async function tmTeamData(env, code, year, teamName, statsScope = "all") {", start)
+        end = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {', start)
         league_reader = self.worker[start:end]
         self.assertIn("tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes", league_reader)
         self.assertIn("tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,competition_id,season_id", league_reader)
