@@ -334,7 +334,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   };
   if (webSearch) {
     openAiBody.tools = [{ type: "web_search", search_context_size: "medium" }];
-    openAiBody.tool_choice = "auto";
+    openAiBody.tool_choice = "required";
     openAiBody.include = ["web_search_call.action.sources"];
     openAiBody.reasoning = { effort: "medium" };
   }
