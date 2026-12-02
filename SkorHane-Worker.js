@@ -201,29 +201,49 @@ function listMatch(code, ev) {
 }
 async function apiFootballTurkeyLowerDivisionFixturesForDay(env, date) {
   if (!apiFootballKey(env)) return [];
+  const divisions = {
+    "204": { code: "tur.2", name: "TFF 1. Lig" },
+    "318": { code: "af-318", name: "TFF 2. Lig" },
+    "321": { code: "af-321", name: "TFF 3. Lig" }
+  };
+  let dailyRows = [];
   try {
     const result = await cached("af-fixtures-day:" + date, async () => ({
       body: await apiFootballPaged(env, "/fixtures", { date: String(date) }, 5), ttl: 900
     }));
-    const divisions = {
-      "204": { code: "tur.2", name: "TFF 1. Lig" },
-      "318": { code: "af-318", name: "TFF 2. Lig" },
-      "321": { code: "af-321", name: "TFF 3. Lig" }
+    dailyRows = Array.isArray(result.body && result.body.response) ? result.body.response : [];
+  } catch (_) {}
+
+  const mapped = rows => (rows || []).flatMap(item => {
+    const league = item && item.league || {};
+    const division = divisions[String(league.id || "")];
+    if (!division) return [];
+    const match = apiFootballFixtureMatch(item, division.code);
+    match.league = {
+      ...(match.league || {}), id: Number(league.id), code: division.code,
+      name: division.name, country: "Türkiye", round: league.round || "",
+      logo: league.logo || "https://media.api-sports.io/football/leagues/" + league.id + ".png"
     };
-    return (result.body.response || []).flatMap(item => {
-      const league = item && item.league || {};
-      const division = divisions[String(league.id || "")];
-      if (!division) return [];
-      const match = apiFootballFixtureMatch(item, division.code);
-      match.league = {
-        ...(match.league || {}), id: Number(league.id), code: division.code,
-        name: division.name, country: "Türkiye", round: league.round || "",
-        logo: league.logo || "https://media.api-sports.io/football/leagues/" + league.id + ".png"
-      };
-      return match.teams && match.teams.home && match.teams.home.name &&
-        match.teams.away && match.teams.away.name ? [match] : [];
-    });
-  } catch (_) { return []; }
+    return match.teams && match.teams.home && match.teams.home.name &&
+      match.teams.away && match.teams.away.name ? [match] : [];
+  });
+
+  let fixtures = mapped(dailyRows);
+  // The daily API endpoint has occasionally returned an incomplete result set.
+  // Fall back to the full 2026/27 league schedule for TFF 1. Lig only when today's
+  // daily response did not contain a TFF 1. Lig fixture.
+  if (!fixtures.some(match => match.league && match.league.code === "tur.2")) {
+    try {
+      const season = seasonStartYear();
+      const seasonal = await apiFootballLeagueFixtures(env, "tur.2", season);
+      const fromSeason = (seasonal || []).filter(match =>
+        istDay(match.fixture && match.fixture.date || "") === String(date)
+      );
+      fixtures = fixtures.concat(fromSeason);
+    } catch (_) {}
+  }
+
+  return dedupeDayFixtures(fixtures);
 }
 
 function dayFixtureQuality(match) {
