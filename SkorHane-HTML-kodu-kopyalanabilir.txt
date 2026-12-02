@@ -589,6 +589,19 @@ body.drawer-open{overflow:hidden}
 }
 </style>
 
+
+<style id="skorhane-ai-image-attachment">
+.sk-ai-composer{flex-direction:column;align-items:stretch;gap:8px}
+.sk-ai-composer-row{display:flex;align-items:flex-end;gap:8px;width:100%}
+.sk-ai-attach{height:42px;width:42px;flex:0 0 42px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font-size:20px;cursor:pointer}
+.sk-ai-attach:disabled{opacity:.4}
+.sk-ai-image-preview{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.sk-ai-image-preview[hidden]{display:none!important}
+.sk-ai-image-preview img{width:48px;height:48px;object-fit:cover;border-radius:7px;background:var(--card)}
+.sk-ai-image-preview span{min-width:0;flex:1;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
+.sk-ai-image-preview button{width:28px;height:28px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--mut);font-size:17px;cursor:pointer}
+.sk-ai-image-badge{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:var(--mut);font-size:10px}
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -659,8 +672,17 @@ body.drawer-open{overflow:hidden}
       <div id="skAiError" class="sk-ai-error" hidden></div>
     </div>
     <div class="sk-ai-composer">
-      <textarea id="skAiInput" rows="1" maxlength="2400" placeholder="Futbol hakkında bir şey sor…" aria-label="SkorHane AI mesajı"></textarea>
-      <button class="sk-ai-send" id="skAiSend" type="button" aria-label="Mesajı gönder">↑</button>
+      <div class="sk-ai-image-preview" id="skAiImagePreview" hidden>
+        <img id="skAiImageThumb" alt="Eklenecek futbol görseli önizlemesi">
+        <span id="skAiImageName"></span>
+        <button id="skAiImageRemove" type="button" aria-label="Görseli kaldır">×</button>
+      </div>
+      <div class="sk-ai-composer-row">
+        <button class="sk-ai-attach" id="skAiAttach" type="button" aria-label="Futbol görseli ekle" title="Futbol fotoğrafı veya ekran görüntüsü ekle">＋</button>
+        <textarea id="skAiInput" rows="1" maxlength="2400" placeholder="Futbol hakkında bir şey sor…" aria-label="SkorHane AI mesajı"></textarea>
+        <button class="sk-ai-send" id="skAiSend" type="button" aria-label="Mesajı gönder">↑</button>
+      </div>
+      <input id="skAiImageInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
     </div>
     <div class="sk-ai-footnote">SkorHane AI futbol odaklıdır. Güncel veriler ve kaynak tarihleri yanıt içinde belirtilir.</div>
   </section>
@@ -6140,7 +6162,8 @@ document.addEventListener('click',e=>{
   }
   const ai={
     visitorId:visitorId(),conversationId:null,scope:'main',matchId:'',matchLabel:'',
-    messages:[],busy:false,memoryEnabled:false,preferences:{language:'tr',answer_length:'auto'},lastAssistantId:null
+    messages:[],busy:false,memoryEnabled:false,preferences:{language:'tr',answer_length:'auto'},lastAssistantId:null,
+    pendingImageDataUrl:'',pendingImageName:''
   };
   function escAI(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   function api(path,options={}){
@@ -6219,6 +6242,11 @@ document.addEventListener('click',e=>{
     wrap.className='sk-ai-message '+(message.role==='user'?'user':'assistant');
     const text=document.createElement('div');text.className='sk-ai-message-text';text.textContent=message.content||'';wrap.appendChild(text);
     const meta=message.metadata||{};
+    if(message.role==='user'&&meta.hasImage){
+      const attachment=document.createElement('div');attachment.className='sk-ai-image-badge';
+      attachment.textContent='📎 Futbol görseli eklendi'+(meta.attachmentName?' · '+meta.attachmentName:'')+' · Görsel dosyası saklanmadı';
+      wrap.appendChild(attachment);
+    }
     if(message.role==='assistant'&&Array.isArray(meta.entities)&&meta.entities.length){
       const entities=document.createElement('div');entities.className='sk-ai-entities';
       meta.entities.slice(0,8).forEach(entity=>{
@@ -6367,13 +6395,42 @@ document.addEventListener('click',e=>{
   }
   function setBusy(value){
     ai.busy=value;$ai('skAiTyping').hidden=!value;$ai('skAiSend').disabled=value;
-    $ai('skAiInput').disabled=value;scrollAI();
+    $ai('skAiInput').disabled=value;$ai('skAiAttach').disabled=value;scrollAI();
+  }
+  function clearImageAttachment(){
+    ai.pendingImageDataUrl='';ai.pendingImageName='';
+    $ai('skAiImageInput').value='';
+    $ai('skAiImagePreview').hidden=true;
+    $ai('skAiImageThumb').removeAttribute('src');
+    $ai('skAiImageName').textContent='';
+  }
+  async function readImageFile(file){
+    if(!file)return;
+    const allowed=['image/png','image/jpeg','image/webp'];
+    if(!allowed.includes(file.type)){setAIError('Yalnızca PNG, JPEG veya WebP görseli ekleyebilirsin.');return;}
+    if(file.size>4*1024*1024){setAIError('Görsel en fazla 4 MB olabilir.');return;}
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result||''));
+        reader.onerror=()=>reject(new Error('Görsel okunamadı.'));
+        reader.readAsDataURL(file);
+      });
+      if(!/^data:image\/(?:png|jpeg|webp);base64,/.test(dataUrl))throw new Error('Görsel biçimi doğrulanamadı.');
+      ai.pendingImageDataUrl=dataUrl;ai.pendingImageName=String(file.name||'futbol-gorseli').slice(0,120);
+      $ai('skAiImageThumb').src=dataUrl;
+      $ai('skAiImageName').textContent=ai.pendingImageName+' · '+(file.size/1024/1024).toFixed(2)+' MB';
+      $ai('skAiImagePreview').hidden=false;setAIError('');
+    }catch(error){setAIError(error&&error.message||'Görsel eklenemedi.');}
   }
   async function send(value){
-    const message=String(value||$ai('skAiInput').value||'').trim();
-    if(!message||ai.busy)return;
-    $ai('skAiInput').value='';setAIError('');
-    ai.messages.push({role:'user',content:message,metadata:{}});
+    const imageDataUrl=ai.pendingImageDataUrl;
+    const imageName=ai.pendingImageName;
+    const rawMessage=String(value||$ai('skAiInput').value||'').trim();
+    const message=rawMessage||(imageDataUrl?'Bu futbol görselini analiz et.':'');
+    if((!message&&!imageDataUrl)||ai.busy)return;
+    $ai('skAiInput').value='';$ai('skAiInput').style.height='auto';setAIError('');
+    ai.messages.push({role:'user',content:message,metadata:imageDataUrl?{hasImage:true,attachmentName:imageName}:{}});
     renderMessages();setBusy(true);
     try{
       const ctx=ai.scope==='match'?matchContext():null;
@@ -6381,11 +6438,14 @@ document.addEventListener('click',e=>{
         visitorId:ai.visitorId,conversationId:ai.conversationId,message,
         scope:ai.scope,matchId:ai.matchId,matchLabel:ai.matchLabel,
         matchContext:ctx,language:ai.preferences.language||'tr',
-        answerLength:ai.preferences.answer_length||'auto'
+        answerLength:ai.preferences.answer_length||'auto',
+        imageDataUrl:imageDataUrl||undefined,
+        imageName:imageName||undefined
       };
       const r=await api('/ai/chat',{method:'POST',body:JSON.stringify(payload)});
       const j=await r.json();if(!r.ok)throw new Error(j.error||('AI yanıtı alınamadı (HTTP '+r.status+').'));
       ai.conversationId=j.conversationId;ai.lastAssistantId=j.assistantMessageId;
+      if(imageDataUrl&&ai.pendingImageDataUrl===imageDataUrl)clearImageAttachment();
       ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
         followups:j.followups||[],confidence:j.confidence||'low',
         confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
@@ -6476,6 +6536,9 @@ document.addEventListener('click',e=>{
     }catch(e){setAIError(e.message||'Ayarlar kaydedilemedi.');}
   });
   $ai('skAiSend').addEventListener('click',()=>send());
+  $ai('skAiAttach').addEventListener('click',()=>$ai('skAiImageInput').click());
+  $ai('skAiImageInput').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)readImageFile(file);});
+  $ai('skAiImageRemove').addEventListener('click',clearImageAttachment);
   $ai('skAiInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
   $ai('skAiPrompts').addEventListener('click',e=>{const b=e.target.closest('[data-ai-prompt]');if(b)send(b.dataset.aiPrompt);});
   $ai('skAiInput').addEventListener('input',()=>{
