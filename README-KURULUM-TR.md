@@ -198,3 +198,52 @@ select public.tm_player_data_diagnostic('401923');
 ```
 
 Felipe API üzerinden dcaribou'dan bağımsız, seçilen oyuncuların ayrıntılarını toplu yenilemek için GitHub → Actions → **SkorHane Transfermarkt Tek Oyuncu Yenileme** → **preseed-players** seç. `player_ids` alanına virgülle ayrılmış en fazla 20 Transfermarkt ID yaz. Bu mod her seçili oyuncu için tam ayrıntı yenilemesi yapar: profil, sezon istatistiği, sakatlık, transfer, piyasa değeri geçmişi ve güncel sezon maçları. Yalnızca `felipeall/transfermarkt-api` kullanılır; `dcaribou` çağrılmaz. İş sonunda GitHub Actions logları altı Supabase tablosunun gerçek satır sayılarını listeler. `tm_players` içinde bulunmayan ID'ler otomatik oluşturulmaz; önce ilgili oyuncunun kadro/oyuncu kaydı Supabase'e eklenmiş olmalı.
+
+## 8. SkorHane AI — ilk entegrasyon
+
+SkorHane AI altyapısı feature/skorhane-ai dalında hazırlanır. Ana main dalı bu aşamada değiştirilmez. AI sohbet verileri mevcut Transfermarkt oyuncu tablolarından ayrı tutulur.
+
+### Eklenen bileşenler
+
+- POST /ai/chat: Ana sohbet ve maç kimliğine bağlı maç sohbeti.
+- GET /ai/history: Tarayıcı kimliğine bağlı sohbet listesi ve mesaj geçmişi.
+- POST /ai/preferences: Dil, yanıt uzunluğu ve isteğe bağlı futbol tercih hafızası.
+- PATCH/DELETE /ai/conversation: Sohbeti yeniden adlandırma, sabitleme ve silme.
+- POST /ai/feedback: AI cevabına olumlu/olumsuz değerlendirme.
+- Worker veri araçları: Oyuncu arama, oyuncunun sezon istatistikleri/transfer/piyasa değeri/sakatlık geçmişi, takım sezon kadrosu arama ve kadro okuma.
+- Ana sayfada SkorHane AI girişi ve maç detayında sağ üstte maça özel AI düğmesi.
+- Her AI yanıtında 2–3 devam sorusu, güven seviyesi ve gerekçesi; varsa tıklanabilir web kaynakları.
+
+### Supabase
+
+database/034_skorhane_ai_foundation.sql beş yeni tablo oluşturur: sk_ai_conversations, sk_ai_messages, sk_ai_preferences, sk_ai_feedback ve sk_ai_rate_limits.
+
+Bu migration mevcut tm_* tablolarındaki verileri değiştirmez. Tüm yeni tablolarda RLS açıktır; anon ve authenticated rollerinden erişim kaldırılır. Yalnızca sunucu tarafındaki service_role erişebilir. Migration, SkorHane-Free projesinde 2 Aralık 2026'da uygulanıp tablo/RLS/yetki sorgularıyla doğrulanmıştır.
+
+### Cloudflare Worker secret ayarı
+
+Worker'ın canlı AI yanıtı üretebilmesi için Cloudflare Dashboard → Workers & Pages → skor3 → Settings → Variables and Secrets bölümüne şu secret eklenmelidir:
+
+| Ad | Tür | Değer |
+|---|---|---|
+| OPENAI_API_KEY | Secret | OpenAI hesabından oluşturulan API anahtarı |
+
+Bu anahtarı GitHub'a, HTML dosyasına veya tarayıcıya ekleme. Worker model varsayılanı gpt-6.2-astra değeridir; değiştirmek istersen AI_MODEL değişkeni kullanılabilir. Web araması varsayılan olarak açıktır; kapatmak için AI_WEB_SEARCH=false tanımlanabilir.
+
+HTML aynı Worker kökeninden sunulmuyorsa, Worker'da SKORHANE_ALLOWED_ORIGINS değişkenine uygulamanın tam https:// kökenini ekle. Birden fazla köken virgülle ayrılır.
+
+### Dağıtım ve çalıştırma
+
+1. GitHub'daki feature/skorhane-ai dalı testleri geçtikten sonra PR üzerinden main ile birleştirilir.
+2. Cloudflare skor3 Worker kodu yeni SkorHane-Worker.js içeriğiyle güncellenip Deploy edilir.
+3. public/index.html güncel HTML kopyasıyla eşit olmalıdır.
+4. OPENAI_API_KEY secret girildikten sonra uygulamada ana AI sohbeti ve maç ekranındaki AI düğmesi denenir.
+5. İlk kontrollerde bir oyuncu araması, sezon istatistiği sorusu, takım kadrosu sorusu, geçmiş sohbeti açma/silme, tercih hafızasını kapatıp silme ve maç sohbetinin maç ID'sine bağlı kalması test edilir.
+
+### İlk sürüm kapsamı ve sınırlar
+
+Bu ilk kod aşaması sohbet altyapısı, hafıza/tercih yönetimi, geri bildirim, kaynak/güven göstergeleri ve mevcut oyuncu/kadro veritabanına erişimi kurar. Taktik tahtası, 2–5 oyuncu karşılaştırma görselleri, görsel/video yükleme analizi, hakem görüntü analizi, paylaşım kartları, PDF raporlar, bilgi yarışmaları ve tam maç/lig/transfer analiz araçları sonraki geliştirme aşamalarında tamamlanacaktır. Bu nedenle bu özelliklerin henüz tümü üretimde varmış gibi değerlendirilmemelidir.
+
+### Kullanım ve koruma
+
+Günlük kota veya ücretli paket sınırı eklenmez. Kötüye kullanım ve API maliyetini kontrol etmek için ilk aşamada ziyaretçi başına 12, IP başına 36 istek/dakika sınırı uygulanır. Bu günlük kullanım kotası değildir. AI modeli yalnızca kullanıcı mesaj gönderdiğinde çağrılır; canlı maç verisi yenileme döngüsüne model çağrısı eklenmez.
