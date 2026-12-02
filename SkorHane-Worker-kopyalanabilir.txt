@@ -9636,6 +9636,7 @@ function skAiSystemInstructions(options) {
     "Never invent scores, minutes, lineups, injuries, transfers, player statistics, citations, probabilities, or sources. Distinguish verified facts, reports, predictions, and your opinion.",
     "Use the supplied SkorHane match data when present. State the sourceUpdatedAt time when present; if only receivedAt exists, describe it as context receipt time, not source refresh time. If a requested metric is absent, say it is unavailable.",
     "For named football players, call the SkorHane player search tool and fetch the exact matching player profile before giving current or historical statistics. For squad questions, use the SkorHane team roster tool. Do not guess identities when multiple similar names are returned; ask the user to choose or state the ambiguity.",
+    "Return clickable entities only when exact IDs are present in SkorHane tool results or the supplied match context. Never invent identifiers or image URLs. Player entity id must be the exact numeric tmId returned by player search; team and league IDs/codes may be emitted only when they match the supplied match context. Match entities may reference only the supplied matchId. Return an empty entities array if no grounded links are available.",
     "For current news, transfers, injury status, manager comments, or time-sensitive facts, use web search when the tool is available. Prefer official clubs, leagues, federations, and reputable football news sources. Distinguish official confirmations from rumours. Cite only sources actually returned by search.",
     "For forecasts, explain uncertainty. Only give numeric probabilities when there is a defensible basis; if not, say the available data is insufficient.",
     "Adapt answer length to the question. User preference is " + answerLength + "; explicit requests for a brief or detailed answer override it.",
@@ -9866,7 +9867,7 @@ async function skAiOpenAI(env, messages, options) {
     error.status = 503;
     throw error;
   }
-  const model = skAiCleanText(env.AI_MODEL || "gpt-6.2-astra", 100);
+  const model = skAiCleanText(env.AI_MODEL || "gpt-6.2-sol", 100);
   const latest = messages[messages.length - 1] || { role: "user", content: "" };
   const fresh = /son dakika|güncel|bugün|şu an|şimdi|son durum|transfer|sakat|cezalı|kadrosu|ilk 11|puan durumu|istatistik|bu sezon|canlı|latest|today|current|injur|suspend|transfer/i.test(String(latest.content || ""));
   const toolDefinitions = skAiToolDefinitions();
@@ -9895,9 +9896,28 @@ async function skAiOpenAI(env, messages, options) {
             answer: { type: "string" },
             followups: { type: "array", items: { type: "string" } },
             confidence: { type: "string", enum: ["high", "medium", "low"] },
-            confidenceReason: { type: "string" }
+            confidenceReason: { type: "string" },
+            entities: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  type: { type: "string", enum: ["player", "team", "league", "match"] },
+                  id: { type: "string" },
+                  name: { type: "string" },
+                  subtitle: { type: "string" },
+                  imageUrl: { type: "string" },
+                  teamName: { type: "string" },
+                  position: { type: "string" },
+                  code: { type: "string" },
+                  season: { type: "string" }
+                },
+                required: ["type", "id", "name", "subtitle", "imageUrl", "teamName", "position", "code", "season"]
+              }
+            }
           },
-          required: ["answer", "followups", "confidence", "confidenceReason"]
+          required: ["answer", "followups", "confidence", "confidenceReason", "entities"]
         }
       }
     },
@@ -9954,9 +9974,34 @@ async function skAiOpenAI(env, messages, options) {
   const followups = (Array.isArray(parsed.followups) ? parsed.followups : [])
     .map(x => skAiCleanText(x, 150)).filter(Boolean).slice(0, 3);
   while (followups.length < 2) followups.push(followups.length === 0 ? "Bu konuyu istatistiklerle açıklar mısın?" : "Bunu başka bir takımla karşılaştırır mısın?");
+  const matchTeams = options.matchContext && options.matchContext.teams || {};
+  const matchLeague = options.matchContext && options.matchContext.league || {};
+  const matchId = String(options.matchContext && options.matchContext.matchId || "");
+  const safeEntities = (Array.isArray(parsed.entities) ? parsed.entities : []).slice(0, 8).flatMap(entity => {
+    const type = ["player", "team", "league", "match"].includes(entity && entity.type) ? entity.type : "";
+    const id = skAiCleanText(entity && entity.id, 100);
+    const name = skAiCleanText(entity && entity.name, 100);
+    if (!type || !id || !name) return [];
+    const imageUrl = /^https:\/\//i.test(String(entity.imageUrl || "")) ? String(entity.imageUrl).slice(0, 500) : "";
+    const base = { type, id, name, subtitle: skAiCleanText(entity.subtitle, 140), imageUrl };
+    if (type === "player" && /^\d{1,20}$/.test(id)) {
+      return [{ ...base, teamName: skAiCleanText(entity.teamName, 100), position: skAiCleanText(entity.position, 40), code: "", season: "" }];
+    }
+    if (type === "team" && matchId && [matchTeams.home, matchTeams.away].some(team => team && String(team.id) === id) && String(entity.code || "") === String(matchLeague.code || "")) {
+      return [{ ...base, teamName: "", position: "", code: skAiCleanText(entity.code, 40), season: skAiSeason(entity.season) }];
+    }
+    if (type === "league" && matchId && id === String(matchLeague.code || "") && id === skAiCleanText(entity.code, 40)) {
+      return [{ ...base, teamName: "", position: "", code: id, season: skAiSeason(entity.season) }];
+    }
+    if (type === "match" && matchId && id === matchId) {
+      return [{ ...base, teamName: "", position: "", code: "", season: "" }];
+    }
+    return [];
+  });
   return {
     answer: skAiCleanText(parsed.answer, 12000),
     followups,
+    entities: safeEntities,
     confidence: ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "low",
     confidenceReason: skAiCleanText(parsed.confidenceReason, 500),
     citations: extracted.citations,
@@ -10066,6 +10111,7 @@ async function skAiHandle(request, env, pathname, url) {
       confidence: answer.confidence,
       confidenceReason: answer.confidenceReason,
       citations: answer.citations,
+      entities: answer.entities || [],
       model: answer.model,
       matchReceivedAt: matchContext && matchContext.receivedAt || null,
       matchSourceUpdatedAt: matchContext && matchContext.sourceUpdatedAt || null
@@ -10097,6 +10143,7 @@ async function skAiHandle(request, env, pathname, url) {
       confidence: answer.confidence,
       confidenceReason: answer.confidenceReason,
       citations: answer.citations,
+      entities: answer.entities || [],
       matchReceivedAt: matchContext && matchContext.receivedAt || null,
       matchSourceUpdatedAt: matchContext && matchContext.sourceUpdatedAt || null,
       model: answer.model
