@@ -1317,6 +1317,7 @@ class HistoryFallbackTests(unittest.TestCase):
             rows = sync.load_felipe_history_checkpoints()
         self.assertEqual(len(rows), 1001)
         self.assertIn("player_season_appearances:2023:1001", rows)
+        self.assertIn("record_key=like.player_season_appearances:%", get.call_args_list[0].args[0])
         self.assertIn("offset=0", get.call_args_list[0].args[0])
         self.assertIn("offset=1000", get.call_args_list[1].args[0])
 
