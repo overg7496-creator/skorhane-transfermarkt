@@ -242,7 +242,7 @@ HTML aynı Worker kökeninden sunulmuyorsa, Worker'da SKORHANE_ALLOWED_ORIGINS d
 
 ### İlk sürüm kapsamı ve sınırlar
 
-Bu ilk kod aşaması sohbet altyapısı, hafıza/tercih yönetimi, geri bildirim, kaynak/güven göstergeleri ve mevcut oyuncu/kadro veritabanına erişimi kurar. Taktik tahtası, 2–5 oyuncu karşılaştırma görselleri, görsel/video yükleme analizi, hakem görüntü analizi, paylaşım kartları, PDF raporlar, bilgi yarışmaları ve kapsamlı maç/lig/transfer analizleri sonraki geliştirme aşamalarında tamamlanacaktır. Bu nedenle bu özelliklerin henüz tümü üretimde varmış gibi değerlendirilmemelidir.
+Bu ilk kod aşaması sohbet altyapısı, hafıza/tercih yönetimi, geri bildirim, kaynak/güven göstergeleri ve mevcut oyuncu/kadro veritabanına erişimi kurar. Taktik tahtası, 2–5 oyuncu karşılaştırma görselleri, video kare analizi, hakem pozisyonu için ayrıntılı video akışı, paylaşım kartları, PDF raporlar, bilgi yarışmaları ve kapsamlı maç/lig/transfer analizleri sonraki geliştirme aşamalarında tamamlanacaktır. Bu nedenle bu özelliklerin henüz tümü üretimde varmış gibi değerlendirilmemelidir.
 
 ### Kullanım ve koruma
 
