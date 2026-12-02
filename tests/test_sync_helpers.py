@@ -91,16 +91,19 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn('tmRefreshState:', worker)
 
 
-    def test_player_profile_uses_cached_summary_and_lightweight_worker_path(self):
+    def test_player_profile_uses_prepared_snapshot_and_lightweight_worker_path(self):
         worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
         worker_copy = (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         self.assertEqual(worker, worker_copy)
-        self.assertIn("async function tmPlayerSummary(env, id, fallback = {})", worker)
+        self.assertIn("async function profileBodyFromSnapshot", worker)
+        self.assertIn("async function loadPreparedPlayerProfile", worker)
+        self.assertIn("async function getPlayerProfileWithEdgeCache", worker)
+        self.assertIn("tm_player_profile_snapshots?select=tm_id,payload,refreshed_at", worker)
         self.assertIn("if (!wantStats) tasks.push", worker)
         self.assertIn("if (wantInfo && coach)", worker)
         self.assertIn("else if (!coach && wantStats)", worker)
-        self.assertIn('tmDbRpc(env, "tm_player_profile_snapshot_get"', worker)
+        self.assertIn("profileDbRows(env", worker)
         self.assertIn("bundleSeasonRows", worker)
         self.assertIn("bundleTransfers", worker)
         self.assertIn("bundleMarketValues", worker)
@@ -906,7 +909,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("api('/pitch-player-recent?", html)
         self.assertIn("my.pitchRecentEnrichmentAttempted", html)
         self.assertNotIn("attempt===0?6000:12000", html)
-        self.assertIn("skorhane.playerstats.tm.v14.", html)
+        self.assertIn("skorhane.playerstats.tm.v17.", html)
         self.assertNotIn("Eksik Transfermarkt kayıtları yenileme kuyruğuna alındı", html)
         self.assertNotIn("profili kısa süre sonra yeniden aç", html)
 
