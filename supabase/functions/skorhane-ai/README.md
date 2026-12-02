@@ -29,3 +29,5 @@ Never put `OPENAI_API_KEY`, a Supabase secret key, or a service-role key in this
 - `feedback`: store thumbs-up/down feedback.
 
 Images: JPEG, PNG, WEBP, GIF; max 5 MB each. Chat rate limit: 12 requests per visitor per 60-second window.
+
+Web search is conditionally enabled for current news, transfers, injuries, fixtures, standings, statistics and career lookups. Cited URL annotations are persisted with assistant messages and shown as clickable source links.
