@@ -108,6 +108,15 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("openLeague(String(entity.name)", self.html)
         self.assertIn("openMatch(String(entity.id)", self.html)
 
+    def test_comparison_lab_supports_two_to_five_records_and_radar(self):
+        self.assertIn("secondaries:[]", self.html)
+        self.assertIn("state.secondaries.length+state.pendingKeys.size>=4", self.html)
+        self.assertIn("renderComparisonRadar(items)", self.html)
+        self.assertIn("data-compare-remove", self.html)
+        self.assertIn("En az 2, en fazla 5 kayıt karşılaştırılır", self.html)
+        self.assertIn("skorhane_compare_players", self.worker)
+        self.assertIn("skorhane_get_league_overview", self.worker)
+
 
 if __name__ == "__main__":
     unittest.main()
