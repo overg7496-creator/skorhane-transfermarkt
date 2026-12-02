@@ -634,6 +634,12 @@ body.drawer-open{overflow:hidden}
 .sk-ai-quiz-explanation.wrong{color:#e87b80}
 .sk-ai-quiz-summary{padding:9px;border-radius:9px;background:var(--bg);font-size:11px;font-weight:800;text-align:center;margin-top:8px}
 
+
+<style id="skorhane-ai-share">
+.sk-ai-share-controls{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.sk-ai-share-controls button{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--mut);font-size:10px;cursor:pointer}
+.sk-ai-share-controls button:active{border-color:var(--acc);color:var(--acc)}
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -6302,6 +6308,82 @@ document.addEventListener('click',e=>{
       }
     }catch(e){setAIError(e&&e.message||'Futbol kartı açılamadı.');}
   }
+  function sharePayload(message){
+    const content=String(message&&message.content||'').trim();
+    const citations=Array.isArray(message&&message.metadata&&message.metadata.citations)?message.metadata.citations:[];
+    const confidence=message&&message.metadata&&message.metadata.confidence||'low';
+    const title=ai.scope==='match'?(ai.matchLabel||'Maç Analizi'):'SkorHane Futbol Analizi';
+    return {title,content,citations,confidence};
+  }
+  function escapeShareHtml(value){
+    return String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  }
+  async function shareAnswer(message){
+    const data=sharePayload(message);
+    const text=data.title+'\n\n'+data.content+'\n\nSkorHane AI';
+    try{
+      if(navigator.share)await navigator.share({title:'SkorHane AI',text});
+      else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);setAIError('Analiz panoya kopyalandı.');setTimeout(()=>setAIError(''),1800);}
+      else setAIError('Bu tarayıcı paylaşım özelliğini desteklemiyor.');
+    }catch(error){if(error&&error.name!=='AbortError')setAIError('Paylaşım açılamadı.');}
+  }
+  function wrapCanvasText(ctx,text,maxWidth){
+    const words=String(text||'').split(/\s+/),lines=[];let line='';
+    for(const word of words){
+      const next=line?line+' '+word:word;
+      if(ctx.measureText(next).width>maxWidth&&line){lines.push(line);line=word;}else line=next;
+    }
+    if(line)lines.push(line);return lines;
+  }
+  async function shareAnswerImage(message){
+    const data=sharePayload(message);
+    const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1350;
+    const ctx=canvas.getContext('2d');
+    if(!ctx){setAIError('Görsel oluşturulamadı.');return;}
+    const gradient=ctx.createLinearGradient(0,0,1080,1350);
+    gradient.addColorStop(0,'#0e1714');gradient.addColorStop(1,'#101924');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,1080,1350);
+    ctx.fillStyle='#19c37d';ctx.beginPath();ctx.roundRect(64,62,82,82,22);ctx.fill();
+    ctx.fillStyle='#062014';ctx.font='900 56px system-ui';ctx.textAlign='center';ctx.fillText('✦',105,121);
+    ctx.textAlign='left';ctx.fillStyle='#e8ecf2';ctx.font='800 38px system-ui';ctx.fillText('SkorHane AI',174,105);
+    ctx.fillStyle='#9aa7b5';ctx.font='22px system-ui';ctx.fillText('FUTBOL ANALİZİ',176,139);
+    ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(64,184);ctx.lineTo(1016,184);ctx.stroke();
+    ctx.fillStyle='#19c37d';ctx.font='700 24px system-ui';ctx.fillText(data.title.toLocaleUpperCase('tr-TR').slice(0,46),64,245);
+    ctx.fillStyle='#f0f3f6';ctx.font='34px system-ui';ctx.textAlign='left';
+    const paragraphs=data.content.split(/\n+/).filter(Boolean);
+    let y=310;
+    for(const paragraph of paragraphs){
+      ctx.font=paragraph.length<75?'600 32px system-ui':'400 29px system-ui';
+      const rows=wrapCanvasText(ctx,paragraph,930);
+      for(const row of rows){
+        if(y>1050)break;
+        ctx.fillText(row.slice(0,100),64,y);y+=44;
+      }
+      y+=22;if(y>1050)break;
+    }
+    ctx.fillStyle='rgba(25,195,125,.13)';ctx.beginPath();ctx.roundRect(64,1115,952,104,20);ctx.fill();
+    ctx.fillStyle='#19c37d';ctx.font='700 24px system-ui';ctx.fillText('SkorHane futbolun içinden konuşur.',92,1160);
+    ctx.fillStyle='#c2ccd5';ctx.font='20px system-ui';ctx.fillText(new Date().toLocaleDateString('tr-TR')+' · Kaynak ve veri kapsamı sohbet içinde',92,1198);
+    ctx.fillStyle='#7f8a98';ctx.font='18px system-ui';ctx.fillText('skorhane',64,1284);
+    try{
+      const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Görsel dosyası oluşturulamadı.')),'image/png'));
+      const file=new File([blob],'skorhane-ai-analiz.png',{type:'image/png'});
+      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({title:'SkorHane AI Analizi',files:[file]});
+      }else{
+        const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='skorhane-ai-analiz.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        setAIError('SkorHane analiz görseli oluşturuldu.');setTimeout(()=>setAIError(''),2000);
+      }
+    }catch(error){if(error&&error.name!=='AbortError')setAIError(error.message||'Paylaşım görseli oluşturulamadı.');}
+  }
+  function exportAnswerPdf(message){
+    const data=sharePayload(message);
+    const win=window.open('','_blank');
+    if(!win){setAIError('PDF sayfası açılamadı. Tarayıcı açılır pencere iznini kontrol et.');return;}
+    const citationHtml=data.citations.map(source=>'<li><a href="'+escapeShareHtml(source.url)+'">'+escapeShareHtml(source.title||source.url)+'</a>'+(source.publishedAt?' · '+escapeShareHtml(source.publishedAt):'')+'</li>').join('');
+    const html='<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>SkorHane AI Raporu</title><style>body{font:15px/1.65 Arial,sans-serif;color:#17202a;max-width:850px;margin:45px auto;padding:0 28px}header{border-bottom:3px solid #19a96e;padding-bottom:18px;margin-bottom:28px}header b{color:#168b5b;font-size:22px}h1{font-size:24px;margin:0 0 24px}main{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:16px;margin-top:30px}a{color:#168b5b;overflow-wrap:anywhere}footer{border-top:1px solid #ccd4dc;margin-top:35px;padding-top:15px;color:#66717c;font-size:11px}@media print{body{margin:0;max-width:none}}</style></head><body><header><b>✦ SkorHane AI</b><div>Futbol analizi ve raporu</div></header><h1>'+escapeShareHtml(data.title)+'</h1><main>'+escapeShareHtml(data.content)+'</main>'+(citationHtml?'<h2>Kaynaklar</h2><ul>'+citationHtml+'</ul>':'')+'<footer>SkorHane AI · '+new Date().toLocaleString('tr-TR')+'</footer><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));</script></body></html>';
+    win.document.open();win.document.write(html);win.document.close();
+  }
   function drawQuiz(message){
     const quiz=message&&message.metadata&&message.metadata.quiz;
     if(!quiz||!Array.isArray(quiz.questions)||!quiz.questions.length)return null;
@@ -6421,6 +6503,11 @@ document.addEventListener('click',e=>{
       const down=document.createElement('button');down.type='button';down.textContent='👎';down.title='Bu yanıt faydalı değil';
       up.onclick=()=>sendFeedback(message,true);down.onclick=()=>sendFeedback(message,false);
       feedback.append(up,down);wrap.appendChild(feedback);
+      const shareControls=document.createElement('div');shareControls.className='sk-ai-share-controls';
+      const shareText=document.createElement('button');shareText.type='button';shareText.textContent='Paylaş';shareText.addEventListener('click',()=>shareAnswer(message));
+      const shareImage=document.createElement('button');shareImage.type='button';shareImage.textContent='Görsel oluştur';shareImage.addEventListener('click',()=>shareAnswerImage(message));
+      const pdf=document.createElement('button');pdf.type='button';pdf.textContent='PDF';pdf.addEventListener('click',()=>exportAnswerPdf(message));
+      shareControls.append(shareText,shareImage,pdf);wrap.appendChild(shareControls);
     }
     $ai('skAiMessages').appendChild(wrap);
   }
