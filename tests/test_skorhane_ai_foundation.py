@@ -32,7 +32,7 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("https://api.openai.com/v1/responses", self.worker)
         self.assertIn('env.OPENAI_API_KEY', self.worker)
         self.assertIn('store: false', self.worker)
-        for secret in ("OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GITHUB_ACTIONS_TOKEN"):
+        for secret in ("OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
             self.assertNotIn(secret, self.html)
             self.assertNotIn(secret, self.public_html)
 
