@@ -1,0 +1,92 @@
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SkorHaneAIFoundationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
+        cls.worker_copy = (ROOT / "SkorHane-Worker-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.public_html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        cls.migration = (ROOT / "database" / "034_skorhane_ai_foundation.sql").read_text(encoding="utf-8")
+
+    def test_distribution_copies_are_identical(self):
+        self.assertEqual(self.worker, self.worker_copy)
+        self.assertEqual(self.html, self.public_html)
+
+    def test_ai_routes_exist(self):
+        for route in (
+            '/ai/chat',
+            '/ai/history',
+            '/ai/preferences',
+            '/ai/conversation',
+            '/ai/feedback',
+        ):
+            self.assertIn(route, self.worker)
+
+    def test_model_runs_only_server_side_and_uses_responses_api(self):
+        self.assertIn("https://api.openai.com/v1/responses", self.worker)
+        self.assertIn('env.OPENAI_API_KEY', self.worker)
+        self.assertIn('store: false', self.worker)
+        for secret in ("OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GITHUB_ACTIONS_TOKEN"):
+            self.assertNotIn(secret, self.html)
+            self.assertNotIn(secret, self.public_html)
+
+    def test_data_tools_read_existing_skorhane_player_and_squad_data(self):
+        for tool in (
+            "skorhane_search_players",
+            "skorhane_get_player_profile",
+            "skorhane_search_teams",
+            "skorhane_get_team_roster",
+        ):
+            self.assertIn(tool, self.worker)
+        for table in ("tm_players", "tm_player_season_stats", "tm_transfers", "tm_market_values", "tm_injuries", "tm_team_season_squads"):
+            self.assertIn(table, self.worker)
+
+    def test_match_chat_is_bound_to_match_context(self):
+        self.assertIn('body.scope === "match"', self.worker)
+        self.assertIn("match_id", self.worker)
+        self.assertIn("skAiSafeMatchContext", self.worker)
+        self.assertIn('id="aiMatchBtn"', self.html)
+        self.assertIn('matchContext()', self.html)
+
+    def test_memory_and_answer_quality_controls_exist(self):
+        self.assertIn('memory_enabled: false', self.worker)
+        self.assertIn('confidenceReason', self.worker)
+        self.assertIn('followups', self.worker)
+        self.assertIn('id="skAiMemoryClearBtn"', self.html)
+        self.assertIn('id="skAiSettingsBtn"', self.html)
+        self.assertIn('/ai/feedback', self.html)
+
+    def test_abuse_protection_and_origin_check_exist(self):
+        self.assertIn("sk_ai_consume_rate_limit", self.worker)
+        self.assertIn('p_limit: 36', self.worker)
+        self.assertIn('p_limit: 12', self.worker)
+        self.assertIn('if (!origin ||', self.worker)
+
+    def test_migration_is_server_only_and_rls_enabled(self):
+        for table in (
+            "sk_ai_conversations",
+            "sk_ai_messages",
+            "sk_ai_preferences",
+            "sk_ai_feedback",
+            "sk_ai_rate_limits",
+        ):
+            self.assertIn(f"alter table public.{table} enable row level security", self.migration)
+            self.assertIn(f"revoke all on public.{table} from anon, authenticated", self.migration)
+            self.assertIn(f"to service_role", self.migration)
+        self.assertIn("revoke all on function public.sk_ai_consume_rate_limit", self.migration)
+        self.assertIn("grant execute on function public.sk_ai_consume_rate_limit", self.migration)
+
+    def test_required_followups_and_confidence_in_schema(self):
+        self.assertIn('"followups": { type: "array"', self.worker)
+        self.assertIn('"confidence": { type: "string"', self.worker)
+        self.assertIn('"confidenceReason": { type: "string"', self.worker)
+
+
+if __name__ == "__main__":
+    unittest.main()
