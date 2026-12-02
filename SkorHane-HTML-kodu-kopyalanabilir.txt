@@ -6967,7 +6967,7 @@ document.addEventListener('click',e=>{
   $ai('skAiTacticAddPlayer').addEventListener('click',tacticAddPlayer);
   $ai('skAiTacticPlayerName').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();tacticAddPlayer();}});
   $ai('skAiTacticAnalyze').addEventListener('click',()=>send(tacticPrompt()));
-  $ai('skAiTacticCopy').addEventListener('click',()=>{try{GenUI.copy(tacticPrompt());tacticStatus('Diziliş metni kopyalandı.');}catch(_){tacticStatus('Kopyalama desteklenmiyor.');}});
+  $ai('skAiTacticCopy').addEventListener('click',async()=>{try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('Kopyalama desteklenmiyor.');await navigator.clipboard.writeText(tacticPrompt());tacticStatus('Diziliş metni kopyalandı.');}catch(error){tacticStatus(error.message||'Kopyalama desteklenmiyor.');}});
   $ai('skAiNewBtn').addEventListener('click',()=>{
     ai.conversationId=null;ai.messages=[];
     if(cur&&cur.kind==='match'){ai.scope='match';ai.matchId=String(cur.id||cur.data&&cur.data.fixture&&cur.data.fixture.id||'');ai.matchLabel=matchName();$ai('skAiSubtitle').textContent=ai.matchLabel||'Yeni maç sohbeti';}
