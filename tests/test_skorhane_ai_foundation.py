@@ -83,9 +83,9 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("grant execute on function public.sk_ai_consume_rate_limit", self.migration)
 
     def test_required_followups_and_confidence_in_schema(self):
-        self.assertIn('"followups": { type: "array"', self.worker)
-        self.assertIn('"confidence": { type: "string"', self.worker)
-        self.assertIn('"confidenceReason": { type: "string"', self.worker)
+        self.assertIn('followups: { type: "array"', self.worker)
+        self.assertIn('confidence: { type: "string"', self.worker)
+        self.assertIn('confidenceReason: { type: "string"', self.worker)
 
 
 if __name__ == "__main__":
