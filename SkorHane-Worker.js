@@ -4803,17 +4803,35 @@ async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
 }
 async function tmTeamRosterPhotoMap(env, teamName, leagueCode, seasonYear) {
   const name=String(teamName||"").trim(),season=String(Number(seasonYear)||2026);
-  const ids=tmCompetitionIdsForCode(leagueCode);
-  if(!name||!ids.length)return {};
-  const photos={};
+  if(!name)return {};
+  const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
+  const requestedIds=tmCompetitionIdsForCode(leagueCode);
   const normalized=teamSearchKey(name);
-  const all=await Promise.all(ids.map(async competitionId=>{
-    const rows=await profileDbRowsPaged(env,
-      "tm_profile_seed_memberships?select=tm_id,player_name,club_name,photo_url&competition_id=eq."+encodeURIComponent(competitionId)+
-      "&season_id=eq."+encodeURIComponent(season)+"&order=player_name.asc",1000,6000);
-    return rows.filter(row=>teamSearchKey(row.club_name||"")===normalized);
-  }));
-  const members=all.flat();
+  const loadMemberships=async ids=>{
+    const where=ids.length
+      ? "&competition_id=in.("+ids.join(",")+")"
+      : "&competition_id=in.("+allCompetitionIds.join(",")+")";
+    return profileDbRowsPaged(env,
+      "tm_profile_seed_memberships?select=tm_id,player_name,club_name,photo_url,competition_id,season_id&season_id=eq."+
+      encodeURIComponent(season)+where+"&order=club_name.asc,player_name.asc",1000,6000);
+  };
+  let membershipRows=await loadMemberships(requestedIds);
+  let members=membershipRows.filter(row=>teamSearchKey(row.club_name||"")===normalized);
+  // Avrupa kupaları ve yerel kupalar TM öncelikli lig kodu taşımıyor.
+  // Aynı kulübün doğrulanmış lig kadrosundan oyuncu fotoğraflarını tamamla.
+  if(!members.length&&requestedIds.length) {
+    membershipRows=await loadMemberships([]);
+    members=membershipRows.filter(row=>teamSearchKey(row.club_name||"")===normalized);
+  }
+  if(!members.length) {
+    const fuzzy=membershipRows.filter(row=>{
+      const candidate=teamSearchKey(row.club_name||"");
+      return candidate&&(candidate.includes(normalized)||normalized.includes(candidate));
+    });
+    const names=[...new Set(fuzzy.map(row=>teamSearchKey(row.club_name||"")).filter(Boolean))];
+    if(names.length===1)members=fuzzy;
+  }
+  const photos={};
   const missing=[];
   for(const row of members){
     const key=pitchNorm(row.player_name||"");
@@ -10030,7 +10048,7 @@ export default {
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const year = Number(q.get("season") || seasonStartYear());
         if (!teamName || !code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım fotoğrafı isteği." }, 400);
-        const cacheKey = "team-player-photos:v2:" + [pitchNorm(teamName), code, year].join(":");
+        const cacheKey = "team-player-photos:v3:" + [pitchNorm(teamName), code, year].join(":");
         res = await cached(cacheKey, async () => {
           const photos = await tmTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
           if(pitchApiKey(env)){
