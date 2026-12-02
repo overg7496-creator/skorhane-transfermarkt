@@ -9635,7 +9635,7 @@ function skAiSystemInstructions(options) {
     "Be friendly and natural in casual chat, professional in analysis, fair to every club and player, and never fan-biased.",
     "Never invent scores, minutes, lineups, injuries, transfers, player statistics, citations, probabilities, or sources. Distinguish verified facts, reports, predictions, and your opinion.",
     "Use the supplied SkorHane match data when present. State the sourceUpdatedAt time when present; if only receivedAt exists, describe it as context receipt time, not source refresh time. If a requested metric is absent, say it is unavailable.",
-    "For named football players, call the SkorHane player search tool and fetch the exact matching player profile before giving current or historical statistics. For squad questions, use the SkorHane team roster tool. Do not guess identities when multiple similar names are returned; ask the user to choose or state the ambiguity.",
+    "For named football players, call the SkorHane player search tool and fetch the exact matching player profile before giving current or historical statistics. For player comparisons, search each player and call the SkorHane comparison tool with 2–5 exact IDs. For league standings, title or relegation scenarios and league leaders, use the SkorHane league overview tool. For squad questions, use the SkorHane team roster tool. Do not guess identities when multiple similar names are returned; ask the user to choose or state the ambiguity.",
     "Return clickable entities only when exact IDs are present in SkorHane tool results or the supplied match context. Never invent identifiers or image URLs. Player entity id must be the exact numeric tmId returned by player search; team and league IDs/codes may be emitted only when they match the supplied match context. Match entities may reference only the supplied matchId. Return an empty entities array if no grounded links are available.",
     "For current news, transfers, injury status, manager comments, or time-sensitive facts, use web search when the tool is available. Prefer official clubs, leagues, federations, and reputable football news sources. Distinguish official confirmations from rumours. Cite only sources actually returned by search.",
     "For forecasts, explain uncertainty. Only give numeric probabilities when there is a defensible basis; if not, say the available data is insufficient.",
@@ -9676,6 +9676,37 @@ function skAiToolDefinitions() {
           tmId: { type: "string", description: "Exact numeric Transfermarkt ID returned by skorhane_search_players." }
         },
         required: ["tmId"]
+      }
+    },
+    {
+      type: "function",
+      name: "skorhane_compare_players",
+      description: "Compare 2 to 5 footballers using their exact Transfermarkt IDs returned by SkorHane player search. Returns comparable season and competition statistics from the same SkorHane database.",
+      strict: true,
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          playerIds: { type: "array", minItems: 2, maxItems: 5, items: { type: "string" } },
+          season: { type: "string", description: "Optional season start year, for example 2025. Use an empty string for all available seasons." },
+          competition: { type: "string", description: "Optional competition name filter. Use an empty string if none is requested." }
+        },
+        required: ["playerIds", "season", "competition"]
+      }
+    },
+    {
+      type: "function",
+      name: "skorhane_get_league_overview",
+      description: "Fetch a league's current or historical standings, fixtures, goal leaders and assist leaders through the existing SkorHane football-data providers. Use this for title, qualification, relegation and fixture scenarios.",
+      strict: true,
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          leagueCode: { type: "string", description: "Exact SkorHane/ESPN league code such as tur.1, eng.1 or uefa.champions." },
+          season: { type: "string", description: "Season start year such as 2026. Use an empty string for the current season." }
+        },
+        required: ["leagueCode", "season"]
       }
     },
     {
@@ -9806,6 +9837,81 @@ async function skAiRunTool(env, name, args) {
         gamesMissed: row.games_missed,
         updatedAt: row.updated_at
       }))
+    };
+  }
+  if (name === "skorhane_compare_players") {
+    const ids = Array.isArray(args && args.playerIds) ? [...new Set(args.playerIds.map(value => String(value || "").replace(/\D/g, "").slice(0, 20)).filter(Boolean))].slice(0, 5) : [];
+    if (ids.length < 2) return { error: "Karşılaştırma için 2–5 geçerli Transfermarkt oyuncu kimliği gerekli." };
+    const season = String(args && args.season || "").trim();
+    if (season && !/^\d{4}$/.test(season)) return { error: "Sezon başlangıç yılı YYYY biçiminde olmalı." };
+    const competition = skAiCleanText(args && args.competition || "", 100);
+    const inFilter = "in.(" + ids.join(",") + ")";
+    let statsQuery = "tm_player_season_stats?select=tm_id,season_id,competition_name,club_name,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets,updated_at&tm_id=" + encodeURIComponent(inFilter) + "&order=season_id.desc&limit=180";
+    if (season) statsQuery += "&season_id=eq." + encodeURIComponent(season);
+    if (competition) statsQuery += "&competition_name=ilike.*" + encodeURIComponent(competition) + "*";
+    const [players, stats] = await Promise.all([
+      profileDbRows(env, "tm_players?select=tm_id,name,team_name,position,photo_url,current_market_value_text,current_market_value_eur,last_felipe_synced_at,updated_at&tm_id=" + encodeURIComponent(inFilter) + "&limit=5"),
+      profileDbRows(env, statsQuery)
+    ]);
+    const indexed = new Map(players.map(player => [String(player.tm_id), player]));
+    const foundIds = new Set(players.map(player => String(player.tm_id)));
+    return {
+      source: "SkorHane Transfermarkt veritabanı",
+      requestedCount: ids.length,
+      foundCount: players.length,
+      seasonFilter: season || "Mevcut tüm sezonlar",
+      competitionFilter: competition || "Tüm erişilebilir organizasyonlar",
+      dataTimestamp: players.reduce((latest, player) => {
+        const candidate = player.last_felipe_synced_at || player.updated_at || "";
+        return candidate && (!latest || candidate > latest) ? candidate : latest;
+      }, ""),
+      players: players.map(player => ({
+        tmId: String(player.tm_id),
+        name: skAiCleanText(player.name, 100),
+        team: skAiCleanText(player.team_name, 100),
+        position: skAiCleanText(player.position, 40),
+        photo: /^https:\/\//i.test(String(player.photo_url || "")) ? String(player.photo_url).slice(0, 500) : "",
+        marketValue: skAiCleanText(player.current_market_value_text || "", 80),
+        marketValueEur: player.current_market_value_eur == null ? null : Number(player.current_market_value_eur),
+        seasonStatistics: stats.filter(row => String(row.tm_id) === String(player.tm_id)).map(row => ({
+          season: row.season_id,
+          competition: row.competition_name,
+          club: row.club_name,
+          appearances: row.appearances,
+          starts: row.starts,
+          goals: row.goals,
+          assists: row.assists,
+          minutes: row.minutes,
+          yellowCards: row.yellow_cards,
+          redCards: row.red_cards,
+          goalsConceded: row.goals_conceded,
+          cleanSheets: row.clean_sheets,
+          updatedAt: row.updated_at
+        }))
+      })),
+      missingPlayerIds: ids.filter(id => !foundIds.has(id))
+    };
+  }
+  if (name === "skorhane_get_league_overview") {
+    const code = skAiCleanText(args && args.leagueCode, 40);
+    if (!code || !META[code]) return { error: "Bu lig kodu SkorHane lig kataloğunda bulunamadı. Geçerli lig kodunu kullan." };
+    const rawSeason = String(args && args.season || "").trim();
+    const year = rawSeason ? Number(rawSeason) : seasonStartYear();
+    if (!Number.isInteger(year) || year < 1990 || year > 2100) return { error: "Sezon başlangıç yılı geçersiz." };
+    const result = await leagueData(env, code, year);
+    const rows = Array.isArray(result.tables) ? result.tables : [];
+    const fixtures = Array.isArray(result.fixtures) ? result.fixtures : [];
+    const goals = Array.isArray(result.goals) ? result.goals : [];
+    const assists = Array.isArray(result.assists) ? result.assists : [];
+    return {
+      source: "SkorHane lig veri sağlayıcıları",
+      league: { code: result.code, name: result.name, country: result.country, season: result.season, seasonYear: result.seasonYear },
+      standings: rows.slice(0, 24),
+      fixtures: fixtures.slice(0, 24),
+      goalLeaders: goals.slice(0, 12),
+      assistLeaders: assists.slice(0, 12),
+      errors: result.errors || {},
+      retrievedAt: new Date().toISOString()
     };
   }
   if (name === "skorhane_search_teams") {
@@ -10025,7 +10131,7 @@ async function skAiOpenAI(env, messages, options) {
         teamName: "",
         position: "",
         code: skAiCleanText(matchLeague.code, 40),
-        season: skAiSeason(entity.season)
+        season: (() => { const date = new Date(options.matchContext && options.matchContext.fixture && options.matchContext.fixture.date || ""); if (!Number.isFinite(date.getTime())) return skAiSeason(""); const year = date.getUTCFullYear(); return String(date.getUTCMonth() >= 6 ? year : year - 1); })()
       }];
     }
     if (type === "league" && matchId && id === String(matchLeague.code || "") && wantedName === normalizeName(matchLeague.name)) {
