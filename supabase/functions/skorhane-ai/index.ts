@@ -194,7 +194,7 @@ function parseFollowups(answer: string) {
 }
 
 function shouldWebSearch(query: string) {
-  return /(bugün|dün|yarın|şu an|güncel|son dakika|haber|transfer|sakat|cezalı|fikstür|puan durumu|sezon|istatistik|kariyer|kupa|ödül|rekor|şampiyonluk|küme düşme|son maç|son 5|yaklaşan|ne zaman|kim kazandı|maç programı|takvim|bu haftaki|haftanın|kadrosu)/i.test(query);
+  return /(bugün|dün|yarın|şu an|güncel|son dakika|haber|transfer|sakat|cezalı|fikstür|puan durumu|sezon|istatistik|kariyer|kupa|ödül|rekor|şampiyonluk|küme düşme|son maç|son 5|yaklaşan|ne zaman|kim kazandı|maç programı|takvim|bu hafta|hafta sonu|haftanın|kadrosu|karşılaştır|benzer oyuncu|kim daha iyi|ifab|ofsayt|penaltı|kırmızı kart|elle oynama|var kararı|futbol kuralı)/i.test(query);
 }
 function extractSources(output: unknown) {
   const items = Array.isArray(output) ? output as Array<Record<string, unknown>> : [];
