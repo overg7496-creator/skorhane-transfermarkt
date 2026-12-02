@@ -74,21 +74,18 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("max(nullif(s.competition_id, '')) as competition_id", self.sql)
         self.assertIn("max(nullif(s.club_id, '')) as club_id", self.sql)
 
-    def test_worker_requires_complete_roster_and_scope_checkpoints(self):
-        self.assertIn("async function tmDbRowsPaged", self.worker)
-        self.assertIn("tm_team_season_player_stats?select=tm_id", self.worker)
-        self.assertIn("tmDbRowsPaged(env, rosterQuery", self.worker)
-        self.assertIn("completed_scope_keys: [scopeKey]", self.worker)
-        self.assertIn("Number(row.payload.coverage_version) === 3", self.worker)
-        self.assertIn("completed_scope_keys: [scopeKey]", self.worker)
-        self.assertIn("coverageComplete", self.worker)
-        self.assertIn("hasSupabaseLeaderboardData", self.worker)
-        self.assertIn('goalLeadersAvailable = totalsR.status === "fulfilled" && goals.length > 0', self.worker)
-        self.assertIn('assistLeadersAvailable = totalsR.status === "fulfilled" && assists.length > 0', self.worker)
-        self.assertIn('totalsR.status === "fulfilled" && totals.length > 0', self.worker)
-        self.assertIn("tmDbRowsPaged(env, totalsQuery", self.worker)
-        self.assertNotIn("tm_league_goal_leaders?select=", self.worker)
-        self.assertNotIn("tm_league_assist_leaders?select=", self.worker)
+    def test_worker_uses_the_dedicated_profile_roster_and_season_stats(self):
+        self.assertIn("async function profileDbRowsPaged", self.worker)
+        self.assertIn("tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url", self.worker)
+        self.assertIn("tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes", self.worker)
+        self.assertIn("tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload", self.worker)
+        self.assertIn("tm-league-data:v6:", self.worker)
+        self.assertIn("tm-team-data:v2:", self.worker)
+        self.assertIn("match-absences-transfermarkt:v2:", self.worker)
+        self.assertIn("match-h2h:transfermarkt:v3:", self.worker)
+        self.assertIn("player-recent:v9:", self.worker)
+        self.assertIn("team-player-photos:v2:", self.worker)
+        self.assertIn("Transfermarkt mevki ve portrelerini oyuncu adıyla eşleştir", self.worker)
 
     def test_leaderboards_include_stats_without_requiring_a_player_squad_row(self):
         self.assertIn("from public.tm_player_season_stats s", self.leaderboard_sql)
@@ -148,8 +145,8 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         start = self.worker.index("async function tmLeagueData(env, code, year) {")
         end = self.worker.index("async function tmTeamData(env, code, year, teamName) {", start)
         league_reader = self.worker[start:end]
-        self.assertIn("tm_player_season_stats?select=tm_id,club_id,appearances,starts,goals,assists,minutes", league_reader)
-        self.assertIn("tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url", league_reader)
+        self.assertIn("tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes", league_reader)
+        self.assertIn("tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,competition_id,season_id", league_reader)
         self.assertIn('tmLeaderRows(totals,"goals")', league_reader)
         self.assertIn('tmLeaderRows(totals,"assists")', league_reader)
 
