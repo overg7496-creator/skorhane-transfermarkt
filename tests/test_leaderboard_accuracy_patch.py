@@ -114,6 +114,21 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tmPositionRole(tmPlayer.position)", self.worker)
         self.assertIn("apiFootballLeagueFixtures(env, \"tur.2\", season)", self.worker)
 
+    def test_cup_and_european_match_preview_falls_back_to_domestic_tm_roster(self):
+        start = self.worker.index("async function tmTeamData(env, code, year, teamName) {")
+        end = self.worker.index("async function tmPlayer(env, id, preparedBundle = null) {", start)
+        team_reader = self.worker[start:end]
+        self.assertIn("if (!competitionIds.length && !tmCompetitionIdForCode(code))", team_reader)
+        self.assertIn('const priorityIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"]', team_reader)
+        self.assertIn("statsBasisCompetition:domestic.code", team_reader)
+
+    def test_transfermarkt_wingers_are_forward_roles_for_weekly_xi(self):
+        start = self.worker.index("function tmPositionRole(position)")
+        end = self.worker.index("async function tmPlayerRecentMatches", start)
+        role_helper = self.worker[start:end]
+        self.assertIn("winger|inside forward|wide forward|centre forward", role_helper)
+        self.assertLess(role_helper.index("return \"FW\""), role_helper.index("return \"MF\""))
+
     def test_leaderboards_include_stats_without_requiring_a_player_squad_row(self):
         self.assertIn("from public.tm_player_season_stats s", self.leaderboard_sql)
         self.assertIn("left join lateral", self.leaderboard_sql)
