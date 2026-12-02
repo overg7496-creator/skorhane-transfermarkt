@@ -6551,7 +6551,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     const created=await api('new',{
       scope:isMatch?'match':'main',
       match_id:isMatch?ctx.id:'',
-      match_label:ctx?ctx.label:'',
+      match_label:isMatch?ctx.label:'',
       title:ctx?ctx.label+' analizi':'Yeni sohbet'
     });
     conversationId=String(created.conversation.id);scopeKey=nextScope;
