@@ -176,6 +176,43 @@ function parseFollowups(answer: string) {
     .slice(0, 3);
   return { answer: answer.slice(0, match.index).trim(), followups };
 }
+
+function shouldWebSearch(query: string) {
+  return /(bugün|dün|yarın|şu an|güncel|son dakika|haber|transfer|sakat|cezalı|fikstür|puan durumu|sezon|istatistik|kariyer|kupa|ödül|rekor|şampiyonluk|küme düşme|son maç|son 5|yaklaşan|ne zaman|kim kazandı|maç programı|takvim|bu haftaki|haftanın|kadrosu)/i.test(query);
+}
+function extractSources(output: unknown) {
+  const items = Array.isArray(output) ? output as Array<Record<string, unknown>> : [];
+  const found: Array<Record<string, string>> = [];
+  const add = (urlValue: unknown, titleValue: unknown, dateValue?: unknown) => {
+    const url = safeText(urlValue, 1200);
+    if (!/^https?:\/\//i.test(url) || found.some((item) => item.url === url)) return;
+    const title = safeText(titleValue, 220) || new URL(url).hostname;
+    const date = safeText(dateValue, 80);
+    found.push({ url, title, ...(date ? { published_at: date } : {}) });
+  };
+  for (const item of items) {
+    if (item.type === "web_search_call") {
+      const action = item.action && typeof item.action === "object" ? item.action as Record<string, unknown> : {};
+      const actionSources = Array.isArray(action.sources) ? action.sources as Array<Record<string, unknown>> : [];
+      actionSources.forEach((entry) => add(entry.url, entry.title, entry.published_at || entry.published_date || entry.date));
+      const results = Array.isArray(item.results) ? item.results as Array<Record<string, unknown>> : [];
+      results.forEach((entry) => add(entry.url || entry.source_website_url, entry.title || entry.caption, entry.published_at || entry.published_date || entry.date));
+    }
+    if (item.type === "message" && Array.isArray(item.content)) {
+      for (const part of item.content as Array<Record<string, unknown>>) {
+        const annotations = Array.isArray(part.annotations) ? part.annotations as Array<Record<string, unknown>> : [];
+        for (const annotation of annotations) {
+          if (annotation.type !== "url_citation") continue;
+          const citation = annotation.url_citation && typeof annotation.url_citation === "object"
+            ? annotation.url_citation as Record<string, unknown> : annotation;
+          add(citation.url, citation.title, citation.published_at || citation.published_date || citation.date);
+        }
+      }
+    }
+  }
+  return found.slice(0, 8);
+}
+
 function extractOutputText(data: Record<string, unknown>) {
   if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
   const output = Array.isArray(data.output) ? data.output as Array<Record<string, unknown>> : [];
@@ -227,7 +264,8 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
 
   const preferences = await loadPreferences(visitorId);
   const answerLength = safeText(body.answer_length, 20) || safeText(preferences?.answer_length, 20) || "auto";
-  const model = answerLength === "detailed" ? MODEL_DETAILED : (Deno.env.get("SKORHANE_AI_MODEL") || MODEL_DEFAULT).trim();
+  const webSearch = shouldWebSearch(message);
+  const model = (answerLength === "detailed" || webSearch) ? MODEL_DETAILED : (Deno.env.get("SKORHANE_AI_MODEL") || MODEL_DEFAULT).trim();
   const historyRows = await dbRequest(queryPath("sk_ai_messages", {
     select: "role,content",
     conversation_id: "eq." + conversationId,
@@ -269,16 +307,23 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     { role: "user", content: lastContent },
   ];
   const outputLimit = answerLength === "short" ? 650 : answerLength === "detailed" ? 2200 : 1400;
+  const openAiBody: Record<string, unknown> = {
+    model,
+    instructions: SYSTEM_INSTRUCTIONS,
+    input,
+    max_output_tokens: outputLimit,
+    store: false,
+  };
+  if (webSearch) {
+    openAiBody.tools = [{ type: "web_search", search_context_size: "medium" }];
+    openAiBody.tool_choice = "auto";
+    openAiBody.include = ["web_search_call.action.sources"];
+    openAiBody.reasoning = { effort: "low" };
+  }
   const openAiResponse = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      instructions: SYSTEM_INSTRUCTIONS,
-      input,
-      max_output_tokens: outputLimit,
-      store: false,
-    }),
+    body: JSON.stringify(openAiBody),
     signal: AbortSignal.timeout(55000),
   });
   const openAiRaw = await openAiResponse.text();
@@ -293,6 +338,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const parsed = parseFollowups(rawAnswer);
   const answer = parsed.answer || rawAnswer;
   const confidence = (answer.match(/Güven düzeyi\s*:\s*(Yüksek|Orta|Düşük)/i) || [])[1] || "Orta";
+  const sources = extractSources(openAiData.output);
 
   const userRows = await dbRequest("sk_ai_messages", {
     method: "POST",
@@ -313,7 +359,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
       visitor_id: visitorId,
       role: "assistant",
       content: answer,
-      metadata: { model, confidence, followups: parsed.followups },
+      metadata: { model, confidence, followups: parsed.followups, sources, generated_at: new Date().toISOString() },
     }),
   });
   await dbRequest(queryPath("sk_ai_conversations", {
@@ -335,7 +381,8 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     user_message_id: userRow?.id || null,
     assistant_message_id: assistantRow?.id || null,
     model,
-    sources: [],
+    sources,
+    generated_at: new Date().toISOString(),
   });
 }
 
