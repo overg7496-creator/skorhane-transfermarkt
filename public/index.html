@@ -3029,7 +3029,7 @@ async function loadMatchLineupPhotos(view){
   try{
     const results=await Promise.all(requests);
     if(cur!==view)return;
-    const workerNameKey=value=>String(value||"").replace(/ı/g,"i").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const workerNameKey=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
     let saved=0;
     for(const result of results){
       const side=result.side.lineup,team=result.side.team;
@@ -3047,7 +3047,7 @@ async function loadMatchLineupPhotos(view){
     view.lineupPhotosSource="Transfermarkt";
     if(saved&&cur===view)renderMatch();
   }catch(_){
-    if(cur===view)view.lineupPhotosError=true;
+    if(cur===view){view.lineupPhotosError=true;view.lineupPhotosLoaded=true;}
   }finally{
     if(cur===view)view.lineupPhotosLoading=false;
   }
