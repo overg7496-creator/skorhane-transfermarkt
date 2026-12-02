@@ -4716,11 +4716,12 @@ function tmJsonObject(value) {
   return {};
 }
 function tmPositionRole(position) {
-  const value=String(position||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const value=String(position||"").trim().toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
   if (/goalkeeper|goalie|keeper|kaleci/.test(value)) return "GK";
   if (/centre back|center back|defender|right back|left back|full back|wing back|libero|stoper/.test(value)) return "DF";
-  if (/midfield|winger|playmaker|right midfield|left midfield|orta saha/.test(value)) return "MF";
-  if (/forward|striker|second striker|centre forward|center forward|santrafor/.test(value)) return "FW";
+  if (/midfield|playmaker|right midfield|left midfield|orta saha/.test(value)) return "MF";
+  if (/winger|forward|striker|second striker|centre forward|center forward|santrafor/.test(value)) return "FW";
   return "";
 }
 async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
@@ -4927,7 +4928,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
     const suppliedLogo = value && typeof value === "object"
       ? [value.logo_url, value.logoUrl, value.logo, value.crest, value.badge, value.image_url, value.imageUrl].find(isPngLogo) || ""
       : "";
-    const logo = (found && isPngLogo(found.logo_url) && found.logo_url) || suppliedLogo || transfermarktClubPng(rawId);
+    const logo = transfermarktClubPng(rawId) || (found && isPngLogo(found.logo_url) && found.logo_url) || suppliedLogo;
     return {
       name: found && found.name || (isNumericClubId(rawName) ? "" : rawName),
       logo: logo || "",
@@ -4966,12 +4967,12 @@ async function tmPlayer(env, id, preparedBundle = null) {
       object.logo_url, object.logoUrl, object.logo, object.crest, object.badge,
       object.image_url, object.imageUrl
     ].find(isPngLogo) || "";
-    const logo = suppliedLogo || transfermarktClubPng(id);
+    const logo = transfermarktClubPng(id) || suppliedLogo;
     if (id && name) {
       const previous = clubDirectoryById.get(id) || {};
       clubDirectoryById.set(id, {
         ...previous, club_id: id, name: name || previous.name || "",
-        logo_url: (isPngLogo(previous.logo_url) && previous.logo_url) || logo || ""
+        logo_url: transfermarktClubPng(id) || (isPngLogo(previous.logo_url) && previous.logo_url) || logo || ""
       });
     }
     if (name) {
