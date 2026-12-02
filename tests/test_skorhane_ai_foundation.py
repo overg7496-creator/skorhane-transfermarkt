@@ -147,6 +147,17 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("score+'/'+quiz.questions.length", self.html)
         self.assertIn("Doğru cevap.", self.html)
 
+    def test_answer_sharing_branded_image_and_pdf_export(self):
+        self.assertIn("async function shareAnswer(message)", self.html)
+        self.assertIn("async function shareAnswerImage(message)", self.html)
+        self.assertIn("function exportAnswerPdf(message)", self.html)
+        self.assertIn("canvas.width=1080;canvas.height=1350", self.html)
+        self.assertIn("toBlob(value=>value?resolve(value)", self.html)
+        self.assertIn("window.print()", self.html)
+        self.assertIn("textContent='Görsel oluştur'", self.html)
+        self.assertIn("textContent='PDF'", self.html)
+        self.assertNotIn("</script></body></html>", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
