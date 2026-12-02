@@ -4179,7 +4179,6 @@ function renderTeam(){
   const d=cur.data;
   const seasonList=(cur.seasons&&cur.seasons.length?cur.seasons:Array.from({length:20},(_,i)=>currentTeamSeason()-i));
   const seasonOptions=[...new Set([Number(cur.season),...seasonList.map(Number)].filter(Number.isFinite))].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${Number(cur.season)===y?'selected':''}>${String(y).slice(-2)}-${String(y+1).slice(-2)}</option>`).join('');
-  const seasonSelect=`<label class="team-season-select"><span>SEZON</span><select id="teamSeason" aria-label="Takım sezonunu değiştir">${seasonOptions}</select></label>`;
   const teamCountry=d&&d.team&&(d.team.country||d.team.country_name)||'';const teamFounded=d&&d.team&&(d.team.founded||d.team.foundation_year)||'';
   const fav=isTeamFavorite(cur.raw||cur.name);
   const head=`<div class="team-reference-head">${avatarT(d&&d.team&&d.team.logo||cur.logo,cur.name)}<div class="team-head-meta"><h2>${esc(cur.name)}</h2><small>${[teamCountry?'🌍 '+trC(teamCountry):'',teamFounded?'Kuruluş: '+teamFounded:''].filter(Boolean).map(esc).join(' · ')||'Takım profili'}</small></div><div class="team-reference-actions"><button type="button" class="team-fav-star ${fav?'is-fav':''}" data-team-fav="${esc(cur.raw||cur.name)}" aria-label="${fav?'Favorilerden çıkar':'Favorilere ekle'}">${fav?'★':'☆'}</button><button type="button" class="profile-compare-btn" data-compare-team title="Takım karşılaştır">${comparisonIconSvg()}</button></div></div>`;
