@@ -119,7 +119,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("apiFootballLeagueFixtures(env, \"tur.2\", season)", self.worker)
 
     def test_cup_and_european_match_preview_falls_back_to_domestic_tm_roster(self):
-        start = self.worker.index("async function tmTeamData(env, code, year, teamName, statsScope = "all") {")
+        start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
         end = self.worker.index("async function tmPlayer(env, id, preparedBundle = null) {", start)
         team_reader = self.worker[start:end]
         self.assertIn("if (!competitionIds.length && !tmCompetitionIdForCode(code))", team_reader)
