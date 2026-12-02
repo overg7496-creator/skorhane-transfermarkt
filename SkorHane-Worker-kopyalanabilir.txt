@@ -9499,14 +9499,25 @@ async function skAiHash(value) {
 }
 async function skAiAllowRequest(env, request, visitorId) {
   const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 64);
-  const bucket = "skai:v1:" + await skAiHash(ip + "|" + visitorId);
-  const result = await tmDbRpc(env, "sk_ai_consume_rate_limit", {
-    p_bucket_key: bucket,
-    p_limit: 12,
-    p_window_seconds: 60
-  });
-  const row = Array.isArray(result) ? result[0] : result;
-  return !!(row && row.allowed);
+  const [ipHash, visitorHash] = await Promise.all([
+    skAiHash("ip|" + ip),
+    skAiHash("visitor|" + visitorId)
+  ]);
+  const [ipResult, visitorResult] = await Promise.all([
+    tmDbRpc(env, "sk_ai_consume_rate_limit", {
+      p_bucket_key: "skai:ip:" + ipHash,
+      p_limit: 36,
+      p_window_seconds: 60
+    }),
+    tmDbRpc(env, "sk_ai_consume_rate_limit", {
+      p_bucket_key: "skai:visitor:" + visitorHash,
+      p_limit: 12,
+      p_window_seconds: 60
+    })
+  ]);
+  const ipRow = Array.isArray(ipResult) ? ipResult[0] : ipResult;
+  const visitorRow = Array.isArray(visitorResult) ? visitorResult[0] : visitorResult;
+  return !!(ipRow && ipRow.allowed && visitorRow && visitorRow.allowed);
 }
 function skAiSafeMatchContext(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -9713,7 +9724,7 @@ async function skAiHandle(request, env, pathname, url) {
   const origin = request.headers.get("Origin");
   const requestOrigin = new URL(request.url).origin;
   const allowedOrigins = String(env && env.SKORHANE_ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  if (origin && origin !== requestOrigin && !allowedOrigins.includes(origin)) {
+  if (!origin || (origin !== requestOrigin && !allowedOrigins.includes(origin))) {
     return skAiCorsResponse({ error: "Bu kaynaktan SkorHane AI isteğine izin verilmiyor." }, 403);
   }
 
