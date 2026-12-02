@@ -100,7 +100,7 @@ begin
   end if;
 
   v_window_start := to_timestamp(
-    floor(extract(epoch from clock_timestamp()) / v_window_seconds) * v_window_seconds
+    (floor(extract(epoch from clock_timestamp()) / v_window_seconds) * v_window_seconds)::double precision
   );
 
   insert into public.sk_ai_rate_limits as current_bucket (bucket_key, window_start, request_count)
@@ -110,7 +110,7 @@ begin
   returning current_bucket.request_count into v_count;
 
   -- Opportunistic bounded cleanup so the rate-limit ledger does not grow indefinitely.
-  if mod(abs(hashtext(p_bucket_key)), 50) = 0 then
+  if mod(hashtextextended(p_bucket_key, 0), 50) = 0 then
     delete from public.sk_ai_rate_limits where window_start < clock_timestamp() - interval '7 days';
   end if;
 
