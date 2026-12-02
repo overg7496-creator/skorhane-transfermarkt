@@ -6358,7 +6358,14 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         date:x.date||x.season||'',
         value:x.value||x.marketValue||x.market_value||''
       }));
-      const recent=pickRows(tm.recentMatches,stats.recentMatches,info.recentMatches).slice(0,15);
+      const recent=pickRows(tm.recentMatches,stats.recentMatches,info.recentMatches).slice(0,15).map(x=>({
+        date:x.date||x.matchDate||x.gameDate||x.fixture&&x.fixture.date||'',
+        opponent:x.opponent&&typeof x.opponent==='object'?x.opponent.name:x.opponent||x.team&&x.team.name||'',
+        competition:x.competition&&typeof x.competition==='object'?x.competition.name:x.competition||x.league&&x.league.name||'',
+        result:x.result||x.score||'',
+        minutes:x.minutes??x.minutesPlayed??null,
+        goals:x.goals??null,assists:x.assists??null,rating:x.rating??null
+      }));
       const label=it.name||info.player&&info.player.name||stats.player&&stats.player.name||'Futbolcu';
       return {
         kind:'player',id:String(it.id||it.tmId||label),label,
