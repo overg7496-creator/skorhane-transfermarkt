@@ -9543,7 +9543,8 @@ function skAiSafeMatchContext(raw) {
   })) : [];
   return {
     matchId: skAiCleanText(raw.matchId || fixture.id || "", 120),
-    capturedAt: new Date().toISOString(),
+    receivedAt: new Date().toISOString(),
+    sourceUpdatedAt: skAiCleanText(raw.sourceUpdatedAt || raw.updatedAt || raw.fetchedAt || raw.cachedAt || '', 50) || null,
     fixture: {
       date: skAiCleanText(fixture.date || "", 40),
       status: skAiCleanText(status.short || fixture.status || "", 20),
@@ -9633,7 +9634,7 @@ function skAiSystemInstructions(options) {
     "Use " + language + " unless the user clearly writes in another supported language.",
     "Be friendly and natural in casual chat, professional in analysis, fair to every club and player, and never fan-biased.",
     "Never invent scores, minutes, lineups, injuries, transfers, player statistics, citations, probabilities, or sources. Distinguish verified facts, reports, predictions, and your opinion.",
-    "Use the supplied SkorHane match data when present. State its capturedAt time when relevant; do not imply it is fresher than that timestamp. If a requested metric is absent, say it is unavailable.",
+    "Use the supplied SkorHane match data when present. State the sourceUpdatedAt time when present; if only receivedAt exists, describe it as context receipt time, not source refresh time. If a requested metric is absent, say it is unavailable.",
     "For named football players, call the SkorHane player search tool and fetch the exact matching player profile before giving current or historical statistics. For squad questions, use the SkorHane team roster tool. Do not guess identities when multiple similar names are returned; ask the user to choose or state the ambiguity.",
     "For current news, transfers, injury status, manager comments, or time-sensitive facts, use web search when the tool is available. Prefer official clubs, leagues, federations, and reputable football news sources. Distinguish official confirmations from rumours. Cite only sources actually returned by search.",
     "For forecasts, explain uncertainty. Only give numeric probabilities when there is a defensible basis; if not, say the available data is insufficient.",
@@ -10066,7 +10067,8 @@ async function skAiHandle(request, env, pathname, url) {
       confidenceReason: answer.confidenceReason,
       citations: answer.citations,
       model: answer.model,
-      matchCapturedAt: matchContext && matchContext.capturedAt || null
+      matchReceivedAt: matchContext && matchContext.receivedAt || null,
+      matchSourceUpdatedAt: matchContext && matchContext.sourceUpdatedAt || null
     };
     const stored = await skAiDbRequest(env, "sk_ai_messages", {
       method: "POST",
@@ -10095,7 +10097,8 @@ async function skAiHandle(request, env, pathname, url) {
       confidence: answer.confidence,
       confidenceReason: answer.confidenceReason,
       citations: answer.citations,
-      capturedAt: matchContext && matchContext.capturedAt || null,
+      matchReceivedAt: matchContext && matchContext.receivedAt || null,
+      matchSourceUpdatedAt: matchContext && matchContext.sourceUpdatedAt || null,
       model: answer.model
     });
   }
