@@ -201,29 +201,49 @@ function listMatch(code, ev) {
 }
 async function apiFootballTurkeyLowerDivisionFixturesForDay(env, date) {
   if (!apiFootballKey(env)) return [];
+  const divisions = {
+    "204": { code: "tur.2", name: "TFF 1. Lig" },
+    "318": { code: "af-318", name: "TFF 2. Lig" },
+    "321": { code: "af-321", name: "TFF 3. Lig" }
+  };
+  let dailyRows = [];
   try {
     const result = await cached("af-fixtures-day:" + date, async () => ({
       body: await apiFootballPaged(env, "/fixtures", { date: String(date) }, 5), ttl: 900
     }));
-    const divisions = {
-      "204": { code: "tur.2", name: "TFF 1. Lig" },
-      "318": { code: "af-318", name: "TFF 2. Lig" },
-      "321": { code: "af-321", name: "TFF 3. Lig" }
+    dailyRows = Array.isArray(result.body && result.body.response) ? result.body.response : [];
+  } catch (_) {}
+
+  const mapped = rows => (rows || []).flatMap(item => {
+    const league = item && item.league || {};
+    const division = divisions[String(league.id || "")];
+    if (!division) return [];
+    const match = apiFootballFixtureMatch(item, division.code);
+    match.league = {
+      ...(match.league || {}), id: Number(league.id), code: division.code,
+      name: division.name, country: "Türkiye", round: league.round || "",
+      logo: league.logo || "https://media.api-sports.io/football/leagues/" + league.id + ".png"
     };
-    return (result.body.response || []).flatMap(item => {
-      const league = item && item.league || {};
-      const division = divisions[String(league.id || "")];
-      if (!division) return [];
-      const match = apiFootballFixtureMatch(item, division.code);
-      match.league = {
-        ...(match.league || {}), id: Number(league.id), code: division.code,
-        name: division.name, country: "Türkiye", round: league.round || "",
-        logo: league.logo || "https://media.api-sports.io/football/leagues/" + league.id + ".png"
-      };
-      return match.teams && match.teams.home && match.teams.home.name &&
-        match.teams.away && match.teams.away.name ? [match] : [];
-    });
-  } catch (_) { return []; }
+    return match.teams && match.teams.home && match.teams.home.name &&
+      match.teams.away && match.teams.away.name ? [match] : [];
+  });
+
+  let fixtures = mapped(dailyRows);
+  // The daily API endpoint has occasionally returned an incomplete result set.
+  // Fall back to the full 2026/27 league schedule for TFF 1. Lig only when today's
+  // daily response did not contain a TFF 1. Lig fixture.
+  if (!fixtures.some(match => match.league && match.league.code === "tur.2")) {
+    try {
+      const season = seasonStartYear();
+      const seasonal = await apiFootballLeagueFixtures(env, "tur.2", season);
+      const fromSeason = (seasonal || []).filter(match =>
+        istDay(match.fixture && match.fixture.date || "") === String(date)
+      );
+      fixtures = fixtures.concat(fromSeason);
+    } catch (_) {}
+  }
+
+  return dedupeDayFixtures(fixtures);
 }
 
 function dayFixtureQuality(match) {
@@ -3275,24 +3295,31 @@ function tmSeasonLabel(value) {
 }
 
 function tmPayloadArray(payload, keys) {
-  if (!payload || typeof payload !== "object") return null;
-  if (Array.isArray(payload)) return payload;
-  const queue = [{ value: payload, depth: 0 }];
+  const parseJson = value => {
+    if (typeof value !== "string" || !value.trim()) return value;
+    try { return JSON.parse(value); } catch (_) { return value; }
+  };
+  const root = parseJson(payload);
+  if (!root || typeof root !== "object") return null;
+  if (Array.isArray(root)) return root;
+  const queue = [{ value: root, depth: 0 }];
   const seen = new Set();
-  const nestedKeys = ["items","data","stats","statistics","playerStats","transfers","history","marketValues","market_value_history","marketValueHistory","valuations","matches","matchHistory","appearances","injuries","injuryHistory","results"];
+  const nestedKeys = ["payload","items","data","stats","statistics","playerStats","transfers","history","marketValues","market_value_history","marketValueHistory","valuations","matches","matchHistory","appearances","injuries","injuryHistory","absences","results"];
   while (queue.length) {
     const current = queue.shift();
-    const value = current && current.value;
-    if (!value || typeof value !== "object" || seen.has(value) || current.depth > 4) continue;
+    const value = parseJson(current && current.value);
+    if (!value || typeof value !== "object" || seen.has(value) || current.depth > 5) continue;
     seen.add(value);
     if (Array.isArray(value)) return value;
     for (const key of keys || []) {
-      if (Array.isArray(value[key])) return value[key];
+      const candidate = parseJson(value[key]);
+      if (Array.isArray(candidate)) return candidate;
+      if (candidate && typeof candidate === "object") queue.push({ value:candidate, depth:current.depth+1 });
     }
     for (const key of nestedKeys) {
-      const child = value[key];
+      const child = parseJson(value[key]);
       if (Array.isArray(child)) return child;
-      if (child && typeof child === "object") queue.push({ value: child, depth: current.depth + 1 });
+      if (child && typeof child === "object") queue.push({ value:child, depth:current.depth+1 });
     }
   }
   return null;
@@ -4735,8 +4762,8 @@ function tmPositionRole(position) {
     .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
   if (/goalkeeper|goalie|keeper|kaleci/.test(value)) return "GK";
   if (/centre back|center back|defender|right back|left back|full back|wing back|libero|stoper/.test(value)) return "DF";
+  if (/winger|inside forward|wide forward|centre forward|center forward|second striker|striker|santrafor|forward/.test(value)) return "FW";
   if (/midfield|playmaker|right midfield|left midfield|orta saha/.test(value)) return "MF";
-  if (/winger|forward|striker|second striker|centre forward|center forward|santrafor/.test(value)) return "FW";
   return "";
 }
 async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
@@ -4829,7 +4856,7 @@ async function tmMatchAbsences(env, options={}) {
   for(let i=0;i<ids.length;i+=80){
     const batch=ids.slice(i,i+80);
     const [players,injuries]=await Promise.all([
-      profileDbRows(env,"tm_players?select=tm_id,name,absences_payload&tm_id=in.("+batch.join(",")+")"),
+      profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
       profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
     ]);
     playerRows.push(...players);injuryRows.push(...injuries);
@@ -4850,25 +4877,35 @@ async function tmMatchAbsences(env, options={}) {
   for(const member of membershipRows){
     const id=String(member.tm_id||""),player=playerById.get(id);
     if(!player)continue;
-    const absencesRoot=tmJsonObject(player.absences_payload);
-    const absences=Array.isArray(absencesRoot.absences)?absencesRoot.absences:[];
+    const absences=tmPayloadArray(player.absences_payload,["absences","items","data"])||[];
     for(const item of absences){
-      const from=String(item.fromDate||item.from_date||item.startDate||"").slice(0,10);
-      const until=String(item.untilDate||item.until_date||item.endDate||"").slice(0,10);
+      const payload=tmJsonObject(item&&item.payload||item);
+      const from=String(payload.fromDate||payload.from_date||payload.startDate||payload.from||"").slice(0,10);
+      const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
       if(!from||from>date||(until&&until<date))continue;
-      const itemCompetition=String(item.competitionId||item.competition_id||"");
+      const itemCompetition=String(payload.competitionId||payload.competition_id||"");
       if(itemCompetition&&!competitionIds.includes(itemCompetition))continue;
-      const reason=String(item.reason||item.type||"Maç yokluğu");
+      const reason=String(payload.reason||payload.type||payload.description||"Maç yokluğu");
       const suspended=/suspension|suspended|ban|card|ceza|cezalı/i.test(reason);
       add(member,suspended?"suspended":"unavailable",reason,from,until);
     }
+    const playerInjuries=tmPayloadArray(player.injuries_payload,["injuries","items","data","injuryHistory"])||[];
+    for(const item of playerInjuries){
+      const payload=tmJsonObject(item&&item.payload||item);
+      const from=String(payload.fromDate||payload.from_date||payload.startDate||payload.from||"").slice(0,10);
+      const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
+      if(!from||from>date||(until&&until<date))continue;
+      add(member,"injured",String(payload.injury||payload.reason||payload.type||payload.description||"Sakatlık"),from,until);
+    }
   }
   for(const row of injuryRows){
-    const from=String(row.from_date||"").slice(0,10),until=String(row.until_date||"").slice(0,10);
+    const payload=tmJsonObject(row.payload);
+    const from=String(row.from_date||payload.from_date||payload.fromDate||"").slice(0,10);
+    const until=String(row.until_date||payload.until_date||payload.untilDate||"").slice(0,10);
     if(!from||from>date||(until&&until<date))continue;
     const member=membershipRows.find(item=>String(item.tm_id||"")===String(row.tm_id||""));
     if(!member)continue;
-    const injury=String(row.injury||"Sakatlık");
+    const injury=String(row.injury||payload.injury||payload.reason||"Sakatlık");
     add(member,"injured",injury,from,until);
   }
   const sorter=(a,b)=>Number(b.status==="suspended")-Number(a.status==="suspended")||a.name.localeCompare(b.name,"tr");
@@ -4882,11 +4919,9 @@ async function tmMatchAbsences(env, options={}) {
 async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   const home=String(homeName||"").trim(),away=String(awayName||"").trim();
   if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
-  const season=String(Number(year)||2026);
   const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
   const directory=await profileDbRowsPaged(env,
-    "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&season_id=eq."+encodeURIComponent(season)+
-    "&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,5000);
+    "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,5000);
   const idMatches=(name)=>{
     const key=teamSearchKey(name);
     return [...new Set(directory.filter(row=>teamSearchKey(row.club_name||"")===key).map(row=>String(row.club_id||"")).filter(id=>/^\d+$/.test(id)))];
@@ -4899,9 +4934,9 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
       if(homeId===awayId)continue;
       pairs.push(
         "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(homeId)+
-        "&payload->opponent->>id=eq."+encodeURIComponent(awayId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc",
+        "&payload->opponent->>id=eq."+encodeURIComponent(awayId)+"&order=played_at.desc",
         "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(awayId)+
-        "&payload->opponent->>id=eq."+encodeURIComponent(homeId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc"
+        "&payload->opponent->>id=eq."+encodeURIComponent(homeId)+"&order=played_at.desc"
       );
     }
     const parts=await Promise.all(pairs.map(query=>profileDbRowsPaged(env,query,1000,10000)));
@@ -4909,9 +4944,9 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   }else{
     const queries=[
       "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(home)+
-      "&opponent_name=eq."+encodeURIComponent(away)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc",
+      "&opponent_name=eq."+encodeURIComponent(away)+"&order=played_at.desc",
       "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(away)+
-      "&opponent_name=eq."+encodeURIComponent(home)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc"
+      "&opponent_name=eq."+encodeURIComponent(home)+"&order=played_at.desc"
     ];
     const parts=await Promise.all(queries.map(query=>profileDbRowsPaged(env,query,1000,10000)));
     rows=parts.flat();
@@ -4934,8 +4969,8 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   }
   const h2h=matches.length?pitchH2HSummaryFromRows(matches,home,away):null;
   return {
-    h2h,source:"Transfermarkt · "+season+"/"+String(Number(season)+1).slice(-2)+" kayıtları",
-    available:!!h2h,matchCount:matches.length,scope:"Transfermarkt'ın kayıtlı 2026/27 sezon maçları",
+    h2h,source:"Transfermarkt · senkronize edilmiş maç geçmişi",
+    available:!!h2h,matchCount:matches.length,scope:"Veritabanına aktarılmış tüm tarihsel Transfermarkt maç kayıtları",
     clubIds:{home:homeIds,away:awayIds},leagueCode:code
   };
 }
@@ -4943,7 +4978,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
   const out = { photo: "", bio: {}, seasons: [], transfers: [], marketValueHistory: [], injuries: [], absences: [], recentMatches: [] };
   const playerId = String(id || "").replace(/\D/g, "");
   if (!playerId) return { ...out, err: "geçersiz Transfermarkt oyuncu kimliği" };
-  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v9:" + playerId, async () => {
+  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v10:" + playerId, async () => {
     // Legacy route: this RPC now reads only a ready snapshot and queues a cache miss.
     const value = await tmDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
     return { body: value, ttl: value && value.player ? 60 : 5 };
@@ -5115,7 +5150,35 @@ async function tmPlayer(env, id, preparedBundle = null) {
   let statsRows = tmPayloadArray(statsRaw, ["stats", "statistics", "playerStats", "data", "items"]) || [];
   let transferRows = bundleTransfers;
   let marketRows = bundleMarketValues;
-  if (bundleSeasonRows.length) statsRows = bundleSeasonRows;
+  if (bundleSeasonRows.length) {
+    const seasonStart = value => {
+      const raw = value && typeof value === "object"
+        ? (value.name || value.displayName || value.year || value.id || "")
+        : value;
+      const label = tmSeasonLabel(raw);
+      const found = String(label || raw || "").match(/(?:19|20)\d{2}/);
+      return found ? found[0] : String(raw || "").trim();
+    };
+    const statKey = item => {
+      const rawCompetition = pick(item,"competitionId","competitionID","competition_id");
+      const rawClub = pick(item,"clubId","clubID","club_id");
+      const competition = String(rawCompetition || pick(item,"competitionName","competition_name") || "").trim().toLowerCase();
+      const club = String(rawClub || pick(item,"clubName","club_name","teamName","team_name") || "").trim().toLowerCase();
+      return [seasonStart(pick(item,"seasonID","seasonId","season_id","season","seasonName")),competition,club].join("|");
+    };
+    const mergedStats = new Map();
+    for (const item of statsRows) {
+      if (!item || typeof item !== "object") continue;
+      const key = statKey(item);
+      if (key !== "||") mergedStats.set(key,item);
+    }
+    for (const item of bundleSeasonRows) {
+      if (!item || typeof item !== "object") continue;
+      const key = statKey(item);
+      if (key !== "||") mergedStats.set(key,item);
+    }
+    statsRows = [...mergedStats.values()];
+  }
   // refreshState is already known; the background queue continues after the response.
   out.refreshRequired = !!refreshState.required;
   out.refreshQueued = !!refreshState.queued;
@@ -5144,9 +5207,9 @@ async function tmPlayer(env, id, preparedBundle = null) {
       return String(value);
     };
     out.transfers = transferRows.length ? transferRows.map(x => {
-      const payload = x.payload && typeof x.payload === "object" ? x.payload : {};
-      const fromRaw = payload.clubFrom || payload.club_from || payload.fromClub || x.from_club || "";
-      const toRaw = payload.clubTo || payload.club_to || payload.toClub || x.to_club || "";
+      const payload = tmJsonObject(x.payload);
+      const fromRaw = payload.clubFrom || payload.club_from || payload.fromClub || x.clubFrom || x.club_from || x.from_club || x.from || "";
+      const toRaw = payload.clubTo || payload.club_to || payload.toClub || x.clubTo || x.club_to || x.to_club || x.to || "";
       const fromClub = resolvePlayerClub(fromRaw, payload.clubFrom && payload.clubFrom.id || payload.fromClubId || payload.from_club_id || payload.clubFromId);
       const toClub = resolvePlayerClub(toRaw, payload.clubTo && payload.clubTo.id || payload.toClubId || payload.to_club_id || payload.clubToId);
       return { date:x.transfer_date || "", from:fromClub.name || transferClubName(fromRaw) || "Bilinmeyen takım",
@@ -9168,7 +9231,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v4";
+const PROFILE_EDGE_VERSION = "v5";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
@@ -9435,7 +9498,7 @@ export default {
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
         if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return json({error:"Eksik oyuncu sorgusu için tarih ve takım bilgileri gerekli."},400);
         if(!code)return json({error:"Transfermarkt lig kodu gerekli."},400);
-        const key="match-absences-transfermarkt:v2:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
+        const key="match-absences-transfermarkt:v3:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
         res=await cached(key,async()=>({body:await tmMatchAbsences(env,{date,home,away,code,season}),ttl:1800}));
       } else if (p === "/player-profile") {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
@@ -9930,7 +9993,7 @@ export default {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100);
         const season=Number(q.get("season")||2026);
         if(!home||!away)return json({error:"İkili rekabet için iki takım adı gerekli."},400);
-        const cacheKey="match-h2h:transfermarkt:v3:"+season+":"+pitchNorm(home)+":"+pitchNorm(away);
+        const cacheKey="match-h2h:transfermarkt:v4:"+season+":"+pitchNorm(home)+":"+pitchNorm(away);
         res=await cached(cacheKey,async()=>({body:await tmHeadToHead(env,home,away,season,(q.get("code")||"").trim()),ttl:21600}));
       } else if (p === "/iddaa-odds") {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100),date=(q.get("date")||"").trim(),status=(q.get("status")||"NS").trim().toUpperCase();
