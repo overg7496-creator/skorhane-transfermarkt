@@ -4638,7 +4638,7 @@ async function tmTeamData(env, code, year, teamName) {
   const inFilter=playerIds.length?"&tm_id=in.("+playerIds.join(",")+")":"";
   const statsQuery="tm_player_season_stats?select=tm_id,club_id,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets"+baseFilter+"&club_id=eq."+encodeURIComponent(clubId)+"&order=tm_id.asc";
   const photosQuery="tm_players?select=tm_id,photo_url"+inFilter;
-  const appearancesQuery="tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload&club_name=eq."+encodeURIComponent(club.name)+"&payload->competition->>id=eq."+encodeURIComponent(competitionId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc";
+  const appearancesQuery="tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload&payload->club->>id=eq."+encodeURIComponent(clubId)+"&payload->competition->>id=eq."+encodeURIComponent(competitionId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc";
   const [statsR,photosR,appearanceR]=await Promise.allSettled([
     profileDbRowsPaged(env,statsQuery,1000,5000),
     inFilter?profileDbRowsPaged(env,photosQuery,1000,1000):Promise.resolve([]),
@@ -4865,14 +4865,43 @@ async function tmMatchAbsences(env, options={}) {
     message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı."
   };
 }
-async function tmHeadToHead(env, homeName, awayName, year=2026) {
+async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   const home=String(homeName||"").trim(),away=String(awayName||"").trim();
   if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
   const season=String(Number(year)||2026);
-  const query="tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->>season_id=eq."+encodeURIComponent(season)+
-    "&or=(and(club_name.eq."+encodeURIComponent(home)+",opponent_name.eq."+encodeURIComponent(away)+"),and(club_name.eq."+
-    encodeURIComponent(away)+",opponent_name.eq."+encodeURIComponent(home)+"))&order=played_at.desc";
-  const rows=await profileDbRowsPaged(env,query,1000,10000);
+  const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
+  const directory=await profileDbRowsPaged(env,
+    "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&season_id=eq."+encodeURIComponent(season)+
+    "&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,5000);
+  const idMatches=(name)=>{
+    const key=teamSearchKey(name);
+    return [...new Set(directory.filter(row=>teamSearchKey(row.club_name||"")===key).map(row=>String(row.club_id||"")).filter(id=>/^\d+$/.test(id)))];
+  };
+  const homeIds=idMatches(home),awayIds=idMatches(away);
+  let rows=[];
+  if(homeIds.length&&awayIds.length){
+    const pairs=[];
+    for(const homeId of homeIds)for(const awayId of awayIds){
+      if(homeId===awayId)continue;
+      pairs.push(
+        "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(homeId)+
+        "&payload->opponent->>id=eq."+encodeURIComponent(awayId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc",
+        "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(awayId)+
+        "&payload->opponent->>id=eq."+encodeURIComponent(homeId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc"
+      );
+    }
+    const parts=await Promise.all(pairs.map(query=>profileDbRowsPaged(env,query,1000,10000)));
+    rows=parts.flat();
+  }else{
+    const queries=[
+      "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(home)+
+      "&opponent_name=eq."+encodeURIComponent(away)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc",
+      "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(away)+
+      "&opponent_name=eq."+encodeURIComponent(home)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc"
+    ];
+    const parts=await Promise.all(queries.map(query=>profileDbRowsPaged(env,query,1000,10000)));
+    rows=parts.flat();
+  }
   const seen=new Set(),matches=[];
   for(const row of rows){
     const payload=tmJsonObject(row.payload),id=String(row.game_id||payload.gameId||"");
@@ -4890,7 +4919,11 @@ async function tmHeadToHead(env, homeName, awayName, year=2026) {
     });
   }
   const h2h=matches.length?pitchH2HSummaryFromRows(matches,home,away):null;
-  return {h2h,source:"Transfermarkt · "+season+"/"+String(Number(season)+1).slice(-2)+" kayıtları",available:!!h2h,matchCount:matches.length,scope:"Transfermarkt'ta yer alan kayıtlı sezon maçları"};
+  return {
+    h2h,source:"Transfermarkt · "+season+"/"+String(Number(season)+1).slice(-2)+" kayıtları",
+    available:!!h2h,matchCount:matches.length,scope:"Transfermarkt'ın kayıtlı 2026/27 sezon maçları",
+    clubIds:{home:homeIds,away:awayIds},leagueCode:code
+  };
 }
 async function tmPlayer(env, id, preparedBundle = null) {
   const out = { photo: "", bio: {}, seasons: [], transfers: [], marketValueHistory: [], injuries: [], absences: [], recentMatches: [] };
@@ -9871,7 +9904,7 @@ export default {
         const season=Number(q.get("season")||2026);
         if(!home||!away)return json({error:"İkili rekabet için iki takım adı gerekli."},400);
         const cacheKey="match-h2h:transfermarkt:v3:"+season+":"+pitchNorm(home)+":"+pitchNorm(away);
-        res=await cached(cacheKey,async()=>({body:await tmHeadToHead(env,home,away,season),ttl:21600}));
+        res=await cached(cacheKey,async()=>({body:await tmHeadToHead(env,home,away,season,(q.get("code")||"").trim()),ttl:21600}));
       } else if (p === "/iddaa-odds") {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100),date=(q.get("date")||"").trim(),status=(q.get("status")||"NS").trim().toUpperCase();
         if(!home||!away||!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({error:"İddaa maçı için ev/deplasman adı veya tarih geçersiz."},400);
