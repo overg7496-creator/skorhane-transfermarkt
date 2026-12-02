@@ -86,6 +86,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("player-recent:v9:", self.worker)
         self.assertIn("team-player-photos:v2:", self.worker)
         self.assertIn("Transfermarkt mevki ve portrelerini oyuncu adıyla eşleştir", self.worker)
+        self.assertIn("tmPositionRole(tmPlayer.position) || roleByPlayer.get(id)", self.worker)
         self.assertIn("const profilePositionById=", self.worker)
         self.assertIn("const missingTmPositionIds=", self.worker)
         self.assertIn('"af-39":"GB1"', self.worker)
