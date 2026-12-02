@@ -4838,15 +4838,24 @@ async function tmMatchAbsences(env, options={}) {
   const code=String(options.code||""),season=String(Number(options.season)||2026);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return {available:false,source:"Transfermarkt",home:[],away:[],message:"Maç tarihi veya takım adı eksik."};
   const competitionIds=tmCompetitionIdsForCode(code);
-  if(!competitionIds.length)return {available:false,source:"Transfermarkt",home:[],away:[],message:"Bu maç için Transfermarkt lig eşleştirmesi bulunamadı."};
+  const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
   const normalizedHome=teamSearchKey(home),normalizedAway=teamSearchKey(away);
-  const membershipParts=await Promise.all(competitionIds.map(async competitionId=>
-    profileDbRowsPaged(env,"tm_profile_seed_memberships?select=tm_id,player_name,club_name,position,photo_url,competition_id,season_id&competition_id=eq."+
-      encodeURIComponent(competitionId)+"&season_id=eq."+encodeURIComponent(season),1000,6000)));
-  const membershipRows=membershipParts.flat().filter(row=>{
+  // Maç Avrupa kupası/ulusal kupa gibi Transfermarkt kadro kapsamı dışı bir
+  // turnuvadaysa lig kodu tek başına oyuncu bulmayı engellememeli. Önce iki
+  // takımın doğrulanmış güncel kadrolarını 7 yerel ligden çöz.
+  const membershipRowsAll=await profileDbRowsPaged(env,
+    "tm_profile_seed_memberships?select=tm_id,player_name,club_name,position,photo_url,competition_id,season_id&season_id=eq."+
+    encodeURIComponent(season)+"&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc,tm_id.asc",
+    1000,6000);
+  const teamRows=membershipRowsAll.filter(row=>{
     const club=teamSearchKey(row.club_name||"");
     return club===normalizedHome||club===normalizedAway;
   });
+  const scopedRows=competitionIds.length
+    ? teamRows.filter(row=>competitionIds.includes(String(row.competition_id||"")))
+    : teamRows;
+  const enforceCompetition=competitionIds.length>0&&scopedRows.length>0;
+  const membershipRows=scopedRows.length?scopedRows:teamRows;
   const sideForClub=name=>{
     const key=teamSearchKey(name);
     return key===normalizedHome?"home":key===normalizedAway?"away":"";
@@ -4884,7 +4893,7 @@ async function tmMatchAbsences(env, options={}) {
       const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
       if(!from||from>date||(until&&until<date))continue;
       const itemCompetition=String(payload.competitionId||payload.competition_id||"");
-      if(itemCompetition&&!competitionIds.includes(itemCompetition))continue;
+      if(enforceCompetition&&itemCompetition&&!competitionIds.includes(itemCompetition))continue;
       const reason=String(payload.reason||payload.type||payload.description||"Maç yokluğu");
       const suspended=/suspension|suspended|ban|card|ceza|cezalı/i.test(reason);
       add(member,suspended?"suspended":"unavailable",reason,from,until);
@@ -4911,7 +4920,7 @@ async function tmMatchAbsences(env, options={}) {
   const sorter=(a,b)=>Number(b.status==="suspended")-Number(a.status==="suspended")||a.name.localeCompare(b.name,"tr");
   output.home.sort(sorter);output.away.sort(sorter);
   return {
-    available:true,source:"Transfermarkt",date,competitionIds,
+    available:true,source:"Transfermarkt",date,competitionIds,rosterScope:"priority-seven-current-season",
     home:output.home,away:output.away,
     message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı."
   };
@@ -5008,14 +5017,15 @@ async function tmPlayer(env, id, preparedBundle = null) {
       (isNumericClubId(rawName) ? rawName : "")
     ).trim();
     const found = (rawId && clubDirectoryById.get(rawId)) || clubDirectoryByName.get(teamSearchKey(rawName));
+    const resolvedId = rawId || String(found && (found.club_id || found.id) || "").trim();
     const suppliedLogo = value && typeof value === "object"
       ? [value.logo_url, value.logoUrl, value.logo, value.crest, value.badge, value.image_url, value.imageUrl].find(isPngLogo) || ""
       : "";
-    const logo = transfermarktClubPng(rawId) || (found && isPngLogo(found.logo_url) && found.logo_url) || suppliedLogo;
+    const logo = transfermarktClubPng(resolvedId) || (found && isPngLogo(found.logo_url) && found.logo_url) || suppliedLogo;
     return {
       name: found && found.name || (isNumericClubId(rawName) ? "" : rawName),
       logo: logo || "",
-      id: rawId
+      id: resolvedId
     };
   };
   const recentAppearanceRows = Array.isArray(bundle && bundle.recent_appearances) ? bundle.recent_appearances : [];
@@ -9498,7 +9508,7 @@ export default {
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
         if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return json({error:"Eksik oyuncu sorgusu için tarih ve takım bilgileri gerekli."},400);
         if(!code)return json({error:"Transfermarkt lig kodu gerekli."},400);
-        const key="match-absences-transfermarkt:v3:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
+        const key="match-absences-transfermarkt:v4:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
         res=await cached(key,async()=>({body:await tmMatchAbsences(env,{date,home,away,code,season}),ttl:1800}));
       } else if (p === "/player-profile") {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
