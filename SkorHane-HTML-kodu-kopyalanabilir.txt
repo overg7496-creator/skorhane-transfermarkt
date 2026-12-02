@@ -6027,8 +6027,35 @@ document.addEventListener('click',e=>{
   }
   function matchContext(){
     if(!cur||cur.kind!=='match')return null;
-    const d=cur.data||cur.base||{};
-    return {matchId:String(cur.id||d.fixture&&d.fixture.id||''),data:d};
+    const d=cur.data||cur.base||{},f=d.fixture||{},s=f.status||{},l=d.league||{},t=d.teams||{};
+    const side=(x)=>({id:String(x&&x.id||''),name:String(x&&x.name||''),logo:/^https:\/\//i.test(String(x&&x.logo||''))?String(x.logo).slice(0,350):''});
+    const lineups=(Array.isArray(d.lineups)?d.lineups:[]).slice(0,2).map(x=>({
+      team:x.team&&x.team.name||x.teamName||'',
+      formation:x.formation||'',
+      startXI:(Array.isArray(x.startXI)?x.startXI:Array.isArray(x.players)?x.players:[]).slice(0,16).map(p=>({
+        name:p.name||p.player&&p.player.name||'',
+        position:p.position||p.pos||'',
+        number:p.number==null?null:Number(p.number)
+      }))
+    }));
+    const events=(Array.isArray(d.events)?d.events:[]).slice(0,50).map(e=>({
+      minute:e.time&&(e.time.elapsed||e.time)||e.minute||'',
+      type:e.type||e.detail||e.event||'',
+      player:e.player&&e.player.name||e.player||'',
+      team:e.team&&e.team.name||e.team||'',
+      assist:e.assist&&e.assist.name||''
+    }));
+    const statistics=(Array.isArray(d.statistics)?d.statistics:[]).slice(0,2).map(x=>({
+      team:x.team&&x.team.name||x.team||'',
+      statistics:(Array.isArray(x.statistics)?x.statistics:Array.isArray(x.stats)?x.stats:[]).slice(0,30).map(y=>({type:y.type||y.name||'',value:y.value==null?'':String(y.value)}))
+    }));
+    return {matchId:String(cur.id||f.id||''),data:{
+      fixture:{id:f.id||cur.id||'',date:f.date||'',status:{short:s.short||f.status||'',elapsed:s.elapsed==null?null:s.elapsed},venue:f.venue&&f.venue.name||''},
+      league:{name:l.name||'',country:l.country||'',round:l.round||''},
+      teams:{home:side(t.home),away:side(t.away)},
+      goals:d.goals||{home:null,away:null},
+      events,lineups,statistics
+    }};
   }
   function matchName(){
     if(!cur||cur.kind!=='match')return '';
@@ -6053,6 +6080,7 @@ document.addEventListener('click',e=>{
       const level=meta.confidence==='high'?'Yüksek güven':meta.confidence==='medium'?'Orta güven':'Düşük güven';
       confidence.textContent='● '+level;metaRow.appendChild(confidence);
       if(meta.confidenceReason){const why=document.createElement('span');why.textContent=meta.confidenceReason;metaRow.appendChild(why);}
+      if(meta.capturedAt){const captured=document.createElement('span');captured.textContent='Maç verisi: '+new Date(meta.capturedAt).toLocaleString('tr-TR');metaRow.appendChild(captured);}
       wrap.appendChild(metaRow);
       const citations=Array.isArray(meta.citations)?meta.citations:[];
       if(citations.length){
@@ -6222,8 +6250,10 @@ document.addEventListener('click',e=>{
   $ai('skAiCloseBtn').addEventListener('click',close);
   root.addEventListener('click',e=>{if(e.target===root)close();});
   $ai('skAiNewBtn').addEventListener('click',()=>{
-    ai.conversationId=null;ai.messages=[];ai.scope='main';ai.matchId='';ai.matchLabel='';
-    $ai('skAiSubtitle').textContent='Yeni futbol sohbeti';$ai('skAiHistory').hidden=true;setAIError('');renderMessages();$ai('skAiInput').focus();
+    ai.conversationId=null;ai.messages=[];
+    if(cur&&cur.kind==='match'){ai.scope='match';ai.matchId=String(cur.id||cur.data&&cur.data.fixture&&cur.data.fixture.id||'');ai.matchLabel=matchName();$ai('skAiSubtitle').textContent=ai.matchLabel||'Yeni maç sohbeti';}
+    else{ai.scope='main';ai.matchId='';ai.matchLabel='';$ai('skAiSubtitle').textContent='Yeni futbol sohbeti';}
+    $ai('skAiHistory').hidden=true;setAIError('');renderMessages();$ai('skAiInput').focus();
   });
   $ai('skAiHistoryBtn').addEventListener('click',()=>{
     const panel=$ai('skAiHistory');panel.hidden=!panel.hidden;if(!panel.hidden)refreshHistory();
