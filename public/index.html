@@ -1015,8 +1015,9 @@ function render(){
   $('#cnt').textContent=ms.length+' maç · '+Object.keys(groups).length+' lig';
   $('#upd').textContent='Son güncelleme: '+new Date(state.loadedAt||Date.now()).toLocaleTimeString('tr-TR');
   const tracked=trackedPicksHTML();
-  if(!keys.length){$('#list').innerHTML=tracked+'<div class="empty">'+(state.tab==='track'?'Takip listen yukarıda görüntüleniyor.':state.loading?'Maçlar yükleniyor…':state.tab==='live'?'Şu an canlı maç yok.':'Bu filtrede şu anda maç görünmüyor.')+'<br><small>'+state.data.length+' maç yüklendi</small></div>';updateTrackedCountdowns();return}
-  $('#list').innerHTML=tracked+keys.map(k=>{
+  const homeLeagueShortcuts=state.tab==='track'?'':`<section class="home-league-shortcuts"><div class="home-league-shortcuts-head"><b>Liglere Git</b><small>Maç olmasa da lig sayfasını aç</small></div><div class="home-league-shortcuts-list">${FAV_LEAGUES.map(([name,code])=>`<button type="button" class="home-league-shortcut" data-league="${esc(JSON.stringify([name,code]))}">${avatarT(LEAGUE_PNGS[code]||LEAGUE_LOGOS[code]||leagueLogo({code}),name)}<span>${esc(name)}</span></button>`).join('')}</div></section>`;
+  if(!keys.length){$('#list').innerHTML=tracked+homeLeagueShortcuts+'<div class="empty">'+(state.tab==='track'?'Takip listen yukarıda görüntüleniyor.':state.loading?'Maçlar yükleniyor…':state.tab==='live'?'Şu an canlı maç yok.':'Bu filtrede şu anda maç görünmüyor.')+'<br><small>'+state.data.length+' maç yüklendi</small></div>';updateTrackedCountdowns();return}
+  $('#list').innerHTML=tracked+homeLeagueShortcuts+keys.map(k=>{
     const L=lgOf(groups[k]);
     const rows=groups[k].sort((a,b)=>new Date(a.fixture.date)-new Date(b.fixture.date)).map(m=>{
       const g=m.goals,lv=isLive(m),id=String(m.fixture.id);
@@ -6342,4 +6343,17 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
  #shBody .pitch .pp .pn{width:44px!important;max-width:44px!important;font-size:7px!important}
  #shBody .pitch .pp>.rating{font-size:7px!important;min-width:19px!important}
 }
+</style>
+
+<style id="skorhane-home-league-shortcuts-20261202">
+.home-league-shortcuts{margin:10px 8px 4px;padding:10px 10px 11px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.home-league-shortcuts-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 8px}
+.home-league-shortcuts-head>b{font-size:12px;font-weight:800}
+.home-league-shortcuts-head>small{font-size:10px;color:var(--mut);white-space:nowrap}
+.home-league-shortcuts-list{display:flex;gap:7px;overflow-x:auto;padding:1px 1px 3px;scrollbar-width:thin}
+.home-league-shortcut{display:flex;align-items:center;gap:6px;flex:0 0 auto;max-width:156px;min-height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:9px;background:rgba(128,140,155,.07);color:var(--tx);font:600 11px/1.2 inherit;cursor:pointer}
+.home-league-shortcut .avt{width:18px;height:18px;flex:0 0 18px;background:transparent;border:0;padding:0}
+.home-league-shortcut .avt img{width:100%;height:100%;object-fit:contain}
+.home-league-shortcut>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-league-shortcut:active{border-color:var(--acc);background:rgba(25,195,125,.12)}
 </style>
