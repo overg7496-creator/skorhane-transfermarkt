@@ -166,6 +166,17 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("card.addEventListener('click',()=>send(item.prompt))", self.html)
         self.assertIn("refreshPersonalizedFeed();", self.html)
 
+    def test_drag_drop_custom_tactics_builder(self):
+        self.assertIn('id="skAiTacticsLab"', self.html)
+        self.assertIn("const TACTIC_FORMATIONS", self.html)
+        for formation in ("4-3-3", "4-2-3-1", "4-4-2", "3-5-2", "4-1-4-1"):
+            self.assertIn(formation, self.html)
+        self.assertIn("function tacticAssign(playerId,index)", self.html)
+        self.assertIn("button.draggable=true", self.html)
+        self.assertIn("addEventListener('drop'", self.html)
+        self.assertIn("localStorage.setItem(TACTIC_STORAGE_KEY", self.html)
+        self.assertIn("send(tacticPrompt())", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
