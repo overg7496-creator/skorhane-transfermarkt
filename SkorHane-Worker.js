@@ -4980,7 +4980,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
   if (!playerId) return { ...out, err: "geçersiz Transfermarkt oyuncu kimliği" };
   const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v10:" + playerId, async () => {
     // Legacy route: this RPC now reads only a ready snapshot and queues a cache miss.
-    const value = await tmDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
+    const value = await profileDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
     return { body: value, ttl: value && value.player ? 60 : 5 };
   })).body;
   const currentSquad = bundle && bundle.current_squad && typeof bundle.current_squad === "object" ? bundle.current_squad : {};
