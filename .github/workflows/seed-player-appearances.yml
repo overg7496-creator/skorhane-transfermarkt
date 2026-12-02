@@ -9,7 +9,7 @@ on:
         description: "Transfermarkt lig kodları"
         required: false
         type: string
-        default: "TR1,GB1,ES1,L1,IT1,FR1"
+        default: "TR1,TR2,GB1,ES1,L1,IT1,FR1"
       seasons:
         description: "Sezon başlangıç yılları"
         required: false
@@ -31,7 +31,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: skorhane-player-appearance-history
+  group: skorhane-priority-profile-player-appearance-history
   cancel-in-progress: false
 
 jobs:
@@ -39,18 +39,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
       FELIPE_API_BASE: http://127.0.0.1:8000
       FELIPE_DELAY_MIN_SECONDS: "1.0"
       FELIPE_DELAY_MAX_SECONDS: "1.5"
       TM_MAX_HISTORY_MATCH_PAGES: "20"
+      TM_PROFILE_SCOPE_ONLY: "true"
       FELIPE_HISTORY_MAX_PLAYER_SEASONS_PER_RUN: "1200"
       FELIPE_HISTORY_MAX_RUNTIME_SECONDS: "19800"
       GITHUB_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       GITHUB_REF_NAME: ${{ github.ref_name }}
-      DCARIBOU_COMPETITIONS: ${{ github.event.inputs.competitions || 'TR1,GB1,ES1,L1,IT1,FR1' }}
+      DCARIBOU_COMPETITIONS: ${{ github.event.inputs.competitions || 'TR1,TR2,GB1,ES1,L1,IT1,FR1' }}
       DCARIBOU_SEASONS: ${{ github.event.inputs.seasons || '2022,2023,2024,2025,2026' }}
       TM_HISTORY_CONTINUATION_DEPTH: ${{ github.event.inputs.continuation_depth || '0' }}
       TM_HISTORY_MAX_CONTINUATIONS: "20"
@@ -65,6 +66,20 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Validate dedicated profile database target
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          expected = "https://olhrzxtwpxdwsnifpnlu.supabase.co"
+          actual = os.environ.get("SUPABASE_URL", "").rstrip("/")
+          if actual != expected:
+              raise SystemExit("Historical appearance import is restricted to the dedicated player-profile Supabase project.")
+          if not os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+              raise SystemExit("Dedicated player-profile Supabase key is missing.")
+          print("Verified: history import targets only the dedicated player-profile database.")
+          PY
 
       - name: Validate sync script
         run: |
