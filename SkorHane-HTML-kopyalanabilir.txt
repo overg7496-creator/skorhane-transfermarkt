@@ -6194,7 +6194,7 @@ document.addEventListener('click',e=>{
           name:group&&(group.name||group.title||group.key)||'',
           stats:entries.slice(0,18).map(item=>{
             const stat=item&&item.stat&&typeof item.stat==='object'?item.stat:item||{};
-            return {name:stat.name||stat.title||stat.key||item&&item.name||'',value:stat.value??stat.total??item&&item.value??item&&item.total??null};
+            return {name:stat.name||stat.title||stat.key||item&&item.name||'',value:stat.value??stat.total??(item&&item.value)??(item&&item.total)??null};
           }).filter(item=>item.name&&item.value!=null)
         };
       });
@@ -6206,7 +6206,7 @@ document.addEventListener('click',e=>{
         name:p.name||p.full_name||'',
         pos:p.pos||p.position||'',
         position:p.position||p.pos||'',
-        number:p.number??entry&&entry.number??null,
+        number:p.number??(entry&&entry.number)??null,
         rating:p.rating??null,
         ratingSource:p.ratingSource||p.rating_source||'',
         formationLine:p.formationLine??p.formation_line??null,
