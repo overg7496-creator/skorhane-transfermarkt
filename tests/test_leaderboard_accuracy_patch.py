@@ -80,11 +80,15 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes", self.worker)
         self.assertIn("tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload", self.worker)
         self.assertIn("tm-league-data:v6:", self.worker)
-        self.assertIn("tm-team-data:v3:", self.worker)
+        self.assertIn("tm-team-data:v4:", self.worker)
         self.assertIn("match-absences-transfermarkt:v4:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("player-recent:v9:", self.worker)
-        self.assertIn("team-player-photos:v3:", self.worker)
+        self.assertIn("team-player-photos:v5:", self.worker)
+        self.assertIn("tm-team-data:v4:", self.worker)
+        self.assertIn("normalizedStatsScope", self.worker)
+        self.assertIn("statsSeasonFilter", self.worker)
+        self.assertIn("appearancesCompetitionFilter", self.worker)
         self.assertIn("Transfermarkt mevki ve portrelerini oyuncu adıyla eşleştir", self.worker)
         self.assertIn("tmPositionRole(tmPlayer.position) || roleByPlayer.get(id)", self.worker)
         self.assertIn("const profilePositionById=", self.worker)
@@ -115,7 +119,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("apiFootballLeagueFixtures(env, \"tur.2\", season)", self.worker)
 
     def test_cup_and_european_match_preview_falls_back_to_domestic_tm_roster(self):
-        start = self.worker.index("async function tmTeamData(env, code, year, teamName) {")
+        start = self.worker.index("async function tmTeamData(env, code, year, teamName, statsScope = "all") {")
         end = self.worker.index("async function tmPlayer(env, id, preparedBundle = null) {", start)
         team_reader = self.worker[start:end]
         self.assertIn("if (!competitionIds.length && !tmCompetitionIdForCode(code))", team_reader)
@@ -169,7 +173,10 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('data-league-expand="${kind}"', self.html)
         self.assertIn("team:db.teamStats||db.team||{}", self.html)
         self.assertIn("async function loadMatchLineupPhotos(view)", self.html)
-        self.assertIn("skorhane-lineup-spacing-overlap-fix-20261202", self.html)
+        self.assertIn("skorhane-lineup-sofascore-size-20261202", self.html)
+        self.assertIn("clamp(920px,230vw,1180px)", self.html)
+        self.assertIn("eventTeamPhotoMaps", self.html)
+        self.assertIn("scope='+encodeURIComponent(scope)", self.html)
         self.assertIn("match-pre-absence-note", self.html)
         self.assertIn("Transfermarkt oyuncu sakatlık ve ceza kayıtları", self.html)
         self.assertIn("Transfermarkt · 2026/27 sezonunda kaydedilen maç", self.html)
@@ -202,7 +209,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
     def test_worker_reads_canonical_transfermarkt_season_stats(self):
         start = self.worker.index("async function tmLeagueData(env, code, year) {")
-        end = self.worker.index("async function tmTeamData(env, code, year, teamName) {", start)
+        end = self.worker.index("async function tmTeamData(env, code, year, teamName, statsScope = "all") {", start)
         league_reader = self.worker[start:end]
         self.assertIn("tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes", league_reader)
         self.assertIn("tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,competition_id,season_id", league_reader)
