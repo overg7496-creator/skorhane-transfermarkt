@@ -137,6 +137,16 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("Muhtemel diziliş tahtası", self.html)
         self.assertIn("includeStats?metricStats(p.stats):[]", self.html)
 
+    def test_interactive_football_quiz_generation_and_scoring(self):
+        self.assertIn("quizQuestions", self.worker)
+        self.assertIn("correctIndex", self.worker)
+        self.assertIn("quizRequested", self.worker)
+        self.assertIn("question.explanation", self.worker)
+        self.assertIn("function drawQuiz(message)", self.html)
+        self.assertIn("completed===quiz.questions.length", self.html)
+        self.assertIn("score+'/'+quiz.questions.length", self.html)
+        self.assertIn("Doğru cevap.", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
