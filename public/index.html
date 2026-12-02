@@ -6187,7 +6187,7 @@ document.addEventListener('click',e=>{
     const side=x=>({id:String(x&&x.id||''),name:String(x&&x.name||''),logo:/^https:\/\//i.test(String(x&&x.logo||''))?String(x.logo).slice(0,350):''});
     const metricStats=stats=>{
       const groups=Array.isArray(stats)?stats:stats&&typeof stats==='object'?Object.entries(stats).map(([name,value])=>({name,value})):[];
-      return groups.slice(0,10).map(group=>{
+      return groups.slice(0,6).map(group=>{
         const raw=group&&(group.stats||group.metrics||group.values);
         const entries=Array.isArray(raw)?raw:raw&&typeof raw==='object'?Object.entries(raw).map(([name,value])=>({name,value})):[];
         return {
@@ -6199,7 +6199,7 @@ document.addEventListener('click',e=>{
         };
       });
     };
-    const cleanLineupEntry=entry=>{
+    const cleanLineupEntry=(entry,includeStats=true)=>{
       const p=entry&&entry.player&&typeof entry.player==='object'?entry.player:entry||{};
       const photo=p.logo||p.photo||p.image_url||p.imageUrl||'';
       const player={
@@ -6214,7 +6214,7 @@ document.addEventListener('click',e=>{
         pitchX:p.pitchX??p.pitch_x??null,
         pitchY:p.pitchY??p.pitch_y??null,
         photo:/^https:\/\//i.test(String(photo))?String(photo).slice(0,500):'',
-        stats:metricStats(p.stats)
+        stats:includeStats?metricStats(p.stats):[]
       };
       return {player,number:player.number,position:player.position};
     };
@@ -6224,8 +6224,8 @@ document.addEventListener('click',e=>{
       confirmed:x.confirmed!==false,
       lineupType:x.lineupType||'',
       coach:{name:x.coach&&x.coach.name||''},
-      startXI:(Array.isArray(x.startXI)?x.startXI:Array.isArray(x.players)?x.players:[]).slice(0,11).map(cleanLineupEntry),
-      substitutes:(Array.isArray(x.substitutes)?x.substitutes:[]).slice(0,15).map(cleanLineupEntry)
+      startXI:(Array.isArray(x.startXI)?x.startXI:Array.isArray(x.players)?x.players:[]).slice(0,11).map(entry=>cleanLineupEntry(entry,true)),
+      substitutes:(Array.isArray(x.substitutes)?x.substitutes:[]).slice(0,15).map(entry=>cleanLineupEntry(entry,false))
     }));
     const events=(Array.isArray(d.events)?d.events:[]).slice(0,50).map(e=>({
       minute:e.time&&(e.time.elapsed||e.time)||e.minute||'',
