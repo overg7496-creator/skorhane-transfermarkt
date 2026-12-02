@@ -147,6 +147,15 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("resolvedTmId", self.html)
         self.assertNotIn("playerstats.legacy.v13.", self.html)
         self.assertIn("fetchPlayerProfile(my.it).then(j=>{", self.html)
+        self.assertIn("TFF 1. Lig", self.html)
+        self.assertIn("rows.slice(0,5)", self.html)
+        self.assertIn('data-league-expand="${kind}"', self.html)
+        self.assertIn("team:db.teamStats||db.team||{}", self.html)
+        self.assertIn("async function loadMatchLineupPhotos(view)", self.html)
+        self.assertIn("skorhane-lineup-spacing-overlap-fix-20261202", self.html)
+        self.assertIn("match-pre-absence-note", self.html)
+        self.assertIn("Transfermarkt oyuncu sakatlık ve ceza kayıtları", self.html)
+        self.assertIn("Transfermarkt · 2026/27 sezonunda kaydedilen maç", self.html)
 
     def test_league_sync_writes_canonical_ids_and_versions_checkpoints(self):
         self.assertIn('"competition_id": str(target.get("competition_id") or "")', self.league_sync)
