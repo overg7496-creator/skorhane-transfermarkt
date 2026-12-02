@@ -547,6 +547,19 @@ body.drawer-open{overflow:hidden}
 @media(max-width:420px){.sk-ai-head{padding:10px}.sk-ai-head-actions{gap:3px}.sk-ai-head-actions button{padding:7px;font-size:10px}.sk-ai-prompts{grid-template-columns:1fr}.sk-ai-message{max-width:96%}}
 </style>
 
+
+<style id="skorhane-ai-entity-cards">
+.sk-ai-entities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0 2px}
+.sk-ai-entity-card{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:11px;background:rgba(128,140,155,.07);color:var(--tx);text-align:left;cursor:pointer}
+.sk-ai-entity-card:active{border-color:var(--acc);background:rgba(25,195,125,.1)}
+.sk-ai-entity-photo{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:9px;background:var(--card);overflow:hidden;color:var(--acc);font-size:15px;font-weight:900}
+.sk-ai-entity-photo img{width:100%;height:100%;object-fit:contain}
+.sk-ai-entity-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sk-ai-entity-info b{font-size:11px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-ai-entity-info small{font-size:9px;color:var(--mut);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:360px){.sk-ai-entities{grid-template-columns:1fr}}
+</style>
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -6071,11 +6084,52 @@ document.addEventListener('click',e=>{
   function addText(parent,text,className){
     const el=document.createElement('div');el.className=className||'';el.textContent=String(text||'');parent.appendChild(el);return el;
   }
+  function openEntity(entity){
+    try{
+      if(!entity||!entity.id||!entity.name)return;
+      close();
+      if(entity.type==='player'){
+        openPlayer({name:String(entity.name),team:String(entity.teamName||''),pos:String(entity.position||''),tm:String(entity.id),logo:String(entity.imageUrl||''),photo:String(entity.imageUrl||'')});
+        return;
+      }
+      if(entity.type==='team'){
+        const season=Number(entity.season)||currentTeamSeason();
+        openTeam(JSON.stringify([String(entity.id),String(entity.code||''),String(entity.name),String(entity.name),'','',season,String(entity.imageUrl||'')]));
+        return;
+      }
+      if(entity.type==='league'){
+        openLeague(String(entity.name),String(entity.code||entity.id),{logo:String(entity.imageUrl||'')});
+        return;
+      }
+      if(entity.type==='match'){
+        const current=cur&&cur.kind==='match'&&String(cur.id)===String(entity.id)?(cur.data||cur.base):null;
+        if(current)openMatch(String(entity.id),current);
+        else setAIError('Bu maçın güncel SkorHane maç bağlantısı bu sohbette bulunamadı.');
+      }
+    }catch(e){setAIError(e&&e.message||'Futbol kartı açılamadı.');}
+  }
   function drawMessage(message,index){
     const wrap=document.createElement('article');
     wrap.className='sk-ai-message '+(message.role==='user'?'user':'assistant');
     const text=document.createElement('div');text.className='sk-ai-message-text';text.textContent=message.content||'';wrap.appendChild(text);
     const meta=message.metadata||{};
+    if(message.role==='assistant'&&Array.isArray(meta.entities)&&meta.entities.length){
+      const entities=document.createElement('div');entities.className='sk-ai-entities';
+      meta.entities.slice(0,8).forEach(entity=>{
+        if(!entity||!['player','team','league','match'].includes(entity.type)||!entity.id||!entity.name)return;
+        const card=document.createElement('button');card.type='button';card.className='sk-ai-entity-card';
+        const photo=document.createElement('span');photo.className='sk-ai-entity-photo';
+        const safeImage=String(entity.imageUrl||'');
+        try{const u=new URL(safeImage);if(u.protocol==='https:'){const img=document.createElement('img');img.src=u.href;img.alt='';img.loading='lazy';photo.appendChild(img);}else photo.textContent=entity.type==='player'?'⚽':'✦';}catch(_){photo.textContent=entity.type==='player'?'⚽':'✦';}
+        const info=document.createElement('span');info.className='sk-ai-entity-info';
+        const name=document.createElement('b');name.textContent=entity.name;info.appendChild(name);
+        const sub=document.createElement('small');sub.textContent=entity.subtitle||({player:'Futbolcu profili',team:'Takım profili',league:'Lig sayfası',match:'Maç detayları'}[entity.type]||'SkorHane');info.appendChild(sub);
+        card.append(photo,info);
+        card.addEventListener('click',()=>openEntity(entity));
+        entities.appendChild(card);
+      });
+      if(entities.childElementCount)wrap.appendChild(entities);
+    }
     if(message.role==='assistant'){
       const metaRow=document.createElement('div');metaRow.className='sk-ai-message-meta';
       const confidence=document.createElement('span');confidence.className='sk-ai-confidence';
@@ -6228,7 +6282,7 @@ document.addEventListener('click',e=>{
       ai.conversationId=j.conversationId;ai.lastAssistantId=j.assistantMessageId;
       ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
         followups:j.followups||[],confidence:j.confidence||'low',
-        confidenceReason:j.confidenceReason||'',citations:j.citations||[],receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
+        confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
       }});
       renderMessages();
     }catch(e){
