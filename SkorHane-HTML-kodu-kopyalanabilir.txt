@@ -540,7 +540,15 @@ body.drawer-open{overflow:hidden}
         <button class="sk-ai-icon-btn" id="skAiClose" type="button" aria-label="Sohbeti kapat" title="Kapat">×</button>
       </div>
     </header>
-    <div class="sk-ai-context" id="skAiContextLabel">Futbol hakkında soru sor</div>
+    <div class="sk-ai-context-row">
+      <div class="sk-ai-context" id="skAiContextLabel">Futbol hakkında soru sor</div>
+      <select class="sk-ai-length" id="skAiAnswerLength" aria-label="Yanıt uzunluğu">
+        <option value="auto">Otomatik</option>
+        <option value="short">Kısa</option>
+        <option value="medium">Orta</option>
+        <option value="detailed">Detaylı</option>
+      </select>
+    </div>
     <div class="sk-ai-quick" id="skAiQuick"></div>
     <div class="sk-ai-messages" id="skAiMessages" aria-live="polite" aria-relevant="additions"></div>
     <div class="sk-ai-composer-wrap">
@@ -6212,7 +6220,9 @@ document.addEventListener('click',e=>{
 .sk-ai-logo svg{width:25px;height:25px}
 .sk-ai-head-actions{margin-left:auto;display:flex;gap:7px}
 .sk-ai-icon-btn{width:36px;height:36px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--tx);font-size:21px;line-height:1;cursor:pointer}
-.sk-ai-context{padding:8px 14px 0;color:var(--mut);font-size:11px}
+.sk-ai-context-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 0}
+.sk-ai-context{padding:0;color:var(--mut);font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-ai-length{max-width:132px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:6px 8px;font:inherit;font-size:10px;flex:0 0 auto}
 .sk-ai-quick{display:flex;gap:7px;overflow-x:auto;padding:8px 14px 10px;scrollbar-width:none}
 .sk-ai-quick:empty{display:none}
 .sk-ai-quick::-webkit-scrollbar{display:none}
@@ -6265,7 +6275,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const THREAD_KEY='skorhane.ai.activeThread.v1';
   const byId=id=>document.getElementById(id);
   const overlay=byId('skAiOverlay'),messagesEl=byId('skAiMessages'),inputEl=byId('skAiInput');
-  let token=localStorage.getItem(TOKEN_KEY)||'',conversationId='',scopeKey='',busy=false,pendingImage=null;
+  let token=localStorage.getItem(TOKEN_KEY)||'',conversationId='',scopeKey='',busy=false,pendingImage=null,answerLength='auto',memoryEnabled=false;
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const format=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
   const smallMatch=m=>{
@@ -6580,7 +6590,13 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     byId('skAiContextLabel').textContent=ctx?(ctx.kind==='match'?(ctx.league+' · '+String(ctx.date||'').replace('T',' ').slice(0,16)):((ctx.season?String(ctx.season)+' sezonu · ':'')+ctx.label)):'Futbol hakkında soru sor';
     setQuick(ctx);
     renderEmpty();
-    try{await ensureSession();await startThread(ctx);await loadMessages()}
+    try{
+      await ensureSession();
+      const prefData=await api('preferences'),prefs=prefData.preferences||{};
+      answerLength=prefs.answer_length||'auto';memoryEnabled=prefs.memory_enabled===true;
+      byId('skAiAnswerLength').value=answerLength;
+      await startThread(ctx);await loadMessages()
+    }
     catch(error){setError(error.message)}
     setTimeout(()=>inputEl.focus(),80);
   };
@@ -6634,6 +6650,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       const result=await api('chat',{
         conversation_id:conversationId,
         message,
+        answer_length:answerLength,
         match_context:context(),
         images:image?[image]:[]
       });
@@ -6663,6 +6680,11 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     }
     if(event.target.closest('#skAiAttach')){byId('skAiImageInput').click();return}
     if(event.target.closest('#skAiSend')){send();return}
+  });
+  byId('skAiAnswerLength').addEventListener('change',async event=>{
+    answerLength=event.target.value;
+    try{await api('preferences',{preferences:{answer_length:answerLength,memory_enabled:memoryEnabled}})}
+    catch(error){setError('Yanıt tercihi kaydedilemedi: '+error.message)}
   });
   byId('skAiImageInput').addEventListener('change',event=>addAttachment(event.target.files&&event.target.files[0]));
   inputEl.addEventListener('input',()=>{inputEl.style.height='auto';inputEl.style.height=Math.min(inputEl.scrollHeight,120)+'px'});
