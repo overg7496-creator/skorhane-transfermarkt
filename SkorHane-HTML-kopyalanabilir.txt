@@ -2184,7 +2184,7 @@ function pitchHTML(m,L,isPredicted=false){
           const left=index?point.x-group[index-1].x:Infinity;
           const right=index<group.length-1?group[index+1].x-point.x:Infinity;
           const nearest=Math.min(left,right);
-          const width=Number.isFinite(nearest)?Math.max(26,Math.min(56,nearest*boardWidth/100-3)):56;
+          const width=Number.isFinite(nearest)?Math.max(34,Math.min(82,nearest*boardWidth/100-6)):82;
           const crowded=Number.isFinite(nearest)&&nearest<13;
           const dx=crowded?(index%2===0?-3:3):0;
           const dy=crowded?(index%2===0?-9:9):0;
@@ -3101,31 +3101,109 @@ document.addEventListener('error',e=>{
 async function loadMatchEventPhotos(my){
   if(!my||my!==cur||my.kind!=='match'||my.eventPhotoLoading)return;
   const m=my.data||my.base;if(!m||!Array.isArray(m.events)||!m.events.length)return;
-  const code=matchLeagueCode(m);if(!code)return;
+  const code=matchLeagueCode(m)||'';
+  const fields=['player','assist','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'];
   const known=new Map();
-  const addPhoto=(p)=>{if(!p||typeof p!=='object')return;const name=p.name||p.full_name||p.short_name||'';const photo=p.image_url||p.photo||p.logo||'';if(name&&/^https?:\/\//i.test(String(photo)))known.set(playerNameKey(name),photo)};
+  const addPhoto=(p)=>{
+    if(!p||typeof p!=='object')return;
+    const name=p.name||p.full_name||p.short_name||p.player_name||'';
+    const photo=p.image_url||p.photo||p.logo||'';
+    if(name&&/^https?:\/\//i.test(String(photo)))known.set(playerNameKey(name),photo);
+  };
   for(const row of matchPlayerSource(m))addPhoto(row.player||row.person||row);
   for(const side of (m.lineups||[]))for(const item of [...(side.startXI||[]),...(side.substitutes||[])])addPhoto(item.player||item);
   const jobs=[],seen=new Set();
-  for(const event of m.events){for(const key of ['player','assist','sub_in_player','player_in','substitute','in_player']){let p=event&&event[key];if(!p)continue;if(typeof p!=='object'){p={name:String(p)};event[key]=p}const actor=p,name=actor.name||actor.full_name||actor.short_name||event[key+'_name']||'';if(!name)continue;const k=playerNameKey(name);if(!k||seen.has(k))continue;seen.add(k);if(known.has(k)){actor.image_url=known.get(k);continue}if(actor.image_url||actor.photo||actor.logo)continue;jobs.push({actor,name,team:event.team&&event.team.name||'',id:actor.id||actor.player_id||event.player_id||'',pos:actor.position||''});}}
-  const pending=jobs.filter(job=>!my.eventPhotoTried?.has(job.name));if(!pending.length)return;
-  my.eventPhotoTried=my.eventPhotoTried||new Set();pending.forEach(job=>my.eventPhotoTried.add(job.name));my.eventPhotoLoading=true;
+  for(const event of m.events){
+    for(const field of fields){
+      let actor=event&&event[field];if(!actor)continue;
+      if(typeof actor!=='object'){actor={name:String(actor)};event[field]=actor;}
+      const name=actor.name||actor.full_name||actor.short_name||actor.player_name||event[field+'_name']||'';
+      if(!name)continue;
+      const key=playerNameKey(name),team=event.team&&event.team.name||event.team_name||'';
+      const jobKey=key+'|'+playerNameKey(team);
+      if(!key||seen.has(jobKey))continue;seen.add(jobKey);
+      if(known.has(key)){actor.image_url=known.get(key);actor.photo=known.get(key);continue;}
+      if(/^https?:\/\//i.test(String(actor.image_url||actor.photo||actor.logo||'')))continue;
+      jobs.push({actor,name,team,id:actor.id||actor.player_id||event.player_id||'',pos:actor.position||''});
+    }
+  }
+  if(!jobs.length)return;
+  my.eventPhotoLoading=true;
+  const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const findPhoto=(map,name)=>{
+    const key=normalize(name),direct=map&&map[key];
+    if(/^https?:\/\//i.test(String(direct||'')))return direct;
+    const found=Object.entries(map||{}).find(([candidate])=>normalize(candidate)===key);
+    return found&&/^https?:\/\//i.test(String(found[1]||''))?found[1]:'';
+  };
   try{
-    let cursor=0;await Promise.all(Array.from({length:Math.min(4,pending.length)},async()=>{while(cursor<pending.length){const job=pending[cursor++];const team=job.team||((eventSideNameForPhoto(m,job.name,job.id))||'');if(!team)continue;const params=new URLSearchParams({name:job.name,team,code,season:String(matchSeasonYear(m)),player:String(job.id||''),pos:String(job.pos||'')});try{const result=await api('/pitch-player-photo?'+params.toString());const photo=String(result&&result.photo||'');if(/^https?:\/\//i.test(photo)&&cur===my){job.actor.image_url=photo;job.actor.photo=photo;}}catch(_){}}}));
-  }finally{my.eventPhotoLoading=false;if(cur===my&&my.data===m&&jobs.some(job=>job.actor.image_url||job.actor.photo))renderMatch()}
+    // The Worker returns all Transfermarkt portraits for a club in one cached response.
+    // This replaces one slow provider request for every single scorer/substitute.
+    if(!my.eventTeamPhotoMaps){
+      const sides=[m.teams&&m.teams.home,m.teams&&m.teams.away].filter(Boolean);
+      const results=await Promise.allSettled(sides.map(async side=>{
+        const name=String(side.name||'');if(!name)return {name,photos:{}};
+        const params=new URLSearchParams({team:name,code,season:String(matchSeasonYear(m))});
+        const result=await api('/pitch-team-player-photos?'+params.toString());
+        return {name,photos:result&&result.photos&&typeof result.photos==='object'?result.photos:{}};
+      }));
+      my.eventTeamPhotoMaps={};
+      results.forEach(item=>{
+        if(item.status!=='fulfilled'||!item.value.name)return;
+        my.eventTeamPhotoMaps[normalize(item.value.name)]=item.value.photos||{};
+      });
+    }
+    const unresolved=[];
+    for(const job of jobs){
+      const team=job.team||eventSideNameForPhoto(m,job.name,job.id)||'';
+      if(!team){unresolved.push({...job,team:''});continue;}
+      const map=my.eventTeamPhotoMaps[normalize(team)]||{};
+      const photo=findPhoto(map,job.name);
+      if(photo){job.actor.image_url=photo;job.actor.photo=photo;known.set(playerNameKey(job.name),photo);}
+      else unresolved.push({...job,team});
+    }
+    // A small fallback queue handles event actors omitted from the current squad snapshot.
+    my.eventPhotoTried=my.eventPhotoTried||new Set();
+    const pending=unresolved.filter(job=>{
+      const key=playerNameKey(job.name)+'|'+playerNameKey(job.team);
+      if(my.eventPhotoTried.has(key))return false;
+      if(!job.team)return false;
+      my.eventPhotoTried.add(key);return true;
+    });
+    let cursor=0;
+    await Promise.all(Array.from({length:Math.min(4,pending.length)},async()=>{
+      while(cursor<pending.length){
+        const job=pending[cursor++];
+        const params=new URLSearchParams({name:job.name,team:job.team,code,season:String(matchSeasonYear(m)),player:String(job.id||''),pos:String(job.pos||'')});
+        try{
+          const result=await api('/pitch-player-photo?'+params.toString());
+          const photo=String(result&&result.photo||'');
+          if(/^https?:\/\//i.test(photo)&&cur===my){
+            job.actor.image_url=photo;job.actor.photo=photo;
+          }
+        }catch(_){}
+      }
+    }));
+  }finally{
+    my.eventPhotoLoading=false;
+    if(cur===my&&my.data===m&&jobs.some(job=>/^https?:\/\//i.test(String(job.actor.image_url||job.actor.photo||''))))renderMatch();
+  }
 }
 function eventSideNameForPhoto(m,name,playerId=''){
   const key=playerNameKey(name),id=String(playerId||'');
   const same=(p)=>{const x=p&&typeof p==='object'?p:{};const pid=String(x.id||x.player_id||'');const pname=x.name||x.full_name||x.short_name||x.player_name||'';return (id&&pid===id)||(key&&pname&&playerNameKey(pname)===key)};
-  const event=(m.events||[]).find(e=>['player','assist','sub_in_player','player_in','substitute','in_player'].some(field=>same(e&&e[field])));
+  const event=(m.events||[]).find(e=>['player','assist','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'].some(field=>same(e&&e[field])));
+  const home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
+  const eventTeamId=String(event&&(event.team&&event.team.id||event.team_id||event.teamId)||'');
   if(event&&event.team&&event.team.name)return event.team.name;
+  if(eventTeamId&&eventTeamId===String(home.id||''))return home.name||'';
+  if(eventTeamId&&eventTeamId===String(away.id||''))return away.name||'';
   for(const side of (m.lineups||[])){
     for(const item of [...(side.startXI||[]),...(side.substitutes||[])]){
       const p=item&& (item.player||item)||{};
       if(same(p))return side.team&&side.team.name||'';
     }
   }
-  const home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
   for(const row of matchPlayerSource(m)){
     const p=row&& (row.player||row.person)||row||{};
     if(!same(p)&&!same(row))continue;
@@ -3973,17 +4051,16 @@ function addTeamStatPage(target,page){
 async function loadPitchTeamStats(my){
   if(!my||my!==cur||my.kind!=='team'||my.pitchTeamStatsLoading)return;
   const allOptions=teamCompetitionOptions(my.data),requested=my.teamStatsCode||'all';
-  const selected=requested==='all'
-    ? (allOptions.find(x=>x.code===my.code)||allOptions[0])
-    : allOptions.find(x=>x.code===requested);
-  const code=(requested==='all'?(my.code||selected&&selected.code):selected&&selected.code)||my.code||'';
+  const selected=requested==='all'?null:allOptions.find(x=>x.code===requested);
+  const code=requested==='all'?'all':(selected&&selected.code)||my.code||'';
+  const scope=requested==='all'?'all':'competition';
   if(!code){my.pitchTeamStatsError='Bu takım için Transfermarkt lig kodu bulunamadı.';renderTeam();return;}
-  my.pitchTeamStatsCompetition=requested==='all'?'Transfermarkt · '+code:(selected&&selected.name||code);
+  my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar':(selected&&selected.name||code);
   my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
   const req=++my.pitchTeamStatsReq,season=Number(my.season)||currentTeamSeason(),team=my.raw||my.name;
   renderTeam();
   try{
-    const result=await api('/tm-team-data?code='+encodeURIComponent(code)+'&season='+encodeURIComponent(season)+'&name='+encodeURIComponent(team));
+    const result=await api('/tm-team-data?code='+encodeURIComponent(code)+'&scope='+encodeURIComponent(scope)+'&season='+encodeURIComponent(season)+'&name='+encodeURIComponent(team));
     if(cur!==my||my.pitchTeamStatsReq!==req)return;
     if(!result||!result.found)throw new Error(result&&result.error||'Transfermarkt takım sezon verisi bulunamadı.');
     my.tmTeamData=result;
@@ -3992,7 +4069,7 @@ async function loadPitchTeamStats(my){
       totalMatches:Number(result.teamStats&&result.teamStats.matches)||0,failedMatches:0,
       source:'Transfermarkt',roster:result.roster||[]
     };
-    my.pitchTeamStatsCompetition='Transfermarkt · '+(selected&&selected.name||code);
+    my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar':(selected&&selected.name||code);
     my.pitchTeamStatsFailedCompetitions=[];
     if(my.data){
       my.data={
@@ -6328,20 +6405,22 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
 }
 </style>
 
-<style id="skorhane-lineup-spacing-overlap-fix-20261202">
-/* Final override: compact pitch markers and two-line labels so portraits never cover another player. */
-#shBody .pitch .pp{width:min(52px,14.5vw)!important;min-width:0!important;z-index:5!important}
-#shBody .pitch .pp .dot{width:clamp(34px,10.5vw,40px)!important;height:clamp(34px,10.5vw,40px)!important}
-#shBody .pitch .pp.compact .dot{width:clamp(32px,9.7vw,38px)!important;height:clamp(32px,9.7vw,38px)!important}
-#shBody .pitch .pp>.rating{display:block!important;width:max-content!important;min-width:21px!important;max-width:34px!important;margin:0 auto 1px!important;padding:1px 3px!important;font-size:8px!important;line-height:1.1!important}
-#shBody .pitch .pp .pn{display:-webkit-box!important;width:min(50px,14vw)!important;max-width:min(50px,14vw)!important;min-height:16px!important;white-space:normal!important;overflow:hidden!important;text-overflow:clip!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow-wrap:anywhere!important;word-break:normal!important;text-align:center!important;font-size:clamp(7px,1.8vw,8px)!important;line-height:1.1!important;margin:2px auto 0!important}
-#shBody .pitch .pp .dot img{object-fit:cover!important}
+<style id="skorhane-lineup-sofascore-size-20261202">
+/* Sofascore referansı: yarı saha başına daha uzun alan, aynı boyda 11 oyuncu ve geniş etiket aralıkları. */
+#shBody .pitch{height:clamp(920px,230vw,1180px)!important;min-height:920px!important;max-height:none!important}
+#shBody .pitch .pp{width:clamp(68px,16vw,88px)!important;min-width:68px!important;max-width:88px!important;z-index:5!important}
+#shBody .pitch .pp .dot,
+#shBody .pitch .pp.compact .dot{width:clamp(48px,12vw,68px)!important;height:clamp(48px,12vw,68px)!important}
+#shBody .pitch .pp>.rating{display:inline-block!important;width:max-content!important;min-width:26px!important;max-width:42px!important;margin:0 auto 2px!important;padding:2px 4px!important;font-size:9px!important;line-height:1.1!important}
+#shBody .pitch .pp .pn{display:block!important;width:min(82px,21vw)!important;max-width:min(82px,21vw)!important;min-height:16px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:normal!important;word-break:normal!important;text-align:center!important;font-size:clamp(8px,2.15vw,10px)!important;line-height:1.15!important;margin:3px auto 0!important}
+#shBody .pitch .pp .dot img{object-fit:contain!important;object-position:center center!important}
 @media(max-width:420px){
- #shBody .pitch .pp{width:46px!important}
- #shBody .pitch .pp .dot{width:34px!important;height:34px!important}
- #shBody .pitch .pp.compact .dot{width:32px!important;height:32px!important}
- #shBody .pitch .pp .pn{width:44px!important;max-width:44px!important;font-size:7px!important}
- #shBody .pitch .pp>.rating{font-size:7px!important;min-width:19px!important}
+ #shBody .pitch{height:clamp(920px,230vw,1080px)!important;min-height:920px!important}
+ #shBody .pitch .pp{width:68px!important;min-width:68px!important;max-width:68px!important}
+ #shBody .pitch .pp .dot,
+ #shBody .pitch .pp.compact .dot{width:48px!important;height:48px!important}
+ #shBody .pitch .pp .pn{width:66px!important;max-width:66px!important;font-size:8px!important}
+ #shBody .pitch .pp>.rating{font-size:8px!important;min-width:24px!important}
 }
 </style>
 
