@@ -560,6 +560,35 @@ body.drawer-open{overflow:hidden}
 @media(max-width:360px){.sk-ai-entities{grid-template-columns:1fr}}
 </style>
 
+
+<style id="skorhane-multi-comparison">
+.sk-compare-selected{display:flex;flex-direction:column;gap:7px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sk-compare-selected-title{font-size:11px;color:var(--mut);font-weight:750}
+.sk-compare-selected-items{display:flex;flex-wrap:wrap;gap:6px}
+.sk-compare-selected-pill{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:18px;background:var(--bg);font-size:11px}
+.sk-compare-selected-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-compare-selected-pill button{border:0;background:transparent;color:var(--mut);font-size:14px;cursor:pointer;line-height:1}
+.sk-compare-limit-note{color:var(--mut);font-size:10px}
+.sk-compare-dialog .compare-metric-table{overflow-x:auto;overscroll-behavior-x:contain}
+.sk-compare-dialog .compare-metric-row{width:max-content;min-width:100%;grid-template-columns:minmax(100px,1.2fr) repeat(2,minmax(88px,1fr))}
+.sk-compare-dialog .compare-metric-row[data-columns="3"]{grid-template-columns:minmax(100px,1.2fr) repeat(3,minmax(88px,1fr))}
+.sk-compare-dialog .compare-metric-row[data-columns="4"]{grid-template-columns:minmax(100px,1.2fr) repeat(4,minmax(88px,1fr))}
+.sk-compare-dialog .compare-metric-row[data-columns="5"]{grid-template-columns:minmax(100px,1.2fr) repeat(5,minmax(88px,1fr))}
+.compare-radar-panel{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.compare-radar-panel h4{font-size:12px;margin-bottom:4px}
+.compare-radar-note{font-size:10px;color:var(--mut);line-height:1.4;margin-top:6px}
+.compare-radar-svg{display:block;width:100%;max-width:420px;margin:0 auto;height:auto}
+.compare-radar-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;margin-top:7px}
+.compare-radar-legend span{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--mut)}
+.compare-radar-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+@media(max-width:560px){
+ .sk-compare-dialog .compare-metric-row{width:max-content;min-width:100%;grid-template-columns:minmax(95px,1.1fr) repeat(2,minmax(82px,1fr));}
+ .sk-compare-dialog .compare-metric-row[data-columns="3"]{grid-template-columns:minmax(95px,1.1fr) repeat(3,minmax(82px,1fr))}
+ .sk-compare-dialog .compare-metric-row[data-columns="4"]{grid-template-columns:minmax(95px,1.1fr) repeat(4,minmax(82px,1fr))}
+ .sk-compare-dialog .compare-metric-row[data-columns="5"]{grid-template-columns:minmax(95px,1.1fr) repeat(5,minmax(82px,1fr))}
+}
+</style>
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -4508,14 +4537,73 @@ function compareFormatMetric(key,value){
   if(key==="rating"){const n=Number(value);return Number.isFinite(n)?n.toFixed(2):"—";}
   return Number.isFinite(Number(value))?new Intl.NumberFormat("tr-TR").format(Number(value)):String(value);
 }
+function renderComparisonRadar(items){
+  if(!Array.isArray(items)||items.length<2)return "";
+  const definitions=[["goals","Gol"],["assists","Asist"],["matches","Maç"],["minutes","Dakika"],["rating","Maç puanı"]];
+  const metrics=definitions.filter(([field])=>items.every(item=>item[field]!=null&&Number.isFinite(Number(item[field]))));
+  if(metrics.length<3)return "";
+  const maxValues=metrics.map(([field])=>Math.max(1,...items.map(item=>Math.max(0,Number(item[field])||0))));
+  const cx=180,cy=135,r=90;
+  const angle=index=>-Math.PI/2+(Math.PI*2*index/metrics.length);
+  const point=(index,value)=>({x:cx+Math.cos(angle(index))*r*value,y:cy+Math.sin(angle(index))*r*value});
+  let svg='<svg class="compare-radar-svg" viewBox="0 0 360 270" role="img" aria-label="Oyuncuların seçili istatistiklerde göreli karşılaştırma grafiği">';
+  [0.25,0.5,0.75,1].forEach(scale=>{
+    const coords=metrics.map((m,i)=>{const p=point(i,scale);return p.x.toFixed(1)+','+p.y.toFixed(1)}).join(' ');
+    svg+='<polygon points="'+coords+'" fill="none" stroke="var(--line)" stroke-width="1"/>';
+  });
+  metrics.forEach((metric,i)=>{
+    const p=point(i,1),labelX=cx+Math.cos(angle(i))*(r+21),labelY=cy+Math.sin(angle(i))*(r+21);
+    svg+='<line x1="'+cx+'" y1="'+cy+'" x2="'+p.x.toFixed(1)+'" y2="'+p.y.toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>';
+    svg+='<text x="'+labelX.toFixed(1)+'" y="'+labelY.toFixed(1)+'" fill="var(--mut)" font-size="10" text-anchor="middle" dominant-baseline="middle">'+esc(metric[1])+'</text>';
+  });
+  const colors=['#19c37d','#4a9eff','#ff9f43','#bd8cff','#ff647c'];
+  items.forEach((item,seriesIndex)=>{
+    const coords=metrics.map(([field],i)=>{
+      const normalized=Math.max(0,Math.min(1,(Number(item[field])||0)/maxValues[i]));
+      const p=point(i,normalized);
+      return p.x.toFixed(1)+','+p.y.toFixed(1);
+    }).join(' ');
+    const color=colors[seriesIndex%colors.length];
+    svg+='<polygon points="'+coords+'" fill="'+color+'" fill-opacity=".10" stroke="'+color+'" stroke-width="2"/>';
+    metrics.forEach(([field],i)=>{
+      const normalized=Math.max(0,Math.min(1,(Number(item[field])||0)/maxValues[i]));
+      const p=point(i,normalized);
+      svg+='<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="3.4" fill="'+color+'"/>';
+    });
+  });
+  svg+='</svg>';
+  const legend=items.map((item,i)=>'<span><i class="compare-radar-dot" style="background:'+colors[i%colors.length]+'"></i>'+esc(item.name||("Oyuncu "+(i+1)))+'</span>').join('');
+  return '<div class="compare-radar-panel"><h4>Göreli istatistik grafiği</h4>'+svg+'<div class="compare-radar-legend">'+legend+'</div><div class="compare-radar-note">Her eksen, seçtiğin oyuncuların kendi aralarındaki en yüksek değeri 100 kabul edilerek ölçeklenir. Mevki ve rol farkları ayrıca değerlendirilmelidir; grafik tek başına oyuncu üstünlüğü anlamına gelmez.</div></div>';
+}
 function renderComparisonTable(type,first,second){
+  const items=[first,...(Array.isArray(second)?second:second?[second]:[])].filter(Boolean).slice(0,5);
   const labels=type==="player"?[["matches","Maç"],["goals","Gol"],["assists","Asist"],["minutes","Dakika"],["rating","Son maç puanı ortalaması"],["marketValue","Piyasa değeri"]]:[["form","Son maç formu"],["matches","Maç"],["wins","Galibiyet"],["draws","Beraberlik"],["losses","Mağlubiyet"],["goalsFor","Atılan gol"],["goalsAgainst","Yenilen gol"],["points","Puan"]];
   const cell=(item,field)=>field==="form"?(item.form||"—"):compareFormatMetric(field,item[field]);
-  const photo=item=>item.photo?'<img src="'+esc(item.photo)+'" alt="" loading="eager">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
-  return '<div class="compare-result-grid"><div class="compare-person-card">'+photo(first)+'<b>'+esc(first.name||"—")+'</b></div><div class="compare-person-card">'+photo(second)+'<b>'+esc(second.name||"—")+'</b></div></div><div class="compare-metric-table">'+labels.map(([field,label])=>'<div class="compare-metric-row"><span>'+label+'</span><b>'+esc(cell(first,field))+'</b><b>'+esc(cell(second,field))+'</b></div>').join("")+'</div>';
+  const photo=item=>item.photo&&/^https?:\/\//i.test(String(item.photo))?'<img src="'+esc(item.photo)+'" alt="" loading="lazy">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
+  const columns=Math.max(1,items.length);
+  const people='<div class="compare-result-grid" style="grid-template-columns:repeat('+columns+',minmax(0,1fr));min-width:max(100%,'+(columns*108)+'px)">'+items.map(item=>'<div class="compare-person-card">'+photo(item)+'<b>'+esc(item.name||"—")+'</b></div>').join('')+'</div>';
+  const metricRows=labels.map(([field,label])=>'<div class="compare-metric-row" data-columns="'+columns+'"><span>'+label+'</span>'+items.map(item=>'<b>'+esc(cell(item,field))+'</b>').join('')+'</div>').join('');
+  const metrics='<div class="compare-metric-table">'+metricRows+'</div>';
+  const radar=type==="player"?renderComparisonRadar(items):"";
+  return people+radar+metrics;
 }
 let comparisonState=null;
 function closeComparisonPicker(){const node=document.getElementById("skCompareOverlay");if(node)node.remove();comparisonState=null;}
+function renderComparisonSelections(state,overlay){
+  if(!state||!overlay)return;
+  const target=overlay.querySelector(".sk-compare-selected");if(!target)return;
+  const all=[state.primary,...(state.secondaries||[])];
+  target.innerHTML='<div class="sk-compare-selected-title">Seçilen '+all.length+'/5 '+(state.type==="player"?"oyuncu":"takım")+'</div><div class="sk-compare-selected-items">'+all.map((item,index)=>'<div class="sk-compare-selected-pill"><span>'+esc(item.name||"—")+'</span>'+(index>0?'<button type="button" data-compare-remove="'+(index-1)+'" aria-label="Seçimi kaldır">×</button>':'<small>İlk</small>')+'</div>').join('')+'</div><div class="sk-compare-limit-note">En az 2, en fazla 5 kayıt karşılaştırılır. Farklı mevki ve roller ayrıca dikkate alınmalıdır.</div>';
+  const output=overlay.querySelector(".sk-compare-output");
+  if(all.length>=2)output.innerHTML=renderComparisonTable(state.type,state.primary,state.secondaries);
+  else output.innerHTML='<div class="compare-placeholder">Karşılaştırma için en az bir kayıt daha seç.</div>';
+}
+function removeComparisonCandidate(index){
+  const state=comparisonState,overlay=document.getElementById("skCompareOverlay");
+  if(!state||!overlay||!Number.isInteger(index)||index<0||index>=state.secondaries.length)return;
+  state.secondaries.splice(index,1);
+  renderComparisonSelections(state,overlay);
+}
 function openComparisonPicker(type){
   if(!cur||!["player","team"].includes(type))return;
   const primary=type==="player"?{
@@ -4525,9 +4613,9 @@ function openComparisonPicker(type){
     ...compareTeamMetrics(cur.pitchTeamStats||cur.data&&cur.data.tmTeamData||cur.data||{},{name:cur.name,logo:cur.logo}),
     rawInfo:cur.data,rawStats:cur.pitchTeamStats,item:{name:cur.name,logo:cur.logo}
   };
-  comparisonState={type,primary,secondary:null,items:[],request:0,season:Number(cur.season||cur.pitchRecentSeason)||currentTeamSeason(),code:type==="team"?(cur.teamStatsCode&&cur.teamStatsCode!=="all"?cur.teamStatsCode:teamCompetitionOptions(cur.data||{} )[0]&&teamCompetitionOptions(cur.data||{})[0].code)||cur.code||"tur.1":"",teamName:cur.name||"",playerInfo:cur.info,playerStats:cur.stats};
+  comparisonState={type,primary,secondaries:[],pendingKeys:new Set(),items:[],request:0,season:Number(cur.season||cur.pitchRecentSeason)||currentTeamSeason(),code:type==="team"?(cur.teamStatsCode&&cur.teamStatsCode!=="all"?cur.teamStatsCode:teamCompetitionOptions(cur.data||{} )[0]&&teamCompetitionOptions(cur.data||{})[0].code)||cur.code||"tur.1":"",teamName:cur.name||"",playerInfo:cur.info,playerStats:cur.stats};
   const overlay=document.createElement("div");overlay.id="skCompareOverlay";overlay.className="sk-compare-overlay";
-  overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma":"Takım Karşılaştırma")+'</b><small>İkinci '+(type==="player"?"oyuncuyu":"takımı")+' ara ve seç</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırılacak ikinci kaydı seç.</div></div></div>';
+  overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma Laboratuvarı":"Takım Karşılaştırma Laboratuvarı")+'</b><small>2–5 '+(type==="player"?"oyuncu":"takım")+' seçebilirsin</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-selected"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırmak için en az bir kayıt daha seç.</div></div></div>';
   document.body.appendChild(overlay);
   if(type==="team"&&comparisonState.code){
     const primaryState=comparisonState;
@@ -4540,7 +4628,7 @@ function openComparisonPicker(type){
         teamStats,
         form:teamStats.form||primaryState.primary.form
       },{name:primaryState.teamName,logo:primaryState.primary.photo});
-      if(primaryState.secondary)overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable("team",primaryState.primary,primaryState.secondary);
+      renderComparisonSelections(primaryState,overlay);
     }).catch(()=>{});
   }
   const input=overlay.querySelector(".sk-compare-search");let timer=null;
@@ -4555,12 +4643,19 @@ function openComparisonPicker(type){
       }catch(error){overlay.querySelector(".sk-compare-results").innerHTML='<div class="empty">'+esc(error.message||"Arama yapılamadı.")+'</div>';}
     },220);
   });
+  renderComparisonSelections(comparisonState,overlay);
   input.focus();
 }
 async function loadComparisonCandidate(item){
   const state=comparisonState;if(!state||!item)return;
   const overlay=document.getElementById("skCompareOverlay");if(!overlay)return;
-  overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verileri yükleniyor…</div>';
+  const key=state.type==="player"?String(item.tm||item.af||item.espn||item.tsdb||item.slug||item.name||"").toLowerCase():String(item.id||item.code||item.name||"").toLowerCase();
+  if(!key)return;
+  if(state.secondaries.some(entry=>entry.key===key)||state.pendingKeys.has(key))return;
+  if(state.secondaries.length+state.pendingKeys.size>=4){
+    const note=overlay.querySelector(".sk-compare-limit-note");if(note)note.textContent="En fazla 5 kayıt karşılaştırılabilir.";return;
+  }
+  state.pendingKeys.add(key);renderComparisonSelections(state,overlay);
   try{
     let candidate;
     if(state.type==="player"){
@@ -4579,11 +4674,20 @@ async function loadComparisonCandidate(item){
       candidate=compareTeamMetrics(statsData,item);
     }
     if(comparisonState!==state)return;
-    state.secondary=candidate;
-    overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable(state.type,state.primary,candidate);
+    candidate.key=key;
+    state.secondaries.push(candidate);
+    state.selectionError="";
   }catch(error){
     if(comparisonState!==state)return;
-    overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verisi alınamadı: '+esc(error.message||"Bilinmeyen hata")+'</div>';
+    state.selectionError="Karşılaştırma verisi alınamadı: "+String(error&&error.message||"Bilinmeyen hata");
+  }finally{
+    state.pendingKeys.delete(key);
+    if(comparisonState===state){
+      renderComparisonSelections(state,overlay);
+      if(state.selectionError){
+        const note=overlay.querySelector(".sk-compare-limit-note");if(note)note.textContent=state.selectionError;
+      }
+    }
   }
 }
 async function loadSearchTransfermarktPhotos(view){
@@ -6013,6 +6117,8 @@ document.addEventListener('click',e=>{
   if(compareTeam&&cur&&cur.kind==='team'){openComparisonPicker('team');return;}
   const compareClose=e.target.closest('[data-compare-close]');
   if(compareClose){closeComparisonPicker();return;}
+  const compareRemove=e.target.closest('[data-compare-remove]');
+  if(compareRemove&&comparisonState){removeComparisonCandidate(Number(compareRemove.dataset.compareRemove));return;}
   const comparePick=e.target.closest('[data-compare-index]');
   if(comparePick&&comparisonState){loadComparisonCandidate(comparisonState.items[Number(comparePick.dataset.compareIndex)]);return;}
   if(e.target.id==='skCompareOverlay'){closeComparisonPicker();}
