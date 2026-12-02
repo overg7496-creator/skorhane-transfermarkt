@@ -4639,6 +4639,29 @@ async function tmTeamData(env, code, year, teamName) {
     if (found.length===1) return {...found[0],requestedCompetition:code};
     return {found:false,competitionId:competitionIds.join("+"),season:Number(year),seasons:[Number(year)],roster:[],players:{},teamStats:{},error:found.length>1?"Takım adı birden fazla Transfermarkt kulübüyle eşleşti.":"Bu takımın seçilen sezon Transfermarkt kadro kaydı bulunamadı."};
   }
+  if (!competitionIds.length && !tmCompetitionIdForCode(code)) {
+    const priorityIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
+    const results=await Promise.all(priorityIds.map(id=>tmTeamData(env,id,year,teamName).catch(()=>({found:false}))));
+    const unique=new Map();
+    for(const result of results){
+      if(!result||!result.found)continue;
+      const key=String(result.clubId||result.team&&result.team.id||"");
+      if(key)unique.set(key,result);
+    }
+    if(unique.size===1){
+      const domestic=[...unique.values()][0];
+      return {
+        ...domestic,
+        requestedCompetition:code,
+        statsBasisCompetition:domestic.code,
+        statsBasis:"Transfermarkt · kulübün öncelikli yerel lig sezonu"
+      };
+    }
+    return {
+      found:false,competitionId:code,season:Number(year),seasons:[Number(year)],roster:[],players:{},teamStats:{},
+      error:unique.size>1?"Bu takım adı birden fazla öncelikli lig kadrosunda eşleşti.":"Bu kulüp için öncelikli yedi ligde Transfermarkt sezon kadrosu bulunamadı."
+    };
+  }
   const competitionId = competitionIds[0] || tmCompetitionIdForCode(code);
   const season = String(year), nameKey = teamSearchKey(teamName);
   if (!competitionId || !nameKey) return {found:false,roster:[],players:{},seasons:[Number(season)]};
