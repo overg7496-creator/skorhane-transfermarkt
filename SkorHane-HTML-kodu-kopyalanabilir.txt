@@ -6430,7 +6430,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     }
     return null;
   };
-  const api=async(
   const api=async(action,data={})=>{
     const headers={'Content-Type':'application/json','apikey':AI_PUBLIC_KEY};
     if(token)headers['X-Skorhane-AI-Session']=token;
@@ -6531,7 +6530,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       const button=document.createElement('button');button.type='button';button.className='sk-ai-chip';button.textContent=value;button.dataset.skAiFollowup=value;host.appendChild(button);
     });
   };
-  const setBusy=
   const setBusy=value=>{
     busy=value;byId('skAiSend').disabled=value;byId('skAiSend').textContent=value?'…':'';
     if(!value)byId('skAiSend').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-6-8-2Zm8 2 8-10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -6552,7 +6550,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     conversationId=String(created.conversation.id);scopeKey=nextScope;
     localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
   };
-  const loadMessages=async()=>{
   const loadMessages=async()=>{
     messagesEl.innerHTML='';
     try{
@@ -6580,7 +6577,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     catch(error){setError(error.message)}
     setTimeout(()=>inputEl.focus(),80);
   };
-  const close=()=>
   const close=()=>{overlay.hidden=true;overlay.setAttribute('aria-hidden','true')};
   const newThread=async()=>{
     const ctx=context();
@@ -6598,7 +6594,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       renderEmpty();
     }catch(error){setError(error.message)}
   };
-  const clearAttachment=()=>
   const clearAttachment=()=>{
     pendingImage=null;byId('skAiAttachmentPreview').hidden=true;byId('skAiAttachmentPreview').innerHTML='';byId('skAiImageInput').value='';
   };
