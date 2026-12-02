@@ -6241,6 +6241,7 @@ document.addEventListener('click',e=>{
 .sk-ai-meta{font-size:10px;color:var(--mut);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sk-ai-sources{width:100%;max-width:100%;display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
 .sk-ai-sources b{font-size:10px;color:var(--mut);font-weight:700}
+.sk-ai-inline-cite{color:var(--acc);font-weight:800;text-decoration:underline;text-underline-offset:2px;white-space:normal}
 .sk-ai-sources a{font-size:11px;color:var(--acc);text-decoration:underline;overflow-wrap:anywhere}
 .sk-ai-sources small{font-size:9px;color:var(--mut);margin-top:-4px}
 .sk-ai-action{border:0;background:none;color:var(--mut);font-size:10px;padding:2px;cursor:pointer}
@@ -6277,7 +6278,26 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const overlay=byId('skAiOverlay'),messagesEl=byId('skAiMessages'),inputEl=byId('skAiInput');
   let token=localStorage.getItem(TOKEN_KEY)||'',conversationId='',scopeKey='',busy=false,pendingImage=null,answerLength='auto',memoryEnabled=false;
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const format=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+  const format=(s,sources=[])=>{
+    const value=String(s==null?'':s);
+    const inline=text=>esc(text).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+    const citations=(Array.isArray(sources)?sources:[])
+      .filter(c=>Number.isInteger(c.start_index)&&Number.isInteger(c.end_index)&&c.start_index>=0&&c.end_index>c.start_index&&c.end_index<=value.length&&/^https?:\/\//i.test(String(c.url||'')))
+      .sort((a,b)=>a.start_index-b.start_index);
+    if(!citations.length)return inline(value);
+    let output='',cursor=0;
+    citations.forEach(c=>{
+      if(c.start_index<cursor)return;
+      let url='';
+      try{const parsed=new URL(c.url);if(!['http:','https:'].includes(parsed.protocol))return;url=parsed.href}catch(_){return}
+      output+=inline(value.slice(cursor,c.start_index));
+      const label=value.slice(c.start_index,c.end_index)||c.title||'Kaynak';
+      output+='<a class="sk-ai-inline-cite" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+inline(label)+'</a>';
+      cursor=c.end_index;
+    });
+    output+=inline(value.slice(cursor));
+    return output;
+  };
   const smallMatch=m=>{
     if(!m)return null;
     const fx=m.fixture||{},status=fx.status||{},home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{},goals=m.goals||{};
@@ -6473,7 +6493,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   };
   const renderMessage=(role,content,meta={})=>{
     const row=document.createElement('article');row.className='sk-ai-row '+(role==='user'?'user':'assistant');
-    const bubble=document.createElement('div');bubble.className='sk-ai-bubble';bubble.innerHTML=format(content);
+    const bubble=document.createElement('div');bubble.className='sk-ai-bubble';bubble.innerHTML=format(content,meta.sources);
     row.appendChild(bubble);
     if(role==='assistant'){
       const followups=Array.isArray(meta.followups)?meta.followups:[];
