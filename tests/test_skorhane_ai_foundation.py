@@ -41,6 +41,8 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         for tool in (
             "skorhane_search_players",
             "skorhane_get_player_profile",
+            "skorhane_compare_players",
+            "skorhane_get_league_overview",
             "skorhane_search_teams",
             "skorhane_get_team_roster",
         ):
@@ -91,6 +93,9 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn('verifiedPlayers.get(id)', self.worker)
         self.assertIn('gpt-6.2-sol', self.worker)
         self.assertIn('gpt-6.2-astra', self.readme)
+        self.assertIn('maxOutputTokens', self.worker)
+        self.assertIn('reasoningEffort', self.worker)
+        self.assertIn('usage: answer.usage || null', self.worker)
 
     def test_clickable_entity_cards_deep_link_to_skorhane_pages(self):
         self.assertIn('className=\'sk-ai-entities\'', self.html)
