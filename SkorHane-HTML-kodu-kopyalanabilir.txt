@@ -601,6 +601,18 @@ body.drawer-open{overflow:hidden}
 .sk-ai-image-preview span{min-width:0;flex:1;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
 .sk-ai-image-preview button{width:28px;height:28px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--mut);font-size:17px;cursor:pointer}
 .sk-ai-image-badge{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:var(--mut);font-size:10px}
+.sk-ai-tactical-board{margin:10px 0 2px;padding:10px;border:1px solid var(--line);border-radius:13px;background:rgba(25,195,125,.045);overflow:hidden}
+.sk-ai-tactical-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}
+.sk-ai-tactical-heading b{font-size:12px}
+.sk-ai-tactical-heading small{color:var(--mut);font-size:10px}
+.sk-ai-tactical-visual{width:100%;overflow:hidden}
+.sk-ai-tactical-visual .pitch{width:100%;height:clamp(600px,150vw,860px);min-height:600px;aspect-ratio:auto}
+.sk-ai-tactical-visual .pp{width:50px}
+.sk-ai-tactical-visual .dot{width:37px;height:37px}
+.sk-ai-tactical-visual .pn{font-size:8px}
+.sk-ai-tactical-visual .ph{font-size:11px;padding:6px 2px}
+.sk-ai-tactical-visual .pitch-layout-warning,.sk-ai-tactical-visual .pnote{color:var(--mut);font-size:10px;text-align:center;padding:10px}
+
 
 </head>
 <body>
@@ -6172,15 +6184,48 @@ document.addEventListener('click',e=>{
   function matchContext(){
     if(!cur||cur.kind!=='match')return null;
     const d=cur.data||cur.base||{},f=d.fixture||{},s=f.status||{},l=d.league||{},t=d.teams||{};
-    const side=(x)=>({id:String(x&&x.id||''),name:String(x&&x.name||''),logo:/^https:\/\//i.test(String(x&&x.logo||''))?String(x.logo).slice(0,350):''});
-    const lineups=(Array.isArray(d.lineups)?d.lineups:[]).slice(0,2).map(x=>({
-      team:x.team&&x.team.name||x.teamName||'',
-      formation:x.formation||'',
-      startXI:(Array.isArray(x.startXI)?x.startXI:Array.isArray(x.players)?x.players:[]).slice(0,16).map(p=>({
-        name:p.name||p.player&&p.player.name||'',
+    const side=x=>({id:String(x&&x.id||''),name:String(x&&x.name||''),logo:/^https:\/\//i.test(String(x&&x.logo||''))?String(x.logo).slice(0,350):''});
+    const metricStats=stats=>{
+      const groups=Array.isArray(stats)?stats:stats&&typeof stats==='object'?Object.entries(stats).map(([name,value])=>({name,value})):[];
+      return groups.slice(0,10).map(group=>{
+        const raw=group&&(group.stats||group.metrics||group.values);
+        const entries=Array.isArray(raw)?raw:raw&&typeof raw==='object'?Object.entries(raw).map(([name,value])=>({name,value})):[];
+        return {
+          name:group&&(group.name||group.title||group.key)||'',
+          stats:entries.slice(0,18).map(item=>{
+            const stat=item&&item.stat&&typeof item.stat==='object'?item.stat:item||{};
+            return {name:stat.name||stat.title||stat.key||item&&item.name||'',value:stat.value??stat.total??item&&item.value??item&&item.total??null};
+          }).filter(item=>item.name&&item.value!=null)
+        };
+      });
+    };
+    const cleanLineupEntry=entry=>{
+      const p=entry&&entry.player&&typeof entry.player==='object'?entry.player:entry||{};
+      const photo=p.logo||p.photo||p.image_url||p.imageUrl||'';
+      const player={
+        name:p.name||p.full_name||'',
+        pos:p.pos||p.position||'',
         position:p.position||p.pos||'',
-        number:p.number==null?null:Number(p.number)
-      }))
+        number:p.number??entry&&entry.number??null,
+        rating:p.rating??null,
+        ratingSource:p.ratingSource||p.rating_source||'',
+        formationLine:p.formationLine??p.formation_line??null,
+        formationSlot:p.formationSlot??p.formation_slot??null,
+        pitchX:p.pitchX??p.pitch_x??null,
+        pitchY:p.pitchY??p.pitch_y??null,
+        photo:/^https:\/\//i.test(String(photo))?String(photo).slice(0,500):'',
+        stats:metricStats(p.stats)
+      };
+      return {player,number:player.number,position:player.position};
+    };
+    const lineups=(Array.isArray(d.lineups)?d.lineups:[]).slice(0,2).map(x=>({
+      team:side(x.team||{id:x.teamId||'',name:x.teamName||'',logo:x.teamLogo||''}),
+      formation:x.formation||'',
+      confirmed:x.confirmed!==false,
+      lineupType:x.lineupType||'',
+      coach:{name:x.coach&&x.coach.name||''},
+      startXI:(Array.isArray(x.startXI)?x.startXI:Array.isArray(x.players)?x.players:[]).slice(0,11).map(cleanLineupEntry),
+      substitutes:(Array.isArray(x.substitutes)?x.substitutes:[]).slice(0,15).map(cleanLineupEntry)
     }));
     const events=(Array.isArray(d.events)?d.events:[]).slice(0,50).map(e=>({
       minute:e.time&&(e.time.elapsed||e.time)||e.minute||'',
@@ -6195,7 +6240,7 @@ document.addEventListener('click',e=>{
     }));
     return {matchId:String(cur.id||f.id||''),sourceUpdatedAt:d.updatedAt||d.fetchedAt||d.cachedAt||null,data:{
       fixture:{id:f.id||cur.id||'',date:f.date||'',status:{short:s.short||f.status||'',elapsed:s.elapsed==null?null:s.elapsed},venue:f.venue&&f.venue.name||''},
-      league:{name:l.name||'',country:l.country||'',round:l.round||''},
+      league:{name:l.name||'',country:l.country||'',round:l.round||'',code:matchLeagueCode(d)||''},
       teams:{home:side(t.home),away:side(t.away)},
       goals:d.goals||{home:null,away:null},
       events,lineups,statistics
@@ -6246,6 +6291,21 @@ document.addEventListener('click',e=>{
       const attachment=document.createElement('div');attachment.className='sk-ai-image-badge';
       attachment.textContent='📎 Futbol görseli eklendi'+(meta.attachmentName?' · '+meta.attachmentName:'')+' · Görsel dosyası saklanmadı';
       wrap.appendChild(attachment);
+    }
+    if(message.role==='assistant'&&meta.tacticalBoard&&meta.tacticalBoard.available){
+      const boardMeta=meta.tacticalBoard;
+      const currentMatch=cur&&cur.kind==='match'&&String(cur.id||'')===String(boardMeta.matchId||'')? (cur.data||cur.base):null;
+      if(currentMatch&&Array.isArray(currentMatch.lineups)&&currentMatch.lineups.length>=2){
+        const board=document.createElement('section');board.className='sk-ai-tactical-board';
+        const heading=document.createElement('div');heading.className='sk-ai-tactical-heading';
+        const strong=document.createElement('b');strong.textContent=boardMeta.predicted?'Muhtemel diziliş tahtası':'Maçın taktik tahtası';heading.appendChild(strong);
+        const note=document.createElement('small');note.textContent='SkorHane maç kadrosu ve mevcut oyuncu puanları';heading.appendChild(note);
+        board.appendChild(heading);
+        const visual=document.createElement('div');visual.className='sk-ai-tactical-visual';
+        visual.innerHTML=pitchHTML(currentMatch,currentMatch.lineups,!!boardMeta.predicted);
+        board.appendChild(visual);
+        wrap.appendChild(board);
+      }
     }
     if(message.role==='assistant'&&Array.isArray(meta.entities)&&meta.entities.length){
       const entities=document.createElement('div');entities.className='sk-ai-entities';
@@ -6448,7 +6508,7 @@ document.addEventListener('click',e=>{
       if(imageDataUrl&&ai.pendingImageDataUrl===imageDataUrl)clearImageAttachment();
       ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
         followups:j.followups||[],confidence:j.confidence||'low',
-        confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
+        confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],tacticalBoard:j.tacticalBoard||null,receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
       }});
       renderMessages();
     }catch(e){
