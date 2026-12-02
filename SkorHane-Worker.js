@@ -4641,7 +4641,7 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   }
   if (!competitionIds.length && !tmCompetitionIdForCode(code)) {
     const priorityIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
-    const results=await Promise.all(priorityIds.map(id=>tmTeamData(env,id,year,teamName).catch(()=>({found:false}))));
+    const results=await Promise.all(priorityIds.map(id=>tmTeamData(env,id,year,teamName,statsScope).catch(()=>({found:false}))));
     const unique=new Map();
     for(const result of results){
       if(!result||!result.found)continue;
@@ -10103,8 +10103,8 @@ export default {
         const teamName = (q.get("team") || "").trim().slice(0, 100);
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const year = Number(q.get("season") || seasonStartYear());
-        if (!teamName || !code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım fotoğrafı isteği." }, 400);
-        const cacheKey = "team-player-photos:v4:" + [pitchNorm(teamName), code, year].join(":");
+        if (!teamName || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım fotoğrafı isteği." }, 400);
+        const cacheKey = "team-player-photos:v5:" + [pitchNorm(teamName), code || "tm-all", year].join(":");
         res = await cached(cacheKey, async () => {
           const photos = await tmTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
           if(pitchApiKey(env)&&Object.keys(photos).length===0){
