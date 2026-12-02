@@ -3824,7 +3824,7 @@ function loadTeamData(my){
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
     my.rosterNote='';my.rerr='';
-    my.pitchTeamStats={team:db.team||{},players:db.players||{},done:true,totalMatches:Number(db.teamStats&&db.teamStats.matches)||0,failedMatches:0};
+    my.pitchTeamStatsReq=(my.pitchTeamStatsReq||0)+1;my.pitchTeamStatsLoading=false;my.pitchTeamStats={team:db.teamStats||{},players:db.players||{},done:true,totalMatches:Number(db.teamStats&&db.teamStats.matches)||0,failedMatches:0,source:'Transfermarkt'};
     my.pitchTeamStatsCompetition='Transfermarkt · '+season;my.pitchTeamStatsError='';
     if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
     else my.data={...my.data,team:{...(my.data.team||{}),...(db.team||{})},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};
@@ -3923,42 +3923,44 @@ function addTeamStatPage(target,page){
 }
 async function loadPitchTeamStats(my){
   if(!my||my!==cur||my.kind!=='team'||my.pitchTeamStatsLoading)return;
-  my.teamStatsCode=my.teamStatsCode||'all';
-  const allOptions=teamCompetitionOptions(my.data),opts=my.teamStatsCode==='all'?allOptions:allOptions.filter(x=>x.code===my.teamStatsCode),selected=opts[0];
-  if(!selected){my.pitchTeamStatsError='Bu takım için PitchAPI lig eşleşmesi bulunamadı.';renderTeam();return}
-  my.pitchTeamStatsCompetition=my.teamStatsCode==='all'?'Tüm Ligler':selected.name;my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
-  my.pitchTeamStats={team:{matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,form:[]},players:{},done:false,totalMatches:0,failedMatches:0};
-  const req=++my.pitchTeamStatsReq,season=Number(my.season)||currentTeamSeason(),team=my.raw||my.name;renderTeam();
+  const allOptions=teamCompetitionOptions(my.data),requested=my.teamStatsCode||'all';
+  const selected=requested==='all'
+    ? (allOptions.find(x=>x.code===my.code)||allOptions[0])
+    : allOptions.find(x=>x.code===requested);
+  const code=(requested==='all'?(my.code||selected&&selected.code):selected&&selected.code)||my.code||'';
+  if(!code){my.pitchTeamStatsError='Bu takım için Transfermarkt lig kodu bulunamadı.';renderTeam();return;}
+  my.pitchTeamStatsCompetition=requested==='all'?'Transfermarkt · '+code:(selected&&selected.name||code);
+  my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
+  const req=++my.pitchTeamStatsReq,season=Number(my.season)||currentTeamSeason(),team=my.raw||my.name;
+  renderTeam();
   try{
-    const competitions=my.teamStatsCode==='all'?allOptions:opts,failed=[];let succeeded=0;
-    for(const comp of competitions){
-      let offset=0,guard=0,done=false;
-      try{
-        while(!done&&guard++<30){
-          const page=await api('/pitch-team-stats?code='+encodeURIComponent(comp.code)+'&season='+encodeURIComponent(season)+'&team='+encodeURIComponent(team)+'&offset='+offset+'&limit=20');
-          if(cur!==my||my.pitchTeamStatsReq!==req)return;
-          addTeamStatPage(my.pitchTeamStats,page);my.pitchTeamStats.totalMatches+=Number(page.totalMatches)||0;my.pitchTeamStats.failedMatches+=Number(page.failedMatches)||0;
-          const next=Number(page.nextOffset);done=!!page.done||!Number.isInteger(next)||next<=offset;offset=next;
-        }
-        if(!done)throw new Error('Sayfalama sınırına ulaşıldı.');
-        succeeded++;
-      }catch(error){
-        if(cur!==my||my.pitchTeamStatsReq!==req)return;
-        failed.push(comp.name+': '+(error&&error.message||String(error)));
-      }
+    const result=await api('/tm-team-data?code='+encodeURIComponent(code)+'&season='+encodeURIComponent(season)+'&name='+encodeURIComponent(team));
+    if(cur!==my||my.pitchTeamStatsReq!==req)return;
+    if(!result||!result.found)throw new Error(result&&result.error||'Transfermarkt takım sezon verisi bulunamadı.');
+    my.tmTeamData=result;
+    my.pitchTeamStats={
+      team:result.teamStats||{},players:result.players||{},done:true,
+      totalMatches:Number(result.teamStats&&result.teamStats.matches)||0,failedMatches:0,
+      source:'Transfermarkt',roster:result.roster||[]
+    };
+    my.pitchTeamStatsCompetition='Transfermarkt · '+(selected&&selected.name||code);
+    my.pitchTeamStatsFailedCompetitions=[];
+    if(my.data){
+      my.data={
+        ...my.data,
+        team:{...(my.data.team||{}),...(result.team||{})},
+        players:result.players||my.data.players||{},
+        roster:result.roster||my.data.roster||[],
+        teamStats:result.teamStats||{}
+      };
     }
-    my.pitchTeamStatsFailedCompetitions=failed;
-    if(!succeeded)throw new Error(failed[0]||'Seçilen liglerde takım istatistik verisi bulunamadı.');
-    // Oyuncu portreleri eksik kaldığında PitchAPI fotoğraf indeksiyle tamamla.
-    const photoCodes=competitions.map(x=>x.code);
-    for(const code of photoCodes){
-      try{const photoResult=await api('/pitch-team-player-photos?code='+encodeURIComponent(code)+'&season='+encodeURIComponent(season)+'&team='+encodeURIComponent(team));if(cur!==my||my.pitchTeamStatsReq!==req)return;const photos=photoResult&&photoResult.photos&&typeof photoResult.photos==='object'?photoResult.photos:{};const entries=Object.entries(photos);for(const player of Object.values(my.pitchTeamStats.players||{})){if(player.photo)continue;const key=playerNameKey(player.name||'');const match=entries.find(([name,url])=>url&&playerNameKey(name)===key);if(match)player.photo=match[1];}}catch(_){ }
-    }
-    my.pitchTeamStats.done=true;
-  }catch(e){if(cur===my&&my.pitchTeamStatsReq===req)my.pitchTeamStatsError=e.message||String(e)}
-  finally{if(cur===my&&my.pitchTeamStatsReq===req){my.pitchTeamStatsLoading=false;renderTeam()}}
+    if(Array.isArray(result.roster)&&result.roster.length)my.roster=result.roster;
+  }catch(error){
+    if(cur===my&&my.pitchTeamStatsReq===req)my.pitchTeamStatsError=error&&error.message||String(error);
+  }finally{
+    if(cur===my&&my.pitchTeamStatsReq===req){my.pitchTeamStatsLoading=false;renderTeam();}
+  }
 }
-
 function teamTab(t){
   cur.tab=t;const my=cur,d=my.data,season=Number(my.season)||currentTeamSeason();
   if(d&&(t==='kadro'||t==='ozet')&&!my.roster&&!my.rerr&&!my.rosterLoading){
