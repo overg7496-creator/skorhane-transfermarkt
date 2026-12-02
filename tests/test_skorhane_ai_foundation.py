@@ -158,6 +158,14 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("textContent='PDF'", self.html)
         self.assertNotIn("</script></body></html>", self.html)
 
+    def test_personalized_ai_home_uses_existing_favorites_without_auto_requests(self):
+        self.assertIn("readTeamFavoriteNames()", self.html)
+        self.assertIn("readPlayerFavorites()", self.html)
+        self.assertIn("function refreshPersonalizedFeed()", self.html)
+        self.assertIn("Takip ettiklerin için futbol gündemi", self.html)
+        self.assertIn("card.addEventListener('click',()=>send(item.prompt))", self.html)
+        self.assertIn("refreshPersonalizedFeed();", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
