@@ -556,6 +556,8 @@ body.drawer-open{overflow:hidden}
       <button type="button" data-sk-ai-module="quiz"><span>?</span> Bilgi testi</button>
       <button type="button" data-sk-ai-module="report"><span>▤</span> Rapor</button>
       <button type="button" data-sk-ai-module="share"><span>↗</span> Paylaş</button>
+      <button type="button" data-sk-ai-module="history"><span>◷</span> Geçmiş</button>
+      <button type="button" data-sk-ai-module="recommendations"><span>★</span> Öneriler</button>
     </div>
     <div class="sk-ai-quick" id="skAiQuick"></div>
     <div class="sk-ai-messages" id="skAiMessages" aria-live="polite" aria-relevant="additions"></div>
@@ -5942,9 +5944,9 @@ document.addEventListener('click',e=>{
   const playerFav=e.target.closest('[data-player-fav]');
   if(playerFav&&cur&&cur.kind==='player'){togglePlayerFavorite(cur.it);return;}
   const comparePlayer=e.target.closest('[data-compare-player]');
-  if(comparePlayer&&cur&&cur.kind==='player'){openComparisonPicker('player');return;}
+  if(comparePlayer&&cur&&cur.kind==='player'){if(window.SkorHaneModules)window.SkorHaneModules.openComparison('player');else openComparisonPicker('player');return;}
   const compareTeam=e.target.closest('[data-compare-team]');
-  if(compareTeam&&cur&&cur.kind==='team'){openComparisonPicker('team');return;}
+  if(compareTeam&&cur&&cur.kind==='team'){if(window.SkorHaneModules)window.SkorHaneModules.openComparison('team');else openComparisonPicker('team');return;}
   const compareClose=e.target.closest('[data-compare-close]');
   if(compareClose){closeComparisonPicker();return;}
   const comparePick=e.target.closest('[data-compare-index]');
@@ -6374,7 +6376,15 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         starting:(Array.isArray(side.startXI)?side.startXI:[]).slice(0,11).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}}),
         substitutes:(Array.isArray(side.substitutes)?side.substitutes:[]).slice(0,9).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}})
       }));
-      return {...compact,kind:'match',lineups,displayedAt:new Date().toISOString()};
+      const pitch=m.pitch||{};
+      const liveAnalytics={
+        live:pitch.live||null,
+        advanced:pitch.advanced||null,
+        momentum:pitch.momentum||null,
+        shots:pitch.shots||null,
+        analyticsCheckedAt:pitch.analyticsCheckedAt||null
+      };
+      return {...compact,kind:'match',lineups,liveAnalytics,displayedAt:new Date().toISOString()};
     }
     if(cur.kind==='player'){
       const it=cur.it||{},info=cur.info||{},stats=cur.stats||{},tm=stats.tm||info.tm||{},bio=Object.assign({},info.bio||{},stats.bio||{});
@@ -6549,7 +6559,8 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     if(ctx&&ctx.kind==='match')prompts=[
       'Bu maçın şu ana kadarki gidişatını analiz et',
       'Hangi takım hangi bölgede üstün?',
-      'Kadro ve taktikleri karşılaştır'
+      'Kadro ve taktikleri karşılaştır',
+      ...(ctx.status&&['1H','2H','HT','ET','P','LIVE','INT'].includes(ctx.status)?['Canlı verilerle maçın gidişatını ve olası değişimleri analiz et']:[])
     ];
     else if(ctx&&ctx.kind==='player')prompts=[
       'Bu futbolcunun kariyer gelişimini sezon sezon incele',
@@ -6720,6 +6731,19 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
   });
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden)close()});
+  window.SkorHaneAIClient={
+    open,
+    close,
+    api,
+    send:(text)=>send(text),
+    loadConversation:async(id,scope)=>{
+      conversationId=String(id||'');
+      scopeKey=String(scope||'main');
+      localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+      overlay.hidden=false;overlay.setAttribute('aria-hidden','false');
+      await loadMessages();
+    }
+  };
 })();
 </script>
 
@@ -6808,6 +6832,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const $=(selector,root=document)=>root.querySelector(selector);
   const $$=(selector,root=document)=>Array.from(root.querySelectorAll(selector));
   const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const localDateInput=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
   const state={overlay:null,quiz:null,searchSeq:0,compare:null,tactic:null,report:null};
   const titleMap={match:'Maç Raporu',player:'Futbolcu Raporu',team:'Takım Raporu',league:'Lig Raporu',st:'Puan Durumu Raporu'};
   const snapshot=()=>{
@@ -6882,10 +6907,10 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       try{
         let rows=[];
         if(type==='match'){
-          const date=$('#skModSearchDate',body)?.value||new Date().toLocaleDateString('en-CA');
+          const date=$('#skModSearchDate',body)?.value||localDateInput();
           const parts=await Promise.all([0,1].map(part=>api('/fixtures?date='+encodeURIComponent(date)+'&part='+part)));
           const fixtures=parts.flatMap(result=>Array.isArray(result.response)?result.response:[]);
-          const normalize=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+          const normalize=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ');
           const words=normalize(query).split(/\s+/).filter(Boolean);
           rows=fixtures.filter(match=>{
             const home=match.teams&&match.teams.home||{},away=match.teams&&match.teams.away||{};
@@ -6910,7 +6935,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     $('#skModSearchQuery',body).addEventListener('keydown',e=>{if(e.key==='Enter')run()});
     $('#skModSearchType',body).addEventListener('change',event=>{
       const isMatch=event.target.value==='match';$('#skModSearchDateWrap',body).hidden=!isMatch;
-      if(isMatch)$('#skModSearchDate',body).value=new Date().toLocaleDateString('en-CA');
+      if(isMatch)$('#skModSearchDate',body).value=localDateInput();
     });
     body.addEventListener('click',event=>{
       const pick=event.target.closest('[data-sk-mod-search-pick]');if(!pick)return;
@@ -7025,7 +7050,8 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   };
   const openQuiz=()=>{
     const body=openOverlay('Futbol bilgi testi','Kolay, orta veya zor · 5 soruluk kısa test');
-    body.innerHTML='<div class="sk-ai-search-row"><div class="sk-ai-field"><label>Zorluk</label><select id="skQuizDifficulty" class="sk-ai-search-input"><option value="easy">Kolay</option><option value="medium" selected>Orta</option><option value="hard">Zor</option><option value="mixed">Karışık</option></select></div><div class="sk-ai-field"><label>Soru sayısı</label><select id="skQuizCount" class="sk-ai-search-input"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select></div></div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skQuizStart" type="button">Testi başlat</button></div><div id="skQuizArea"></div>';
+    const ctx=snapshot(),hasContext=ctx.kind!=='general';
+    body.innerHTML='<div class="sk-ai-search-row"><div class="sk-ai-field"><label>Zorluk</label><select id="skQuizDifficulty" class="sk-ai-search-input"><option value="easy">Kolay</option><option value="medium" selected>Orta</option><option value="hard">Zor</option><option value="mixed">Karışık</option></select></div><div class="sk-ai-field"><label>Soru sayısı</label><select id="skQuizCount" class="sk-ai-search-input"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select></div></div><div class="sk-ai-field" style="margin-top:8px"><label>Test konusu</label><select id="skQuizTopic" class="sk-ai-search-input"><option value="general">Genel futbol bilgisi</option><option value="page" '+(hasContext?'':'disabled')+'>Açık sayfadaki gerçek veriler</option></select></div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skQuizStart" type="button">Testi başlat</button></div><div id="skQuizArea"></div>';
     $('#skQuizDifficulty',body).addEventListener('change',event=>{
       $('#skQuizCount',body).disabled=event.target.value!=='mixed';
       if(event.target.value!=='mixed')$('#skQuizCount',body).value='5';
@@ -7033,11 +7059,46 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     $('#skQuizCount',body).disabled=true;
     $('#skQuizStart',body).addEventListener('click',()=>startQuiz(body));
   };
+  const pageQuizQuestions=ctx=>{
+    const make=(question,correct,wrong,explanation)=>{
+      const answers=[String(correct),...wrong.map(String)].sort(()=>Math.random()-.5);
+      return {q:question,a:answers,c:answers.indexOf(String(correct)),e:explanation};
+    };
+    const questions=[];
+    if(ctx.kind==='match'){
+      const teams=ctx.teams||{},label=(teams.home||'Ev sahibi')+' - '+(teams.away||'Deplasman');
+      questions.push(make('Açık maçta karşılaşan takımlar hangileri?',label,['Fenerbahçe - Galatasaray','Beşiktaş - Trabzonspor','Real Madrid - Barcelona'],'Bu cevap, açık SkorHane maç kartındaki takım adlarından oluşturuldu.'));
+      if(ctx.league)questions.push(make('Karşılaşmanın turnuvası hangisi?',ctx.league,['Hazırlık Maçı','Türkiye Kupası','Şampiyonlar Ligi'],'Turnuva adı maç bağlamından alındı.'));
+      const score=ctx.score&&ctx.score.home!=null?ctx.score.home+' - '+ctx.score.away:'Henüz başlamadı';
+      questions.push(make('Ekrandaki skor nedir?',score,['0 - 0','1 - 0','2 - 1'],'Skor, açık maç kartında görünen değerdir.'));
+      if(ctx.status)questions.push(make('Maçın durum kodu hangisi?',ctx.status,['FT','NS','HT'],'Durum kodu, maç verisinden alınmıştır.'));
+      if(ctx.events)questions.push(make('Bağlamda kaç maç olayı bulunuyor?',String(ctx.events.length),['0','3','10'],'Olay sayısı yalnızca yüklenmiş olay listesini sayar.'));
+    }else if(ctx.kind==='player'){
+      const p=ctx.player||{};
+      questions.push(make('Açık futbolcu profili kime ait?',p.name||ctx.label||'Bilinmiyor',['Arda Güler','Kylian Mbappé','Mohamed Salah'],'Oyuncu adı açık SkorHane profilinden alındı.'));
+      if(p.current_team||p.team)questions.push(make('Oyuncunun profilde görünen takımı hangisi?',p.current_team||p.team,['Real Madrid','Galatasaray','Manchester City'],'Takım bilgisi profilde görünen kayıttan alındı.'));
+      if(p.position)questions.push(make('Oyuncunun mevki bilgisi nedir?',p.position,['Kaleci','Stoper','Santrfor'],'Mevki bilgisi açık oyuncu profilinden alındı.'));
+      if(p.age)questions.push(make('Oyuncunun profildeki yaşı kaç?',String(p.age),['18','25','32'],'Yaş bilgisi profil verisinden alındı.'));
+      if(ctx.totals&&ctx.totals.goals!=null)questions.push(make('Görünen toplam gol verisi kaç?',String(ctx.totals.goals),['0','5','20'],'Gol sayısı oyuncu istatistik kaydından alındı.'));
+    }else if(ctx.kind==='team'){
+      questions.push(make('Açık takım profili hangi kulübe ait?',ctx.label,['Fenerbahçe','Liverpool','Bayern Münih'],'Takım adı açık profilden alındı.'));
+      if(ctx.season)questions.push(make('Görüntülenen sezon hangisi?',String(ctx.season),['2022','2023','2024'],'Sezon bilgisi takım profilinden alındı.'));
+      if(Array.isArray(ctx.roster))questions.push(make('Yüklenmiş kadro listesinde kaç oyuncu var?',String(ctx.roster.length),['11','18','25'],'Sayı, o anda yüklenmiş kadro listesindeki kayıtları sayar.'));
+      if(Array.isArray(ctx.matches))questions.push(make('Takım verisinde kaç maç kaydı var?',String(ctx.matches.length),['3','8','12'],'Sayı, açık takım verisindeki maç kayıtlarından hesaplandı.'));
+    }else if(ctx.kind==='league'){
+      questions.push(make('Açık lig profili hangisi?',ctx.label,['Süper Lig','Premier Lig','La Liga'],'Lig adı açık profilden alındı.'));
+      if(ctx.season)questions.push(make('Görüntülenen lig sezonu hangisi?',String(ctx.season),['2021','2022','2023'],'Sezon bilgisi açık lig profilinden alındı.'));
+      if(Array.isArray(ctx.fixtures))questions.push(make('Bağlamda kaç fikstür kaydı yüklü?',String(ctx.fixtures.length),['5','10','20'],'Sayı, açık lig bağlamında bulunan fikstür kayıtlarını sayar.'));
+    }
+    return questions;
+  };
   const startQuiz=body=>{
-    const difficulty=$('#skQuizDifficulty',body).value,count=Number($('#skQuizCount',body).value||5);
-    const bank=difficulty==='mixed'?Object.values(quizBank).flat():quizBank[difficulty];
-    const questions=bank.slice().sort(()=>Math.random()-.5).slice(0,difficulty==='mixed'?Math.min(15,count):5);
-    state.quiz={questions,index:0,score:0,answered:false,difficulty};renderQuizQuestion(body);
+    const difficulty=$('#skQuizDifficulty',body).value,count=Number($('#skQuizCount',body).value||5),topic=$('#skQuizTopic',body).value;
+    let bank=topic==='page'?pageQuizQuestions(snapshot()):(difficulty==='mixed'?Object.values(quizBank).flat():quizBank[difficulty]);
+    if(!bank.length){$('#skQuizArea',body).textContent='Bu sayfada test oluşturmak için yeterli veri henüz yüklenmedi.';return}
+    if(topic==='page'&&bank.length<5)bank=bank.concat(quizBank.medium);
+    const questions=bank.slice().sort(()=>Math.random()-.5).slice(0,Math.min(count,bank.length));
+    state.quiz={questions,index:0,score:0,answered:false,difficulty,topic};renderQuizQuestion(body);
   };
   const renderQuizQuestion=body=>{
     const quiz=state.quiz,out=$('#skQuizArea',body);
@@ -7091,11 +7152,23 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     }
     return '<div class="sk-ai-report-cover"><small>SKORHANE AI · ANALİZ RAPORU</small><h2>'+esc(name)+'</h2><p style="font-size:11px">Oluşturulma: '+new Date().toLocaleString('tr-TR')+'</p></div>'+sections.join('')+'<p class="sk-ai-hint">Kaynak: SkorHane ekranında o anda bulunan kayıtlar. Veri eksikliği olan alanlar “veri yok” olarak işaretlenmiştir.</p>';
   };
+  const printAIAnswer=()=>{
+    const row=$('.sk-ai-row.assistant').slice(-1)[0],bubble=row&&$('.sk-ai-bubble',row);
+    if(!bubble){alert('Önce SkorHane AI ile bir rapor yanıtı oluştur.');return}
+    const answer=bubble.innerText||'',heading=snapshot().label||'SkorHane AI Raporu';
+    const links=$('.sk-ai-sources a',row).map(a=>({title:a.textContent,url:a.href}));
+    const popup=window.open('','_blank');if(!popup){alert('PDF penceresi açılamadı.');return}
+    const list=links.length?'<h2>Kaynaklar</h2><ul>'+links.map(x=>'<li><a href="'+esc(x.url)+'">'+esc(x.title)+'</a></li>').join('')+'</ul>':'';
+    popup.document.open();
+    popup.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(heading)+'</title><style>body{font:14px/1.65 Arial,sans-serif;max-width:850px;margin:35px auto;padding:0 26px;color:#18231d}header{padding:24px;border-radius:12px;background:#0f5d3a;color:#fff}header small{letter-spacing:2px}h1{font-size:25px;margin:8px 0}main{white-space:pre-wrap;margin:25px 0}a{color:#08794c;overflow-wrap:anywhere}li{margin:7px 0}@media print{body{margin:0;max-width:none}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header><small>SKORHANE AI · RAPOR</small><h1>'+esc(heading)+'</h1><small>'+new Date().toLocaleString('tr-TR')+'</small></header><main>'+esc(answer)+'</main>'+list+'</body></html>');
+    popup.document.close();popup.focus();setTimeout(()=>popup.print(),500);
+  };
   const openReport=()=>{
     const ctx=snapshot(),body=openOverlay(titleMap[ctx.kind]||'Futbol Raporu',ctx.label||'SkorHane verilerinden oluşturuldu');
     state.report=ctx;
-    body.innerHTML='<div id="skAiReportPreview">'+reportHtml(ctx)+'</div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skAiReportPdf" type="button">PDF olarak dışa aktar</button><button class="sk-ai-secondary" id="skAiReportAsk" type="button">AI ile kapsamlılaştır</button><button class="sk-ai-secondary" id="skAiReportShare" type="button">Paylaşım görseli</button></div><p class="sk-ai-hint">PDF çıktısı cihazın yazdırma ekranında “PDF olarak kaydet” seçeneğiyle alınır. OpenAI anahtarı eklendiğinde AI ile kapsamlılaştırma kullanılabilir.</p>';
+    body.innerHTML='<div id="skAiReportPreview">'+reportHtml(ctx)+'</div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skAiReportPdf" type="button">Veri raporunu PDF kaydet</button><button class="sk-ai-secondary" id="skAiReportAsk" type="button">AI ile kapsamlı rapor hazırla</button><button class="sk-ai-secondary" id="skAiReportAnswerPdf" type="button">Son AI raporunu PDF kaydet</button><button class="sk-ai-secondary" id="skAiReportShare" type="button">Paylaşım görseli</button></div><p class="sk-ai-hint">PDF çıktısı cihazın yazdırma ekranında “PDF olarak kaydet” seçeneğiyle alınır. OpenAI anahtarı eklendiğinde AI ile kapsamlılaştırma kullanılabilir.</p>';
     $('#skAiReportPdf',body).addEventListener('click',()=>printReport(ctx));
+    $('#skAiReportAnswerPdf',body).addEventListener('click',printAIAnswer);
     $('#skAiReportAsk',body).addEventListener('click',()=>launchChat('Bu SkorHane raporundaki gerçek verileri kullanarak profesyonel bir futbol raporu hazırla. Başlıklar: yönetici özeti, performans, güçlü-zayıf yönler, dikkat edilmesi gereken eksik veriler, sonuç. Kaynak verilmemiş hiçbir bilgiyi uydurma. Veri: '+JSON.stringify(ctx).slice(0,12000)));
     $('#skAiReportShare',body).addEventListener('click',()=>shareTextCard(ctx.label,JSON.stringify(ctx,null,2).slice(0,1200)));
   };
@@ -7225,6 +7298,27 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       if(remove&&multiComparison){const index=Number(remove.dataset.skCompareRemove);if(index>0)multiComparison.extra.splice(index-1,1);renderMultiComparison(body)}
     });
   };
+  const openHistory=async()=>{
+    const client=window.SkorHaneAIClient;
+    if(!client){alert('Sohbet geçmişi şu anda açılamıyor.');return}
+    if($('#skAiOverlay')?.hidden)await client.open();
+    const body=openOverlay('Sohbet geçmişi','Bu tarayıcıdaki SkorHane AI konuşmaları');
+    body.innerHTML='<div class="sk-ai-module-note">Sohbetler yükleniyor…</div>';
+    try{
+      const data=await client.api('conversations'),rows=Array.isArray(data.conversations)?data.conversations:[];
+      body.innerHTML=rows.map((row,index)=>'<button class="sk-ai-search-result" type="button" data-sk-history-id="'+esc(row.id)+'" data-sk-history-scope="'+esc(row.scope||'main')+'"><span>'+esc(row.title||'Yeni sohbet')+'<small>'+esc(new Date(row.updated_at||row.created_at).toLocaleString('tr-TR'))+'</small></span><b>›</b></button>').join('')||'<div class="sk-ai-module-note">Henüz kayıtlı sohbet yok.</div>';
+      body.addEventListener('click',async event=>{
+        const button=event.target.closest('[data-sk-history-id]');if(!button)return;
+        closeOverlay();await client.loadConversation(button.dataset.skHistoryId,button.dataset.skHistoryScope);
+      });
+    }catch(error){body.textContent=error.message||'Sohbet geçmişi alınamadı.'}
+  };
+  const openRecommendations=()=>{
+    const players=(()=>{try{return JSON.parse(localStorage.getItem('skorhane_player_favorites_v1')||'[]')}catch(_){return []}})();
+    const teams=(()=>{try{return JSON.parse(localStorage.getItem('skorhane.teamFavoriteNames.v1')||'[]')}catch(_){return []}})();
+    const prefs={takip_edilen_futbolcular:players.slice(0,12).map(x=>x.name||x),takip_edilen_takimlar:teams.slice(0,12).map(x=>x.name||x),açık_sayfa:snapshot().label};
+    launchChat('Bana kişiselleştirilmiş futbol önerileri hazırla. Takip ettiğim kulüp ve futbolcuları önceliklendir. Takip listeme göre izlemeye değer maçlar, formda oyuncular, gelişmekte olan genç yetenekler ve takip etmeye değer ligler öner. Güncel bilgi gerekiyorsa web araması yap; kesin olmayan önerileri tahmin diye işaretle. Kullanıcı takip verileri: '+JSON.stringify(prefs));
+  };
   const launchModule=kind=>{
     if(kind==='search')return aiSearch();
     if(kind==='compare')return openMultiComparison(typeof cur!=='undefined'&&cur&&cur.kind==='team'?'team':'player');
@@ -7232,6 +7326,8 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     if(kind==='quiz')return openQuiz();
     if(kind==='report')return openReport();
     if(kind==='share')return openShare();
+    if(kind==='history')return openHistory();
+    if(kind==='recommendations')return openRecommendations();
   };
   document.addEventListener('click',event=>{
     const module=event.target.closest('[data-sk-ai-module]');
@@ -7239,7 +7335,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     const quizAnswer=event.target.closest('[data-sk-quiz-answer]');
     if(quizAnswer&&state.overlay){answerQuiz(state.overlay.querySelector('.sk-ai-module-body'),Number(quizAnswer.dataset.skQuizAnswer));return}
   });
-  window.SkorHaneModules={openSearch:aiSearch,openComparison:openMultiComparison,openTactics,openQuiz,openReport,openShare,close:closeOverlay};
+  window.SkorHaneModules={openSearch:aiSearch,openComparison:openMultiComparison,openTactics,openQuiz,openReport,openShare,openHistory,openRecommendations,close:closeOverlay};
   try{window.openComparisonPicker=openMultiComparison}catch(_){}
 })();
 </script>
