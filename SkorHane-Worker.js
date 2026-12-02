@@ -9201,7 +9201,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v4";
+const PROFILE_EDGE_VERSION = "v5";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
