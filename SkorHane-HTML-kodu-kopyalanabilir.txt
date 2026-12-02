@@ -523,9 +523,37 @@ body.drawer-open{overflow:hidden}
 <div id="iddaaPicker" class="iddaa-picker" hidden><div class="iddaa-picker-backdrop" data-iddaa-close></div><section class="iddaa-picker-panel"><div id="iddaaPickerBody"></div></section></div>
 
 <div class="sheet" id="sheet" hidden>
-  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div></div>
+  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="sk-ai-match-open" id="skAiMatchOpen" type="button" title="SkorHane AI" aria-label="SkorHane AI"><span class="sk-ai-mini-mark">AI</span></button></div>
   <div id="shBody"></div>
   <footer class="ft">SkorHane</footer>
+</div>
+
+<div class="sk-ai-overlay" id="skAiOverlay" hidden aria-hidden="true">
+  <section class="sk-ai-panel" role="dialog" aria-modal="true" aria-label="SkorHane AI">
+    <header class="sk-ai-head">
+      <div class="sk-ai-brand">
+        <span class="sk-ai-logo" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 8 5 3-2 6h-6l-2-6 5-3Zm-5 9-5 3 2 6 6 1 2-6m5-4 5 3-2 6-6 1-2-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>
+        <span><b>SkorHane AI</b><small id="skAiSubtitle">Futbolun akıllı analiz asistanı</small></span>
+      </div>
+      <div class="sk-ai-head-actions">
+        <button class="sk-ai-icon-btn" id="skAiNew" type="button" aria-label="Yeni sohbet" title="Yeni sohbet">＋</button>
+        <button class="sk-ai-icon-btn" id="skAiClose" type="button" aria-label="Sohbeti kapat" title="Kapat">×</button>
+      </div>
+    </header>
+    <div class="sk-ai-context" id="skAiContextLabel">Futbol hakkında soru sor</div>
+    <div class="sk-ai-quick" id="skAiQuick"></div>
+    <div class="sk-ai-messages" id="skAiMessages" aria-live="polite" aria-relevant="additions"></div>
+    <div class="sk-ai-composer-wrap">
+      <div class="sk-ai-attachment-preview" id="skAiAttachmentPreview" hidden></div>
+      <div class="sk-ai-composer">
+        <button class="sk-ai-attach" id="skAiAttach" type="button" title="Görsel ekle" aria-label="Görsel ekle">＋</button>
+        <input id="skAiImageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+        <textarea id="skAiInput" rows="1" maxlength="8000" placeholder="SkorHane AI'ya sor..." aria-label="Mesajını yaz"></textarea>
+        <button class="sk-ai-send" id="skAiSend" type="button" aria-label="Mesajı gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-6-8-2Zm8 2 8-10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="sk-ai-disclaimer">Yazılı sohbet · Görsel analiz desteklenir · Yanıtlar mevcut verinin sınırlarını belirtir</div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -6436,3 +6464,309 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
 .home-league-shortcut>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .home-league-shortcut:active{border-color:var(--acc);background:rgba(25,195,125,.12)}
 </style>
+
+
+<style id="skorhane-ai-ui-v1">
+.sk-ai-match-open{margin-left:auto;flex:0 0 38px;width:38px;height:38px;border:1px solid rgba(25,195,125,.42);border-radius:12px;background:linear-gradient(145deg,rgba(25,195,125,.2),rgba(25,195,125,.07));color:var(--acc);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.13)}
+.sk-ai-mini-mark{font-size:12px;font-weight:900;letter-spacing:-.7px}
+.sk-ai-overlay{position:fixed;inset:0;z-index:120;background:rgba(3,7,12,.72);display:flex;align-items:stretch;justify-content:center;padding:0}
+.sk-ai-overlay[hidden]{display:none!important}
+.sk-ai-panel{width:100%;max-width:720px;height:100%;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;overflow:hidden;border-left:1px solid var(--line);border-right:1px solid var(--line);animation:skAiIn .18s ease-out}
+@keyframes skAiIn{from{opacity:.65;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.sk-ai-head{min-height:64px;padding:10px 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);background:var(--card)}
+.sk-ai-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.sk-ai-brand>span:last-child{display:flex;flex-direction:column;min-width:0;gap:2px}
+.sk-ai-brand b{font-size:15px;line-height:1.2}
+.sk-ai-brand small{font-size:10px;color:var(--mut)}
+.sk-ai-logo{width:38px;height:38px;border-radius:12px;background:rgba(25,195,125,.13);color:var(--acc);display:grid;place-items:center;border:1px solid rgba(25,195,125,.35);flex:0 0 38px}
+.sk-ai-logo svg{width:25px;height:25px}
+.sk-ai-head-actions{margin-left:auto;display:flex;gap:7px}
+.sk-ai-icon-btn{width:36px;height:36px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--tx);font-size:21px;line-height:1;cursor:pointer}
+.sk-ai-context{padding:8px 14px 0;color:var(--mut);font-size:11px}
+.sk-ai-quick{display:flex;gap:7px;overflow-x:auto;padding:8px 14px 10px;scrollbar-width:none}
+.sk-ai-quick:empty{display:none}
+.sk-ai-quick::-webkit-scrollbar{display:none}
+.sk-ai-chip,.sk-ai-followup{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--tx);padding:8px 11px;font:600 11px/1.2 inherit;cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.sk-ai-chip:active,.sk-ai-followup:active{border-color:var(--acc)}
+.sk-ai-messages{flex:1;min-height:0;overflow-y:auto;padding:14px 12px 20px;display:flex;flex-direction:column;gap:13px;overscroll-behavior:contain}
+.sk-ai-empty{margin:auto;text-align:center;max-width:300px;color:var(--mut);font-size:12px;line-height:1.6;padding:20px}
+.sk-ai-empty strong{display:block;color:var(--tx);font-size:17px;margin-bottom:6px}
+.sk-ai-row{display:flex;flex-direction:column;max-width:92%;gap:6px}
+.sk-ai-row.user{align-self:flex-end;align-items:flex-end}
+.sk-ai-row.assistant{align-self:flex-start;align-items:flex-start}
+.sk-ai-bubble{font-size:13px;line-height:1.55;padding:11px 13px;border-radius:14px;overflow-wrap:anywhere;white-space:normal}
+.sk-ai-row.user .sk-ai-bubble{background:rgba(25,195,125,.17);border:1px solid rgba(25,195,125,.28);border-bottom-right-radius:5px}
+.sk-ai-row.assistant .sk-ai-bubble{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px}
+.sk-ai-bubble strong{font-weight:800}
+.sk-ai-meta{font-size:10px;color:var(--mut);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sk-ai-action{border:0;background:none;color:var(--mut);font-size:10px;padding:2px;cursor:pointer}
+.sk-ai-followups{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.sk-ai-followup{white-space:normal;text-align:left;font-weight:500;max-width:100%;padding:7px 10px}
+.sk-ai-typing{display:flex;gap:4px;align-items:center;padding:12px 13px}
+.sk-ai-typing i{width:6px;height:6px;background:var(--mut);border-radius:50%;animation:skAiPulse 1s infinite ease-in-out}
+.sk-ai-typing i:nth-child(2){animation-delay:.15s}.sk-ai-typing i:nth-child(3){animation-delay:.3s}
+@keyframes skAiPulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.sk-ai-composer-wrap{padding:9px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.sk-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:7px;border:1px solid var(--line);background:var(--card);border-radius:16px}
+.sk-ai-composer textarea{min-width:0;max-height:120px;flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--tx);font:13px/1.45 inherit;padding:7px 2px}
+.sk-ai-composer textarea::placeholder{color:var(--mut)}
+.sk-ai-attach,.sk-ai-send{width:36px;height:36px;flex:0 0 36px;border:0;border-radius:11px;display:grid;place-items:center;cursor:pointer}
+.sk-ai-attach{background:rgba(128,140,155,.12);color:var(--mut);font-size:22px}
+.sk-ai-send{background:var(--acc);color:#04130c}
+.sk-ai-send:disabled{opacity:.45;cursor:default}
+.sk-ai-send svg{width:19px;height:19px}
+.sk-ai-disclaimer{text-align:center;color:var(--mut);font-size:9px;padding:7px 4px 0}
+.sk-ai-attachment-preview{padding:0 0 8px}
+.sk-ai-attachment-preview img{height:58px;width:58px;object-fit:cover;border-radius:9px;border:1px solid var(--line)}
+.sk-ai-attachment-preview button{margin-left:8px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:9px;padding:5px 9px;font-size:11px}
+.sk-ai-error{color:#ff8989;font-size:11px;padding:5px 12px}
+body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
+@media(min-width:720px){.sk-ai-overlay{align-items:center;padding:22px}.sk-ai-panel{height:min(860px,calc(100vh - 44px));border-radius:18px;border:1px solid var(--line);box-shadow:0 20px 80px rgba(0,0,0,.38)}}
+</style>
+<script id="skorhane-ai-client-v1">
+(()=>{
+  const AI_URL='https://olhrzxtwpxdwsnifpnlu.supabase.co/functions/v1/skorhane-ai';
+  const AI_PUBLIC_KEY='sb_publishable_yugKEUspLS25dVbtBQygNw__w-tRGr-';
+  const TOKEN_KEY='skorhane.ai.session.v1';
+  const THREAD_KEY='skorhane.ai.activeThread.v1';
+  const byId=id=>document.getElementById(id);
+  const overlay=byId('skAiOverlay'),messagesEl=byId('skAiMessages'),inputEl=byId('skAiInput');
+  let token=localStorage.getItem(TOKEN_KEY)||'',conversationId='',scopeKey='',busy=false,pendingImage=null;
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const format=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+  const context=()=>{
+    if(typeof cur==='undefined'||!cur||cur.kind!=='match')return null;
+    const m=cur.data||cur.base;if(!m||!m.fixture)return null;
+    const fx=m.fixture||{},status=fx.status||{},home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{},goals=m.goals||{};
+    const label=(home.name||'Ev sahibi')+' - '+(away.name||'Deplasman');
+    const lineups=(Array.isArray(m.lineups)?m.lineups:[]).slice(0,2).map(side=>({
+      team:side.team&&side.team.name||'',
+      formation:side.formation||'',
+      starting:(Array.isArray(side.startXI)?side.startXI:[]).slice(0,11).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}}),
+      substitutes:(Array.isArray(side.substitutes)?side.substitutes:[]).slice(0,9).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}})
+    }));
+    const events=(Array.isArray(m.events)?m.events:[]).slice(-20).map(e=>({
+      minute:e.time&&e.time.elapsed||e.elapsed||null,
+      extra:e.time&&e.time.extra||null,
+      team:e.team&&e.team.name||'',
+      player:e.player&&e.player.name||'',
+      assist:e.assist&&e.assist.name||'',
+      type:e.type||'',
+      detail:e.detail||''
+    }));
+    const statistics=(Array.isArray(m.statistics)?m.statistics:[]).slice(0,2).map(s=>({
+      team:s.team&&s.team.name||'',
+      values:(Array.isArray(s.statistics)?s.statistics:[]).slice(0,30).map(x=>({type:x.type||'',value:x.value==null?'':x.value}))
+    }));
+    return {
+      id:String(fx.id||cur.id||''),
+      label,
+      league:m.league&&m.league.name||'',
+      season:m.league&&m.league.season||null,
+      date:fx.date||'',
+      venue:fx.venue&&fx.venue.name||'',
+      status:status.short||'',
+      elapsed:status.elapsed||null,
+      score:{home:goals.home,away:goals.away},
+      teams:{home:home.name||'',away:away.name||''},
+      lineups,events,statistics,
+      displayedAt:new Date().toISOString()
+    };
+  };
+  const api=async(action,data={})=>{
+    const headers={'Content-Type':'application/json','apikey':AI_PUBLIC_KEY};
+    if(token)headers['X-Skorhane-AI-Session']=token;
+    const response=await fetch(AI_URL,{method:'POST',headers,body:JSON.stringify({action,...data,session_token:token})});
+    let result={};try{result=await response.json()}catch(_){}
+    if(!response.ok) {
+      const error=new Error(result.error||('HTTP '+response.status));
+      error.code=result.code||'';error.status=response.status;throw error;
+    }
+    return result;
+  };
+  const ensureSession=async()=>{
+    const data=await api('session');
+    if(!data.session_token)throw new Error('AI oturumu başlatılamadı.');
+    token=data.session_token;localStorage.setItem(TOKEN_KEY,token);
+  };
+  const scrollBottom=()=>{messagesEl.scrollTop=messagesEl.scrollHeight};
+  const setError=message=>{
+    const node=document.createElement('div');node.className='sk-ai-error';node.textContent=message;
+    messagesEl.appendChild(node);scrollBottom();
+  };
+  const renderEmpty=()=>{
+    messagesEl.innerHTML='<div class="sk-ai-empty"><strong>SkorHane AI</strong>Futbol hakkında soru sorabilir, maç analizi isteyebilir veya bir kadro ve istatistik görseli gönderebilirsin.</div>';
+  };
+  const renderMessage=(role,content,meta={})=>{
+    const row=document.createElement('article');row.className='sk-ai-row '+(role==='user'?'user':'assistant');
+    const bubble=document.createElement('div');bubble.className='sk-ai-bubble';bubble.innerHTML=format(content);
+    row.appendChild(bubble);
+    if(role==='assistant'){
+      const followups=Array.isArray(meta.followups)?meta.followups:[];
+      if(followups.length){
+        const wrap=document.createElement('div');wrap.className='sk-ai-followups';
+        followups.slice(0,3).forEach(question=>{
+          const button=document.createElement('button');button.type='button';button.className='sk-ai-followup';button.dataset.skAiFollowup=question;button.textContent=question;wrap.appendChild(button);
+        });
+        row.appendChild(wrap);
+      }
+      const foot=document.createElement('div');foot.className='sk-ai-meta';
+      if(meta.confidence) {const confidence=document.createElement('span');confidence.textContent='Güven: '+meta.confidence;foot.appendChild(confidence);}
+      if(meta.id){
+        const copy=document.createElement('button');copy.type='button';copy.className='sk-ai-action';copy.dataset.skAiCopy='1';copy.textContent='Kopyala';copy.dataset.content=content;foot.appendChild(copy);
+        const up=document.createElement('button');up.type='button';up.className='sk-ai-action';up.dataset.skAiFeedback='up';up.dataset.messageId=meta.id;up.textContent='Yararlı';foot.appendChild(up);
+        const down=document.createElement('button');down.type='button';down.className='sk-ai-action';down.dataset.skAiFeedback='down';down.dataset.messageId=meta.id;down.textContent='Yararlı değil';foot.appendChild(down);
+      }
+      row.appendChild(foot);
+    }
+    messagesEl.appendChild(row);scrollBottom();return row;
+  };
+  const typing=()=>{
+    const row=document.createElement('div');row.className='sk-ai-row assistant';row.id='skAiTyping';
+    row.innerHTML='<div class="sk-ai-bubble sk-ai-typing"><i></i><i></i><i></i></div>';
+    messagesEl.appendChild(row);scrollBottom();
+  };
+  const setQuick=(match)=>{
+    const host=byId('skAiQuick');host.innerHTML='';
+    const prompts=match?[
+      'Bu maçın şu ana kadarki gidişatını analiz et',
+      'Hangi takım hangi bölgede üstün?',
+      'Kadro ve taktikleri karşılaştır'
+    ]:[
+      'Haftanın öne çıkan futbolcularını değerlendir',
+      'İki futbolcuyu karşılaştır',
+      'Bir takımın son maçlarını analiz et'
+    ];
+    prompts.forEach(value=>{
+      const button=document.createElement('button');button.type='button';button.className='sk-ai-chip';button.textContent=value;button.dataset.skAiFollowup=value;host.appendChild(button);
+    });
+  };
+  const setBusy=value=>{
+    busy=value;byId('skAiSend').disabled=value;byId('skAiSend').textContent=value?'…':'';
+    if(!value)byId('skAiSend').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-6-8-2Zm8 2 8-10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  };
+  const startThread=async(match)=>{
+    const nextScope=match?'match:'+match.id:'main';
+    const saved=(()=>{
+      try{return JSON.parse(localStorage.getItem(THREAD_KEY)||'null')}catch(_){return null}
+    })();
+    if(saved&&saved.scopeKey===nextScope&&saved.id){conversationId=String(saved.id);scopeKey=nextScope;return}
+    const created=await api('new',{
+      scope:match?'match':'main',
+      match_id:match?match.id:'',
+      match_label:match?match.label:'',
+      title:match?match.label+' analizi':'Yeni sohbet'
+    });
+    conversationId=String(created.conversation.id);scopeKey=nextScope;
+    localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+  };
+  const loadMessages=async()=>{
+    messagesEl.innerHTML='';
+    try{
+      const result=await api('messages',{conversation_id:conversationId});
+      const rows=Array.isArray(result.messages)?result.messages:[];
+      if(!rows.length){renderEmpty();return}
+      rows.forEach(row=>{
+        const meta=row.metadata&&typeof row.metadata==='object'?row.metadata:{};
+        renderMessage(row.role,row.content,{id:row.id,followups:meta.followups,confidence:meta.confidence});
+      });
+    }catch(error){renderEmpty();setError(error.message)}
+  };
+  const open=async()=>{
+    const match=context();
+    overlay.hidden=false;overlay.setAttribute('aria-hidden','false');
+    byId('skAiSubtitle').textContent=match?'Maç bağlamı açık · '+match.label:'Futbolun akıllı analiz asistanı';
+    byId('skAiContextLabel').textContent=match?(match.league+' · '+match.date.replace('T',' ').slice(0,16)):'Futbol hakkında soru sor';
+    setQuick(!!match);
+    renderEmpty();
+    try{await ensureSession();await startThread(match);await loadMessages()}
+    catch(error){setError(error.message)}
+    setTimeout(()=>inputEl.focus(),80);
+  };
+  const close=()=>{overlay.hidden=true;overlay.setAttribute('aria-hidden','true')};
+  const newThread=async()=>{
+    const match=context();
+    try{
+      const created=await api('new',{
+        scope:match?'match':'main',
+        match_id:match?match.id:'',
+        match_label:match?match.label:'',
+        title:match?match.label+' analizi':'Yeni sohbet'
+      });
+      conversationId=String(created.conversation.id);
+      scopeKey=match?'match:'+match.id:'main';
+      localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+      renderEmpty();
+    }catch(error){setError(error.message)}
+  };
+  const clearAttachment=()=>{
+    pendingImage=null;byId('skAiAttachmentPreview').hidden=true;byId('skAiAttachmentPreview').innerHTML='';byId('skAiImageInput').value='';
+  };
+  const addAttachment=file=>{
+    if(!file)return;
+    const allowed=['image/jpeg','image/png','image/webp','image/gif'];
+    if(!allowed.includes(file.type)){setError('Yalnızca JPG, PNG, WEBP veya GIF görsel ekleyebilirsin.');return}
+    if(file.size>5*1024*1024){setError('Görsel en fazla 5 MB olabilir.');return}
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const raw=String(reader.result||''),parts=raw.split(',');
+      if(parts.length!==2){setError('Görsel okunamadı.');return}
+      pendingImage={name:file.name,mime_type:file.type,data:parts[1]};
+      const preview=byId('skAiAttachmentPreview');preview.innerHTML='';
+      const image=document.createElement('img');image.src=raw;image.alt='Eklenecek görsel';
+      const remove=document.createElement('button');remove.type='button';remove.textContent='Görseli kaldır';remove.addEventListener('click',clearAttachment);
+      preview.append(image,remove);preview.hidden=false;
+    };
+    reader.onerror=()=>setError('Görsel okunamadı.');reader.readAsDataURL(file);
+  };
+  const send=async(forcedText)=>{
+    if(busy)return;
+    const text=String(forcedText||inputEl.value||'').trim();
+    if(!text&&!pendingImage)return;
+    const message=text||(pendingImage?'Bu görseli analiz et.':'');
+    const image=pendingImage;
+    inputEl.value='';inputEl.style.height='auto';
+    renderMessage('user',message+(image?'\\n📎 '+image.name:''));
+    clearAttachment();typing();setBusy(true);
+    try{
+      const result=await api('chat',{
+        conversation_id:conversationId,
+        message,
+        match_context:context(),
+        images:image?[image]:[]
+      });
+      const wait=byId('skAiTyping');if(wait)wait.remove();
+      renderMessage('assistant',result.reply,{id:result.assistant_message_id,followups:result.followups,confidence:result.confidence});
+      if(result.conversation_id&&result.conversation_id!==conversationId){
+        conversationId=result.conversation_id;
+        localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+      }
+    }catch(error){
+      const wait=byId('skAiTyping');if(wait)wait.remove();
+      if(error.code==='AI_NOT_CONFIGURED')setError('Sohbet arayüzü hazır. Yanıt motorunu etkinleştirmek için Supabase > Edge Functions > Secrets bölümüne OPENAI_API_KEY eklenmeli.');
+      else setError(error.message||'Mesaj gönderilemedi.');
+    }finally{setBusy(false);inputEl.focus()}
+  };
+  document.addEventListener('click',async event=>{
+    if(event.target.closest('#skAiMatchOpen')){event.preventDefault();open();return}
+    if(event.target.closest('#skAiClose')||event.target===overlay){close();return}
+    if(event.target.closest('#skAiNew')){await newThread();return}
+    const follow=event.target.closest('[data-sk-ai-followup]');
+    if(follow){const prompt=follow.dataset.skAiFollowup||'';if(prompt)send(prompt);return}
+    const copy=event.target.closest('[data-sk-ai-copy]');
+    if(copy){try{await navigator.clipboard.writeText(copy.dataset.content||'');copy.textContent='Kopyalandı'}catch(_){setError('Kopyalama izni alınamadı.')}return}
+    const feedback=event.target.closest('[data-sk-ai-feedback]');
+    if(feedback&&feedback.dataset.messageId){
+      try{await api('feedback',{conversation_id:conversationId,message_id:feedback.dataset.messageId,is_helpful:feedback.dataset.skAiFeedback==='up'});feedback.textContent='Teşekkürler';feedback.disabled=true}catch(_){setError('Geri bildirim kaydedilemedi.')}return;
+    }
+    if(event.target.closest('#skAiAttach')){byId('skAiImageInput').click();return}
+    if(event.target.closest('#skAiSend')){send();return}
+  });
+  byId('skAiImageInput').addEventListener('change',event=>addAttachment(event.target.files&&event.target.files[0]));
+  inputEl.addEventListener('input',()=>{inputEl.style.height='auto';inputEl.style.height=Math.min(inputEl.scrollHeight,120)+'px'});
+  inputEl.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
+  });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden)close()});
+})();
+</script>
