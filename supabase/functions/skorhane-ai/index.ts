@@ -146,7 +146,7 @@ async function createConversation(visitorId: string, body: Record<string, unknow
   const scope = body.scope === "match" ? "match" : "main";
   const matchId = safeText(body.match_id, 120) || null;
   const matchLabel = safeText(body.match_label, 160) || null;
-  const title = safeText(body.title, 100) || (matchLabel ? matchLabel + " analizi" : "Yeni sohbet");
+  const title = (safeText(body.title, 160) || (matchLabel ? matchLabel + " analizi" : "Yeni sohbet")).slice(0, 72);
   const rows = await dbRequest("sk_ai_conversations", {
     method: "POST",
     headers: { "Content-Type": "application/json", Prefer: "return=representation" },
@@ -421,6 +421,14 @@ Deno.serve(async (req: Request) => {
       if (!await ownedConversation(visitorId, conversationId) || !/^[0-9a-f-]{36}$/i.test(messageId) || typeof helpful !== "boolean") {
         return json({ error: "Geri bildirim verileri geçersiz." }, 400);
       }
+      const messageRows = await dbRequest(queryPath("sk_ai_messages", {
+        select: "id",
+        id: "eq." + messageId,
+        conversation_id: "eq." + conversationId,
+        visitor_id: "eq." + visitorId,
+        limit: "1",
+      }));
+      if (!Array.isArray(messageRows) || !messageRows.length) return json({ error: "Mesaj bulunamadı." }, 404);
       const rows = await dbRequest("sk_ai_feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json", Prefer: "return=representation" },
@@ -429,7 +437,7 @@ Deno.serve(async (req: Request) => {
           conversation_id: conversationId,
           message_id: messageId,
           is_helpful: helpful,
-          reason: safeText(body.reason, 500) || null,
+          reason: safeText(body.reason, 120) || null,
         }),
       });
       return json({ ok: true, feedback: Array.isArray(rows) ? rows[0] || null : null });
