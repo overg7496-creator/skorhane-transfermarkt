@@ -34,6 +34,7 @@ permissions:
   contents: read
   actions: write
 
+# This workflow writes only verified player appearance history to the dedicated profile database.
 concurrency:
   group: skorhane-priority-profile-player-appearance-history
   cancel-in-progress: false
