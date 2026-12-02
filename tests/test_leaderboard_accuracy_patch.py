@@ -104,16 +104,16 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
     def test_worker_cache_versions_are_bumped_and_copies_match(self):
         self.assertIn('"pf54:"', self.worker)
-        self.assertIn("tm-player-profile-bundle:v8:", self.worker)
-        self.assertIn("tm-league-data:v5:", self.worker)
+        self.assertIn("tm-player-profile-bundle:v9:", self.worker)
+        self.assertIn("tm-league-data:v6:", self.worker)
         self.assertEqual(self.worker, self.worker_copy)
         self.assertEqual(self.worker, self.requested_worker_copy)
         self.assertEqual(self.html, self.html_copy)
 
     def test_html_profile_cache_uses_transfermarkt_id_not_name(self):
         self.assertIn("playerCacheTmId", self.html)
-        self.assertIn("skorhane.playerstats.tm.v14.", self.html)
-        self.assertIn("skorhane.playerinfo.tm.v7.", self.html)
+        self.assertIn("skorhane.playerstats.tm.v17.", self.html)
+        self.assertIn("skorhane.playerinfo.tm.v10.", self.html)
         self.assertIn("resolvedTmId", self.html)
         self.assertNotIn("playerstats.legacy.v13.", self.html)
         self.assertIn("fetchPlayerProfile(my.it).then(j=>{", self.html)
@@ -144,11 +144,15 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("grant select on public.tm_league_player_season_totals_cache to service_role", self.cache_sql)
         self.assertIn("grant execute on function public.tm_refresh_player_league_season_totals_cache(text) to service_role", self.cache_sql)
 
-    def test_worker_reads_only_the_indexed_season_cache(self):
-        self.assertIn("tm_league_player_season_totals_cache?select=", self.worker)
-        self.assertNotIn("tm_league_player_season_totals?select=", self.worker)
-        self.assertIn('const goals = tmLeaderRows(totals, "goals")', self.worker)
-        self.assertIn('const assists = tmLeaderRows(totals, "assists")', self.worker)
+    def test_worker_reads_canonical_transfermarkt_season_stats(self):
+        start = self.worker.index("async function tmLeagueData(env, code, year) {")
+        end = self.worker.index("async function tmTeamData(env, code, year, teamName) {", start)
+        league_reader = self.worker[start:end]
+        self.assertIn("tm_player_season_stats?select=tm_id,club_id,appearances,starts,goals,assists,minutes", league_reader)
+        self.assertIn("tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url", league_reader)
+        self.assertIn('tmLeaderRows(totals,"goals")', league_reader)
+        self.assertIn('tmLeaderRows(totals,"assists")', league_reader)
+
 
     def test_profile_verification_is_compact_and_calls_profile_bundle_once(self):
         self.assertIn("completed_scope_keys", self.verify_sql)
