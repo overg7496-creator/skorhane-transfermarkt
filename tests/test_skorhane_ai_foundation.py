@@ -13,6 +13,7 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.public_html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
         cls.migration = (ROOT / "database" / "034_skorhane_ai_foundation.sql").read_text(encoding="utf-8")
+        cls.readme = (ROOT / "README-KURULUM-TR.md").read_text(encoding="utf-8")
 
     def test_distribution_copies_are_identical(self):
         self.assertEqual(self.worker, self.worker_copy)
@@ -86,6 +87,17 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn('followups: { type: "array"', self.worker)
         self.assertIn('confidence: { type: "string"', self.worker)
         self.assertIn('confidenceReason: { type: "string"', self.worker)
+        self.assertIn('entities: {', self.worker)
+        self.assertIn('verifiedPlayers.get(id)', self.worker)
+        self.assertIn('gpt-6.2-sol', self.worker)
+        self.assertIn('gpt-6.2-astra', self.readme)
+
+    def test_clickable_entity_cards_deep_link_to_skorhane_pages(self):
+        self.assertIn('className=\'sk-ai-entities\'', self.html)
+        self.assertIn("openPlayer({name:String(entity.name)", self.html)
+        self.assertIn("openTeam(JSON.stringify", self.html)
+        self.assertIn("openLeague(String(entity.name)", self.html)
+        self.assertIn("openMatch(String(entity.id)", self.html)
 
 
 if __name__ == "__main__":
