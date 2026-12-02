@@ -125,6 +125,18 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("skorhane_compare_players", self.worker)
         self.assertIn("skorhane_get_league_overview", self.worker)
 
+    def test_live_tactical_board_uses_actual_match_lineups_and_ratings(self):
+        self.assertIn("completeSides.length === 2", self.worker)
+        self.assertIn("formationLine", self.worker)
+        self.assertIn("formationSlot", self.worker)
+        self.assertIn("ratingSource", self.worker)
+        self.assertIn("tacticalRequested", self.worker)
+        self.assertIn("meta.tacticalBoard", self.html)
+        self.assertIn("pitchHTML(currentMatch,currentMatch.lineups", self.html)
+        self.assertIn("String(cur.id||'')===String(boardMeta.matchId||'')", self.html)
+        self.assertIn("Muhtemel diziliş tahtası", self.html)
+        self.assertIn("includeStats?metricStats(p.stats):[]", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
