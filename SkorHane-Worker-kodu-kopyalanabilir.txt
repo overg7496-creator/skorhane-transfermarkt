@@ -4634,6 +4634,19 @@ async function tmTeamData(env, code, year, teamName) {
     error:near.length>1?"Takım adı birden fazla Transfermarkt kulübüyle eşleşti.":"Bu takımın 2026/27 Transfermarkt kadro kaydı bulunamadı."
   };
   const club = near[0], clubId = club.id, rosterRows=club.rows;
+  const missingPositionIds=[...new Set(rosterRows.filter(row=>!String(row.position||"").trim()).map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
+  const profilePositionById=new Map();
+  for(let i=0;i<missingPositionIds.length;i+=80){
+    const batch=missingPositionIds.slice(i,i+80);
+    try{
+      const profileRows=await profileDbRows(env,"tm_players?select=tm_id,profile_payload&tm_id=in.("+batch.join(",")+")");
+      for(const item of profileRows){
+        const profile=tmJsonObject(item.profile_payload),position=tmJsonObject(profile.position);
+        const group=String(position.group||position.main||position.name||"").trim();
+        if(group)profilePositionById.set(String(item.tm_id||""),group);
+      }
+    }catch(_){}
+  }
   const playerIds=[...new Set(rosterRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
   const inFilter=playerIds.length?"&tm_id=in.("+playerIds.join(",")+")":"";
   const statsQuery="tm_player_season_stats?select=tm_id,club_id,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets"+baseFilter+"&club_id=eq."+encodeURIComponent(clubId)+"&order=tm_id.asc";
@@ -4655,7 +4668,8 @@ async function tmTeamData(env, code, year, teamName) {
   }
   const roster=rosterRows.map(row=>{
     const id=String(row.tm_id||""),photo=String(row.photo_url||photoMap.get(id)||"");
-    return {id,name:row.player_name||"",pos:row.position||"",position:row.position||"",photo,number:row.shirt_number,age:row.age,
+    const position=String(row.position||profilePositionById.get(id)||"");
+    return {id,name:row.player_name||"",pos:position,position,photo,number:row.shirt_number,age:row.age,
       nat:Array.isArray(row.nationality)?row.nationality.join(", "):row.nationality||"",
       nationality:Array.isArray(row.nationality)?row.nationality.join(", "):row.nationality||"",
       marketValueEur:row.market_value_eur,contractExpires:row.contract_expires};
@@ -8326,6 +8340,19 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
         1000,6000);
     }catch(_){}
   }
+  const missingTmPositionIds=[...new Set(tmRosterRows.filter(row=>!String(row.position||"").trim()).map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
+  const tmProfileById=new Map();
+  for(let i=0;i<missingTmPositionIds.length;i+=80){
+    const batch=missingTmPositionIds.slice(i,i+80);
+    try{
+      const profileRows=await profileDbRows(env,"tm_players?select=tm_id,profile_payload&tm_id=in.("+batch.join(",")+")");
+      for(const item of profileRows){
+        const profile=tmJsonObject(item.profile_payload),position=tmJsonObject(profile.position);
+        const group=String(position.group||position.main||position.name||"").trim();
+        if(group)tmProfileById.set(String(item.tm_id||""),group);
+      }
+    }catch(_){}
+  }
   const tmByName=new Map();
   for(const row of tmRosterRows){
     const key=pitchNorm(row.player_name||"");
@@ -8333,7 +8360,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
     const previous=tmByName.get(key)||{};
     tmByName.set(key,{
       ...previous,
-      position:row.position||previous.position||"",
+      position:row.position||tmProfileById.get(String(row.tm_id||""))||previous.position||"",
       photo:row.photo_url||previous.photo||"",
       team:row.club_name||previous.team||"",
       teamId:String(row.club_id||previous.teamId||"")
@@ -9890,7 +9917,7 @@ export default {
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
-        res=await cached("pitch:week-team:v14:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
+        res=await cached("pitch:week-team:v15:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
@@ -10025,7 +10052,7 @@ export default {
       } else if (p === "/tm-team-data") {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v2:" + code + ":" + year + ":" + teamSearchKey(name), async () => ({
+        res = await cached("tm-team-data:v3:" + code + ":" + year + ":" + teamSearchKey(name), async () => ({
           body: await tmTeamData(env, code, year, name), ttl: 180
         }));
       } else if (p === "/league") {
