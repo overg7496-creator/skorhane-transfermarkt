@@ -264,9 +264,10 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   if (conversationId && !conversation) return json({ error: "Sohbet bulunamadı veya bu oturuma ait değil." }, 404);
   if (!conversation) {
     const matchContext = body.match_context && typeof body.match_context === "object" ? body.match_context as Record<string, unknown> : {};
+    const isMatchContext = matchContext.kind === "match";
     conversation = await createConversation(visitorId, {
-      scope: matchContext.id ? "match" : "main",
-      match_id: matchContext.id || "",
+      scope: isMatchContext ? "match" : "main",
+      match_id: isMatchContext ? matchContext.id || "" : "",
       match_label: safeText(matchContext.label, 160),
       title: message.slice(0, 64),
     });
