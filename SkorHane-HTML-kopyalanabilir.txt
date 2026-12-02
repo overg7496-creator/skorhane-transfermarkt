@@ -2639,12 +2639,12 @@ function hasMatchH2HData(value){
 function pitchH2HHTML(m,override){
   if(override&&override.h2hLoading&&!override.h2h)return '<div class="empty">İkili rekabet kayıtları yükleniyor…</div>';
   if(override&&override.h2hError&&!override.h2h)return '<div class="empty">'+esc(override.h2hError)+'</div>';
-  const raw=pitchUnwrapClient((override&&override.h2h)||(m.pitch&&m.pitch.h2h))||{};
+  const raw=pitchUnwrapClient(override&&override.h2hLoaded?override.h2h:((override&&override.h2h)||(m.pitch&&m.pitch.h2h)))||{};
   const rawRows=Array.isArray(raw)?raw:(Array.isArray(raw.recent_matches)?raw.recent_matches:Array.isArray(raw.matches)?raw.matches:Array.isArray(raw.fixtures)?raw.fixtures:Array.isArray(raw.results)?raw.results:Array.isArray(raw.items)?raw.items:[]);
   const rows=rawRows.filter(x=>{if(!x||x.finished===false)return false;const score=x.score||x.scores||x.result||{};const sh=x.score_home??x.home_score??score.home??score.home_score;const sa=x.score_away??x.away_score??score.away??score.away_score;return sh!=null&&sa!=null&&sh!==''&&sa!==''});
   const h=Array.isArray(raw)?{}:raw;
   const hasSummary=Number(h.total_matches)>0||Number(h.home_wins)+Number(h.draws)+Number(h.away_wins)>0;
-  if(!hasSummary&&!rows.length)return `<div class="h2h-empty"><b>${esc(m.teams.home.name)} – ${esc(m.teams.away.name)}</b><p>İkili rekabet bölümü bu maçta da kullanılabilir. Ancak bağlı veri sağlayıcısı henüz geçmiş karşılaşma kaydı döndürmedi. Bu durum takımların daha önce hiç karşılaşmadığını kanıtlamaz.</p></div>`;
+  if(!hasSummary&&!rows.length)return `<div class="h2h-empty"><b>${esc(m.teams.home.name)} – ${esc(m.teams.away.name)}</b><p>Transfermarkt 2026/27 sezon arşivinde bu iki takım arasındaki geçmiş maç kaydı bulunamadı. Bu, daha eski sezonlarda hiç karşılaşmadıkları anlamına gelmez.</p></div>`;
   const norm=x=>playerNameKey(x||'');let hw=Number(h.home_wins)||0,dr=Number(h.draws)||0,aw=Number(h.away_wins)||0;
   if(h.home_wins==null||h.draws==null||h.away_wins==null){hw=0;dr=0;aw=0;rows.forEach(x=>{const scoreObj=x.score||x.scores||{},shRaw=x.score_home??x.home_score??scoreObj.home,saRaw=x.score_away??x.away_score??scoreObj.away;if(shRaw==null||saRaw==null||shRaw===''||saRaw===''||x.finished===false)return;const sh=Number(shRaw),sa=Number(saRaw);if(!Number.isFinite(sh)||!Number.isFinite(sa))return;const hn=x.home&&x.home.name||x.home_team&&x.home_team.name||'',an=x.away&&x.away.name||x.away_team&&x.away_team.name||'';if(sh===sa)dr++;else if((norm(hn)===norm(m.teams.home.name)&&sh>sa)||(norm(an)===norm(m.teams.home.name)&&sa>sh))hw++;else if((norm(hn)===norm(m.teams.away.name)&&sh>sa)||(norm(an)===norm(m.teams.away.name)&&sa>sh))aw++})}
   const total=Number(h.total_matches)||rows.length;
@@ -3169,7 +3169,7 @@ function renderMatch(){
   else if(cur.tab==='kadro')body=luHTML(m);
   else if(cur.tab==='stat')body=statHTML(m);
   else if(cur.tab==='iddaa')body=iddaaHTML(m,cur);
-  else if(cur.tab==='h2h'){body=pitchH2HHTML(m,cur);if(!hasMatchH2HData(m.pitch&&m.pitch.h2h)&&!hasMatchH2HData(cur.h2h)&&!cur.h2hLoaded&&!cur.h2hLoading)loadMatchH2H(cur);}
+  else if(cur.tab==='h2h'){body=pitchH2HHTML(m,cur);if(!cur.h2hLoaded&&!cur.h2hLoading)loadMatchH2H(cur);}
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   bodyEl.innerHTML=head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body+(cur.err&&cur.data?'<div class="empty"><small>Bu bölüm şu anda görüntülenemiyor.</small></div>':'');
