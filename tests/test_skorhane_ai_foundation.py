@@ -37,6 +37,10 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("https://api.openai.com/v1/responses", self.worker)
         self.assertIn('env.OPENAI_API_KEY', self.worker)
         self.assertIn('store: false', self.worker)
+        self.assertIn('skAiValidateImageDataUrl', self.worker)
+        self.assertIn('type: "input_image"', self.worker)
+        self.assertIn('imageStored: false', self.worker)
+        self.assertIn('image/png|jpeg|webp', self.worker)
         for secret in ("OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
             self.assertNotIn(secret, self.html)
             self.assertNotIn(secret, self.public_html)
@@ -107,6 +111,10 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn("openTeam(JSON.stringify", self.html)
         self.assertIn("openLeague(String(entity.name)", self.html)
         self.assertIn("openMatch(String(entity.id)", self.html)
+        self.assertIn('id="skAiAttach"', self.html)
+        self.assertIn('id="skAiImageInput"', self.html)
+        self.assertIn('readImageFile(file)', self.html)
+        self.assertIn('Futbol görseli eklendi', self.html)
 
     def test_comparison_lab_supports_two_to_five_records_and_radar(self):
         self.assertIn("secondaries:[]", self.html)
