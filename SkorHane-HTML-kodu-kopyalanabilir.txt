@@ -6802,6 +6802,8 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
 .sk-ai-radar{width:100%;max-width:440px;display:block;margin:10px auto}
 .sk-ai-module-note{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:10px;color:var(--mut);line-height:1.5}
 @media(min-width:760px){.sk-ai-module-overlay{align-items:center;padding:22px}.sk-ai-module-panel{height:min(900px,calc(100vh - 44px));border-radius:18px;box-shadow:0 20px 80px #0007}.sk-ai-tactic-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<script id="skorhane-ai-modules-v1">
 (()=>{
   const $=(selector,root=document)=>root.querySelector(selector);
   const $$=(selector,root=document)=>Array.from(root.querySelectorAll(selector));
@@ -6872,7 +6874,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const moduleButton=(name)=>$('[data-sk-ai-module="'+name+'"]');
   const aiSearch=()=>{
     const body=openOverlay('SkorHane futbol arama','Futbolcu, takım veya lig bul; sonuçtan doğrudan profile geç.');
-    body.innerHTML='<div class="sk-ai-search-row"><select id="skModSearchType" class="sk-ai-search-input"><option value="player">Futbolcu</option><option value="team">Takım</option><option value="league">Lig</option><option value="match">Maç</option></select><input id="skModSearchQuery" class="sk-ai-search-input" type="search" placeholder="İsim yaz ve ara..."></div><div id="skModSearchDateWrap" class="sk-ai-field" style="margin-top:8px" hidden><label>Maç tarihi</label><input id="skModSearchDate" type="date" class="sk-ai-search-input"></div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skModSearchGo" type="button">Ara</button></div><div id="skModSearchResults" class="sk-ai-search-results"><div class="sk-ai-module-note">Futbolcu, takım, lig veya seçtiğin tarihteki maçları ara.</div></div>'
+    body.innerHTML='<div class="sk-ai-search-row"><select id="skModSearchType" class="sk-ai-search-input"><option value="player">Futbolcu</option><option value="team">Takım</option><option value="league">Lig</option><option value="match">Maç</option></select><input id="skModSearchQuery" class="sk-ai-search-input" type="search" placeholder="İsim yaz ve ara..."></div><div id="skModSearchDateWrap" class="sk-ai-field" style="margin-top:8px" hidden><label>Maç tarihi</label><input id="skModSearchDate" type="date" class="sk-ai-search-input"></div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skModSearchGo" type="button">Ara</button></div><div id="skModSearchResults" class="sk-ai-search-results"><div class="sk-ai-module-note">Futbolcu, takım, lig veya seçtiğin tarihteki maçları ara.</div></div>';
     const run=async()=>{
       const query=$('#skModSearchQuery',body).value.trim(),type=$('#skModSearchType',body).value,seq=++state.searchSeq,out=$('#skModSearchResults',body);
       if(query.length<2){out.innerHTML='<div class="sk-ai-module-note">En az 2 karakter yaz.</div>';return}
@@ -6883,13 +6885,13 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
           const date=$('#skModSearchDate',body)?.value||new Date().toLocaleDateString('en-CA');
           const parts=await Promise.all([0,1].map(part=>api('/fixtures?date='+encodeURIComponent(date)+'&part='+part)));
           const fixtures=parts.flatMap(result=>Array.isArray(result.response)?result.response:[]);
-          const words=query.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').split(/\\s+/).filter(Boolean);
+          const normalize=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+          const words=normalize(query).split(/\s+/).filter(Boolean);
           rows=fixtures.filter(match=>{
             const home=match.teams&&match.teams.home||{},away=match.teams&&match.teams.away||{};
-            const names=(String(home.name||'')+' '+String(away.name||'')).toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+            const names=normalize((home.name||'')+' '+(away.name||''));
             return words.every(word=>names.includes(word));
-          });
-          rows=rows.slice(0,25);
+          }).slice(0,25);
         }else{
           const result=await api('/search?q='+encodeURIComponent(query)+'&type='+encodeURIComponent(type)+'&fast=1');
           rows=Array.isArray(result.items)?result.items:(typeof findPlayers==='function'?findPlayers(result):[]);
@@ -6899,14 +6901,17 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
           const photo=type==='match'?(item.teams&&item.teams.home&&item.teams.home.logo||''):(item.logo||item.photo||item.photos&&item.photos[0]||'');
           const label=type==='match'?((item.teams&&item.teams.home&&item.teams.home.name||'Ev sahibi')+' - '+(item.teams&&item.teams.away&&item.teams.away.name||'Deplasman')):(item.name||item.title||'Sonuç');
           const detail=type==='match'?((item.fixture&&item.fixture.date||'').replace('T',' ').slice(0,16)+' · '+(item.goals&&item.goals.home!=null?item.goals.home+' - '+item.goals.away:'Başlamadı')+' · '+(item.league&&item.league.name||'')):(item.team||item.country||item.competition||'');
-          return '<button class="sk-ai-search-result" type="button" data-sk-mod-search-pick="'+index+'">'+(photo&&/^https?:\\/\\//i.test(photo)?'<img src="'+esc(photo)+'" alt="">':'')+'<span>'+esc(label)+'<small>'+esc(detail)+'</small></span><b>›</b></button>';
-        }).join('')||'<div class="sk-ai-module-note">'+(type==='match'?'Bu tarihte aradığın takımlarla eşleşen maç bulunamadı.':'Eşleşen sonuç bulunamadı.')+'</div>';
+          return '<button class="sk-ai-search-result" type="button" data-sk-mod-search-pick="'+index+'">'+(photo&&/^https?:\/\//i.test(photo)?'<img src="'+esc(photo)+'" alt="">':'')+'<span>'+esc(label)+'<small>'+esc(detail)+'</small></span><b>›</b></button>';
+        }).join('')||(type==='match'?'<div class="sk-ai-module-note">Bu tarihte aradığın takımlarla eşleşen maç bulunamadı.</div>':'<div class="sk-ai-module-note">Eşleşen sonuç bulunamadı.</div>');
         out._rows=rows;
       }catch(error){out.innerHTML='<div class="sk-ai-module-note">'+esc(error.message||'Arama yapılamadı.')+'</div>'}
     };
     $('#skModSearchGo',body).addEventListener('click',run);
     $('#skModSearchQuery',body).addEventListener('keydown',e=>{if(e.key==='Enter')run()});
-    $('#skModSearchType',body).addEventListener('change',e=>{$('#skModSearchDateWrap',body).hidden=e.target.value!=='match';if(e.target.value==='match')$('#skModSearchDate',body).value=new Date().toLocaleDateString('en-CA')});
+    $('#skModSearchType',body).addEventListener('change',event=>{
+      const isMatch=event.target.value==='match';$('#skModSearchDateWrap',body).hidden=!isMatch;
+      if(isMatch)$('#skModSearchDate',body).value=new Date().toLocaleDateString('en-CA');
+    });
     body.addEventListener('click',event=>{
       const pick=event.target.closest('[data-sk-mod-search-pick]');if(!pick)return;
       const rows=$('#skModSearchResults',body)._rows||[],item=rows[Number(pick.dataset.skModSearchPick)];if(!item)return;
@@ -7021,7 +7026,10 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const openQuiz=()=>{
     const body=openOverlay('Futbol bilgi testi','Kolay, orta veya zor · 5 soruluk kısa test');
     body.innerHTML='<div class="sk-ai-search-row"><div class="sk-ai-field"><label>Zorluk</label><select id="skQuizDifficulty" class="sk-ai-search-input"><option value="easy">Kolay</option><option value="medium" selected>Orta</option><option value="hard">Zor</option><option value="mixed">Karışık</option></select></div><div class="sk-ai-field"><label>Soru sayısı</label><select id="skQuizCount" class="sk-ai-search-input"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select></div></div><div class="sk-ai-module-actions"><button class="sk-ai-primary" id="skQuizStart" type="button">Testi başlat</button></div><div id="skQuizArea"></div>';
-    $('#skQuizDifficulty',body).addEventListener('change',event=>{$('#skQuizCount',body).disabled=event.target.value!=='mixed';if(event.target.value!=='mixed')$('#skQuizCount',body).value='5'});
+    $('#skQuizDifficulty',body).addEventListener('change',event=>{
+      $('#skQuizCount',body).disabled=event.target.value!=='mixed';
+      if(event.target.value!=='mixed')$('#skQuizCount',body).value='5';
+    });
     $('#skQuizCount',body).disabled=true;
     $('#skQuizStart',body).addEventListener('click',()=>startQuiz(body));
   };
@@ -7233,8 +7241,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   });
   window.SkorHaneModules={openSearch:aiSearch,openComparison:openMultiComparison,openTactics,openQuiz,openReport,openShare,close:closeOverlay};
   try{window.openComparisonPicker=openMultiComparison}catch(_){}
-})();
-onPicker=openMultiComparison}catch(_){}
 })();
 </script>
 </body>
