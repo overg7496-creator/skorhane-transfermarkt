@@ -1157,6 +1157,7 @@ class HistoryFallbackTests(unittest.TestCase):
             "minutesPlayed": 90,
         }
         with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "false"}),
             patch.object(sync, "FELIPE_API_BASE", "http://127.0.0.1:8000"),
             patch.object(sync, "DCARIBOU_COMPETITIONS", ["TR1"]),
             patch.object(sync, "DCARIBOU_SEASONS", [2022]),
@@ -1275,6 +1276,7 @@ class HistoryFallbackTests(unittest.TestCase):
         import os
 
         with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "false"}),
             patch.object(sync, "FELIPE_API_BASE", "http://127.0.0.1:8000"),
             patch.object(sync, "DCARIBOU_COMPETITIONS", ["TR1"]),
             patch.object(sync, "DCARIBOU_SEASONS", [2022]),
