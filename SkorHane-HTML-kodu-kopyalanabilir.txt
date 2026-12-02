@@ -6748,10 +6748,10 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
 </script>
 
 
-<style id="skorhane-ai-modules-v1">
+<style id="skorhane-ai-modules-style-v1">
 .sk-ai-tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:9px 12px 5px;border-bottom:1px solid var(--line)}
 .sk-ai-tools::-webkit-scrollbar{display:none}
-.sk-ai-tools button{flex:0 0 auto;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);padding:7px 10px;font:600 10px/1.2 inherit;white-space:nowrap;cursor:pointer}
+.sk-ai-tools button{flex:0 0 auto;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);padding:7px 10px;font-family:inherit;font-size:10px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer}
 .sk-ai-tools button span{color:var(--acc);font-weight:900;margin-right:4px}
 .sk-ai-module-overlay{position:fixed;inset:0;z-index:180;background:rgba(3,7,12,.78);display:flex;align-items:stretch;justify-content:center;padding:0}
 .sk-ai-module-overlay[hidden]{display:none!important}
@@ -6776,7 +6776,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
 .sk-ai-search-result span{display:block;min-width:0;flex:1;font-size:12px;font-weight:700}
 .sk-ai-search-result small{display:block;font-size:10px;color:var(--mut);font-weight:400;margin-top:3px}
 .sk-ai-tactic-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.sk-ai-tactic-top select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:8px;font:12px inherit}
+.sk-ai-tactic-top select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:8px;font-family:inherit;font-size:12px}
 .sk-ai-tactic-pitch{position:relative;width:100%;max-width:620px;margin:0 auto;aspect-ratio:3/4;border-radius:15px;overflow:hidden;background:linear-gradient(180deg,#1c7649,#145b3c);border:2px solid rgba(255,255,255,.4);touch-action:none}
 .sk-ai-tactic-pitch:before{content:"";position:absolute;inset:3%;border:1px solid rgba(255,255,255,.6);border-radius:3px}
 .sk-ai-tactic-mid{position:absolute;left:3%;right:3%;top:50%;height:1px;background:#ffffff80}
@@ -6791,7 +6791,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
 .sk-ai-tactic-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
 .sk-ai-tactic-slot{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:6px;background:var(--card);padding:6px;border:1px solid var(--line);border-radius:9px}
 .sk-ai-tactic-slot small{font-size:9px;color:var(--mut);text-align:center}
-.sk-ai-tactic-slot input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--tx);font:11px inherit}
+.sk-ai-tactic-slot input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--tx);font-family:inherit;font-size:11px}
 .sk-ai-quiz-progress{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 16px}
 .sk-ai-quiz-progress span{display:block;height:100%;background:var(--acc);transition:width .15s}
 .sk-ai-quiz-question{font-size:16px;font-weight:800;line-height:1.4;margin:14px 0}
