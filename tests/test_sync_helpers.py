@@ -1318,4 +1318,108 @@ class HistoryFallbackTests(unittest.TestCase):
         self.assertIn("offset=0", get.call_args_list[0].args[0])
         self.assertIn("offset=1000", get.call_args_list[1].args[0])
 
+    def test_profile_scope_mode_requires_the_dedicated_profile_database_url(self):
+        from unittest.mock import patch
+
+        with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "true"}),
+            patch.object(sync, "SUPABASE_URL", sync.PROFILE_STORE_PROJECT_URL),
+            patch.object(sync, "SUPABASE_SERVICE_ROLE_KEY", "test-key"),
+        ):
+            sync.require_db()
+
+        with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "true"}),
+            patch.object(sync, "SUPABASE_URL", "https://old-core-project.supabase.co"),
+            patch.object(sync, "SUPABASE_SERVICE_ROLE_KEY", "test-key"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "yalnızca ayrılmış oyuncu profil"):
+                sync.require_db()
+
+    def test_verified_profile_scope_reader_is_project_bound(self):
+        from unittest.mock import patch
+
+        with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "true"}),
+            patch.object(sync, "db_get", return_value=[{"tm_id": "401923"}, {"tm_id": "123"}]) as get,
+        ):
+            ids = sync.load_verified_profile_scope_ids()
+
+        self.assertEqual(ids, {"401923", "123"})
+        query = get.call_args.args[0]
+        self.assertIn("tm_verified_player_profile_scope", query)
+        self.assertIn("source_project_ref=eq.olhrzxtwpxdwsnifpnlu", query)
+
+    def test_profile_scope_uses_priority_membership_for_active_season_roster(self):
+        from unittest.mock import patch
+
+        rows = [{"tm_id": "401923", "club_id": "141", "club_name": "Galatasaray"}]
+        with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "true"}),
+            patch.object(sync, "TM_SEASON", 2026),
+            patch.object(sync, "db_get", return_value=rows) as get,
+        ):
+            result = sync.load_supabase_history_roster("TR1", "2026")
+
+        self.assertEqual(result, rows)
+        self.assertIn("tm_profile_seed_memberships?", get.call_args.args[0])
+
+    def test_profile_history_import_filters_api_rosters_to_verified_ids(self):
+        from unittest.mock import patch
+
+        match = {
+            "gameId": "history-game",
+            "date": "2022-09-01T18:00:00Z",
+            "competition": {"name": "Süper Lig"},
+            "club": {"name": "Club A"},
+            "opponent": {"name": "Club B"},
+            "participation": "played",
+            "minutesPlayed": 90,
+        }
+        active_membership = {
+            "competition_id": "TR1", "competition_name": "Süper Lig",
+            "season_id": "2026", "tm_id": "123", "club_name": "Club A",
+        }
+        historical_roster = [
+            {"competition_id": "TR1", "competition_name": "Süper Lig", "season_id": "2022", "tm_id": "123", "club_name": "Club A"},
+            {"competition_id": "TR1", "competition_name": "Süper Lig", "season_id": "2022", "tm_id": "999999", "club_name": "Club A"},
+        ]
+        with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "true", "TM_HISTORY_REFRESH_CURRENT_SEASON": "false"}),
+            patch.object(sync, "FELIPE_API_BASE", "http://127.0.0.1:8000"),
+            patch.object(sync, "DCARIBOU_COMPETITIONS", ["TR1"]),
+            patch.object(sync, "DCARIBOU_SEASONS", [2022]),
+            patch.object(sync, "TM_SEASON", 2026),
+            patch.object(sync, "load_verified_profile_scope_ids", return_value={"123"}),
+            patch.object(sync, "load_supabase_history_roster", side_effect=[[], [active_membership]]),
+            patch.object(sync, "fetch_felipe_history_roster", return_value=historical_roster),
+            patch.object(sync, "load_felipe_history_checkpoints", return_value=set()),
+            patch.object(sync, "fetch_felipe_player_season_matches", return_value=[match]) as fetch,
+            patch.object(sync, "persist_felipe_history_appearances", return_value=1) as persist,
+            patch.object(sync, "mark_felipe_history_checkpoint") as checkpoint,
+            patch.object(sync, "dispatch_refresh_details_continuation") as dispatch,
+        ):
+            saved = sync.seed_felipe_history_fallback()
+
+        self.assertEqual(saved, 2)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(persist.call_count, 2)
+        self.assertEqual({call.args[0] for call in persist.call_args_list}, {"123"})
+        self.assertEqual(checkpoint.call_count, 2)
+        dispatch.assert_not_called()
+
+    def test_scope_only_history_seed_skips_general_dcaribou_scraper(self):
+        from unittest.mock import patch
+
+        with (
+            patch.dict(os.environ, {"TM_PROFILE_SCOPE_ONLY": "true"}),
+            patch.object(sync, "_seed_dcaribou_history_scraper") as scraper,
+            patch.object(sync, "seed_felipe_history_fallback", return_value=2) as fallback,
+        ):
+            saved = sync.seed_dcaribou_history()
+
+        self.assertEqual(saved, 2)
+        scraper.assert_not_called()
+        fallback.assert_called_once()
+
 # Profile snapshot miss path: async queueing and no serial browser fallback are covered by deployment checks.
