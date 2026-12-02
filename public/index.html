@@ -591,7 +591,9 @@ body.drawer-open{overflow:hidden}
         <div><div class="sk-ai-title">SkorHane AI</div><div class="sk-ai-subtitle" id="skAiSubtitle">Futbolun akıllı analiz merkezi</div></div>
       </div>
       <div class="sk-ai-head-actions">
-        <button class="ibtn" id="skAiMemoryBtn" type="button" title="Futbol tercih hafızası">Hafıza: Kapalı</button>
+        <button class="ibtn" id="skAiMemoryBtn" type="button" title="Futbol tercih hafızasını aç veya düzenle">Hafıza: Kapalı</button>
+        <button class="ibtn" id="skAiMemoryClearBtn" type="button" title="Kaydedilmiş futbol tercihlerini sil" hidden>Temizle</button>
+        <button class="ibtn" id="skAiSettingsBtn" type="button" title="Dil ve yanıt uzunluğu">Ayarlar</button>
         <button class="ibtn" id="skAiHistoryBtn" type="button">Geçmiş</button>
         <button class="ibtn" id="skAiNewBtn" type="button">Yeni</button>
         <button class="ibtn" id="skAiCloseBtn" type="button" aria-label="SkorHane AI'yi kapat">×</button>
@@ -6124,7 +6126,7 @@ document.addEventListener('click',e=>{
       const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercihler alınamadı.');
       ai.preferences=j.preferences||ai.preferences;
       ai.memoryEnabled=ai.preferences.memory_enabled===true;
-      $ai('skAiMemoryBtn').textContent='Hafıza: '+(ai.memoryEnabled?'Açık':'Kapalı');
+      updateMemoryButton();
     }catch(_){}
   }
   async function savePreferences(patch){
@@ -6139,7 +6141,7 @@ document.addEventListener('click',e=>{
     const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercih kaydedilemedi.');
     ai.preferences=j.preferences||{...ai.preferences,...next};
     ai.memoryEnabled=ai.preferences.memory_enabled===true;
-    $ai('skAiMemoryBtn').textContent='Hafıza: '+(ai.memoryEnabled?'Açık':'Kapalı');
+    updateMemoryButton();
   }
   function displayConversation(conversation,messages){
     ai.conversationId=conversation.id;ai.scope=conversation.scope||'main';
@@ -6258,13 +6260,59 @@ document.addEventListener('click',e=>{
   $ai('skAiHistoryBtn').addEventListener('click',()=>{
     const panel=$ai('skAiHistory');panel.hidden=!panel.hidden;if(!panel.hidden)refreshHistory();
   });
+  function updateMemoryButton(){
+    $ai('skAiMemoryBtn').textContent='Hafıza: '+(ai.memoryEnabled?'Açık':'Kapalı');
+    $ai('skAiMemoryClearBtn').hidden=!ai.memoryEnabled;
+  }
+  function editFootballMemory(){
+    const current=ai.preferences.memory||{};
+    const teams=prompt('Takip ettiğin takımları virgülle ayırarak yaz:',(current.followedTeams||[]).join(', '));
+    if(teams===null)return null;
+    const players=prompt('Takip ettiğin futbolcuları virgülle ayırarak yaz:',(current.followedPlayers||[]).join(', '));
+    if(players===null)return null;
+    const interests=prompt('İlgi alanlarını virgülle ayırarak yaz (ör. Süper Lig, genç yetenekler, transferler):',(current.interests||[]).join(', '));
+    if(interests===null)return null;
+    const split=value=>String(value||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,30);
+    return {followedTeams:split(teams),followedPlayers:split(players),interests:split(interests)};
+  }
   $ai('skAiMemoryBtn').addEventListener('click',async()=>{
     try{
-      const enabled=!ai.memoryEnabled;
-      await savePreferences({memoryEnabled:enabled,memory:ai.preferences.memory||{}});
-      setAIError(enabled?'Futbol tercih hafızası açıldı.':'Futbol tercih hafızası kapatıldı ve saklanan kişisel futbol tercihleri temizlendi.');
-      setTimeout(()=>setAIError(''),2200);
+      if(!ai.memoryEnabled){
+        if(!confirm('SkorHane AI; takip ettiğin futbol takımlarını, oyuncuları ve futbol ilgi alanlarını sonraki sohbetlerde kişiselleştirme için saklasın mı? Bu tercihleri istediğin zaman düzenleyebilir veya silebilirsin.'))return;
+        const memory=editFootballMemory();
+        if(memory===null)return;
+        await savePreferences({memoryEnabled:true,memory});
+        setAIError('Futbol tercih hafızası açıldı ve tercihlerin kaydedildi.');
+      }else{
+        const memory=editFootballMemory();
+        if(memory===null)return;
+        await savePreferences({memoryEnabled:true,memory});
+        setAIError('Futbol tercihlerin güncellendi.');
+      }
+      updateMemoryButton();setTimeout(()=>setAIError(''),2200);
     }catch(e){setAIError(e.message||'Hafıza ayarı değiştirilemedi.');}
+  });
+  $ai('skAiMemoryClearBtn').addEventListener('click',async()=>{
+    if(!confirm('Kaydedilmiş tüm futbol tercihlerini silip hafızayı kapatmak istiyor musun?'))return;
+    try{
+      await savePreferences({memoryEnabled:false,memory:{}});
+      updateMemoryButton();setAIError('Futbol tercih hafızası kapatıldı ve kayıtlı tercihler silindi.');
+      setTimeout(()=>setAIError(''),2200);
+    }catch(e){setAIError(e.message||'Hafıza silinemedi.');}
+  });
+  $ai('skAiSettingsBtn').addEventListener('click',async()=>{
+    try{
+      const language=prompt('Yanıt dili: tr veya en',ai.preferences.language||'tr');
+      if(language===null)return;
+      const normalizedLanguage=String(language).toLowerCase().trim();
+      if(!['tr','en'].includes(normalizedLanguage)){setAIError('Dil için tr veya en yazmalısın.');return;}
+      const answerLength=prompt('Yanıt uzunluğu: auto, short, medium veya detailed',ai.preferences.answer_length||'auto');
+      if(answerLength===null)return;
+      const normalizedLength=String(answerLength).toLowerCase().trim();
+      if(!['auto','short','medium','detailed'].includes(normalizedLength)){setAIError('Yanıt uzunluğu için auto, short, medium veya detailed yazmalısın.');return;}
+      await savePreferences({language:normalizedLanguage,answerLength:normalizedLength});
+      setAIError('SkorHane AI tercihlerin kaydedildi.');setTimeout(()=>setAIError(''),1800);
+    }catch(e){setAIError(e.message||'Ayarlar kaydedilemedi.');}
   });
   $ai('skAiSend').addEventListener('click',()=>send());
   $ai('skAiInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
