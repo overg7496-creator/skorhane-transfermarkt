@@ -640,6 +640,19 @@ body.drawer-open{overflow:hidden}
 .sk-ai-share-controls button{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--mut);font-size:10px;cursor:pointer}
 .sk-ai-share-controls button:active{border-color:var(--acc);color:var(--acc)}
 
+
+<style id="skorhane-ai-personal-feed">
+.sk-ai-personalized{margin:14px 0 4px}
+.sk-ai-personalized[hidden]{display:none!important}
+.sk-ai-personalized-title{font-size:11px;font-weight:850;color:var(--mut);margin:0 0 8px;letter-spacing:.02em}
+.sk-ai-personalized-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.sk-ai-personal-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--tx);text-align:left;cursor:pointer}
+.sk-ai-personal-card b{font-size:11px;line-height:1.25}
+.sk-ai-personal-card small{font-size:9px;line-height:1.35;color:var(--mut)}
+.sk-ai-personal-card em{font-style:normal;font-size:9px;color:var(--acc);font-weight:800}
+@media(max-width:400px){.sk-ai-personalized-grid{grid-template-columns:1fr}}
+</style>
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -703,6 +716,7 @@ body.drawer-open{overflow:hidden}
           <button class="sk-ai-prompt" type="button" data-ai-prompt="Bu haftanın takip etmeye değer maçlarını öner.">Haftanın önemli maçları</button>
           <button class="sk-ai-prompt" type="button" data-ai-prompt="4-3-3 ve 4-2-3-1 dizilişlerini karşılaştır.">Taktik diziliş karşılaştırması</button>
         </div>
+        <div class="sk-ai-personalized" id="skAiPersonalizedFeed" hidden></div>
       </div>
       <div class="sk-ai-history" id="skAiHistory" hidden></div>
       <div id="skAiMessages"></div>
@@ -6532,7 +6546,7 @@ document.addEventListener('click',e=>{
       const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercihler alınamadı.');
       ai.preferences=j.preferences||ai.preferences;
       ai.memoryEnabled=ai.preferences.memory_enabled===true;
-      updateMemoryButton();
+      updateMemoryButton();refreshPersonalizedFeed();
     }catch(_){}
   }
   async function savePreferences(patch){
@@ -6590,6 +6604,47 @@ document.addEventListener('click',e=>{
       });
     }catch(e){addText(panel,e.message||'Geçmiş alınamadı.','sk-ai-error');}
   }
+  function refreshPersonalizedFeed(){
+    const feed=$ai('skAiPersonalizedFeed');
+    if(!feed)return;
+    const teamNames=typeof readTeamFavoriteNames==='function'?readTeamFavoriteNames():[];
+    const playerRows=typeof readPlayerFavorites==='function'?readPlayerFavorites():[];
+    const memory=ai.memoryEnabled&&ai.preferences&&ai.preferences.memory?ai.preferences.memory:{};
+    const teamList=[...new Set([
+      ...teamNames.map(row=>String(row&&row.name||row||'').trim()),
+      ...(Array.isArray(memory.followedTeams)?memory.followedTeams:[])
+    ].filter(Boolean))].slice(0,4);
+    const playerList=[...new Set([
+      ...playerRows.map(row=>String(row&&row.name||'').trim()),
+      ...(Array.isArray(memory.followedPlayers)?memory.followedPlayers:[])
+    ].filter(Boolean))].slice(0,4);
+    const cards=[];
+    teamList.forEach(name=>cards.push({
+      title:name,
+      detail:'Son haberler, form, fikstür ve takım performansı',
+      label:'Takımı analiz et',
+      prompt:name+' için güncel futbol haberlerini, son maç formunu, sakatlıkları ve yaklaşan fikstürü güvenilir kaynaklarla analiz et.'
+    }));
+    playerList.forEach(name=>cards.push({
+      title:name,
+      detail:'Güncel performans, sezon istatistikleri ve kariyer gelişimi',
+      label:'Futbolcuyu incele',
+      prompt:name+' futbolcusunun güncel performansını, sezon istatistiklerini ve son haberlerini SkorHane verileriyle analiz et.'
+    }));
+    feed.replaceChildren();
+    if(!cards.length){feed.hidden=true;return;}
+    feed.hidden=false;
+    const title=document.createElement('div');title.className='sk-ai-personalized-title';title.textContent='Takip ettiklerin için futbol gündemi';feed.appendChild(title);
+    const grid=document.createElement('div');grid.className='sk-ai-personalized-grid';
+    cards.slice(0,6).forEach(item=>{
+      const card=document.createElement('button');card.type='button';card.className='sk-ai-personal-card';
+      const name=document.createElement('b');name.textContent=item.title;
+      const detail=document.createElement('small');detail.textContent=item.detail;
+      const action=document.createElement('em');action.textContent=item.label;
+      card.append(name,detail,action);card.addEventListener('click',()=>send(item.prompt));grid.appendChild(card);
+    });
+    feed.appendChild(grid);
+  }
   function show(options={}){
     setAIError('');
     if(options.scope==='match'&&options.matchId){
@@ -6603,6 +6658,7 @@ document.addEventListener('click',e=>{
     }
     $ai('skAiHistory').hidden=true;
     root.hidden=false;document.body.classList.add('lock');
+    refreshPersonalizedFeed();
     renderMessages();loadPreferences();
     setTimeout(()=>$ai('skAiInput').focus(),40);
   }
@@ -6727,7 +6783,7 @@ document.addEventListener('click',e=>{
         await savePreferences({memoryEnabled:true,memory});
         setAIError('Futbol tercihlerin güncellendi.');
       }
-      updateMemoryButton();setTimeout(()=>setAIError(''),2200);
+      updateMemoryButton();refreshPersonalizedFeed();setTimeout(()=>setAIError(''),2200);
     }catch(e){setAIError(e.message||'Hafıza ayarı değiştirilemedi.');}
   });
   $ai('skAiMemoryClearBtn').addEventListener('click',async()=>{
