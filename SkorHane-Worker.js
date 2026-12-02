@@ -9861,7 +9861,11 @@ export default {
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
-        res=await cached("pitch:team-standings:v3:"+code+":"+year,async()=>({body:await pitchTeamStandingsForCode(env,code,year),ttl:1800}));
+        res=await cached("pitch:team-standings:v4:"+code+":"+year,async()=>{
+          const data=await pitchTeamStandingsForCode(env,code,year);
+          await enrichStandingsTeamLogos(env,data.tables||[]);
+          return {body:data,ttl:1800};
+        });
       } else if (p === "/match-h2h") {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100);
         const season=Number(q.get("season")||2026);
