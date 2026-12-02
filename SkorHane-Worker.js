@@ -4891,8 +4891,7 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
   const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
   const directory=await profileDbRowsPaged(env,
-    "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&season_id=eq."+encodeURIComponent(season)+
-    "&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,5000);
+    "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,5000);
   const idMatches=(name)=>{
     const key=teamSearchKey(name);
     return [...new Set(directory.filter(row=>teamSearchKey(row.club_name||"")===key).map(row=>String(row.club_id||"")).filter(id=>/^\d+$/.test(id)))];
@@ -5127,7 +5126,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
         ? (value.name || value.displayName || value.year || value.id || "")
         : value;
       const label = tmSeasonLabel(raw);
-      const found = String(label || raw || "").match(/(?:19|20)\\d{2}/);
+      const found = String(label || raw || "").match(/(?:19|20)\d{2}/);
       return found ? found[0] : String(raw || "").trim();
     };
     const statKey = item => {
