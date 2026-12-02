@@ -1183,8 +1183,8 @@ class HistoryFallbackTests(unittest.TestCase):
         self.assertIn("loadPitchPlayerRecent(cur)", click_block)
         self.assertNotIn("api(", click_block)
         self.assertIn("my.stats.recentMatches", html)
-        self.assertIn("playerstats.tm.v14.", html)
-        self.assertIn("playerinfo.tm.v7.", html)
+        self.assertIn("playerstats.tm.v17.", html)
+        self.assertIn("playerinfo.tm.v10.", html)
 
     def test_player_worker_history_tabs_are_supabase_only(self):
         worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
