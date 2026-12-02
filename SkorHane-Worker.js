@@ -9527,24 +9527,73 @@ function skAiSafeMatchContext(raw) {
   const league = m.league || {};
   const teams = m.teams || {};
   const home = teams.home || {}, away = teams.away || {};
+  const safeNumber = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
   const cleanTeam = t => ({
     id: skAiCleanText(t.id, 80),
     name: skAiCleanText(t.name, 100),
     logo: /^https:\/\//i.test(String(t.logo || "")) ? String(t.logo).slice(0, 400) : ""
   });
+  const cleanPlayer = entry => {
+    const p = entry && entry.player && typeof entry.player === "object" ? entry.player : (entry || {});
+    const stats = [];
+    const rawStats = p.stats && typeof p.stats === "object" ? p.stats : null;
+    const groups = Array.isArray(rawStats) ? rawStats : rawStats ? Object.entries(rawStats).map(([name,value]) => ({ name, value })) : [];
+    const allowed = /^(minutes|goals|assists|shots|shots on target|total shots|passes|accurate passes|key passes|tackles|interceptions|duels|dribbles|saves|goals conceded|clean sheets|rating)$/i;
+    for (const group of groups.slice(0, 12)) {
+      const fields = group && ((group.stats && typeof group.stats === "object") ? group.stats : group.metrics || group.values);
+      const entries = Array.isArray(fields) ? fields.map((value,index) => [String(index),value]) : fields && typeof fields === "object" ? Object.entries(fields) : [[group && (group.name || group.title || group.key) || "", group]];
+      for (const [label,item] of entries.slice(0, 18)) {
+        if (!item) continue;
+        const stat = item.stat && typeof item.stat === "object" ? item.stat : item;
+        const name = skAiCleanText(stat.name || stat.title || stat.key || label || "", 50);
+        const value = stat.value ?? stat.total ?? item.value ?? item.total;
+        if (allowed.test(name) && value != null && value !== "") stats.push({ name, value: skAiCleanText(value, 30) });
+      }
+    }
+    const photo = p.logo || p.photo || p.image_url || p.imageUrl || "";
+    return {
+      name: skAiCleanText(p.name || p.full_name || "", 80),
+      position: skAiCleanText(p.position || p.pos || entry && (entry.position || entry.pos) || "", 30),
+      number: safeNumber(p.number ?? entry && entry.number),
+      rating: safeNumber(p.rating),
+      ratingSource: skAiCleanText(p.ratingSource || p.rating_source || "", 40),
+      formationLine: safeNumber(p.formationLine ?? p.formation_line),
+      formationSlot: safeNumber(p.formationSlot ?? p.formation_slot),
+      pitchX: safeNumber(p.pitchX ?? p.pitch_x),
+      pitchY: safeNumber(p.pitchY ?? p.pitch_y),
+      photo: /^https:\/\//i.test(String(photo)) ? String(photo).slice(0, 500) : "",
+      statistics: stats.slice(0, 24)
+    };
+  };
   const lineups = Array.isArray(m.lineups) ? m.lineups.slice(0, 2).map(side => ({
-    team: skAiCleanText(side.team && side.team.name || side.teamName || "", 100),
+    team: cleanTeam(side.team || { name: side.teamName || "" }),
     formation: skAiCleanText(side.formation || "", 30),
-    startXI: (Array.isArray(side.startXI) ? side.startXI : Array.isArray(side.players) ? side.players : []).slice(0, 16).map(p => ({
-      name: skAiCleanText(p.name || p.player && p.player.name || "", 80),
-      position: skAiCleanText(p.position || p.pos || "", 30),
-      number: p.number == null ? null : Number(p.number)
-    }))
+    confirmed: side.confirmed !== false,
+    lineupType: skAiCleanText(side.lineupType || "", 40),
+    coach: skAiCleanText(side.coach && side.coach.name || "", 80),
+    startXI: (Array.isArray(side.startXI) ? side.startXI : Array.isArray(side.players) ? side.players : []).slice(0, 11).map(cleanPlayer),
+    substitutes: (Array.isArray(side.substitutes) ? side.substitutes : []).slice(0, 15).map(cleanPlayer)
   })) : [];
+  const tacticalRequest = /taktik|diziliş|formasyon|ilk 11|kadro|maç puanları|oyuncu puanları|tactical|formation|lineup|ratings/i.test(String(raw.userMessage || ""));
+  const completeSides = lineups.filter(side => side.startXI.length === 11);
+  const tacticalBoard = tacticalRequest && completeSides.length === 2 ? {
+    available: true,
+    matchId: skAiCleanText(raw.matchId || fixture.id || "", 120),
+    predicted: lineups.some(side => !side.confirmed),
+    teams: lineups.map(side => ({
+      id: side.team.id,
+      name: side.team.name,
+      formation: side.formation,
+      confirmed: side.confirmed,
+      lineupType: side.lineupType,
+      coach: side.coach,
+      starterCount: side.startXI.length
+    }))
+  } : null;
   return {
     matchId: skAiCleanText(raw.matchId || fixture.id || "", 120),
     receivedAt: new Date().toISOString(),
-    sourceUpdatedAt: skAiCleanText(raw.sourceUpdatedAt || raw.updatedAt || raw.fetchedAt || raw.cachedAt || '', 50) || null,
+    sourceUpdatedAt: skAiCleanText(raw.sourceUpdatedAt || raw.updatedAt || raw.fetchedAt || raw.cachedAt || "", 50) || null,
     fixture: {
       date: skAiCleanText(fixture.date || "", 40),
       status: skAiCleanText(status.short || fixture.status || "", 20),
@@ -9554,7 +9603,8 @@ function skAiSafeMatchContext(raw) {
     league: {
       name: skAiCleanText(league.name || "", 100),
       country: skAiCleanText(league.country || "", 60),
-      round: skAiCleanText(league.round || "", 60)
+      round: skAiCleanText(league.round || "", 60),
+      code: skAiCleanText(league.code || "", 40)
     },
     teams: { home: cleanTeam(home), away: cleanTeam(away) },
     goals: {
@@ -9569,6 +9619,7 @@ function skAiSafeMatchContext(raw) {
       assist: skAiCleanText(e.assist && e.assist.name || "", 80)
     })),
     lineups,
+    tacticalBoard,
     statistics: (Array.isArray(m.statistics) ? m.statistics : []).slice(0, 40).map(s => ({
       team: skAiCleanText(s.team && s.team.name || s.team || "", 80),
       stats: (Array.isArray(s.statistics) ? s.statistics : Array.isArray(s.stats) ? s.stats : []).slice(0, 35).map(x => ({
