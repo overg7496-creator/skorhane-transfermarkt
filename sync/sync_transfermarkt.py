@@ -35,6 +35,10 @@ LOG.addHandler(_handler)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+PROFILE_STORE_PROJECT_URL = "https://olhrzxtwpxdwsnifpnlu.supabase.co"
+
+def profile_scope_only() -> bool:
+    return os.getenv("TM_PROFILE_SCOPE_ONLY", "false").strip().lower() in {"1", "true", "yes", "on"}
 FELIPE_API_BASE = os.getenv("FELIPE_API_BASE", "http://127.0.0.1:8000").rstrip("/")
 TM_NATIVE_API_BASE = os.getenv("TM_NATIVE_API_BASE", "https://tmapi-alpha.transfermarkt.technology").rstrip("/")
 TM_NATIVE_API_BATCH_SIZE = max(1, min(25, int(os.getenv("TM_NATIVE_API_BATCH_SIZE", "25"))))
@@ -56,6 +60,10 @@ TM_MAX_MATCH_PAGES = int(os.getenv("TM_MAX_MATCH_PAGES", "5"))
 def require_db() -> None:
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY GitHub Secrets içinde tanımlanmalı.")
+    if profile_scope_only() and SUPABASE_URL.rstrip("/") != PROFILE_STORE_PROJECT_URL:
+        raise RuntimeError(
+            "TM_PROFILE_SCOPE_ONLY açıkken yalnızca ayrılmış oyuncu profil Supabase projesi kullanılabilir."
+        )
 
 
 def delay() -> None:
@@ -2711,14 +2719,44 @@ def mark_felipe_history_checkpoint(
     )
 
 
-def load_supabase_history_roster(competition_id: str, season_id: str) -> list[dict[str, Any]]:
-    """Read imported historical squad membership before requesting new roster data."""
-    collected: list[dict[str, Any]] = []
+def load_verified_profile_scope_ids() -> set[str]:
+    """Read only player IDs explicitly verified for this dedicated profile store."""
+    if not profile_scope_only():
+        return set()
+    collected: set[str] = set()
     offset = 0
     page_size = 1000
     while True:
+        rows = db_get(
+            "tm_verified_player_profile_scope?select=tm_id"
+            "&source_project_ref=eq.olhrzxtwpxdwsnifpnlu"
+            f"&order=tm_id.asc&limit={page_size}&offset={offset}"
+        )
+        if not isinstance(rows, list):
+            raise RuntimeError("Ayrılmış profil veritabanındaki doğrulanmış oyuncu kapsamı okunamadı.")
+        collected.update(
+            str(row.get("tm_id") or "").strip()
+            for row in rows
+            if isinstance(row, dict) and str(row.get("tm_id") or "").strip().isdigit()
+        )
+        if len(rows) < page_size:
+            break
+        offset += len(rows)
+    return collected
+
+
+def load_supabase_history_roster(competition_id: str, season_id: str) -> list[dict[str, Any]]:
+    """Read imported priority-roster membership before requesting a historical roster."""
+    collected: list[dict[str, Any]] = []
+    offset = 0
+    page_size = 1000
+    if profile_scope_only() and str(season_id) == str(TM_SEASON):
+        table = "tm_profile_seed_memberships"
+    else:
+        table = "tm_team_season_squads"
+    while True:
         query = (
-            "tm_team_season_squads?select=competition_id,competition_name,season_id,"
+            f"{table}?select=competition_id,competition_name,season_id,"
             "club_id,club_name,tm_id,player_name,position,photo_url"
             f"&competition_id=eq.{quote(str(competition_id), safe='')}"
             f"&season_id=eq.{quote(str(season_id), safe='')}"
@@ -2734,7 +2772,6 @@ def load_supabase_history_roster(competition_id: str, season_id: str) -> list[di
             break
         offset += len(rows)
     return collected
-
 
 def fetch_felipe_history_roster(competition_id: str, season_id: str) -> list[dict[str, Any]]:
     """Fallback roster discovery using Felipe API v5 competition and club endpoints."""
@@ -2967,6 +3004,9 @@ def seed_felipe_history_fallback() -> int:
     seasons = list(dict.fromkeys(str(value) for value in (DCARIBOU_SEASONS or [])))
     if str(TM_SEASON) not in seasons:
         seasons.append(str(TM_SEASON))
+    verified_scope_ids = load_verified_profile_scope_ids() if profile_scope_only() else None
+    if profile_scope_only() and not verified_scope_ids:
+        raise RuntimeError("Profil geçmişi aktarımı durduruldu: yeni veritabanında doğrulanmış oyuncu kapsamı boş.")
     players_by_season: dict[tuple[str, str], dict[str, Any]] = {}
     supabase_roster_rows = 0
     api_roster_rows = 0
@@ -3009,6 +3049,18 @@ def seed_felipe_history_fallback() -> int:
                     )
                     LOG.warning(
                         "%s/%s için Supabase veya Felipe API oyuncu kadrosu bulunamadı; mevcut veriler korundu ve devam kuyruğuna bırakıldı.",
+                        competition_id, season_id,
+                    )
+                    continue
+
+            if verified_scope_ids is not None:
+                roster_rows = [
+                    row for row in roster_rows
+                    if safe_text(row.get("tm_id"), row.get("player_id"), row.get("playerId")) in verified_scope_ids
+                ]
+                if not roster_rows:
+                    LOG.info(
+                        "Geçmiş kadro %s/%s içinde yerel doğrulanmış profil kapsamına giren oyuncu yok; kapsam dışı oyuncular atlandı.",
                         competition_id, season_id,
                     )
                     continue
@@ -3158,14 +3210,17 @@ def seed_felipe_history_fallback() -> int:
 def seed_dcaribou_history() -> int:
     """Try dcaribou first; Felipe API/Supabase is mandatory fallback."""
     dcaribou_count = 0
-    try:
-        dcaribou_count = _seed_dcaribou_history_scraper()
-        LOG.info("dcaribou seed tamamlandı: işlenen yeni oyuncu profili=%s", dcaribou_count)
-    except Exception as exc:
-        LOG.warning(
-            "dcaribou geçmiş kaynağı kullanılamadı; Felipe API/Supabase fallback ile devam ediliyor: %s",
-            safe_error_for_log(exc),
-        )
+    if profile_scope_only():
+        LOG.info("Ayrılmış profil deposunda kapsam dışı roster kaydı oluşturmamak için dcaribou genel taraması atlandı.")
+    else:
+        try:
+            dcaribou_count = _seed_dcaribou_history_scraper()
+            LOG.info("dcaribou seed tamamlandı: işlenen yeni oyuncu profili=%s", dcaribou_count)
+        except Exception as exc:
+            LOG.warning(
+                "dcaribou geçmiş kaynağı kullanılamadı; Felipe API/Supabase fallback ile devam ediliyor: %s",
+                safe_error_for_log(exc),
+            )
 
     # Do not swallow a failed API/Supabase pass. logged_run must mark the run
     # failed instead of converting a connection reset into a false green check.
