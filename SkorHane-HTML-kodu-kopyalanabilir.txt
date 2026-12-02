@@ -6486,7 +6486,7 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
 .sk-ai-quick{display:flex;gap:7px;overflow-x:auto;padding:8px 14px 10px;scrollbar-width:none}
 .sk-ai-quick:empty{display:none}
 .sk-ai-quick::-webkit-scrollbar{display:none}
-.sk-ai-chip,.sk-ai-followup{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--tx);padding:8px 11px;font:600 11px/1.2 inherit;cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.sk-ai-chip,.sk-ai-followup{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--tx);padding:8px 11px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .sk-ai-chip:active,.sk-ai-followup:active{border-color:var(--acc)}
 .sk-ai-messages{flex:1;min-height:0;overflow-y:auto;padding:14px 12px 20px;display:flex;flex-direction:column;gap:13px;overscroll-behavior:contain}
 .sk-ai-empty{margin:auto;text-align:center;max-width:300px;color:var(--mut);font-size:12px;line-height:1.6;padding:20px}
@@ -6512,7 +6512,7 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
 @keyframes skAiPulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
 .sk-ai-composer-wrap{padding:9px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
 .sk-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:7px;border:1px solid var(--line);background:var(--card);border-radius:16px}
-.sk-ai-composer textarea{min-width:0;max-height:120px;flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--tx);font:13px/1.45 inherit;padding:7px 2px}
+.sk-ai-composer textarea{min-width:0;max-height:120px;flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--tx);font-family:inherit;font-size:13px;line-height:1.45;padding:7px 2px}
 .sk-ai-composer textarea::placeholder{color:var(--mut)}
 .sk-ai-attach,.sk-ai-send{width:36px;height:36px;flex:0 0 36px;border:0;border-radius:11px;display:grid;place-items:center;cursor:pointer}
 .sk-ai-attach{background:rgba(128,140,155,.12);color:var(--mut);font-size:22px}
