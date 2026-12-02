@@ -494,6 +494,59 @@ body.drawer-open{overflow:hidden}
   #shBody .pitch .pp .pn{font-size:7px!important}
 }
 </style>
+
+<style id="skorhane-ai-foundation">
+.ai-main-launch{display:inline-flex;align-items:center;gap:5px;border-color:rgba(25,195,125,.55);color:var(--acc);font-weight:800;white-space:nowrap}
+.ai-main-launch .ai-spark{font-size:16px;line-height:1}
+#aiMatchBtn{margin-left:auto;border-color:rgba(25,195,125,.55);color:var(--acc);font-weight:800;white-space:nowrap}
+.sk-ai-root{position:fixed;inset:0;z-index:120;background:rgba(4,8,10,.78);display:flex;justify-content:center;align-items:stretch;padding:0}
+.sk-ai-root[hidden]{display:none!important}
+.sk-ai-panel{width:min(100%,720px);height:100%;max-height:100dvh;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;border-left:1px solid var(--line);border-right:1px solid var(--line);overflow:hidden}
+.sk-ai-head{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line);background:var(--card);flex:none}
+.sk-ai-brand{display:flex;align-items:center;gap:9px;min-width:0}
+.sk-ai-mark{width:34px;height:34px;border-radius:11px;background:var(--acc);color:#062014;display:grid;place-items:center;font-size:19px;font-weight:950;flex:none}
+.sk-ai-title{font-size:15px;font-weight:850;line-height:1.2}
+.sk-ai-subtitle{font-size:10px;color:var(--mut);margin-top:2px}
+.sk-ai-head-actions{display:flex;align-items:center;gap:5px;margin-left:auto}
+.sk-ai-head-actions button{padding:7px 9px;font-size:11px}
+.sk-ai-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 12px 18px;overscroll-behavior:contain}
+.sk-ai-welcome{padding:22px 12px 18px;text-align:center}
+.sk-ai-welcome-mark{width:56px;height:56px;border-radius:18px;margin:0 auto 12px;background:rgba(25,195,125,.13);color:var(--acc);display:grid;place-items:center;font-size:29px}
+.sk-ai-welcome h2{font-size:20px;margin-bottom:6px}
+.sk-ai-welcome p{max-width:430px;margin:0 auto;color:var(--mut);font-size:12px;line-height:1.55}
+.sk-ai-prompts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.sk-ai-prompt{min-width:0;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--tx);font:600 12px/1.35 system-ui;cursor:pointer}
+.sk-ai-prompt:active{border-color:var(--acc);background:rgba(25,195,125,.08)}
+.sk-ai-message{max-width:92%;margin:0 0 12px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.sk-ai-message.user{margin-left:auto;background:rgba(25,195,125,.12);border-color:rgba(25,195,125,.27)}
+.sk-ai-message.assistant{margin-right:auto}
+.sk-ai-message-text{white-space:pre-wrap}
+.sk-ai-message-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;color:var(--mut);font-size:10px}
+.sk-ai-confidence{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:20px;background:rgba(138,148,166,.13)}
+.sk-ai-citations{display:flex;flex-direction:column;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.sk-ai-citations a{color:var(--acc);font-size:11px;text-decoration:none;overflow-wrap:anywhere}
+.sk-ai-feedback{display:flex;gap:7px;margin-top:9px}
+.sk-ai-feedback button{background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--mut);padding:4px 8px;font-size:12px;cursor:pointer}
+.sk-ai-followups{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.sk-ai-followups button{background:rgba(25,195,125,.07);border:1px solid rgba(25,195,125,.3);color:var(--tx);border-radius:18px;padding:7px 10px;font:600 11px/1.3 system-ui;cursor:pointer}
+.sk-ai-typing{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:11px;padding:8px 2px}
+.sk-ai-history{border:1px solid var(--line);background:var(--card);border-radius:12px;margin:0 0 12px;overflow:hidden}
+.sk-ai-history-title{padding:10px 12px;border-bottom:1px solid var(--line);font-weight:800;font-size:12px}
+.sk-ai-history-row{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.sk-ai-history-open{flex:1;min-width:0;text-align:left;color:var(--tx);background:transparent;border:0;font:600 12px/1.3 system-ui;cursor:pointer;overflow:hidden;text-overflow:ellipsis}
+.sk-ai-history-open small{display:block;color:var(--mut);font-weight:400;margin-top:3px}
+.sk-ai-history-row button.sk-ai-small{border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--mut);padding:5px 7px;font-size:11px}
+.sk-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex:none}
+.sk-ai-composer textarea{display:block;resize:none;flex:1;min-width:0;max-height:120px;min-height:42px;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:10px 11px;font:13px/1.4 system-ui;outline:none}
+.sk-ai-composer textarea:focus{border-color:var(--acc)}
+.sk-ai-send{height:42px;min-width:44px;border:0;border-radius:12px;background:var(--acc);color:#062014;font-size:19px;font-weight:900}
+.sk-ai-send:disabled{opacity:.45;cursor:not-allowed}
+.sk-ai-footnote{padding:0 12px 8px;text-align:center;color:var(--mut);font-size:9px;background:var(--card)}
+.sk-ai-error{color:#ff8c8c;font-size:11px;margin:0 0 10px;white-space:pre-wrap}
+@media(min-width:721px){.sk-ai-root{padding:18px}.sk-ai-panel{height:min(900px,calc(100dvh - 36px));border-radius:18px;box-shadow:0 18px 70px rgba(0,0,0,.45)}}
+@media(max-width:420px){.sk-ai-head{padding:10px}.sk-ai-head-actions{gap:3px}.sk-ai-head-actions button{padding:7px;font-size:10px}.sk-ai-prompts{grid-template-columns:1fr}.sk-ai-message{max-width:96%}}
+</style>
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -502,6 +555,7 @@ body.drawer-open{overflow:hidden}
     <button class="ibtn top-menu" id="menuBtn" aria-label="Menü" title="Menü">☰</button>
     <div class="logo">Skor<b>Hane</b></div>
     <div class="sp"></div>
+    <button class="ibtn ai-main-launch" id="aiMainBtn" type="button" aria-label="SkorHane AI"><span class="ai-spark">✦</span> AI</button>
     <button class="ibtn top-search" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
     <button class="ibtn" id="refresh" title="Yenile">⟳</button>
   </div>
@@ -523,9 +577,49 @@ body.drawer-open{overflow:hidden}
 <div id="iddaaPicker" class="iddaa-picker" hidden><div class="iddaa-picker-backdrop" data-iddaa-close></div><section class="iddaa-picker-panel"><div id="iddaaPickerBody"></div></section></div>
 
 <div class="sheet" id="sheet" hidden>
-  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div></div>
+  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="ibtn" id="aiMatchBtn" type="button" hidden aria-label="Bu maç için SkorHane AI analizi">✦ AI</button></div>
   <div id="shBody"></div>
   <footer class="ft">SkorHane</footer>
+</div>
+
+
+<div class="sk-ai-root" id="skAiRoot" hidden>
+  <section class="sk-ai-panel" role="dialog" aria-modal="true" aria-label="SkorHane AI">
+    <header class="sk-ai-head">
+      <div class="sk-ai-brand">
+        <div class="sk-ai-mark">✦</div>
+        <div><div class="sk-ai-title">SkorHane AI</div><div class="sk-ai-subtitle" id="skAiSubtitle">Futbolun akıllı analiz merkezi</div></div>
+      </div>
+      <div class="sk-ai-head-actions">
+        <button class="ibtn" id="skAiMemoryBtn" type="button" title="Futbol tercih hafızası">Hafıza: Kapalı</button>
+        <button class="ibtn" id="skAiHistoryBtn" type="button">Geçmiş</button>
+        <button class="ibtn" id="skAiNewBtn" type="button">Yeni</button>
+        <button class="ibtn" id="skAiCloseBtn" type="button" aria-label="SkorHane AI'yi kapat">×</button>
+      </div>
+    </header>
+    <div class="sk-ai-scroll" id="skAiScroll">
+      <div class="sk-ai-welcome" id="skAiWelcome">
+        <div class="sk-ai-welcome-mark">✦</div>
+        <h2>Bugün futbolu birlikte keşfedelim</h2>
+        <p>Maçları analiz et, oyuncuları karşılaştır, taktikleri incele ve futbol gündemini güvenilir kaynaklarla takip et.</p>
+        <div class="sk-ai-prompts" id="skAiPrompts">
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="Fenerbahçe'nin son performansını analiz et.">Fenerbahçe'nin son performansı</button>
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="Arda Güler'in bu sezonki performansını değerlendir.">Oyuncu performansı analizi</button>
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="Bu haftanın takip etmeye değer maçlarını öner.">Haftanın önemli maçları</button>
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="4-3-3 ve 4-2-3-1 dizilişlerini karşılaştır.">Taktik diziliş karşılaştırması</button>
+        </div>
+      </div>
+      <div class="sk-ai-history" id="skAiHistory" hidden></div>
+      <div id="skAiMessages"></div>
+      <div id="skAiTyping" class="sk-ai-typing" hidden>✦ SkorHane AI düşünüyor…</div>
+      <div id="skAiError" class="sk-ai-error" hidden></div>
+    </div>
+    <div class="sk-ai-composer">
+      <textarea id="skAiInput" rows="1" maxlength="2400" placeholder="Futbol hakkında bir şey sor…" aria-label="SkorHane AI mesajı"></textarea>
+      <button class="sk-ai-send" id="skAiSend" type="button" aria-label="Mesajı gönder">↑</button>
+    </div>
+    <div class="sk-ai-footnote">SkorHane AI futbol odaklıdır. Güncel veriler ve kaynak tarihleri yanıt içinde belirtilir.</div>
+  </section>
 </div>
 
 <script>
@@ -1048,11 +1142,11 @@ function showSheet(){
   $('#sheet').hidden=false;document.body.classList.add('lock');$('#sheet').scrollTop=0;
 }
 function hideSheet(){
-  sheetOpen=false;$('#sheet').hidden=true;document.body.classList.remove('lock');clearTimeout(timer);cur=null;
+  sheetOpen=false;$('#sheet').hidden=true;document.body.classList.remove('lock');clearTimeout(timer);cur=null;const aiMatchButton=$('#aiMatchBtn');if(aiMatchButton)aiMatchButton.hidden=true;
   // Detaydan ana listeye dönünce beklemeden son skor/durum verisini al.
   if(isToday())setTimeout(()=>load(true),120);
 }
-function renderCur(){if(!cur)return;if(cur.kind==='menu'){renderMenu();return}if(cur.kind==='team')renderTeam();else if(cur.kind==='match')renderMatch();else if(cur.kind==='st')renderSt();else if(cur.kind==='league')renderLeague();else if(cur.kind==='search')renderSearch();else if(cur.kind==='player')renderPlayer()}
+function renderCur(){const aiMatchButton=$('#aiMatchBtn');if(aiMatchButton)aiMatchButton.hidden=!(cur&&cur.kind==='match');if(!cur)return;if(cur.kind==='menu'){renderMenu();return}if(cur.kind==='team')renderTeam();else if(cur.kind==='match')renderMatch();else if(cur.kind==='st')renderSt();else if(cur.kind==='league')renderLeague();else if(cur.kind==='search')renderSearch();else if(cur.kind==='player')renderPlayer()}
 function goPrev(){cur=cur.prev;renderCur();$('#sheet').scrollTop=0}
 window.addEventListener('popstate',()=>{if(!sheetOpen)return;if(cur&&cur.prev){goPrev();try{history.pushState({s:1},'')}catch(_){}}else hideSheet()});
 $('#shBack').onclick=()=>{if(cur&&cur.prev){goPrev();return}try{if(history.state&&history.state.s){history.back();return}}catch(_){}hideSheet()};
@@ -1097,6 +1191,7 @@ async function openMatch(id,b2,initialTab='ozet'){
   showSheet();
   cur={kind:'match',id,tab:initialTab||'ozet',data:initial,base,err:'',detailLoaded:!!initial,detailLoading:!!initial,detailEnrichmentStarted:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:''};
   $('#shTitle').textContent=base?base.teams.home.name+' - '+base.teams.away.name:'Maç';
+  const aiMatchButton=$('#aiMatchBtn');if(aiMatchButton)aiMatchButton.hidden=false;
   renderMatch();
   // Immediately start PitchAPI enrichment for every match source, including native PitchAPI IDs.
   if(base&&String(id).startsWith('p:'))loadPitchMatchEvents(cur,false);
@@ -5907,6 +6002,249 @@ document.addEventListener('click',e=>{
   if(comparePick&&comparisonState){loadComparisonCandidate(comparisonState.items[Number(comparePick.dataset.compareIndex)]);return;}
   if(e.target.id==='skCompareOverlay'){closeComparisonPicker();}
 });
+
+/* ---------- SkorHane AI UI + chat history ---------- */
+(()=>{
+  const root=document.getElementById('skAiRoot');
+  if(!root)return;
+  const $ai=id=>document.getElementById(id);
+  const AI_VISITOR_KEY='skorhane.ai.visitor.v1';
+  const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  function visitorId(){
+    try{
+      let id=localStorage.getItem(AI_VISITOR_KEY)||'';
+      if(!uuidPattern.test(id)){id=(crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})));localStorage.setItem(AI_VISITOR_KEY,id);}
+      return id;
+    }catch(_){return crypto.randomUUID?crypto.randomUUID():'00000000-0000-4000-8000-000000000001';}
+  }
+  const ai={
+    visitorId:visitorId(),conversationId:null,scope:'main',matchId:'',matchLabel:'',
+    messages:[],busy:false,memoryEnabled:false,preferences:{language:'tr',answer_length:'auto'},lastAssistantId:null
+  };
+  function escAI(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function api(path,options={}){
+    return fetch(WORKER_URL+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.headers||{})}});
+  }
+  function matchContext(){
+    if(!cur||cur.kind!=='match')return null;
+    const d=cur.data||cur.base||{};
+    return {matchId:String(cur.id||d.fixture&&d.fixture.id||''),data:d};
+  }
+  function matchName(){
+    if(!cur||cur.kind!=='match')return '';
+    const d=cur.data||cur.base||{};
+    return [d.teams&&d.teams.home&&d.teams.home.name,d.teams&&d.teams.away&&d.teams.away.name].filter(Boolean).join(' - ')||'Canlı maç';
+  }
+  function setAIError(message){
+    const el=$ai('skAiError');el.hidden=!message;el.textContent=message||'';
+  }
+  function scrollAI(){const el=$ai('skAiScroll');requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;});}
+  function addText(parent,text,className){
+    const el=document.createElement('div');el.className=className||'';el.textContent=String(text||'');parent.appendChild(el);return el;
+  }
+  function drawMessage(message,index){
+    const wrap=document.createElement('article');
+    wrap.className='sk-ai-message '+(message.role==='user'?'user':'assistant');
+    const text=document.createElement('div');text.className='sk-ai-message-text';text.textContent=message.content||'';wrap.appendChild(text);
+    const meta=message.metadata||{};
+    if(message.role==='assistant'){
+      const metaRow=document.createElement('div');metaRow.className='sk-ai-message-meta';
+      const confidence=document.createElement('span');confidence.className='sk-ai-confidence';
+      const level=meta.confidence==='high'?'Yüksek güven':meta.confidence==='medium'?'Orta güven':'Düşük güven';
+      confidence.textContent='● '+level;metaRow.appendChild(confidence);
+      if(meta.confidenceReason){const why=document.createElement('span');why.textContent=meta.confidenceReason;metaRow.appendChild(why);}
+      wrap.appendChild(metaRow);
+      const citations=Array.isArray(meta.citations)?meta.citations:[];
+      if(citations.length){
+        const links=document.createElement('div');links.className='sk-ai-citations';
+        const title=document.createElement('div');title.className='sk-ai-message-meta';title.textContent='Kaynaklar';links.appendChild(title);
+        citations.slice(0,8).forEach(source=>{
+          try{
+            const u=new URL(source.url);if(!/^https?:$/.test(u.protocol))return;
+            const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';
+            a.textContent=(source.title||u.hostname)+(source.publishedAt?' · '+source.publishedAt:'');links.appendChild(a);
+          }catch(_){}
+        });
+        wrap.appendChild(links);
+      }
+      const feedback=document.createElement('div');feedback.className='sk-ai-feedback';
+      const up=document.createElement('button');up.type='button';up.textContent='👍';up.title='Bu yanıt faydalı';
+      const down=document.createElement('button');down.type='button';down.textContent='👎';down.title='Bu yanıt faydalı değil';
+      up.onclick=()=>sendFeedback(message,true);down.onclick=()=>sendFeedback(message,false);
+      feedback.append(up,down);wrap.appendChild(feedback);
+    }
+    $ai('skAiMessages').appendChild(wrap);
+  }
+  function drawFollowups(){
+    const prior=$ai('skAiFollowups');if(prior)prior.remove();
+    const last=[...ai.messages].reverse().find(x=>x.role==='assistant');
+    const suggestions=last&&last.metadata&&Array.isArray(last.metadata.followups)?last.metadata.followups:[];
+    if(!suggestions.length)return;
+    const box=document.createElement('div');box.id='skAiFollowups';box.className='sk-ai-followups';
+    suggestions.slice(0,3).forEach(value=>{const b=document.createElement('button');b.type='button';b.textContent=value;b.onclick=()=>send(value);box.appendChild(b);});
+    $ai('skAiMessages').appendChild(box);
+  }
+  function renderMessages(){
+    $ai('skAiWelcome').hidden=ai.messages.length>0;
+    $ai('skAiMessages').replaceChildren();
+    ai.messages.forEach(drawMessage);
+    drawFollowups();scrollAI();
+  }
+  async function loadPreferences(){
+    try{
+      const r=await api('/ai/preferences?visitorId='+encodeURIComponent(ai.visitorId),{method:'GET',headers:{}});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercihler alınamadı.');
+      ai.preferences=j.preferences||ai.preferences;
+      ai.memoryEnabled=ai.preferences.memory_enabled===true;
+      $ai('skAiMemoryBtn').textContent='Hafıza: '+(ai.memoryEnabled?'Açık':'Kapalı');
+    }catch(_){}
+  }
+  async function savePreferences(patch){
+    const current={
+      language:ai.preferences.language||'tr',
+      answerLength:ai.preferences.answer_length||'auto',
+      memoryEnabled:ai.memoryEnabled,
+      memory:ai.preferences.memory||{}
+    };
+    const next={...current,...patch,visitorId:ai.visitorId};
+    const r=await api('/ai/preferences',{method:'POST',body:JSON.stringify(next)});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercih kaydedilemedi.');
+    ai.preferences=j.preferences||{...ai.preferences,...next};
+    ai.memoryEnabled=ai.preferences.memory_enabled===true;
+    $ai('skAiMemoryBtn').textContent='Hafıza: '+(ai.memoryEnabled?'Açık':'Kapalı');
+  }
+  function displayConversation(conversation,messages){
+    ai.conversationId=conversation.id;ai.scope=conversation.scope||'main';
+    ai.matchId=conversation.match_id||'';ai.matchLabel=conversation.match_label||'';
+    ai.messages=(messages||[]).map(m=>({id:m.id,role:m.role,content:m.content,metadata:m.metadata||{}}));
+    $ai('skAiSubtitle').textContent=ai.scope==='match'?(conversation.match_label||'Maç sohbeti'):'Futbolun akıllı analiz merkezi';
+    $ai('skAiHistory').hidden=true;
+    renderMessages();
+  }
+  async function loadConversation(id){
+    setAIError('');
+    try{
+      const r=await api('/ai/history?visitorId='+encodeURIComponent(ai.visitorId)+'&conversationId='+encodeURIComponent(id),{method:'GET',headers:{}});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Sohbet geçmişi alınamadı.');
+      displayConversation(j.conversation,j.messages||[]);
+    }catch(e){setAIError(e.message||'Sohbet açılamadı.');}
+  }
+  async function refreshHistory(){
+    const panel=$ai('skAiHistory');
+    panel.replaceChildren();
+    const title=document.createElement('div');title.className='sk-ai-history-title';title.textContent='Önceki sohbetler';panel.appendChild(title);
+    try{
+      const r=await api('/ai/history?visitorId='+encodeURIComponent(ai.visitorId),{method:'GET',headers:{}});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Geçmiş alınamadı.');
+      const rows=Array.isArray(j.conversations)?j.conversations:[];
+      if(!rows.length){addText(panel,'Henüz kayıtlı sohbet yok.','sk-ai-message-meta');return;}
+      rows.forEach(c=>{
+        const row=document.createElement('div');row.className='sk-ai-history-row';
+        const open=document.createElement('button');open.type='button';open.className='sk-ai-history-open';
+        open.textContent=(c.is_pinned?'📌 ':'')+(c.title||'Yeni sohbet');
+        const sub=document.createElement('small');sub.textContent=(c.scope==='match'?'Maç: '+(c.match_label||c.match_id):'Genel futbol sohbeti')+' · '+new Date(c.updated_at||c.created_at).toLocaleString('tr-TR');
+        open.appendChild(sub);open.onclick=()=>loadConversation(c.id);row.appendChild(open);
+        const pin=document.createElement('button');pin.type='button';pin.className='sk-ai-small';pin.textContent=c.is_pinned?'📌':'☆';pin.title='Sohbeti sabitle';
+        pin.onclick=async()=>{try{await api('/ai/conversation',{method:'PATCH',body:JSON.stringify({visitorId:ai.visitorId,conversationId:c.id,isPinned:!c.is_pinned})});refreshHistory();}catch(e){setAIError(e.message);}};
+        const rename=document.createElement('button');rename.type='button';rename.className='sk-ai-small';rename.textContent='✎';rename.title='Sohbet adını değiştir';
+        rename.onclick=async()=>{const name=prompt('Sohbetin yeni adı:',c.title||'');if(name===null)return;try{await api('/ai/conversation',{method:'PATCH',body:JSON.stringify({visitorId:ai.visitorId,conversationId:c.id,title:name})});refreshHistory();}catch(e){setAIError(e.message);}};
+        const del=document.createElement('button');del.type='button';del.className='sk-ai-small';del.textContent='×';del.title='Sohbeti sil';
+        del.onclick=async()=>{if(!confirm('Bu sohbeti ve mesajlarını silmek istiyor musun?'))return;try{const d=await api('/ai/conversation?visitorId='+encodeURIComponent(ai.visitorId)+'&conversationId='+encodeURIComponent(c.id),{method:'DELETE'});const out=await d.json();if(!d.ok)throw new Error(out.error||'Sohbet silinemedi.');if(ai.conversationId===c.id){ai.conversationId=null;ai.messages=[];renderMessages();}refreshHistory();}catch(e){setAIError(e.message);}};
+        row.append(pin,rename,del);panel.appendChild(row);
+      });
+    }catch(e){addText(panel,e.message||'Geçmiş alınamadı.','sk-ai-error');}
+  }
+  function show(options={}){
+    setAIError('');
+    if(options.scope==='match'&&options.matchId){
+      if(ai.scope!=='match'||ai.matchId!==options.matchId){ai.conversationId=null;ai.messages=[];}
+      ai.scope='match';ai.matchId=options.matchId;ai.matchLabel=options.matchLabel||'Maç sohbeti';
+      $ai('skAiSubtitle').textContent=ai.matchLabel;
+    }else{
+      if(ai.scope!=='main'){ai.conversationId=null;ai.messages=[];}
+      ai.scope='main';ai.matchId='';ai.matchLabel='';
+      $ai('skAiSubtitle').textContent='Futbolun akıllı analiz merkezi';
+    }
+    $ai('skAiHistory').hidden=true;
+    root.hidden=false;document.body.classList.add('lock');
+    renderMessages();loadPreferences();
+    setTimeout(()=>$ai('skAiInput').focus(),40);
+  }
+  function close(){
+    root.hidden=true;document.body.classList.remove('lock');
+    $ai('skAiInput').blur();
+  }
+  function setBusy(value){
+    ai.busy=value;$ai('skAiTyping').hidden=!value;$ai('skAiSend').disabled=value;
+    $ai('skAiInput').disabled=value;scrollAI();
+  }
+  async function send(value){
+    const message=String(value||$ai('skAiInput').value||'').trim();
+    if(!message||ai.busy)return;
+    $ai('skAiInput').value='';setAIError('');
+    ai.messages.push({role:'user',content:message,metadata:{}});
+    renderMessages();setBusy(true);
+    try{
+      const ctx=ai.scope==='match'?matchContext():null;
+      const payload={
+        visitorId:ai.visitorId,conversationId:ai.conversationId,message,
+        scope:ai.scope,matchId:ai.matchId,matchLabel:ai.matchLabel,
+        matchContext:ctx,language:ai.preferences.language||'tr',
+        answerLength:ai.preferences.answer_length||'auto'
+      };
+      const r=await api('/ai/chat',{method:'POST',body:JSON.stringify(payload)});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||('AI yanıtı alınamadı (HTTP '+r.status+').'));
+      ai.conversationId=j.conversationId;ai.lastAssistantId=j.assistantMessageId;
+      ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
+        followups:j.followups||[],confidence:j.confidence||'low',
+        confidenceReason:j.confidenceReason||'',citations:j.citations||[],capturedAt:j.capturedAt
+      }});
+      renderMessages();
+    }catch(e){
+      ai.messages.push({role:'assistant',content:'Şu anda yanıt oluşturamadım: '+(e.message||'Bilinmeyen hata'),metadata:{confidence:'low',confidenceReason:'İstek tamamlanamadı.'}});
+      renderMessages();
+    }finally{setBusy(false);}
+  }
+  async function sendFeedback(message,isHelpful){
+    if(!message.id||!ai.conversationId)return;
+    let reason='';
+    if(!isHelpful)reason=prompt('Yanıtta sorun neydi? (Yanlış bilgi, eksik, güncel değil vb.)','')||'';
+    try{
+      const r=await api('/ai/feedback',{method:'POST',body:JSON.stringify({visitorId:ai.visitorId,conversationId:ai.conversationId,messageId:message.id,isHelpful,reason})});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Geri bildirim gönderilemedi.');
+      setAIError('Geri bildirimin alındı.');setTimeout(()=>setAIError(''),1600);
+    }catch(e){setAIError(e.message||'Geri bildirim gönderilemedi.');}
+  }
+  $ai('aiMainBtn').addEventListener('click',()=>show({scope:'main'}));
+  $ai('aiMatchBtn').addEventListener('click',()=>{
+    if(cur&&cur.kind==='match')show({scope:'match',matchId:String(cur.id||cur.data&&cur.data.fixture&&cur.data.fixture.id||''),matchLabel:matchName()});
+  });
+  $ai('skAiCloseBtn').addEventListener('click',close);
+  root.addEventListener('click',e=>{if(e.target===root)close();});
+  $ai('skAiNewBtn').addEventListener('click',()=>{
+    ai.conversationId=null;ai.messages=[];ai.scope='main';ai.matchId='';ai.matchLabel='';
+    $ai('skAiSubtitle').textContent='Yeni futbol sohbeti';$ai('skAiHistory').hidden=true;setAIError('');renderMessages();$ai('skAiInput').focus();
+  });
+  $ai('skAiHistoryBtn').addEventListener('click',()=>{
+    const panel=$ai('skAiHistory');panel.hidden=!panel.hidden;if(!panel.hidden)refreshHistory();
+  });
+  $ai('skAiMemoryBtn').addEventListener('click',async()=>{
+    try{
+      const enabled=!ai.memoryEnabled;
+      await savePreferences({memoryEnabled:enabled,memory:ai.preferences.memory||{}});
+      setAIError(enabled?'Futbol tercih hafızası açıldı.':'Futbol tercih hafızası kapatıldı ve saklanan kişisel futbol tercihleri temizlendi.');
+      setTimeout(()=>setAIError(''),2200);
+    }catch(e){setAIError(e.message||'Hafıza ayarı değiştirilemedi.');}
+  });
+  $ai('skAiSend').addEventListener('click',()=>send());
+  $ai('skAiInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+  $ai('skAiPrompts').addEventListener('click',e=>{const b=e.target.closest('[data-ai-prompt]');if(b)send(b.dataset.aiPrompt);});
+  $ai('skAiInput').addEventListener('input',()=>{
+    const el=$ai('skAiInput');el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!root.hidden)close();});
+})();
+
 </script>
 
 <style id="skorhane-reference-layout-final-overrides">
