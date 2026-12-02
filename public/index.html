@@ -3101,7 +3101,7 @@ document.addEventListener('error',e=>{
 async function loadMatchEventPhotos(my){
   if(!my||my!==cur||my.kind!=='match'||my.eventPhotoLoading)return;
   const m=my.data||my.base;if(!m||!Array.isArray(m.events)||!m.events.length)return;
-  const code=matchLeagueCode(m);if(!code)return;
+  const code=matchLeagueCode(m)||'';
   const fields=['player','assist','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'];
   const known=new Map();
   const addPhoto=(p)=>{
@@ -3133,7 +3133,7 @@ async function loadMatchEventPhotos(my){
   const findPhoto=(map,name)=>{
     const key=normalize(name),direct=map&&map[key];
     if(/^https?:\/\//i.test(String(direct||'')))return direct;
-    const found=Object.entries(map||{}).find(([candidate])=>normalize(candidate)===key||playerNameMatches(name,candidate));
+    const found=Object.entries(map||{}).find(([candidate])=>normalize(candidate)===key);
     return found&&/^https?:\/\//i.test(String(found[1]||''))?found[1]:'';
   };
   try{
@@ -3192,7 +3192,7 @@ async function loadMatchEventPhotos(my){
 function eventSideNameForPhoto(m,name,playerId=''){
   const key=playerNameKey(name),id=String(playerId||'');
   const same=(p)=>{const x=p&&typeof p==='object'?p:{};const pid=String(x.id||x.player_id||'');const pname=x.name||x.full_name||x.short_name||x.player_name||'';return (id&&pid===id)||(key&&pname&&playerNameKey(pname)===key)};
-  const event=(m.events||[]).find(e=>['player','assist','sub_in_player','player_in','substitute','in_player'].some(field=>same(e&&e[field])));
+  const event=(m.events||[]).find(e=>['player','assist','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'].some(field=>same(e&&e[field])));
   const home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
   const eventTeamId=String(event&&(event.team&&event.team.id||event.team_id||event.teamId)||'');
   if(event&&event.team&&event.team.name)return event.team.name;
