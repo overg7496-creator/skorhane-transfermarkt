@@ -1,0 +1,56 @@
+name: SkorHane AI validation
+
+on:
+  push:
+    branches:
+      - feature/skorhane-ai
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Cloudflare Worker JavaScript syntax
+        run: |
+          cp SkorHane-Worker.js /tmp/skorhane-worker.mjs
+          node --check /tmp/skorhane-worker.mjs
+
+      - name: Check every inline HTML JavaScript block
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          html = Path("public/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, flags=re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline JavaScript blocks found")
+          with tempfile.TemporaryDirectory() as tmp:
+              checked = 0
+              for index, script in enumerate(scripts):
+                  if not script.strip():
+                      continue
+                  path = Path(tmp) / f"inline-{index}.js"
+                  path.write_text(script, encoding="utf-8")
+                  subprocess.run(["node", "--check", str(path)], check=True)
+                  checked += 1
+          print(f"Validated {checked} inline JavaScript blocks.")
+          PY
+
+      - name: Run SkorHane AI foundation tests
+        run: python -m unittest tests/test_skorhane_ai_foundation.py -v

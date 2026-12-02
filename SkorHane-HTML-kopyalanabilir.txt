@@ -494,6 +494,200 @@ body.drawer-open{overflow:hidden}
   #shBody .pitch .pp .pn{font-size:7px!important}
 }
 </style>
+
+<style id="skorhane-ai-foundation">
+.ai-main-launch{display:inline-flex;align-items:center;gap:5px;border-color:rgba(25,195,125,.55);color:var(--acc);font-weight:800;white-space:nowrap}
+.ai-main-launch .ai-spark{font-size:16px;line-height:1}
+#aiMatchBtn{margin-left:auto;border-color:rgba(25,195,125,.55);color:var(--acc);font-weight:800;white-space:nowrap}
+.sk-ai-root{position:fixed;inset:0;z-index:120;background:rgba(4,8,10,.78);display:flex;justify-content:center;align-items:stretch;padding:0}
+.sk-ai-root[hidden]{display:none!important}
+.sk-ai-panel{width:min(100%,720px);height:100%;max-height:100dvh;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;border-left:1px solid var(--line);border-right:1px solid var(--line);overflow:hidden}
+.sk-ai-head{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line);background:var(--card);flex:none}
+.sk-ai-brand{display:flex;align-items:center;gap:9px;min-width:0}
+.sk-ai-mark{width:34px;height:34px;border-radius:11px;background:var(--acc);color:#062014;display:grid;place-items:center;font-size:19px;font-weight:950;flex:none}
+.sk-ai-title{font-size:15px;font-weight:850;line-height:1.2}
+.sk-ai-subtitle{font-size:10px;color:var(--mut);margin-top:2px}
+.sk-ai-head-actions{display:flex;align-items:center;gap:5px;margin-left:auto}
+.sk-ai-head-actions button{padding:7px 9px;font-size:11px}
+.sk-ai-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 12px 18px;overscroll-behavior:contain}
+.sk-ai-welcome{padding:22px 12px 18px;text-align:center}
+.sk-ai-welcome-mark{width:56px;height:56px;border-radius:18px;margin:0 auto 12px;background:rgba(25,195,125,.13);color:var(--acc);display:grid;place-items:center;font-size:29px}
+.sk-ai-welcome h2{font-size:20px;margin-bottom:6px}
+.sk-ai-welcome p{max-width:430px;margin:0 auto;color:var(--mut);font-size:12px;line-height:1.55}
+.sk-ai-prompts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.sk-ai-prompt{min-width:0;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--tx);font:600 12px/1.35 system-ui;cursor:pointer}
+.sk-ai-prompt:active{border-color:var(--acc);background:rgba(25,195,125,.08)}
+.sk-ai-message{max-width:92%;margin:0 0 12px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.sk-ai-message.user{margin-left:auto;background:rgba(25,195,125,.12);border-color:rgba(25,195,125,.27)}
+.sk-ai-message.assistant{margin-right:auto}
+.sk-ai-message-text{white-space:pre-wrap}
+.sk-ai-message-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;color:var(--mut);font-size:10px}
+.sk-ai-confidence{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:20px;background:rgba(138,148,166,.13)}
+.sk-ai-citations{display:flex;flex-direction:column;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.sk-ai-citations a{color:var(--acc);font-size:11px;text-decoration:none;overflow-wrap:anywhere}
+.sk-ai-feedback{display:flex;gap:7px;margin-top:9px}
+.sk-ai-feedback button{background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--mut);padding:4px 8px;font-size:12px;cursor:pointer}
+.sk-ai-followups{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.sk-ai-followups button{background:rgba(25,195,125,.07);border:1px solid rgba(25,195,125,.3);color:var(--tx);border-radius:18px;padding:7px 10px;font:600 11px/1.3 system-ui;cursor:pointer}
+.sk-ai-typing{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:11px;padding:8px 2px}
+.sk-ai-history{border:1px solid var(--line);background:var(--card);border-radius:12px;margin:0 0 12px;overflow:hidden}
+.sk-ai-history-title{padding:10px 12px;border-bottom:1px solid var(--line);font-weight:800;font-size:12px}
+.sk-ai-history-row{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.sk-ai-history-open{flex:1;min-width:0;text-align:left;color:var(--tx);background:transparent;border:0;font:600 12px/1.3 system-ui;cursor:pointer;overflow:hidden;text-overflow:ellipsis}
+.sk-ai-history-open small{display:block;color:var(--mut);font-weight:400;margin-top:3px}
+.sk-ai-history-row button.sk-ai-small{border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--mut);padding:5px 7px;font-size:11px}
+.sk-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex:none}
+.sk-ai-composer textarea{display:block;resize:none;flex:1;min-width:0;max-height:120px;min-height:42px;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:10px 11px;font:13px/1.4 system-ui;outline:none}
+.sk-ai-composer textarea:focus{border-color:var(--acc)}
+.sk-ai-send{height:42px;min-width:44px;border:0;border-radius:12px;background:var(--acc);color:#062014;font-size:19px;font-weight:900}
+.sk-ai-send:disabled{opacity:.45;cursor:not-allowed}
+.sk-ai-footnote{padding:0 12px 8px;text-align:center;color:var(--mut);font-size:9px;background:var(--card)}
+.sk-ai-error{color:#ff8c8c;font-size:11px;margin:0 0 10px;white-space:pre-wrap}
+@media(min-width:721px){.sk-ai-root{padding:18px}.sk-ai-panel{height:min(900px,calc(100dvh - 36px));border-radius:18px;box-shadow:0 18px 70px rgba(0,0,0,.45)}}
+@media(max-width:420px){.sk-ai-head{padding:10px}.sk-ai-head-actions{gap:3px}.sk-ai-head-actions button{padding:7px;font-size:10px}.sk-ai-prompts{grid-template-columns:1fr}.sk-ai-message{max-width:96%}}
+</style>
+
+
+<style id="skorhane-ai-entity-cards">
+.sk-ai-entities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0 2px}
+.sk-ai-entity-card{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:11px;background:rgba(128,140,155,.07);color:var(--tx);text-align:left;cursor:pointer}
+.sk-ai-entity-card:active{border-color:var(--acc);background:rgba(25,195,125,.1)}
+.sk-ai-entity-photo{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:9px;background:var(--card);overflow:hidden;color:var(--acc);font-size:15px;font-weight:900}
+.sk-ai-entity-photo img{width:100%;height:100%;object-fit:contain}
+.sk-ai-entity-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sk-ai-entity-info b{font-size:11px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-ai-entity-info small{font-size:9px;color:var(--mut);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:360px){.sk-ai-entities{grid-template-columns:1fr}}
+</style>
+
+
+<style id="skorhane-multi-comparison">
+.sk-compare-selected{display:flex;flex-direction:column;gap:7px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sk-compare-selected-title{font-size:11px;color:var(--mut);font-weight:750}
+.sk-compare-selected-items{display:flex;flex-wrap:wrap;gap:6px}
+.sk-compare-selected-pill{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:18px;background:var(--bg);font-size:11px}
+.sk-compare-selected-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-compare-selected-pill button{border:0;background:transparent;color:var(--mut);font-size:14px;cursor:pointer;line-height:1}
+.sk-compare-limit-note{color:var(--mut);font-size:10px}
+.sk-compare-dialog .compare-metric-table{overflow-x:auto;overscroll-behavior-x:contain}
+.sk-compare-dialog .compare-metric-row{width:max-content;min-width:100%;grid-template-columns:minmax(100px,1.2fr) repeat(2,minmax(88px,1fr))}
+.sk-compare-dialog .compare-metric-row[data-columns="3"]{grid-template-columns:minmax(100px,1.2fr) repeat(3,minmax(88px,1fr))}
+.sk-compare-dialog .compare-metric-row[data-columns="4"]{grid-template-columns:minmax(100px,1.2fr) repeat(4,minmax(88px,1fr))}
+.sk-compare-dialog .compare-metric-row[data-columns="5"]{grid-template-columns:minmax(100px,1.2fr) repeat(5,minmax(88px,1fr))}
+.compare-radar-panel{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.compare-radar-panel h4{font-size:12px;margin-bottom:4px}
+.compare-radar-note{font-size:10px;color:var(--mut);line-height:1.4;margin-top:6px}
+.compare-radar-svg{display:block;width:100%;max-width:420px;margin:0 auto;height:auto}
+.compare-radar-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;margin-top:7px}
+.compare-radar-legend span{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--mut)}
+.compare-radar-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+@media(max-width:560px){
+ .sk-compare-dialog .compare-metric-row{width:max-content;min-width:100%;grid-template-columns:minmax(95px,1.1fr) repeat(2,minmax(82px,1fr));}
+ .sk-compare-dialog .compare-metric-row[data-columns="3"]{grid-template-columns:minmax(95px,1.1fr) repeat(3,minmax(82px,1fr))}
+ .sk-compare-dialog .compare-metric-row[data-columns="4"]{grid-template-columns:minmax(95px,1.1fr) repeat(4,minmax(82px,1fr))}
+ .sk-compare-dialog .compare-metric-row[data-columns="5"]{grid-template-columns:minmax(95px,1.1fr) repeat(5,minmax(82px,1fr))}
+}
+</style>
+
+
+<style id="skorhane-ai-image-attachment">
+.sk-ai-composer{flex-direction:column;align-items:stretch;gap:8px}
+.sk-ai-composer-row{display:flex;align-items:flex-end;gap:8px;width:100%}
+.sk-ai-attach{height:42px;width:42px;flex:0 0 42px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font-size:20px;cursor:pointer}
+.sk-ai-attach:disabled{opacity:.4}
+.sk-ai-image-preview{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.sk-ai-image-preview[hidden]{display:none!important}
+.sk-ai-image-preview img{width:48px;height:48px;object-fit:cover;border-radius:7px;background:var(--card)}
+.sk-ai-image-preview span{min-width:0;flex:1;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
+.sk-ai-image-preview button{width:28px;height:28px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--mut);font-size:17px;cursor:pointer}
+.sk-ai-image-badge{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:var(--mut);font-size:10px}
+.sk-ai-tactical-board{margin:10px 0 2px;padding:10px;border:1px solid var(--line);border-radius:13px;background:rgba(25,195,125,.045);overflow:hidden}
+.sk-ai-tactical-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}
+.sk-ai-tactical-heading b{font-size:12px}
+.sk-ai-tactical-heading small{color:var(--mut);font-size:10px}
+.sk-ai-tactical-visual{width:100%;overflow:hidden}
+.sk-ai-tactical-visual .pitch{width:100%;height:clamp(600px,150vw,860px);min-height:600px;aspect-ratio:auto}
+.sk-ai-tactical-visual .pp{width:50px}
+.sk-ai-tactical-visual .dot{width:37px;height:37px}
+.sk-ai-tactical-visual .pn{font-size:8px}
+.sk-ai-tactical-visual .ph{font-size:11px;padding:6px 2px}
+.sk-ai-tactical-visual .pitch-layout-warning,.sk-ai-tactical-visual .pnote{color:var(--mut);font-size:10px;text-align:center;padding:10px}
+
+
+
+<style id="skorhane-ai-quiz">
+.sk-ai-quiz{margin:10px 0 3px;padding:11px;border:1px solid rgba(25,195,125,.35);border-radius:13px;background:rgba(25,195,125,.045)}
+.sk-ai-quiz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.sk-ai-quiz-head b{font-size:12px}
+.sk-ai-quiz-head span{font-size:9px;color:var(--mut);padding:4px 7px;border-radius:12px;background:var(--card)}
+.sk-ai-quiz-question{border-top:1px solid var(--line);padding:10px 0}
+.sk-ai-quiz-question:first-of-type{border-top:0}
+.sk-ai-quiz-question-title{font-size:12px;font-weight:750;line-height:1.45;margin-bottom:8px}
+.sk-ai-quiz-options{display:grid;grid-template-columns:1fr;gap:6px}
+.sk-ai-quiz-option{display:flex;align-items:flex-start;gap:8px;text-align:left;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--tx);font:11px/1.35 system-ui;cursor:pointer}
+.sk-ai-quiz-option:disabled{cursor:default;opacity:1}
+.sk-ai-quiz-option.correct{border-color:#19c37d;background:rgba(25,195,125,.13)}
+.sk-ai-quiz-option.wrong{border-color:#e15b62;background:rgba(225,91,98,.10)}
+.sk-ai-quiz-option .letter{flex:0 0 20px;font-weight:900;color:var(--mut)}
+.sk-ai-quiz-explanation{margin-top:8px;padding:8px;border-radius:8px;background:var(--bg);font-size:10px;line-height:1.45}
+.sk-ai-quiz-explanation.correct{color:var(--acc)}
+.sk-ai-quiz-explanation.wrong{color:#e87b80}
+.sk-ai-quiz-summary{padding:9px;border-radius:9px;background:var(--bg);font-size:11px;font-weight:800;text-align:center;margin-top:8px}
+
+
+<style id="skorhane-ai-share">
+.sk-ai-share-controls{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.sk-ai-share-controls button{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--mut);font-size:10px;cursor:pointer}
+.sk-ai-share-controls button:active{border-color:var(--acc);color:var(--acc)}
+
+
+<style id="skorhane-ai-personal-feed">
+.sk-ai-personalized{margin:14px 0 4px}
+.sk-ai-personalized[hidden]{display:none!important}
+.sk-ai-personalized-title{font-size:11px;font-weight:850;color:var(--mut);margin:0 0 8px;letter-spacing:.02em}
+.sk-ai-personalized-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.sk-ai-personal-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--tx);text-align:left;cursor:pointer}
+.sk-ai-personal-card b{font-size:11px;line-height:1.25}
+.sk-ai-personal-card small{font-size:9px;line-height:1.35;color:var(--mut)}
+.sk-ai-personal-card em{font-style:normal;font-size:9px;color:var(--acc);font-weight:800}
+@media(max-width:400px){.sk-ai-personalized-grid{grid-template-columns:1fr}}
+</style>
+
+
+<style id="skorhane-ai-tactics-lab">
+.sk-ai-tactic-open{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px auto 0;padding:10px 14px;border:1px solid rgba(25,195,125,.45);border-radius:11px;background:rgba(25,195,125,.08);color:var(--acc);font:800 12px system-ui;cursor:pointer}
+.sk-ai-tactics-lab{margin:12px 0 5px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--card);text-align:left}
+.sk-ai-tactics-lab[hidden]{display:none!important}
+.sk-ai-tactics-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.sk-ai-tactics-head b{font-size:13px;flex:1}
+.sk-ai-tactics-head button{border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--mut);padding:5px 8px}
+.sk-ai-tactics-help{font-size:10px;color:var(--mut);line-height:1.4;margin-bottom:10px}
+.sk-ai-tactics-toolbar{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-bottom:8px}
+.sk-ai-tactics-toolbar select,.sk-ai-tactics-add input{min-width:0;width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:11px system-ui}
+.sk-ai-tactics-toolbar button,.sk-ai-tactics-actions button,.sk-ai-tactics-add button{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--tx);font:700 10px system-ui;cursor:pointer}
+.sk-ai-tactics-pitch{position:relative;height:570px;border:1px solid rgba(255,255,255,.42);border-radius:12px;overflow:hidden;background:linear-gradient(90deg,rgba(255,255,255,.055) 50%,transparent 50%),linear-gradient(180deg,#267e44,#1e713b);background-size:100% 100%,100% 100%;margin-bottom:8px}
+.sk-ai-tactics-pitch:before{content:"";position:absolute;inset:10px;border:1.5px solid rgba(255,255,255,.65);border-radius:3px;pointer-events:none}
+.sk-ai-tactics-pitch:after{content:"";position:absolute;left:10px;right:10px;top:50%;border-top:1.5px solid rgba(255,255,255,.65);pointer-events:none}
+.sk-ai-tactics-pitch svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sk-ai-tactic-slot{position:absolute;z-index:2;transform:translate(-50%,-50%);width:62px;min-height:58px;border:0;background:transparent;color:#fff;text-align:center;padding:0;cursor:pointer;text-shadow:0 1px 3px #000}
+.sk-ai-tactic-slot .sk-ai-tactic-player-dot{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 3px;border:2px solid #fff;border-radius:50%;background:#29323b;box-shadow:0 1px 3px rgba(0,0,0,.5);font-size:10px;font-weight:900;overflow:hidden}
+.sk-ai-tactic-slot .sk-ai-tactic-player-dot img{width:100%;height:100%;object-fit:cover}
+.sk-ai-tactic-slot .sk-ai-tactic-role{font-size:8px;font-weight:900;letter-spacing:.02em}
+.sk-ai-tactic-slot .sk-ai-tactic-name{display:block;width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8px;font-weight:800}
+.sk-ai-tactic-slot.selected .sk-ai-tactic-player-dot{outline:3px solid #19c37d;outline-offset:2px}
+.sk-ai-tactics-status{min-height:24px;margin-bottom:8px;color:var(--mut);font-size:10px}
+.sk-ai-tactics-roster-title{font-size:10px;font-weight:850;color:var(--mut);margin:8px 0 6px}
+.sk-ai-tactics-roster{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.sk-ai-tactic-roster-item{display:flex;align-items:center;gap:6px;flex:none;max-width:175px;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--bg);color:var(--tx);font:600 10px system-ui;cursor:grab}
+.sk-ai-tactic-roster-item img{width:26px;height:26px;object-fit:cover;border-radius:50%;background:var(--card)}
+.sk-ai-tactic-roster-item span{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-ai-tactics-add{display:flex;gap:6px;margin:4px 0 9px}
+.sk-ai-tactics-add input{flex:1}
+.sk-ai-tactics-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sk-ai-tactics-actions button.primary{background:var(--acc);color:#042016;border-color:var(--acc)}
+.sk-ai-tactics-note{margin-top:7px;color:var(--mut);font-size:9px;line-height:1.4}
+@media(max-width:420px){.sk-ai-tactics-toolbar{grid-template-columns:1fr 1fr}.sk-ai-tactics-toolbar select{grid-column:span 2}.sk-ai-tactics-pitch{height:530px}.sk-ai-tactic-slot{width:56px}.sk-ai-tactic-slot .sk-ai-tactic-name{width:56px}}
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -502,6 +696,7 @@ body.drawer-open{overflow:hidden}
     <button class="ibtn top-menu" id="menuBtn" aria-label="Menü" title="Menü">☰</button>
     <div class="logo">Skor<b>Hane</b></div>
     <div class="sp"></div>
+    <button class="ibtn ai-main-launch" id="aiMainBtn" type="button" aria-label="SkorHane AI"><span class="ai-spark">✦</span> AI</button>
     <button class="ibtn top-search" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
     <button class="ibtn" id="refresh" title="Yenile">⟳</button>
   </div>
@@ -523,9 +718,91 @@ body.drawer-open{overflow:hidden}
 <div id="iddaaPicker" class="iddaa-picker" hidden><div class="iddaa-picker-backdrop" data-iddaa-close></div><section class="iddaa-picker-panel"><div id="iddaaPickerBody"></div></section></div>
 
 <div class="sheet" id="sheet" hidden>
-  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div></div>
+  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="ibtn" id="aiMatchBtn" type="button" hidden aria-label="Bu maç için SkorHane AI analizi">✦ AI</button></div>
   <div id="shBody"></div>
   <footer class="ft">SkorHane</footer>
+</div>
+
+
+<div class="sk-ai-root" id="skAiRoot" hidden>
+  <section class="sk-ai-panel" role="dialog" aria-modal="true" aria-label="SkorHane AI">
+    <header class="sk-ai-head">
+      <div class="sk-ai-brand">
+        <div class="sk-ai-mark">✦</div>
+        <div><div class="sk-ai-title">SkorHane AI</div><div class="sk-ai-subtitle" id="skAiSubtitle">Futbolun akıllı analiz merkezi</div></div>
+      </div>
+      <div class="sk-ai-head-actions">
+        <button class="ibtn" id="skAiMemoryBtn" type="button" title="Futbol tercih hafızasını aç veya düzenle">Hafıza: Kapalı</button>
+        <button class="ibtn" id="skAiMemoryClearBtn" type="button" title="Kaydedilmiş futbol tercihlerini sil" hidden>Temizle</button>
+        <button class="ibtn" id="skAiSettingsBtn" type="button" title="Dil ve yanıt uzunluğu">Ayarlar</button>
+        <button class="ibtn" id="skAiHistoryBtn" type="button">Geçmiş</button>
+        <button class="ibtn" id="skAiNewBtn" type="button">Yeni</button>
+        <button class="ibtn" id="skAiCloseBtn" type="button" aria-label="SkorHane AI'yi kapat">×</button>
+      </div>
+    </header>
+    <div class="sk-ai-scroll" id="skAiScroll">
+      <div class="sk-ai-welcome" id="skAiWelcome">
+        <div class="sk-ai-welcome-mark">✦</div>
+        <h2>Bugün futbolu birlikte keşfedelim</h2>
+        <p>Maçları analiz et, oyuncuları karşılaştır, taktikleri incele ve futbol gündemini güvenilir kaynaklarla takip et.</p>
+        <div class="sk-ai-prompts" id="skAiPrompts">
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="Fenerbahçe'nin son performansını analiz et.">Fenerbahçe'nin son performansı</button>
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="Arda Güler'in bu sezonki performansını değerlendir.">Oyuncu performansı analizi</button>
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="Bu haftanın takip etmeye değer maçlarını öner.">Haftanın önemli maçları</button>
+          <button class="sk-ai-prompt" type="button" data-ai-prompt="4-3-3 ve 4-2-3-1 dizilişlerini karşılaştır.">Taktik diziliş karşılaştırması</button>
+        </div>
+        <div class="sk-ai-personalized" id="skAiPersonalizedFeed" hidden></div>
+        <button class="sk-ai-tactic-open" id="skAiTacticsOpen" type="button">⚽ Taktik atölyesini aç</button>
+        <section class="sk-ai-tactics-lab" id="skAiTacticsLab" hidden>
+          <div class="sk-ai-tactics-head"><b>Kendi dizilişini oluştur</b><button id="skAiTacticsClose" type="button">Kapat</button></div>
+          <div class="sk-ai-tactics-help">Favori futbolcularını veya kendi yazdığın isimleri sahaya sürükleyip bırak. Sahadaki oyuncuya dokunarak kaldırabilir, yeni bir oyuncu seçerek yerini değiştirebilirsin.</div>
+          <div class="sk-ai-tactics-toolbar">
+            <select id="skAiTacticFormation" aria-label="Diziliş seç">
+              <option value="4-3-3">4-3-3</option><option value="4-2-3-1">4-2-3-1</option><option value="4-4-2">4-4-2</option><option value="3-5-2">3-5-2</option><option value="4-1-4-1">4-1-4-1</option>
+            </select>
+            <button id="skAiTacticSave" type="button">Kaydet</button>
+            <button id="skAiTacticReset" type="button">Sıfırla</button>
+          </div>
+          <div class="sk-ai-tactics-pitch" id="skAiTacticsPitch">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <rect x="10" y="4" width="80" height="92" fill="none" stroke="rgba(255,255,255,.65)" stroke-width=".35"/>
+              <circle cx="50" cy="50" r="9" fill="none" stroke="rgba(255,255,255,.65)" stroke-width=".35"/>
+              <circle cx="50" cy="50" r=".8" fill="rgba(255,255,255,.7)"/>
+              <rect x="26" y="4" width="48" height="13" fill="none" stroke="rgba(255,255,255,.65)" stroke-width=".35"/>
+              <rect x="26" y="83" width="48" height="13" fill="none" stroke="rgba(255,255,255,.65)" stroke-width=".35"/>
+              <rect x="39" y="4" width="22" height="5" fill="none" stroke="rgba(255,255,255,.65)" stroke-width=".35"/>
+              <rect x="39" y="91" width="22" height="5" fill="none" stroke="rgba(255,255,255,.65)" stroke-width=".35"/>
+            </svg>
+            <div id="skAiTacticsSlots"></div>
+          </div>
+          <div class="sk-ai-tactics-status" id="skAiTacticsStatus">Önce bir futbolcu seç veya sürükle.</div>
+          <div class="sk-ai-tactics-roster-title">Favori futbolcuların ve eklediklerin</div>
+          <div class="sk-ai-tactics-roster" id="skAiTacticsRoster"></div>
+          <div class="sk-ai-tactics-add"><input id="skAiTacticPlayerName" type="text" maxlength="70" placeholder="Oyuncu adı ekle"><button id="skAiTacticAddPlayer" type="button">Ekle</button></div>
+          <div class="sk-ai-tactics-actions"><button class="primary" id="skAiTacticAnalyze" type="button">AI ile taktiği analiz et</button><button id="skAiTacticCopy" type="button">Dizilişi kopyala</button></div>
+          <div class="sk-ai-tactics-note">Özel kadron yerel cihazında saklanır. AI analizi sırasında oyuncu adları SkorHane veritabanında aranır; bulunamayan oyuncuların istatistikleri uydurulmaz.</div>
+        </section>
+      </div>
+      <div class="sk-ai-history" id="skAiHistory" hidden></div>
+      <div id="skAiMessages"></div>
+      <div id="skAiTyping" class="sk-ai-typing" hidden>✦ SkorHane AI düşünüyor…</div>
+      <div id="skAiError" class="sk-ai-error" hidden></div>
+    </div>
+    <div class="sk-ai-composer">
+      <div class="sk-ai-image-preview" id="skAiImagePreview" hidden>
+        <img id="skAiImageThumb" alt="Eklenecek futbol görseli önizlemesi">
+        <span id="skAiImageName"></span>
+        <button id="skAiImageRemove" type="button" aria-label="Görseli kaldır">×</button>
+      </div>
+      <div class="sk-ai-composer-row">
+        <button class="sk-ai-attach" id="skAiAttach" type="button" aria-label="Futbol görseli ekle" title="Futbol fotoğrafı veya ekran görüntüsü ekle">＋</button>
+        <textarea id="skAiInput" rows="1" maxlength="2400" placeholder="Futbol hakkında bir şey sor…" aria-label="SkorHane AI mesajı"></textarea>
+        <button class="sk-ai-send" id="skAiSend" type="button" aria-label="Mesajı gönder">↑</button>
+      </div>
+      <input id="skAiImageInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    </div>
+    <div class="sk-ai-footnote">SkorHane AI futbol odaklıdır. Güncel veriler ve kaynak tarihleri yanıt içinde belirtilir.</div>
+  </section>
 </div>
 
 <script>
@@ -1048,11 +1325,11 @@ function showSheet(){
   $('#sheet').hidden=false;document.body.classList.add('lock');$('#sheet').scrollTop=0;
 }
 function hideSheet(){
-  sheetOpen=false;$('#sheet').hidden=true;document.body.classList.remove('lock');clearTimeout(timer);cur=null;
+  sheetOpen=false;$('#sheet').hidden=true;document.body.classList.remove('lock');clearTimeout(timer);cur=null;const aiMatchButton=$('#aiMatchBtn');if(aiMatchButton)aiMatchButton.hidden=true;
   // Detaydan ana listeye dönünce beklemeden son skor/durum verisini al.
   if(isToday())setTimeout(()=>load(true),120);
 }
-function renderCur(){if(!cur)return;if(cur.kind==='menu'){renderMenu();return}if(cur.kind==='team')renderTeam();else if(cur.kind==='match')renderMatch();else if(cur.kind==='st')renderSt();else if(cur.kind==='league')renderLeague();else if(cur.kind==='search')renderSearch();else if(cur.kind==='player')renderPlayer()}
+function renderCur(){const aiMatchButton=$('#aiMatchBtn');if(aiMatchButton)aiMatchButton.hidden=!(cur&&cur.kind==='match');if(!cur)return;if(cur.kind==='menu'){renderMenu();return}if(cur.kind==='team')renderTeam();else if(cur.kind==='match')renderMatch();else if(cur.kind==='st')renderSt();else if(cur.kind==='league')renderLeague();else if(cur.kind==='search')renderSearch();else if(cur.kind==='player')renderPlayer()}
 function goPrev(){cur=cur.prev;renderCur();$('#sheet').scrollTop=0}
 window.addEventListener('popstate',()=>{if(!sheetOpen)return;if(cur&&cur.prev){goPrev();try{history.pushState({s:1},'')}catch(_){}}else hideSheet()});
 $('#shBack').onclick=()=>{if(cur&&cur.prev){goPrev();return}try{if(history.state&&history.state.s){history.back();return}}catch(_){}hideSheet()};
@@ -1097,6 +1374,7 @@ async function openMatch(id,b2,initialTab='ozet'){
   showSheet();
   cur={kind:'match',id,tab:initialTab||'ozet',data:initial,base,err:'',detailLoaded:!!initial,detailLoading:!!initial,detailEnrichmentStarted:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:''};
   $('#shTitle').textContent=base?base.teams.home.name+' - '+base.teams.away.name:'Maç';
+  const aiMatchButton=$('#aiMatchBtn');if(aiMatchButton)aiMatchButton.hidden=false;
   renderMatch();
   // Immediately start PitchAPI enrichment for every match source, including native PitchAPI IDs.
   if(base&&String(id).startsWith('p:'))loadPitchMatchEvents(cur,false);
@@ -4398,14 +4676,73 @@ function compareFormatMetric(key,value){
   if(key==="rating"){const n=Number(value);return Number.isFinite(n)?n.toFixed(2):"—";}
   return Number.isFinite(Number(value))?new Intl.NumberFormat("tr-TR").format(Number(value)):String(value);
 }
+function renderComparisonRadar(items){
+  if(!Array.isArray(items)||items.length<2)return "";
+  const definitions=[["goals","Gol"],["assists","Asist"],["matches","Maç"],["minutes","Dakika"],["rating","Maç puanı"]];
+  const metrics=definitions.filter(([field])=>items.every(item=>item[field]!=null&&Number.isFinite(Number(item[field]))));
+  if(metrics.length<3)return "";
+  const maxValues=metrics.map(([field])=>Math.max(1,...items.map(item=>Math.max(0,Number(item[field])||0))));
+  const cx=180,cy=135,r=90;
+  const angle=index=>-Math.PI/2+(Math.PI*2*index/metrics.length);
+  const point=(index,value)=>({x:cx+Math.cos(angle(index))*r*value,y:cy+Math.sin(angle(index))*r*value});
+  let svg='<svg class="compare-radar-svg" viewBox="0 0 360 270" role="img" aria-label="Oyuncuların seçili istatistiklerde göreli karşılaştırma grafiği">';
+  [0.25,0.5,0.75,1].forEach(scale=>{
+    const coords=metrics.map((m,i)=>{const p=point(i,scale);return p.x.toFixed(1)+','+p.y.toFixed(1)}).join(' ');
+    svg+='<polygon points="'+coords+'" fill="none" stroke="var(--line)" stroke-width="1"/>';
+  });
+  metrics.forEach((metric,i)=>{
+    const p=point(i,1),labelX=cx+Math.cos(angle(i))*(r+21),labelY=cy+Math.sin(angle(i))*(r+21);
+    svg+='<line x1="'+cx+'" y1="'+cy+'" x2="'+p.x.toFixed(1)+'" y2="'+p.y.toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>';
+    svg+='<text x="'+labelX.toFixed(1)+'" y="'+labelY.toFixed(1)+'" fill="var(--mut)" font-size="10" text-anchor="middle" dominant-baseline="middle">'+esc(metric[1])+'</text>';
+  });
+  const colors=['#19c37d','#4a9eff','#ff9f43','#bd8cff','#ff647c'];
+  items.forEach((item,seriesIndex)=>{
+    const coords=metrics.map(([field],i)=>{
+      const normalized=Math.max(0,Math.min(1,(Number(item[field])||0)/maxValues[i]));
+      const p=point(i,normalized);
+      return p.x.toFixed(1)+','+p.y.toFixed(1);
+    }).join(' ');
+    const color=colors[seriesIndex%colors.length];
+    svg+='<polygon points="'+coords+'" fill="'+color+'" fill-opacity=".10" stroke="'+color+'" stroke-width="2"/>';
+    metrics.forEach(([field],i)=>{
+      const normalized=Math.max(0,Math.min(1,(Number(item[field])||0)/maxValues[i]));
+      const p=point(i,normalized);
+      svg+='<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="3.4" fill="'+color+'"/>';
+    });
+  });
+  svg+='</svg>';
+  const legend=items.map((item,i)=>'<span><i class="compare-radar-dot" style="background:'+colors[i%colors.length]+'"></i>'+esc(item.name||("Oyuncu "+(i+1)))+'</span>').join('');
+  return '<div class="compare-radar-panel"><h4>Göreli istatistik grafiği</h4>'+svg+'<div class="compare-radar-legend">'+legend+'</div><div class="compare-radar-note">Her eksen, seçtiğin oyuncuların kendi aralarındaki en yüksek değeri 100 kabul edilerek ölçeklenir. Mevki ve rol farkları ayrıca değerlendirilmelidir; grafik tek başına oyuncu üstünlüğü anlamına gelmez.</div></div>';
+}
 function renderComparisonTable(type,first,second){
+  const items=[first,...(Array.isArray(second)?second:second?[second]:[])].filter(Boolean).slice(0,5);
   const labels=type==="player"?[["matches","Maç"],["goals","Gol"],["assists","Asist"],["minutes","Dakika"],["rating","Son maç puanı ortalaması"],["marketValue","Piyasa değeri"]]:[["form","Son maç formu"],["matches","Maç"],["wins","Galibiyet"],["draws","Beraberlik"],["losses","Mağlubiyet"],["goalsFor","Atılan gol"],["goalsAgainst","Yenilen gol"],["points","Puan"]];
   const cell=(item,field)=>field==="form"?(item.form||"—"):compareFormatMetric(field,item[field]);
-  const photo=item=>item.photo?'<img src="'+esc(item.photo)+'" alt="" loading="eager">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
-  return '<div class="compare-result-grid"><div class="compare-person-card">'+photo(first)+'<b>'+esc(first.name||"—")+'</b></div><div class="compare-person-card">'+photo(second)+'<b>'+esc(second.name||"—")+'</b></div></div><div class="compare-metric-table">'+labels.map(([field,label])=>'<div class="compare-metric-row"><span>'+label+'</span><b>'+esc(cell(first,field))+'</b><b>'+esc(cell(second,field))+'</b></div>').join("")+'</div>';
+  const photo=item=>item.photo&&/^https?:\/\//i.test(String(item.photo))?'<img src="'+esc(item.photo)+'" alt="" loading="lazy">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
+  const columns=Math.max(1,items.length);
+  const people='<div class="compare-result-grid" style="grid-template-columns:repeat('+columns+',minmax(0,1fr));min-width:max(100%,'+(columns*108)+'px)">'+items.map(item=>'<div class="compare-person-card">'+photo(item)+'<b>'+esc(item.name||"—")+'</b></div>').join('')+'</div>';
+  const metricRows=labels.map(([field,label])=>'<div class="compare-metric-row" data-columns="'+columns+'"><span>'+label+'</span>'+items.map(item=>'<b>'+esc(cell(item,field))+'</b>').join('')+'</div>').join('');
+  const metrics='<div class="compare-metric-table">'+metricRows+'</div>';
+  const radar=type==="player"?renderComparisonRadar(items):"";
+  return people+radar+metrics;
 }
 let comparisonState=null;
 function closeComparisonPicker(){const node=document.getElementById("skCompareOverlay");if(node)node.remove();comparisonState=null;}
+function renderComparisonSelections(state,overlay){
+  if(!state||!overlay)return;
+  const target=overlay.querySelector(".sk-compare-selected");if(!target)return;
+  const all=[state.primary,...(state.secondaries||[])];
+  target.innerHTML='<div class="sk-compare-selected-title">Seçilen '+all.length+'/5 '+(state.type==="player"?"oyuncu":"takım")+'</div><div class="sk-compare-selected-items">'+all.map((item,index)=>'<div class="sk-compare-selected-pill"><span>'+esc(item.name||"—")+'</span>'+(index>0?'<button type="button" data-compare-remove="'+(index-1)+'" aria-label="Seçimi kaldır">×</button>':'<small>İlk</small>')+'</div>').join('')+'</div><div class="sk-compare-limit-note">En az 2, en fazla 5 kayıt karşılaştırılır. Farklı mevki ve roller ayrıca dikkate alınmalıdır.</div>';
+  const output=overlay.querySelector(".sk-compare-output");
+  if(all.length>=2)output.innerHTML=renderComparisonTable(state.type,state.primary,state.secondaries);
+  else output.innerHTML='<div class="compare-placeholder">Karşılaştırma için en az bir kayıt daha seç.</div>';
+}
+function removeComparisonCandidate(index){
+  const state=comparisonState,overlay=document.getElementById("skCompareOverlay");
+  if(!state||!overlay||!Number.isInteger(index)||index<0||index>=state.secondaries.length)return;
+  state.secondaries.splice(index,1);
+  renderComparisonSelections(state,overlay);
+}
 function openComparisonPicker(type){
   if(!cur||!["player","team"].includes(type))return;
   const primary=type==="player"?{
@@ -4415,9 +4752,9 @@ function openComparisonPicker(type){
     ...compareTeamMetrics(cur.pitchTeamStats||cur.data&&cur.data.tmTeamData||cur.data||{},{name:cur.name,logo:cur.logo}),
     rawInfo:cur.data,rawStats:cur.pitchTeamStats,item:{name:cur.name,logo:cur.logo}
   };
-  comparisonState={type,primary,secondary:null,items:[],request:0,season:Number(cur.season||cur.pitchRecentSeason)||currentTeamSeason(),code:type==="team"?(cur.teamStatsCode&&cur.teamStatsCode!=="all"?cur.teamStatsCode:teamCompetitionOptions(cur.data||{} )[0]&&teamCompetitionOptions(cur.data||{})[0].code)||cur.code||"tur.1":"",teamName:cur.name||"",playerInfo:cur.info,playerStats:cur.stats};
+  comparisonState={type,primary,secondaries:[],pendingKeys:new Set(),items:[],request:0,season:Number(cur.season||cur.pitchRecentSeason)||currentTeamSeason(),code:type==="team"?(cur.teamStatsCode&&cur.teamStatsCode!=="all"?cur.teamStatsCode:teamCompetitionOptions(cur.data||{} )[0]&&teamCompetitionOptions(cur.data||{})[0].code)||cur.code||"tur.1":"",teamName:cur.name||"",playerInfo:cur.info,playerStats:cur.stats};
   const overlay=document.createElement("div");overlay.id="skCompareOverlay";overlay.className="sk-compare-overlay";
-  overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma":"Takım Karşılaştırma")+'</b><small>İkinci '+(type==="player"?"oyuncuyu":"takımı")+' ara ve seç</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırılacak ikinci kaydı seç.</div></div></div>';
+  overlay.innerHTML='<div class="sk-compare-dialog" role="dialog" aria-modal="true" aria-label="Karşılaştırma"><div class="sk-compare-head"><div><b>'+(type==="player"?"Oyuncu Karşılaştırma Laboratuvarı":"Takım Karşılaştırma Laboratuvarı")+'</b><small>2–5 '+(type==="player"?"oyuncu":"takım")+' seçebilirsin</small></div><button type="button" data-compare-close aria-label="Kapat">×</button></div><input class="sk-compare-search" type="search" placeholder="Karşılaştırılacak '+(type==="player"?"oyuncu":"takım")+' adını yaz"><div class="sk-compare-results"></div><div class="sk-compare-selected"></div><div class="sk-compare-output"><div class="compare-placeholder">Karşılaştırmak için en az bir kayıt daha seç.</div></div></div>';
   document.body.appendChild(overlay);
   if(type==="team"&&comparisonState.code){
     const primaryState=comparisonState;
@@ -4430,7 +4767,7 @@ function openComparisonPicker(type){
         teamStats,
         form:teamStats.form||primaryState.primary.form
       },{name:primaryState.teamName,logo:primaryState.primary.photo});
-      if(primaryState.secondary)overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable("team",primaryState.primary,primaryState.secondary);
+      renderComparisonSelections(primaryState,overlay);
     }).catch(()=>{});
   }
   const input=overlay.querySelector(".sk-compare-search");let timer=null;
@@ -4445,12 +4782,19 @@ function openComparisonPicker(type){
       }catch(error){overlay.querySelector(".sk-compare-results").innerHTML='<div class="empty">'+esc(error.message||"Arama yapılamadı.")+'</div>';}
     },220);
   });
+  renderComparisonSelections(comparisonState,overlay);
   input.focus();
 }
 async function loadComparisonCandidate(item){
   const state=comparisonState;if(!state||!item)return;
   const overlay=document.getElementById("skCompareOverlay");if(!overlay)return;
-  overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verileri yükleniyor…</div>';
+  const key=state.type==="player"?String(item.tm||item.af||item.espn||item.tsdb||item.slug||item.name||"").toLowerCase():String(item.id||item.code||item.name||"").toLowerCase();
+  if(!key)return;
+  if(state.secondaries.some(entry=>entry.key===key)||state.pendingKeys.has(key))return;
+  if(state.secondaries.length+state.pendingKeys.size>=4){
+    const note=overlay.querySelector(".sk-compare-limit-note");if(note)note.textContent="En fazla 5 kayıt karşılaştırılabilir.";return;
+  }
+  state.pendingKeys.add(key);renderComparisonSelections(state,overlay);
   try{
     let candidate;
     if(state.type==="player"){
@@ -4469,11 +4813,20 @@ async function loadComparisonCandidate(item){
       candidate=compareTeamMetrics(statsData,item);
     }
     if(comparisonState!==state)return;
-    state.secondary=candidate;
-    overlay.querySelector(".sk-compare-output").innerHTML=renderComparisonTable(state.type,state.primary,candidate);
+    candidate.key=key;
+    state.secondaries.push(candidate);
+    state.selectionError="";
   }catch(error){
     if(comparisonState!==state)return;
-    overlay.querySelector(".sk-compare-output").innerHTML='<div class="empty">Karşılaştırma verisi alınamadı: '+esc(error.message||"Bilinmeyen hata")+'</div>';
+    state.selectionError="Karşılaştırma verisi alınamadı: "+String(error&&error.message||"Bilinmeyen hata");
+  }finally{
+    state.pendingKeys.delete(key);
+    if(comparisonState===state){
+      renderComparisonSelections(state,overlay);
+      if(state.selectionError){
+        const note=overlay.querySelector(".sk-compare-limit-note");if(note)note.textContent=state.selectionError;
+      }
+    }
   }
 }
 async function loadSearchTransfermarktPhotos(view){
@@ -5903,10 +6256,793 @@ document.addEventListener('click',e=>{
   if(compareTeam&&cur&&cur.kind==='team'){openComparisonPicker('team');return;}
   const compareClose=e.target.closest('[data-compare-close]');
   if(compareClose){closeComparisonPicker();return;}
+  const compareRemove=e.target.closest('[data-compare-remove]');
+  if(compareRemove&&comparisonState){removeComparisonCandidate(Number(compareRemove.dataset.compareRemove));return;}
   const comparePick=e.target.closest('[data-compare-index]');
   if(comparePick&&comparisonState){loadComparisonCandidate(comparisonState.items[Number(comparePick.dataset.compareIndex)]);return;}
   if(e.target.id==='skCompareOverlay'){closeComparisonPicker();}
 });
+
+/* ---------- SkorHane AI UI + chat history ---------- */
+(()=>{
+  const root=document.getElementById('skAiRoot');
+  if(!root)return;
+  const $ai=id=>document.getElementById(id);
+  const AI_VISITOR_KEY='skorhane.ai.visitor.v1';
+  const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  function visitorId(){
+    try{
+      let id=localStorage.getItem(AI_VISITOR_KEY)||'';
+      if(!uuidPattern.test(id)){id=(crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})));localStorage.setItem(AI_VISITOR_KEY,id);}
+      return id;
+    }catch(_){return crypto.randomUUID?crypto.randomUUID():'00000000-0000-4000-8000-000000000001';}
+  }
+  const ai={
+    visitorId:visitorId(),conversationId:null,scope:'main',matchId:'',matchLabel:'',
+    messages:[],busy:false,memoryEnabled:false,preferences:{language:'tr',answer_length:'auto'},lastAssistantId:null,
+    pendingImageDataUrl:'',pendingImageName:''
+  };
+  function escAI(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function api(path,options={}){
+    return fetch(WORKER_URL+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.headers||{})}});
+  }
+  function matchContext(){
+    if(!cur||cur.kind!=='match')return null;
+    const d=cur.data||cur.base||{},f=d.fixture||{},s=f.status||{},l=d.league||{},t=d.teams||{};
+    const side=x=>({id:String(x&&x.id||''),name:String(x&&x.name||''),logo:/^https:\/\//i.test(String(x&&x.logo||''))?String(x.logo).slice(0,350):''});
+    const metricStats=stats=>{
+      const groups=Array.isArray(stats)?stats:stats&&typeof stats==='object'?Object.entries(stats).map(([name,value])=>({name,value})):[];
+      return groups.slice(0,6).map(group=>{
+        const raw=group&&(group.stats||group.metrics||group.values);
+        const entries=Array.isArray(raw)?raw:raw&&typeof raw==='object'?Object.entries(raw).map(([name,value])=>({name,value})):[];
+        return {
+          name:group&&(group.name||group.title||group.key)||'',
+          stats:entries.slice(0,18).map(item=>{
+            const stat=item&&item.stat&&typeof item.stat==='object'?item.stat:item||{};
+            return {name:stat.name||stat.title||stat.key||item&&item.name||'',value:stat.value??stat.total??(item&&item.value)??(item&&item.total)??null};
+          }).filter(item=>item.name&&item.value!=null)
+        };
+      });
+    };
+    const cleanLineupEntry=(entry,includeStats=true)=>{
+      const p=entry&&entry.player&&typeof entry.player==='object'?entry.player:entry||{};
+      const photo=p.logo||p.photo||p.image_url||p.imageUrl||'';
+      const player={
+        name:p.name||p.full_name||'',
+        pos:p.pos||p.position||'',
+        position:p.position||p.pos||'',
+        number:p.number??(entry&&entry.number)??null,
+        rating:p.rating??null,
+        ratingSource:p.ratingSource||p.rating_source||'',
+        formationLine:p.formationLine??p.formation_line??null,
+        formationSlot:p.formationSlot??p.formation_slot??null,
+        pitchX:p.pitchX??p.pitch_x??null,
+        pitchY:p.pitchY??p.pitch_y??null,
+        photo:/^https:\/\//i.test(String(photo))?String(photo).slice(0,500):'',
+        stats:includeStats?metricStats(p.stats):[]
+      };
+      return {player,number:player.number,position:player.position};
+    };
+    const lineups=(Array.isArray(d.lineups)?d.lineups:[]).slice(0,2).map(x=>({
+      team:side(x.team||{id:x.teamId||'',name:x.teamName||'',logo:x.teamLogo||''}),
+      formation:x.formation||'',
+      confirmed:x.confirmed!==false,
+      lineupType:x.lineupType||'',
+      coach:{name:x.coach&&x.coach.name||''},
+      startXI:(Array.isArray(x.startXI)?x.startXI:Array.isArray(x.players)?x.players:[]).slice(0,11).map(entry=>cleanLineupEntry(entry,true)),
+      substitutes:(Array.isArray(x.substitutes)?x.substitutes:[]).slice(0,15).map(entry=>cleanLineupEntry(entry,false))
+    }));
+    const events=(Array.isArray(d.events)?d.events:[]).slice(0,50).map(e=>({
+      minute:e.time&&(e.time.elapsed||e.time)||e.minute||'',
+      type:e.type||e.detail||e.event||'',
+      player:e.player&&e.player.name||e.player||'',
+      team:e.team&&e.team.name||e.team||'',
+      assist:e.assist&&e.assist.name||''
+    }));
+    const statistics=(Array.isArray(d.statistics)?d.statistics:[]).slice(0,2).map(x=>({
+      team:x.team&&x.team.name||x.team||'',
+      statistics:(Array.isArray(x.statistics)?x.statistics:Array.isArray(x.stats)?x.stats:[]).slice(0,30).map(y=>({type:y.type||y.name||'',value:y.value==null?'':String(y.value)}))
+    }));
+    return {matchId:String(cur.id||f.id||''),sourceUpdatedAt:d.updatedAt||d.fetchedAt||d.cachedAt||null,data:{
+      fixture:{id:f.id||cur.id||'',date:f.date||'',status:{short:s.short||f.status||'',elapsed:s.elapsed==null?null:s.elapsed},venue:f.venue&&f.venue.name||''},
+      league:{name:l.name||'',country:l.country||'',round:l.round||'',code:matchLeagueCode(d)||''},
+      teams:{home:side(t.home),away:side(t.away)},
+      goals:d.goals||{home:null,away:null},
+      events,lineups,statistics
+    }};
+  }
+  function matchName(){
+    if(!cur||cur.kind!=='match')return '';
+    const d=cur.data||cur.base||{};
+    return [d.teams&&d.teams.home&&d.teams.home.name,d.teams&&d.teams.away&&d.teams.away.name].filter(Boolean).join(' - ')||'Canlı maç';
+  }
+  function setAIError(message){
+    const el=$ai('skAiError');el.hidden=!message;el.textContent=message||'';
+  }
+  function scrollAI(){const el=$ai('skAiScroll');requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;});}
+  function addText(parent,text,className){
+    const el=document.createElement('div');el.className=className||'';el.textContent=String(text||'');parent.appendChild(el);return el;
+  }
+  function openEntity(entity){
+    try{
+      if(!entity||!entity.id||!entity.name)return;
+      close();
+      if(entity.type==='player'){
+        openPlayer({name:String(entity.name),team:String(entity.teamName||''),pos:String(entity.position||''),tm:String(entity.id),logo:String(entity.imageUrl||''),photo:String(entity.imageUrl||'')});
+        return;
+      }
+      if(entity.type==='team'){
+        const season=Number(entity.season)||currentTeamSeason();
+        openTeam(JSON.stringify([String(entity.id),String(entity.code||''),String(entity.name),String(entity.name),'','',season,String(entity.imageUrl||'')]));
+        return;
+      }
+      if(entity.type==='league'){
+        openLeague(String(entity.name),String(entity.code||entity.id),{logo:String(entity.imageUrl||'')});
+        return;
+      }
+      if(entity.type==='match'){
+        const current=cur&&cur.kind==='match'&&String(cur.id)===String(entity.id)?(cur.data||cur.base):null;
+        if(current)openMatch(String(entity.id),current);
+        else setAIError('Bu maçın güncel SkorHane maç bağlantısı bu sohbette bulunamadı.');
+      }
+    }catch(e){setAIError(e&&e.message||'Futbol kartı açılamadı.');}
+  }
+  function sharePayload(message){
+    const content=String(message&&message.content||'').trim();
+    const citations=Array.isArray(message&&message.metadata&&message.metadata.citations)?message.metadata.citations:[];
+    const confidence=message&&message.metadata&&message.metadata.confidence||'low';
+    const title=ai.scope==='match'?(ai.matchLabel||'Maç Analizi'):'SkorHane Futbol Analizi';
+    return {title,content,citations,confidence};
+  }
+  function escapeShareHtml(value){
+    return String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  }
+  async function shareAnswer(message){
+    const data=sharePayload(message);
+    const text=data.title+'\n\n'+data.content+'\n\nSkorHane AI';
+    try{
+      if(navigator.share)await navigator.share({title:'SkorHane AI',text});
+      else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);setAIError('Analiz panoya kopyalandı.');setTimeout(()=>setAIError(''),1800);}
+      else setAIError('Bu tarayıcı paylaşım özelliğini desteklemiyor.');
+    }catch(error){if(error&&error.name!=='AbortError')setAIError('Paylaşım açılamadı.');}
+  }
+  function wrapCanvasText(ctx,text,maxWidth){
+    const words=String(text||'').split(/\s+/),lines=[];let line='';
+    for(const word of words){
+      const next=line?line+' '+word:word;
+      if(ctx.measureText(next).width>maxWidth&&line){lines.push(line);line=word;}else line=next;
+    }
+    if(line)lines.push(line);return lines;
+  }
+  async function shareAnswerImage(message){
+    const data=sharePayload(message);
+    const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1350;
+    const ctx=canvas.getContext('2d');
+    if(!ctx){setAIError('Görsel oluşturulamadı.');return;}
+    const gradient=ctx.createLinearGradient(0,0,1080,1350);
+    gradient.addColorStop(0,'#0e1714');gradient.addColorStop(1,'#101924');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,1080,1350);
+    ctx.fillStyle='#19c37d';ctx.beginPath();ctx.roundRect(64,62,82,82,22);ctx.fill();
+    ctx.fillStyle='#062014';ctx.font='900 56px system-ui';ctx.textAlign='center';ctx.fillText('✦',105,121);
+    ctx.textAlign='left';ctx.fillStyle='#e8ecf2';ctx.font='800 38px system-ui';ctx.fillText('SkorHane AI',174,105);
+    ctx.fillStyle='#9aa7b5';ctx.font='22px system-ui';ctx.fillText('FUTBOL ANALİZİ',176,139);
+    ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(64,184);ctx.lineTo(1016,184);ctx.stroke();
+    ctx.fillStyle='#19c37d';ctx.font='700 24px system-ui';ctx.fillText(data.title.toLocaleUpperCase('tr-TR').slice(0,46),64,245);
+    ctx.fillStyle='#f0f3f6';ctx.font='34px system-ui';ctx.textAlign='left';
+    const paragraphs=data.content.split(/\n+/).filter(Boolean);
+    let y=310;
+    for(const paragraph of paragraphs){
+      ctx.font=paragraph.length<75?'600 32px system-ui':'400 29px system-ui';
+      const rows=wrapCanvasText(ctx,paragraph,930);
+      for(const row of rows){
+        if(y>1050)break;
+        ctx.fillText(row.slice(0,100),64,y);y+=44;
+      }
+      y+=22;if(y>1050)break;
+    }
+    ctx.fillStyle='rgba(25,195,125,.13)';ctx.beginPath();ctx.roundRect(64,1115,952,104,20);ctx.fill();
+    ctx.fillStyle='#19c37d';ctx.font='700 24px system-ui';ctx.fillText('SkorHane futbolun içinden konuşur.',92,1160);
+    ctx.fillStyle='#c2ccd5';ctx.font='20px system-ui';ctx.fillText(new Date().toLocaleDateString('tr-TR')+' · Kaynak ve veri kapsamı sohbet içinde',92,1198);
+    ctx.fillStyle='#7f8a98';ctx.font='18px system-ui';ctx.fillText('skorhane',64,1284);
+    try{
+      const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Görsel dosyası oluşturulamadı.')),'image/png'));
+      const file=new File([blob],'skorhane-ai-analiz.png',{type:'image/png'});
+      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({title:'SkorHane AI Analizi',files:[file]});
+      }else{
+        const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='skorhane-ai-analiz.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        setAIError('SkorHane analiz görseli oluşturuldu.');setTimeout(()=>setAIError(''),2000);
+      }
+    }catch(error){if(error&&error.name!=='AbortError')setAIError(error.message||'Paylaşım görseli oluşturulamadı.');}
+  }
+  function exportAnswerPdf(message){
+    const data=sharePayload(message);
+    const win=window.open('','_blank');
+    if(!win){setAIError('PDF sayfası açılamadı. Tarayıcı açılır pencere iznini kontrol et.');return;}
+    const citationHtml=data.citations.map(source=>'<li><a href="'+escapeShareHtml(source.url)+'">'+escapeShareHtml(source.title||source.url)+'</a>'+(source.publishedAt?' · '+escapeShareHtml(source.publishedAt):'')+'</li>').join('');
+    const html='<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>SkorHane AI Raporu</title><style>body{font:15px/1.65 Arial,sans-serif;color:#17202a;max-width:850px;margin:45px auto;padding:0 28px}header{border-bottom:3px solid #19a96e;padding-bottom:18px;margin-bottom:28px}header b{color:#168b5b;font-size:22px}h1{font-size:24px;margin:0 0 24px}main{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:16px;margin-top:30px}a{color:#168b5b;overflow-wrap:anywhere}footer{border-top:1px solid #ccd4dc;margin-top:35px;padding-top:15px;color:#66717c;font-size:11px}@media print{body{margin:0;max-width:none}}</style></head><body><header><b>✦ SkorHane AI</b><div>Futbol analizi ve raporu</div></header><h1>'+escapeShareHtml(data.title)+'</h1><main>'+escapeShareHtml(data.content)+'</main>'+(citationHtml?'<h2>Kaynaklar</h2><ul>'+citationHtml+'</ul>':'')+'<footer>SkorHane AI · '+new Date().toLocaleString('tr-TR')+'</footer><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));</scr'+'ipt></body></html>';
+    win.document.open();win.document.write(html);win.document.close();
+  }
+  function drawQuiz(message){
+    const quiz=message&&message.metadata&&message.metadata.quiz;
+    if(!quiz||!Array.isArray(quiz.questions)||!quiz.questions.length)return null;
+    const box=document.createElement('section');box.className='sk-ai-quiz';
+    const head=document.createElement('div');head.className='sk-ai-quiz-head';
+    const title=document.createElement('b');title.textContent=quiz.title||'SkorHane Futbol Bilgi Testi';
+    const level=document.createElement('span');level.textContent=({easy:'Kolay',medium:'Orta',hard:'Zor'}[quiz.difficulty]||'Karışık')+' · '+quiz.questions.length+' soru';
+    head.append(title,level);box.appendChild(head);
+    const summary=document.createElement('div');summary.className='sk-ai-quiz-summary';summary.hidden=true;box.appendChild(summary);
+    let score=0,completed=0;
+    const letters=['A','B','C','D'];
+    quiz.questions.slice(0,10).forEach((question,index)=>{
+      const section=document.createElement('div');section.className='sk-ai-quiz-question';
+      const prompt=document.createElement('div');prompt.className='sk-ai-quiz-question-title';prompt.textContent=(index+1)+'. '+String(question.question||'');section.appendChild(prompt);
+      const options=document.createElement('div');options.className='sk-ai-quiz-options';
+      const explanation=document.createElement('div');explanation.className='sk-ai-quiz-explanation';explanation.hidden=true;
+      let answered=false;
+      (Array.isArray(question.options)?question.options:[]).slice(0,4).forEach((choice,choiceIndex)=>{
+        const button=document.createElement('button');button.type='button';button.className='sk-ai-quiz-option';
+        const letter=document.createElement('span');letter.className='letter';letter.textContent=letters[choiceIndex]+')';
+        const value=document.createElement('span');value.textContent=String(choice||'');
+        button.append(letter,value);
+        button.addEventListener('click',()=>{
+          if(answered)return;
+          answered=true;completed++;
+          const correct=choiceIndex===Number(question.correctIndex);
+          if(correct)score++;
+          [...options.querySelectorAll('button')].forEach((node,i)=>{
+            node.disabled=true;
+            if(i===Number(question.correctIndex))node.classList.add('correct');
+            else if(i===choiceIndex&&!correct)node.classList.add('wrong');
+          });
+          explanation.hidden=false;
+          explanation.className='sk-ai-quiz-explanation '+(correct?'correct':'wrong');
+          explanation.textContent=(correct?'Doğru cevap. ':'Yanlış cevap. Doğru seçenek: '+letters[Number(question.correctIndex)]+'. ')+(question.explanation||'');
+          if(completed===quiz.questions.length){
+            summary.hidden=false;
+            summary.textContent='Test tamamlandı: '+score+'/'+quiz.questions.length+' doğru · '+Math.round(score/quiz.questions.length*100)+'%';
+          }
+        });
+        options.appendChild(button);
+      });
+      section.append(options,explanation);box.appendChild(section);
+    });
+    return box;
+  }
+  function drawMessage(message,index){
+    const wrap=document.createElement('article');
+    wrap.className='sk-ai-message '+(message.role==='user'?'user':'assistant');
+    const text=document.createElement('div');text.className='sk-ai-message-text';text.textContent=message.content||'';wrap.appendChild(text);
+    const meta=message.metadata||{};
+    if(message.role==='user'&&meta.hasImage){
+      const attachment=document.createElement('div');attachment.className='sk-ai-image-badge';
+      attachment.textContent='📎 Futbol görseli eklendi'+(meta.attachmentName?' · '+meta.attachmentName:'')+' · Görsel dosyası saklanmadı';
+      wrap.appendChild(attachment);
+    }
+    if(message.role==='assistant'&&meta.quiz){
+      const quizCard=drawQuiz(message);
+      if(quizCard)wrap.appendChild(quizCard);
+    }
+    if(message.role==='assistant'&&meta.tacticalBoard&&meta.tacticalBoard.available){
+      const boardMeta=meta.tacticalBoard;
+      const currentMatch=cur&&cur.kind==='match'&&String(cur.id||'')===String(boardMeta.matchId||'')? (cur.data||cur.base):null;
+      if(currentMatch&&Array.isArray(currentMatch.lineups)&&currentMatch.lineups.length>=2){
+        const board=document.createElement('section');board.className='sk-ai-tactical-board';
+        const heading=document.createElement('div');heading.className='sk-ai-tactical-heading';
+        const strong=document.createElement('b');strong.textContent=boardMeta.predicted?'Muhtemel diziliş tahtası':'Maçın taktik tahtası';heading.appendChild(strong);
+        const note=document.createElement('small');note.textContent='SkorHane maç kadrosu ve mevcut oyuncu puanları';heading.appendChild(note);
+        board.appendChild(heading);
+        const visual=document.createElement('div');visual.className='sk-ai-tactical-visual';
+        visual.innerHTML=pitchHTML(currentMatch,currentMatch.lineups,!!boardMeta.predicted);
+        board.appendChild(visual);
+        wrap.appendChild(board);
+      }
+    }
+    if(message.role==='assistant'&&Array.isArray(meta.entities)&&meta.entities.length){
+      const entities=document.createElement('div');entities.className='sk-ai-entities';
+      meta.entities.slice(0,8).forEach(entity=>{
+        if(!entity||!['player','team','league','match'].includes(entity.type)||!entity.id||!entity.name)return;
+        const card=document.createElement('button');card.type='button';card.className='sk-ai-entity-card';
+        const photo=document.createElement('span');photo.className='sk-ai-entity-photo';
+        const safeImage=String(entity.imageUrl||'');
+        try{const u=new URL(safeImage);if(u.protocol==='https:'){const img=document.createElement('img');img.src=u.href;img.alt='';img.loading='lazy';photo.appendChild(img);}else photo.textContent=entity.type==='player'?'⚽':'✦';}catch(_){photo.textContent=entity.type==='player'?'⚽':'✦';}
+        const info=document.createElement('span');info.className='sk-ai-entity-info';
+        const name=document.createElement('b');name.textContent=entity.name;info.appendChild(name);
+        const sub=document.createElement('small');sub.textContent=entity.subtitle||({player:'Futbolcu profili',team:'Takım profili',league:'Lig sayfası',match:'Maç detayları'}[entity.type]||'SkorHane');info.appendChild(sub);
+        card.append(photo,info);
+        card.addEventListener('click',()=>openEntity(entity));
+        entities.appendChild(card);
+      });
+      if(entities.childElementCount)wrap.appendChild(entities);
+    }
+    if(message.role==='assistant'){
+      const metaRow=document.createElement('div');metaRow.className='sk-ai-message-meta';
+      const confidence=document.createElement('span');confidence.className='sk-ai-confidence';
+      const level=meta.confidence==='high'?'Yüksek güven':meta.confidence==='medium'?'Orta güven':'Düşük güven';
+      confidence.textContent='● '+level;metaRow.appendChild(confidence);
+      if(meta.confidenceReason){const why=document.createElement('span');why.textContent=meta.confidenceReason;metaRow.appendChild(why);}
+      if(meta.sourceUpdatedAt){const captured=document.createElement('span');captured.textContent='Veri kaynağı güncellemesi: '+meta.sourceUpdatedAt;metaRow.appendChild(captured);}
+      else if(meta.receivedAt){const received=document.createElement('span');received.textContent='Maç bağlamı alındı: '+new Date(meta.receivedAt).toLocaleString('tr-TR');metaRow.appendChild(received);}
+      wrap.appendChild(metaRow);
+      const citations=Array.isArray(meta.citations)?meta.citations:[];
+      if(citations.length){
+        const links=document.createElement('div');links.className='sk-ai-citations';
+        const title=document.createElement('div');title.className='sk-ai-message-meta';title.textContent='Kaynaklar';links.appendChild(title);
+        citations.slice(0,8).forEach(source=>{
+          try{
+            const u=new URL(source.url);if(!/^https?:$/.test(u.protocol))return;
+            const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';
+            a.textContent=(source.title||u.hostname)+(source.publishedAt?' · '+source.publishedAt:'');links.appendChild(a);
+          }catch(_){}
+        });
+        wrap.appendChild(links);
+      }
+      const feedback=document.createElement('div');feedback.className='sk-ai-feedback';
+      const up=document.createElement('button');up.type='button';up.textContent='👍';up.title='Bu yanıt faydalı';
+      const down=document.createElement('button');down.type='button';down.textContent='👎';down.title='Bu yanıt faydalı değil';
+      up.onclick=()=>sendFeedback(message,true);down.onclick=()=>sendFeedback(message,false);
+      feedback.append(up,down);wrap.appendChild(feedback);
+      const shareControls=document.createElement('div');shareControls.className='sk-ai-share-controls';
+      const shareText=document.createElement('button');shareText.type='button';shareText.textContent='Paylaş';shareText.addEventListener('click',()=>shareAnswer(message));
+      const shareImage=document.createElement('button');shareImage.type='button';shareImage.textContent='Görsel oluştur';shareImage.addEventListener('click',()=>shareAnswerImage(message));
+      const pdf=document.createElement('button');pdf.type='button';pdf.textContent='PDF';pdf.addEventListener('click',()=>exportAnswerPdf(message));
+      shareControls.append(shareText,shareImage,pdf);wrap.appendChild(shareControls);
+    }
+    $ai('skAiMessages').appendChild(wrap);
+  }
+  function drawFollowups(){
+    const prior=$ai('skAiFollowups');if(prior)prior.remove();
+    const last=[...ai.messages].reverse().find(x=>x.role==='assistant');
+    const suggestions=last&&last.metadata&&Array.isArray(last.metadata.followups)?last.metadata.followups:[];
+    if(!suggestions.length)return;
+    const box=document.createElement('div');box.id='skAiFollowups';box.className='sk-ai-followups';
+    suggestions.slice(0,3).forEach(value=>{const b=document.createElement('button');b.type='button';b.textContent=value;b.onclick=()=>send(value);box.appendChild(b);});
+    $ai('skAiMessages').appendChild(box);
+  }
+  function renderMessages(){
+    $ai('skAiWelcome').hidden=ai.messages.length>0;
+    $ai('skAiMessages').replaceChildren();
+    ai.messages.forEach(drawMessage);
+    drawFollowups();scrollAI();
+  }
+  async function loadPreferences(){
+    try{
+      const r=await api('/ai/preferences?visitorId='+encodeURIComponent(ai.visitorId),{method:'GET',headers:{}});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercihler alınamadı.');
+      ai.preferences=j.preferences||ai.preferences;
+      ai.memoryEnabled=ai.preferences.memory_enabled===true;
+      updateMemoryButton();refreshPersonalizedFeed();
+    }catch(_){}
+  }
+  async function savePreferences(patch){
+    const current={
+      language:ai.preferences.language||'tr',
+      answerLength:ai.preferences.answer_length||'auto',
+      memoryEnabled:ai.memoryEnabled,
+      memory:ai.preferences.memory||{}
+    };
+    const next={...current,...patch,visitorId:ai.visitorId};
+    const r=await api('/ai/preferences',{method:'POST',body:JSON.stringify(next)});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'Tercih kaydedilemedi.');
+    ai.preferences=j.preferences||{...ai.preferences,...next};
+    ai.memoryEnabled=ai.preferences.memory_enabled===true;
+    updateMemoryButton();
+  }
+  function displayConversation(conversation,messages){
+    ai.conversationId=conversation.id;ai.scope=conversation.scope||'main';
+    ai.matchId=conversation.match_id||'';ai.matchLabel=conversation.match_label||'';
+    ai.messages=(messages||[]).map(m=>({id:m.id,role:m.role,content:m.content,metadata:m.metadata||{}}));
+    $ai('skAiSubtitle').textContent=ai.scope==='match'?(conversation.match_label||'Maç sohbeti'):'Futbolun akıllı analiz merkezi';
+    $ai('skAiHistory').hidden=true;
+    renderMessages();
+  }
+  async function loadConversation(id){
+    setAIError('');
+    try{
+      const r=await api('/ai/history?visitorId='+encodeURIComponent(ai.visitorId)+'&conversationId='+encodeURIComponent(id),{method:'GET',headers:{}});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Sohbet geçmişi alınamadı.');
+      displayConversation(j.conversation,j.messages||[]);
+    }catch(e){setAIError(e.message||'Sohbet açılamadı.');}
+  }
+  async function refreshHistory(){
+    const panel=$ai('skAiHistory');
+    panel.replaceChildren();
+    const title=document.createElement('div');title.className='sk-ai-history-title';title.textContent='Önceki sohbetler';panel.appendChild(title);
+    try{
+      const r=await api('/ai/history?visitorId='+encodeURIComponent(ai.visitorId),{method:'GET',headers:{}});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Geçmiş alınamadı.');
+      const rows=Array.isArray(j.conversations)?j.conversations:[];
+      if(!rows.length){addText(panel,'Henüz kayıtlı sohbet yok.','sk-ai-message-meta');return;}
+      rows.forEach(c=>{
+        const row=document.createElement('div');row.className='sk-ai-history-row';
+        const open=document.createElement('button');open.type='button';open.className='sk-ai-history-open';
+        open.textContent=(c.is_pinned?'📌 ':'')+(c.title||'Yeni sohbet');
+        const sub=document.createElement('small');sub.textContent=(c.scope==='match'?'Maç: '+(c.match_label||c.match_id):'Genel futbol sohbeti')+' · '+new Date(c.updated_at||c.created_at).toLocaleString('tr-TR');
+        open.appendChild(sub);open.onclick=()=>loadConversation(c.id);row.appendChild(open);
+        const pin=document.createElement('button');pin.type='button';pin.className='sk-ai-small';pin.textContent=c.is_pinned?'📌':'☆';pin.title='Sohbeti sabitle';
+        pin.onclick=async()=>{try{await api('/ai/conversation',{method:'PATCH',body:JSON.stringify({visitorId:ai.visitorId,conversationId:c.id,isPinned:!c.is_pinned})});refreshHistory();}catch(e){setAIError(e.message);}};
+        const rename=document.createElement('button');rename.type='button';rename.className='sk-ai-small';rename.textContent='✎';rename.title='Sohbet adını değiştir';
+        rename.onclick=async()=>{const name=prompt('Sohbetin yeni adı:',c.title||'');if(name===null)return;try{await api('/ai/conversation',{method:'PATCH',body:JSON.stringify({visitorId:ai.visitorId,conversationId:c.id,title:name})});refreshHistory();}catch(e){setAIError(e.message);}};
+        const del=document.createElement('button');del.type='button';del.className='sk-ai-small';del.textContent='×';del.title='Sohbeti sil';
+        del.onclick=async()=>{if(!confirm('Bu sohbeti ve mesajlarını silmek istiyor musun?'))return;try{const d=await api('/ai/conversation?visitorId='+encodeURIComponent(ai.visitorId)+'&conversationId='+encodeURIComponent(c.id),{method:'DELETE'});const out=await d.json();if(!d.ok)throw new Error(out.error||'Sohbet silinemedi.');if(ai.conversationId===c.id){ai.conversationId=null;ai.messages=[];renderMessages();}refreshHistory();}catch(e){setAIError(e.message);}};
+        row.append(pin,rename,del);panel.appendChild(row);
+      });
+    }catch(e){addText(panel,e.message||'Geçmiş alınamadı.','sk-ai-error');}
+  }
+  function refreshPersonalizedFeed(){
+    const feed=$ai('skAiPersonalizedFeed');
+    if(!feed)return;
+    const teamNames=typeof readTeamFavoriteNames==='function'?readTeamFavoriteNames():[];
+    const playerRows=typeof readPlayerFavorites==='function'?readPlayerFavorites():[];
+    const memory=ai.memoryEnabled&&ai.preferences&&ai.preferences.memory?ai.preferences.memory:{};
+    const teamList=[...new Set([
+      ...teamNames.map(row=>String(row&&row.name||row||'').trim()),
+      ...(Array.isArray(memory.followedTeams)?memory.followedTeams:[])
+    ].filter(Boolean))].slice(0,4);
+    const playerList=[...new Set([
+      ...playerRows.map(row=>String(row&&row.name||'').trim()),
+      ...(Array.isArray(memory.followedPlayers)?memory.followedPlayers:[])
+    ].filter(Boolean))].slice(0,4);
+    const cards=[];
+    teamList.forEach(name=>cards.push({
+      title:name,
+      detail:'Son haberler, form, fikstür ve takım performansı',
+      label:'Takımı analiz et',
+      prompt:name+' için güncel futbol haberlerini, son maç formunu, sakatlıkları ve yaklaşan fikstürü güvenilir kaynaklarla analiz et.'
+    }));
+    playerList.forEach(name=>cards.push({
+      title:name,
+      detail:'Güncel performans, sezon istatistikleri ve kariyer gelişimi',
+      label:'Futbolcuyu incele',
+      prompt:name+' futbolcusunun güncel performansını, sezon istatistiklerini ve son haberlerini SkorHane verileriyle analiz et.'
+    }));
+    feed.replaceChildren();
+    if(!cards.length){feed.hidden=true;return;}
+    feed.hidden=false;
+    const title=document.createElement('div');title.className='sk-ai-personalized-title';title.textContent='Takip ettiklerin için futbol gündemi';feed.appendChild(title);
+    const grid=document.createElement('div');grid.className='sk-ai-personalized-grid';
+    cards.slice(0,6).forEach(item=>{
+      const card=document.createElement('button');card.type='button';card.className='sk-ai-personal-card';
+      const name=document.createElement('b');name.textContent=item.title;
+      const detail=document.createElement('small');detail.textContent=item.detail;
+      const action=document.createElement('em');action.textContent=item.label;
+      card.append(name,detail,action);card.addEventListener('click',()=>send(item.prompt));grid.appendChild(card);
+    });
+    feed.appendChild(grid);
+  }
+  const TACTIC_STORAGE_KEY='skorhane.ai.customTactic.v1';
+  const TACTIC_FORMATIONS={
+    '4-3-3':[
+      ['KL',50,89],['SLB',14,72],['STP',38,75],['STP',62,75],['SGB',86,72],
+      ['MO',31,52],['MO',50,56],['MO',69,52],['SĞK',20,26],['SF',50,22],['SLK',80,26]
+    ],
+    '4-2-3-1':[
+      ['KL',50,89],['SLB',14,72],['STP',38,75],['STP',62,75],['SGB',86,72],
+      ['MO',38,59],['MO',62,59],['SĞO',20,40],['OOS',50,41],['SLO',80,40],['SF',50,20]
+    ],
+    '4-4-2':[
+      ['KL',50,89],['SLB',14,72],['STP',38,75],['STP',62,75],['SGB',86,72],
+      ['SĞO',14,49],['MO',38,52],['MO',62,52],['SLO',86,49],['SF',38,24],['SF',62,24]
+    ],
+    '3-5-2':[
+      ['KL',50,89],['STP',26,73],['STP',50,76],['STP',74,73],
+      ['SĞB',12,52],['MO',31,54],['MO',50,57],['MO',69,54],['SLB',88,52],
+      ['SF',38,24],['SF',62,24]
+    ],
+    '4-1-4-1':[
+      ['KL',50,89],['SLB',14,72],['STP',38,75],['STP',62,75],['SGB',86,72],
+      ['DOS',50,61],['SĞO',15,42],['MO',38,44],['MO',62,44],['SLO',85,42],['SF',50,20]
+    ]
+  };
+  let tacticState={formation:'4-3-3',slots:[],manualPlayers:[],selectedId:'',loaded:false};
+  function favoriteTacticPlayers(){
+    const favorites=typeof readPlayerFavorites==='function'?readPlayerFavorites():[];
+    return favorites.map(row=>({
+      id:'fav:'+String(row.id||row.tm||row.af||row.espn||row.name||'').trim(),
+      name:String(row.name||'').trim(),
+      team:String(row.team||'').trim(),
+      photo:/^https:\/\//i.test(String(row.photo||''))?String(row.photo):''
+    })).filter(row=>row.id!=='fav:'&&row.name);
+  }
+  function tacticRoster(){
+    const map=new Map();
+    favoriteTacticPlayers().forEach(row=>map.set(row.id,row));
+    (tacticState.manualPlayers||[]).forEach(row=>{if(row&&row.id&&row.name)map.set(String(row.id),row);});
+    return [...map.values()];
+  }
+  function tacticLoad(){
+    if(tacticState.loaded)return;
+    tacticState.loaded=true;
+    let saved={};try{saved=JSON.parse(localStorage.getItem(TACTIC_STORAGE_KEY)||'{}')||{};}catch(_){}
+    tacticState.formation=TACTIC_FORMATIONS[saved.formation]?saved.formation:'4-3-3';
+    tacticState.manualPlayers=Array.isArray(saved.manualPlayers)?saved.manualPlayers.slice(0,30):[];
+    const savedSlots=Array.isArray(saved.slots)?saved.slots:[];
+    tacticState.slots=TACTIC_FORMATIONS[tacticState.formation].map((slot,index)=>({
+      role:slot[0],x:slot[1],y:slot[2],playerId:String(savedSlots[index]&&savedSlots[index].playerId||'')
+    }));
+  }
+  function tacticStatus(message){
+    const el=$ai('skAiTacticsStatus');if(el)el.textContent=message||'';
+  }
+  function renderTacticLab(){
+    tacticLoad();
+    const formation=$ai('skAiTacticFormation');if(formation)formation.value=tacticState.formation;
+    const roster=tacticRoster(),slots=$ai('skAiTacticsSlots'),list=$ai('skAiTacticsRoster');
+    slots.replaceChildren();list.replaceChildren();
+    const byId=new Map(roster.map(row=>[row.id,row]));
+    tacticState.slots.forEach((slot,index)=>{
+      const player=byId.get(slot.playerId);
+      const button=document.createElement('button');button.type='button';button.className='sk-ai-tactic-slot'+(tacticState.selectedId?' selected':'');
+      button.style.left=slot.x+'%';button.style.top=slot.y+'%';button.dataset.slotIndex=String(index);
+      button.title=player?player.name+' · Kaldır veya değiştir':'Oyuncu yerleştir: '+slot.role;
+      const dot=document.createElement('span');dot.className='sk-ai-tactic-player-dot';
+      if(player&&player.photo){const img=document.createElement('img');img.src=player.photo;img.alt='';img.loading='lazy';dot.appendChild(img);}else dot.textContent=player?player.name.slice(0,2).toLocaleUpperCase('tr-TR'):'＋';
+      const role=document.createElement('span');role.className='sk-ai-tactic-role';role.textContent=slot.role;
+      const name=document.createElement('span');name.className='sk-ai-tactic-name';name.textContent=player?player.name:'Oyuncu seç';
+      button.append(dot,role,name);
+      button.addEventListener('click',()=>{
+        if(tacticState.selectedId){tacticAssign(tacticState.selectedId,index);return;}
+        if(slot.playerId){slot.playerId='';tacticStatus('Oyuncu kaldırıldı.');renderTacticLab();return;}
+        tacticStatus('Oyuncu listenden bir futbolcu seç, sonra bu mevkiye dokun.');
+      });
+      button.addEventListener('dragover',event=>event.preventDefault());
+      button.addEventListener('drop',event=>{
+        event.preventDefault();const id=event.dataTransfer&&event.dataTransfer.getData('text/plain');
+        if(id)tacticAssign(id,index);
+      });
+      slots.appendChild(button);
+    });
+    roster.forEach(player=>{
+      const item=document.createElement('button');item.type='button';item.className='sk-ai-tactic-roster-item';item.draggable=true;item.dataset.tacticPlayerId=player.id;
+      if(player.photo){const image=document.createElement('img');image.src=player.photo;image.alt='';image.loading='lazy';item.appendChild(image);}
+      const name=document.createElement('span');name.textContent=player.name+(player.team?' · '+player.team:'');item.appendChild(name);
+      item.addEventListener('click',()=>{tacticState.selectedId=player.id;tacticStatus(player.name+' seçildi. Şimdi sahadaki bir mevkiye dokun.');renderTacticLab();});
+      item.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',player.id);event.dataTransfer.effectAllowed='copy';});
+      list.appendChild(item);
+    });
+    if(!roster.length)tacticStatus('Favori futbolcun yoksa aşağıdan isim ekleyebilir veya oyuncu profillerini favoriye alabilirsin.');
+  }
+  function tacticAssign(playerId,index){
+    const player=tacticRoster().find(row=>row.id===playerId);
+    if(!player||!tacticState.slots[index])return;
+    tacticState.slots.forEach((slot,i)=>{if(slot.playerId===playerId)slot.playerId='';});
+    tacticState.slots[index].playerId=playerId;
+    tacticState.selectedId='';
+    tacticStatus(player.name+' · '+tacticState.slots[index].role+' mevkiine yerleştirildi.');
+    renderTacticLab();
+  }
+  function tacticChangeFormation(value){
+    const chosen=TACTIC_FORMATIONS[value];if(!chosen)return;
+    const previous=tacticState.slots.map(slot=>slot.playerId);
+    tacticState.formation=value;
+    tacticState.slots=chosen.map((slot,index)=>({role:slot[0],x:slot[1],y:slot[2],playerId:previous[index]||''}));
+    tacticState.selectedId='';
+    renderTacticLab();
+  }
+  function tacticSave(){
+    try{
+      localStorage.setItem(TACTIC_STORAGE_KEY,JSON.stringify({
+        formation:tacticState.formation,
+        slots:tacticState.slots,
+        manualPlayers:tacticState.manualPlayers.slice(0,30),
+        savedAt:new Date().toISOString()
+      }));
+      tacticStatus('Diziliş bu cihazda kaydedildi.');
+    }catch(_){tacticStatus('Diziliş kaydedilemedi. Tarayıcı depolama alanı dolu olabilir.');}
+  }
+  function tacticAddPlayer(){
+    const input=$ai('skAiTacticPlayerName'),name=String(input.value||'').trim().slice(0,70);
+    if(!name)return;
+    const id='manual:'+Date.now().toString(36)+':'+Math.random().toString(36).slice(2,7);
+    tacticState.manualPlayers.push({id,name,team:'',photo:''});
+    input.value='';renderTacticLab();tacticStatus(name+' oyuncu listesine eklendi; sahaya sürükleyebilirsin.');
+  }
+  function tacticReset(){
+    tacticState.formation='4-3-3';tacticState.selectedId='';
+    tacticState.slots=TACTIC_FORMATIONS['4-3-3'].map(slot=>({role:slot[0],x:slot[1],y:slot[2],playerId:''}));
+    tacticState.manualPlayers=[];
+    try{localStorage.removeItem(TACTIC_STORAGE_KEY);}catch(_){}
+    renderTacticLab();tacticStatus('Diziliş sıfırlandı.');
+  }
+  function tacticPrompt(){
+    const roster=new Map(tacticRoster().map(row=>[row.id,row]));
+    const assignments=tacticState.slots.map(slot=>({
+      position:slot.role,
+      player:roster.get(slot.playerId)&&roster.get(slot.playerId).name||'Boş'
+    }));
+    const filled=assignments.filter(row=>row.player!=='Boş');
+    const formationText=assignments.map(row=>row.position+': '+row.player).join('\n');
+    return 'Kendi oluşturduğum futbol kadrosunu ve taktiği profesyonelce analiz et. Diziliş: '+tacticState.formation+'. Yerleşimler:\n'+formationText+'\nDolu mevki sayısı: '+filled.length+'/11. Oyuncuları SkorHane veritabanında isimleriyle arayıp bulunan istatistikleri kullan; eşleşmeyen isimleri belirt. Güçlü/zayıf yönleri, pres, savunma hattı, geçiş hücumu, genişlik ve takım dengesi hakkında öneri sun. Eksik isimler için istatistik uydurma.';
+  }
+  function openTacticLab(){
+    const lab=$ai('skAiTacticsLab');if(!lab)return;
+    const show=lab.hidden;lab.hidden=!show;
+    if(show)renderTacticLab();
+  }
+    function show(options={}){
+    setAIError('');
+    if(options.scope==='match'&&options.matchId){
+      if(ai.scope!=='match'||ai.matchId!==options.matchId){ai.conversationId=null;ai.messages=[];}
+      ai.scope='match';ai.matchId=options.matchId;ai.matchLabel=options.matchLabel||'Maç sohbeti';
+      $ai('skAiSubtitle').textContent=ai.matchLabel;
+    }else{
+      if(ai.scope!=='main'){ai.conversationId=null;ai.messages=[];}
+      ai.scope='main';ai.matchId='';ai.matchLabel='';
+      $ai('skAiSubtitle').textContent='Futbolun akıllı analiz merkezi';
+    }
+    $ai('skAiHistory').hidden=true;
+    root.hidden=false;document.body.classList.add('lock');
+    refreshPersonalizedFeed();
+    renderMessages();loadPreferences();
+    setTimeout(()=>$ai('skAiInput').focus(),40);
+  }
+  function close(){
+    root.hidden=true;document.body.classList.remove('lock');
+    $ai('skAiInput').blur();
+  }
+  function setBusy(value){
+    ai.busy=value;$ai('skAiTyping').hidden=!value;$ai('skAiSend').disabled=value;
+    $ai('skAiInput').disabled=value;$ai('skAiAttach').disabled=value;scrollAI();
+  }
+  function clearImageAttachment(){
+    ai.pendingImageDataUrl='';ai.pendingImageName='';
+    $ai('skAiImageInput').value='';
+    $ai('skAiImagePreview').hidden=true;
+    $ai('skAiImageThumb').removeAttribute('src');
+    $ai('skAiImageName').textContent='';
+  }
+  async function readImageFile(file){
+    if(!file)return;
+    const allowed=['image/png','image/jpeg','image/webp'];
+    if(!allowed.includes(file.type)){setAIError('Yalnızca PNG, JPEG veya WebP görseli ekleyebilirsin.');return;}
+    if(file.size>4*1024*1024){setAIError('Görsel en fazla 4 MB olabilir.');return;}
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result||''));
+        reader.onerror=()=>reject(new Error('Görsel okunamadı.'));
+        reader.readAsDataURL(file);
+      });
+      if(!/^data:image\/(?:png|jpeg|webp);base64,/.test(dataUrl))throw new Error('Görsel biçimi doğrulanamadı.');
+      ai.pendingImageDataUrl=dataUrl;ai.pendingImageName=String(file.name||'futbol-gorseli').slice(0,120);
+      $ai('skAiImageThumb').src=dataUrl;
+      $ai('skAiImageName').textContent=ai.pendingImageName+' · '+(file.size/1024/1024).toFixed(2)+' MB';
+      $ai('skAiImagePreview').hidden=false;setAIError('');
+    }catch(error){setAIError(error&&error.message||'Görsel eklenemedi.');}
+  }
+  async function send(value){
+    const imageDataUrl=ai.pendingImageDataUrl;
+    const imageName=ai.pendingImageName;
+    const rawMessage=String(value||$ai('skAiInput').value||'').trim();
+    const message=rawMessage||(imageDataUrl?'Bu futbol görselini analiz et.':'');
+    if((!message&&!imageDataUrl)||ai.busy)return;
+    $ai('skAiInput').value='';$ai('skAiInput').style.height='auto';setAIError('');
+    ai.messages.push({role:'user',content:message,metadata:imageDataUrl?{hasImage:true,attachmentName:imageName}:{}});
+    renderMessages();setBusy(true);
+    try{
+      const ctx=ai.scope==='match'?matchContext():null;
+      const payload={
+        visitorId:ai.visitorId,conversationId:ai.conversationId,message,
+        scope:ai.scope,matchId:ai.matchId,matchLabel:ai.matchLabel,
+        matchContext:ctx,language:ai.preferences.language||'tr',
+        answerLength:ai.preferences.answer_length||'auto',
+        imageDataUrl:imageDataUrl||undefined,
+        imageName:imageName||undefined
+      };
+      const r=await api('/ai/chat',{method:'POST',body:JSON.stringify(payload)});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||('AI yanıtı alınamadı (HTTP '+r.status+').'));
+      ai.conversationId=j.conversationId;ai.lastAssistantId=j.assistantMessageId;
+      if(imageDataUrl&&ai.pendingImageDataUrl===imageDataUrl)clearImageAttachment();
+      ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
+        followups:j.followups||[],confidence:j.confidence||'low',
+        confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],tacticalBoard:j.tacticalBoard||null,quiz:j.quiz||null,receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
+      }});
+      renderMessages();
+    }catch(e){
+      ai.messages.push({role:'assistant',content:'Şu anda yanıt oluşturamadım: '+(e.message||'Bilinmeyen hata'),metadata:{confidence:'low',confidenceReason:'İstek tamamlanamadı.'}});
+      renderMessages();
+    }finally{setBusy(false);}
+  }
+  async function sendFeedback(message,isHelpful){
+    if(!message.id||!ai.conversationId)return;
+    let reason='';
+    if(!isHelpful)reason=prompt('Yanıtta sorun neydi? (Yanlış bilgi, eksik, güncel değil vb.)','')||'';
+    try{
+      const r=await api('/ai/feedback',{method:'POST',body:JSON.stringify({visitorId:ai.visitorId,conversationId:ai.conversationId,messageId:message.id,isHelpful,reason})});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Geri bildirim gönderilemedi.');
+      setAIError('Geri bildirimin alındı.');setTimeout(()=>setAIError(''),1600);
+    }catch(e){setAIError(e.message||'Geri bildirim gönderilemedi.');}
+  }
+  $ai('aiMainBtn').addEventListener('click',()=>show({scope:'main'}));
+  $ai('aiMatchBtn').addEventListener('click',()=>{
+    if(cur&&cur.kind==='match')show({scope:'match',matchId:String(cur.id||cur.data&&cur.data.fixture&&cur.data.fixture.id||''),matchLabel:matchName()});
+  });
+  $ai('skAiCloseBtn').addEventListener('click',close);
+  root.addEventListener('click',e=>{if(e.target===root)close();});
+  $ai('skAiTacticsOpen').addEventListener('click',openTacticLab);
+  $ai('skAiTacticsClose').addEventListener('click',()=>$ai('skAiTacticsLab').hidden=true);
+  $ai('skAiTacticFormation').addEventListener('change',event=>tacticChangeFormation(event.target.value));
+  $ai('skAiTacticSave').addEventListener('click',tacticSave);
+  $ai('skAiTacticReset').addEventListener('click',tacticReset);
+  $ai('skAiTacticAddPlayer').addEventListener('click',tacticAddPlayer);
+  $ai('skAiTacticPlayerName').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();tacticAddPlayer();}});
+  $ai('skAiTacticAnalyze').addEventListener('click',()=>send(tacticPrompt()));
+  $ai('skAiTacticCopy').addEventListener('click',async()=>{try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('Kopyalama desteklenmiyor.');await navigator.clipboard.writeText(tacticPrompt());tacticStatus('Diziliş metni kopyalandı.');}catch(error){tacticStatus(error.message||'Kopyalama desteklenmiyor.');}});
+  $ai('skAiNewBtn').addEventListener('click',()=>{
+    ai.conversationId=null;ai.messages=[];
+    if(cur&&cur.kind==='match'){ai.scope='match';ai.matchId=String(cur.id||cur.data&&cur.data.fixture&&cur.data.fixture.id||'');ai.matchLabel=matchName();$ai('skAiSubtitle').textContent=ai.matchLabel||'Yeni maç sohbeti';}
+    else{ai.scope='main';ai.matchId='';ai.matchLabel='';$ai('skAiSubtitle').textContent='Yeni futbol sohbeti';}
+    $ai('skAiHistory').hidden=true;setAIError('');renderMessages();$ai('skAiInput').focus();
+  });
+  $ai('skAiHistoryBtn').addEventListener('click',()=>{
+    const panel=$ai('skAiHistory');panel.hidden=!panel.hidden;if(!panel.hidden)refreshHistory();
+  });
+  function updateMemoryButton(){
+    $ai('skAiMemoryBtn').textContent='Hafıza: '+(ai.memoryEnabled?'Açık':'Kapalı');
+    $ai('skAiMemoryClearBtn').hidden=!ai.memoryEnabled;
+  }
+  function editFootballMemory(){
+    const current=ai.preferences.memory||{};
+    const teams=prompt('Takip ettiğin takımları virgülle ayırarak yaz:',(current.followedTeams||[]).join(', '));
+    if(teams===null)return null;
+    const players=prompt('Takip ettiğin futbolcuları virgülle ayırarak yaz:',(current.followedPlayers||[]).join(', '));
+    if(players===null)return null;
+    const interests=prompt('İlgi alanlarını virgülle ayırarak yaz (ör. Süper Lig, genç yetenekler, transferler):',(current.interests||[]).join(', '));
+    if(interests===null)return null;
+    const split=value=>String(value||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,30);
+    return {followedTeams:split(teams),followedPlayers:split(players),interests:split(interests)};
+  }
+  $ai('skAiMemoryBtn').addEventListener('click',async()=>{
+    try{
+      if(!ai.memoryEnabled){
+        if(!confirm('SkorHane AI; takip ettiğin futbol takımlarını, oyuncuları ve futbol ilgi alanlarını sonraki sohbetlerde kişiselleştirme için saklasın mı? Bu tercihleri istediğin zaman düzenleyebilir veya silebilirsin.'))return;
+        const memory=editFootballMemory();
+        if(memory===null)return;
+        await savePreferences({memoryEnabled:true,memory});
+        setAIError('Futbol tercih hafızası açıldı ve tercihlerin kaydedildi.');
+      }else{
+        const memory=editFootballMemory();
+        if(memory===null)return;
+        await savePreferences({memoryEnabled:true,memory});
+        setAIError('Futbol tercihlerin güncellendi.');
+      }
+      updateMemoryButton();refreshPersonalizedFeed();setTimeout(()=>setAIError(''),2200);
+    }catch(e){setAIError(e.message||'Hafıza ayarı değiştirilemedi.');}
+  });
+  $ai('skAiMemoryClearBtn').addEventListener('click',async()=>{
+    if(!confirm('Kaydedilmiş tüm futbol tercihlerini silip hafızayı kapatmak istiyor musun?'))return;
+    try{
+      await savePreferences({memoryEnabled:false,memory:{}});
+      updateMemoryButton();setAIError('Futbol tercih hafızası kapatıldı ve kayıtlı tercihler silindi.');
+      setTimeout(()=>setAIError(''),2200);
+    }catch(e){setAIError(e.message||'Hafıza silinemedi.');}
+  });
+  $ai('skAiSettingsBtn').addEventListener('click',async()=>{
+    try{
+      const language=prompt('Yanıt dili: tr veya en',ai.preferences.language||'tr');
+      if(language===null)return;
+      const normalizedLanguage=String(language).toLowerCase().trim();
+      if(!['tr','en'].includes(normalizedLanguage)){setAIError('Dil için tr veya en yazmalısın.');return;}
+      const answerLength=prompt('Yanıt uzunluğu: auto, short, medium veya detailed',ai.preferences.answer_length||'auto');
+      if(answerLength===null)return;
+      const normalizedLength=String(answerLength).toLowerCase().trim();
+      if(!['auto','short','medium','detailed'].includes(normalizedLength)){setAIError('Yanıt uzunluğu için auto, short, medium veya detailed yazmalısın.');return;}
+      await savePreferences({language:normalizedLanguage,answerLength:normalizedLength});
+      setAIError('SkorHane AI tercihlerin kaydedildi.');setTimeout(()=>setAIError(''),1800);
+    }catch(e){setAIError(e.message||'Ayarlar kaydedilemedi.');}
+  });
+  $ai('skAiSend').addEventListener('click',()=>send());
+  $ai('skAiAttach').addEventListener('click',()=>$ai('skAiImageInput').click());
+  $ai('skAiImageInput').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)readImageFile(file);});
+  $ai('skAiImageRemove').addEventListener('click',clearImageAttachment);
+  $ai('skAiInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+  $ai('skAiPrompts').addEventListener('click',e=>{const b=e.target.closest('[data-ai-prompt]');if(b)send(b.dataset.aiPrompt);});
+  $ai('skAiInput').addEventListener('input',()=>{
+    const el=$ai('skAiInput');el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!root.hidden)close();});
+})();
+
 </script>
 
 <style id="skorhane-reference-layout-final-overrides">
