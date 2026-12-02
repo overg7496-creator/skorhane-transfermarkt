@@ -2676,7 +2676,7 @@ def load_felipe_history_checkpoints() -> set[str]:
         rows = db_get(
             "tm_source_records?select=record_key&source=eq.felipeall"
             "&record_type=eq.history_appearance_checkpoint"
-            "&record_key=like.player_season_appearances:*"
+            "&record_key=like.player_season_appearances:%"
             f"&order=record_key.asc&limit={page_size}&offset={offset}"
         )
         if not isinstance(rows, list):
