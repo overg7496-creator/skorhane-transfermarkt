@@ -10,13 +10,17 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
         cls.worker_copy = (ROOT / "SkorHane-Worker-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.worker_legacy_copy = (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.html_legacy_copy = (ROOT / "SkorHane-HTML-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.public_html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
         cls.migration = (ROOT / "database" / "034_skorhane_ai_foundation.sql").read_text(encoding="utf-8")
         cls.readme = (ROOT / "README-KURULUM-TR.md").read_text(encoding="utf-8")
 
     def test_distribution_copies_are_identical(self):
         self.assertEqual(self.worker, self.worker_copy)
+        self.assertEqual(self.worker, self.worker_legacy_copy)
+        self.assertEqual(self.html, self.html_legacy_copy)
         self.assertEqual(self.html, self.public_html)
 
     def test_ai_routes_exist(self):
