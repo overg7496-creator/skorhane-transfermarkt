@@ -4836,7 +4836,7 @@ async function tmMatchAbsences(env, options={}) {
   for(let i=0;i<ids.length;i+=80){
     const batch=ids.slice(i,i+80);
     const [players,injuries]=await Promise.all([
-      profileDbRows(env,"tm_players?select=tm_id,name,absences_payload&tm_id=in.("+batch.join(",")+")"),
+      profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
       profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
     ]);
     playerRows.push(...players);injuryRows.push(...injuries);
@@ -4857,25 +4857,35 @@ async function tmMatchAbsences(env, options={}) {
   for(const member of membershipRows){
     const id=String(member.tm_id||""),player=playerById.get(id);
     if(!player)continue;
-    const absencesRoot=tmJsonObject(player.absences_payload);
-    const absences=Array.isArray(absencesRoot.absences)?absencesRoot.absences:[];
+    const absences=tmPayloadArray(player.absences_payload,["absences","items","data"])||[];
     for(const item of absences){
-      const from=String(item.fromDate||item.from_date||item.startDate||"").slice(0,10);
-      const until=String(item.untilDate||item.until_date||item.endDate||"").slice(0,10);
+      const payload=tmJsonObject(item&&item.payload||item);
+      const from=String(payload.fromDate||payload.from_date||payload.startDate||payload.from||"").slice(0,10);
+      const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
       if(!from||from>date||(until&&until<date))continue;
-      const itemCompetition=String(item.competitionId||item.competition_id||"");
+      const itemCompetition=String(payload.competitionId||payload.competition_id||"");
       if(itemCompetition&&!competitionIds.includes(itemCompetition))continue;
-      const reason=String(item.reason||item.type||"Maç yokluğu");
+      const reason=String(payload.reason||payload.type||payload.description||"Maç yokluğu");
       const suspended=/suspension|suspended|ban|card|ceza|cezalı/i.test(reason);
       add(member,suspended?"suspended":"unavailable",reason,from,until);
     }
+    const playerInjuries=tmPayloadArray(player.injuries_payload,["injuries","items","data","injuryHistory"])||[];
+    for(const item of playerInjuries){
+      const payload=tmJsonObject(item&&item.payload||item);
+      const from=String(payload.fromDate||payload.from_date||payload.startDate||payload.from||"").slice(0,10);
+      const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
+      if(!from||from>date||(until&&until<date))continue;
+      add(member,"injured",String(payload.injury||payload.reason||payload.type||payload.description||"Sakatlık"),from,until);
+    }
   }
   for(const row of injuryRows){
-    const from=String(row.from_date||"").slice(0,10),until=String(row.until_date||"").slice(0,10);
+    const payload=tmJsonObject(row.payload);
+    const from=String(row.from_date||payload.from_date||payload.fromDate||"").slice(0,10);
+    const until=String(row.until_date||payload.until_date||payload.untilDate||"").slice(0,10);
     if(!from||from>date||(until&&until<date))continue;
     const member=membershipRows.find(item=>String(item.tm_id||"")===String(row.tm_id||""));
     if(!member)continue;
-    const injury=String(row.injury||"Sakatlık");
+    const injury=String(row.injury||payload.injury||payload.reason||"Sakatlık");
     add(member,"injured",injury,from,until);
   }
   const sorter=(a,b)=>Number(b.status==="suspended")-Number(a.status==="suspended")||a.name.localeCompare(b.name,"tr");
@@ -9468,7 +9478,7 @@ export default {
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
         if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return json({error:"Eksik oyuncu sorgusu için tarih ve takım bilgileri gerekli."},400);
         if(!code)return json({error:"Transfermarkt lig kodu gerekli."},400);
-        const key="match-absences-transfermarkt:v2:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
+        const key="match-absences-transfermarkt:v3:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
         res=await cached(key,async()=>({body:await tmMatchAbsences(env,{date,home,away,code,season}),ttl:1800}));
       } else if (p === "/player-profile") {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
