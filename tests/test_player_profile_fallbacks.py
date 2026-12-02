@@ -93,6 +93,21 @@ class PlayerProfileFallbackTests(unittest.TestCase):
         self.assertNotIn("tmDbWrite(", self.worker)
         self.assertNotIn("await fetch(", player)
 
+    def test_match_absences_fall_back_to_verified_rosters_for_cup_matches(self):
+        helper = self.worker.split("async function tmMatchAbsences", 1)[1].split("async function tmHeadToHead", 1)[0]
+        for competition in ("TR1", "TR2", "GB1", "ES1", "L1", "IT1", "FR1"):
+            self.assertIn('"' + competition + '"', helper)
+        self.assertIn("priority-seven-current-season", helper)
+        self.assertIn("const enforceCompetition=competitionIds.length>0&&scopedRows.length>0", helper)
+        self.assertIn("if(enforceCompetition&&itemCompetition", helper)
+        self.assertIn('"match-absences-transfermarkt:v4:"', self.worker)
+
+    def test_transfer_logos_use_transfermarkt_png_from_resolved_club_id(self):
+        player = self.worker.split("async function tmPlayer(env, id, preparedBundle = null)", 1)[1].split("async function tsdbPlayer", 1)[0]
+        self.assertIn("const resolvedId = rawId || String(found && (found.club_id || found.id)", player)
+        self.assertIn("transfermarktClubPng(resolvedId)", player)
+        self.assertIn('fromLogo:fromClub.logo || transfermarktClubPng(fromClub.id)', player)
+
     def test_html_uses_short_nonblocking_empty_states(self):
         self.assertIn("function playerNoDataMessage", self.html)
         self.assertIn("GitHub Actions kuyruğuna kabul edildi", self.html)
