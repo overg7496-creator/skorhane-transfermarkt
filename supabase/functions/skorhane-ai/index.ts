@@ -179,11 +179,17 @@ async function ownedConversation(visitorId: string, conversationId: string) {
 function parseFollowups(answer: string) {
   const marker = /(?:^|\n)Devam edebileceğin sorular\s*:\s*\n([\s\S]*)$/i;
   const match = answer.match(marker);
-  if (!match) return { answer: answer.trim(), followups: [] as string[] };
+  const fallbacks = ["Bu analizi daha ayrıntılı inceleyebilir misin?", "Bu değerlendirmeyi hangi veriler destekliyor?"];
+  if (!match) return { answer: answer.trim(), followups: fallbacks };
   const followups = match[1].split("\n")
     .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
     .filter((line) => line.length > 4 && line.length <= 180)
     .slice(0, 3);
+  while (followups.length < 2) {
+    const fallback = fallbacks.find((item) => !followups.includes(item));
+    if (!fallback) break;
+    followups.push(fallback);
+  }
   return { answer: answer.slice(0, match.index).trim(), followups };
 }
 
