@@ -31,3 +31,13 @@ Never put `OPENAI_API_KEY`, a Supabase secret key, or a service-role key in this
 Images: JPEG, PNG, WEBP, GIF; max 5 MB each. Chat rate limit: 12 requests per visitor per 60-second window.
 
 Web search is conditionally enabled for current news, transfers, injuries, fixtures, standings, statistics and career lookups. Cited URL annotations are persisted with assistant messages and shown as clickable source links.
+
+## SkorHane context
+
+The HTML client sends a compact, selected-page context when available:
+- live or scheduled match: score, status, events, lineups, team statistics
+- player: bio, career-season stats, transfers, injuries, market-value history, recent matches
+- team: roster, recent fixtures, player metrics
+- league/standings: fixture list and compact table rows
+
+Visitor sessions are device/browser-scoped until Supabase Auth is added to the app. Current limits: 30 new sessions per IP per hour (when the edge supplies an IP header), and 12 chat requests per visitor per minute.
