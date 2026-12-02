@@ -523,7 +523,7 @@ body.drawer-open{overflow:hidden}
 <div id="iddaaPicker" class="iddaa-picker" hidden><div class="iddaa-picker-backdrop" data-iddaa-close></div><section class="iddaa-picker-panel"><div id="iddaaPickerBody"></div></section></div>
 
 <div class="sheet" id="sheet" hidden>
-  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="sk-ai-match-open" id="skAiMatchOpen" type="button" title="SkorHane AI" aria-label="SkorHane AI"><span class="sk-ai-mini-mark">AI</span></button></div>
+  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="sk-ai-match-open" id="skAiMatchOpen" type="button" title="SkorHane AI" aria-label="SkorHane AI"><span class="sk-ai-mini-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 8 5 3-2 6h-6l-2-6 5-3Zm-5 9-5 3 2 6 6 1 2-6m5-4 5 3-2 6-6 1-2-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span></button></div>
   <div id="shBody"></div>
   <footer class="ft">SkorHane</footer>
 </div>
@@ -6198,7 +6198,7 @@ document.addEventListener('click',e=>{
 
 <style id="skorhane-ai-ui-v1">
 .sk-ai-match-open{margin-left:auto;flex:0 0 38px;width:38px;height:38px;border:1px solid rgba(25,195,125,.42);border-radius:12px;background:linear-gradient(145deg,rgba(25,195,125,.2),rgba(25,195,125,.07));color:var(--acc);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.13)}
-.sk-ai-mini-mark{font-size:12px;font-weight:900;letter-spacing:-.7px}
+.sk-ai-mini-mark{display:grid;place-items:center}.sk-ai-mini-mark svg{width:24px;height:24px;display:block}
 .sk-ai-overlay{position:fixed;inset:0;z-index:120;background:rgba(3,7,12,.72);display:flex;align-items:stretch;justify-content:center;padding:0}
 .sk-ai-overlay[hidden]{display:none!important}
 .sk-ai-panel{width:100%;max-width:720px;height:100%;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;overflow:hidden;border-left:1px solid var(--line);border-right:1px solid var(--line);animation:skAiIn .18s ease-out}
