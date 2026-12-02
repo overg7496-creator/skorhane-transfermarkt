@@ -6499,6 +6499,10 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
 .sk-ai-row.assistant .sk-ai-bubble{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px}
 .sk-ai-bubble strong{font-weight:800}
 .sk-ai-meta{font-size:10px;color:var(--mut);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sk-ai-sources{width:100%;max-width:100%;display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+.sk-ai-sources b{font-size:10px;color:var(--mut);font-weight:700}
+.sk-ai-sources a{font-size:11px;color:var(--acc);text-decoration:underline;overflow-wrap:anywhere}
+.sk-ai-sources small{font-size:9px;color:var(--mut);margin-top:-4px}
 .sk-ai-action{border:0;background:none;color:var(--mut);font-size:10px;padding:2px;cursor:pointer}
 .sk-ai-followups{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 .sk-ai-followup{white-space:normal;text-align:left;font-weight:500;max-width:100%;padding:7px 10px}
@@ -6612,6 +6616,21 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       }
       const foot=document.createElement('div');foot.className='sk-ai-meta';
       if(meta.confidence) {const confidence=document.createElement('span');confidence.textContent='Güven: '+meta.confidence;foot.appendChild(confidence);}
+      const generated=meta.generated_at||meta.created_at;
+      if(generated){const stamp=document.createElement('span');try{stamp.textContent='Analiz: '+new Date(generated).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}catch(_){stamp.textContent=''}if(stamp.textContent)foot.appendChild(stamp);}
+      const sources=Array.isArray(meta.sources)?meta.sources:[];
+      if(sources.length){
+        const sourceBox=document.createElement('div');sourceBox.className='sk-ai-sources';
+        const sourceTitle=document.createElement('b');sourceTitle.textContent='Kaynaklar';sourceBox.appendChild(sourceTitle);
+        sources.slice(0,8).forEach(source=>{
+          try{
+            const url=new URL(source.url);if(!['https:','http:'].includes(url.protocol))return;
+            const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title||url.hostname;sourceBox.appendChild(link);
+            const date=document.createElement('small');date.textContent=source.published_at?'Yayın: '+source.published_at:'Yayın tarihi belirtilmedi';sourceBox.appendChild(date);
+          }catch(_){}
+        });
+        if(sourceBox.querySelector('a'))row.appendChild(sourceBox);
+      }
       if(meta.id){
         const copy=document.createElement('button');copy.type='button';copy.className='sk-ai-action';copy.dataset.skAiCopy='1';copy.textContent='Kopyala';copy.dataset.content=content;foot.appendChild(copy);
         const up=document.createElement('button');up.type='button';up.className='sk-ai-action';up.dataset.skAiFeedback='up';up.dataset.messageId=meta.id;up.textContent='Yararlı';foot.appendChild(up);
@@ -6668,9 +6687,12 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       if(!rows.length){renderEmpty();return}
       rows.forEach(row=>{
         const meta=row.metadata&&typeof row.metadata==='object'?row.metadata:{};
-        renderMessage(row.role,row.content,{id:row.id,followups:meta.followups,confidence:meta.confidence});
+        renderMessage(row.role,row.content,{id:row.id,followups:meta.followups,confidence:meta.confidence,sources:meta.sources,generated_at:meta.generated_at,created_at:row.created_at});
       });
-    }catch(error){renderEmpty();setError(error.message)}
+    }catch(error){
+      if(error.status===404){await newThread();renderEmpty();return}
+      renderEmpty();setError(error.message)
+    }
   };
   const open=async()=>{
     const match=context();
@@ -6736,7 +6758,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         images:image?[image]:[]
       });
       const wait=byId('skAiTyping');if(wait)wait.remove();
-      renderMessage('assistant',result.reply,{id:result.assistant_message_id,followups:result.followups,confidence:result.confidence});
+      renderMessage('assistant',result.reply,{id:result.assistant_message_id,followups:result.followups,confidence:result.confidence,sources:result.sources,generated_at:result.generated_at});
       if(result.conversation_id&&result.conversation_id!==conversationId){
         conversationId=result.conversation_id;
         localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
