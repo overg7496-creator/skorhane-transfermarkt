@@ -614,6 +614,26 @@ body.drawer-open{overflow:hidden}
 .sk-ai-tactical-visual .pitch-layout-warning,.sk-ai-tactical-visual .pnote{color:var(--mut);font-size:10px;text-align:center;padding:10px}
 
 
+
+<style id="skorhane-ai-quiz">
+.sk-ai-quiz{margin:10px 0 3px;padding:11px;border:1px solid rgba(25,195,125,.35);border-radius:13px;background:rgba(25,195,125,.045)}
+.sk-ai-quiz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.sk-ai-quiz-head b{font-size:12px}
+.sk-ai-quiz-head span{font-size:9px;color:var(--mut);padding:4px 7px;border-radius:12px;background:var(--card)}
+.sk-ai-quiz-question{border-top:1px solid var(--line);padding:10px 0}
+.sk-ai-quiz-question:first-of-type{border-top:0}
+.sk-ai-quiz-question-title{font-size:12px;font-weight:750;line-height:1.45;margin-bottom:8px}
+.sk-ai-quiz-options{display:grid;grid-template-columns:1fr;gap:6px}
+.sk-ai-quiz-option{display:flex;align-items:flex-start;gap:8px;text-align:left;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--tx);font:11px/1.35 system-ui;cursor:pointer}
+.sk-ai-quiz-option:disabled{cursor:default;opacity:1}
+.sk-ai-quiz-option.correct{border-color:#19c37d;background:rgba(25,195,125,.13)}
+.sk-ai-quiz-option.wrong{border-color:#e15b62;background:rgba(225,91,98,.10)}
+.sk-ai-quiz-option .letter{flex:0 0 20px;font-weight:900;color:var(--mut)}
+.sk-ai-quiz-explanation{margin-top:8px;padding:8px;border-radius:8px;background:var(--bg);font-size:10px;line-height:1.45}
+.sk-ai-quiz-explanation.correct{color:var(--acc)}
+.sk-ai-quiz-explanation.wrong{color:#e87b80}
+.sk-ai-quiz-summary{padding:9px;border-radius:9px;background:var(--bg);font-size:11px;font-weight:800;text-align:center;margin-top:8px}
+
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -6282,6 +6302,52 @@ document.addEventListener('click',e=>{
       }
     }catch(e){setAIError(e&&e.message||'Futbol kartı açılamadı.');}
   }
+  function drawQuiz(message){
+    const quiz=message&&message.metadata&&message.metadata.quiz;
+    if(!quiz||!Array.isArray(quiz.questions)||!quiz.questions.length)return null;
+    const box=document.createElement('section');box.className='sk-ai-quiz';
+    const head=document.createElement('div');head.className='sk-ai-quiz-head';
+    const title=document.createElement('b');title.textContent=quiz.title||'SkorHane Futbol Bilgi Testi';
+    const level=document.createElement('span');level.textContent=({easy:'Kolay',medium:'Orta',hard:'Zor'}[quiz.difficulty]||'Karışık')+' · '+quiz.questions.length+' soru';
+    head.append(title,level);box.appendChild(head);
+    const summary=document.createElement('div');summary.className='sk-ai-quiz-summary';summary.hidden=true;box.appendChild(summary);
+    let score=0,completed=0;
+    const letters=['A','B','C','D'];
+    quiz.questions.slice(0,10).forEach((question,index)=>{
+      const section=document.createElement('div');section.className='sk-ai-quiz-question';
+      const prompt=document.createElement('div');prompt.className='sk-ai-quiz-question-title';prompt.textContent=(index+1)+'. '+String(question.question||'');section.appendChild(prompt);
+      const options=document.createElement('div');options.className='sk-ai-quiz-options';
+      const explanation=document.createElement('div');explanation.className='sk-ai-quiz-explanation';explanation.hidden=true;
+      let answered=false;
+      (Array.isArray(question.options)?question.options:[]).slice(0,4).forEach((choice,choiceIndex)=>{
+        const button=document.createElement('button');button.type='button';button.className='sk-ai-quiz-option';
+        const letter=document.createElement('span');letter.className='letter';letter.textContent=letters[choiceIndex]+')';
+        const value=document.createElement('span');value.textContent=String(choice||'');
+        button.append(letter,value);
+        button.addEventListener('click',()=>{
+          if(answered)return;
+          answered=true;completed++;
+          const correct=choiceIndex===Number(question.correctIndex);
+          if(correct)score++;
+          [...options.querySelectorAll('button')].forEach((node,i)=>{
+            node.disabled=true;
+            if(i===Number(question.correctIndex))node.classList.add('correct');
+            else if(i===choiceIndex&&!correct)node.classList.add('wrong');
+          });
+          explanation.hidden=false;
+          explanation.className='sk-ai-quiz-explanation '+(correct?'correct':'wrong');
+          explanation.textContent=(correct?'Doğru cevap. ':'Yanlış cevap. Doğru seçenek: '+letters[Number(question.correctIndex)]+'. ')+(question.explanation||'');
+          if(completed===quiz.questions.length){
+            summary.hidden=false;
+            summary.textContent='Test tamamlandı: '+score+'/'+quiz.questions.length+' doğru · '+Math.round(score/quiz.questions.length*100)+'%';
+          }
+        });
+        options.appendChild(button);
+      });
+      section.append(options,explanation);box.appendChild(section);
+    });
+    return box;
+  }
   function drawMessage(message,index){
     const wrap=document.createElement('article');
     wrap.className='sk-ai-message '+(message.role==='user'?'user':'assistant');
@@ -6291,6 +6357,10 @@ document.addEventListener('click',e=>{
       const attachment=document.createElement('div');attachment.className='sk-ai-image-badge';
       attachment.textContent='📎 Futbol görseli eklendi'+(meta.attachmentName?' · '+meta.attachmentName:'')+' · Görsel dosyası saklanmadı';
       wrap.appendChild(attachment);
+    }
+    if(message.role==='assistant'&&meta.quiz){
+      const quizCard=drawQuiz(message);
+      if(quizCard)wrap.appendChild(quizCard);
     }
     if(message.role==='assistant'&&meta.tacticalBoard&&meta.tacticalBoard.available){
       const boardMeta=meta.tacticalBoard;
@@ -6508,7 +6578,7 @@ document.addEventListener('click',e=>{
       if(imageDataUrl&&ai.pendingImageDataUrl===imageDataUrl)clearImageAttachment();
       ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
         followups:j.followups||[],confidence:j.confidence||'low',
-        confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],tacticalBoard:j.tacticalBoard||null,receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
+        confidenceReason:j.confidenceReason||'',citations:j.citations||[],entities:j.entities||[],tacticalBoard:j.tacticalBoard||null,quiz:j.quiz||null,receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
       }});
       renderMessages();
     }catch(e){
