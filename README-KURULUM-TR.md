@@ -214,6 +214,7 @@ SkorHane AI altyapısı feature/skorhane-ai dalında hazırlanır. Ana main dal�
 - Ana sayfada SkorHane AI girişi ve maç detayında sağ üstte maça özel AI düğmesi. Ana AI ekranı, uygulamanın favori takım ve futbolcu listesinden kişiselleştirilmiş analiz/haber başlangıç kartları hazırlar; bu kartlar kullanıcı dokunana kadar AI isteği göndermez.
 - Her AI yanıtında 2–3 devam sorusu, güven seviyesi ve gerekçesi; varsa tıklanabilir web kaynakları ve doğrulanmış oyuncu/takım/lig/maç kartları.
 - Kullanıcı istediğinde 10'a kadar sorudan oluşan, dört seçenekli, cevap açıklamalı futbol bilgi yarışması; doğru cevap sayısı ve başarı yüzdesi kullanıcı tarafında hesaplanır.
+- Sürükle-bırak Taktik Atölyesi: 4-3-3, 4-2-3-1, 4-4-2, 3-5-2 ve 4-1-4-1 dizilişleri; favori veya elle eklenen oyuncuları sahaya yerleştirme, cihazda kaydetme, diziliş metnini kopyalama ve kadroyu AI'ya analiz ettirme.
 - AI yanıtı metnini paylaşma, SkorHane logolu 1080×1350 PNG kartı oluşturma ve tarayıcının yazdırma penceresinden PDF kaydetme.
 
 ### Supabase
