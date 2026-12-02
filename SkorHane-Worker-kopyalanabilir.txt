@@ -8439,7 +8439,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       const rawPosition=row.position||row.position_name||row.positionName||player.position||player.position_name||player.positionName||row.role||player.role||"";
       const positionObject=rawPosition&&typeof rawPosition==="object"?(rawPosition.short_name||rawPosition.shortName||rawPosition.abbreviation||rawPosition.name||rawPosition.label||""):rawPosition;
       const tmPlayer=tmByName.get(pitchNorm(name))||{};
-      const position = roleByPlayer.get(id) || roleByPlayerName.get(pitchNorm(name)) || tmPositionRole(tmPlayer.position) || pitchNormalizeLineupPosition(positionObject);
+      const position = tmPositionRole(tmPlayer.position) || roleByPlayer.get(id) || roleByPlayerName.get(pitchNorm(name)) || pitchNormalizeLineupPosition(positionObject);
       const photo=player.image_url || player.photo || player.photo_url || tmPlayer.photo || "";
       return { id, name, photo, team: team.name || tmPlayer.team || "", teamLogo: team.image_url || team.logo || transfermarktClubLogoUrl(tmPlayer.teamId), position, rating: rating==null?null:Number(rating), ratingSource:ratingSource||(rating==null?"Puan kaynağı yok":""), goals: pitchMetricValue(row,["goals"]) || 0, assists: pitchMetricValue(row,["assists"]) || 0, minutes: pitchMetricValue(row,["minutes","minutes_played"]) || 0 };
     }).filter(Boolean);
