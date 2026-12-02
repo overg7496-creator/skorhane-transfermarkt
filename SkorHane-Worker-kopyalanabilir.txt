@@ -9898,7 +9898,7 @@ async function skAiHandle(request, env, pathname, url) {
     if (!visitorId || !conversationId || !messageId || typeof body.isHelpful !== "boolean") return skAiCorsResponse({ error: "Geri bildirim bilgileri eksik." }, 400);
     const conversation = await skAiGetOwnedConversation(env, visitorId, conversationId);
     if (!conversation) return skAiCorsResponse({ error: "Sohbet bulunamadı." }, 404);
-    const message = await skAiRows(env, "sk_ai_messages?select=id& id=eq." + messageId + "&conversation_id=eq." + conversationId + "&visitor_id=eq." + visitorId + "&limit=1");
+    const message = await skAiRows(env, "sk_ai_messages?select=id&id=eq." + messageId + "&conversation_id=eq." + conversationId + "&visitor_id=eq." + visitorId + "&limit=1");
     if (!message.length) return skAiCorsResponse({ error: "Yanıt bulunamadı." }, 404);
     await skAiDbRequest(env, "sk_ai_feedback", {
       method: "POST",
@@ -9919,7 +9919,7 @@ export default {
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     if (p.startsWith("/ai/")) {
       try { return await skAiHandle(request, env, p, url); }
-      catch (error) { return skAiCorsResponse({ error: skAiCleanText(error && error.message || error, 600) }, Number(error && error.status) || 502); }
+      catch (error) { console.error("SkorHane AI request failed", error); return skAiCorsResponse({ error: Number(error && error.status) === 429 ? "Çok kısa sürede çok fazla istek gönderildi. Biraz sonra tekrar dene." : Number(error && error.status) === 503 ? skAiCleanText(error && error.message || error, 260) : "SkorHane AI isteği şu anda tamamlanamadı. Lütfen tekrar dene." }, Number(error && error.status) || 502); }
     }
     try {
       let res;
