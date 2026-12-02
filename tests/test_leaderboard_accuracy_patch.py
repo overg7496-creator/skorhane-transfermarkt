@@ -86,6 +86,16 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("player-recent:v9:", self.worker)
         self.assertIn("team-player-photos:v2:", self.worker)
         self.assertIn("Transfermarkt mevki ve portrelerini oyuncu adıyla eşleştir", self.worker)
+        self.assertIn('"af-39":"GB1"', self.worker)
+        self.assertIn('"af-140":"ES1"', self.worker)
+        self.assertIn('"af-78":"L1"', self.worker)
+        self.assertIn('"af-135":"IT1"', self.worker)
+        self.assertIn('"af-61":"FR1"', self.worker)
+        self.assertIn("async function tmHeadToHead", self.worker)
+        self.assertIn("payload->club->>id=eq.", self.worker)
+        self.assertIn("payload->opponent->>id=eq.", self.worker)
+        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[])', self.worker)
+        self.assertIn("minutes,goals,assists,payload&tm_id=eq.", self.worker)
 
     def test_leaderboards_include_stats_without_requiring_a_player_squad_row(self):
         self.assertIn("from public.tm_player_season_stats s", self.leaderboard_sql)
