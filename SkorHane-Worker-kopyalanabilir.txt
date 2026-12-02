@@ -2994,7 +2994,12 @@ async function attachCareerTeamLogos(env, rows) {
     const name = String(row && row["Takım"] || "").trim();
     const key = name ? lookupKey(name) : "";
     const tmLogo = key && tmLogosByName.get(key);
-    if (key && tmLogo && !row.logo) foundLogos.set(key, [tmLogo]);
+    if (key && tmLogo) {
+      const old = typeof row.logo === "string" ? row.logo.trim() : "";
+      const candidates = [tmLogo, old].filter((value,index,array)=>/^https?:\/\//i.test(value)&&array.indexOf(value)===index);
+      foundLogos.set(key, candidates);
+      row.logo = tmLogo;
+    }
   }
 
   // İlk gelen geçerli arma korunur; (K)/(W)/kiralık ibaresi takım aramasına katılmaz.
