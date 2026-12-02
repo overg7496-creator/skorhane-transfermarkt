@@ -8275,6 +8275,31 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
     for (const match of matches) if (roundNumber(roundValue(match)) === wantedRound) selected.push(match);
   }
   if (!selected.length) return { code, league: league.name, season: league.season, week, matchCount: 0, players: [], bestEleven: [], message: "Seçilen haftada tamamlanmış maç/oyuncu kaydı bulunamadı." };
+  // PitchAPI'nin position alanı bazı liglerde sayısal/boş geliyor. Aynı sezonun
+  // doğrulanmış Transfermarkt mevki ve portrelerini oyuncu adıyla eşleştir.
+  const tmCompetitionId=tmCompetitionIdForCode(code);
+  let tmRosterRows=[];
+  if(tmCompetitionId){
+    try{
+      tmRosterRows=await profileDbRowsPaged(env,
+        "tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url&competition_id=eq."+
+        encodeURIComponent(tmCompetitionId)+"&season_id=eq."+encodeURIComponent(String(year)),
+        1000,6000);
+    }catch(_){}
+  }
+  const tmByName=new Map();
+  for(const row of tmRosterRows){
+    const key=pitchNorm(row.player_name||"");
+    if(!key)continue;
+    const previous=tmByName.get(key)||{};
+    tmByName.set(key,{
+      ...previous,
+      position:row.position||previous.position||"",
+      photo:row.photo_url||previous.photo||"",
+      team:row.club_name||previous.team||"",
+      teamId:String(row.club_id||previous.teamId||"")
+    });
+  }
   const settled = await pitchAllSettledLimit(selected, 8, async match => {
     const id = String(match.id || match.match_id || match.matchId || ""); if (!id) return [];
     // PitchAPI player ratings and lineup roles are read from the same match ID.
@@ -8347,8 +8372,10 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
       const team = teamForRating;
       const rawPosition=row.position||row.position_name||row.positionName||player.position||player.position_name||player.positionName||row.role||player.role||"";
       const positionObject=rawPosition&&typeof rawPosition==="object"?(rawPosition.short_name||rawPosition.shortName||rawPosition.abbreviation||rawPosition.name||rawPosition.label||""):rawPosition;
-      const position = roleByPlayer.get(id) || roleByPlayerName.get(pitchNorm(name)) || pitchNormalizeLineupPosition(positionObject);
-      return { id, name, photo: player.image_url || player.photo || player.photo_url || "", team: team.name || "", teamLogo: team.image_url || team.logo || "", position, rating: rating==null?null:Number(rating), ratingSource:ratingSource||(rating==null?"Puan kaynağı yok":""), goals: pitchMetricValue(row,["goals"]) || 0, assists: pitchMetricValue(row,["assists"]) || 0, minutes: pitchMetricValue(row,["minutes","minutes_played"]) || 0 };
+      const tmPlayer=tmByName.get(pitchNorm(name))||{};
+      const position = roleByPlayer.get(id) || roleByPlayerName.get(pitchNorm(name)) || tmPositionRole(tmPlayer.position) || pitchNormalizeLineupPosition(positionObject);
+      const photo=player.image_url || player.photo || player.photo_url || tmPlayer.photo || "";
+      return { id, name, photo, team: team.name || tmPlayer.team || "", teamLogo: team.image_url || team.logo || transfermarktClubLogoUrl(tmPlayer.teamId), position, rating: rating==null?null:Number(rating), ratingSource:ratingSource||(rating==null?"Puan kaynağı yok":""), goals: pitchMetricValue(row,["goals"]) || 0, assists: pitchMetricValue(row,["assists"]) || 0, minutes: pitchMetricValue(row,["minutes","minutes_played"]) || 0 };
     }).filter(Boolean);
   });
   const aggregate = new Map(); let failedMatches = 0;
@@ -8366,29 +8393,45 @@ async function pitchWeekTeamBatch(env, code, year, weekKey) {
     }
   }
   const players = [...aggregate.values()].map(p=>({...p,rating:p.ratingCount?Number((p.ratingTotal/p.ratingCount).toFixed(2)):null, appearances:p.apps})).sort((a,b)=>(b.rating??-1)-(a.rating??-1) || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
-  const group = p => { const pos=String(p.position||"").toUpperCase(); if (/^(GK|G|GOALIE|KEEPER)$/.test(pos)) return "GK"; if (/^(DF|DEF|CB|LB|RB|WB|LWB|RWB|SW|RCB|LCB)$/.test(pos)) return "DF"; if (/^(MF|MID|DM|CDM|CM|AM|CAM|LM|RM|RDM|LDM|LCM|RCM|RAM|LAM)$/.test(pos)) return "MF"; if (/^(FW|FWD|ST|CF|SS|LW|RW|LWF|RWF|RCF|LCF)$/.test(pos)) return "FW"; return ""; };
-  // Mevki kontenjanları sabit 4-3-3'tür. Bir oyuncunun gerçek mevkii bilinmiyorsa
-  // puanı yüksek diye başka hatta yerleştirilmez; yanlış mevki yerine eksik XI gösterilir.
-  const chosen = [], used = new Set();
-  const take = (role, count) => {
-    const candidates = players.filter(p => p.rating!=null && Number.isFinite(Number(p.rating)) && group(p) === role).sort((a,b)=>b.rating-a.rating || b.goals-a.goals || b.assists-a.assists || b.minutes-a.minutes || b.appearances-a.appearances);
-    for (const p of candidates) {
-      if (chosen.filter(x=>x.role===role).length >= count) break;
-      if (used.has(p.id)) continue;
-      used.add(p.id); chosen.push({...p,role});
-    }
+  const group = p => {
+    const pos=String(p.position||"").toUpperCase();
+    if (/^(GK|G|GOALIE|KEEPER)$/.test(pos)) return "GK";
+    if (/^(DF|DEF|CB|LB|RB|WB|LWB|RWB|SW|RCB|LCB)$/.test(pos)) return "DF";
+    if (/^(MF|MID|DM|CDM|CM|AM|CAM|LM|RM|RDM|LDM|LCM|RCM|RAM|LAM)$/.test(pos)) return "MF";
+    if (/^(FW|FWD|ST|CF|SS|LW|RW|LWF|RWF|RCF|LCF)$/.test(pos)) return "FW";
+    return tmPositionRole(pos);
   };
-  take("GK",1); take("DF",4); take("MF",3); take("FW",3);
-  // Eksik rol varsa, yalnızca aynı rolün gerçek kayıtlarından tamamla; farklı mevkiyle doldurma.
-  const needsPhoto=chosen.filter(p=>!p.photo).slice(0,11);
+  // Bir önceki sürüm yalnızca 4-3-3 dizilişini kabul ediyordu.
+  // En iyi oyuncuları farklı ama gerçekçi dizilişlerde değerlendir; her oyuncu tek kez seçilir.
+  const ratedPlayers=players.filter(p=>p.rating!=null&&Number.isFinite(Number(p.rating)));
+  const formations=[[4,3,3],[4,4,2],[3,5,2],[3,4,3],[5,3,2],[5,4,1],[4,5,1]];
+  const rankRole=role=>ratedPlayers.filter(p=>group(p)===role)
+    .sort((a,b)=>b.rating-a.rating||b.goals-a.goals||b.assists-a.assists||b.minutes-a.minutes||b.appearances-a.appearances);
+  const rolePools={GK:rankRole("GK"),DF:rankRole("DF"),MF:rankRole("MF"),FW:rankRole("FW")};
+  let bestEleven=[],bestFormation="",bestRating=-1;
+  for(const [defenders,midfielders,forwards] of formations){
+    const chosen=[],used=new Set();
+    const take=(role,count)=>{
+      for(const player of rolePools[role]){
+        if(chosen.filter(item=>item.role===role).length>=count)break;
+        if(used.has(player.id))continue;
+        used.add(player.id);chosen.push({...player,role});
+      }
+    };
+    take("GK",1);take("DF",defenders);take("MF",midfielders);take("FW",forwards);
+    const ratingSum=chosen.reduce((sum,p)=>sum+(Number(p.rating)||0),0);
+    if(chosen.length>bestEleven.length||(chosen.length===bestEleven.length&&ratingSum>bestRating)){
+      bestEleven=chosen;bestRating=ratingSum;bestFormation="4-"+defenders+"-"+midfielders+"-"+forwards;
+    }
+  }
+  const needsPhoto=bestEleven.filter(p=>!p.photo).slice(0,11);
   const photoResults=await Promise.allSettled(needsPhoto.map(p=>cached("pitch:week-player-photo:v3:"+p.id,async()=>({body:await pitchApiJSON(env,"/v1/players/"+encodeURIComponent(p.id)),ttl:2592000}))));
   for(let i=0;i<needsPhoto.length;i++){const r=photoResults[i];if(r.status!="fulfilled")continue;const root=r.value.body&&r.value.body.data||r.value.body||{};const p=root.player||root.profile||root;needsPhoto[i].photo=p.image_url||p.photo||p.photo_url||p.headshot||"";}
-  const bestEleven=chosen.slice(0,11);
-  const ratedPlayerCount=players.filter(player=>player.rating!=null&&Number.isFinite(Number(player.rating))).length;
+  const ratedPlayerCount=ratedPlayers.length;
   const message=bestEleven.length===11?"":ratedPlayerCount
-    ? "PitchAPI bu hafta için yalnızca "+ratedPlayerCount+" puanlı oyuncu yayımladı; mevki doğrulamasıyla "+bestEleven.length+"/11 oyuncu seçilebildi."
+    ? "PitchAPI "+ratedPlayerCount+" oyuncuya puan verdi; Transfermarkt mevki doğrulamasıyla "+bestEleven.length+"/11 oyuncu seçilebildi. Diziliş: "+bestFormation+"."
     : "PitchAPI bu haftanın maçlarında oyuncu puanı yayımlamamış. Gerçek puan bulunmadığı için sıralama uydurulmadı.";
-  return { code, league: league.name, season: league.season, week, matchCount: selected.length, failedMatches, ratedPlayerCount, bestEleven, players: players.slice(0,30), message, source: "PitchAPI maç oyuncu puanları" };
+  return { code, league: league.name, season: league.season, week, matchCount: selected.length, failedMatches, ratedPlayerCount, formation:bestFormation, bestEleven, players: players.slice(0,30), message, source: "PitchAPI puanları + Transfermarkt mevki doğrulaması" };
 }
 
 // ---------- Takım sayfası: bu sezonki maçlar, turnuvaya göre ----------
@@ -9808,7 +9851,7 @@ export default {
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
-        res=await cached("pitch:week-team:v13:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
+        res=await cached("pitch:week-team:v14:"+code+":"+year+":"+pitchNorm(week),async()=>({body:await pitchWeekTeamBatch(env,code,year,week),ttl:900}));
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
