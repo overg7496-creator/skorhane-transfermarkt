@@ -81,7 +81,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload", self.worker)
         self.assertIn("tm-league-data:v6:", self.worker)
         self.assertIn("tm-team-data:v3:", self.worker)
-        self.assertIn("match-absences-transfermarkt:v3:", self.worker)
+        self.assertIn("match-absences-transfermarkt:v4:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("player-recent:v9:", self.worker)
         self.assertIn("team-player-photos:v2:", self.worker)
