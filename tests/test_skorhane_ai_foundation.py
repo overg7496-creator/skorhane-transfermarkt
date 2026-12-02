@@ -40,7 +40,7 @@ class SkorHaneAIFoundationTests(unittest.TestCase):
         self.assertIn('skAiValidateImageDataUrl', self.worker)
         self.assertIn('type: "input_image"', self.worker)
         self.assertIn('imageStored: false', self.worker)
-        self.assertIn('image/png|jpeg|webp', self.worker)
+        self.assertIn('image/(?:png|jpeg|webp)', self.worker)
         for secret in ("OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
             self.assertNotIn(secret, self.html)
             self.assertNotIn(secret, self.public_html)
