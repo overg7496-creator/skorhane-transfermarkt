@@ -212,7 +212,7 @@ SkorHane AI altyapısı feature/skorhane-ai dalında hazırlanır. Ana main dal�
 - POST /ai/feedback: AI cevabına olumlu/olumsuz değerlendirme.
 - Worker veri araçları: Oyuncu arama, oyuncunun sezon istatistikleri/transfer/piyasa değeri/sakatlık geçmişi, takım sezon kadrosu arama ve kadro okuma.
 - Ana sayfada SkorHane AI girişi ve maç detayında sağ üstte maça özel AI düğmesi.
-- Her AI yanıtında 2–3 devam sorusu, güven seviyesi ve gerekçesi; varsa tıklanabilir web kaynakları.
+- Her AI yanıtında 2–3 devam sorusu, güven seviyesi ve gerekçesi; varsa tıklanabilir web kaynakları ve doğrulanmış oyuncu/takım/lig/maç kartları.
 
 ### Supabase
 
@@ -228,7 +228,7 @@ Worker'ın canlı AI yanıtı üretebilmesi için Cloudflare Dashboard → Worke
 |---|---|---|
 | OPENAI_API_KEY | Secret | OpenAI hesabından oluşturulan API anahtarı |
 
-Bu anahtarı GitHub'a, HTML dosyasına veya tarayıcıya ekleme. Worker model varsayılanı gpt-6.2-astra değeridir; değiştirmek istersen AI_MODEL değişkeni kullanılabilir. Web araması varsayılan olarak açıktır; kapatmak için AI_WEB_SEARCH=false tanımlanabilir.
+Bu anahtarı GitHub'a, HTML dosyasına veya tarayıcıya ekleme. Worker model varsayılanı gpt-6.2-sol değeridir (günlük ve ölçekli sohbet için; daha ağır analiz gerektiren kullanımda AI_MODEL=gpt-6.2-astra seçilebilir); değiştirmek istersen AI_MODEL değişkeni kullanılabilir. Web araması varsayılan olarak açıktır; kapatmak için AI_WEB_SEARCH=false tanımlanabilir.
 
 HTML aynı Worker kökeninden sunulmuyorsa, Worker'da SKORHANE_ALLOWED_ORIGINS değişkenine uygulamanın tam https:// kökenini ekle. Birden fazla köken virgülle ayrılır.
 
@@ -242,7 +242,7 @@ HTML aynı Worker kökeninden sunulmuyorsa, Worker'da SKORHANE_ALLOWED_ORIGINS d
 
 ### İlk sürüm kapsamı ve sınırlar
 
-Bu ilk kod aşaması sohbet altyapısı, hafıza/tercih yönetimi, geri bildirim, kaynak/güven göstergeleri ve mevcut oyuncu/kadro veritabanına erişimi kurar. Taktik tahtası, 2–5 oyuncu karşılaştırma görselleri, görsel/video yükleme analizi, hakem görüntü analizi, paylaşım kartları, PDF raporlar, bilgi yarışmaları ve tam maç/lig/transfer analiz araçları sonraki geliştirme aşamalarında tamamlanacaktır. Bu nedenle bu özelliklerin henüz tümü üretimde varmış gibi değerlendirilmemelidir.
+Bu ilk kod aşaması sohbet altyapısı, hafıza/tercih yönetimi, geri bildirim, kaynak/güven göstergeleri ve mevcut oyuncu/kadro veritabanına erişimi kurar. Taktik tahtası, 2–5 oyuncu karşılaştırma görselleri, görsel/video yükleme analizi, hakem görüntü analizi, paylaşım kartları, PDF raporlar, bilgi yarışmaları ve kapsamlı maç/lig/transfer analizleri sonraki geliştirme aşamalarında tamamlanacaktır. Bu nedenle bu özelliklerin henüz tümü üretimde varmış gibi değerlendirilmemelidir.
 
 ### Kullanım ve koruma
 
