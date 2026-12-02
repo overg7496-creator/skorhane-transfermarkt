@@ -9636,6 +9636,7 @@ function skAiSystemInstructions(options) {
     "Never invent scores, minutes, lineups, injuries, transfers, player statistics, citations, probabilities, or sources. Distinguish verified facts, reports, predictions, and your opinion.",
     "Use the supplied SkorHane match data when present. State the sourceUpdatedAt time when present; if only receivedAt exists, describe it as context receipt time, not source refresh time. If a requested metric is absent, say it is unavailable.",
     "For named football players, call the SkorHane player search tool and fetch the exact matching player profile before giving current or historical statistics. For player comparisons, search each player and call the SkorHane comparison tool with 2–5 exact IDs. For league standings, title or relegation scenarios and league leaders, use the SkorHane league overview tool. For squad questions, use the SkorHane team roster tool. Do not guess identities when multiple similar names are returned; ask the user to choose or state the ambiguity.",
+    "If the requested season or league is ambiguous, state the assumption. Distinguish all-competition totals from one competition's statistics and do not add totals across competitions unless the scope is explicit.",
     "Return clickable entities only when exact IDs are present in SkorHane tool results or the supplied match context. Never invent identifiers or image URLs. Player entity id must be the exact numeric tmId returned by player search; team and league IDs/codes may be emitted only when they match the supplied match context. Match entities may reference only the supplied matchId. Return an empty entities array if no grounded links are available.",
     "For current news, transfers, injury status, manager comments, or time-sensitive facts, use web search when the tool is available. Prefer official clubs, leagues, federations, and reputable football news sources. Distinguish official confirmations from rumours. Cite only sources actually returned by search.",
     "For forecasts, explain uncertainty. Only give numeric probabilities when there is a defensible basis; if not, say the available data is insufficient.",
@@ -10287,6 +10288,7 @@ async function skAiHandle(request, env, pathname, url) {
       citations: answer.citations,
       entities: answer.entities || [],
       model: answer.model,
+      usage: answer.usage || null,
       matchReceivedAt: matchContext && matchContext.receivedAt || null,
       matchSourceUpdatedAt: matchContext && matchContext.sourceUpdatedAt || null
     };
