@@ -2677,7 +2677,7 @@ function luHTML(m){
 async function loadMatchH2H(view){
   const m=view&&(view.data||view.base);if(!m||view.h2hLoading||view.h2hLoaded)return;
   view.h2hLoading=true;view.h2hError='';if(cur===view)renderMatch();
-  try{const q='/match-h2h?home='+encodeURIComponent(m.teams.home.name)+'&away='+encodeURIComponent(m.teams.away.name)+'&code='+encodeURIComponent(matchLeagueCode(m))+'&season='+encodeURIComponent(matchSeasonYear(m));const j=await api(q);if(cur!==view)return;view.h2h=j.h2h||null;view.h2hSource=j.source||'';view.h2hLoaded=true;if(!hasMatchH2HData(view.h2h))view.h2hError='Bu eşleşme için bağlı veri sağlayıcılarında doğrulanmış geçmiş maç kaydı bulunamadı. Bu, takımların daha önce hiç karşılaşmadığı anlamına gelmez.';}
+  try{const q='/match-h2h?home='+encodeURIComponent(m.teams.home.name)+'&away='+encodeURIComponent(m.teams.away.name)+'&code='+encodeURIComponent(matchLeagueCode(m))+'&season='+encodeURIComponent(matchSeasonYear(m));const j=await api(q);if(cur!==view)return;view.h2h=j.h2h||null;view.h2hSource=j.source||'';view.h2hLoaded=true;if(!hasMatchH2HData(view.h2h))view.h2hError='Transfermarkt 2026/27 kayıtlarında bu eşleşmeye ait geçmiş maç bulunamadı. Bu, takımların daha önce hiç karşılaşmadığı anlamına gelmez.';}
   catch(e){view.h2hError='İkili rekabet verisi alınamadı: '+String(e.message||e).slice(0,120);}
   finally{view.h2hLoading=false;if(cur===view)renderMatch();}
 }
@@ -3826,15 +3826,15 @@ function loadTeamData(my){
     my.rosterNote='';my.rerr='';
     my.pitchTeamStats={team:db.team||{},players:db.players||{},done:true,totalMatches:Number(db.teamStats&&db.teamStats.matches)||0,failedMatches:0};
     my.pitchTeamStatsCompetition='Transfermarkt · '+season;my.pitchTeamStatsError='';
-    if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,warning:''};
-    else if(my.data.team)my.data.team={...my.data.team,...db.team};
+    if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
+    else my.data={...my.data,team:{...(my.data.team||{}),...(db.team||{})},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};
     renderTeam();
   }).catch(()=>{});
   const qs='id='+encodeURIComponent(my.id||'')+'&code='+encodeURIComponent(my.code||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&af='+encodeURIComponent(my.af||'')+'&season='+encodeURIComponent(season)+'&logo='+encodeURIComponent(my.logo||'');
   api('/team?'+qs).then(j=>{
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season)return;
     const db=my.tmTeamData;
-    my.data=db?{...j,team:{...(j.team||{}),...(db.team||{})},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons}:j;
+    my.data=db?{...j,team:{...(j.team||{}),...(db.team||{})},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons,players:db.players||j.players||{},roster:db.roster||j.roster||[]}:j;
     if(my.data.team&&!my.data.team.logo&&my.logo)my.data.team.logo=my.logo;my.seasons=my.data.seasons||my.seasons||[];if(j.afTeamId)my.af=j.afTeamId;my.st=Array.isArray(j.tables)&&j.tables.length?j.tables:null;my.sterr='';
     if(db&&Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
     if(db)my.pitchTeamStats={team:db.team||{},players:db.players||{},done:true,totalMatches:Number(db.teamStats&&db.teamStats.matches)||0,failedMatches:0};
@@ -4097,7 +4097,7 @@ function renderTeam(){
       if(!players.length)h+='<div class="empty">Şu anda görüntülenecek oyuncu istatistiği yok.</div>';
       else h+='<div class="team-leader-list">'+players.map((p,i)=>{const value=sort==='goals'?p.goals:sort==='assists'?p.assists:p.yellowCards;return `<div class="team-leader-row" data-player-profile="${esc(p.name)}" data-player-team="${esc(cur.name)}" data-player-pos="${esc(p.position||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')}" data-pitch-code="${esc(cur.teamStatsCode==='all'?cur.code:cur.teamStatsCode||cur.code||'')}" data-pitch-year="${esc(cur.season)}"><span class="team-leader-rank">${i+1}</span>${avatar(p.photo,p.name)}<span class="team-leader-player"><b>${esc(trPlayerName(p.name))}</b><small>${esc(posTR(p.position||''))} · ${p.apps||0} maç</small></span><b class="team-leader-value">${value==null?'—':value}</b></div>`}).join('')+'</div>';
     }
-    h+='<div class="pnote">'+(data.done?'PitchAPI istatistikleri yüklendi.':'Maç verileri arka planda tamamlanıyor…')+(cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
+    h+='<div class="pnote">'+(data.done?'Transfermarkt sezon istatistikleri yüklendi.':'Maç verileri arka planda tamamlanıyor…')+(cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
   }
   $('#shBody').innerHTML=h;
 }
@@ -4517,8 +4517,8 @@ async function loadPitchPlayerCareer(my){
   renderPlayer();
 }
 const playerCacheTmId=value=>String(value||'').replace(/\D/g,'');
-const playerStatsCacheKey=tmId=>'skorhane.playerstats.tm.v16.'+playerCacheTmId(tmId);
-const playerInfoCacheKey=tmId=>'skorhane.playerinfo.tm.v9.'+playerCacheTmId(tmId);
+const playerStatsCacheKey=tmId=>'skorhane.playerstats.tm.v17.'+playerCacheTmId(tmId);
+const playerInfoCacheKey=tmId=>'skorhane.playerinfo.tm.v10.'+playerCacheTmId(tmId);
 
 // Large player packages are stored in IndexedDB. Small preferences remain in localStorage.
 const PLAYER_PROFILE_DB_NAME='skorhane-profile-cache';
@@ -5886,6 +5886,7 @@ document.addEventListener('click',e=>{
 .player-injury-total{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 3px 2px;border-top:1px solid #31513a;color:#76ed94;font-size:11px;font-weight:850}.player-injury-total>b{margin-right:auto;color:#eef8ef}
 .transfer-history-row{align-items:center}.player-transfer-main{min-width:0;flex:1}
 .player-transfer-route{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.leader-expand{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:8px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--mut);font-size:12px;font-weight:700;cursor:pointer}.leader-expand span{font-size:18px;color:var(--acc)}
 .player-transfer-route .avt{width:22px;height:22px;flex:0 0 22px;background:transparent!important;border:0;padding:0;box-shadow:none}
 .player-transfer-route .avt img{width:100%;height:100%;object-fit:contain;background:transparent;mix-blend-mode:normal}.player-transfer-route>span{color:#82988a}
 .player-transfer-main>small{display:block;margin-top:5px;color:#99a89d;font-size:10px}
