@@ -3275,24 +3275,31 @@ function tmSeasonLabel(value) {
 }
 
 function tmPayloadArray(payload, keys) {
-  if (!payload || typeof payload !== "object") return null;
-  if (Array.isArray(payload)) return payload;
-  const queue = [{ value: payload, depth: 0 }];
+  const parseJson = value => {
+    if (typeof value !== "string" || !value.trim()) return value;
+    try { return JSON.parse(value); } catch (_) { return value; }
+  };
+  const root = parseJson(payload);
+  if (!root || typeof root !== "object") return null;
+  if (Array.isArray(root)) return root;
+  const queue = [{ value: root, depth: 0 }];
   const seen = new Set();
-  const nestedKeys = ["items","data","stats","statistics","playerStats","transfers","history","marketValues","market_value_history","marketValueHistory","valuations","matches","matchHistory","appearances","injuries","injuryHistory","results"];
+  const nestedKeys = ["payload","items","data","stats","statistics","playerStats","transfers","history","marketValues","market_value_history","marketValueHistory","valuations","matches","matchHistory","appearances","injuries","injuryHistory","absences","results"];
   while (queue.length) {
     const current = queue.shift();
-    const value = current && current.value;
-    if (!value || typeof value !== "object" || seen.has(value) || current.depth > 4) continue;
+    const value = parseJson(current && current.value);
+    if (!value || typeof value !== "object" || seen.has(value) || current.depth > 5) continue;
     seen.add(value);
     if (Array.isArray(value)) return value;
     for (const key of keys || []) {
-      if (Array.isArray(value[key])) return value[key];
+      const candidate = parseJson(value[key]);
+      if (Array.isArray(candidate)) return candidate;
+      if (candidate && typeof candidate === "object") queue.push({ value:candidate, depth:current.depth+1 });
     }
     for (const key of nestedKeys) {
-      const child = value[key];
+      const child = parseJson(value[key]);
       if (Array.isArray(child)) return child;
-      if (child && typeof child === "object") queue.push({ value: child, depth: current.depth + 1 });
+      if (child && typeof child === "object") queue.push({ value:child, depth:current.depth+1 });
     }
   }
   return null;
@@ -4735,8 +4742,8 @@ function tmPositionRole(position) {
     .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
   if (/goalkeeper|goalie|keeper|kaleci/.test(value)) return "GK";
   if (/centre back|center back|defender|right back|left back|full back|wing back|libero|stoper/.test(value)) return "DF";
+  if (/winger|inside forward|wide forward|centre forward|center forward|second striker|striker|santrafor|forward/.test(value)) return "FW";
   if (/midfield|playmaker|right midfield|left midfield|orta saha/.test(value)) return "MF";
-  if (/winger|forward|striker|second striker|centre forward|center forward|santrafor/.test(value)) return "FW";
   return "";
 }
 async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
@@ -4882,7 +4889,6 @@ async function tmMatchAbsences(env, options={}) {
 async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   const home=String(homeName||"").trim(),away=String(awayName||"").trim();
   if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
-  const season=String(Number(year)||2026);
   const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
   const directory=await profileDbRowsPaged(env,
     "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&season_id=eq."+encodeURIComponent(season)+
@@ -4899,9 +4905,9 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
       if(homeId===awayId)continue;
       pairs.push(
         "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(homeId)+
-        "&payload->opponent->>id=eq."+encodeURIComponent(awayId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc",
+        "&payload->opponent->>id=eq."+encodeURIComponent(awayId)+"&order=played_at.desc",
         "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(awayId)+
-        "&payload->opponent->>id=eq."+encodeURIComponent(homeId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc"
+        "&payload->opponent->>id=eq."+encodeURIComponent(homeId)+"&order=played_at.desc"
       );
     }
     const parts=await Promise.all(pairs.map(query=>profileDbRowsPaged(env,query,1000,10000)));
@@ -4909,9 +4915,9 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   }else{
     const queries=[
       "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(home)+
-      "&opponent_name=eq."+encodeURIComponent(away)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc",
+      "&opponent_name=eq."+encodeURIComponent(away)+"&order=played_at.desc",
       "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(away)+
-      "&opponent_name=eq."+encodeURIComponent(home)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc"
+      "&opponent_name=eq."+encodeURIComponent(home)+"&order=played_at.desc"
     ];
     const parts=await Promise.all(queries.map(query=>profileDbRowsPaged(env,query,1000,10000)));
     rows=parts.flat();
@@ -4934,8 +4940,8 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   }
   const h2h=matches.length?pitchH2HSummaryFromRows(matches,home,away):null;
   return {
-    h2h,source:"Transfermarkt · "+season+"/"+String(Number(season)+1).slice(-2)+" kayıtları",
-    available:!!h2h,matchCount:matches.length,scope:"Transfermarkt'ın kayıtlı 2026/27 sezon maçları",
+    h2h,source:"Transfermarkt · senkronize edilmiş maç geçmişi",
+    available:!!h2h,matchCount:matches.length,scope:"Veritabanına aktarılmış tüm tarihsel Transfermarkt maç kayıtları",
     clubIds:{home:homeIds,away:awayIds},leagueCode:code
   };
 }
@@ -4943,7 +4949,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
   const out = { photo: "", bio: {}, seasons: [], transfers: [], marketValueHistory: [], injuries: [], absences: [], recentMatches: [] };
   const playerId = String(id || "").replace(/\D/g, "");
   if (!playerId) return { ...out, err: "geçersiz Transfermarkt oyuncu kimliği" };
-  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v9:" + playerId, async () => {
+  const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v10:" + playerId, async () => {
     // Legacy route: this RPC now reads only a ready snapshot and queues a cache miss.
     const value = await tmDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
     return { body: value, ttl: value && value.player ? 60 : 5 };
@@ -5115,7 +5121,35 @@ async function tmPlayer(env, id, preparedBundle = null) {
   let statsRows = tmPayloadArray(statsRaw, ["stats", "statistics", "playerStats", "data", "items"]) || [];
   let transferRows = bundleTransfers;
   let marketRows = bundleMarketValues;
-  if (bundleSeasonRows.length) statsRows = bundleSeasonRows;
+  if (bundleSeasonRows.length) {
+    const seasonStart = value => {
+      const raw = value && typeof value === "object"
+        ? (value.name || value.displayName || value.year || value.id || "")
+        : value;
+      const label = tmSeasonLabel(raw);
+      const found = String(label || raw || "").match(/(?:19|20)\\d{2}/);
+      return found ? found[0] : String(raw || "").trim();
+    };
+    const statKey = item => {
+      const rawCompetition = pick(item,"competitionId","competitionID","competition_id");
+      const rawClub = pick(item,"clubId","clubID","club_id");
+      const competition = String(rawCompetition || pick(item,"competitionName","competition_name") || "").trim().toLowerCase();
+      const club = String(rawClub || pick(item,"clubName","club_name","teamName","team_name") || "").trim().toLowerCase();
+      return [seasonStart(pick(item,"seasonID","seasonId","season_id","season","seasonName")),competition,club].join("|");
+    };
+    const mergedStats = new Map();
+    for (const item of statsRows) {
+      if (!item || typeof item !== "object") continue;
+      const key = statKey(item);
+      if (key !== "||") mergedStats.set(key,item);
+    }
+    for (const item of bundleSeasonRows) {
+      if (!item || typeof item !== "object") continue;
+      const key = statKey(item);
+      if (key !== "||") mergedStats.set(key,item);
+    }
+    statsRows = [...mergedStats.values()];
+  }
   // refreshState is already known; the background queue continues after the response.
   out.refreshRequired = !!refreshState.required;
   out.refreshQueued = !!refreshState.queued;
@@ -5144,9 +5178,9 @@ async function tmPlayer(env, id, preparedBundle = null) {
       return String(value);
     };
     out.transfers = transferRows.length ? transferRows.map(x => {
-      const payload = x.payload && typeof x.payload === "object" ? x.payload : {};
-      const fromRaw = payload.clubFrom || payload.club_from || payload.fromClub || x.from_club || "";
-      const toRaw = payload.clubTo || payload.club_to || payload.toClub || x.to_club || "";
+      const payload = tmJsonObject(x.payload);
+      const fromRaw = payload.clubFrom || payload.club_from || payload.fromClub || x.clubFrom || x.club_from || x.from_club || x.from || "";
+      const toRaw = payload.clubTo || payload.club_to || payload.toClub || x.clubTo || x.club_to || x.to_club || x.to || "";
       const fromClub = resolvePlayerClub(fromRaw, payload.clubFrom && payload.clubFrom.id || payload.fromClubId || payload.from_club_id || payload.clubFromId);
       const toClub = resolvePlayerClub(toRaw, payload.clubTo && payload.clubTo.id || payload.toClubId || payload.to_club_id || payload.clubToId);
       return { date:x.transfer_date || "", from:fromClub.name || transferClubName(fromRaw) || "Bilinmeyen takım",
@@ -9930,7 +9964,7 @@ export default {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100);
         const season=Number(q.get("season")||2026);
         if(!home||!away)return json({error:"İkili rekabet için iki takım adı gerekli."},400);
-        const cacheKey="match-h2h:transfermarkt:v3:"+season+":"+pitchNorm(home)+":"+pitchNorm(away);
+        const cacheKey="match-h2h:transfermarkt:v4:"+season+":"+pitchNorm(home)+":"+pitchNorm(away);
         res=await cached(cacheKey,async()=>({body:await tmHeadToHead(env,home,away,season,(q.get("code")||"").trim()),ttl:21600}));
       } else if (p === "/iddaa-odds") {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100),date=(q.get("date")||"").trim(),status=(q.get("status")||"NS").trim().toUpperCase();
