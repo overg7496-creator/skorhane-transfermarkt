@@ -4631,10 +4631,10 @@ async function tmLeagueData(env, code, year) {
     errors:{goals:statsError,assists:statsError,roster:membershipR.status==="rejected"?String(membershipR.reason&&membershipR.reason.message||membershipR.reason):"",coverage:"",totals:statsError}
   };
 }
-async function tmTeamData(env, code, year, teamName) {
+async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   const competitionIds = tmCompetitionIdsForCode(code);
   if (competitionIds.length > 1) {
-    const results = await Promise.all(competitionIds.map(id => tmTeamData(env,id,year,teamName)));
+    const results = await Promise.all(competitionIds.map(id => tmTeamData(env,id,year,teamName,statsScope)));
     const found = results.filter(result=>result&&result.found);
     if (found.length===1) return {...found[0],requestedCompetition:code};
     return {found:false,competitionId:competitionIds.join("+"),season:Number(year),seasons:[Number(year)],roster:[],players:{},teamStats:{},error:found.length>1?"Takım adı birden fazla Transfermarkt kulübüyle eşleşti.":"Bu takımın seçilen sezon Transfermarkt kadro kaydı bulunamadı."};
@@ -4699,9 +4699,13 @@ async function tmTeamData(env, code, year, teamName) {
   }
   const playerIds=[...new Set(rosterRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
   const inFilter=playerIds.length?"&tm_id=in.("+playerIds.join(",")+")":"";
-  const statsQuery="tm_player_season_stats?select=tm_id,club_id,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets"+baseFilter+"&club_id=eq."+encodeURIComponent(clubId)+"&order=tm_id.asc";
+  const normalizedStatsScope=String(statsScope||"all")==="competition"?"competition":"all";
+  const statsCompetitionFilter=normalizedStatsScope==="competition"?"&competition_id=eq."+encodeURIComponent(competitionId):"";
+  const statsSeasonFilter="&season_id=eq."+encodeURIComponent(season);
+  const statsQuery="tm_player_season_stats?select=tm_id,club_id,competition_id,competition_name,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets"+statsSeasonFilter+"&club_id=eq."+encodeURIComponent(clubId)+inFilter+statsCompetitionFilter+"&order=tm_id.asc";
   const photosQuery="tm_players?select=tm_id,photo_url"+inFilter;
-  const appearancesQuery="tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload&payload->club->>id=eq."+encodeURIComponent(clubId)+"&payload->competition->>id=eq."+encodeURIComponent(competitionId)+"&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc";
+  const appearancesCompetitionFilter=normalizedStatsScope==="competition"?"&payload->competition->>id=eq."+encodeURIComponent(competitionId):"";
+  const appearancesQuery="tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload&payload->club->>id=eq."+encodeURIComponent(clubId)+"&payload->>season_id=eq."+encodeURIComponent(season)+appearancesCompetitionFilter+"&order=played_at.desc";
   const [statsR,photosR,appearanceR]=await Promise.allSettled([
     profileDbRowsPaged(env,statsQuery,1000,5000),
     inFilter?profileDbRowsPaged(env,photosQuery,1000,1000):Promise.resolve([]),
@@ -4760,7 +4764,8 @@ async function tmTeamData(env, code, year, teamName) {
     form:teamMatches.slice(0,5).map(game=>game.clubGoals>game.opponentGoals?"W":game.clubGoals<game.opponentGoals?"L":"D")
   };
   return {
-    found:true,code:competitionId,season:Number(season),clubId,seasons:[Number(season)],
+    found:true,code:competitionId,season:Number(season),clubId,seasons:[Number(season)],statsScope:normalizedStatsScope,
+    competitions:[...new Set(statsRows.map(row=>String(row.competition_id||"")).filter(Boolean))],
     team:{
       id:clubId,name:club.name,logo:transfermarktClubLogoUrl(clubId),country:"",founded:null,coach:"",
       stadium:"",stadiumCapacity:null,squadSize:roster.length,averageAge:teamStats.averageAge,
@@ -10058,23 +10063,51 @@ export default {
         res=await cached("pitch:team-stats:v15:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit,async()=>({body:await pitchTeamStatsBatch(env,code,year,team,offset,limit),ttl:300}));
       } else if (p === "/pitch-player-photo") {
         const name=(q.get("name")||"").trim().slice(0,100),team=(q.get("team")||"").trim().slice(0,100),player=(q.get("player")||"").trim(),pos=(q.get("pos")||"").trim().slice(0,40),code=canonicalPitchLeagueCode(q.get("code")||""),season=Number(q.get("season")||seasonStartYear());
-        if(!name||!team||!code)return json({photo:"",message:"Fotoğraf eşleştirmesi için oyuncu, takım ve lig gerekli."},400);
-        if(!pitchApiKey(env))return json({photo:"",message:"PitchAPI anahtarı tanımlı değil."},400);
-        const cacheKey="pitch:photo-recovery:v1:"+[player,pitchNorm(name),pitchNorm(team),code,season].join(":");
+        if(!name||!team)return json({photo:"",message:"Fotoğraf eşleştirmesi için oyuncu ve takım gerekli."},400);
+        const cacheKey="match-event-photo:v2:"+[player,pitchNorm(name),pitchNorm(team),code,season].join(":");
         res=await cached(cacheKey,async()=>{
-          let photo=await pitchResolvePlayerPhoto(env,player,name,team,code,season).catch(()=>"");
-          if(!photo)photo=await pitchResolveEspnLineupPhoto(name,team,pos).catch(()=>"");
-          return {body:{photo:photo||"",source:photo?"Oyuncu profil/yedek görsel kaynağı":""},ttl:photo?604800:21600};
+          let photo="",source="";
+          // Fast path: prepared Transfermarkt squad photo map (one cached lookup per team/season).
+          try{
+            const mapResult=await cached("tm:event-team-photo-map:v2:"+[pitchNorm(team),code,season].join(":"),async()=>({
+              body:await tmTeamRosterPhotoMap(env,team,code,season),ttl:86400
+            }));
+            const map=mapResult&&mapResult.body&&typeof mapResult.body==="object"?mapResult.body:{};
+            photo=String(map[pitchNorm(name)]||Object.entries(map).find(([key])=>pitchPlayerNameMatches(name,key))?.[1]||"");
+            if(photo)source="Transfermarkt";
+          }catch(_){}
+          // If the event actor is not on the current squad map, look up the indexed player
+          // directly by Transfermarkt name before requesting slower secondary providers.
+          if(!photo){
+            try{
+              const search="tm_players?select=tm_id,name,team_name,photo_url&name=ilike.*"+encodeURIComponent(name)+"*&order=last_squad_seen_at.desc&limit=30";
+              const candidates=await profileDbRows(env,search);
+              const exact=candidates.filter(row=>pitchPlayerNameMatches(name,row.name||""));
+              const teamMatch=exact.find(row=>!row.team_name||pitchTeamNameMatches(team,row.team_name));
+              const picked=teamMatch||exact[0];
+              const candidatePhoto=String(picked&&picked.photo_url||"");
+              if(/^https?:\/\//i.test(candidatePhoto)){photo=candidatePhoto;source="Transfermarkt";}
+            }catch(_){}
+          }
+          if(!photo&&pitchApiKey(env)&&code){
+            photo=await pitchResolvePlayerPhoto(env,player,name,team,code,season).catch(()=>"");
+            if(photo)source="PitchAPI";
+          }
+          if(!photo) {
+            photo=await pitchResolveEspnLineupPhoto(name,team,pos).catch(()=>"");
+            if(photo)source="ESPN";
+          }
+          return {body:{photo:photo||"",source},ttl:photo?604800:21600};
         });
       } else if (p === "/pitch-team-player-photos") {
         const teamName = (q.get("team") || "").trim().slice(0, 100);
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const year = Number(q.get("season") || seasonStartYear());
         if (!teamName || !code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım fotoğrafı isteği." }, 400);
-        const cacheKey = "team-player-photos:v3:" + [pitchNorm(teamName), code, year].join(":");
+        const cacheKey = "team-player-photos:v4:" + [pitchNorm(teamName), code, year].join(":");
         res = await cached(cacheKey, async () => {
           const photos = await tmTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
-          if(pitchApiKey(env)){
+          if(pitchApiKey(env)&&Object.keys(photos).length===0){
             const pitchPhotos=await pitchTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
             for(const [name,url] of Object.entries(pitchPhotos||{}))if(!photos[name])photos[name]=url;
           }
@@ -10165,9 +10198,10 @@ export default {
         }));
       } else if (p === "/tm-team-data") {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
+        const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v3:" + code + ":" + year + ":" + teamSearchKey(name), async () => ({
-          body: await tmTeamData(env, code, year, name), ttl: 180
+        res = await cached("tm-team-data:v4:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
+          body: await tmTeamData(env, code, year, name, statsScope), ttl: 600
         }));
       } else if (p === "/league") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
