@@ -6276,3 +6276,20 @@ body>header::before,body>header::after,#shTop::before,#shTop::after,.sh-top::bef
   #shBody .player-form-mobile-stats b{font-size:11px}
 }
 </style>
+
+<style id="skorhane-lineup-spacing-overlap-fix-20261202">
+/* Final override: compact pitch markers and two-line labels so portraits never cover another player. */
+#shBody .pitch .pp{width:min(52px,14.5vw)!important;min-width:0!important;z-index:5!important}
+#shBody .pitch .pp .dot{width:clamp(34px,10.5vw,40px)!important;height:clamp(34px,10.5vw,40px)!important}
+#shBody .pitch .pp.compact .dot{width:clamp(32px,9.7vw,38px)!important;height:clamp(32px,9.7vw,38px)!important}
+#shBody .pitch .pp>.rating{display:block!important;width:max-content!important;min-width:21px!important;max-width:34px!important;margin:0 auto 1px!important;padding:1px 3px!important;font-size:8px!important;line-height:1.1!important}
+#shBody .pitch .pp .pn{display:-webkit-box!important;width:min(50px,14vw)!important;max-width:min(50px,14vw)!important;min-height:16px!important;white-space:normal!important;overflow:hidden!important;text-overflow:clip!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow-wrap:anywhere!important;word-break:normal!important;text-align:center!important;font-size:clamp(7px,1.8vw,8px)!important;line-height:1.1!important;margin:2px auto 0!important}
+#shBody .pitch .pp .dot img{object-fit:cover!important}
+@media(max-width:420px){
+ #shBody .pitch .pp{width:46px!important}
+ #shBody .pitch .pp .dot{width:34px!important;height:34px!important}
+ #shBody .pitch .pp.compact .dot{width:32px!important;height:32px!important}
+ #shBody .pitch .pp .pn{width:44px!important;max-width:44px!important;font-size:7px!important}
+ #shBody .pitch .pp>.rating{font-size:7px!important;min-width:19px!important}
+}
+</style>
