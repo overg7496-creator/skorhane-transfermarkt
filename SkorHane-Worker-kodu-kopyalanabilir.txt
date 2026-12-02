@@ -3091,9 +3091,8 @@ async function enrichStandingsTeamLogos(env, tables) {
       refs.push({ row, target });
     }
   }
-  const missing = refs.filter(ref => !/^https?:\/\//i.test(ref.target.logo));
-  if (missing.length) {
-    try { await attachCareerTeamLogos(env, missing.map(ref => ref.target)); } catch (_) {}
+  if (refs.length) {
+    try { await attachCareerTeamLogos(env, refs.map(ref => ref.target)); } catch (_) {}
   }
   for (const ref of refs) {
     const candidates = [
@@ -4729,7 +4728,7 @@ async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
   if(!/^\d{1,20}$/.test(id))return {matches:[],source:"Transfermarkt",available:false};
   const season=String(Number(year)||2026),take=Math.max(1,Math.min(13,Number(limit)||13));
   const rows=await profileDbRows(env,
-    "tm_appearances?select=tm_id,game_id,played_at,competition_name,club_name,opponent_name,payload&tm_id=eq."+encodeURIComponent(id)+
+    "tm_appearances?select=tm_id,game_id,played_at,competition_name,club_name,opponent_name,minutes,goals,assists,payload&tm_id=eq."+encodeURIComponent(id)+
     "&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc&limit="+take);
   const matches=[],seen=new Set();
   for(const row of rows){
@@ -4743,7 +4742,7 @@ async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
     const clubLogo=transfermarktClubLogoUrl(clubId),opponentLogo=transfermarktClubLogoUrl(opponentId);
     const clubGoals=Number(payload.clubGoals),opponentGoals=Number(payload.opponentGoals);
     const scoreKnown=Number.isFinite(clubGoals)&&Number.isFinite(opponentGoals);
-    const goalsValue=Number(payload.goals),assistsValue=Number(payload.assists),minutesValue=Number(payload.minutes);
+    const goalsValue=Number(row.goals ?? payload.goals),assistsValue=Number(row.assists ?? payload.assists),minutesValue=Number(row.minutes ?? payload.minutes);
     matches.push({
       gameId,date:String(row.played_at||payload.date||"").slice(0,10),
       home:isHome?{id:clubId,name:clubName,logo:clubLogo}:{id:opponentId,name:opponentName,logo:opponentLogo},
