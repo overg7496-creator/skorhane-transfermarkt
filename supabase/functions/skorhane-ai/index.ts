@@ -198,14 +198,30 @@ function shouldWebSearch(query: string) {
 }
 function extractSources(output: unknown) {
   const items = Array.isArray(output) ? output as Array<Record<string, unknown>> : [];
-  const found: Array<Record<string, string>> = [];
-  const add = (urlValue: unknown, titleValue: unknown, dateValue?: unknown) => {
+  const found: Array<Record<string, unknown>> = [];
+  const add = (urlValue: unknown, titleValue: unknown, dateValue?: unknown, startValue?: unknown, endValue?: unknown) => {
     const url = safeText(urlValue, 1200);
-    if (!/^https?:\/\//i.test(url) || found.some((item) => item.url === url)) return;
-    let host = ""; try { host = new URL(url).hostname; } catch { return; }
+    if (!/^https?:\/\//i.test(url)) return;
+    let host = "";
+    try { host = new URL(url).hostname; } catch { return; }
     const title = safeText(titleValue, 220) || host;
     const date = safeText(dateValue, 80);
-    found.push({ url, title, ...(date ? { published_at: date } : {}) });
+    const startIndex = Number.isInteger(startValue) ? Number(startValue) : null;
+    const endIndex = Number.isInteger(endValue) ? Number(endValue) : null;
+    const existing = found.find((item) => item.url === url);
+    if (existing) {
+      if (startIndex !== null && endIndex !== null) {
+        existing.start_index = startIndex;
+        existing.end_index = endIndex;
+      }
+      if (date && !existing.published_at) existing.published_at = date;
+      return;
+    }
+    found.push({
+      url, title,
+      ...(date ? { published_at: date } : {}),
+      ...(startIndex !== null && endIndex !== null ? { start_index: startIndex, end_index: endIndex } : {}),
+    });
   };
   for (const item of items) {
     if (item.type === "web_search_call") {
@@ -222,14 +238,19 @@ function extractSources(output: unknown) {
           if (annotation.type !== "url_citation") continue;
           const citation = annotation.url_citation && typeof annotation.url_citation === "object"
             ? annotation.url_citation as Record<string, unknown> : annotation;
-          add(citation.url, citation.title, citation.published_at || citation.published_date || citation.date);
+          add(
+            citation.url,
+            citation.title,
+            citation.published_at || citation.published_date || citation.date,
+            annotation.start_index ?? citation.start_index,
+            annotation.end_index ?? citation.end_index,
+          );
         }
       }
     }
   }
   return found.slice(0, 8);
 }
-
 function extractOutputText(data: Record<string, unknown>) {
   if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
   const output = Array.isArray(data.output) ? data.output as Array<Record<string, unknown>> : [];
