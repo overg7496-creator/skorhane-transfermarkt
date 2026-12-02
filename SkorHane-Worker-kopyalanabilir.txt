@@ -9878,6 +9878,19 @@ async function skAiOpenAI(env, messages, options) {
     role: item.role === "assistant" ? "assistant" : "user",
     content: String(item.content || "").slice(0, 5000)
   }));
+  const verifiedPlayers = new Map();
+  const rememberPlayer = (player) => {
+    if (!player) return;
+    const id = String(player.tmId || player.tm_id || "").replace(/\D/g, "").slice(0, 20);
+    const name = skAiCleanText(player.name || "", 100);
+    if (id && name) verifiedPlayers.set(id, {
+      id,
+      name,
+      teamName: skAiCleanText(player.team || "", 100),
+      position: skAiCleanText(player.position || "", 40),
+      imageUrl: /^https:\/\//i.test(String(player.photo || "")) ? String(player.photo).slice(0, 500) : ""
+    });
+  };
   const common = {
     model,
     instructions: skAiSystemInstructions(options),
@@ -9955,6 +9968,8 @@ async function skAiOpenAI(env, messages, options) {
       let result;
       try { result = await skAiRunTool(env, call.name, args); }
       catch (error) { result = { error: skAiCleanText(error && error.message || error, 250) || "SkorHane verisi şu anda alınamadı." }; }
+      if (call.name === "skorhane_search_players" && Array.isArray(result && result.items)) result.items.forEach(rememberPlayer);
+      if (call.name === "skorhane_get_player_profile" && result && result.player) rememberPlayer(result.player);
       return {
         type: "function_call_output",
         call_id: call.call_id,
@@ -9977,24 +9992,70 @@ async function skAiOpenAI(env, messages, options) {
   const matchTeams = options.matchContext && options.matchContext.teams || {};
   const matchLeague = options.matchContext && options.matchContext.league || {};
   const matchId = String(options.matchContext && options.matchContext.matchId || "");
+  const normalizeName = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("tr").replace(/[^a-z0-9]+/g, " ").trim();
   const safeEntities = (Array.isArray(parsed.entities) ? parsed.entities : []).slice(0, 8).flatMap(entity => {
     const type = ["player", "team", "league", "match"].includes(entity && entity.type) ? entity.type : "";
     const id = skAiCleanText(entity && entity.id, 100);
-    const name = skAiCleanText(entity && entity.name, 100);
-    if (!type || !id || !name) return [];
-    const imageUrl = /^https:\/\//i.test(String(entity.imageUrl || "")) ? String(entity.imageUrl).slice(0, 500) : "";
-    const base = { type, id, name, subtitle: skAiCleanText(entity.subtitle, 140), imageUrl };
-    if (type === "player" && /^\d{1,20}$/.test(id)) {
-      return [{ ...base, teamName: skAiCleanText(entity.teamName, 100), position: skAiCleanText(entity.position, 40), code: "", season: "" }];
+    const wantedName = normalizeName(entity && entity.name);
+    if (!type || !id || !wantedName) return [];
+    if (type === "player") {
+      const verified = verifiedPlayers.get(id);
+      if (!verified || normalizeName(verified.name) !== wantedName) return [];
+      return [{
+        type,
+        id: verified.id,
+        name: verified.name,
+        subtitle: [verified.teamName, verified.position].filter(Boolean).join(" · ") || "Futbolcu profili",
+        imageUrl: verified.imageUrl,
+        teamName: verified.teamName,
+        position: verified.position,
+        code: "",
+        season: ""
+      }];
     }
-    if (type === "team" && matchId && [matchTeams.home, matchTeams.away].some(team => team && String(team.id) === id) && String(entity.code || "") === String(matchLeague.code || "")) {
-      return [{ ...base, teamName: "", position: "", code: skAiCleanText(entity.code, 40), season: skAiSeason(entity.season) }];
+    if (type === "team" && matchId && String(entity.code || "") === String(matchLeague.code || "")) {
+      const verifiedTeam = [matchTeams.home, matchTeams.away].find(team => team && String(team.id) === id && normalizeName(team.name) === wantedName);
+      if (!verifiedTeam) return [];
+      return [{
+        type,
+        id,
+        name: skAiCleanText(verifiedTeam.name, 100),
+        subtitle: skAiCleanText(matchLeague.name || "Maç takımı", 100),
+        imageUrl: /^https:\/\//i.test(String(verifiedTeam.logo || "")) ? String(verifiedTeam.logo).slice(0, 500) : "",
+        teamName: "",
+        position: "",
+        code: skAiCleanText(matchLeague.code, 40),
+        season: skAiSeason(entity.season)
+      }];
     }
-    if (type === "league" && matchId && id === String(matchLeague.code || "") && id === skAiCleanText(entity.code, 40)) {
-      return [{ ...base, teamName: "", position: "", code: id, season: skAiSeason(entity.season) }];
+    if (type === "league" && matchId && id === String(matchLeague.code || "") && wantedName === normalizeName(matchLeague.name)) {
+      return [{
+        type,
+        id,
+        name: skAiCleanText(matchLeague.name, 100),
+        subtitle: skAiCleanText(matchLeague.country || "Futbol ligi", 100),
+        imageUrl: "",
+        teamName: "",
+        position: "",
+        code: id,
+        season: skAiSeason(entity.season)
+      }];
     }
     if (type === "match" && matchId && id === matchId) {
-      return [{ ...base, teamName: "", position: "", code: "", season: "" }];
+      const homeName = skAiCleanText(matchTeams.home && matchTeams.home.name, 100);
+      const awayName = skAiCleanText(matchTeams.away && matchTeams.away.name, 100);
+      if (!homeName || !awayName || wantedName !== normalizeName(homeName + " - " + awayName)) return [];
+      return [{
+        type,
+        id: matchId,
+        name: homeName + " - " + awayName,
+        subtitle: [matchLeague.name, options.matchContext && options.matchContext.goals ? (options.matchContext.goals.home + " - " + options.matchContext.goals.away) : ""].filter(Boolean).join(" · "),
+        imageUrl: "",
+        teamName: "",
+        position: "",
+        code: "",
+        season: ""
+      }];
     }
     return [];
   });
