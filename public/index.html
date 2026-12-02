@@ -6051,7 +6051,7 @@ document.addEventListener('click',e=>{
       team:x.team&&x.team.name||x.team||'',
       statistics:(Array.isArray(x.statistics)?x.statistics:Array.isArray(x.stats)?x.stats:[]).slice(0,30).map(y=>({type:y.type||y.name||'',value:y.value==null?'':String(y.value)}))
     }));
-    return {matchId:String(cur.id||f.id||''),data:{
+    return {matchId:String(cur.id||f.id||''),sourceUpdatedAt:d.updatedAt||d.fetchedAt||d.cachedAt||null,data:{
       fixture:{id:f.id||cur.id||'',date:f.date||'',status:{short:s.short||f.status||'',elapsed:s.elapsed==null?null:s.elapsed},venue:f.venue&&f.venue.name||''},
       league:{name:l.name||'',country:l.country||'',round:l.round||''},
       teams:{home:side(t.home),away:side(t.away)},
@@ -6082,7 +6082,8 @@ document.addEventListener('click',e=>{
       const level=meta.confidence==='high'?'Yüksek güven':meta.confidence==='medium'?'Orta güven':'Düşük güven';
       confidence.textContent='● '+level;metaRow.appendChild(confidence);
       if(meta.confidenceReason){const why=document.createElement('span');why.textContent=meta.confidenceReason;metaRow.appendChild(why);}
-      if(meta.capturedAt){const captured=document.createElement('span');captured.textContent='Maç verisi: '+new Date(meta.capturedAt).toLocaleString('tr-TR');metaRow.appendChild(captured);}
+      if(meta.sourceUpdatedAt){const captured=document.createElement('span');captured.textContent='Veri kaynağı güncellemesi: '+meta.sourceUpdatedAt;metaRow.appendChild(captured);}
+      else if(meta.receivedAt){const received=document.createElement('span');received.textContent='Maç bağlamı alındı: '+new Date(meta.receivedAt).toLocaleString('tr-TR');metaRow.appendChild(received);}
       wrap.appendChild(metaRow);
       const citations=Array.isArray(meta.citations)?meta.citations:[];
       if(citations.length){
@@ -6227,7 +6228,7 @@ document.addEventListener('click',e=>{
       ai.conversationId=j.conversationId;ai.lastAssistantId=j.assistantMessageId;
       ai.messages.push({id:j.assistantMessageId,role:'assistant',content:j.answer||'',metadata:{
         followups:j.followups||[],confidence:j.confidence||'low',
-        confidenceReason:j.confidenceReason||'',citations:j.citations||[],capturedAt:j.capturedAt
+        confidenceReason:j.confidenceReason||'',citations:j.citations||[],receivedAt:j.matchReceivedAt,sourceUpdatedAt:j.matchSourceUpdatedAt
       }});
       renderMessages();
     }catch(e){
