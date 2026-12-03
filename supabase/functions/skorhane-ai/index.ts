@@ -1721,11 +1721,15 @@ function buildLivePlayerGuardAnswer(message: string, value: unknown, fetchedPlay
           secondRating.toFixed(2) + " puan. " + winner + ". Bu, mevcut sağlayıcının oyuncu puanına dayalı anlık karşılaştırmadır.";
       }
     }
-    const analyticsText = JSON.stringify(context.liveAnalytics || {});
-    const hasPlayerMetrics = statRows.length === 2 ||
-      /"rating"\s*:|"goals"\s*:|"assists"\s*:|"shots"\s*:|"minutes"\s*:/i.test(analyticsText);
-    if (!hasPlayerMetrics) {
-      return "**İki oyuncu da maç kadrosunda doğrulanıyor; ancak hangisinin daha iyi oynadığını henüz güvenilir biçimde belirleyemiyorum.** Bu canlı maç bağlamında oyuncu bazlı puan, şut, pas, top kazanma veya dakika istatistikleri bulunmuyor. Takım istatistikleri tek başına " + comparison.join(" ve ") + " arasında bireysel üstünlük kurmak için yeterli değil.";
+    if (statRows.length !== 2) {
+      return "**İki oyuncu da maç kadrosunda doğrulanıyor; ancak canlı oyuncu istatistikleri iki isim için de alınamadı.** " +
+        comparison.join(" ve ") + " arasında veri olmadan üstünlük kurmayacağım.";
+    }
+    const firstRating = footballNumber(statRows[0].rating);
+    const secondRating = footballNumber(statRows[1].rating);
+    if (firstRating === null || secondRating === null) {
+      return "**İki oyuncu da maç kadrosunda doğrulanıyor; ancak karşılaştırılabilir canlı puanları alınamadı.** " +
+        comparison.join(" ve ") + " için doğrulanmış oyuncu verisi olmadan hangisinin daha iyi olduğunu iddia etmeyeceğim.";
     }
   }
   if (!comparison.length) {
@@ -1738,19 +1742,15 @@ function buildLivePlayerGuardAnswer(message: string, value: unknown, fetchedPlay
         ". En yakın takipçisi " + footballText(runnerUp.name, 100) + " (" +
         Number(runnerUp.rating).toFixed(2) + "). Bu sıralama canlı maç oyuncu puanlarına dayanır; maçın resmi MVP kararı değildir.";
     }
-    const analyticsText = JSON.stringify(context.liveAnalytics || {});
-    const hasPlayerMetrics = /"rating"\s*:|"player_rating"\s*:|"playerRatings"\s*:/i.test(analyticsText);
-    if (!hasPlayerMetrics) {
-      const scorers = [...new Set((Array.isArray(context.events) ? context.events : [])
-        .map((item) => footballRecord(item))
-        .filter((event) => /goal/i.test(footballText(event.type, 40) + " " + footballText(event.detail, 80)))
-        .map((event) => footballText(event.player, 100)).filter(Boolean))];
-      const contribution = scorers.length
-        ? " Şu ana kadarki doğrulanmış gol olaylarında skor katkısı yapan oyuncular: " + scorers.join(", ") + "."
-        : "";
-      return "**Maçın en iyi oyuncusunu henüz kesin söyleyemem.** Seçili canlı maçta oyuncu bazlı performans puanı veya yeterli bireysel istatistik verisi bulunmuyor." +
-        contribution + " Gol katkısı tek başına maçın en iyi oyuncusunu belirlemek için yeterli değil.";
-    }
+    const scorers = [...new Set((Array.isArray(context.events) ? context.events : [])
+      .map((item) => footballRecord(item))
+      .filter((event) => /goal/i.test(footballText(event.type, 40) + " " + footballText(event.detail, 80)))
+      .map((event) => footballText(event.player, 100)).filter(Boolean))];
+    const contribution = scorers.length
+      ? " Şu ana kadarki doğrulanmış gol olaylarında skor katkısı yapan oyuncular: " + scorers.join(", ") + "."
+      : "";
+    return "**Maçın en iyi oyuncusunu henüz kesin söyleyemem.** Seçili canlı maç için en az iki oyuncunun doğrulanmış canlı puanı alınamadı." +
+      contribution + " Gol katkısı tek başına maçın en iyi oyuncusunu belirlemek için yeterli değil.";
   }
   return null;
 }
