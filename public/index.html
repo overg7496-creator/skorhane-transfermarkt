@@ -602,13 +602,48 @@ const STL=[['tur.1','Süper Lig'],['tur.2','TFF 1. Lig'],['af-318','TFF 2. Lig']
 const LEAGUE_RANK_CODES={'tur.1':203,'tur.2':204,'eng.1':39,'esp.1':140,'ger.1':78,'ita.1':135,'fra.1':61};const rank=L=>{const id=Number(L&&L.id),code=String(L&&L.code||L&&L.slug||'').toLowerCase(),name=nk(L&&L.name||'');const aliases={'super lig':203,'süper lig':203,'turkish super lig':203,'tff 1 lig':204,'1 lig':204,'premier league':39,'premier lig':39,'la liga':140,'laliga':140,'bundesliga':78,'serie a':135,'ligue 1':61};const key=LEAGUE_RANK_CODES[code]||aliases[name]||id;const i=PRIORITY.indexOf(key);return i<0?1000:i};
 
 function loadSavedFavorites(){try{const saved=JSON.parse(localStorage.getItem('favs')||'[]');return Array.isArray(saved)?saved.map(String):[]}catch(_){return []}}
-const state={imp:false,loading:false,requesting:false,partial:0,date:new Date(),tab:'all',q:'',data:[],favs:new Set(loadSavedFavorites()),prev:{},loadedAt:0};
+const state={imp:false,loading:false,requesting:false,partial:0,cacheFallback:false,date:new Date(),tab:'all',q:'',data:[],favs:new Set(loadSavedFavorites()),prev:{},loadedAt:0};
 const TRACKED_PICK_KEY='skorhane.iddaaPicks';
 let trackedPicks=[];try{const saved=JSON.parse(localStorage.getItem(TRACKED_PICK_KEY)||'[]');trackedPicks=Array.isArray(saved)?saved:[]}catch(_){}
 let oddsPickerMatch=null,oddsPickerData=null,oddsPickerLoading=false,oddsPickerError='',oddsPickerCategory='all',holdTimer=null,holdMatchId='',suppressMatchClickId='',suppressMatchClickUntil=0,suppressLongPressClickUntil=0,suppressLongPressClickPending=false,holdStartX=0,holdStartY=0,holdStartAt=0,holdPointerId=null,holdTouchId=null,holdRowEl=null,oddsPickerRequestId=0;
 function persistTrackedPicks(){try{localStorage.setItem(TRACKED_PICK_KEY,JSON.stringify(trackedPicks.slice(-100)))}catch(_){}}
 const ymd=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 const isToday=()=>ymd(state.date)===ymd(new Date());
+const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v1';
+const readFixtureDayCache=day=>{
+  try{
+    const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}');
+    const entry=cache&&cache[day];
+    return entry&&Array.isArray(entry.rows)?entry.rows:[];
+  }catch(_){return []}
+};
+const writeFixtureDayCache=(day,rows)=>{
+  if(!Array.isArray(rows)||!rows.length)return;
+  try{
+    const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}')||{};
+    cache[day]={savedAt:Date.now(),rows};
+    let entries=Object.entries(cache).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,5);
+    let payload=JSON.stringify(Object.fromEntries(entries));
+    while(payload.length>1600000&&entries.length>1){
+      entries.pop();
+      payload=JSON.stringify(Object.fromEntries(entries));
+    }
+    localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+  }catch(_){}
+};
+const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function fetchFixturePart(day,part){
+  let lastError=null;
+  for(let attempt=0;attempt<2;attempt++){
+    try{return await api('/fixtures?date='+day+'&part='+part);}
+    catch(error){
+      lastError=error;
+      if(attempt===0)await fixtureRetryDelay(350+Math.floor(Math.random()*450));
+    }
+  }
+  throw lastError||new Error('Maç kaynağı yanıt vermedi.');
+}
+
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TEAM_LOGO_FALLBACK_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAEj0lEQVR42u1dsW7bMBAlA9WLO7SAUaCDgQLx6K1LvRXeAw/9jK7dMnvr2s/wEHgPuiWLN48xECBDgcJAOjiLO7RLJTCqKPHII3kn3wFBlFimpffuHo9HmVRKTExMTExMLItpzhf/8tP7P+XxYbVheS8FZ9Bff3hnvsSSDM0N+BrojfZ4e8+GCM3U252sJIIyGbpvoHMjQ/cZdA5kaO6gf//y7cfHr5/fhpKRiwidC/hQ0G2v+ZKRKyo0N293PRcjKlKQobmC3gQw5FwqZGhunu4CZgyJikWGxgQ+NIOJ4cEx2sTsvDUniQk1ihKl++TtHKPCiwBf8HOCnuqaHm/vaREQq0NMRQT0OskQQNHbU0RFVgI4g45FRjYCmi6UM/C+9wclIMqMWJ+Ar98TpBziYmdKLKsJAUKAEACyw2qjzeG3mH8HLBFAwNg9F/R0fVcdD6YjpZRSx+3+2TnD+eT0+gAz9cRO1Z6u76qfGOf7jAWwUu2Ci7eHtkE1Kgpu4D9c3VTH55cX//1PKaXGi1ljexRJKDgC32XluXUiKEZDQR18CPAQIqiQUFAFPwR4FyKokHDWd/Db2sXOknpRiogFfqr2WRHw++evZ16YChzzc3JHQfYIGExH1YgWYmUKWh6bf/s4wkkScNzuqzLCYDpyBtF2HoSEh6sbb/J7kQWZoX/c7itZMEHcLddggMtz6u+1tVM6wFHts2RFJNJQU5NL4ExZ2S3XYIk5v7x4RoKN2KZRs5QiLESE9BNdUXFSfUDqzGe3XFvBz50RkZ+QCfVail4fTIBtWjLmnEBu65oL8JmOZBEBfTcWBPjKCHX5kQgQAsSEACEgjp5z0P/oBNhSUbPm4loK8ClFuJj5+bZaUMyUmsWDWW0FOgyyehUB9UGKi/e4RoGrrJh1pNDPrV8/9ncfvAloe0jXhQTX0m8qb266HlfwfUfBSTvhrkho8kao9ECioMv7U5VSggiARIGr12GAj+H9rvcT4v0oEYApRU1eGQK+LQq6Mp8U0pNMgqCd8ngxi6r7UOmJ/YVDFAKg35qp36TpheYkOYb0mFFQB7/u/RDdx/B+1AjA6g+qSfLtPup8bU7dz5IFQfoD8xsv48XMm4jyveajL6G6j23oS3B1rSXheqMhj6k3EVaC/+LNqyDwMb0/Sini38U5r6hiW3ZyOJ80kuAbDU3A59L9LBLkE9rD+ST4YSloG6mXWYi6aiKGFLlKk0+ZI6f0RCcgJgkxSiM5wM8iQRTqL5QemYlKQNcADbL4akzwc3l/kgigRAI18KP3Aa59QRvoGP2Cb9spCEjSB7jUimxghEYDZfCTRQAkEnykArudVOCTy4Iw+wUuiwgmJQBStg4hIQT8lN6fXIJMKVLKbf1pKJghslM6SS9KEbH7hDqwKVe77Q0BkGhoA5gr+CQIwIoGLpJDlgAsEjh4PVkCQiXJZXBFwetJjwMOq42GjJzrv7u8ntqekiw28wzZLoX6zqostrP13TaFktazJsAnGjiAz4oA12jgtJkzSwLaSODi9ewJqEsSN6/vlZk7+omJiYmJiXGyvxsVudFIQJwTAAAAAElFTkSuQmCC';
 const img=(u,fallbacks=[])=>`<img class="team-logo-img" data-fallbacks="${esc(JSON.stringify((Array.isArray(fallbacks)?fallbacks:[]).filter(x=>typeof x==="string"&&(x.startsWith("https://")||x.startsWith("http://"))&&x!==u)))}" src="${esc(u||TEAM_LOGO_FALLBACK_PNG)}" loading="lazy" decoding="async" fetchpriority="low" alt="">`;
@@ -906,38 +941,48 @@ function dedupe(list){
 async function load(silent){
   if(silent&&state.requesting){refreshQueued=true;return;}
   const my=++loadSeq, day=ymd(state.date);
-  state.requesting=true;
+  state.requesting=true;state.cacheFallback=false;
   if(!silent){state.data=[];state.partial=0;state.loading=true;$('#list').innerHTML='<div class="empty">Dünyadaki maçlar yükleniyor…</div>';renderTabs();$('#cnt').textContent=''}
-  const acc=[],fails=[];
+  const fails=[];
   try{
     const res=await Promise.all([...Array(PARTS).keys(),'s'].map(async i=>{
       try{
-        const j=await api('/fixtures?date='+day+'&part='+i);
+        const j=await fetchFixturePart(day,i);
         if(my!==loadSeq)return null;
-        const out=j.response||[];if(j.capped)out.capped=true;
-        // İlk açılışta ve gün değişiminde kaynaklar tamamlanmadan kısmi listeyi çizme.
-        // Aksi halde bir sağlayıcının geçici/eksik fikstürü 5-10 saniye görünüp sonra değişiyordu.
-        acc.push(...out);
+        const out=Array.isArray(j&&j.response)?j.response:[];
+        if(j&&j.capped)out.capped=true;
         return out;
-      }catch(e){fails.push({i,m:e.message||String(e)});return null}
+      }catch(error){fails.push({i,m:error&&error.message||String(error)});return null}
     }));
     if(my!==loadSeq)return;
     state.loading=false;
     const ok=res.filter(Boolean);
     if(!ok.length){
-      if(silent&&state.data.length)return;       // arka plan yenilemesi başarısızsa eski veri kalsın
-      state.data=[];renderTabs();
-      $('#list').innerHTML='<div class="empty">'+esc(state.date.toLocaleDateString('tr-TR',{day:'numeric',month:'long'}))+' için şu anda görüntülenemiyor:<br><br>'+nice((fails[0]&&fails[0].m)||'bilinmeyen hata')+'</div>';
-      dismissSplash();
+      if(silent&&state.data.length)return;
+      const cached=readFixtureDayCache(day);
+      if(cached.length){
+        state.data=dedupe(cached);state.cacheFallback=true;state.partial=PARTS+1;
+        state.loadedAt=Date.now();syncLiveMinutes(state.data);render();dismissSplash();
+      }else{
+        state.data=[];renderTabs();
+        $('#list').innerHTML='<div class="empty">Maç verileri şu anda kaynaktan alınamıyor. Bağlantı yeniden kurulunca otomatik yenilenecek; Yenile düğmesiyle tekrar deneyebilirsin.</div>';
+        $('#cnt').textContent='';$('#upd').textContent='Maç kaynağı geçici olarak yanıt vermedi';
+        dismissSplash();
+      }
       return;
     }
     const ssFailed=fails.some(f=>f.i==='s');
     let all=ok.flat();
-    // Başarılı gruplardaki yenileri koru; başarısız grupların son görülen kayıtlarını tamamla.
+    if(fails.length)all=all.concat(readFixtureDayCache(day));
     if(silent&&fails.length)all=all.concat(state.data);
     else if(ssFailed)all=all.concat(state.data.filter(m=>String(m.fixture.id).startsWith('s:')));
     state.capped=res.some(r=>r&&r.capped);
-    state.data=dedupe(all);try{localStorage.favs=JSON.stringify([...state.favs])}catch(_){}syncLiveMinutes(state.data);observeFavoriteMatchUpdates(state.data);state.partial=fails.length;state.src='';state.loadedAt=Date.now();render();dismissSplash();
+    state.data=dedupe(all);
+    if(state.data.length)writeFixtureDayCache(day,state.data);
+    try{localStorage.favs=JSON.stringify([...state.favs])}catch(_){}
+    syncLiveMinutes(state.data);observeFavoriteMatchUpdates(state.data);
+    state.partial=fails.length;state.src='';state.loadedAt=Date.now();state.cacheFallback=fails.length>0&&state.data.length>0;
+    render();dismissSplash();
   }finally{
     if(my===loadSeq){state.requesting=false;if(refreshQueued){refreshQueued=false;setTimeout(()=>{if(!document.hidden&&isToday()&&!sheetOpen)load(true)},250);}}
   }
@@ -1059,7 +1104,7 @@ function render(){
     const ta=lgT(A),tb=lgT(B);return ((ta.country||'~')+ta.name).localeCompare((tb.country||'~')+tb.name,'tr');
   });
   $('#cnt').textContent=ms.length+' maç · '+Object.keys(groups).length+' lig';
-  $('#upd').textContent='Son güncelleme: '+new Date(state.loadedAt||Date.now()).toLocaleTimeString('tr-TR');
+  $('#upd').textContent=state.cacheFallback?'Son kayıtlı maç verileri gösteriliyor · kaynak yanıt vermedi':'Son güncelleme: '+new Date(state.loadedAt||Date.now()).toLocaleTimeString('tr-TR');
   const tracked=trackedPicksHTML();
     if(!keys.length){$('#list').innerHTML=tracked+'<div class="empty">'+(state.tab==='track'?'Takip listen yukarıda görüntüleniyor.':state.loading?'Maçlar yükleniyor…':state.tab==='live'?'Şu an canlı maç yok.':'Bu filtrede şu anda maç görünmüyor.')+'<br><small>'+state.data.length+' maç yüklendi</small></div>';updateTrackedCountdowns();return}
   $('#list').innerHTML=tracked+keys.map(k=>{
