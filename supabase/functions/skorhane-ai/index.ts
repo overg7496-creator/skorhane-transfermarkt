@@ -436,6 +436,28 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(3, "the-players", "The Players"), {url:"https://www.theifab.com/laws/latest/concussion-substitutions/",title:"IFAB · Kalıcı beyin sarsıntısı değişikliği protokolü"}]);
   }
 
+  // Back-pass and goalkeeper handling: prioritize the main Law 12 topic over a throw-in sub-question.
+  if (/(kaleciye geri pas|geri pas|kaleci.*(eliyle|elle|tutabilir)|takım arkadaşı.*kaleci)/i.test(q) &&
+      /(kaleci|pas|taç|kafa|rakip|elle|eliyle|tutabilir|uzaklaştır)/i.test(q)) {
+    return finish([
+      "**Ayağıyla bilerek verilen pas:** Takım arkadaşı topu ayağıyla bilerek kalecisine gönderirse kaleci, topu kendi ceza alanında eliyle/koluyla kontrol edemez. İhlalde rakip takıma endirekt serbest vuruş verilir.",
+      "**Rakibe çarpıp dönmesi:** Topun rakibe yalnızca çarpması, sekmesi veya rakibin başarısız müdahalesi yasağı kaldırmaz. Rakibin topu gerçekten bilinçli şekilde oynaması yeni bir oyun değerlendirmesi doğurabilir; ancak rakibin kurtarış girişimi bu kapsamda değildir.",
+      "**Taç atışından gelen top:** Takım arkadaşı taç atışını doğrudan kalecisine gönderirse kaleci topu eliyle/koluyla kontrol edemez. İhlalde rakibe endirekt serbest vuruş verilir.",
+      "**Kafa pası:** Savunma oyuncusu topu normal oyun akışı içinde bilerek kafasıyla kalecisine gönderirse kaleci topu eliyle alabilir. Ancak oyuncu, topu ayağıyla havaya kaldırıp bilerek kafa veya göğüsle kaleciye aktararak kuralı dolanmaya çalışırsa sorumlu oyuncuya sportmenliğe aykırı davranıştan sarı kart gösterilir ve rakibe endirekt serbest vuruş verilir.",
+      "**Kalecinin uzaklaştırma teşebbüsü:** Kaleci, takım arkadaşının bilerek gönderdiği topu oyuna sokmak/uzaklaştırmak amacıyla açıkça ayağıyla vurmaya veya vurmaya teşebbüs ederse, bu özel istisna uygulanır. Yalnızca ayağıyla durdurmak ya da kontrol etmek açık bir uzaklaştırma teşebbüsü değildir.",
+      "**Oyun nasıl başlar?** Bu geri pas veya taç atışından gelen topu elle kontrol etme ihlallerinde rakibe endirekt serbest vuruş verilir. Hileli kafa pasında ayrıca sarı kart uygulanır.",
+      "**Örnekler:**",
+      "- Savunmacı topu ayağıyla bilerek kaleciye verir; kaleci tutar: endirekt serbest vuruş.",
+      "- Top geri pasta rakibe çarpıp kaleciye döner; rakip topu bilinçli oynamamıştır: yasak sürer.",
+      "- Takım arkadaşı taç atışını doğrudan kaleciye gönderir ve kaleci tutar: endirekt serbest vuruş.",
+      "- Savunmacı normal bir kafa pası verir: kaleci eliyle alabilir.",
+      "- Kaleci geri pası açıkça uzaklaştırmak için ayağıyla vurmaya çalışır ancak ıskalar: açık teşebbüs istisnası değerlendirilir; yalnızca kontrol hareketi yeterli değildir."
+    ].join("\\n"), [
+      "Rakibin topa bilinçli müdahalesi geri pas yasağını hangi durumda kaldırır?",
+      "Kalecinin açık uzaklaştırma teşebbüsü ile topu ayağıyla kontrol etmesi nasıl ayırt edilir?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
   if (/(taç atışı|taç atış|taç atarken|taç nasıl|taç kuralı|taç kullanımı)/i.test(q)) {
     return finish([
       "**Taç atışı**, topun tamamı taç çizgisini yerden veya havadan geçtiğinde, topa son dokunan oyuncunun rakip takımına verilir.",
