@@ -460,10 +460,14 @@ async function callGemini(
   lastContent: Array<Record<string, unknown>>,
   outputLimit: number,
   deadline: number,
+  taskType: string,
 ): Promise<ProviderResult> {
   const apiKey = (Deno.env.get("GEMINI_API_KEY") || "").trim();
   if (!apiKey) throw providerFailure("Gemini API anahtarı yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
-  const models = [...new Set([GEMINI_MODEL_DEEP, GEMINI_MODEL_LITE])];
+  // Use the low-latency model first for normal chat; reserve the stronger Flash model for deep tasks.
+  const models = isDeepTask(taskType)
+    ? [GEMINI_MODEL_DEEP, GEMINI_MODEL_LITE]
+    : [GEMINI_MODEL_LITE, GEMINI_MODEL_DEEP];
   const contents: Array<Record<string, unknown>> = history.map((item) => ({
     role: item.role === "assistant" ? "model" : "user",
     parts: [{ text: item.content }],
@@ -627,11 +631,12 @@ async function generateWithFreeProviders(
     if (!configured[provider]) continue;
     const remaining = deadline - Date.now();
     if (remaining <= 100) break;
+    const attemptStartedAt = Date.now();
     try {
       let result: ProviderResult;
       if (provider === "gemini") {
         if (FORCE_GEMINI_429) throw providerFailure("Test amaçlı Gemini 429 simülasyonu.", 429, "FORCED_GEMINI_429");
-        result = await callGemini(history, lastContent, outputLimit, deadline);
+        result = await callGemini(history, lastContent, outputLimit, deadline, taskType);
       } else if (provider === "cloudflare") {
         result = await callCloudflare(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
       } else if (provider === "groq") {
@@ -650,8 +655,21 @@ async function generateWithFreeProviders(
     } catch (error) {
       const status = errorStatus(error);
       const message = error instanceof Error ? error.message : "Bilinmeyen sağlayıcı hatası.";
+      const errorName = error && typeof error === "object" && "name" in error
+        ? String((error as { name?: unknown }).name || "")
+        : "";
+      const errorCode = error && typeof error === "object" && "code" in error
+        ? String((error as { code?: unknown }).code || "")
+        : "";
       attempts.push({ provider, status, message });
-      console.warn("SkorHane AI provider attempt failed", { provider, status, taskType });
+      console.warn("SkorHane AI provider attempt failed", {
+        provider,
+        status,
+        taskType,
+        elapsed_ms: Date.now() - attemptStartedAt,
+        error_name: errorName || null,
+        error_code: errorCode || null,
+      });
       // Never attempt any paid route. Continue only through configured free providers.
       if (!isRetryableProviderStatus(status) && status !== 0) continue;
     }
