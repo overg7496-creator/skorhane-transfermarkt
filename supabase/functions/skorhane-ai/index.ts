@@ -551,7 +551,9 @@ function normalizeFootballSearchText(value: unknown) {
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 function isLastPlayedMatchQuestion(message: string) {
-  return /(?:son|en son).{0,45}(?:oynadığı|oynanan|tamamlanan|maç|karşılaşma)|(?:oynadığı|oynanan|tamamlanan).{0,35}(?:son|maç|karşılaşma)/i.test(message);
+  const normalized = normalizeFootballSearchText(message);
+  return /(?:son|en son).{0,45}(?:oynadigi|oynanan|tamamlanan|mac|karsilasma)|(?:oynadigi|oynanan|tamamlanan).{0,35}(?:son|mac|karsilasma)/i.test(normalized) ||
+    /(?:son|en son).{0,45}(?:oynadığı|oynanan|tamamlanan|maç|karşılaşma)|(?:oynadığı|oynanan|tamamlanan).{0,35}(?:son|maç|karşılaşma)/i.test(message);
 }
 function classifySelectedMatchStatus(value: unknown, now = Date.now()) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "unknown";
@@ -846,7 +848,8 @@ function shouldWebSearch(query: string) {
     return false;
   }
   // Current football intent: season forecasts, scorer/assist predictions, fixtures and current club strength.
-  return /(bugün|dün|yarın|şu an|güncel|son dakika|haber|transfer|sakat|cezalı|fikstür|puan durumu|sezon|istatistik|kariyer|kupa|ödül|rekor|şampiyon|gol kral|asist kral|gol atar|gol atacak|golü kim at|golcü|skor tahmin|maç tahmin|maçta kim|hangi oyuncu.*gol|kim.*gol|küme düşme|son maç|son oynadığı|son oynanan|son tamamlanan|en son oynadığı|en son oynanan|son 5|yaklaşan|ne zaman|kim kazandı|maç programı|takvim|bu hafta|hafta sonu|haftanın|kadrosu|teknik direktör|hangi takım daha iyi|hangisi daha iyi|kim daha iyi|daha güçlü|kadro karşılaştır|benzer oyuncu)/i.test(query);
+  const normalizedHistoricalIntent = /(?:son|en son).{0,45}(?:oynadigi|oynanan|tamamlanan|mac|karsilasma)|(?:oynadigi|oynanan|tamamlanan).{0,35}(?:son|mac|karsilasma)/i.test(normalizeFootballSearchText(query));
+  return normalizedHistoricalIntent || /(bugün|dün|yarın|şu an|güncel|son dakika|haber|transfer|sakat|cezalı|fikstür|puan durumu|sezon|istatistik|kariyer|kupa|ödül|rekor|şampiyon|gol kral|asist kral|gol atar|gol atacak|golü kim at|golcü|skor tahmin|maç tahmin|maçta kim|hangi oyuncu.*gol|kim.*gol|küme düşme|son maç|son oynadığı|son oynanan|son tamamlanan|en son oynadığı|en son oynanan|son 5|yaklaşan|ne zaman|kim kazandı|maç programı|takvim|bu hafta|hafta sonu|haftanın|kadrosu|teknik direktör|hangi takım daha iyi|hangisi daha iyi|kim daha iyi|daha güçlü|kadro karşılaştır|benzer oyuncu)/i.test(query);
 }
 function extractSources(output: unknown) {
   const items = Array.isArray(output) ? output as Array<Record<string, unknown>> : [];
