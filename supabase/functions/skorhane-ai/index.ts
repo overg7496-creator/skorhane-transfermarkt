@@ -341,6 +341,182 @@ function errorStatus(error: unknown) {
     ? String((error as { name?: unknown }).name) : "";
   return name === "TimeoutError" || name === "AbortError" ? 408 : 0;
 }
+
+// Deterministic explanations of stable football laws. Content is checked against
+// the IFAB Laws of the Game 2026/27. These answers bypass generative providers.
+type RulebookAnswer = {
+  text: string;
+  sources: Array<Record<string, unknown>>;
+};
+function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
+  const q = message.toLocaleLowerCase("tr-TR").replace(/\\s+/g, " ").trim();
+  // Do not turn a match-specific incident into a generic rule explanation.
+  if (/(seçili maç|bu maç|bu karşılaşma|karşılaşmada|maçta|maçın|şu pozisyon|bu pozisyon|pozisyonda|hakem bu|bu kararı|dünkü maç|bugünkü maç|oyuncu neden kart gördü)/i.test(q)) {
+    return null;
+  }
+  const law = (number: number, slug: string, title: string) => ({
+    url: "https://www.theifab.com/laws/latest/" + slug + "/",
+    title: "IFAB 2026/27 · Law " + number + " · " + title,
+  });
+  const finish = (body: string, questions: string[], sources: Array<Record<string, unknown>>): RulebookAnswer => ({
+    text: body + "\\n\\n**Devam edebileceğin sorular:**\\n" + questions.map((item, index) => (index + 1) + ". " + item).join("\\n"),
+    sources,
+  });
+
+  if (/(taç atışı|taç atış|taç atarken|taç nasıl|taç kuralı|taç kullanımı)/i.test(q)) {
+    return finish([
+      "**Taç atışı**, topun tamamı taç çizgisini yerden veya havadan geçtiğinde, topa son dokunan oyuncunun rakip takımına verilir.",
+      "**Doğru kullanımı:**",
+      "1. Oyuncu sahaya dönük durur; iki ayağının bir kısmı taç çizgisinde veya çizginin dışındaki zeminde kalır.",
+      "2. Top iki elle, başın arkasından ve üzerinden geçirilerek atılır.",
+      "3. Rakipler atış noktasından en az 2 metre uzakta durur. Top sahaya girdiğinde oyuna girer.",
+      "4. Taç atışından doğrudan gol olmaz. Top doğrudan rakip kaleye girerse aut/kale vuruşu, kendi kaleye girerse rakip takım lehine korner verilir.",
+      "5. 2026/27 kuralına göre hakem, atışın bilerek geciktirildiğine karar verip 5 saniyelik geri sayım başlatır ve süre sonunda atış yapılmazsa taç atışını rakip takıma verir.",
+      "**İki örnek:**",
+      "- Topa son dokunan oyuncu mavi takımdan bir oyuncudur ve top sağ taç çizgisini tamamen geçer. Taç atışını rakip takım kullanır.",
+      "- Topa son dokunan oyuncu kırmızı takımdan bir oyuncudur ve top sol taç çizgisini tamamen geçer. Taç atışı diğer takıma verilir.",
+      "**Ek bilgi:** Bir oyuncu topu doğrudan taç atışından alırsa ofsayt olmaz."
+    ].join("\\n"), [
+      "Taç atışında hatalı kullanım ne zaman rakibe geçer?",
+      "Taç atışından doğrudan gol neden sayılmaz?"
+    ], [
+      law(15, "the-throw-in", "The Throw-in"),
+      { url: "https://www.theifab.com/laws/latest/throw-in-and-goal-kick-countdown-protocol/", title: "IFAB · Taç ve kale vuruşu 5 saniye geri sayım protokolü" },
+      law(11, "offside", "Offside")
+    ]);
+  }
+
+  if (/(korner|köşe vuruşu)/i.test(q) && /(nedir|ne zaman|hangi durum|nasıl|kural|verilir|kullanılır|açıkla|anlat|örnek)/i.test(q)) {
+    return finish([
+      "**Korner (köşe vuruşu)**, topun tamamı kale çizgisini yerden veya havadan geçtiğinde, topa en son savunma takımı oyuncusu dokunmuşsa ve gol olmamışsa hücum takımına verilir.",
+      "**Nasıl kullanılır?**",
+      "1. Top, çıktığı noktaya en yakın köşe alanına yerleştirilir ve hareketsiz olmalıdır.",
+      "2. Hücum takımından bir oyuncu topa ayakla vurur. Topa vurulup belirgin biçimde hareket ettiğinde oyun başlar; köşe alanından çıkması gerekmez.",
+      "3. Rakip oyuncular, top oyuna girene kadar köşe yayından en az 9,15 metre uzakta durur.",
+      "4. Kornerden doğrudan rakip kaleye gol atılabilir. Top doğrudan kullanan oyuncunun kendi kalesine girerse rakip takıma korner verilir.",
+      "**Örnek:** Hücum oyuncusunun şutu savunma oyuncusuna çarpıp kale çizgisini geçer ve gol olmazsa korner verilir. Şut savunmaya değmeden hücum oyuncusundan çıkarsa kale vuruşu verilir."
+    ].join("\\n"), [
+      "Kornerden doğrudan gol atılabilir mi?",
+      "Korner sırasında savunma oyuncuları kaç metre uzakta durmalı?"
+    ], [law(17, "the-corner-kick", "The Corner Kick")]);
+  }
+
+  if (/(aut atışı|kale vuruşu|aut nasıl|aut kuralı|aut hangi durum)/i.test(q)) {
+    return finish([
+      "**Aut (kale vuruşu)**, topun tamamı kale çizgisini yerden veya havadan geçtiğinde, topa en son hücum takımı oyuncusu dokunmuşsa ve gol olmamışsa savunma takımına verilir.",
+      "**Nasıl kullanılır?**",
+      "1. Top, savunma takımından bir oyuncu tarafından kale alanının içindeki herhangi bir noktadan kullanılır.",
+      "2. Top hareketsiz olmalı; vuruş yapılıp belirgin biçimde hareket ettiğinde oyuna girer.",
+      "3. Top oyuna girene kadar rakip oyuncular ceza alanının dışında kalır.",
+      "4. Kale vuruşundan doğrudan rakip kaleye gol atılabilir. Top doğrudan vuruşu yapan takımın kendi kalesine girerse rakip takıma korner verilir.",
+      "5. 2026/27 kuralına göre hakem, kale vuruşunun bilerek geciktirildiği durumda 5 saniyelik geri sayım başlatabilir. Süre sonunda vuruş yapılmazsa rakip takıma korner verilir."
+    ].join("\\n"), [
+      "Kale vuruşundan doğrudan gol olur mu?",
+      "Aut atışında rakip oyuncular nerede durmalı?"
+    ], [
+      law(16, "the-goal-kick", "The Goal Kick"),
+      { url: "https://www.theifab.com/laws/latest/throw-in-and-goal-kick-countdown-protocol/", title: "IFAB · Taç ve kale vuruşu 5 saniye geri sayım protokolü" }
+    ]);
+  }
+
+  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş)/i.test(q)) {
+    return finish([
+      "**Ofsayt konumunda olmak tek başına ihlal değildir.** Bir oyuncunun başı, vücudu veya ayağının herhangi bir kısmı rakip yarı sahada (orta saha çizgisi hariç) ve hem toptan hem de sondan ikinci rakip oyuncudan rakip kale çizgisine daha yakınsa ofsayt konumundadır. Eller ve kollar hesaba katılmaz.",
+      "**Ofsayt ihlali ne zaman olur?** Takım arkadaşı topa oynadığı veya dokunduğu anda ofsayt konumunda olan oyuncu; topa dokunarak oyuna katılırsa, rakibin görüşünü/oynama imkânını etkileyerek rakibe müdahale ederse ya da direkten, rakipten gelen sekme veya kurtarıştan avantaj sağlarsa cezalandırılabilir.",
+      "**İki önemli istisna:** Oyuncu topu doğrudan taç atışından, kale vuruşundan veya kornerden alırsa ofsayt olmaz. Ofsayt ihlalinde rakip takıma ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir.",
+      "**Örnek 1:** Forvet, takım arkadaşı pas verdiği anda sondan ikinci rakipten ileridedir ve pası alarak oyuna katılır. Ofsayt kararı verilir.",
+      "**Örnek 2:** Forvet kendi yarı sahasındayken pas alır. Rakip kaleye yakın olsa bile bu konumda ofsayt olmaz."
+    ].join("\\n"), [
+      "Taç atışında neden ofsayt olmaz?",
+      "Ofsayt konumunda olup topa dokunmayan oyuncuya hangi durumda ofsayt verilir?"
+    ], [law(11, "offside", "Offside")]);
+  }
+
+  if (/penaltı/i.test(q) && /(kaleci|kalecinin|kaleciler)/i.test(q) && /(kural|nasıl|uymalı|durmalı|ayağı|çizgi)/i.test(q)) {
+    return finish([
+      "**Penaltı vuruşunda kalecinin temel kuralları:**",
+      "1. Vuruş yapılana kadar kale direklerinin arasında, kale çizgisinde ve yüzü penaltıyı kullanacak oyuncuya dönük olmalıdır.",
+      "2. Topa vurulduğu anda en az bir ayağının bir kısmı kale çizgisine temas etmeli, çizgi hizasında olmalı veya çizginin gerisinde bulunmalıdır. İki ayağının da çizginin önünde olması ihlaldir.",
+      "3. Kaleci, vuruşu yapan oyuncuyu haksız biçimde rahatsız etmek için oyunu geciktiremez veya kale direklerine, üst direğe ya da fileye dokunarak dikkatini dağıtamaz.",
+      "Kalecinin yalnızca bir ayağının çizgi hizasında veya gerisinde olması yeterlidir; iki ayağının da çizgi üzerinde olması gerekmez."
+    ].join("\\n"), [
+      "Penaltıda kaleci çizgiden erken çıkarsa ne olur?",
+      "Penaltı sırasında diğer oyuncular nerede beklemelidir?"
+    ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
+  }
+
+  if (/penaltı/i.test(q) && /(nedir|hangi durum|ne zaman|nasıl|kural|vuruş|verilir|açıkla|anlat)/i.test(q)) {
+    return finish([
+      "**Penaltı vuruşu**, savunma takımının kendi ceza alanında direkt serbest vuruş gerektiren bir ihlal yapması durumunda verilir.",
+      "**Temel uygulama kuralları:**",
+      "1. Top penaltı noktasında hareketsiz olmalıdır; vuruşu yapacak oyuncu açıkça belirlenir.",
+      "2. Kaleci, topa vurulana kadar iki direğin arasında kale çizgisinde ve yüzü vuruşu yapacak oyuncuya dönük durur. Vuruş anında en az bir ayağının bir kısmı çizgiye temas etmeli, çizgi hizasında olmalı veya çizginin gerisinde bulunmalıdır.",
+      "3. Diğer oyuncular penaltı noktasından en az 9,15 metre uzakta, penaltı noktasının gerisinde, saha içinde ve ceza alanının dışında olmalıdır.",
+      "4. Penaltıyı kullanan oyuncu topu ileri doğru vurur ve top başka bir oyuncuya dokunmadan topa ikinci kez dokunamaz.",
+      "Penaltı vuruşundan doğrudan gol atılabilir."
+    ].join("\\n"), [
+      "Penaltıda kaleci ve oyuncular hangi ihlalleri yapabilir?",
+      "Penaltı tekrarı hangi durumlarda verilir?"
+    ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
+  }
+
+  if (/(sarı kart|kırmızı kart)/i.test(q) && /(fark|nedir|sonuç|ne zaman|anlam|açıkla|anlat|ikinci sarı)/i.test(q)) {
+    return finish([
+      "**Sarı kart**, oyuncuya verilen resmî ihtardır. Sportmenliğe aykırı davranış, ciddi olmayan fakat ihtar gerektiren ihlaller, oyunun tekrarını geciktirme veya hakeme itiraz gibi kurallarda gösterilebilir.",
+      "**Kırmızı kart**, oyuncunun ihraç edilmesi ve maçın geri kalanında oyuna devam edememesi anlamına gelir. Ciddi faullü oyun, şiddet içeren hareket, tükürme, bariz gol şansını kurala aykırı biçimde engelleme ve ikinci sarı kart gibi ihlaller ihraç sebebi olabilir.",
+      "**İkinci sarı kart:** Aynı maçta ikinci kez sarı kart gören oyuncuya ardından kırmızı kart gösterilir ve oyuncu oyundan çıkar.",
+      "Kartın disiplin cezası, sonraki maçlara yansıması ve uzaklaştırma süresi ilgili organizasyonun talimatlarına göre değişebilir."
+    ].join("\\n"), [
+      "Hangi fauller doğrudan kırmızı kart gerektirir?",
+      "İkinci sarı karttan sonra takım oyuncu değişikliği yapabilir mi?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
+  if (/(endirekt|direkt serbest vuruş|direkt vuruş|serbest vuruş)/i.test(q) && /(fark|nedir|nasıl|hangi durum|kural|gol|açıkla|anlat)/i.test(q)) {
+    return finish([
+      "**Direkt serbest vuruş:** Oyuncu topu doğrudan rakip kaleye gönderirse gol olabilir. Genellikle rakibe tekme atma, çelme takma, itme veya elle oynama gibi direkt serbest vuruş gerektiren ihlallerde verilir.",
+      "**Endirekt serbest vuruş:** Gol olması için topun vuruştan sonra başka bir oyuncuya dokunması gerekir. Hakem, vuruş kullanılana ve top başka bir oyuncuya dokunana ya da oyun durana kadar kolunu başının üzerinde kaldırır.",
+      "**Doğrudan kaleye giderse:** Direkt vuruş rakip kaleye girerse gol; endirekt vuruş rakip kaleye başka oyuncuya değmeden girerse kale vuruşu olur. Her iki vuruş da doğrudan kullanan takımın kendi kalesine girerse rakibe korner verilir."
+    ].join("\\n"), [
+      "Kaleciye geri pas hangi durumda endirekt serbest vuruş olur?",
+      "Endirekt serbest vuruşta hakem kolunu neden kaldırır?"
+    ], [law(13, "free-kicks", "Free Kicks")]);
+  }
+
+  if (/(kaleciye geri pas|geri pas kuralı|geri pas|kaleci geri pas)/i.test(q)) {
+    return finish([
+      "**Geri pas kuralına göre** kaleci, takım arkadaşının ayağıyla bilerek kendisine gönderdiği topu kendi ceza alanında elleriyle tutamaz. Takım arkadaşının taç atışından doğrudan gelen topu da elleriyle alamaz.",
+      "Kaleci böyle bir topu eliyle kontrol ederse rakip takıma, ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir. Topun istemeden sekmesi veya takım arkadaşının bilerek ayağıyla kaleciye pas vermemesi gibi durumlar aynı şekilde değerlendirilmez."
+    ].join("\\n"), [
+      "Kaleci takım arkadaşının kafa pasını eliyle tutabilir mi?",
+      "Geri pas ihlalinde serbest vuruş nereden kullanılır?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
+  if (/(kaleci|kalecinin)/i.test(q) && /(8 saniye|sekiz saniye|topu elinde|elinde tut|topu bırak)/i.test(q)) {
+    return finish([
+      "Kaleci topu elleriyle/kollarıyla kontrolü altındayken **8 saniyeden fazla** tutamaz. Hakem, sürenin son bölümünü görsel olarak geri sayar. Süre aşılırsa rakip takıma, kalecinin bulunduğu tarafa göre korner verilir.",
+      "Bu kural, topu elinde tutarak oyunun yeniden başlamasını geciktirmeyi önlemek içindir."
+    ].join("\\n"), [
+      "Kaleci topu kontrol ediyor sayılmak için hangi şartları sağlamalıdır?",
+      "Kaleci 8 saniyeyi aşarsa korner hangi taraftan kullanılır?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
+  if (/(elle oynama|el ile oynama|el kuralı|elle temas)/i.test(q) && /(kural|nedir|hangi durum|ne zaman|açıkla|anlat)/i.test(q)) {
+    return finish([
+      "**Her topun ele veya kola değmesi otomatik olarak elle oynama ihlali değildir.** Hakem, oyuncunun topa bilerek dokunup dokunmadığını ve kolunun konumuyla vücudunu doğal olmayan şekilde büyütüp büyütmediğini değerlendirir.",
+      "Örneğin oyuncu kolunu doğal olmayan biçimde açarak vücudunu büyütür ve top kola çarparsa ihlal olabilir. Buna karşılık topun oyuncunun koluna beklenmedik biçimde, kol doğal konumdayken gelmesi her durumda faul değildir.",
+      "Elle oynama kararı; temasın şekline, kolun konumuna ve kuraldaki özel gol/atak durumlarına göre verilir. Bu nedenle yalnızca topun kola değmiş olmasıyla kesin karar verilemez."
+    ].join("\\n"), [
+      "Kolun doğal olmayan şekilde büyütülmesi ne demektir?",
+      "Hücum oyuncusunun elle oynayıp gol atması nasıl değerlendirilir?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
+  return null;
+}
+
 function promptTaskType(message: string, answerLength: string, hasImages: boolean, webSearch: boolean) {
   if (hasImages) return "image_analysis";
   // A requested report takes precedence over tactical keywords inside report headings.
@@ -439,7 +615,11 @@ function assessConfidence(
   fallbackUsed: boolean,
   requiresFreshInfo: boolean,
   hasSelectedMatch: boolean,
+  isRulebookAnswer = false,
 ) {
+  if (isRulebookAnswer) {
+    return { level: "Yüksek", reason: "Yanıt, IFAB Oyun Kuralları 2026/27'nin ilgili maddesine dayalı sabit kural açıklamasıdır." };
+  }
   if (taskType === "report" && !hasReportInput) {
     return { level: "Düşük", reason: "Belirli bir karşılaşma veya doğrulanabilir maç verisi paylaşılmadı." };
   }
@@ -933,7 +1113,10 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const preferences = await loadPreferences(visitorId);
   const answerLength = safeText(body.answer_length, 20) || safeText(preferences?.answer_length, 20) || "auto";
   const requiresFreshInfo = shouldWebSearch(message);
-  const taskType = promptTaskType(message, answerLength, Array.isArray(body.images) && body.images.length > 0, requiresFreshInfo);
+  const hasImages = Array.isArray(body.images) && body.images.length > 0;
+  let rulebookAnswer = hasImages || requiresFreshInfo ? null : buildFootballRulebookAnswer(message);
+  if (rulebookAnswer && isMatchContextRelevant(message, "chat", body.match_context)) rulebookAnswer = null;
+  const taskType = rulebookAnswer ? "rule_explanation" : promptTaskType(message, answerLength, hasImages, requiresFreshInfo);
   const matchContextRelevant = isMatchContextRelevant(message, taskType, body.match_context);
   const relevantMatchContext = matchContextRelevant ? body.match_context : null;
   const context = relevantMatchContext && typeof relevantMatchContext === "object"
@@ -987,7 +1170,17 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const outputLimit = answerLength === "short" ? 650 : answerLength === "detailed" ? 2200 : 1400;
   let providerResult: ProviderExecutionResult;
   try {
-    if (taskType === "report" && !hasReportInput) {
+    if (rulebookAnswer) {
+      providerResult = {
+        text: rulebookAnswer.text,
+        provider: "guardrail",
+        model: "skorhane-ifab-rulebook-2026-27-v1",
+        sources: rulebookAnswer.sources,
+        primary_provider: "guardrail",
+        fallback_used: false,
+        task_type: taskType,
+      };
+    } else if (taskType === "report" && !hasReportInput) {
       providerResult = {
         text: buildMissingMatchReportAnswer(hasSelectedMatch),
         provider: "guardrail",
@@ -1044,6 +1237,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     providerResult.fallback_used,
     requiresFreshInfo,
     hasSelectedMatch,
+    providerResult.model === "skorhane-ifab-rulebook-2026-27-v1",
   );
   const confidence = confidenceAssessment.level;
   const answer = [
