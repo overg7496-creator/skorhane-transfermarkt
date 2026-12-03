@@ -5014,8 +5014,17 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   const home=String(homeName||"").trim(),away=String(awayName||"").trim();
   if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
   const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
-  const directory=await profileDbRowsPaged(env,
-    "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,5000);
+  const [membershipResult,directoryResult,metadataResult]=await Promise.allSettled([
+    profileDbRowsPaged(env,
+      "tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&competition_id=in.("+allCompetitionIds.join(",")+")&order=club_name.asc",1000,12000),
+    profileDbRowsPaged(env,"tm_club_directory?select=club_id,name,short_name,logo_url,club_code&order=name.asc",1000,1000),
+    profileDbRowsPaged(env,"tm_source_records?select=external_id,payload&source=eq.felipeall&record_type=eq.club_metadata&order=fetched_at.desc",1000,5000)
+  ]);
+  const directory=[
+    ...(membershipResult.status==="fulfilled"?membershipResult.value:[]),
+    ...(directoryResult.status==="fulfilled"?directoryResult.value.map(row=>({club_id:row.club_id,club_name:row.name||row.short_name||"",competition_id:"",season_id:""})):[]),
+    ...(metadataResult.status==="fulfilled"?metadataResult.value.map(row=>{const p=tmJsonObject(row.payload);return {club_id:row.external_id,club_name:p.club_name||p.name||""};}):[])
+  ];
   const idMatches=(name)=>{
     const key=teamSearchKey(name);
     return [...new Set(directory.filter(row=>teamSearchKey(row.club_name||"")===key).map(row=>String(row.club_id||"")).filter(id=>/^\d+$/.test(id)))];
