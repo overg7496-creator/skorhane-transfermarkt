@@ -432,7 +432,24 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(11, "offside", "Offside")]);
   }
 
-  if (/penaltı/i.test(q) && /(kaleci|kalecinin|kaleciler)/i.test(q) && /(kural|nasıl|uymalı|durmalı|ayağı|çizgi)/i.test(q)) {
+  if (/penaltı/i.test(q) && /(kaleci|kalecinin|kaleciler)/i.test(q) &&
+      /(kural|nasıl|uymalı|durmalı|ayağı|çizgi|öne çık|erken çık|kurtar|gol olursa|tekrar)/i.test(q)) {
+    const asksForEarlyMovementOutcome = /(öne çık|erken çık|çizgiden çık|kurtar|gol olursa|tekrar)/i.test(q);
+    if (asksForEarlyMovementOutcome) {
+      return finish([
+        "**Kaleci, topa vurulduğu anda en az bir ayağının bir kısmını kale çizgisine temas ettirmeli, çizgi hizasında tutmalı veya çizginin gerisinde bulundurmalıdır.** İki ayağının da çizginin önünde olması ihlaldir.",
+        "**Hakemin kararı topun sonucuna göre değişir:**",
+        "1. **Top kaleye girerse gol geçerlidir.** Kalecinin çizgiden erken çıkmış olması golü iptal ettirmez.",
+        "2. **Kaleci öne çıkarak topu kurtarır ve golü önlerse penaltı tekrarlanır.** Kaleci ilk ihlalinde uyarılır; aynı maçta sonraki ihlallerinde sarı kart görür.",
+        "3. **Top kaleyi bulmaz veya direkten dönüp oyuna girmezse** penaltı otomatik olarak tekrarlanmaz. Kalecinin öne çıkmasının vuruşu yapan oyuncuyu açıkça etkilediği durumda tekrar edilir; aksi hâlde oyun devam eder.",
+        "**İki örnek:**",
+        "- Kaleci çizgiden erken çıkar ama şut ağlarla buluşur: **Gol verilir.**",
+        "- Kaleci çizgiden erken çıkar ve şutu kurtarır: **Penaltı tekrarlanır;** kaleci ilk ihlalse uyarılır."
+      ].join("\n"), [
+        "Kaleci penaltıyı kurtarır ama top direkten dönerse karar değişir mi?",
+        "Kalecinin penaltıda ilk ihlali ile sonraki ihlali arasındaki kart farkı nedir?"
+      ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
+    }
     return finish([
       "**Penaltı vuruşunda kalecinin temel kuralları:**",
       "1. Vuruş yapılana kadar kale direklerinin arasında, kale çizgisinde ve yüzü penaltıyı kullanacak oyuncuya dönük olmalıdır.",
