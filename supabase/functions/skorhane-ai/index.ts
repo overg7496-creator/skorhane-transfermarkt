@@ -489,15 +489,20 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
   }
 
-  if (/(sarı kart|kırmızı kart)/i.test(q) && /(fark|nedir|sonuç|ne zaman|anlam|açıkla|anlat|ikinci sarı)/i.test(q)) {
+  if (/(sarı kart|kırmızı kart|bariz gol şansını engelleme|ikinci sarı kart)/i.test(q) &&
+      /(fark|nedir|sonuç|ne zaman|anlam|açıkla|anlat|ikinci sarı|hangi|yerine|yedek|örnek|gerektirir)/i.test(q)) {
     return finish([
-      "**Sarı kart**, oyuncuya verilen resmî ihtardır. Sportmenliğe aykırı davranış, kontrolsüz müdahale, sürekli kural ihlali, oyunun tekrarını geciktirme veya hakeme itiraz gibi ihtar gerektiren durumlarda gösterilebilir.",
-      "**Kırmızı kart**, oyuncunun ihraç edilmesi ve maçın geri kalanında oyuna devam edememesi anlamına gelir. Ciddi faullü oyun, şiddet içeren hareket, tükürme, bariz gol şansını kurala aykırı biçimde engelleme ve ikinci sarı kart gibi ihlaller ihraç sebebi olabilir.",
-      "**İkinci sarı kart:** Aynı maçta ikinci kez sarı kart gören oyuncuya ardından kırmızı kart gösterilir ve oyuncu oyundan çıkar.",
-      "Kartın disiplin cezası, sonraki maçlara yansıması ve uzaklaştırma süresi ilgili organizasyonun talimatlarına göre değişebilir."
+      "**Sarı kart (ihtar):** Oyuncuya resmî ihtar verilir; oyuncu oyunda kalır. Başlıca ihtar nedenleri sportmenliğe aykırı davranış, kontrolsüz (reckless) müdahale, umut vadeden atağı kurala aykırı biçimde durdurma, sürekli kural ihlali, oyunun başlamasını geciktirme, hakeme söz veya hareketle itiraz, gerekli mesafeye uymama ve izinsiz sahaya girme/yeniden girme/terk etmedir.",
+      "**Kırmızı kart (ihraç):** Oyuncu ve takım görevlisi oyundan/teknik alandan çıkarılır. Oyuncu açısından başlıca nedenler ciddi faullü oyun, şiddet içeren davranış, rakibe veya başka birine tükürme/ısırma, saldırgan-hakaret edici-aşağılayıcı söz veya hareketler, bariz gol şansını (DOGSO) kurala aykırı biçimde engelleme ve aynı maçta ikinci ihtarı almaktır.",
+      "**İkinci sarı kart:** Aynı maçta ikinci ihtarını alan oyuncuya ikinci sarı kartın ardından kırmızı kart gösterilir ve ihraç edilir. İhraç edilen oyuncunun yerine yedek oyuncu giremez; takım maçın kalanını bir oyuncu eksik oynar. (Organizasyonun oyuncu değişikliği ve disiplin talimatları ayrıca uygulanır.)",
+      "**Bariz gol şansını engelleme (DOGSO):** Genel olarak kırmızı karttır. Ancak savunma oyuncusu kendi ceza alanında penaltıya neden olan ihlalde topu oynamaya veya top için mücadele etmeye çalışıyorsa sarı kart verilir (çift cezalandırmanın azaltılması). Tutma, çekme, itme, topa oynama imkânı olmadan yapılan ihlal veya elle oynama ile bariz golün engellenmesi gibi durumlarda kırmızı kart gerekir. Kalecinin kendi ceza alanında elle oynayarak DOGSO yapması bu elle oynama istisnası kapsamındadır.",
+      "**Üç örnek:**",
+      "- **Sarı kart:** Oyuncu rakibin umut vadeden atağını formasından çekerek durdurur; sarı kart gösterilir.",
+      "- **Kırmızı kart:** Savunma oyuncusu ceza alanı dışında son adam olarak rakibin açık gol fırsatını faulle engeller; kırmızı kart gösterilir.",
+      "- **Ceza alanında DOGSO:** Savunmacı penaltıya neden olan müdahalede topu almaya çalışırken bariz gol şansını engeller; penaltı ve sarı kart verilir. Rakibi tutarak/çekerek engelleseydi kırmızı kart verilirdi."
     ].join("\n"), [
-      "Hangi fauller doğrudan kırmızı kart gerektirir?",
-      "İkinci sarı karttan sonra takım oyuncu değişikliği yapabilir mi?"
+      "Ciddi faullü oyun ile kontrolsüz müdahalenin farkı nedir?",
+      "Ceza alanında bariz gol şansını engellemede hangi durumda kırmızı kart verilir?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
