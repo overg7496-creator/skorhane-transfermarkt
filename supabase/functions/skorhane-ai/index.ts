@@ -504,6 +504,23 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(13, "free-kicks", "Free Kicks")]);
   }
 
+  if (/kaleci/i.test(q) &&
+      /(rakip|rakibin|rakibe|rakip oyuncu)/i.test(q) &&
+      /(bilinçli oynama|bilinçli şekilde|bilinçli müdahale|sadece sek|sekmesi|çarparak|çarpıp|dokunmadan önce|müdahale)/i.test(q) &&
+      /(geri pas|kaleci|top)/i.test(q)) {
+    return finish([
+      "**Temel ayrım:** Takım arkadaşının ayağıyla bilerek kaleciye gönderdiği top, yalnızca rakip oyuncuya çarpıp yön değiştirdi diye geri pas niteliğini kaybetmez. Rakibin topa istemsiz temas etmesi, sektirmesi veya şutun savunmacıya çarpması tek başına yeni bir oyun oluşturmaz.",
+      "**Rakip topu gerçekten bilinçli oynarsa:** Rakip oyuncu top üzerinde kontrol kurup pas verme, topu kazanma veya uzaklaştırma amacıyla bilinçli bir oyun yaparsa bu, basit sekmeden farklıdır; sonrasında kalecinin topu eliyle alması geri pas ihlali olarak değerlendirilmez. Karar, rakibin topu kontrol ederek oynayıp oynamadığına göre verilir.",
+      "**Üç örnek:**",
+      "- **Sadece sekme:** Savunmacı topu ayağıyla bilerek kalecisine yollar; top rakibin bacağına çarpıp yön değiştirerek kaleciye gider. Kaleci topu eliyle tutarsa geri pas ihlali vardır; rakibe endirekt serbest vuruş verilir.",
+      "- **Rakibin bilinçli oyunu:** Savunmacının pasına rakip oyuncu yetişir, topu kontrol eder ve bilinçli şekilde başka yöne/kaleye doğru oynar; top daha sonra kaleciye gider. Kaleci topu eliyle alabilir; geri pas ihlali yoktur.",
+      "- **Şutun bloklanması:** Rakip oyuncu kaleye şut çeker, savunmacı şutu bloklar ve top kaleciye düşer. Bu, takım arkadaşının kaleciye bilerek ayakla pası değildir; kaleci topu eliyle alabilir."
+    ].join("\\n"), [
+      "Rakibin topu kontrol etmesi ile topun ayağına çarpıp sekmesi nasıl ayırt edilir?",
+      "Kaleci takım arkadaşının hatalı ve zayıf geri pasını tutarsa karar değişir mi?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
   if (/(kaleciye geri pas|geri pas kuralı|geri pas|kaleci geri pas)/i.test(q) ||
       (/kaleci/i.test(q) && /(takım arkadaşı|takım arkadaşının|kafa|göğüs|rakip oyuncu|pas alma|pası eliyle|eliyle tut)/i.test(q) &&
        /(pas|müdahale|tutabilir|tutarsa|kontrol|örnek|karar|kural)/i.test(q))) {
