@@ -369,7 +369,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Doğru kullanımı:**",
       "1. Oyuncu sahaya dönük durur; iki ayağının bir kısmı taç çizgisinde veya çizginin dışındaki zeminde kalır.",
       "2. Top iki elle, başın arkasından ve üzerinden geçirilerek atılır.",
-      "3. Rakipler atış noktasından en az 2 metre uzakta durur. Top sahaya girdiğinde oyuna girer.",
+      "3. Rakipler atış noktasından en az 2 metre uzakta durur. Top sahaya girdiğinde oyuna girer. Top sahaya girmeden yere değerse atış aynı takım tarafından tekrarlanır; hatalı kullanılırsa taç rakibe verilir.",
       "4. Taç atışından doğrudan gol olmaz. Top doğrudan rakip kaleye girerse aut/kale vuruşu, kendi kaleye girerse rakip takım lehine korner verilir.",
       "5. 2026/27 kuralına göre hakem, atışın bilerek geciktirildiğine karar verip 5 saniyelik geri sayım başlatır ve süre sonunda atış yapılmazsa taç atışını rakip takıma verir.",
       "**İki örnek:**",
@@ -401,7 +401,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(17, "the-corner-kick", "The Corner Kick")]);
   }
 
-  if (/(aut atışı|kale vuruşu|aut nasıl|aut kuralı|aut hangi durum)/i.test(q)) {
+  if (/(aut atışı|aut nedir|kale vuruşu|aut nasıl|aut kuralı|aut hangi durum)/i.test(q)) {
     return finish([
       "**Aut (kale vuruşu)**, topun tamamı kale çizgisini yerden veya havadan geçtiğinde, topa en son hücum takımı oyuncusu dokunmuşsa ve gol olmamışsa savunma takımına verilir.",
       "**Nasıl kullanılır?**",
@@ -462,7 +462,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
 
   if (/(sarı kart|kırmızı kart)/i.test(q) && /(fark|nedir|sonuç|ne zaman|anlam|açıkla|anlat|ikinci sarı)/i.test(q)) {
     return finish([
-      "**Sarı kart**, oyuncuya verilen resmî ihtardır. Sportmenliğe aykırı davranış, ciddi olmayan fakat ihtar gerektiren ihlaller, oyunun tekrarını geciktirme veya hakeme itiraz gibi kurallarda gösterilebilir.",
+      "**Sarı kart**, oyuncuya verilen resmî ihtardır. Sportmenliğe aykırı davranış, kontrolsüz müdahale, sürekli kural ihlali, oyunun tekrarını geciktirme veya hakeme itiraz gibi ihtar gerektiren durumlarda gösterilebilir.",
       "**Kırmızı kart**, oyuncunun ihraç edilmesi ve maçın geri kalanında oyuna devam edememesi anlamına gelir. Ciddi faullü oyun, şiddet içeren hareket, tükürme, bariz gol şansını kurala aykırı biçimde engelleme ve ikinci sarı kart gibi ihlaller ihraç sebebi olabilir.",
       "**İkinci sarı kart:** Aynı maçta ikinci kez sarı kart gören oyuncuya ardından kırmızı kart gösterilir ve oyuncu oyundan çıkar.",
       "Kartın disiplin cezası, sonraki maçlara yansıması ve uzaklaştırma süresi ilgili organizasyonun talimatlarına göre değişebilir."
