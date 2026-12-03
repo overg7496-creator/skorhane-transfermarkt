@@ -28,14 +28,14 @@ For short chat, summaries, and basic recommendations, Cloudflare is tried first,
 
 Model IDs are fixed in source code rather than being overrideable through secrets or request parameters. This prevents an accidental model override from routing traffic to a paid model. Do not add model-override secrets.
 
-Each external request has an 8-second timeout, and the total provider chain is limited to 38 seconds. HTTP 429, 5xx, network failures, unsupported capabilities, malformed/empty responses, and timeouts move to the next configured free route. A common JSON response contract is returned irrespective of provider.
+Each external request has an 8-second timeout, and the total provider chain is limited to 38 seconds. Cloudflare Workers AI requests set `options.rejectIfBusy=true`: when inference capacity is unavailable, Cloudflare returns HTTP 429 (code 3040) immediately instead of holding the request in a capacity queue. SkorHane treats this as a retryable provider failure and moves to the next configured free route. Other HTTP 429, 5xx, network failures, unsupported capabilities, malformed/empty responses, and timeouts also move to the next configured free route. A common JSON response contract is returned irrespective of provider.
 
 If all external providers fail, the function attempts to create a deterministic summary from the current page context already sent by SkorHane (match, player, team, or league). This is explicitly labeled as a data summary, not an AI-generated analysis. When there is no usable page context, the user gets a retryable capacity message.
 
 ### Free-tier and quota notes
 
 - **Gemini:** Google lists free input/output usage for Gemini 3.8 Flash and Gemini 3.5 Flash-Lite in the free tier. The account's actual RPM/TPM/RPD values are project/model specific; check Google AI Studio's usage and rate limits. The free tier's data may be used to improve Google's products. Do not attach billing or upgrade this project if the strict zero-cost requirement applies.
-- **Cloudflare Workers AI:** Workers Free includes 10,000 Neurons/day. The free plan stops serving requests after the daily allocation; upgrading to Workers Paid enables billable usage above that allocation. Keep the account on Workers Free and do not upgrade.
+- **Cloudflare Workers AI:** Workers Free includes 10,000 Neurons/day at no charge. When that daily allocation is exhausted, further operations fail on Workers Free; Workers Paid can bill usage above the free allocation. Keep the account on Workers Free and do not upgrade or add paid credits. The selected Gemma model uses the provider's published neuron rates; the free cap is an account-wide daily allowance, not an unlimited quota.
 - **Groq:** Current published free limits for `openai/gpt-oss-120b` and `qwen/qwen3.8-27b` are 30 RPM, 1,000 RPD, 8K TPM and 200K TPD. Limits are organization-level and can change; keep the account on the Free tier and do not add a payment method or upgrade to Developer.
 - **Z.ai:** The official pricing table currently lists `GLM-4.7-Flash`, `GLM-4.5-Flash`, and `GLM-4.6V-Flash` with free input/output token pricing. The public pricing page does not publish one universal numeric daily request quota; check the account's own limits and current pricing before launch. Do not add paid credits or call paid GLM models.
 - **OpenRouter:** `openrouter/free` routes to models available at $0. Free variants are capped at 20 RPM and 50 RPD for an unfunded account. The higher 1,000 RPD cap requires at least $10 in purchased credits, which this zero-cost setup must not do. Free model availability can vary.
@@ -50,7 +50,7 @@ Add these in Supabase Dashboard → Edge Functions → Secrets:
 | --- | --- |
 | `GEMINI_API_KEY` | Google AI Studio key |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API token with minimum Workers AI Read permission |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token with both Workers AI Read and Workers AI Edit permissions (required by Cloudflare for a manually created REST API token) |
 | `GROQ_API_KEY` | GroqCloud Free-tier API key |
 | `ZAI_API_KEY` | Z.ai key for free GLM Flash models |
 | `OPENROUTER_API_KEY` | OpenRouter key for `openrouter/free` |
