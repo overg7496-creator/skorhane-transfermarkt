@@ -363,6 +363,29 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     sources,
   });
 
+  // Composite rule questions must be handled before single-law matchers.
+  // The previous first-match-wins flow returned Law 12 as soon as it saw a back-pass,
+  // silently dropping the offside and corner incidents from the same user message.
+  const asksOffside = /ofsayt/i.test(q);
+  const asksBackPass = /(geri pas|kaleciye|kaleci).{0,100}(bilerek|ayağıyla|elle|eliyle|kontrol)|(bilerek|ayağıyla).{0,100}kaleci/i.test(q);
+  const asksCornerRetouch = /(korner|köşe vuruşu)/i.test(q) &&
+    /(tekrar dokun|yeniden dokun|ikinci kez|başka bir oyuncuya değmeden|başka oyuncuya değmeden)/i.test(q);
+  if (asksOffside && asksBackPass && asksCornerRetouch) {
+    return finish([
+      "**1. Ofsayt pozisyonundaki oyuncu topa dokunmuyor:** Ofsayt pozisyonunda bulunmak tek başına ihlal değildir. Oyuncu topa dokunmuyorsa ve rakibin görüşünü/oynama imkânını engellemiyor, rakiple top için mücadele etmiyor veya rakibi etkileyerek avantaj sağlamıyorsa oyun devam eder. Ancak topa dokunmasa bile rakibin görüşünü kapatır, topa oynama imkânını etkiler ya da rakiple mücadeleye girerse ofsayt ihlali verilir. İhlal varsa rakip takım lehine endirekt serbest vuruş, oyuncunun ihlale karıştığı yerden kullanılır.",
+      "**2. Kaleci takım arkadaşının bilerek ayağıyla gönderdiği pası elle kontrol ediyor:** Kaleci topu kendi ceza alanında eliyle/koluyla kontrol ederse geri pas ihlali yapar. Rakip takıma endirekt serbest vuruş verilir. Topun kaleciye gelmeden önce rakibe yalnızca çarpması veya rakibin başarısız müdahalesi bu yasağı tek başına kaldırmaz.",
+      "**3. Korneri kullanan oyuncu topa başka biri dokunmadan tekrar dokunuyor:** Top oyuna girdikten sonra korneri kullanan oyuncu, başka bir oyuncu topa dokunmadan yeniden dokunursa rakip takıma endirekt serbest vuruş verilir. İkinci dokunuş elle oynama ihlaliyse karar direkt serbest vuruş; ihlal kendi ceza alanında ve penaltı gerektiren koşullarda gerçekleşmişse penaltıdır.",
+      "**Kararların özeti:** İlk olayda, rakibi etkileme yoksa oyun devam eder; varsa ofsayt ve endirekt serbest vuruş. İkinci olayda endirekt serbest vuruş. Üçüncü olayda normal ikinci dokunuş için endirekt serbest vuruş."
+    ].join("\\n\\n"), [
+      "Ofsayt pozisyonundaki oyuncu kalecinin görüşünü kapatırsa karar nedir?",
+      "Korneri kullanan oyuncu ikinci kez elle dokunursa oyun nasıl başlar?"
+    ], [
+      law(11, "offside", "Offside"),
+      law(12, "fouls-and-misconduct", "Fouls and Misconduct"),
+      law(17, "the-corner-kick", "The Corner Kick")
+    ]);
+  }
+
   // Dropped-ball rules (IFAB Law 8). Must run before generic restart/goal matchers.
   if (/(hakem atışı|hakem atışında|hakem atışından|hakem atışıyla)/i.test(q)) {
     return finish([
