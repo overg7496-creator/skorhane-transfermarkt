@@ -6700,7 +6700,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       }
     }catch(error){
       const wait=byId('skAiTyping');if(wait)wait.remove();
-      if(error.code==='AI_NOT_CONFIGURED')setError('Sohbet arayüzü hazır. Yanıt motorunu etkinleştirmek için Supabase > Edge Functions > Secrets bölümüne OPENAI_API_KEY eklenmeli.');
+      if(error.code==='AI_NOT_CONFIGURED')setError('Ücretsiz AI sağlayıcıları henüz etkin değil. Sistem yöneticisi Gemini ve Cloudflare bağlantılarını Supabase Edge Functions > Secrets bölümünden tamamlamalı.');
       else setError(error.message||'Mesaj gönderilemedi.');
     }finally{setBusy(false);inputEl.focus()}
   };
