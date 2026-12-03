@@ -1116,10 +1116,11 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
 
   const preferences = await loadPreferences(visitorId);
   const answerLength = safeText(body.answer_length, 20) || safeText(preferences?.answer_length, 20) || "auto";
-  const requiresFreshInfo = shouldWebSearch(message);
   const hasImages = Array.isArray(body.images) && body.images.length > 0;
-  let rulebookAnswer = hasImages || requiresFreshInfo ? null : buildFootballRulebookAnswer(message);
+  let rulebookAnswer = hasImages ? null : buildFootballRulebookAnswer(message);
   if (rulebookAnswer && isMatchContextRelevant(message, "chat", body.match_context)) rulebookAnswer = null;
+  // A matched stable law takes precedence over generic freshness words such as "ne zaman".
+  const requiresFreshInfo = rulebookAnswer ? false : shouldWebSearch(message);
   const taskType = rulebookAnswer ? "rule_explanation" : promptTaskType(message, answerLength, hasImages, requiresFreshInfo);
   const matchContextRelevant = isMatchContextRelevant(message, taskType, body.match_context);
   const relevantMatchContext = matchContextRelevant ? body.match_context : null;
