@@ -7172,9 +7172,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     const popup=window.open('','_blank');if(!popup){alert('PDF penceresi açılamadı.');return}
     const list=links.length?'<h2>Kaynaklar</h2><ul>'+links.map(x=>'<li><a href="'+esc(x.url)+'">'+esc(x.title)+'</a></li>').join('')+'</ul>':'';
     popup.document.open();
-    popup.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(heading)+'</title><style>body{font:14px/1.65 Arial,sans-serif;max-width:850px;margin:35px auto;padding:0 26px;color:#18231d}header{padding:24px;border-radius:12px;background:#0f5d3a;color:#fff}header small{letter-spacing:2px}h1{font-size:25px;margin:8px 0}main{white-space:pre-wrap;margin:25px 0}a{color:#08794c;overflow-wrap:anywhere}li{margin:7px 0}@media print{body{margin:0;max-width:none}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header><small>SKORHANE AI · RAPOR</small><h1>'+esc(heading)+'</h1><small>'+new Date().toLocaleString('tr-TR')+'</small></header><main>'+esc(answer)+'</main>'+list+'
-
-</body></html>');
+    popup.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(heading)+'</title><style>body{font:14px/1.65 Arial,sans-serif;max-width:850px;margin:35px auto;padding:0 26px;color:#18231d}header{padding:24px;border-radius:12px;background:#0f5d3a;color:#fff}header small{letter-spacing:2px}h1{font-size:25px;margin:8px 0}main{white-space:pre-wrap;margin:25px 0}a{color:#08794c;overflow-wrap:anywhere}li{margin:7px 0}@media print{body{margin:0;max-width:none}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header><small>SKORHANE AI · RAPOR</small><h1>'+esc(heading)+'</h1><small>'+new Date().toLocaleString('tr-TR')+'</small></header><main>'+esc(answer)+'</main>'+list+'</body></html>');
     popup.document.close();popup.focus();setTimeout(()=>popup.print(),500);
   };
   const openReport=()=>{
