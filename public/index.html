@@ -6420,6 +6420,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       const compact=smallMatch(m);if(!compact)return null;
       const lineups=(Array.isArray(m.lineups)?m.lineups:[]).slice(0,2).map(side=>({
         team:side.team&&side.team.name||'',
+        team_id:side.team&&side.team.id||'',
         formation:side.formation||'',
         starting:(Array.isArray(side.startXI)?side.startXI:[]).slice(0,11).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}}),
         substitutes:(Array.isArray(side.substitutes)?side.substitutes:[]).slice(0,9).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}})
