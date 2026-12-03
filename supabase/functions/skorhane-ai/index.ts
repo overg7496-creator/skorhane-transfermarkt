@@ -419,7 +419,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ]);
   }
 
-  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş)/i.test(q)) {
+  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş|olur mu|sayılır mı|verilir mi|kararı değişir|aynı hizada)/i.test(q)) {
     return finish([
       "**Ofsayt konumunda olmak tek başına ihlal değildir.** Bir oyuncunun başı, vücudu veya ayağının herhangi bir kısmı rakip yarı sahada (orta saha çizgisi hariç) ve hem toptan hem de sondan ikinci rakip oyuncudan rakip kale çizgisine daha yakınsa ofsayt konumundadır. Eller ve kollar hesaba katılmaz. Oyuncu sondan ikinci rakiple aynı hizadaysa veya son iki rakipten biriyle aynı hizadaysa ofsayt konumunda sayılmaz.",
       "**Ofsayt ihlali ne zaman olur?** Takım arkadaşı topa oynadığı veya dokunduğu anda ofsayt konumunda olan oyuncu; topa dokunarak/oynayarak oyuna katılırsa, rakibin görüşünü kapatırsa, rakiple top için mücadele ederse veya rakibin top oynama imkânını açıkça etkilerse cezalandırılabilir. Ayrıca top direkten, üst direkten, hakemden veya rakip oyuncudan sekip/deflect olup kendisine gelirse ya da rakibin kurtarışından sonra topu oynarsa avantaj sağlayarak ofsayt ihlali yapabilir. Ancak rakip oyuncunun topu bilinçli şekilde oynaması (kurtarış hariç) genellikle yeni bir değerlendirme başlatır; topun rakibe yalnızca çarpıp sekmesi bilinçli oynama sayılmaz.",
