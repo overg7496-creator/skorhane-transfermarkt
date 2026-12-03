@@ -19,7 +19,9 @@ const ZAI_TEXT_MODEL = "glm-4.7-flash";
 const ZAI_VISION_MODEL = "glm-4.6v-flash";
 const OPENROUTER_MODEL = "openrouter/free";
 const PROVIDER_TIMEOUT_MS = 8000;
-const TOTAL_PROVIDER_BUDGET_MS = 38000;
+// Gemma 4 26B needs a little more inference time than the smaller fallback providers.
+const CLOUDFLARE_PROVIDER_TIMEOUT_MS = 12000;
+const TOTAL_PROVIDER_BUDGET_MS = 45000;
 const CHAT_HISTORY_LIMIT = 8;
 // Only enable temporarily through a private Supabase secret while testing failover.
 const FORCE_GEMINI_429 = Deno.env.get("SKORHANE_TEST_FORCE_GEMINI_429") === "true";
@@ -659,7 +661,7 @@ async function generateWithFreeProviders(
         if (FORCE_GEMINI_429) throw providerFailure("Test amaçlı Gemini 429 simülasyonu.", 429, "FORCED_GEMINI_429");
         result = await callGemini(history, lastContent, outputLimit, deadline, taskType);
       } else if (provider === "cloudflare") {
-        result = await callCloudflare(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
+        result = await callCloudflare(history, lastContent, outputLimit, Math.min(CLOUDFLARE_PROVIDER_TIMEOUT_MS, remaining));
       } else if (provider === "groq") {
         result = await callGroq(history, lastContent, outputLimit, deadline);
       } else if (provider === "zai") {
