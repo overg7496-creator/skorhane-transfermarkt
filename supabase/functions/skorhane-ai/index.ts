@@ -504,17 +504,24 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(13, "free-kicks", "Free Kicks")]);
   }
 
-  if (/(kaleciye geri pas|geri pas kuralı|geri pas|kaleci geri pas)/i.test(q)) {
+  if (/(kaleciye geri pas|geri pas kuralı|geri pas|kaleci geri pas)/i.test(q) ||
+      (/kaleci/i.test(q) && /(takım arkadaşı|takım arkadaşının|kafa|göğüs|rakip oyuncu|pas alma|pası eliyle|eliyle tut)/i.test(q) &&
+       /(pas|müdahale|tutabilir|tutarsa|kontrol|örnek|karar|kural)/i.test(q))) {
     return finish([
-      "**Geri pas kuralına göre** kaleci, takım arkadaşının ayağıyla bilerek kendisine gönderdiği topu kendi ceza alanında elleriyle tutamaz. Takım arkadaşının taç atışından doğrudan gelen topu da elleriyle alamaz.",
-      "Kaleci böyle bir topu eliyle kontrol ederse rakip takıma, ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir. Topun istemeden sekmesi veya takım arkadaşının bilerek ayağıyla kaleciye pas vermemesi gibi durumlar aynı şekilde değerlendirilmez."
+      "**Ayağıyla bilerek verilen pas:** Takım arkadaşı topu ayağıyla bilerek kaleciye gönderirse kaleci, topu kendi ceza alanında eliyle/k koluyla kontrol edemez. Topu eliyle tutarsa rakip takıma endirekt serbest vuruş verilir. Pasın zayıf, hatalı veya kaleciyi zor durumda bırakacak şekilde olması bu yasağı kaldırmaz.",
+      "**Kafa veya göğüs pası:** Takım arkadaşının normal oyun içinde kafa, göğüs, diz veya başka bir vücut bölgesiyle kaleciye verdiği pası kaleci eliyle kontrol edebilir. Ancak oyuncu, ayağıyla topu havaya kaldırıp bilerek kafasıyla/göğsüyle kaleciye aktararak kuralı dolanmaya çalışırsa bu bir ihlaldir; sorumlu oyuncuya sportmenliğe aykırı davranış nedeniyle sarı kart gösterilir ve rakibe endirekt serbest vuruş verilir.",
+      "**Rakibin müdahalesi:** Top, rakibin şutunu takım arkadaşının engellemesi/bloklaması gibi bir olaydan sonra kaleciye gelirse bu, takım arkadaşının kaleciye bilerek ayakla pası sayılmaz; kaleci topu eliyle alabilir. Ancak takım arkadaşının kaleciye bilerek gönderdiği pasın yalnızca rakibe çarpıp sekmesi, otomatik olarak geri pas yasağını ortadan kaldırmaz; topun nasıl oynandığı değerlendirilir.",
+      "**Üç somut örnek:**",
+      "- **Ayak pası:** Stoper baskı yokken topu ayağıyla bilerek kalecisine gönderir. Kaleci topu elleriyle tutar. Hakem oyunu durdurur ve rakibe endirekt serbest vuruş verir.",
+      "- **Kafa pası:** Stoper topu normal bir kafa vuruşuyla kalecisine aktarır. Kaleci topu elleriyle yakalar. Kural ihlali yoktur, oyun devam eder.",
+      "- **Rakip müdahalesi:** Rakip oyuncu kaleye şut çeker; savunma oyuncusu şutu bloklar ve top kaleciye düşer. Kaleci topu elleriyle kontrol eder. Geri pas ihlali yoktur, oyun devam eder."
     ].join("\n"), [
-      "Kaleci takım arkadaşının kafa pasını eliyle tutabilir mi?",
-      "Geri pas ihlalinde serbest vuruş nereden kullanılır?"
+      "Takım arkadaşı topu ayağıyla kaleciye gönderip rakip oyuncuya çarptırırsa karar değişir mi?",
+      "Kaleciye geri pas ihlalinde endirekt serbest vuruş tam olarak nereden kullanılır?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
-  if (/kaleci/i.test(q) && /(8 saniye|sekiz saniye|saniye|süre|elinde tut|topu elinde|topu bırak|kontrol)/i.test(q)) {
+if (/kaleci/i.test(q) && /(8 saniye|sekiz saniye|saniye|süre|elinde tut|topu elinde|topu bırak|kontrol)/i.test(q)) {
     return finish([
       "**8 saniye kuralı:** Kaleci, kendi ceza alanında topu elleriyle/kollarıyla kontrolünde **8 saniyeden fazla** tutarsa rakip takıma korner verilir. Tam 8 saniye dolması tek başına ihlal değildir; süre aşılmalıdır.",
       "**Kontrol ne zaman başlar?** Top iki elinin/kollarının arasında veya eliyle vücudu/zemin arasında olduğunda, açık avucunda tuttuğunda ya da topu sektirip havaya attığında kontrol devam eder. Hakem, kalecinin top üzerinde açık kontrol kurduğu anı belirler.",
