@@ -363,6 +363,27 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     sources,
   });
 
+  // Substitution rules (IFAB Law 3); keep ahead of generic chat fallback.
+  if (/(oyuncu değiş|oyuncu değişt|yedek oyuncu|değişiklik hakk|değişiklik fırsat|sakatlanan oyuncu)/i.test(q) &&
+      /(kaç|en fazla|nasıl|tekrar|yeniden|erken|izinsiz|sahaya gir|sakat|hak|fırsat|örnek|kural)/i.test(q)) {
+    return finish([
+      "**Kaç oyuncu değiştirilebilir?** Resmî organizasyonlarda sayı organizasyon talimatına bağlıdır; IFAB Kural 3, maç başına en fazla **5 oyuncu değişikliğine** izin verilmesini öngörür. Bu nedenle her maçta kesin olarak 5 değişiklik yapılır denemez. Beş değişikliğe izin verilen üst düzey organizasyonlarda takımın genellikle **3 değişiklik fırsatı** vardır; devre arası değişiklikleri bu fırsatlara sayılmaz. Aynı oyun durmasında yapılan birden fazla değişiklik tek fırsat sayılır. Uzatmalarda organizasyon kuralları ek değişiklik hakkı tanıyabilir.",
+      "**Değişiklik nasıl yapılır?** Hakem önceden bilgilendirilir. Oyundan çıkacak oyuncu, hakemin izniyle ve kural olarak en yakın sınır çizgisi noktasından çıkar; güvenlik veya sakatlık gibi nedenlerle hakem başka bir noktaya izin verebilir. 2026/27 protokolünde değişiklik işareti verildikten sonra oyuncunun sahayı terk etmesi için normal olarak 10 saniye vardır. Yedek oyuncu ancak oyun durmuşken, orta saha çizgisinden, çıkan oyuncu sahayı terk ettikten ve hakem işaret verdikten sonra girer. Değişiklik, yedek oyuncu sahaya girdiğinde tamamlanır.",
+      "**Çıkan oyuncu tekrar oynayabilir mi?** Normalde hayır; çıkan oyuncu maçın kalanında yeniden oynayamaz. Geri dönüşlü değişiklikler yalnızca gençler, veteranlar, engelliler ve taban futbolunda, ilgili federasyon/organizasyonun izniyle uygulanabilir.",
+      "**Yedek oyuncu erken veya izinsiz girerse:** Yedek oyuncu hakemin işareti olmadan sahaya girerse uygun disiplin cezası uygulanır; genel izinsiz girişte sarı kart ve oyun durdurulmuşsa topun durdurulduğu andaki konumundan endirekt serbest vuruş söz konusu olabilir. Oyuna müdahale ederse Kural 3.7 uyarınca doğrudan serbest vuruş veya ceza alanındaki ihlalde penaltı verilebilir. Karar, müdahalenin niteliğine göre belirlenir.",
+      "**Bütün değişiklik hakları kullanıldıysa:** Normal sakatlık, kullanılmış değişiklik hakkını geri getirmez. Takım oyuncu değiştiremezse eksik oyuncuyla devam eder. Ancak organizasyonun kuralları ek uzatma değişikliği veya kalıcı beyin sarsıntısı değişikliği gibi özel haklar tanımış olabilir; bunlar genel ve otomatik bir sakatlık değişikliği hakkı değildir.",
+      "**Beş örnek:**",
+      "- **Beş değişiklik:** Organizasyon beş değişikliğe izin verir; takım iki oyuncuyu aynı oyun durmasında, bir oyuncuyu devre arasında, iki oyuncuyu daha sonraki iki ayrı fırsatta değiştirir. Beş oyuncu değişikliği ve üç oyun içi fırsat sınırı aşılmaz.",
+      "- **Devre arası:** Takım devre arasında iki oyuncu değiştirir. Bu, üç değişiklik fırsatından birini tüketmez.",
+      "- **Geri dönüş:** Normal bir üst düzey lig maçında çıkan oyuncu tekrar oyuna giremez. Ancak geri dönüşlü değişikliğe izin verilen bir gençler organizasyonunda kurallar buna izin verebilir.",
+      "- **İzinsiz giriş:** Yedek oyuncu, çıkan oyuncu henüz sahayı terk etmeden ve hakem işareti olmadan sahaya girer. Hakem ihlale göre oyuncuya ihtar verir ve uygun serbest vuruşla oyunu başlatır; oyuna müdahale varsa doğrudan serbest vuruş/penaltı değerlendirilir.",
+      "- **Son değişiklikten sonra sakatlık:** Takım tüm olağan değişikliklerini kullanmıştır ve bir oyuncusu sakatlanır. Ek özel değişiklik hakkı yoksa yeni oyuncu alamaz; oyuncu devam edemiyorsa takım eksik kalır."
+    ].join("\\n"), [
+      "Beş değişiklik hakkı olan bir maçta üç değişiklik fırsatı nasıl hesaplanır?",
+      "İzinsiz giren yedek oyuncu topa müdahale ederse oyun nereden başlar?"
+    ], [law(3, "the-players", "The Players"), {url:"https://www.theifab.com/laws/latest/concussion-substitutions/",title:"IFAB · Kalıcı beyin sarsıntısı değişikliği protokolü"}]);
+  }
+
   if (/(taç atışı|taç atış|taç atarken|taç nasıl|taç kuralı|taç kullanımı)/i.test(q)) {
     return finish([
       "**Taç atışı**, topun tamamı taç çizgisini yerden veya havadan geçtiğinde, topa son dokunan oyuncunun rakip takımına verilir.",
