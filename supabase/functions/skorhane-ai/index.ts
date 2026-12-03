@@ -359,10 +359,6 @@ function hasSelectedMatchContext(value: unknown) {
 function hasStructuredMatchEvidence(value: unknown) {
   if (!hasSelectedMatchContext(value)) return false;
   const context = value as Record<string, unknown>;
-  const score = context.score && typeof context.score === "object"
-    ? context.score as Record<string, unknown> : {};
-  const hasScore = score.home !== null && score.home !== undefined &&
-    score.away !== null && score.away !== undefined;
   const hasEvents = Array.isArray(context.events) && context.events.length > 0;
   const hasStatistics = Array.isArray(context.statistics) && context.statistics.some((item) => {
     if (!item || typeof item !== "object") return false;
@@ -375,10 +371,10 @@ function hasStructuredMatchEvidence(value: unknown) {
     return (Array.isArray(lineup.starting) && lineup.starting.length > 0) ||
       (Array.isArray(lineup.substitutes) && lineup.substitutes.length > 0);
   });
-  return hasScore || hasEvents || hasStatistics || hasLineups;
+  return hasEvents || hasStatistics || hasLineups;
 }
 function hasReportEvidence(message: string, matchContext: unknown) {
-  if (hasSelectedMatchContext(matchContext)) return true;
+  if (hasSelectedMatchContext(matchContext) && hasStructuredMatchEvidence(matchContext)) return true;
   const teamPair = /[\p{L}\p{N}][\p{L}\p{N} .’'&-]{1,48}\s+(?:ile|vs\.?|v\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .’'&-]{1,48}/iu.test(message);
   const score = /(?<!\d)\d{1,2}\s*[-–:]\s*\d{1,2}(?!\s*[-–:]\s*\d)/.test(message);
   const matchDetails = /\b(ilk\s*11|kadrolar|topa sahip olma|şut sayısı|maç istatistikleri|maç olayları|skor|oyuncu değişikliği|kırmızı kart|sarı kart)\b/i.test(message);
@@ -397,10 +393,12 @@ function stripModelConfidenceLines(answer: string) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
-function buildMissingMatchReportAnswer() {
+function buildMissingMatchReportAnswer(hasSelectedMatch: boolean) {
   return [
-    "**Güvenilir bir maç raporu hazırlamak için karşılaşma verisi eksik.**",
-    "Mesajında belirli bir maç veya doğrulanabilir maç verisi bulunmadığı için takım, oyuncu, diziliş, skor ve maç olaylarını tahmin etmeyeceğim.",
+    "**Güvenilir bir maç raporu hazırlamak için yeterli veri eksik.**",
+    hasSelectedMatch
+      ? "Seçili karşılaşma var; ancak raporu destekleyecek kadro, istatistik veya maç olayı verisi bulunmuyor. Eksik bilgileri tahmin etmeyeceğim."
+      : "Mesajında belirli bir maç veya doğrulanabilir maç verisi bulunmadığı için takım, oyuncu, diziliş, skor ve maç olaylarını tahmin etmeyeceğim.",
     "**Hücum:** Veri paylaşılmadı; hücum organizasyonları değerlendirilemiyor.",
     "**Savunma:** Veri paylaşılmadı; savunma yerleşimi ve savunma hataları değerlendirilemiyor.",
     "**Orta saha:** Veri paylaşılmadı; topa sahip olma ve orta saha üstünlüğü hakkında hüküm verilemiyor.",
@@ -966,7 +964,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   try {
     if (taskType === "report" && !hasReportInput) {
       providerResult = {
-        text: buildMissingMatchReportAnswer(),
+        text: buildMissingMatchReportAnswer(hasSelectedMatch),
         provider: "guardrail",
         model: "skorhane-report-data-guard-v1",
         sources: [],
