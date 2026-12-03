@@ -1604,9 +1604,12 @@ function livePlayerComparisonNames(message: string) {
 function liveMatchRosterEntries(value: unknown) {
   const context = footballRecord(value);
   const entries: Array<{ name: string; team: string; starter: boolean }> = [];
+  const teamIds = new Map<string, string>();
   for (const sideValue of Array.isArray(context.lineups) ? context.lineups : []) {
     const side = footballRecord(sideValue);
     const team = footballText(side.team, 100);
+    const teamId = footballText(side.team_id, 80);
+    if (teamId && team) teamIds.set(teamId, team);
     for (const group of ["starting", "substitutes"]) {
       for (const playerValue of Array.isArray(side[group]) ? side[group] as unknown[] : []) {
         const player = footballRecord(playerValue);
@@ -1616,6 +1619,15 @@ function liveMatchRosterEntries(value: unknown) {
         }
       }
     }
+  }
+  for (const playerValue of Array.isArray(context.pitch_players) ? context.pitch_players : []) {
+    const player = footballRecord(playerValue);
+    const name = footballText(player.name, 100);
+    const teamId = footballText(player.team_id, 80);
+    const team = footballText(player.team, 100) || teamIds.get(teamId) || "";
+    if (!name) continue;
+    const existing = entries.find((entry) => normalizeFootballSearchText(entry.name) === normalizeFootballSearchText(name));
+    if (!existing) entries.push({ name, team, starter: true });
   }
   return entries;
 }
@@ -1628,12 +1640,19 @@ async function fetchSkorHaneLivePlayerStats(matchContext: unknown, message: stri
   const comparison = livePlayerComparisonNames(message);
   const targets = comparison.length === 2
     ? comparison.map((name) => entries.find((entry) => livePlayerNameMatches(name, [entry.name]))).filter((entry): entry is typeof entries[number] => Boolean(entry))
-    : entries.filter((entry) => entry.starter).slice(0, 22);
+    : entries.filter((entry) => entry.starter).slice(0, 40);
   const unique = targets.filter((entry, index) => targets.findIndex((other) =>
     normalizeFootballSearchText(other.name) === normalizeFootballSearchText(entry.name) &&
     normalizeFootballSearchText(other.team) === normalizeFootballSearchText(entry.team)
   ) === index);
+  const contextPlayers = Array.isArray(context.pitch_players) ? context.pitch_players.map(footballRecord) : [];
   const results = await Promise.all(unique.map(async (entry) => {
+    const local = contextPlayers.find((row) => livePlayerNameMatches(entry.name, [footballText(row.name, 100)]));
+    const localRating = footballNumber(local?.rating);
+    const localStats = local?.stats ?? [];
+    if (localRating !== null || (Array.isArray(localStats) && localStats.length > 0)) {
+      return { name: entry.name, team: entry.team, rating: localRating, stats: localStats, source: "SkorHane maç bağlamı", live: true };
+    }
     const params = new URLSearchParams({ id: matchId, name: entry.name, team: entry.team });
     const result = await fetchSkorHaneWorkerResource("/pitch-match-player?" + params.toString(), 7_000);
     if (!result.ok || !result.data) return null;
