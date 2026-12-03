@@ -47,6 +47,7 @@ type SkorHaneFootballSnapshot = {
   season: string;
   season_year: number;
   fetched_at: string;
+  latest_stats_updated_at: string | null;
   available: boolean;
   cache_hit?: boolean;
   leaderboard_coverage: {
@@ -191,7 +192,12 @@ function compactSkorHaneFixtures(payload: Record<string, unknown>) {
     .sort((a, b) => b.timestamp - a.timestamp).slice(0, 12).reverse();
   const upcoming = mapped.filter((row) => row.timestamp >= now && row.home_goals === null && row.away_goals === null)
     .sort((a, b) => a.timestamp - b.timestamp).slice(0, 12);
-  return { recent_results: completed, upcoming_fixtures: upcoming, source_fixture_count: rawFixtures.length };
+  return {
+    recent_results: completed,
+    upcoming_fixtures: upcoming,
+    source_fixture_count: rawFixtures.length,
+    usable_fixture_count: completed.length + upcoming.length,
+  };
 }
 async function fetchSkorHaneFootballSnapshot(forceRefresh = false): Promise<SkorHaneFootballSnapshot> {
   if (!forceRefresh && skorHaneFootballSnapshotCache && skorHaneFootballSnapshotCache.expiresAt > Date.now()) {
@@ -200,10 +206,14 @@ async function fetchSkorHaneFootballSnapshot(forceRefresh = false): Promise<Skor
   const seasonYear = currentSuperLigSeasonYear();
   const season = String(seasonYear) + "/" + String(seasonYear + 1).slice(-2);
   const seasonQuery = "season=" + encodeURIComponent(String(seasonYear));
-  const [standingsResult, leaderboardResult, leagueResult] = await Promise.all([
+  const [standingsResult, leaderboardResult, leagueResult, statsFreshness] = await Promise.all([
     fetchSkorHaneWorkerResource("/standings?league=tur.1&" + seasonQuery),
     fetchSkorHaneWorkerResource("/tm-league-data?code=tur.1&" + seasonQuery),
     fetchSkorHaneWorkerResource("/league?code=tur.1&" + seasonQuery),
+    dbRequest("tm_player_season_stats?select=updated_at&competition_id=eq.TR1&season_id=eq." +
+      encodeURIComponent(String(seasonYear)) + "&order=updated_at.desc&limit=1")
+      .then((rows) => Array.isArray(rows) ? footballText(footballRecord(rows[0]).updated_at, 50) || null : null)
+      .catch(() => null),
   ]);
 
   const standings = compactSkorHaneStandings(standingsResult.data || {});
@@ -246,12 +256,12 @@ async function fetchSkorHaneFootballSnapshot(forceRefresh = false): Promise<Skor
 
   const fixtureData = compactSkorHaneFixtures(leagueResult.data || {});
   const fixtureResource: SkorHaneFootballResource = {
-    ok: leagueResult.ok && Number(fixtureData.source_fixture_count) > 0,
+    ok: leagueResult.ok && Number(fixtureData.usable_fixture_count) > 0,
     url: leagueResult.url,
-    data: Number(fixtureData.source_fixture_count) > 0 ? fixtureData : undefined,
-    record_count: Number(fixtureData.source_fixture_count) || 0,
+    data: Number(fixtureData.usable_fixture_count) > 0 ? fixtureData : undefined,
+    record_count: Number(fixtureData.usable_fixture_count) || 0,
     status: leagueResult.status,
-    error_code: leagueResult.error_code || (Number(fixtureData.source_fixture_count) > 0 ? undefined : "NO_FIXTURE_ROWS"),
+    error_code: leagueResult.error_code || (Number(fixtureData.usable_fixture_count) > 0 ? undefined : "NO_USABLE_FIXTURE_ROWS"),
   };
 
   const resources = {
@@ -265,12 +275,14 @@ async function fetchSkorHaneFootballSnapshot(forceRefresh = false): Promise<Skor
     goalResource.ok || assistResource.ok ? { url: leaderboardResult.url, title: "SkorHane Supabase · Süper Lig gol/asist liderleri" } : null,
     fixtureResource.ok ? { url: leagueResult.url, title: "SkorHane uygulaması · Süper Lig sezon maçları" } : null,
   ].filter((item): item is { url: string; title: string } => item !== null);
+  const latestStatsUpdatedAt = typeof statsFreshness === "string" ? statsFreshness : null;
   const snapshot: SkorHaneFootballSnapshot = {
     provider: "SkorHane application",
     competition: "Türkiye Süper Lig",
     season,
     season_year: seasonYear,
     fetched_at: new Date().toISOString(),
+    latest_stats_updated_at: latestStatsUpdatedAt,
     available: Object.values(resources).some((resource) => resource.ok),
     leaderboard_coverage: hasSupabaseStats ? coverage : null,
     resources,
@@ -322,6 +334,7 @@ function skorHaneFootballPromptBlock(snapshot: SkorHaneFootballSnapshot) {
     season: snapshot.season,
     season_year: snapshot.season_year,
     retrieved_at: snapshot.fetched_at,
+    latest_stats_updated_at: snapshot.latest_stats_updated_at,
     leaderboard_coverage: snapshot.leaderboard_coverage,
     standings: snapshot.resources.standings.ok ? snapshot.resources.standings.data : null,
     top_scorers: snapshot.resources.top_scorers.ok ? snapshot.resources.top_scorers.data : null,
@@ -2123,6 +2136,7 @@ Deno.serve(async (req: Request) => {
         season: snapshot.season,
         season_year: snapshot.season_year,
         fetched_at: snapshot.fetched_at,
+        latest_stats_updated_at: snapshot.latest_stats_updated_at,
         leaderboard_coverage: snapshot.leaderboard_coverage,
         resources: {
           standings: summary(snapshot.resources.standings),
