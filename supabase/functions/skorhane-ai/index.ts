@@ -411,14 +411,19 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "**Aut (kale vuruşu)**, topun tamamı kale çizgisini yerden veya havadan geçtiğinde, topa en son hücum takımı oyuncusu dokunmuşsa ve gol olmamışsa savunma takımına verilir.",
       "**Nasıl kullanılır?**",
-      "1. Top, savunma takımından bir oyuncu tarafından kale alanının içindeki herhangi bir noktadan kullanılır.",
-      "2. Top hareketsiz olmalı; vuruş yapılıp belirgin biçimde hareket ettiğinde oyuna girer.",
-      "3. Top oyuna girene kadar rakip oyuncular ceza alanının dışında kalır.",
-      "4. Kale vuruşundan doğrudan rakip kaleye gol atılabilir. Top doğrudan vuruşu yapan takımın kendi kalesine girerse rakip takıma korner verilir.",
-      "5. 2026/27 kuralına göre hakem, kale vuruşunun bilerek geciktirildiği durumda 5 saniyelik geri sayım başlatabilir. Süre sonunda vuruş yapılmazsa rakip takıma korner verilir."
+      "1. Top, savunma takımından bir oyuncu tarafından kale alanının içindeki herhangi bir noktadan kullanılır ve hareketsiz olmalıdır.",
+      "2. Topa vurulup belirgin biçimde hareket ettiği anda oyuna girer; ceza alanını terk etmesi gerekmez.",
+      "3. Top oyuna girene kadar rakip oyuncular ceza alanının dışında kalmalıdır.",
+      "4. Kale vuruşunu kullanan oyuncu, top başka bir oyuncuya dokunmadan önce topa ikinci kez dokunamaz.",
+      "5. Kale vuruşundan doğrudan rakip kaleye gol atılabilir. Top doğrudan vuruşu yapan takımın kendi kalesine girerse gol olmaz; rakip takıma korner verilir.",
+      "6. 2026/27 kuralına göre hakem, kale vuruşunun bilerek geciktirildiğini belirlerse düdük ve işaretle 5 saniyelik görsel geri sayım başlatır. Süre sonunda top oyuna girmemişse rakip takıma korner verilir.",
+      "**Üç örnek:**",
+      "- **Kale vuruşu kararı:** Hücum oyuncusu topa son dokunur ve top kale çizgisini geçer; gol olmaz. Savunma takımı kale vuruşu kullanır.",
+      "- **Doğrudan rakip kaleye:** Kaleci kale vuruşunu kullanır ve top başka kimseye değmeden rakip kaleye girer. Gol geçerlidir.",
+      "- **Doğrudan kendi kalesine:** Savunma oyuncusu kale vuruşunu kullanır ve top başka kimseye değmeden kendi kalesine girer. Gol olmaz; rakip takıma korner verilir."
     ].join("\n"), [
-      "Kale vuruşundan doğrudan gol olur mu?",
-      "Aut atışında rakip oyuncular nerede durmalı?"
+      "Kale vuruşunda top ceza alanından çıkmadan rakip oyuncu topa dokunabilir mi?",
+      "Kale vuruşunda 5 saniyelik geri sayım hangi durumda başlatılır?"
     ], [
       law(16, "the-goal-kick", "The Goal Kick"),
       { url: "https://www.theifab.com/laws/latest/throw-in-and-goal-kick-countdown-protocol/", title: "IFAB · Taç ve kale vuruşu 5 saniye geri sayım protokolü" }
