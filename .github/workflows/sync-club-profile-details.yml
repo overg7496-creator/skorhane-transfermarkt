@@ -1,0 +1,115 @@
+name: Sync Transfermarkt club achievements and profile details
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Club directory season start year"
+        required: true
+        type: string
+        default: "2026"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-transfermarkt-club-details
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify profile-store storage headroom
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Validate database and storage budget
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_URL" = "https://olhrzxtwpxdwsnifpnlu.supabase.co"
+          python - <<'PY'
+          import json, os
+          from urllib.request import Request, urlopen
+          base=os.environ["SUPABASE_URL"].rstrip("/")
+          key=os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          headers={"apikey":key,"Authorization":"Bearer "+key,"Content-Type":"application/json"}
+          request=Request(base+"/rest/v1/rpc/tm_storage_budget_status",data=b"{}",headers=headers,method="POST")
+          with urlopen(request,timeout=60) as response:
+              status=json.loads(response.read().decode("utf-8"))
+          db=int(status.get("database_bytes") or 0)
+          wal=int(status.get("wal_bytes") or 0)
+          total=int(status.get("database_plus_wal_bytes") or db+wal)
+          db_soft=int(status.get("soft_limit_bytes") or 300*1048576)
+          wal_soft=int(status.get("wal_soft_limit_bytes") or 250*1048576)
+          combined_soft=int(status.get("combined_soft_limit_bytes") or 550*1048576)
+          print(f"DB={db/1048576:.1f} MiB; WAL={wal/1048576:.1f} MiB; combined={total/1048576:.1f} MiB")
+          if db>=db_soft or wal>=wal_soft or total>=combined_soft:
+              raise SystemExit("Storage guard blocked this import; free profile-store capacity first.")
+          PY
+
+  sync:
+    name: Fetch and store club achievements
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      SUPABASE_URL: ${{ secrets.PLAYER_PROFILE_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY }}
+      FELIPE_API_BASE: http://127.0.0.1:8000
+      TM_LEAGUES: "TR1,TR2,GB1,ES1,L1,IT1,FR1"
+      TM_SEASONS: ${{ github.event.inputs.season || '2026' }}
+      TM_CLUB_PROFILE_SEASON: ${{ github.event.inputs.season || '2026' }}
+      REQUEST_DELAY_MIN_SECONDS: "2.0"
+      REQUEST_DELAY_MAX_SECONDS: "3.0"
+      HTTP_TIMEOUT_SECONDS: "90"
+      HTTP_MAX_RETRIES: "4"
+      SUPABASE_HTTP_TIMEOUT_SECONDS: "120"
+      SUPABASE_HTTP_MAX_ATTEMPTS: "8"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile import code
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_squads_and_clubs.py sync/sync_club_profile_details.py
+      - name: Start local Transfermarkt API
+        env:
+          RATE_LIMITING_ENABLE: "false"
+          TFMKT_MAX_CONCURRENCY: "1"
+          TFMKT_TIMEOUT_SECONDS: "45"
+          CACHE_TTL_SECONDS: "600"
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Local Transfermarkt API did not start."
+            exit 1
+          fi
+      - name: Import club profile and achievement records
+        run: python sync/sync_club_profile_details.py
+      - name: Stop local Transfermarkt API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
