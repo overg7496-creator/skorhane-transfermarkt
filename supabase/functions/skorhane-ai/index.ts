@@ -386,6 +386,32 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ]);
   }
 
+  // Composite scenario: penalty goalkeeper encroachment + direct goal from throw-in + reckless challenge.
+  // Keep this before every single-law matcher so the first matching incident cannot swallow the others.
+  const asksPenaltyKeeperLine = /penaltı/i.test(q) &&
+    /kaleci/i.test(q) &&
+    /(iki ayağ|kale çizgisi|çizginin ön|öne çıkar|topa vurulmadan)/i.test(q);
+  const asksThrowInDirectGoal = /(taç atışı|taç atış|taç)/i.test(q) &&
+    /(doğrudan|direkt)/i.test(q) &&
+    /(rakip kal|rakip kaleye|gol)/i.test(q);
+  const asksRecklessChallenge = /(kontrolsüz|reckless)/i.test(q) &&
+    /(müdahale|faul|rakib)/i.test(q);
+  if (asksPenaltyKeeperLine && asksThrowInDirectGoal && asksRecklessChallenge) {
+    return finish([
+      "**1. Penaltıda kalecinin iki ayağını da kale çizgisinin önüne çıkarması (Kural 14):** Topa vurulduğu anda kalecinin en az bir ayağının bir kısmı kale çizgisine temas etmeli, çizgi hizasında olmalı veya çizginin gerisinde bulunmalıdır. İki ayağın da tamamen çizginin önünde olması ihlaldir. Karar vuruşun sonucuna bağlıdır: **Top kaleye girerse gol verilir.** Kaleci bu ihlalle topun kaleye girmesini önlerse penaltı tekrarlanır; ilk ihlalde kaleci uyarılır, aynı maçta sonraki ihlallerinde sarı kart görür. Top kaleyi bulmaz veya direkten dönerse penaltı otomatik tekrarlanmaz; kalecinin öne çıkmasının vuruşu yapan oyuncuyu açıkça etkilediği durumda tekrar edilir, aksi hâlde oyun sonucuna göre devam eder.",
+      "**2. Taç atışından doğrudan rakip kaleye gönderilen top (Kural 15):** Taç atışından doğrudan gol atılamaz. Top başka hiçbir oyuncuya değmeden rakip kaleye girerse gol geçersizdir ve rakip takım lehine **kale vuruşu** verilir.",
+      "**3. Rakibe kontrolsüz müdahale (Kural 12):** Kontrolsüz (reckless) müdahale, oyuncunun rakip için tehlikeyi veya sonuçlarını dikkatsizce göze aldığı müdahaledir. Hakem oyunu durdurur, oyuncuya **sarı kart** gösterir ve rakip takıma **direkt serbest vuruş** verir. İhlal oyuncunun kendi ceza alanında gerçekleşmişse penaltı verilir. Müdahale rakibin güvenliğini tehlikeye sokacak kadar ağırsa bu artık ciddi faullü oyun sayılabilir ve kırmızı kart gerekir; ancak yalnızca 'kontrolsüz' ifadesi sarı kart ölçütüdür.",
+      "**Kararların özeti:** Penaltıda kalecinin ihlalinde topun sonucuna göre gol/tekrar/oyunun devamı; taçtan doğrudan rakip kaleye giren topta kale vuruşu; kontrolsüz müdahalede sarı kart ve direkt serbest vuruş (kendi ceza alanında penaltı)."
+    ].join("\n\n"), [
+      "Kaleci penaltıyı kurtarıp topu oyuna döndürürse avantaj nasıl uygulanır?",
+      "Kontrolsüz müdahale ile ciddi faullü oyun arasındaki fark nedir?"
+    ], [
+      law(14, "the-penalty-kick", "The Penalty Kick"),
+      law(15, "the-throw-in", "The Throw-in"),
+      law(12, "fouls-and-misconduct", "Fouls and Misconduct")
+    ]);
+  }
+
   // Dropped-ball rules (IFAB Law 8). Must run before generic restart/goal matchers.
   if (/(hakem atışı|hakem atışında|hakem atışından|hakem atışıyla)/i.test(q)) {
     return finish([
