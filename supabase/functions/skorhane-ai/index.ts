@@ -521,6 +521,23 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
+  if (/kaleci/i.test(q) &&
+      /(önce ayağıyla|ayağıyla kontrol|ayağından aç|tekrar eline|ayağıyla oynadıktan|ayağıyla dokunduktan)/i.test(q) &&
+      /(geri pas|takım arkadaş|topu|eliyle|elle)/i.test(q)) {
+    return finish([
+      "**Net karar:** Takım arkadaşı topu ayağıyla bilerek kaleciye gönderdiğinde, kalecinin topu önce ayağıyla kontrol etmesi geri pas yasağını kaldırmaz. Kaleci aynı topu daha sonra kendi ceza alanında eliyle/koluyla kontrol ederse ihlal yapar ve rakip takıma endirekt serbest vuruş verilir.",
+      "**Topu ayağından açması:** Kalecinin topu ayağıyla önüne alması, uzaklaştırmaya çalışması veya kontrolünden biraz açması yeni bir oyuncu dokunuşu değildir. Takım arkadaşının bilerek gönderdiği topa ilişkin yasak, araya başka bir oyuncu dokunmadıkça devam eder.",
+      "**Rakip baskısı:** Rakibin kaleciye baskı yapması veya topa müdahale etmeye çalışıp dokunamaması yasağı kaldırmaz. Rakip topa gerçekten dokunursa olayın niteliği ayrıca değerlendirilir; yalnızca baskı veya başarısız müdahale yeterli değildir.",
+      "**Üç örnek:**",
+      "- **Ayağıyla kontrol edip tutma:** Stoper topu bilerek ayağıyla kaleciye verir. Kaleci topu ayağıyla durdurur, ardından elleriyle alır. Geri pas ihlali vardır; endirekt serbest vuruş verilir.",
+      "- **Topu ayağından açıp tutma:** Kaleci aynı geri pası ayağıyla önüne doğru açar, sonra rakip yaklaşınca topu elleriyle yakalar. Arada başka oyuncu topa dokunmadığı için ihlal vardır.",
+      "- **Rakip baskısı:** Kaleci geri pası ayağıyla kontrol ederken rakip oyuncu baskı yapar ancak topa dokunamaz. Kaleci topu elleriyle alırsa geri pas ihlali vardır."
+    ].join("\\n"), [
+      "Kaleci geri pası ayağıyla kontrol ettikten sonra rakip topa dokunursa karar nasıl değişir?",
+      "Geri pas ihlalinde endirekt serbest vuruş nereden kullanılır?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
   if (/(kaleciye geri pas|geri pas kuralı|geri pas|kaleci geri pas)/i.test(q) ||
       (/kaleci/i.test(q) && /(takım arkadaşı|takım arkadaşının|kafa|göğüs|rakip oyuncu|pas alma|pası eliyle|eliyle tut)/i.test(q) &&
        /(pas|müdahale|tutabilir|tutarsa|kontrol|örnek|karar|kural)/i.test(q))) {
