@@ -46,6 +46,8 @@ Yanıt ilkesi:
 - Hakem yorumlarında IFAB kuralını ve eldeki görüntünün/verinin sınırlarını ayır; görmediğin pozisyonu değerlendirme.
 - Kullanıcı futbol fotoğrafı veya ekran görüntüsü verirse yalnızca görüntüde gerçekten seçilebilen bilgileri kullan.
 - Güncel futbol sorularında (puan durumu, şampiyonluk tahmini, gol/asist krallığı, gol atacak oyuncu, maç tahmini, güncel kadro, teknik direktör, transfer, sakatlık, ceza, form ve takım karşılaştırması) önce sağlanan güncel SkorHane verisini, ardından etkinse Google Search grounding sonuçlarını kullan. Güncel veri araması yapmadan "internet araması yapamıyorum" deme.
+- Gerçekten Google Search grounding sonucu ve kaynak URL'si dönmediyse arama yaptığını, kaynak bulduğunu veya belirli tarihte yayımlanmış haber gördüğünü ASLA iddia etme. Kaynak URL'si olmayan arama başlıklarını, yayın tarihlerini, puan durumu ve oyuncu liderlerini uydurma.
+- Şampiyonluk/gol krallığı/asist krallığı yanıtında hiçbir tahmin başlığını boş bırakma. Yeterli doğrulanmış veri yoksa boş başlık yerine neden tahmin verilemediğini ve hangi verinin eksik olduğunu açıkça yaz; doğrulanmamış oyuncu veya takım adı verme.
 - Güncel takım/oyuncu/teknik direktör bilgisinde eğitim verisine güvenme. Kullanıcı bir kulübün bugünkü kadrosunu veya gücünü soruyorsa 2026-27 sezonuna ait en yeni kadro, teknik direktör, son maçlar ve sakatlık/ceza durumunu doğrula. Altay Bayındır, Fatih Terim gibi eski dönem isimlerini güncel kadro/teknik direktör diye söyleme; yalnızca güncel kaynaklar açıkça doğrularsa kullan.
 - Şampiyonluk, gol krallığı ve asist krallığı sorularında mevcut sezonu ve yanıt tarihini açıkça belirt; liderlik verisi ile kendi sezon sonu tahminini birbirinden ayır. Şampiyonluk tahmininde puan durumu, maç eksiği, kalan fikstür, form ve kadro kalitesini tart. Gol/asist kralı tahmininde güncel liderleri, oyuncu dakikalarını, penaltı rolünü ve takımın kalan maçlarını değerlendir.
 - "Bu maçta kim gol atar?" gibi tahminlerde seçili maçın takımlarını, doğrulanmış kadroyu/son kadro verisini, oyuncuların gol ve dakika istatistiklerini, muhtemel ilk 11 ve penaltı sorumlularını kontrol et. Kadro açıklanmamışsa tahmini olduğunu söyle; maç veya oyuncu verisi bulunmuyorsa isim uydurma.
@@ -1232,7 +1234,11 @@ async function callGemini(
       try { data = JSON.parse(raw); } catch { throw providerFailure("Gemini cevabı JSON olarak okunamadı.", 502); }
       const text = extractGeminiText(data);
       if (!text) throw providerFailure("Gemini boş yanıt döndürdü.", 502);
-      return { text, provider: "gemini", model, sources: extractGeminiSources(data) };
+      const sources = extractGeminiSources(data);
+      if (taskType === "current_data_analysis" && sources.length === 0) {
+        throw providerFailure("Google Search grounding doğrulanabilir kaynak döndürmedi; güncel bilgi iddiaları kabul edilmedi.", 502, "GROUNDING_SOURCES_MISSING");
+      }
+      return { text, provider: "gemini", model, sources };
     } catch (error) {
       lastError = error;
       if (!isRetryableProviderStatus(errorStatus(error))) break;
@@ -1379,6 +1385,7 @@ async function generateWithFreeProviders(
   outputLimit: number,
 ) {
   const configured = configuredProviders();
+  console.info("SkorHane AI provider availability", { taskType, configured });
   // Gemini is the only provider with Google Search grounding. If it is unavailable,
   // try configured free providers with an explicit no-live-search constraint rather than
   // returning an immediate cached summary. Never let a fallback invent current facts.
@@ -1391,7 +1398,10 @@ async function generateWithFreeProviders(
   const deadline = Date.now() + TOTAL_PROVIDER_BUDGET_MS;
 
   for (const provider of order) {
-    if (!configured[provider]) continue;
+    if (!configured[provider]) {
+      console.info("SkorHane AI provider skipped: not configured", { provider, taskType });
+      continue;
+    }
     const remaining = deadline - Date.now();
     if (remaining <= 100) break;
     const attemptStartedAt = Date.now();
