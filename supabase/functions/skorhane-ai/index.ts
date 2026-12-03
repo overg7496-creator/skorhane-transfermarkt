@@ -386,6 +386,32 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ]);
   }
 
+  // Composite scenario: penalty-area shirt-pull + goalkeeper back-pass handling + non-interfering offside position.
+  // Must precede single-law matchers: do not let the back-pass matcher consume a multi-incident question.
+  const asksPenaltyAreaHolding = /(ceza alanında|ceza sahasında|ceza alanı içinde|ceza sahası içinde)/i.test(q) &&
+    /(forma|formasından|formasını|çek|tut|tutma)/i.test(q) &&
+    /(rakip|oyuncu)/i.test(q);
+  const asksBackPassHandling = /(kaleci|kalecisi)/i.test(q) &&
+    /(takım arkadaş|savunma oyuncu)/i.test(q) &&
+    /(ayağıyla|ayağ[ıi]yla|bilerek)/i.test(q) &&
+    /(elle|elleriyle|eliyle|kontrol)/i.test(q);
+  const asksNonInterferingOffside = /ofsayt/i.test(q) &&
+    /(müdahale etmiyor|etki etmiyor|oyuna etki etmiyor|rakibe müdahale etmiyor)/i.test(q);
+  if (asksPenaltyAreaHolding && asksBackPassHandling && asksNonInterferingOffside) {
+    return finish([
+      "**1. Ceza alanında rakibi formasından çekmek (Kural 12):** Formadan çekmek rakibi tutma/çekme yoluyla yapılan direkt serbest vuruş ihlalidir. Savunma oyuncusu bunu kendi ceza alanında yaparsa rakip takım lehine **penaltı** verilir. Kart otomatik değildir: çekme umut vadeden atağı durduruyorsa sarı kart; bariz gol şansını engelliyorsa, ceza alanındaki ihlalde topa oynama veya top için mücadele etme girişimi yoksa kırmızı kart gerekir. Diğer durumlarda disiplin cezası, çekmenin niteliğine ve etkisine göre değerlendirilir.",
+      "**2. Kalecinin takım arkadaşının bilerek ayağıyla gönderdiği pası elle kontrol etmesi (Kural 12):** Kaleci kendi ceza alanında, takım arkadaşının ayağıyla bilerek oynadığı topu eliyle/koluyla kontrol ederse geri pas ihlali yapar. Rakip takım lehine **endirekt serbest vuruş** verilir; bu ihlal tek başına sarı kart gerektirmez.",
+      "**3. Ofsayt pozisyonunda olup oyuna veya rakibe müdahale etmeyen oyuncu (Kural 11):** Ofsayt pozisyonunda bulunmak tek başına ihlal değildir. Oyuncu topa oynamaz/dokunmaz, rakibin görüşünü veya topa oynama imkânını etkilemez, rakiple top için mücadele etmez ve bu konumdan avantaj sağlamazsa **ofsayt ihlali yoktur; oyun devam eder**.",
+      "**Kararların özeti:** İlk olayda penaltı (kart, ihlalin disiplin ölçütlerine göre); ikinci olayda endirekt serbest vuruş; üçüncü olayda müdahale/etkileme yoksa oyun devamı."
+    ].join("\\n\\n"), [
+      "Ceza alanında formadan çekerek bariz gol şansını engellemenin kartı nasıl belirlenir?",
+      "Ofsayt pozisyonundaki oyuncu kalecinin görüşünü kapatırsa karar nedir?"
+    ], [
+      law(12, "fouls-and-misconduct", "Fouls and Misconduct"),
+      law(11, "offside", "Offside")
+    ]);
+  }
+
   // Composite scenario: penalty goalkeeper encroachment + direct goal from throw-in + reckless challenge.
   // Keep this before every single-law matcher so the first matching incident cannot swallow the others.
   const asksPenaltyKeeperLine = /penaltı/i.test(q) &&
