@@ -4631,6 +4631,38 @@ async function tmLeagueData(env, code, year) {
     errors:{goals:statsError,assists:statsError,roster:membershipR.status==="rejected"?String(membershipR.reason&&membershipR.reason.message||membershipR.reason):"",coverage:"",totals:statsError}
   };
 }
+async function tmClubProfileDetails(env, clubId) {
+  const id=String(clubId||"").replace(/\D/g,"");
+  if(!/^\d{1,20}$/.test(id))return {metadata:{},achievements:[],championships:null};
+  const result=await cached("tm:club-details:v1:"+id,async()=>{
+    const [metadataResult,achievementResult]=await Promise.allSettled([
+      profileDbRows(env,"tm_source_records?select=payload,fetched_at&source=eq.felipeall&record_type=eq.club_metadata&external_id=eq."+encodeURIComponent(id)+"&order=fetched_at.desc&limit=12"),
+      getJSON("https://transfermarkt-api.fly.dev/clubs/"+encodeURIComponent(id)+"/achievements")
+    ]);
+    const metadataRows=metadataResult.status==="fulfilled"?metadataResult.value:[];
+    const metadata={};
+    for(const row of metadataRows){
+      const payload=tmJsonObject(row.payload);
+      for(const [key,value] of Object.entries(payload)){
+        if((metadata[key]==null||metadata[key]==="")&&value!=null&&value!=="")metadata[key]=value;
+      }
+    }
+    const response=achievementResult.status==="fulfilled"?achievementResult.value:{};
+    const achievements=Array.isArray(response&&response.achievements)?response.achievements:[];
+    const winners=achievements.filter(item=>{
+      const title=String(item&&item.title||"").toLowerCase();
+      return /(winner|champion)/.test(title)&&!/(runner[- ]?up|third place|participat)/.test(title);
+    });
+    const championships=winners.reduce((sum,item)=>sum+Math.max(0,Number(item.count)||0),0);
+    return {body:{
+      metadata,achievements,
+      championships:achievements.length?championships:null,
+      metadataError:metadataResult.status==="rejected"?String(metadataResult.reason&&metadataResult.reason.message||metadataResult.reason):"",
+      achievementError:achievementResult.status==="rejected"?String(achievementResult.reason&&achievementResult.reason.message||achievementResult.reason):""
+    },ttl:86400};
+  });
+  return result.body||{metadata:{},achievements:[],championships:null};
+}
 async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   const competitionIds = tmCompetitionIdsForCode(code);
   if (competitionIds.length > 1) {
@@ -4763,18 +4795,32 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
     goalsConceded:sumField("goalsConceded"),cleanSheets:sumField("cleanSheets"),
     form:teamMatches.slice(0,5).map(game=>game.clubGoals>game.opponentGoals?"W":game.clubGoals<game.opponentGoals?"L":"D")
   };
+  const clubDetails=await tmClubProfileDetails(env,clubId);
+  const clubMeta=clubDetails.metadata||{};
+  const team={
+    id:clubId,name:club.name,
+    logo:transfermarktClubLogoUrl(clubId)||String(clubMeta.logo_url||""),
+    country:String(clubMeta.country||""),
+    founded:clubMeta.founded_year||clubMeta.foundation_year||null,
+    championships:clubDetails.championships,
+    achievements:clubDetails.achievements||[],
+    achievementSource:clubDetails.achievements&&clubDetails.achievements.length?"Transfermarkt":"",
+    foundedSource:clubMeta.founded_year||clubMeta.foundation_year?"Transfermarkt profile":"",
+    coach:String(clubMeta.coach_name||""),
+    stadium:String(clubMeta.stadium_name||""),
+    stadiumCapacity:clubMeta.stadium_capacity??null,
+    squadSize:roster.length,averageAge:teamStats.averageAge,
+    marketValue:teamStats.squadMarketValueEur||clubMeta.current_market_value||null,
+    matches:teamStats.matches,wins,draws,losses,goalsFor,goalsAgainst,points,form:teamStats.form
+  };
   return {
     found:true,code:competitionId,season:Number(season),clubId,seasons:[Number(season)],statsScope:normalizedStatsScope,
     competitions:[...new Set(statsRows.map(row=>String(row.competition_id||"")).filter(Boolean))],
-    team:{
-      id:clubId,name:club.name,logo:transfermarktClubLogoUrl(clubId),country:"",founded:null,coach:"",
-      stadium:"",stadiumCapacity:null,squadSize:roster.length,averageAge:teamStats.averageAge,
-      marketValue:teamStats.squadMarketValueEur,matches:teamStats.matches,wins,draws,losses,goalsFor,goalsAgainst,points,form:teamStats.form
-    },
-    roster,players,teamStats,teamMatches,standings:[],
+    team,roster,players,teamStats,teamMatches,standings:[],
     sourceErrors:{
       roster:"",stats:statsR.status==="rejected"?String(statsR.reason&&statsR.reason.message||statsR.reason):"",
-      appearances:appearanceR.status==="rejected"?String(appearanceR.reason&&appearanceR.reason.message||appearanceR.reason):""
+      appearances:appearanceR.status==="rejected"?String(appearanceR.reason&&appearanceR.reason.message||appearanceR.reason):"",
+      clubMetadata:clubDetails.metadataError||"",clubAchievements:clubDetails.achievementError||""
     }
   };
 }
