@@ -9,14 +9,15 @@ const corsHeaders = {
 };
 
 const encoder = new TextEncoder();
-const GEMINI_MODEL_DEEP = (Deno.env.get("SKORHANE_GEMINI_MODEL") || "gemini-3.8-flash").trim();
-const GEMINI_MODEL_LITE = (Deno.env.get("SKORHANE_GEMINI_LITE_MODEL") || "gemini-3.5-flash-lite").trim();
-const CLOUDFLARE_MODEL_FAST = (Deno.env.get("CLOUDFLARE_AI_MODEL") || "@cf/google/gemma-4-26b-a4b-it").trim();
-const GROQ_MODEL_PRIMARY = (Deno.env.get("GROQ_AI_MODEL") || "openai/gpt-oss-120b").trim();
-const GROQ_MODEL_SECONDARY = (Deno.env.get("GROQ_AI_FALLBACK_MODEL") || "qwen/qwen3.8-27b").trim();
-const ZAI_TEXT_MODEL = (Deno.env.get("ZAI_AI_MODEL") || "glm-4.7-flash").trim();
-const ZAI_VISION_MODEL = (Deno.env.get("ZAI_VISION_MODEL") || "glm-4.6v-flash").trim();
-const OPENROUTER_MODEL = (Deno.env.get("OPENROUTER_AI_MODEL") || "openrouter/free").trim();
+// Fixed free-tier model IDs: model selection cannot be overridden by a request or secret.
+const GEMINI_MODEL_DEEP = "gemini-3.8-flash";
+const GEMINI_MODEL_LITE = "gemini-3.5-flash-lite";
+const CLOUDFLARE_MODEL_FAST = "@cf/google/gemma-4-26b-a4b-it";
+const GROQ_MODEL_PRIMARY = "openai/gpt-oss-120b";
+const GROQ_MODEL_SECONDARY = "qwen/qwen3.8-27b";
+const ZAI_TEXT_MODEL = "glm-4.7-flash";
+const ZAI_VISION_MODEL = "glm-4.6v-flash";
+const OPENROUTER_MODEL = "openrouter/free";
 const PROVIDER_TIMEOUT_MS = 8000;
 const TOTAL_PROVIDER_BUDGET_MS = 38000;
 const CHAT_HISTORY_LIMIT = 8;
