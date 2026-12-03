@@ -13,7 +13,7 @@ const encoder = new TextEncoder();
 const GEMINI_MODEL_DEEP = "gemini-3.8-flash";
 const GEMINI_MODEL_LITE = "gemini-3.5-flash-lite";
 // Fast multilingual text model for ordinary chat; preserve Gemma 4 for image input.
-const CLOUDFLARE_MODEL_FAST = "@cf/zai-org/glm-4.7-flash";
+const CLOUDFLARE_MODEL_FAST = "@cf/meta/llama-3.1-8b-instruct-fast";
 const CLOUDFLARE_MODEL_VISION = "@cf/google/gemma-4-26b-a4b-it";
 const GROQ_MODEL_PRIMARY = "openai/gpt-oss-120b";
 const GROQ_MODEL_SECONDARY = "qwen/qwen3.8-27b";
