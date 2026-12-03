@@ -1413,7 +1413,7 @@ async function generateWithFreeProviders(
       const providerContent = taskType === "current_data_analysis" && provider !== "gemini"
         ? lastContent.map((item) => item.type === "input_text"
           ? { ...item, text: String(item.text || "") +
-              "\n\nYEDEK SAĞLAYICI GÜVENLİK KISITI: Bu sağlayıcıda canlı Google Search yok. İnternette arama yaptığını ASLA iddia et. Yalnızca bu istekte verilen SkorHane bağlamındaki doğrulanabilir güncel verileri kullan. Bağlamda bulunmayan 2026-27 puan durumu, gol/asist lideri, güncel kadro, teknik direktör, sakatlık veya maç istatistiği uydurma; eski eğitim bilgilerini güncelmiş gibi sunma. Gerekli veri yoksa bunu açıkça söyle ve yalnızca genel futbol bilgisine dayalı, kesin olmayan görüşü ayrı etiketle."
+              "\n\nYEDEK SAĞLAYICI GÜVENLİK KISITI: Bu sağlayıcıda canlı Google Search yok. İnternette arama yaptığını ASLA iddia et. Yalnızca bu istekte verilen SkorHane bağlamındaki doğrulanabilir güncel verileri kullan. Bağlamda bulunmayan 2026-27 puan durumu, gol/asist lideri, güncel kadro, teknik direktör, sakatlık veya maç istatistiği uydurma; eski eğitim bilgilerini güncelmiş gibi sunma. Gerekli veri yoksa bunu açıkça söyle. Kullanıcıya aynı soruyu tekrar etme, boş başlık bırakma ve içi boş genel cümlelerle uzatma. Şampiyonluk/gol krallığı/asist krallığı sorularında her başlık altında ya mevcut veriye dayalı net ve gerekçeli tahmin ver ya da isim tahmin etmek için hangi somut verilerin eksik olduğunu bir cümlede belirt. Güncel puan durumu ve oyuncu istatistikleri hiç yoksa takım/oyuncu adı uydurarak tahmin verme; açıkça 'güvenilir isim tahmini yapamam' de ve eksik verileri listele. Genel futbol bilgisine dayalı görüşü ancak gerçekten anlamlı ve güncel kadro bilgisi gerektirmeyen bir koşullu değerlendirme olarak ayrı sun."
             }
           : item)
         : lastContent;
@@ -1429,6 +1429,14 @@ async function generateWithFreeProviders(
       } else {
         result = await callOpenRouter(history, providerContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
       }
+      console.info("SkorHane AI provider attempt succeeded", {
+        provider,
+        model: result.model,
+        taskType,
+        elapsed_ms: Date.now() - attemptStartedAt,
+        fallback_used: provider !== preferred,
+        source_count: result.sources?.length || 0,
+      });
       return {
         ...result,
         primary_provider: preferred,
