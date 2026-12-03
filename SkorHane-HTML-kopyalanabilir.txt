@@ -3999,14 +3999,14 @@ function loadTeamData(my){
     my.pitchTeamStatsReq=(my.pitchTeamStatsReq||0)+1;my.pitchTeamStatsLoading=false;my.pitchTeamStats={team:db.teamStats||{},players:db.players||{},done:true,totalMatches:Number(db.teamStats&&db.teamStats.matches)||0,failedMatches:0,source:'Transfermarkt'};
     my.pitchTeamStatsCompetition='Transfermarkt · '+season;my.pitchTeamStatsError='';
     if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
-    else my.data={...my.data,team:{...(my.data.team||{}),...(db.team||{})},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};
+    else {const previousTeam=my.data.team||{},tmTeam=db.team||{};my.data={...my.data,team:{...previousTeam,...tmTeam,founded:tmTeam.founded??previousTeam.founded??null,championships:tmTeam.championships??previousTeam.championships??previousTeam.titles??null,logo:tmTeam.logo||previousTeam.logo||"",country:tmTeam.country||previousTeam.country||""},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};}
     renderTeam();
   }).catch(()=>{});
   const qs='id='+encodeURIComponent(my.id||'')+'&code='+encodeURIComponent(my.code||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&af='+encodeURIComponent(my.af||'')+'&season='+encodeURIComponent(season)+'&logo='+encodeURIComponent(my.logo||'');
   api('/team?'+qs).then(j=>{
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season)return;
     const db=my.tmTeamData;
-    my.data=db?{...j,team:{...(j.team||{}),...(db.team||{})},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons,players:db.players||j.players||{},roster:db.roster||j.roster||[]}:j;
+    const apiTeam=j.team||{},tmTeam=db&&db.team||{};my.data=db?{...j,team:{...apiTeam,...tmTeam,founded:tmTeam.founded??apiTeam.founded??apiTeam.foundation_year??null,championships:tmTeam.championships??apiTeam.championships??apiTeam.titles??apiTeam.trophies_count??null,logo:tmTeam.logo||apiTeam.logo||"",country:tmTeam.country||apiTeam.country||""},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons,players:db.players||j.players||{},roster:db.roster||j.roster||[]}:j;
     if(my.data.team&&!my.data.team.logo&&my.logo)my.data.team.logo=my.logo;my.seasons=my.data.seasons||my.seasons||[];if(j.afTeamId)my.af=j.afTeamId;my.st=Array.isArray(j.tables)&&j.tables.length?j.tables:null;my.sterr='';
     if(db&&Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
     if(db)my.pitchTeamStats={team:db.teamStats||db.team||{},players:db.players||{},done:true,totalMatches:Number(db.teamStats&&db.teamStats.matches)||0,failedMatches:0,source:"Transfermarkt"};
@@ -4206,9 +4206,11 @@ function renderTeam(){
     const roster=cur.roster||[],ages=roster.map(p=>Number(p.age)).filter(x=>Number.isFinite(x)&&x>14&&x<50),avgAge=ages.length?(ages.reduce((a,b)=>a+b,0)/ages.length).toFixed(1):'—',u23=roster.filter(p=>Number(p.age)>0&&Number(p.age)<23).length;
     const countryKey=v=>{const k=playerNameKey(v);return ({turkey:'turkiye',turkiye:'turkiye',england:'ingiltere',unitedkingdom:'ingiltere',uk:'ingiltere',usa:'abd',unitedstates:'abd',germany:'almanya',spain:'ispanya',italy:'italya',france:'fransa'})[k]||k};const foreign=teamCountry?roster.filter(p=>p.nat||p.nationality).filter(p=>countryKey(p.nat||p.nationality)!==countryKey(teamCountry)).length:null;
     h+='<section class="team-summary-squad"><div class="team-summary-section-head"><b>Kadro Özeti</b><small>'+ (cur.roster?roster.length+' oyuncu':'Kadro verisi yükleniyor…')+'</small></div><div class="team-summary-squad-grid"><div><small>Oyuncu sayısı</small><b>'+(cur.roster?roster.length:'—')+'</b></div><div><small>Yaş ortalaması</small><b>'+avgAge+'</b></div><div><small>23 yaş altı</small><b>'+(cur.roster?u23:'—')+'</b></div><div><small>Yabancı oyuncu</small><b>'+(foreign==null?'—':foreign)+'</b></div></div></section>';
-    const founded=d.team&&(d.team.founded||d.team.foundation_year)||'';
-    const titles=d.team&&(d.team.championships??d.team.titles??d.team.trophies_count??d.team.league_titles)||null;
-    h+='<section class="team-summary-info"><div class="team-summary-section-head"><b>Takım Bilgisi</b></div><div><span><small>Şampiyonluk</small><b>'+(titles==null?'Kaynakta bilgi yok':esc(titles))+'</b></span><span><small>Kuruluş</small><b>'+(founded?esc(founded):'Kaynakta bilgi yok')+'</b></span></div></section>';
+    const founded=d.team&&(d.team.founded??d.team.foundation_year)??null;
+    const titles=d.team?(d.team.championships??d.team.titles??d.team.trophies_count??d.team.league_titles):null;
+    const titleFallback=d.team&&d.team.achievementSource||'Transfermarkt başarı kayıtları henüz senkronize edilmedi';
+    const foundedFallback=d.team&&d.team.foundedSource||'Transfermarkt profilinde kuruluş yılı sunulmuyor';
+    h+='<section class="team-summary-info"><div class="team-summary-section-head"><b>Takım Bilgisi</b></div><div><span><small>Şampiyonluk</small><b>'+(titles==null?esc(titleFallback):esc(titles))+'</b></span><span><small>Kuruluş</small><b>'+(founded!=null&&founded!==''?esc(founded):esc(foundedFallback))+'</b></span></div></section>';
     if(!cur.roster&&!cur.rosterLoading)teamTab('ozet');
     if(!cur.pitchTeamStats&&!cur.pitchTeamStatsLoading)teamTab('ozet');
   }else if(cur.tab==='maclar'){
