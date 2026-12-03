@@ -6716,7 +6716,18 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     if(feedback&&feedback.dataset.messageId){
       try{await api('feedback',{conversation_id:conversationId,message_id:feedback.dataset.messageId,is_helpful:feedback.dataset.skAiFeedback==='up'});feedback.textContent='Teşekkürler';feedback.disabled=true}catch(_){setError('Geri bildirim kaydedilemedi.')}return;
     }
-    if(event.target.closest('#skAiAttach')){byId('skAiImageInput').click();return}
+  const attachButton=byId('skAiAttach');
+  const imageInput=byId('skAiImageInput');
+  attachButton.addEventListener('click',event=>{
+    event.preventDefault();
+    imageInput.value='';
+    try{
+      if(typeof imageInput.showPicker==='function')imageInput.showPicker();
+      else imageInput.click();
+    }catch(error){
+      try{imageInput.click()}catch(_){setError('Dosya seçici açılamadı. Tarayıcı izinlerini kontrol et.')}
+    }
+  });
     if(event.target.closest('#skAiSend')){send();return}
   });
   byId('skAiAnswerLength').addEventListener('change',async event=>{
