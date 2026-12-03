@@ -1633,7 +1633,25 @@ function liveMatchRosterEntries(value: unknown) {
 }
 async function fetchSkorHaneLivePlayerStats(matchContext: unknown, message: string) {
   const context = footballRecord(matchContext);
-  const matchId = footballText(context.pitch_match_id, 80);
+  let matchId = footballText(context.pitch_match_id, 80);
+  // Resolve the exact PitchAPI fixture if the selected match reaches AI before enrichment.
+  if (!/^m_[A-Za-z0-9]{6}$/.test(matchId)) {
+    const code = footballText(context.league_code, 40);
+    const date = footballText(context.date, 40).slice(0, 10);
+    const teams = footballRecord(context.teams);
+    const home = footballText(context.home_raw, 100) || footballText(teams.home, 100);
+    const away = footballText(context.away_raw, 100) || footballText(teams.away, 100);
+    if (code && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && home && away) {
+      const params = new URLSearchParams({ code, date, home, away, season: String(context.season || "") });
+      const lookup = await fetchSkorHaneWorkerResource("/pitch-match-data?" + params.toString(), 10_000);
+      if (lookup.ok && lookup.data) {
+        const payload = lookup.data;
+        const match = footballRecord(payload.match);
+        const pitch = footballRecord(payload.pitch || match.pitch);
+        matchId = footballText(pitch.id, 80);
+      }
+    }
+  }
   if (!/^m_[A-Za-z0-9]{6}$/.test(matchId)) return [];
   const entries = liveMatchRosterEntries(context);
   if (!entries.length) return [];
