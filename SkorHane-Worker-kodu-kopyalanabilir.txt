@@ -4634,10 +4634,10 @@ async function tmLeagueData(env, code, year) {
 async function tmClubProfileDetails(env, clubId) {
   const id=String(clubId||"").replace(/\D/g,"");
   if(!/^\d{1,20}$/.test(id))return {metadata:{},achievements:[],championships:null};
-  const result=await cached("tm:club-details:v1:"+id,async()=>{
-    const [metadataResult,achievementResult]=await Promise.allSettled([
+  const result=await cached("tm:club-details:v2:"+id,async()=>{
+    const [metadataResult,profileResult]=await Promise.allSettled([
       profileDbRows(env,"tm_source_records?select=payload,fetched_at&source=eq.felipeall&record_type=eq.club_metadata&external_id=eq."+encodeURIComponent(id)+"&order=fetched_at.desc&limit=12"),
-      getJSON("https://transfermarkt-api.fly.dev/clubs/"+encodeURIComponent(id)+"/achievements")
+      profileDbRows(env,"tm_club_profile_details?select=name,founded_year,championships,achievements,profile,updated_at&club_id=eq."+encodeURIComponent(id)+"&limit=1")
     ]);
     const metadataRows=metadataResult.status==="fulfilled"?metadataResult.value:[];
     const metadata={};
@@ -4647,22 +4647,42 @@ async function tmClubProfileDetails(env, clubId) {
         if((metadata[key]==null||metadata[key]==="")&&value!=null&&value!=="")metadata[key]=value;
       }
     }
-    const response=achievementResult.status==="fulfilled"?achievementResult.value:{};
-    const achievements=Array.isArray(response&&response.achievements)?response.achievements:[];
-    const winners=achievements.filter(item=>{
-      const title=String(item&&item.title||"").toLowerCase();
+    const detailsRows=profileResult.status==="fulfilled"?profileResult.value:[];
+    const detail=detailsRows[0]||{};
+    const detailProfile=tmJsonObject(detail.profile);
+    const achievementRows=Array.isArray(detail.achievements)?detail.achievements:
+      Array.isArray(detailProfile.achievements)?detailProfile.achievements:[];
+    const byTitle=new Map();
+    for(const item of achievementRows){
+      if(!item||!item.title)continue;
+      const title=String(item.title).trim();
+      const key=title.toLowerCase();
+      const previous=byTitle.get(key);
+      if(!previous||Number(item.count)>Number(previous.count))byTitle.set(key,{title,count:Number(item.count)||0,details:Array.isArray(item.details)?item.details:[]});
+    }
+    const achievements=[...byTitle.values()];
+    const calculated=achievements.filter(item=>{
+      const title=String(item.title||"").toLowerCase();
       return /(winner|champion)/.test(title)&&!/(runner[- ]?up|third place|participat)/.test(title);
-    });
-    const championships=winners.reduce((sum,item)=>sum+Math.max(0,Number(item.count)||0),0);
+    }).reduce((sum,item)=>sum+Math.max(0,Number(item.count)||0),0);
+    const championships=detail.championships!=null?Number(detail.championships):
+      achievements.length?calculated:null;
     return {body:{
-      metadata,achievements,
-      championships:achievements.length?championships:null,
+      metadata:{
+        ...metadata,
+        ...(detail.name?{club_name:detail.name}:{}),
+        ...(detail.founded_year?{founded_year:detail.founded_year}:{})
+      },
+      achievements,
+      championships:Number.isFinite(championships)?championships:null,
       metadataError:metadataResult.status==="rejected"?String(metadataResult.reason&&metadataResult.reason.message||metadataResult.reason):"",
-      achievementError:achievementResult.status==="rejected"?String(achievementResult.reason&&achievementResult.reason.message||achievementResult.reason):""
+      achievementError:profileResult.status==="rejected"?String(profileResult.reason&&profileResult.reason.message||profileResult.reason):
+        achievements.length?"":"Transfermarkt başarı kayıtları profil veritabanına henüz aktarılmadı."
     },ttl:86400};
   });
   return result.body||{metadata:{},achievements:[],championships:null};
 }
+
 async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   const competitionIds = tmCompetitionIdsForCode(code);
   if (competitionIds.length > 1) {
