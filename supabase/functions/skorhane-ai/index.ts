@@ -363,6 +363,29 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     sources,
   });
 
+  // Kick-off and dropped-ball restart rules (IFAB Law 8). Must run before
+  // goal-validity matching because kickoff questions can mention a direct goal.
+  if (/(başlama vuruşu|başlama vuruşundan|oyun nasıl başlar|oyunu başlatma)/i.test(q) &&
+      /(hangi durum|ne zaman|doğrudan|kendi kalesi|rakip kaleye|mesafe|düdük|devre|gol sonrası|uzatma|nasıl uygulanır|kural)/i.test(q)) {
+    return finish([
+      "**Başlama vuruşu ne zaman yapılır?** Başlama vuruşu maçın ilk devresinin başlangıcında, ikinci devrenin başlangıcında, varsa uzatma devrelerinin başlangıcında ve bir gol atıldıktan sonra oyunu yeniden başlatmak için yapılır. Golü yiyen takım başlama vuruşunu kullanır.",
+      "**Vuruştan önce oyuncuların konumu:** Vuruşu yapacak oyuncu dışındaki bütün oyuncular kendi yarı sahalarında bulunmalıdır. Rakip takım oyuncuları top oyuna girene kadar toptan en az 9,15 metre uzakta olmalıdır. Top orta noktada sabit durur.",
+      "**Hakemin işareti ve topun oyuna girmesi:** Hakem işaret verdikten sonra vuruş yapılır. Topa vurulup açıkça hareket ettiği anda top oyuna girer; ileriye doğru gitmesi şart değildir. Vuruşu yapan oyuncu, top başka bir oyuncuya dokunmadan topa ikinci kez dokunamaz.",
+      "**Doğrudan rakip kaleye:** Başlama vuruşundan top doğrudan rakip kaleye girerse gol geçerlidir.",
+      "**Doğrudan kendi kalesine:** Top başlama vuruşundan doğrudan vuruşu yapan takımın kendi kalesine girerse gol verilmez; rakip takıma korner verilir.",
+      "**Hakem işaretinden önce veya usulsüz vuruş:** Başlama vuruşu hakemin işaretinden önce yapılırsa vuruş tekrarlanır. Top açıkça hareket etmezse de vuruş tekrarlanır. Vuruşu yapan oyuncu top başka bir oyuncuya değmeden ikinci kez dokunursa rakibe endirekt serbest vuruş verilir.",
+      "**Örnekler:**",
+      "- Maçın başında, ikinci devrede veya uzatma devresinin başında: başlama vuruşu.",
+      "- Bir takım gol atar: diğer takım orta noktadan başlar.",
+      "- Vuruştan önce rakip oyuncu topa 9,15 metreden fazla yaklaşır: başlama vuruşu kurallarına aykırıdır; ihlal giderilerek vuruş yapılır.",
+      "- Top başlama vuruşundan doğrudan rakip kaleye gider: gol.",
+      "- Top doğrudan kullanan takımın kendi kalesine gider: gol yok, rakibe korner."
+    ].join("\\n"), [
+      "Başlama vuruşunda topun ileriye doğru gitmesi zorunlu mudur?",
+      "Başlama vuruşunu kullanan oyuncu top başka birine değmeden yeniden dokunursa karar nedir?"
+    ], [law(8, "the-start-and-restart-of-play", "The Start and Restart of Play")]);
+  }
+
   // Goal validity (IFAB Laws 10, 11 and 12). Match only when the user is
   // actually asking about a goal; an offside question may mention a goal incident.
   if (/(gol|kale çizgisi|kendi kalesine)/i.test(q) &&
