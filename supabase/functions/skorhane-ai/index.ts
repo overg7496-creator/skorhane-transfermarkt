@@ -406,7 +406,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "- Hakem 5 dakika gösterir ve yeni bir gecikme olmaz: hakem en az 5 dakikayı oynatır; tam 5. dakikada bitirmek zorunda değildir.",
       "- Eleme maçının normal süresi berabere biter ve talimat uzatma öngörür: iki eşit, en fazla 15'er dakikalık uzatma devresi oynanır; eşitlik sürerse talimata göre seri penaltılara geçilebilir.",
       "- İkinci devrenin sonunda penaltı kararı verilmiştir: devre, penaltı vuruşu tamamlanana kadar devam ettirilir; bu, maç sonundaki seri penaltı atışlarıyla aynı şey değildir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Uzatma dakikasında penaltı verilirse maç ne zaman biter?",
       "İlave süre ile iki devreli uzatma arasındaki fark nedir?"
     ], [
