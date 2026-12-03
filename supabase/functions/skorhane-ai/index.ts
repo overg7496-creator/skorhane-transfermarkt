@@ -1631,8 +1631,17 @@ function livePlayerEvidenceBlock(value: unknown) {
   };
 }
 function buildLivePlayerGuardAnswer(message: string, value: unknown): string | null {
+  if (!isLiveMatchPlayerQuestion(message)) return null;
+  if (!hasSelectedMatchContext(value)) {
+    return "**Hangi canlı maçtan bahsettiğini belirleyemedim.** Doğru oyuncuyu söyleyebilmem için SkorHane'de ilgili canlı maçın sayfasını açıp aynı soruyu oradan sormalısın. Maç bağlamı olmadan oyuncu veya takım adı tahmin etmeyeceğim.";
+  }
   const context = footballRecord(value);
-  if (classifySelectedMatchStatus(context) !== "live" || !isLiveMatchPlayerQuestion(message)) return null;
+  const matchState = classifySelectedMatchStatus(context);
+  if (matchState !== "live") {
+    const label = footballText(context.label, 160) || "Seçili karşılaşma";
+    return "**Bu karşılaşmanın canlı olduğu doğrulanamadı.** " + label +
+      " için maç durumu canlı değil veya doğrulanamıyor. Bu nedenle canlı performansa dayanarak en iyi oyuncu ya da oyuncu karşılaştırması açıklamayacağım.";
+  }
   const roster = liveMatchRoster(context);
   const comparison = livePlayerComparisonNames(message);
   if (comparison.length === 2) {
@@ -2490,9 +2499,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const mustAvoidUnverifiedLastMatch = lastPlayedQuestion && hasSelectedMatch &&
     selectedMatchState === "upcoming" && !hasLastPlayedEvidence &&
     !(providerResult.provider === "gemini" && Array.isArray(providerResult.sources) && providerResult.sources.length > 0);
-  const livePlayerGuardAnswer = hasSelectedMatch
-    ? buildLivePlayerGuardAnswer(message, relevantMatchContext)
-    : null;
+  const livePlayerGuardAnswer = buildLivePlayerGuardAnswer(message, relevantMatchContext);
   const answer = mustAvoidUnverifiedLastMatch
     ? buildUnverifiedLastPlayedAnswer(relevantMatchContext, recentMatchHistories)
     : livePlayerGuardAnswer || cleanAnswer;
