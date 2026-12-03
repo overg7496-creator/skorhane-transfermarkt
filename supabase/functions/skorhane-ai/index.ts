@@ -666,6 +666,63 @@ async function generateWithFreeProviders(
   (failure as ProviderFailure & { attempts?: unknown }).attempts = attempts;
   throw failure;
 }
+
+function fallbackValue(value: unknown, max = 220): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value).slice(0, max);
+  try { return JSON.stringify(value).slice(0, max); } catch { return ""; }
+}
+function buildCachedContextFallback(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const context = value as Record<string, unknown>;
+  const kind = safeText(context.kind, 32);
+  const label = safeText(context.label, 140) || safeText(context.name, 140) || "Açık sayfa";
+  const lines: string[] = [
+    "**SkorHane mevcut veri özeti**",
+    "Ücretsiz AI sağlayıcılarının tümü şu anda kota veya geçici yoğunluk nedeniyle yanıt veremiyor.",
+    "Aşağıdaki özet, SkorHane'nin açık sayfadan gönderdiği mevcut verilerden oluşturuldu; yapay zekâ analizi değildir.",
+    "",
+    "**" + label + "**",
+  ];
+  if (kind === "match") {
+    const teams = context.teams && typeof context.teams === "object" ? context.teams as Record<string, unknown> : {};
+    const score = context.score && typeof context.score === "object" ? context.score as Record<string, unknown> : {};
+    const status = fallbackValue(context.status);
+    lines.push("Lig: " + (fallbackValue(context.league) || "Veri yok"));
+    lines.push("Tarih: " + (fallbackValue(context.date) || "Veri yok"));
+    lines.push("Durum: " + (status || "Veri yok") + (context.elapsed ? " · " + fallbackValue(context.elapsed) + "'" : ""));
+    lines.push("Skor: " + (fallbackValue(teams.home) || "Ev sahibi") + " " + fallbackValue(score.home) + " - " + fallbackValue(score.away) + " " + (fallbackValue(teams.away) || "Deplasman"));
+    const events = Array.isArray(context.events) ? context.events.slice(-5) as Array<Record<string, unknown>> : [];
+    if (events.length) lines.push("Son olaylar: " + events.map((e) => [fallbackValue(e.minute) ? fallbackValue(e.minute) + "'" : "", fallbackValue(e.team), fallbackValue(e.player), fallbackValue(e.type), fallbackValue(e.detail)].filter(Boolean).join(" · ")).join(" | "));
+    const stats = Array.isArray(context.statistics) ? context.statistics.slice(0, 2) : [];
+    if (stats.length) lines.push("Takım istatistikleri: " + JSON.stringify(stats).slice(0, 900));
+  } else if (kind === "player") {
+    const player = context.player && typeof context.player === "object" ? context.player as Record<string, unknown> : {};
+    lines.push("Takım: " + (fallbackValue(player.current_team) || "Veri yok"));
+    lines.push("Mevki: " + (fallbackValue(player.position) || "Veri yok"));
+    lines.push("Yaş: " + (fallbackValue(player.age) || "Veri yok"));
+    lines.push("Piyasa değeri: " + (fallbackValue(player.market_value) || "Veri yok"));
+    if (context.totals) lines.push("Toplam istatistik: " + JSON.stringify(context.totals).slice(0, 700));
+    if (Array.isArray(context.season_stats) && context.season_stats.length) lines.push("Sezon verileri: " + JSON.stringify(context.season_stats.slice(0, 4)).slice(0, 900));
+    if (Array.isArray(context.recent_matches) && context.recent_matches.length) lines.push("Son maçlar: " + JSON.stringify(context.recent_matches.slice(0, 3)).slice(0, 700));
+  } else if (kind === "team") {
+    const team = context.team && typeof context.team === "object" ? context.team as Record<string, unknown> : {};
+    lines.push("Ülke: " + (fallbackValue(team.country) || "Veri yok"));
+    lines.push("Sezon: " + (fallbackValue(context.season) || "Veri yok"));
+    if (Array.isArray(context.competitions)) lines.push("Organizasyonlar: " + context.competitions.slice(0, 8).map((v) => fallbackValue(v, 80)).filter(Boolean).join(", "));
+    if (Array.isArray(context.player_stats) && context.player_stats.length) lines.push("Oyuncu istatistikleri: " + JSON.stringify(context.player_stats.slice(0, 6)).slice(0, 900));
+    if (Array.isArray(context.matches) && context.matches.length) lines.push("Son maç verileri: " + JSON.stringify(context.matches.slice(-4)).slice(0, 700));
+  } else if (kind === "league" || kind === "standings") {
+    lines.push("Sezon: " + (fallbackValue(context.season) || "Veri yok"));
+    if (Array.isArray(context.tables) && context.tables.length) lines.push("Puan tablosu: " + JSON.stringify(context.tables.slice(0, 3)).slice(0, 1300));
+    if (Array.isArray(context.fixtures) && context.fixtures.length) lines.push("Fikstür: " + JSON.stringify(context.fixtures.slice(0, 4)).slice(0, 800));
+  } else {
+    const compact = Object.fromEntries(Object.entries(context).filter(([key]) => !["displayedAt", "id", "sources"].includes(key)).slice(0, 8));
+    lines.push("Mevcut veriler: " + JSON.stringify(compact).slice(0, 1800));
+  }
+  return lines.join("\n").slice(0, 3600);
+}
+
 async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const message = safeText(body.message, MAX_MESSAGE_CHARS);
   if (!message) return json({ ok: false, schema_version: 1, error: "Mesaj boş olamaz.", code: "EMPTY_MESSAGE" }, 400);
@@ -750,6 +807,27 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     providerResult = await generateWithFreeProviders(preferredProvider, taskType, history, lastContent, outputLimit);
   } catch (error) {
     const failure = error as ProviderFailure;
+    const cachedReply = buildCachedContextFallback(body.match_context);
+    if (cachedReply) {
+      return json({
+        ok: true,
+        schema_version: 1,
+        conversation_id: conversationId,
+        reply: cachedReply,
+        followups: [],
+        confidence: "Veri özeti",
+        user_message_id: null,
+        assistant_message_id: null,
+        provider: "cached_context",
+        primary_provider: preferredProvider,
+        fallback_used: true,
+        task_type: "cached_context",
+        model: "skorhane-cached-context",
+        sources: [],
+        generated_at: new Date().toISOString(),
+        capacity_notice: failure.message || "Ücretsiz AI sağlayıcıları geçici olarak kullanılamıyor.",
+      });
+    }
     return json({
       ok: false,
       schema_version: 1,
