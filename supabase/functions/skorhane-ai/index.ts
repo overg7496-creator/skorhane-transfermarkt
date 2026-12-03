@@ -443,6 +443,27 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(11, "offside", "Offside")]);
   }
 
+  // Penalty-area encroachment is a separate Law 14 case; check it before the goalkeeper-line branch.
+  if (/penaltı/i.test(q) &&
+      /(ceza alanına gir|ceza alanına erken|erken gir|ihlal yap|aynı anda|vuruştan önce|topa vurulmadan)/i.test(q) &&
+      /(hücum|savunma|iki takım|oyuncular|kaleci|vuruşu yapan|gol|kurtar|dışarı|örnek)/i.test(q)) {
+    return finish([
+      "**Temel kural:** Penaltı vuruşunda, vuruş yapılmadan önce kaleci dışındaki oyuncular ceza alanının, ceza yayı alanının ve penaltı noktasının gerisinde; penaltı noktasından en az 9,15 metre uzakta olmalıdır. Oyuncunun erken girmesi tek başına her durumda tekrar kararı doğurmaz; ihlalin oyunu veya rakibi etkilemesi gerekir.",
+      "**Hücum oyuncusu erken girerse:** Gol olursa, erken giriş kaleciyi veya savunmayı etkilediyse penaltı tekrarlanır; etkilemediyse gol geçerlidir. Gol olmazsa ve erken giriş kaleciyi/savunmayı etkilediyse savunma lehine endirekt serbest vuruş verilir; etkilemediyse oyun devam eder.",
+      "**Savunma oyuncusu erken girerse:** Gol olursa gol geçerlidir. Gol olmazsa ve erken giriş vuruşu yapan oyuncuyu etkilediyse penaltı tekrarlanır; etkilemediyse tekrar edilmez ve oyun devam eder.",
+      "**İki takımın oyuncuları da erken girerse:** Her iki takım da ihlal yapmışsa penaltı, topun sonucundan bağımsız olarak tekrarlanır.",
+      "**Kaleci ile vuruşu yapan oyuncu aynı anda ihlal yaparsa:** Kaleci çizgi kuralını ihlal ederken vuruşu yapan oyuncu da kural dışı aldatıcı hareket yaparsa, vuruşu yapan oyuncu ihtar edilir ve savunma takımı lehine endirekt serbest vuruş verilir.",
+      "**Dört örnek:**",
+      "- Hücum oyuncusu erken girer ve gol olur; savunmayı etkilememiştir: **Gol geçerlidir.**",
+      "- Hücum oyuncusu erken girer, kaleciyi etkiler ve top gol olmaz: **Savunma lehine endirekt serbest vuruş.**",
+      "- Savunma oyuncusu erken girer, kaleci penaltıyı kurtarır ve bu giriş vuruşu yapanı etkilemiştir: **Penaltı tekrarlanır.**",
+      "- Her iki takımdan oyuncular erken girer: **Penaltı tekrarlanır.**"
+    ].join("\\n"), [
+      "Penaltıda erken girişin kaleciyi etkilemesi nasıl değerlendirilir?",
+      "Penaltı vuruşunu yapan oyuncunun aldatıcı hareketi hangi durumda ihlaldir?"
+    ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
+  }
+
   if (/penaltı/i.test(q) && /(kaleci|kalecinin|kaleciler)/i.test(q) &&
       /(kural|nasıl|uymalı|durmalı|ayağı|çizgi|öne çık|erken çık|kurtar|gol olursa|tekrar)/i.test(q)) {
     const asksForEarlyMovementOutcome = /(öne çık|erken çık|çizgiden çık|kurtar|gol olursa|tekrar)/i.test(q);
