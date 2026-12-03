@@ -6432,7 +6432,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         shots:pitch.shots||null,
         analyticsCheckedAt:pitch.analyticsCheckedAt||null
       };
-      return {...compact,kind:'match',lineups,liveAnalytics,displayedAt:new Date().toISOString()};
+      return {...compact,kind:'match',lineups,liveAnalytics,pitch_match_id:String(pitch.id||''),displayedAt:new Date().toISOString()};
     }
     if(cur.kind==='player'){
       const it=cur.it||{},info=cur.info||{},stats=cur.stats||{},tm=stats.tm||info.tm||{},bio=Object.assign({},info.bio||{},stats.bio||{});
