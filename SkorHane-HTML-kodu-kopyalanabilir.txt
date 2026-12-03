@@ -4251,7 +4251,7 @@ function renderTeam(){
     const roster=cur.roster||[],ages=roster.map(p=>Number(p.age)).filter(x=>Number.isFinite(x)&&x>14&&x<50),avgAge=ages.length?(ages.reduce((a,b)=>a+b,0)/ages.length).toFixed(1):'—',u23=roster.filter(p=>Number(p.age)>0&&Number(p.age)<23).length;
     const countryKey=v=>{const k=playerNameKey(v);return ({turkey:'turkiye',turkiye:'turkiye',england:'ingiltere',unitedkingdom:'ingiltere',uk:'ingiltere',usa:'abd',unitedstates:'abd',germany:'almanya',spain:'ispanya',italy:'italya',france:'fransa'})[k]||k};const foreign=teamCountry?roster.filter(p=>p.nat||p.nationality).filter(p=>countryKey(p.nat||p.nationality)!==countryKey(teamCountry)).length:null;
     h+='<section class="team-summary-squad"><div class="team-summary-section-head"><b>Kadro Özeti</b><small>'+ (cur.roster?roster.length+' oyuncu':'Kadro verisi yükleniyor…')+'</small></div><div class="team-summary-squad-grid"><div><small>Oyuncu sayısı</small><b>'+(cur.roster?roster.length:'—')+'</b></div><div><small>Yaş ortalaması</small><b>'+avgAge+'</b></div><div><small>23 yaş altı</small><b>'+(cur.roster?u23:'—')+'</b></div><div><small>Yabancı oyuncu</small><b>'+(foreign==null?'—':foreign)+'</b></div></div></section>';
-    const founded=d.team&&(d.team.founded??d.team.foundation_year)??null;
+    const founded=d.team?(d.team.founded??d.team.foundation_year??null):null;
     const titles=d.team?(d.team.championships??d.team.titles??d.team.trophies_count??d.team.league_titles):null;
     const titleFallback=d.team&&d.team.achievementSource||'Transfermarkt başarı kayıtları henüz senkronize edilmedi';
     const foundedFallback=d.team&&d.team.foundedSource||'Transfermarkt profilinde kuruluş yılı sunulmuyor';
