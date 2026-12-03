@@ -351,7 +351,7 @@ type RulebookAnswer = {
 function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
   const q = message.toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
   // Do not turn a match-specific incident into a generic rule explanation.
-  if (/(bu maç|bu karşılaşma|karşılaşmada(?:ki)?\b|maçta(?:ki)?\b|maçın (?:skoru|istatistikleri|kadrosu|olayları|performansı|raporu|analizi)\b|şu pozisyon|bu pozisyon|pozisyonda\b|dünkü maç|bugünkü maç|oyuncu neden kart gördü)/i.test(q)) {
+  if (/(bu maç|bu karşılaşma|(?:bu|şu|o) karşılaşmada(?:ki)?\b|(?:bu|şu|o) maçta(?:ki)?\b|maçın (?:skoru|istatistikleri|kadrosu|olayları|performansı|raporu|analizi)\b|şu pozisyon|bu pozisyon|pozisyonda\b|dünkü maç|bugünkü maç|oyuncu neden kart gördü)/i.test(q)) {
     return null;
   }
   const law = (number: number, slug: string, title: string) => ({
