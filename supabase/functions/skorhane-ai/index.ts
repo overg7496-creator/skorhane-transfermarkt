@@ -509,7 +509,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Elle oynama ihlali olabilir:**",
       "1. Oyuncu elini veya kolunu bilerek topa doğru götürürse.",
       "2. El veya kol, oyuncunun hareketiyle açıklanamayacak biçimde vücudu doğal olmayan şekilde büyütüyorsa ve top kola değerse.",
-      "3. Oyuncu rakip kaleye elinden/kolundan doğrudan gol atarsa veya top eline/k koluna değdikten hemen sonra gol atarsa; bu son iki durumda temas kazara olsa da ihlal verilir.",
+      "3. Oyuncu rakip kaleye elinden/kolundan doğrudan gol atarsa veya top eline/koluna değdikten hemen sonra gol atarsa; bu son iki durumda temas kazara olsa da ihlal verilir.",
       "Buna karşılık topun beklenmedik biçimde, oyuncunun doğal hareketinin parçası olan koluna değmesi tek başına otomatik faul değildir. Hakem temasın şeklini ve kolun konumunu birlikte değerlendirir."
     ].join("\n"), [
       "Kolun doğal olmayan şekilde büyütülmesi ne demektir?",
