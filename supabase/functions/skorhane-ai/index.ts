@@ -451,13 +451,13 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Temel kural:** Penaltı vuruşunda, vuruş yapılmadan önce kaleci dışındaki oyuncular ceza alanının, ceza yayı alanının ve penaltı noktasının gerisinde; penaltı noktasından en az 9,15 metre uzakta olmalıdır. Oyuncunun erken girmesi tek başına her durumda tekrar kararı doğurmaz; ihlalin oyunu veya rakibi etkilemesi gerekir.",
       "**Hücum oyuncusu erken girerse:** Gol olursa, erken giriş kaleciyi veya savunmayı etkilediyse penaltı tekrarlanır; etkilemediyse gol geçerlidir. Gol olmazsa ve erken giriş kaleciyi/savunmayı etkilediyse savunma lehine endirekt serbest vuruş verilir; etkilemediyse oyun devam eder.",
       "**Savunma oyuncusu erken girerse:** Gol olursa gol geçerlidir. Gol olmazsa ve erken giriş vuruşu yapan oyuncuyu etkilediyse penaltı tekrarlanır; etkilemediyse tekrar edilmez ve oyun devam eder.",
-      "**İki takımın oyuncuları da erken girerse:** Her iki takım da ihlal yapmışsa penaltı, topun sonucundan bağımsız olarak tekrarlanır.",
-      "**Kaleci ile vuruşu yapan oyuncu aynı anda ihlal yaparsa:** Kaleci çizgi kuralını ihlal ederken vuruşu yapan oyuncu da kural dışı aldatıcı hareket yaparsa, vuruşu yapan oyuncu ihtar edilir ve savunma takımı lehine endirekt serbest vuruş verilir.",
+      "**İki takımın oyuncuları da erken girerse:** Sadece iki takım oyuncusunun erken girmiş olması otomatik tekrar nedeni değildir; her iki tarafın ihlalinin de oyunu etkilemesi gerekir. Gol olursa: iki taraf da etkilediyse penaltı tekrarlanır; yalnız savunma etkilediyse gol verilir; yalnız hücum etkilediyse penaltı tekrarlanır; hiçbirinin etkisi yoksa gol verilir. Gol olmazsa: iki taraf da etkilediyse veya yalnız savunma etkilediyse penaltı tekrarlanır; yalnız hücum etkilediyse ya da etki yoksa penaltı tekrarlanmaz. Hücum oyuncusunun topa müdahale ederek avantaj sağlaması hâlinde savunma lehine endirekt serbest vuruş verilir.",
+      "**Kaleci ile vuruşu yapan oyuncu aynı anda ihlal yaparsa:** Genel karar penaltının tekrarlanmasıdır. Ancak vuruşu yapan oyuncu ayrıca kural dışı aldatma, yanlış oyuncunun vuruşu kullanması, topu geriye vurma veya kural dışı ikinci dokunuş gibi ayrı bir ihlal yaparsa bu ihlalin özel yaptırımı uygulanır. Örneğin kural dışı aldatmada savunma lehine endirekt serbest vuruş ve vuruşu yapan oyuncuya sarı kart verilir.",
       "**Dört örnek:**",
       "- Hücum oyuncusu erken girer ve gol olur; savunmayı etkilememiştir: **Gol geçerlidir.**",
       "- Hücum oyuncusu erken girer, kaleciyi etkiler ve top gol olmaz: **Savunma lehine endirekt serbest vuruş.**",
       "- Savunma oyuncusu erken girer, kaleci penaltıyı kurtarır ve bu giriş vuruşu yapanı etkilemiştir: **Penaltı tekrarlanır.**",
-      "- Her iki takımdan oyuncular erken girer: **Penaltı tekrarlanır.**"
+      "- Her iki takımdan oyuncular erken girer ve iki tarafın ihlali de sonucu etkiler: **Penaltı tekrarlanır.** Yalnız bir tarafın ihlali etkiliyse karar, topun gol olup olmamasına ve hangi tarafın etkili olduğuna göre değişir."
     ].join("\\n"), [
       "Penaltıda erken girişin kaleciyi etkilemesi nasıl değerlendirilir?",
       "Penaltı vuruşunu yapan oyuncunun aldatıcı hareketi hangi durumda ihlaldir?"
