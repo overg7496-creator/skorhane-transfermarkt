@@ -494,7 +494,10 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "**Direkt serbest vuruş:** Oyuncu topu doğrudan rakip kaleye gönderirse gol olabilir. Genellikle rakibe tekme atma, çelme takma, itme veya elle oynama gibi direkt serbest vuruş gerektiren ihlallerde verilir.",
       "**Endirekt serbest vuruş:** Gol olması için topun vuruştan sonra başka bir oyuncuya dokunması gerekir. Hakem, vuruş kullanılana ve top başka bir oyuncuya dokunana ya da oyun durana kadar kolunu başının üzerinde kaldırır.",
-      "**Doğrudan kaleye giderse:** Direkt vuruş rakip kaleye girerse gol; endirekt vuruş rakip kaleye başka oyuncuya değmeden girerse kale vuruşu olur. Her iki vuruş da doğrudan kullanan takımın kendi kalesine girerse rakibe korner verilir."
+      "**Doğrudan kaleye giderse:** Direkt vuruş rakip kaleye girerse gol; endirekt vuruş rakip kaleye başka oyuncuya değmeden girerse kale vuruşu olur. Her iki vuruş da doğrudan kullanan takımın kendi kalesine girerse rakibe korner verilir.",
+      "**İki somut maç örneği:**",
+      "- **Direkt serbest vuruş:** Ceza alanı dışında bir savunma oyuncusu rakibini çelmeleyerek düşürür. Hakem direkt serbest vuruş verir. Hücum oyuncusu vuruşu doğrudan kaleye gönderir ve top ağlara giderse gol geçerlidir.",
+      "- **Endirekt serbest vuruş:** Kaleci, takım arkadaşının ayağıyla bilerek gönderdiği pası ceza alanında eliyle kontrol eder. Hakem endirekt serbest vuruş verir ve kolunu kaldırır. Bir hücum oyuncusu topu takım arkadaşına dokundurur; ikinci oyuncu şut çekip gol atarsa gol geçerlidir. İlk vuruşta top başka oyuncuya değmeden kaleye girseydi kale vuruşu verilirdi."
     ].join("\n"), [
       "Kaleciye geri pas hangi durumda endirekt serbest vuruş olur?",
       "Endirekt serbest vuruşta hakem kolunu neden kaldırır?"
