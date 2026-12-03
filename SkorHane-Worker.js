@@ -4971,6 +4971,45 @@ async function tmMatchAbsences(env, options={}) {
     message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı."
   };
 }
+function pitchH2HSummaryFromRows(rows, homeName, awayName) {
+  const homeKey=teamSearchKey(homeName),awayKey=teamSearchKey(awayName);
+  const seen=new Set(),matches=[];
+  for(const source of Array.isArray(rows)?rows:[]){
+    if(!source||source.finished===false)continue;
+    const rawHome=source.home&&source.home.name||source.home_team&&source.home_team.name||"";
+    const rawAway=source.away&&source.away.name||source.away_team&&source.away_team.name||"";
+    const rawHomeKey=teamSearchKey(rawHome),rawAwayKey=teamSearchKey(rawAway);
+    const direct=rawHomeKey===homeKey&&rawAwayKey===awayKey;
+    const reverse=rawHomeKey===awayKey&&rawAwayKey===homeKey;
+    if(!direct&&!reverse)continue;
+    const score=source.score||source.scores||source.result||{};
+    const sh=Number(source.score_home??source.home_score??score.home??score.home_score);
+    const sa=Number(source.score_away??source.away_score??score.away??score.away_score);
+    if(!Number.isFinite(sh)||!Number.isFinite(sa))continue;
+    const id=String(source.game_id||source.gameId||source.id||source.time_utc||"");
+    const unique=id||[source.time_utc||source.date||"",rawHomeKey,rawAwayKey,sh,sa].join("|");
+    if(seen.has(unique))continue;
+    seen.add(unique);
+    const home=direct?(source.home||source.home_team||{}):(source.away||source.away_team||{});
+    const away=direct?(source.away||source.away_team||{}):(source.home||source.home_team||{});
+    matches.push({
+      time_utc:source.time_utc||source.date||source.match_date||"",
+      home:{id:String(home.id||""),name:home.name||home.displayName||homeName},
+      away:{id:String(away.id||""),name:away.name||away.displayName||awayName},
+      score_home:direct?sh:sa,
+      score_away:direct?sa:sh,
+      finished:true
+    });
+  }
+  matches.sort((a,b)=>String(b.time_utc||"").localeCompare(String(a.time_utc||"")));
+  let homeWins=0,draws=0,awayWins=0;
+  for(const match of matches){
+    if(match.score_home===match.score_away)draws++;
+    else if(match.score_home>match.score_away)homeWins++;
+    else awayWins++;
+  }
+  return {total_matches:matches.length,home_wins:homeWins,draws,away_wins,recent_matches:matches.slice(0,30)};
+}
 async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   const home=String(homeName||"").trim(),away=String(awayName||"").trim();
   if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
