@@ -12,7 +12,9 @@ const encoder = new TextEncoder();
 // Fixed free-tier model IDs: model selection cannot be overridden by a request or secret.
 const GEMINI_MODEL_DEEP = "gemini-3.8-flash";
 const GEMINI_MODEL_LITE = "gemini-3.5-flash-lite";
-const CLOUDFLARE_MODEL_FAST = "@cf/google/gemma-4-26b-a4b-it";
+// Fast multilingual text model for ordinary chat; preserve Gemma 4 for image input.
+const CLOUDFLARE_MODEL_FAST = "@cf/zai-org/glm-4.7-flash";
+const CLOUDFLARE_MODEL_VISION = "@cf/google/gemma-4-26b-a4b-it";
 const GROQ_MODEL_PRIMARY = "openai/gpt-oss-120b";
 const GROQ_MODEL_SECONDARY = "qwen/qwen3.8-27b";
 const ZAI_TEXT_MODEL = "glm-4.7-flash";
@@ -516,7 +518,9 @@ async function callCloudflare(
   const accountId = (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "").trim();
   const apiToken = (Deno.env.get("CLOUDFLARE_API_TOKEN") || "").trim();
   if (!accountId || !apiToken) throw providerFailure("Cloudflare AI ayarları yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
-  if (!/^@cf\/[a-z0-9-]+\/[a-z0-9.-]+$/i.test(CLOUDFLARE_MODEL_FAST)) {
+  const hasImages = lastContent.some((item) => item.type === "input_image");
+  const model = hasImages ? CLOUDFLARE_MODEL_VISION : CLOUDFLARE_MODEL_FAST;
+  if (!/^@cf\/[a-z0-9-]+\/[a-z0-9.-]+$/i.test(model)) {
     throw providerFailure("Cloudflare model kimliği geçersiz.", 0, "PROVIDER_CONFIGURATION_ERROR");
   }
   const messages: Array<Record<string, unknown>> = [
@@ -525,7 +529,7 @@ async function callCloudflare(
     { role: "user", content: cloudflareImageContent(lastContent) },
   ];
   const response = await fetch(
-    "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + CLOUDFLARE_MODEL_FAST,
+    "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + model,
     {
       method: "POST",
       headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" },
@@ -561,7 +565,7 @@ async function callCloudflare(
   if (data.success === false) throw providerFailure("Cloudflare Workers AI isteği başarısız oldu.", 502);
   const text = extractCloudflareText(data);
   if (!text) throw providerFailure("Cloudflare Workers AI boş yanıt döndürdü.", 502);
-  return { text, provider: "cloudflare", model: CLOUDFLARE_MODEL_FAST, sources: [] };
+  return { text, provider: "cloudflare", model, sources: [] };
 }
 async function callGroq(
   history: Array<{ role: string; content: string }>,
@@ -681,9 +685,11 @@ async function generateWithFreeProviders(
       const errorName = error && typeof error === "object" && "name" in error
         ? String((error as { name?: unknown }).name || "")
         : "";
-      const errorCode = error && typeof error === "object" && "code" in error
-        ? String((error as { code?: unknown }).code || "")
-        : "";
+      const errorCode = errorName === "TimeoutError" || errorName === "AbortError"
+        ? "UPSTREAM_TIMEOUT"
+        : error && typeof error === "object" && "code" in error
+          ? String((error as { code?: unknown }).code || "")
+          : "";
       attempts.push({ provider, status, message });
       console.warn("SkorHane AI provider attempt failed", {
         provider,
@@ -963,7 +969,13 @@ Deno.serve(async (req: Request) => {
       force_gemini_429_test: FORCE_GEMINI_429,
       providers: {
         gemini: { configured: providers.gemini, models: [GEMINI_MODEL_DEEP, GEMINI_MODEL_LITE] },
-        cloudflare: { configured: providers.cloudflare, model: CLOUDFLARE_MODEL_FAST, reject_if_busy: true },
+        cloudflare: {
+        configured: providers.cloudflare,
+        model: CLOUDFLARE_MODEL_FAST,
+        vision_model: CLOUDFLARE_MODEL_VISION,
+        timeout_ms: CLOUDFLARE_PROVIDER_TIMEOUT_MS,
+        reject_if_busy: true,
+      },
         groq: { configured: providers.groq, models: [GROQ_MODEL_PRIMARY, GROQ_MODEL_SECONDARY] },
         zai: { configured: providers.zai, text_model: ZAI_TEXT_MODEL, vision_model: ZAI_VISION_MODEL },
         openrouter: { configured: providers.openrouter, model: OPENROUTER_MODEL },
