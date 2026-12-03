@@ -199,7 +199,7 @@ async function ownedConversation(visitorId: string, conversationId: string) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 function parseFollowups(answer: string) {
-  const marker = /(?:^|\n)Devam edebileceğin sorular\s*:\s*\n([\s\S]*)$/i;
+  const marker = /(?:^|\n)\s*(?:\*\*)?Devam edebileceğin sorular\s*:\s*(?:\*\*)?\s*\n([\s\S]*)$/i;
   const match = answer.match(marker);
   const fallbacks = ["Bu analizi daha ayrıntılı inceleyebilir misin?", "Bu değerlendirmeyi hangi veriler destekliyor?"];
   if (!match) return { answer: answer.trim(), followups: fallbacks };
