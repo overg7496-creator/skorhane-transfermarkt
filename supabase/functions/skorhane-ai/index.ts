@@ -458,6 +458,27 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
+  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş|olur mu|sayılır mı|verilir mi|kararı değişir|aynı hizada|rakibin görüş|bilerek müdahale|kale vuruşu|taç atışı|korner)/i.test(q)) {
+    return finish([
+      "**Ofsayt konumunda olmak tek başına ihlal değildir.** Bir oyuncunun başı, gövdesi veya ayaklarının herhangi bir kısmı rakip yarı sahada (orta saha çizgisi hariç) ve hem toptan hem de sondan ikinci rakip oyuncudan rakip kale çizgisine daha yakınsa ofsayt konumundadır. Eller ve kollar değerlendirmeye katılmaz. Oyuncu topla veya sondan ikinci rakiple aynı hizadaysa ofsayt konumunda değildir.",
+      "**Ofsayt ihlali ne zaman oluşur?** Takım arkadaşı topa oynadığı veya dokunduğu anda ofsayt konumunda bulunan oyuncu, ancak aktif oyuna katılırsa cezalandırılır. Bu; topa dokunmak/oynamak, rakibin görüşünü açıkça kapatmak, rakiple top için mücadele etmek veya rakibin top oynama ya da oynayabilme imkânını açıkça etkileyen bir hareket yapmak olabilir. Topa dokunmamak tek başına oyuncuyu ofsayttan kurtarmaz.",
+      "**Savunmacının topa bilerek müdahalesi:** Savunma oyuncusu topu gerçekten kontrol etme, takım arkadaşına pas verme veya uzaklaştırma imkânına sahip olduğu hâlde topu bilerek oynamaya çalışırsa, hareketi hatalı veya başarısız olsa bile bu genellikle yeni bir oyun değerlendirmesi başlatır ve önceki ofsayt konumu sıfırlanır. Ancak top savunmacıya yalnızca çarpar/sekerek gelirse bu bilerek oynama değildir. Kaleye giden veya kaleye çok yakın topu kurtarmaya yönelik müdahale (kurtarış) da ofsaytı sıfırlamaz.",
+      "**Ofsayt olmayan yeniden başlatmalar:** Oyuncu topu doğrudan kale vuruşundan, taç atışından veya kornerden alırsa ofsayt olmaz. Bu istisnalar yalnızca topun doğrudan ilgili yeniden başlatmadan gelmesi hâlinde geçerlidir.",
+      "**Oyun nasıl başlatılır?** Ofsayt ihlalinde rakip takıma, ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir. İhlal, oyuncunun aktif oyuna katıldığı noktada değerlendirilir; ofsayt pozisyonuna girdiği yerde değil.",
+      "**Örnekler:**",
+      "- Forvet, takım arkadaşı pas verdiği anda ofsayt konumundadır ve topa dokunarak oyuna katılır: ofsayt.",
+      "- Ofsayt konumundaki forvet topa dokunmaz ancak kalecinin görüşünü açıkça kapatır: ofsayt.",
+      "- Ofsayt konumundaki oyuncu rakibin topu oynama imkânını etkileyen bir mücadeleye girer: ofsayt.",
+      "- Savunmacı topu kontrol etmeye veya uzaklaştırmaya bilinçli şekilde çalışır ancak kötü vurur: kurtarış değilse yeni oyun değerlendirmesi doğar; önceki ofsayt konumu nedeniyle otomatik ihlal verilmez.",
+      "- Top savunmacıya yalnızca çarpıp ofsayt konumundaki hücumcuya gider: ofsayt değerlendirmesi sürer.",
+      "- Top doğrudan kale vuruşu, taç atışı veya kornerden gelir: ofsayt yok."
+    ].join("\n"), [
+      "Savunmacının başarısız müdahalesi ile topun savunmacıya çarpıp sekmesi nasıl ayırt edilir?",
+      "Ofsayt ihlalinde endirekt serbest vuruş tam olarak nereden kullanılır?"
+    ], [law(11, "offside", "Offside")]);
+  }
+
+
   if (/(taç atışı|taç atış|taç atarken|taç nasıl|taç kuralı|taç kullanımı)/i.test(q)) {
     return finish([
       "**Taç atışı**, topun tamamı taç çizgisini yerden veya havadan geçtiğinde, topa son dokunan oyuncunun rakip takımına verilir.",
@@ -525,25 +546,6 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ]);
   }
 
-  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş|olur mu|sayılır mı|verilir mi|kararı değişir|aynı hizada|rakibin görüş|bilerek müdahale|kale vuruşu|taç atışı|korner)/i.test(q)) {
-    return finish([
-      "**Ofsayt konumunda olmak tek başına ihlal değildir.** Bir oyuncunun başı, gövdesi veya ayaklarının herhangi bir kısmı rakip yarı sahada (orta saha çizgisi hariç) ve hem toptan hem de sondan ikinci rakip oyuncudan rakip kale çizgisine daha yakınsa ofsayt konumundadır. Eller ve kollar değerlendirmeye katılmaz. Oyuncu topla veya sondan ikinci rakiple aynı hizadaysa ofsayt konumunda değildir.",
-      "**Ofsayt ihlali ne zaman oluşur?** Takım arkadaşı topa oynadığı veya dokunduğu anda ofsayt konumunda bulunan oyuncu, ancak aktif oyuna katılırsa cezalandırılır. Bu; topa dokunmak/oynamak, rakibin görüşünü açıkça kapatmak, rakiple top için mücadele etmek veya rakibin top oynama ya da oynayabilme imkânını açıkça etkileyen bir hareket yapmak olabilir. Topa dokunmamak tek başına oyuncuyu ofsayttan kurtarmaz.",
-      "**Savunmacının topa bilerek müdahalesi:** Savunma oyuncusu topu gerçekten kontrol etme, takım arkadaşına pas verme veya uzaklaştırma imkânına sahip olduğu hâlde topu bilerek oynamaya çalışırsa, hareketi hatalı veya başarısız olsa bile bu genellikle yeni bir oyun değerlendirmesi başlatır ve önceki ofsayt konumu sıfırlanır. Ancak top savunmacıya yalnızca çarpar/sekerek gelirse bu bilerek oynama değildir. Kaleye giden veya kaleye çok yakın topu kurtarmaya yönelik müdahale (kurtarış) da ofsaytı sıfırlamaz.",
-      "**Ofsayt olmayan yeniden başlatmalar:** Oyuncu topu doğrudan kale vuruşundan, taç atışından veya kornerden alırsa ofsayt olmaz. Bu istisnalar yalnızca topun doğrudan ilgili yeniden başlatmadan gelmesi hâlinde geçerlidir.",
-      "**Oyun nasıl başlatılır?** Ofsayt ihlalinde rakip takıma, ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir. İhlal, oyuncunun aktif oyuna katıldığı noktada değerlendirilir; ofsayt pozisyonuna girdiği yerde değil.",
-      "**Örnekler:**",
-      "- Forvet, takım arkadaşı pas verdiği anda ofsayt konumundadır ve topa dokunarak oyuna katılır: ofsayt.",
-      "- Ofsayt konumundaki forvet topa dokunmaz ancak kalecinin görüşünü açıkça kapatır: ofsayt.",
-      "- Ofsayt konumundaki oyuncu rakibin topu oynama imkânını etkileyen bir mücadeleye girer: ofsayt.",
-      "- Savunmacı topu kontrol etmeye veya uzaklaştırmaya bilinçli şekilde çalışır ancak kötü vurur: kurtarış değilse yeni oyun değerlendirmesi doğar; önceki ofsayt konumu nedeniyle otomatik ihlal verilmez.",
-      "- Top savunmacıya yalnızca çarpıp ofsayt konumundaki hücumcuya gider: ofsayt değerlendirmesi sürer.",
-      "- Top doğrudan kale vuruşu, taç atışı veya kornerden gelir: ofsayt yok."
-    ].join("\n"), [
-      "Savunmacının başarısız müdahalesi ile topun savunmacıya çarpıp sekmesi nasıl ayırt edilir?",
-      "Ofsayt ihlalinde endirekt serbest vuruş tam olarak nereden kullanılır?"
-    ], [law(11, "offside", "Offside")]);
-  }
 
   // Penalty-area encroachment is a separate Law 14 case; check it before the goalkeeper-line branch.
   if (/penaltı/i.test(q) &&
