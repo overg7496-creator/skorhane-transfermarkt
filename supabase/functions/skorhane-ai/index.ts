@@ -374,6 +374,7 @@ Yanıt ilkesi:
 - Google Search grounding kullanılmışsa kaynakları ve mümkünse yayın tarihlerini cevapta göster. Arama sonucu ile SkorHane verisi çelişirse iki kaynağı ve tarihlerini açıkça ayır.
 - Yanıtın içine güven düzeyi, güvenlilik etiketi veya bu etiketi açıklayan neden satırı ekleme.
 - Üslubun doğal, saygılı, futbol bilgisi güçlü ve tarafsız olsun. Kullanıcının takımını destekleyen ancak gerçekleri çarpıtmayan bir dil kullan.
+- Kullanıcıya verdiğin tüm yanıtları doğal ve anlaşılır Türkçeyle yaz. İngilizce istatistik adlarını, teknik terimleri veya veri sağlayıcısından gelen alan adlarını olduğu gibi bırakma; Türkçe karşılığını kullan ve gerekiyorsa kısa açıklama ekle. Örneğin "touch" yerine "topa dokunuş", "pass into final third" yerine "rakip kaleye yakın son bölgeye isabetli pas" yaz. "rating" yerine "maç puanı" de. Sayısal değerleri ve oyuncu isimlerini değiştirme.
 - Maç bağlamını yalnızca kullanıcı açıkça seçili karşılaşmayı soruyorsa veya mesajda o karşılaşmanın takımlarını/maçını belirgin biçimde kastediyorsa kullan.
 - Maçın durumunu tarih ve durum koduyla birlikte değerlendir: gelecekteki fikstür "yaklaşan" maçtır; canlı maç "canlı"; FT/AET/PEN tamamlanmış maçtır; ertelenen/iptal edilen/yarıda kalan maçları oynanmış gibi sunma. Sadece tarih geçmiş diye maçın bittiğini varsayma.
 - Kullanıcı "son oynadığı maç" veya "en son maç" diyorsa ilgili takımın en yeni tamamlanmış karşılaşmasını bul. Seçili maç gelecekteyse onu son oynanan maç diye cevaplama; varsa SKORHANE SON TAMAMLANMIŞ MAÇ VERİSİNİ kullan. Bu veri yoksa doğrulanmış arama kaynağı ara; yine bulunamazsa son maçı doğrulayamadığını açıkça söyle.
@@ -1714,7 +1715,9 @@ function livePlayerEvidenceBlock(value: unknown, fetchedPlayerStats: Array<Recor
       "Kullanıcı iki oyuncuyu karşılaştırıyorsa yalnızca o iki ismi ele al; başka oyuncu önerme veya karşılaştırmaya katma.",
       "Oyuncu bazlı puan/istatistik verisi yoksa en iyi oyuncuyu kesin ilan etme. Gol/assist olayları yalnızca skor katkısını gösterir; tek başına maçın en iyi oyuncusu olduğunu kanıtlamaz.",
       "Oyuncu kadroda görünmüyorsa bunu açıkça söyle; başka kulüpteki eski/güncel takım bilgisini bu maçla karıştırma.",
-      "Güven etiketi, güvenlilik etiketi veya güven düzeyi satırı yazma."
+      "Güven etiketi, güvenlilik etiketi veya güven düzeyi satırı yazma.",
+      "Canlı oyuncu sıralamasını Türkçe ve kolay anlaşılır biçimde yaz. İngilizce istatistik adlarını aynen kullanma; touch = topa dokunuş, pass into final third = rakip kaleye yakın son bölgeye pas, key passes = kilit pas, tackles = başarılı müdahale, interceptions = araya girme, shots = şut, shots on target = isabetli şut, saves = kurtarış, duels won = kazanılan ikili mücadele, rating = maç puanı. Sağlayıcıdaki değerleri değiştirmeden Türkçe adlandır.",
+      "Kullanıcı ilk 3 oyuncuyu istiyorsa en az üç oyuncunun doğrulanmış puanı varsa puana göre yüksekten düşüğe tam üç oyuncuyu sırala. Her oyuncu için sıra, ad, takım, maç puanı ve mevcutsa en fazla iki önemli istatistiği Türkçe açıklamayla ver. Üç oyuncunun puanı yoksa eksik sayıda oyuncu uydurma."
     ],
   };
 }
