@@ -383,11 +383,11 @@ async function callGemini(
 ): Promise<ProviderResult> {
   const apiKey = (Deno.env.get("GEMINI_API_KEY") || "").trim();
   if (!apiKey) throw providerFailure("Gemini API anahtarı yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
-  const contents = history.map((item) => ({
+  const contents: Array<Record<string, unknown>> = history.map((item) => ({
     role: item.role === "assistant" ? "model" : "user",
     parts: [{ text: item.content }],
   }));
-  contents.push({ role: "user", parts: imageDataParts(lastContent) } as typeof contents[number]);
+  contents.push({ role: "user", parts: imageDataParts(lastContent) });
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(GEMINI_MODEL_DEEP) + ":generateContent",
     {
