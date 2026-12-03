@@ -603,10 +603,11 @@ function isFinishedFootballFixture(value: unknown, now = Date.now()) {
   const status = footballRecord(fixture.status || match.status);
   const short = footballText(status.short || match.status_short, 24).toUpperCase();
   const long = footballText(status.long || status.name, 80).toLocaleLowerCase("tr-TR");
-  const score = footballRecord(match.goals || match.score || match.scores);
+  const goals = footballRecord(match.goals);
+  const score = footballRecord(match.score || match.scores);
   const fulltime = footballRecord(score.fulltime || score.fullTime);
-  const homeGoals = footballNumber(score.home ?? fulltime.home ?? match.home_score ?? match.score_home);
-  const awayGoals = footballNumber(score.away ?? fulltime.away ?? match.away_score ?? match.score_away);
+  const homeGoals = footballNumber(goals.home ?? score.home ?? fulltime.home ?? match.home_score ?? match.score_home);
+  const awayGoals = footballNumber(goals.away ?? score.away ?? fulltime.away ?? match.away_score ?? match.score_away);
   const date = Date.parse(footballText(fixture.date || match.date, 60));
   const finishedStatus = ["FT", "AET", "PEN", "FT_PEN", "FINISHED", "FULL_TIME", "ENDED"].includes(short) ||
     /finished|full time|match ended|maç tamamlandı|maç sona erdi/i.test(long);
@@ -619,13 +620,14 @@ function compactRecentFootballFixture(value: unknown) {
   const teams = footballRecord(match.teams);
   const home = footballRecord(teams.home);
   const away = footballRecord(teams.away);
-  const goals = footballRecord(match.goals || match.score || match.scores);
-  const fulltime = footballRecord(goals.fulltime || goals.fullTime);
+  const goals = footballRecord(match.goals);
+  const score = footballRecord(match.score || match.scores);
+  const fulltime = footballRecord(score.fulltime || score.fullTime);
   const date = footballText(fixture.date || match.date, 60);
   const homeName = footballText(home.name || match.home_team || match.home, 100);
   const awayName = footballText(away.name || match.away_team || match.away, 100);
-  const homeGoals = footballNumber(goals.home ?? fulltime.home ?? match.home_score ?? match.score_home);
-  const awayGoals = footballNumber(goals.away ?? fulltime.away ?? match.away_score ?? match.score_away);
+  const homeGoals = footballNumber(goals.home ?? score.home ?? fulltime.home ?? match.home_score ?? match.score_home);
+  const awayGoals = footballNumber(goals.away ?? score.away ?? fulltime.away ?? match.away_score ?? match.score_away);
   if (!date || !homeName || !awayName || homeGoals === null || awayGoals === null) return null;
   const status = footballRecord(fixture.status || match.status);
   const league = footballRecord(match.league);
@@ -786,6 +788,32 @@ async function fetchSkorHaneRecentMatchContext(matchContext: unknown, message: s
     ? seasonValue : currentSuperLigSeasonYear();
   return await Promise.all(requestedTeams.slice(0, 2).map((team) => fetchSkorHaneRecentTeamMatches(team, code, season)));
 }
+function buildUnverifiedLastPlayedAnswer(matchContext: unknown, histories: Array<{
+  team: string; lookup_ok: boolean; latest_match: Record<string, unknown> | null;
+  recent_results: Array<Record<string, unknown>>; source_url: string; error_code?: string;
+}>) {
+  const context = footballRecord(matchContext);
+  const teams = footballRecord(context.teams);
+  const home = footballText(teams.home, 100) || "Ev sahibi";
+  const away = footballText(teams.away, 100) || "Deplasman";
+  const kickoff = Date.parse(footballText(context.date, 60));
+  const kickoffText = Number.isFinite(kickoff)
+    ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Istanbul" }).format(new Date(kickoff))
+    : "tarihi doğrulanamayan";
+  const lookupSucceeded = histories.some((history) => history.lookup_ok);
+  const reason = lookupSucceeded
+    ? "SkorHane'nin takım sezon fikstüründe doğrulanabilir tamamlanmış maç kaydı bulunamadı."
+    : "SkorHane'nin takım sezon fikstürüne şu anda erişilemedi ve doğrulanabilir bir dış arama kaynağı da elde edilemedi.";
+  return [
+    "**Son oynanan maçı şu anda doğrulayamıyorum.**",
+    "Açık olan " + home + " - " + away + " karşılaşması " + kickoffText + " tarihinde planlanmış görünüyor. Seçili maç henüz başlamadığı için bu, takımın son oynadığı maç değildir.",
+    reason + " Bu nedenle rakip takım, skor, ilk 11, gol atanlar ve maç istatistikleri hakkında tahminde bulunmayacağım.",
+    "**Devam edebileceğin sorular:**",
+    "1. " + home + " takımının son tamamlanan maçını tekrar kontrol et.",
+    "2. " + away + " takımının son tamamlanan maçını göster."
+  ].join("\n\n");
+}
+
 function skorHaneRecentMatchPromptBlock(histories: Array<{
   team: string; lookup_ok: boolean; latest_match: Record<string, unknown> | null;
   recent_results: Array<Record<string, unknown>>; source_url: string; error_code?: string;
@@ -2336,7 +2364,12 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     providerResult.model === "skorhane-ifab-rulebook-2026-27-v1",
   );
   const confidence = confidenceAssessment.level;
-  const answer = cleanAnswer;
+  const mustAvoidUnverifiedLastMatch = lastPlayedQuestion && hasSelectedMatch &&
+    selectedMatchState === "upcoming" && !hasLastPlayedEvidence &&
+    !(providerResult.provider === "gemini" && Array.isArray(providerResult.sources) && providerResult.sources.length > 0);
+  const answer = mustAvoidUnverifiedLastMatch
+    ? buildUnverifiedLastPlayedAnswer(relevantMatchContext, recentMatchHistories)
+    : cleanAnswer;
 
   const userRows = await dbRequest("sk_ai_messages", {
     method: "POST",
