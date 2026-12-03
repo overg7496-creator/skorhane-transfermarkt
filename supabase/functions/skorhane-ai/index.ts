@@ -504,6 +504,27 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(13, "free-kicks", "Free Kicks")]);
   }
 
+  // Specific back-pass scenario: goalkeeper clearly attempts to kick the ball to release it into play while an opponent intervenes.
+  // Check this before the broader opponent-touch/back-pass branch below.
+  if (/kaleci/i.test(q) &&
+      /(vurmaya çalışırken|vurmaya teşebbüs|uzaklaştırmaya çalışırken|uzaklaştırmak için|oyuna sokmak için)/i.test(q) &&
+      /(rakip|rakibin|rakibe|rakip oyuncu|araya gir|müdahale)/i.test(q) &&
+      /(dokunamaz|hiç dokun|dokunup|kaptır|çarp|sek|kaleciye dön|geri pas)/i.test(q)) {
+    return finish([
+      "**Temel karar:** Takım arkadaşının ayağıyla bilerek gönderdiği geri pasta kaleci, topu oyuna sokmak/uzaklaştırmak amacıyla açıkça ayağıyla vurmaya teşebbüs ederse Law 12'deki istisna uygulanır. Topa hiç temas edememesi, açık ve gerçek bir uzaklaştırma girişimini tek başına geçersiz kılmaz.",
+      "**Rakip girişimi keserse:** Kaleci vuruş hareketini gerçekten başlatıp topu uzaklaştırmaya çalışırken rakip araya girerse, kalecinin açık uzaklaştırma teşebbüsü dikkate alınır. Rakibin müdahalesi nedeniyle topa dokunamaması tek başına geri pas ihlali oluşturmaz.",
+      "**Topa dokunup rakibe kaptırırsa:** Kaleci açıkça uzaklaştırma vuruşu yapar ve top rakibe geçerse, rakibin topu kontrol ederek oynaması hâlinde bu yeni rakip oyunu sonrasındaki dönüş ilk geri pasın otomatik devamı sayılmaz.",
+      "**Top rakibe çarpıp geri dönerse:** Kalecinin açık uzaklaştırma teşebbüsü zaten gerçekleşmişse, topun rakibe çarpıp geri dönmesi ilk geri pas yasağını kendiliğinden yeniden başlatmaz. Ancak kalecinin yaptığı şey açık bir vuruş/uzaklaştırma teşebbüsü değil, yalnızca topu ayağıyla kontrol etmekse istisna uygulanmaz; eliyle tutarsa endirekt serbest vuruş verilir.",
+      "**Üç örnek:**",
+      "- **Topa hiç dokunamaz:** Kaleci geri pası uzaklaştırmak için belirgin bir vuruş yapar ancak rakip araya girip topu keser; kaleci topa temas edemez. Açık uzaklaştırma teşebbüsü varsa, sırf ilk geri pas nedeniyle el kullanma ihlali verilmez.",
+      "- **Topa dokunup kaptırır:** Kaleci geri pasa açıkça vurur, top rakip oyuncuya gider ve rakip topu kontrol ederek oynar. Sonrasında top kaleciye dönerse ilk geri pas tek başına el kullanma yasağı oluşturmaz.",
+      "- **Rakibe çarpıp döner:** Kaleci topu uzaklaştırmak için açıkça vurur; top rakibe çarpıp geri gelir. Bu, yalnızca ayağıyla kontrol etme durumu değildir; Law 12'deki uzaklaştırma teşebbüsü istisnası değerlendirilir."
+    ].join("\\n"), [
+      "Kalecinin ayağını topa doğru hareket ettirmesi hangi durumda açık uzaklaştırma teşebbüsü sayılır?",
+      "Kaleci geri pası sadece ayağıyla kontrol ederse neden istisna uygulanmaz?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
   if (/kaleci/i.test(q) &&
       /(rakip|rakibin|rakibe|rakip oyuncu)/i.test(q) &&
       /(bilinçli oynama|bilinçli şekilde|bilinçli müdahale|sadece sek|sekmesi|çarparak|çarpıp|dokunmadan önce|müdahale)/i.test(q) &&
