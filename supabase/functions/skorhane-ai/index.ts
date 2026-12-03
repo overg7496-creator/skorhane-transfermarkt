@@ -509,15 +509,15 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       /(bilinçli oynama|bilinçli şekilde|bilinçli müdahale|sadece sek|sekmesi|çarparak|çarpıp|dokunmadan önce|müdahale)/i.test(q) &&
       /(geri pas|kaleci|top)/i.test(q)) {
     return finish([
-      "**Temel ayrım:** Takım arkadaşının ayağıyla bilerek kaleciye gönderdiği top, yalnızca rakip oyuncuya çarpıp yön değiştirdi diye geri pas niteliğini kaybetmez. Rakibin topa istemsiz temas etmesi, sektirmesi veya şutun savunmacıya çarpması tek başına yeni bir oyun oluşturmaz.",
-      "**Rakip topu gerçekten bilinçli oynarsa:** Rakip oyuncu top üzerinde kontrol kurup pas verme, topu kazanma veya uzaklaştırma amacıyla bilinçli bir oyun yaparsa bu, basit sekmeden farklıdır; sonrasında kalecinin topu eliyle alması geri pas ihlali olarak değerlendirilmez. Karar, rakibin topu kontrol ederek oynayıp oynamadığına göre verilir.",
+      "**Temel kural:** Takım arkadaşı topu ayağıyla bilerek kaleciye gönderdiğinde, kaleci topu kendi ceza alanında eliyle/koluyla kontrol edemez. Topun rakibe çarpması veya rakibin müdahale etmeye çalışması tek başına bu yasağı kaldırmaz.",
+      "**Rakibin topa dokunması:** Rakibin yalnızca ayağına/vücuduna çarpıp sekme, istemsiz temas veya pası kesmeye yönelik başarısız müdahale, takım arkadaşının bilerek gönderdiği pası yeni bir oyuna dönüştürmez. Rakip gerçekten topun kontrolünü kazanıp ayrı ve yeni bir oyun kurarsa olayın devamı farklı değerlendirilebilir; ancak IFAB Law 12 bu durum için otomatik bir 'bilinçli oynama istisnası' tanımlamaz. Bu nedenle yalnızca rakibin topa dokunduğu gerekçesiyle kalecinin eliyle alabileceği kesin söylenemez.",
       "**Üç örnek:**",
-      "- **Sadece sekme:** Savunmacı topu ayağıyla bilerek kalecisine yollar; top rakibin bacağına çarpıp yön değiştirerek kaleciye gider. Kaleci topu eliyle tutarsa geri pas ihlali vardır; rakibe endirekt serbest vuruş verilir.",
-      "- **Rakibin bilinçli oyunu:** Savunmacının pasına rakip oyuncu yetişir, topu kontrol eder ve bilinçli şekilde başka yöne/kaleye doğru oynar; top daha sonra kaleciye gider. Kaleci topu eliyle alabilir; geri pas ihlali yoktur.",
-      "- **Şutun bloklanması:** Rakip oyuncu kaleye şut çeker, savunmacı şutu bloklar ve top kaleciye düşer. Bu, takım arkadaşının kaleciye bilerek ayakla pası değildir; kaleci topu eliyle alabilir."
+      "- **Sadece sekme:** Savunmacı topu ayağıyla bilerek kalecisine yollar; top rakibin bacağına çarpıp kaleciye gider. Kaleci eliyle tutarsa geri pas ihlali vardır; rakibe endirekt serbest vuruş verilir.",
+      "- **Rakibin müdahale girişimi:** Savunmacının bilerek kaleciye gönderdiği pasa rakip kayarak müdahale eder ancak topu kontrol edemez ve top kaleciye gider. Bu temas tek başına yasağı kaldırmaz; kaleci eliyle tutarsa geri pas ihlali değerlendirilir.",
+      "- **Ayrı yeni oyun:** Rakip oyuncu topu gerçekten kontrolüne alıp bağımsız bir oyun kurar ve topu yeniden oyuna sokar. Bu durumda artık ilk pasın devamı olup olmadığı somut pozisyon üzerinden değerlendirilmelidir; IFAB metni otomatik bir sonuç belirtmez."
     ].join("\\n"), [
-      "Rakibin topu kontrol etmesi ile topun ayağına çarpıp sekmesi nasıl ayırt edilir?",
-      "Kaleci takım arkadaşının hatalı ve zayıf geri pasını tutarsa karar değişir mi?"
+      "Kaleciye bilerek ayakla verilen pasın rakip tarafından kesilmesi hangi durumda yeni oyun sayılır?",
+      "Kaleci geri pası ayağıyla kontrol ettikten sonra topu eliyle alabilir mi?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
