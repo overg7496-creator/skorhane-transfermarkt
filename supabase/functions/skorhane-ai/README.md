@@ -26,6 +26,8 @@ For deep analysis, tactics, reports, comparisons, and image analysis:
 
 For short chat, summaries, and basic recommendations, Cloudflare is tried first, followed by Gemini, Groq, Z.ai, and OpenRouter.
 
+Model IDs are fixed in source code rather than being overrideable through secrets or request parameters. This prevents an accidental model override from routing traffic to a paid model. Do not add model-override secrets.
+
 Each external request has an 8-second timeout, and the total provider chain is limited to 38 seconds. HTTP 429, 5xx, network failures, unsupported capabilities, malformed/empty responses, and timeouts move to the next configured free route. A common JSON response contract is returned irrespective of provider.
 
 If all external providers fail, the function attempts to create a deterministic summary from the current page context already sent by SkorHane (match, player, team, or league). This is explicitly labeled as a data summary, not an AI-generated analysis. When there is no usable page context, the user gets a retryable capacity message.
