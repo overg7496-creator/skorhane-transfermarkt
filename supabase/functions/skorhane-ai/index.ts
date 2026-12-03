@@ -556,12 +556,13 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "1. Top, kale çizgisini geçtiği noktaya en yakın köşe alanının içine yerleştirilir ve hareketsiz olmalıdır.",
       "2. Hücum takımından bir oyuncu topa ayakla vurur. Topa vurulup belirgin biçimde hareket ettiğinde oyuna girer; köşe alanından çıkması gerekmez.",
       "3. Rakip oyuncular, top oyuna girene kadar köşe yayından en az 9,15 metre uzakta durmalıdır.",
-      "4. Korneri kullanan oyuncu, top başka bir oyuncuya dokunmadan önce topa ikinci kez dokunamaz.",
+      "4. Korneri kullanan oyuncu, top başka bir oyuncuya dokunmadan önce topa ikinci kez dokunamaz. Top oyuna girdikten sonra normal bir ikinci dokunuş yaparsa rakip takıma endirekt serbest vuruş verilir. İkinci dokunuş elle oynama ihlaliyse doğrudan serbest vuruş; ihlal kendi ceza alanında gerçekleşirse penaltı verilir.",
       "5. Kornerden doğrudan rakip kaleye gol atılabilir. Top doğrudan korneri kullanan oyuncunun kendi kalesine girerse gol olmaz; rakip takıma korner verilir.",
       "**Üç örnek:**",
       "- **Korner kararı:** Savunma oyuncusu topa son dokunur ve top kale çizgisini geçer; gol olmaz. Hücum takımına korner verilir. Son dokunan hücum oyuncusu olsaydı kale vuruşu verilirdi.",
       "- **Doğrudan rakip kaleye:** Oyuncu korneri kullanır ve top başka kimseye değmeden rakip kaleye girer. Gol geçerlidir.",
-      "- **Doğrudan kendi kalesine:** Oyuncu korneri kullanır ve top başka kimseye değmeden kendi kalesine girer. Gol olmaz; rakip takıma korner verilir."
+      "- **Doğrudan kendi kalesine:** Oyuncu korneri kullanır ve top başka kimseye değmeden kendi kalesine girer. Gol olmaz; rakip takıma korner verilir.",
+      "- **İkinci dokunuş:** Korneri kullanan oyuncu, top başka bir oyuncuya değmeden yeniden oynarsa rakibe endirekt serbest vuruş verilir. Bu ikinci dokunuş elle oynama ihlaliyse doğrudan serbest vuruş; kendi ceza alanındaysa penaltı verilir."
     ].join("\n"), [
       "Korner sırasında top köşe alanından çıkmadan oyuna girebilir mi?",
       "Kornerde rakip oyuncu 9,15 metreden yakın durursa ne olur?"
