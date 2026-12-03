@@ -807,10 +807,7 @@ function buildUnverifiedLastPlayedAnswer(matchContext: unknown, histories: Array
   return [
     "**Son oynanan maçı şu anda doğrulayamıyorum.**",
     "Açık olan " + home + " - " + away + " karşılaşması " + kickoffText + " tarihinde planlanmış görünüyor. Seçili maç henüz başlamadığı için bu, takımın son oynadığı maç değildir.",
-    reason + " Bu nedenle rakip takım, skor, ilk 11, gol atanlar ve maç istatistikleri hakkında tahminde bulunmayacağım.",
-    "**Devam edebileceğin sorular:**",
-    "1. " + home + " takımının son tamamlanan maçını tekrar kontrol et.",
-    "2. " + away + " takımının son tamamlanan maçını göster."
+    reason + " Bu nedenle rakip takım, skor, ilk 11, gol atanlar ve maç istatistikleri hakkında tahminde bulunmayacağım."
   ].join("\n\n");
 }
 
@@ -2370,6 +2367,13 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const answer = mustAvoidUnverifiedLastMatch
     ? buildUnverifiedLastPlayedAnswer(relevantMatchContext, recentMatchHistories)
     : cleanAnswer;
+  if (mustAvoidUnverifiedLastMatch) {
+    const teams = footballRecord(footballRecord(relevantMatchContext).teams);
+    parsed.followups = [
+      (footballText(teams.home, 100) || "Ev sahibi") + " takımının son tamamlanan maçını tekrar kontrol et.",
+      (footballText(teams.away, 100) || "Deplasman") + " takımının son tamamlanan maçını göster.",
+    ];
+  }
 
   const userRows = await dbRequest("sk_ai_messages", {
     method: "POST",
