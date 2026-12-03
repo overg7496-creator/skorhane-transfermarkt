@@ -37,6 +37,8 @@ Yanıt ilkesi:
 - Kullanıcı özellikle "detaylı" isterse kapsamlı analiz yap; aksi halde gereksiz uzatma.
 - Her cevabın sonunda "Devam edebileceğin sorular:" başlığı altında tam 2 kısa, alakalı devam sorusu öner.
 - Güncel veri verilmemişse güncel maç, sakatlık, transfer, kadro veya haber bilgisi uydurma. Bilginin güncelliğini ve eksikliğini açıkça söyle.
+- Bir oyuncunun belirli bir takımda bulunduğunu, maçta oynadığını veya belirli mevkide görev yaptığını yalnızca kullanıcı mesajında ya da sağlanan SkorHane bağlam verisinde açıkça yer alıyorsa söyle. Mevcut kadroyu, ilk 11'i, dizilişi veya oyuncu performansını ezberden tahmin etme.
+- Maç raporunda maç/takım/istatistik/kadro verisi yoksa takım, oyuncu, skor, diziliş, olay veya taktik değişikliği uydurma. Eksik başlıkları açıkça "Veri paylaşılmadı" diye işaretle.
 - İstatistik, tahmin ve yorumları birbirinden ayır. Tahminleri kesin sonuç gibi sunma.
 - Takım ve oyuncu karşılaştırmalarında aynı dönem ve benzer rol/pozisyon verilerini esas al; veri yoksa belirt.
 - Hakem yorumlarında IFAB kuralını ve eldeki görüntünün/verinin sınırlarını ayır; görmediğin pozisyonu değerlendirme.
@@ -330,9 +332,11 @@ function errorStatus(error: unknown) {
 }
 function promptTaskType(message: string, answerLength: string, hasImages: boolean, webSearch: boolean) {
   if (hasImages) return "image_analysis";
+  // A requested report takes precedence over tactical keywords inside report headings.
+  if (/(rapor|maç raporu|maç analiz raporu|maç değerlendirmesi|performans değerlendirmesi)/i.test(message)) return "report";
   if (/(taktik|diziliş|formasyon|oyun planı|pres|savunma kurgusu|hücum organizasyonu)/i.test(message)) return "tactics";
   if (/(karşılaştır|kıyasla|hangisi daha iyi|kim daha iyi|iki oyuncu|çoklu oyuncu)/i.test(message)) return "comparison";
-  if (/(rapor|detaylı analiz|kapsamlı analiz|maç analiz|maç değerlendirmesi|takım analiz|oyuncu analiz|performans analiz|performans değerlendirmesi)/i.test(message)) return "report";
+  if (/(detaylı analiz|kapsamlı analiz|maç analiz|takım analiz|oyuncu analiz|performans analiz)/i.test(message)) return "report";
   if (answerLength === "detailed" || webSearch) return "deep_analysis";
   if (/(öner|tavsiye|hangi oyuncu|kimi takip)/i.test(message)) return "recommendation";
   return "chat";
@@ -340,6 +344,111 @@ function promptTaskType(message: string, answerLength: string, hasImages: boolea
 function isDeepTask(taskType: string) {
   return ["image_analysis", "tactics", "comparison", "report", "deep_analysis"].includes(taskType);
 }
+function hasSelectedMatchContext(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const context = value as Record<string, unknown>;
+  if (context.kind !== "match") return false;
+  const teams = context.teams && typeof context.teams === "object"
+    ? context.teams as Record<string, unknown> : {};
+  return Boolean(
+    safeText(context.id, 120) ||
+    safeText(context.label, 160) ||
+    (safeText(teams.home, 100) && safeText(teams.away, 100))
+  );
+}
+function hasStructuredMatchEvidence(value: unknown) {
+  if (!hasSelectedMatchContext(value)) return false;
+  const context = value as Record<string, unknown>;
+  const score = context.score && typeof context.score === "object"
+    ? context.score as Record<string, unknown> : {};
+  const hasScore = score.home !== null && score.home !== undefined &&
+    score.away !== null && score.away !== undefined;
+  const hasEvents = Array.isArray(context.events) && context.events.length > 0;
+  const hasStatistics = Array.isArray(context.statistics) && context.statistics.some((item) => {
+    if (!item || typeof item !== "object") return false;
+    const values = (item as Record<string, unknown>).values;
+    return Array.isArray(values) && values.length > 0;
+  });
+  const hasLineups = Array.isArray(context.lineups) && context.lineups.some((item) => {
+    if (!item || typeof item !== "object") return false;
+    const lineup = item as Record<string, unknown>;
+    return (Array.isArray(lineup.starting) && lineup.starting.length > 0) ||
+      (Array.isArray(lineup.substitutes) && lineup.substitutes.length > 0);
+  });
+  return hasScore || hasEvents || hasStatistics || hasLineups;
+}
+function hasReportEvidence(message: string, matchContext: unknown) {
+  if (hasSelectedMatchContext(matchContext)) return true;
+  const teamPair = /[\p{L}\p{N}][\p{L}\p{N} .’'&-]{1,48}\s+(?:ile|vs\.?|v\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .’'&-]{1,48}/iu.test(message);
+  const score = /(?<!\d)\d{1,2}\s*[-–:]\s*\d{1,2}(?!\s*[-–:]\s*\d)/.test(message);
+  const matchDetails = /\b(ilk\s*11|kadrolar|topa sahip olma|şut sayısı|maç istatistikleri|maç olayları|skor|oyuncu değişikliği|kırmızı kart|sarı kart)\b/i.test(message);
+  return teamPair && (score || matchDetails);
+}
+function stripModelConfidenceLines(answer: string) {
+  return answer.split(/\r?\n/)
+    .filter((line) => {
+      const normalized = line.trim().replace(/^[\s>*_#-]+/, "").toLowerCase();
+      return !normalized.startsWith("güven düzeyi") &&
+        !normalized.startsWith("güven:") &&
+        !normalized.startsWith("nedeni:") &&
+        !normalized.startsWith("neden:");
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+function buildMissingMatchReportAnswer() {
+  return [
+    "**Güvenilir bir maç raporu hazırlamak için karşılaşma verisi eksik.**",
+    "Mesajında belirli bir maç veya doğrulanabilir maç verisi bulunmadığı için takım, oyuncu, diziliş, skor ve maç olaylarını tahmin etmeyeceğim.",
+    "**Hücum:** Veri paylaşılmadı; hücum organizasyonları değerlendirilemiyor.",
+    "**Savunma:** Veri paylaşılmadı; savunma yerleşimi ve savunma hataları değerlendirilemiyor.",
+    "**Orta saha:** Veri paylaşılmadı; topa sahip olma ve orta saha üstünlüğü hakkında hüküm verilemiyor.",
+    "**Oyuncu Performansı:** İlk 11 ve oyuncu istatistikleri paylaşılmadı.",
+    "**Taktiksel Değişiklikler:** Oyuncu değişiklikleri ve diziliş değişimleri paylaşılmadı.",
+    "**Maçın Kırılma Noktaları:** Gol, kart, önemli pozisyon ve maç olayları paylaşılmadı.",
+    "**Raporu tamamlamak için gerekenler:** Hangi iki takımın hangi maçını analiz edeceğim, skor ve mümkünse ilk 11'ler, maç istatistikleri ile önemli olaylar. Elindeki bilgileri göndermen yeterli.",
+    "**Devam edebileceğin sorular:**",
+    "1. Hangi iki takımın hangi maçını analiz etmeliyim?",
+    "2. Maçın skorunu, ilk 11'lerini veya istatistiklerini paylaşabilir misin?"
+  ].join("\n\n");
+}
+function assessConfidence(
+  taskType: string,
+  hasReportInput: boolean,
+  hasStructuredEvidence: boolean,
+  sources: Array<Record<string, unknown>>,
+  fallbackUsed: boolean,
+  requiresFreshInfo: boolean,
+  hasSelectedMatch: boolean,
+) {
+  if (taskType === "report" && !hasReportInput) {
+    return { level: "Düşük", reason: "Belirli bir karşılaşma veya doğrulanabilir maç verisi paylaşılmadı." };
+  }
+  if (requiresFreshInfo && !hasSelectedMatch && sources.length === 0) {
+    return { level: "Düşük", reason: "Güncel bilgiyi doğrulayacak maç bağlamı veya kaynak bulunmuyor." };
+  }
+  if (fallbackUsed && !hasStructuredEvidence && sources.length === 0) {
+    return { level: "Orta", reason: "Yanıt yedek sağlayıcıdan üretildi ve bağımsız doğrulama verisi bulunmuyor." };
+  }
+  if (hasStructuredEvidence && !fallbackUsed) {
+    return { level: "Yüksek", reason: "Değerlendirme, sağlanan maç skoru, olayları, istatistikleri veya kadro verilerine dayanıyor." };
+  }
+  if (sources.length > 0 && !fallbackUsed) {
+    return { level: "Yüksek", reason: "Değerlendirme sağlanan kaynaklarla destekleniyor." };
+  }
+  return { level: "Orta", reason: "Değerlendirme genel futbol bilgisi ve mevcut sınırlı bağlamla yapılmıştır." };
+}
+type ProviderExecutionResult = {
+  text: string;
+  provider: ProviderName | "guardrail";
+  model: string;
+  sources: Array<Record<string, unknown>>;
+  primary_provider: ProviderName | "guardrail";
+  fallback_used: boolean;
+  task_type: string;
+};
+
 function extractGeminiText(data: Record<string, unknown>) {
   const candidates = Array.isArray(data.candidates) ? data.candidates as Array<Record<string, unknown>> : [];
   const candidate = candidates[0] || {};
@@ -807,6 +916,9 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     ? JSON.stringify(body.match_context).slice(0, 14000)
     : "";
   const taskType = promptTaskType(message, answerLength, Array.isArray(body.images) && body.images.length > 0, requiresFreshInfo);
+  const hasReportInput = hasReportEvidence(message, body.match_context);
+  const hasStructuredEvidence = hasStructuredMatchEvidence(body.match_context);
+  const hasSelectedMatch = hasSelectedMatchContext(body.match_context);
   const preferredProvider: ProviderName = isDeepTask(taskType) ? "gemini" : "cloudflare";
 
   const historyRows = await dbRequest(queryPath("sk_ai_messages", {
@@ -850,9 +962,21 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   }
 
   const outputLimit = answerLength === "short" ? 650 : answerLength === "detailed" ? 2200 : 1400;
-  let providerResult: Awaited<ReturnType<typeof generateWithFreeProviders>>;
+  let providerResult: ProviderExecutionResult;
   try {
-    providerResult = await generateWithFreeProviders(preferredProvider, taskType, history, lastContent, outputLimit);
+    if (taskType === "report" && !hasReportInput) {
+      providerResult = {
+        text: buildMissingMatchReportAnswer(),
+        provider: "guardrail",
+        model: "skorhane-report-data-guard-v1",
+        sources: [],
+        primary_provider: "guardrail",
+        fallback_used: false,
+        task_type: taskType,
+      };
+    } else {
+      providerResult = await generateWithFreeProviders(preferredProvider, taskType, history, lastContent, outputLimit);
+    }
   } catch (error) {
     const failure = error as ProviderFailure;
     const cachedReply = buildCachedContextFallback(body.match_context);
@@ -887,9 +1011,23 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
 
   const rawAnswer = providerResult.text;
   const parsed = parseFollowups(rawAnswer);
-  const answer = parsed.answer || rawAnswer;
-  const confidence = (answer.match(/Güven düzeyi\s*:\s*(Yüksek|Orta|Düşük)/i) || [])[1] || "Orta";
+  const cleanAnswer = stripModelConfidenceLines(parsed.answer || rawAnswer);
   const sources = providerResult.sources;
+  const confidenceAssessment = assessConfidence(
+    taskType,
+    hasReportInput,
+    hasStructuredEvidence,
+    sources,
+    providerResult.fallback_used,
+    requiresFreshInfo,
+    hasSelectedMatch,
+  );
+  const confidence = confidenceAssessment.level;
+  const answer = [
+    cleanAnswer,
+    "**Güven Düzeyi:** " + confidence,
+    "**Nedeni:** " + confidenceAssessment.reason,
+  ].filter(Boolean).join("\n\n");
 
   const userRows = await dbRequest("sk_ai_messages", {
     method: "POST",
