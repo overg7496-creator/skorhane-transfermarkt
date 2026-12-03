@@ -9,9 +9,16 @@ const corsHeaders = {
 };
 
 const encoder = new TextEncoder();
-const GEMINI_MODEL_DEEP = (Deno.env.get("SKORHANE_GEMINI_MODEL") || "gemini-3-flash-preview").trim();
+const GEMINI_MODEL_DEEP = (Deno.env.get("SKORHANE_GEMINI_MODEL") || "gemini-3.8-flash").trim();
+const GEMINI_MODEL_LITE = (Deno.env.get("SKORHANE_GEMINI_LITE_MODEL") || "gemini-3.5-flash-lite").trim();
 const CLOUDFLARE_MODEL_FAST = (Deno.env.get("CLOUDFLARE_AI_MODEL") || "@cf/google/gemma-4-26b-a4b-it").trim();
-const PROVIDER_TIMEOUT_MS = 9500;
+const GROQ_MODEL_PRIMARY = (Deno.env.get("GROQ_AI_MODEL") || "openai/gpt-oss-120b").trim();
+const GROQ_MODEL_SECONDARY = (Deno.env.get("GROQ_AI_FALLBACK_MODEL") || "qwen/qwen3.8-27b").trim();
+const ZAI_TEXT_MODEL = (Deno.env.get("ZAI_AI_MODEL") || "glm-4.7-flash").trim();
+const ZAI_VISION_MODEL = (Deno.env.get("ZAI_VISION_MODEL") || "glm-4.6v-flash").trim();
+const OPENROUTER_MODEL = (Deno.env.get("OPENROUTER_AI_MODEL") || "openrouter/free").trim();
+const PROVIDER_TIMEOUT_MS = 8000;
+const TOTAL_PROVIDER_BUDGET_MS = 38000;
 const CHAT_HISTORY_LIMIT = 8;
 // Only enable temporarily through a private Supabase secret while testing failover.
 const FORCE_GEMINI_429 = Deno.env.get("SKORHANE_TEST_FORCE_GEMINI_429") === "true";
@@ -275,7 +282,7 @@ async function loadPreferences(visitorId: string) {
   }));
   return Array.isArray(rows) ? rows[0] || null : null;
 }
-type ProviderName = "gemini" | "cloudflare";
+type ProviderName = "gemini" | "cloudflare" | "groq" | "zai" | "openrouter";
 type ProviderResult = {
   text: string;
   provider: ProviderName;
@@ -291,6 +298,9 @@ function configuredProviders() {
       (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "").trim() &&
       (Deno.env.get("CLOUDFLARE_API_TOKEN") || "").trim()
     ),
+    groq: Boolean((Deno.env.get("GROQ_API_KEY") || "").trim()),
+    zai: Boolean((Deno.env.get("ZAI_API_KEY") || "").trim()),
+    openrouter: Boolean((Deno.env.get("OPENROUTER_API_KEY") || "").trim()),
   };
 }
 function providerFailure(message: string, status = 0, code = "AI_PROVIDER_ERROR"): ProviderFailure {
@@ -376,43 +386,125 @@ function cloudflareImageContent(lastContent: Array<Record<string, unknown>>) {
     ...images.map((item) => ({ type: "image_url", image_url: { url: String(item.image_url) } })),
   ];
 }
+function extractOpenAICompatibleText(data: Record<string, unknown>) {
+  const choices = Array.isArray(data.choices) ? data.choices as Array<Record<string, unknown>> : [];
+  const message = choices[0]?.message && typeof choices[0].message === "object"
+    ? choices[0].message as Record<string, unknown> : {};
+  const content = message.content;
+  if (typeof content === "string") return content.trim();
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object" && "text" in part) return String((part as Record<string, unknown>).text || "");
+      return "";
+    }).filter(Boolean).join("\n").trim();
+  }
+  return "";
+}
+function openAICompatibleMessages(
+  history: Array<{ role: string; content: string }>,
+  lastContent: Array<Record<string, unknown>>,
+  supportsVision: boolean,
+) {
+  const messages: Array<Record<string, unknown>> = [
+    { role: "system", content: SYSTEM_INSTRUCTIONS },
+    ...history.map((item) => ({ role: item.role, content: item.content })),
+  ];
+  const images = lastContent.filter((item) => item.type === "input_image");
+  if (images.length && !supportsVision) {
+    throw providerFailure("Bu model görsel girdisini desteklemiyor.", 415, "VISION_NOT_SUPPORTED");
+  }
+  messages.push({
+    role: "user",
+    content: supportsVision ? cloudflareImageContent(lastContent) : lastContent
+      .filter((item) => item.type === "input_text")
+      .map((item) => String(item.text || ""))
+      .join("\n"),
+  });
+  return messages;
+}
+async function callOpenAICompatibleProvider(
+  provider: "groq" | "zai" | "openrouter",
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  history: Array<{ role: string; content: string }>,
+  lastContent: Array<Record<string, unknown>>,
+  outputLimit: number,
+  timeoutMs: number,
+  supportsVision = false,
+): Promise<ProviderResult> {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: openAICompatibleMessages(history, lastContent, supportsVision),
+      max_tokens: outputLimit,
+      temperature: 0.55,
+      stream: false,
+    }),
+    signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+  });
+  const raw = await response.text();
+  if (!response.ok) throw providerFailure(provider + " sağlayıcı hatası.", response.status);
+  let data: Record<string, unknown>;
+  try { data = JSON.parse(raw); } catch { throw providerFailure(provider + " cevabı JSON olarak okunamadı.", 502); }
+  const text = extractOpenAICompatibleText(data);
+  if (!text) throw providerFailure(provider + " boş yanıt döndürdü.", 502);
+  return { text, provider, model: safeText(data.model, 160) || model, sources: [] };
+}
 async function callGemini(
   history: Array<{ role: string; content: string }>,
   lastContent: Array<Record<string, unknown>>,
   outputLimit: number,
+  deadline: number,
 ): Promise<ProviderResult> {
   const apiKey = (Deno.env.get("GEMINI_API_KEY") || "").trim();
   if (!apiKey) throw providerFailure("Gemini API anahtarı yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
+  const models = [...new Set([GEMINI_MODEL_DEEP, GEMINI_MODEL_LITE])];
   const contents: Array<Record<string, unknown>> = history.map((item) => ({
     role: item.role === "assistant" ? "model" : "user",
     parts: [{ text: item.content }],
   }));
   contents.push({ role: "user", parts: imageDataParts(lastContent) });
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(GEMINI_MODEL_DEEP) + ":generateContent",
-    {
-      method: "POST",
-      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTIONS }] },
-        contents,
-        generationConfig: { maxOutputTokens: outputLimit, temperature: 0.55 },
-      }),
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-    },
-  );
-  const raw = await response.text();
-  if (!response.ok) throw providerFailure("Gemini sağlayıcı hatası.", response.status);
-  let data: Record<string, unknown>;
-  try { data = JSON.parse(raw); } catch { throw providerFailure("Gemini cevabı JSON olarak okunamadı.", 502); }
-  const text = extractGeminiText(data);
-  if (!text) throw providerFailure("Gemini boş yanıt döndürdü.", 502);
-  return { text, provider: "gemini", model: GEMINI_MODEL_DEEP, sources: [] };
+  let lastError: unknown = providerFailure("Gemini model listesi boş.", 503);
+  for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 100) break;
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+        {
+          method: "POST",
+          headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTIONS }] },
+            contents,
+            generationConfig: { maxOutputTokens: outputLimit, temperature: 0.55 },
+          }),
+          signal: AbortSignal.timeout(Math.min(PROVIDER_TIMEOUT_MS, remaining)),
+        },
+      );
+      const raw = await response.text();
+      if (!response.ok) throw providerFailure("Gemini sağlayıcı hatası.", response.status);
+      let data: Record<string, unknown>;
+      try { data = JSON.parse(raw); } catch { throw providerFailure("Gemini cevabı JSON olarak okunamadı.", 502); }
+      const text = extractGeminiText(data);
+      if (!text) throw providerFailure("Gemini boş yanıt döndürdü.", 502);
+      return { text, provider: "gemini", model, sources: [] };
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableProviderStatus(errorStatus(error))) break;
+    }
+  }
+  throw lastError;
 }
 async function callCloudflare(
   history: Array<{ role: string; content: string }>,
   lastContent: Array<Record<string, unknown>>,
   outputLimit: number,
+  timeoutMs: number,
 ): Promise<ProviderResult> {
   const accountId = (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "").trim();
   const apiToken = (Deno.env.get("CLOUDFLARE_API_TOKEN") || "").trim();
@@ -431,7 +523,7 @@ async function callCloudflare(
       method: "POST",
       headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" },
       body: JSON.stringify({ messages, max_tokens: outputLimit, temperature: 0.55 }),
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
     },
   );
   const raw = await response.text();
@@ -443,6 +535,79 @@ async function callCloudflare(
   if (!text) throw providerFailure("Cloudflare Workers AI boş yanıt döndürdü.", 502);
   return { text, provider: "cloudflare", model: CLOUDFLARE_MODEL_FAST, sources: [] };
 }
+async function callGroq(
+  history: Array<{ role: string; content: string }>,
+  lastContent: Array<Record<string, unknown>>,
+  outputLimit: number,
+  deadline: number,
+): Promise<ProviderResult> {
+  const apiKey = (Deno.env.get("GROQ_API_KEY") || "").trim();
+  if (!apiKey) throw providerFailure("Groq API anahtarı yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
+  const models = [...new Set([GROQ_MODEL_PRIMARY, GROQ_MODEL_SECONDARY])];
+  let lastError: unknown = providerFailure("Groq model listesi boş.", 503);
+  for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 100) break;
+    try {
+      return await callOpenAICompatibleProvider(
+        "groq",
+        "https://api.groq.com/openai/v1/chat/completions",
+        apiKey,
+        model,
+        history,
+        lastContent,
+        outputLimit,
+        Math.min(PROVIDER_TIMEOUT_MS, remaining),
+        false,
+      );
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableProviderStatus(errorStatus(error))) break;
+    }
+  }
+  throw lastError;
+}
+async function callZai(
+  history: Array<{ role: string; content: string }>,
+  lastContent: Array<Record<string, unknown>>,
+  outputLimit: number,
+  timeoutMs: number,
+): Promise<ProviderResult> {
+  const apiKey = (Deno.env.get("ZAI_API_KEY") || "").trim();
+  if (!apiKey) throw providerFailure("Z.ai API anahtarı yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
+  const hasImages = lastContent.some((item) => item.type === "input_image");
+  return await callOpenAICompatibleProvider(
+    "zai",
+    "https://api.z.ai/api/paas/v4/chat/completions",
+    apiKey,
+    hasImages ? ZAI_VISION_MODEL : ZAI_TEXT_MODEL,
+    history,
+    lastContent,
+    outputLimit,
+    timeoutMs,
+    hasImages,
+  );
+}
+async function callOpenRouter(
+  history: Array<{ role: string; content: string }>,
+  lastContent: Array<Record<string, unknown>>,
+  outputLimit: number,
+  timeoutMs: number,
+): Promise<ProviderResult> {
+  const apiKey = (Deno.env.get("OPENROUTER_API_KEY") || "").trim();
+  if (!apiKey) throw providerFailure("OpenRouter API anahtarı yapılandırılmamış.", 0, "PROVIDER_NOT_CONFIGURED");
+  return await callOpenAICompatibleProvider(
+    "openrouter",
+    "https://openrouter.ai/api/v1/chat/completions",
+    apiKey,
+    OPENROUTER_MODEL,
+    history,
+    lastContent,
+    outputLimit,
+    timeoutMs,
+    true,
+  );
+}
 async function generateWithFreeProviders(
   preferred: ProviderName,
   taskType: string,
@@ -451,17 +616,30 @@ async function generateWithFreeProviders(
   outputLimit: number,
 ) {
   const configured = configuredProviders();
-  const order: ProviderName[] = preferred === "gemini" ? ["gemini", "cloudflare"] : ["cloudflare", "gemini"];
+  const order: ProviderName[] = preferred === "gemini"
+    ? ["gemini", "cloudflare", "groq", "zai", "openrouter"]
+    : ["cloudflare", "gemini", "groq", "zai", "openrouter"];
   const attempts: Array<{ provider: ProviderName; status: number; message: string }> = [];
+  const deadline = Date.now() + TOTAL_PROVIDER_BUDGET_MS;
+
   for (const provider of order) {
     if (!configured[provider]) continue;
+    const remaining = deadline - Date.now();
+    if (remaining <= 100) break;
     try {
-      if (provider === "gemini" && FORCE_GEMINI_429) {
-        throw providerFailure("Test amaçlı Gemini 429 simülasyonu.", 429, "FORCED_GEMINI_429");
+      let result: ProviderResult;
+      if (provider === "gemini") {
+        if (FORCE_GEMINI_429) throw providerFailure("Test amaçlı Gemini 429 simülasyonu.", 429, "FORCED_GEMINI_429");
+        result = await callGemini(history, lastContent, outputLimit, deadline);
+      } else if (provider === "cloudflare") {
+        result = await callCloudflare(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
+      } else if (provider === "groq") {
+        result = await callGroq(history, lastContent, outputLimit, deadline);
+      } else if (provider === "zai") {
+        result = await callZai(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
+      } else {
+        result = await callOpenRouter(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
       }
-      const result = provider === "gemini"
-        ? await callGemini(history, lastContent, outputLimit)
-        : await callCloudflare(history, lastContent, outputLimit);
       return {
         ...result,
         primary_provider: preferred,
@@ -473,22 +651,21 @@ async function generateWithFreeProviders(
       const message = error instanceof Error ? error.message : "Bilinmeyen sağlayıcı hatası.";
       attempts.push({ provider, status, message });
       console.warn("SkorHane AI provider attempt failed", { provider, status, taskType });
-      // Provider failures should never lead to a paid provider. Try only the other configured free provider.
+      // Never attempt any paid route. Continue only through configured free providers.
       if (!isRetryableProviderStatus(status) && status !== 0) continue;
     }
   }
-  const anyConfigured = configured.gemini || configured.cloudflare;
+  const anyConfigured = Object.values(configured).some(Boolean);
   const failure = providerFailure(
     anyConfigured
       ? "Ücretsiz AI sağlayıcıları şu anda yanıt veremiyor. Kota veya geçici yoğunluk nedeniyle biraz sonra tekrar dene."
-      : "Ücretsiz AI bağlantıları henüz yapılandırılmadı. Gemini ve Cloudflare anahtarları eklenince AI kullanıma açılacak.",
+      : "Ücretsiz AI bağlantıları henüz yapılandırılmadı. Gemini, Cloudflare, Groq, Z.ai veya OpenRouter anahtarları eklenince AI kullanıma açılacak.",
     503,
     anyConfigured ? "AI_CAPACITY_EXHAUSTED" : "AI_NOT_CONFIGURED",
   );
   (failure as ProviderFailure & { attempts?: unknown }).attempts = attempts;
   throw failure;
 }
-
 async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const message = safeText(body.message, MAX_MESSAGE_CHARS);
   if (!message) return json({ ok: false, schema_version: 1, error: "Mesaj boş olamaz.", code: "EMPTY_MESSAGE" }, 400);
@@ -656,13 +833,20 @@ Deno.serve(async (req: Request) => {
     return json({
       ok: true,
       service: "skorhane-ai",
-      ai_ready: providers.gemini || providers.cloudflare,
+      ai_ready: Object.values(providers).some(Boolean),
       paid_provider_enabled: false,
+      provider_order_deep: ["gemini", "cloudflare", "groq", "zai", "openrouter"],
+      provider_order_quick: ["cloudflare", "gemini", "groq", "zai", "openrouter"],
       history_messages: CHAT_HISTORY_LIMIT,
+      timeout_per_attempt_ms: PROVIDER_TIMEOUT_MS,
+      total_provider_budget_ms: TOTAL_PROVIDER_BUDGET_MS,
       force_gemini_429_test: FORCE_GEMINI_429,
       providers: {
-        gemini: { configured: providers.gemini, model: GEMINI_MODEL_DEEP },
+        gemini: { configured: providers.gemini, models: [GEMINI_MODEL_DEEP, GEMINI_MODEL_LITE] },
         cloudflare: { configured: providers.cloudflare, model: CLOUDFLARE_MODEL_FAST },
+        groq: { configured: providers.groq, models: [GROQ_MODEL_PRIMARY, GROQ_MODEL_SECONDARY] },
+        zai: { configured: providers.zai, text_model: ZAI_TEXT_MODEL, vision_model: ZAI_VISION_MODEL },
+        openrouter: { configured: providers.openrouter, model: OPENROUTER_MODEL },
       },
     });
   }
