@@ -439,12 +439,13 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       return finish([
         "**Kaleci, topa vurulduğu anda en az bir ayağının bir kısmını kale çizgisine temas ettirmeli, çizgi hizasında tutmalı veya çizginin gerisinde bulundurmalıdır.** İki ayağının da çizginin önünde olması ihlaldir.",
         "**Hakemin kararı topun sonucuna göre değişir:**",
-        "1. **Top kaleye girerse gol geçerlidir.** Kalecinin çizgiden erken çıkmış olması golü iptal ettirmez.",
-        "2. **Kaleci öne çıkarak topu kurtarır ve golü önlerse penaltı tekrarlanır.** Kaleci ilk ihlalinde uyarılır; aynı maçta sonraki ihlallerinde sarı kart görür.",
-        "3. **Top kaleyi bulmaz veya direkten dönüp oyuna girmezse** penaltı otomatik olarak tekrarlanmaz. Kalecinin öne çıkmasının vuruşu yapan oyuncuyu açıkça etkilediği durumda tekrar edilir; aksi hâlde oyun devam eder.",
+        "1. **Top doğrudan kaleye girerse gol geçerlidir.** Kalecinin çizgiden erken çıkmış olması golü iptal ettirmez.",
+        "2. **Kaleci öne çıkarak topu kurtarır ve topun kaleye girmesini önlerse penaltı tekrarlanır.** Kaleci ilk ihlalinde uyarılır; aynı maçta sonraki ihlallerinde sarı kart görür.",
+        "3. **Kaleci topu kurtardıktan sonra top döner ve hücum oyuncusu gol atarsa hakem avantajı uygular ve golü verir; penaltı tekrarlanmaz.**",
+        "4. **Top kaleyi bulmaz veya direkten dönüp oyuna girmezse** penaltı otomatik olarak tekrarlanmaz. Kalecinin öne çıkmasının vuruşu yapan oyuncuyu açıkça etkilediği durumda tekrar edilir; aksi hâlde oyun devam eder.",
         "**İki örnek:**",
         "- Kaleci çizgiden erken çıkar ama şut ağlarla buluşur: **Gol verilir.**",
-        "- Kaleci çizgiden erken çıkar ve şutu kurtarır: **Penaltı tekrarlanır;** kaleci ilk ihlalse uyarılır."
+        "- Kaleci çizgiden erken çıkar ve şutu kurtarır; top döner ve hücum oyuncusu tamamlar: **Gol verilir (avantaj).** Topu kontrol edip oyunu durdurduğu ve golü önlediği durumda ise penaltı tekrarlanır."
       ].join("\n"), [
         "Kaleci penaltıyı kurtarır ama top direkten dönerse karar değişir mi?",
         "Kalecinin penaltıda ilk ihlali ile sonraki ihlali arasındaki kart farkı nedir?"
