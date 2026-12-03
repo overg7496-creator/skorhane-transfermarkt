@@ -510,11 +510,11 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       /(geri pas|kaleci|top)/i.test(q)) {
     return finish([
       "**Temel kural:** Takım arkadaşı topu ayağıyla bilerek kaleciye gönderdiğinde, kaleci topu kendi ceza alanında eliyle/koluyla kontrol edemez. Topun rakibe çarpması veya rakibin müdahale etmeye çalışması tek başına bu yasağı kaldırmaz.",
-      "**Rakibin topa dokunması:** Rakibin yalnızca ayağına/vücuduna çarpıp sekme, istemsiz temas veya pası kesmeye yönelik başarısız müdahale, takım arkadaşının bilerek gönderdiği pası yeni bir oyuna dönüştürmez. Rakip gerçekten topun kontrolünü kazanıp ayrı ve yeni bir oyun kurarsa olayın devamı farklı değerlendirilebilir; ancak IFAB Law 12 bu durum için otomatik bir 'bilinçli oynama istisnası' tanımlamaz. Bu nedenle yalnızca rakibin topa dokunduğu gerekçesiyle kalecinin eliyle alabileceği kesin söylenemez.",
+      "**Rakibin topa dokunması:** Rakibin yalnızca ayağına/vücuduna çarpıp sekme, istemsiz temas veya pası kesmeye yönelik başarısız müdahale, takım arkadaşının bilerek gönderdiği pası yeni bir oyuna dönüştürmez. Rakip oyuncu topu gerçekten oynar veya kontrol ederek yeni bir oyun başlatırsa, kaleci topu daha sonra kendi ceza alanında eliyle kontrol edebilir; çünkü top artık rakibin oyunundan gelmektedir. Buna karşılık yalnızca sekme, istemsiz temas veya başarısız müdahale bu sonucu doğurmaz.",
       "**Üç örnek:**",
       "- **Sadece sekme:** Savunmacı topu ayağıyla bilerek kalecisine yollar; top rakibin bacağına çarpıp kaleciye gider. Kaleci eliyle tutarsa geri pas ihlali vardır; rakibe endirekt serbest vuruş verilir.",
       "- **Rakibin müdahale girişimi:** Savunmacının bilerek kaleciye gönderdiği pasa rakip kayarak müdahale eder ancak topu kontrol edemez ve top kaleciye gider. Bu temas tek başına yasağı kaldırmaz; kaleci eliyle tutarsa geri pas ihlali değerlendirilir.",
-      "- **Ayrı yeni oyun:** Rakip oyuncu topu gerçekten kontrolüne alıp bağımsız bir oyun kurar ve topu yeniden oyuna sokar. Bu durumda artık ilk pasın devamı olup olmadığı somut pozisyon üzerinden değerlendirilmelidir; IFAB metni otomatik bir sonuç belirtmez."
+      "- **Ayrı yeni oyun:** Rakip oyuncu topu gerçekten kontrolüne alıp bağımsız şekilde oynar; ardından top kaleciye gelir. Kaleci topu eliyle alabilir, çünkü rakibin gerçek oyunu araya girmiştir ve ilk geri pasın kısıtlaması devam etmez."
     ].join("\\n"), [
       "Kaleciye bilerek ayakla verilen pasın rakip tarafından kesilmesi hangi durumda yeni oyun sayılır?",
       "Kaleci geri pası ayağıyla kontrol ettikten sonra topu eliyle alabilir mi?"
