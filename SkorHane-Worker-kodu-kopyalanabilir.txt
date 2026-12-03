@@ -10196,8 +10196,9 @@ export default {
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const year = Number(q.get("season") || seasonStartYear());
         if ((!/^p_[A-Za-z0-9]+$/.test(playerId) && !/^\d{1,20}$/.test(tmId) && !playerName) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz oyuncu kimliği veya sezon." }, 400);
-        const rawLimit=Number(q.get("limit")||60),scanLimit=rawLimit===13?13:60;
-        const cacheKey = "player-recent:v9:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":");
+        const requestedLimit=Number(q.get("limit")||13),scanLimit=60;
+        const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(13,requestedLimit):13;
+        const cacheKey = "player-recent:v10:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
@@ -10208,7 +10209,7 @@ export default {
           if(tmId){try{tmResult=await tmPlayerRecentMatches(env,tmId,year,13);}catch(error){if(!pitchResult||!pitchResult.matches||!pitchResult.matches.length)throw error;}}
           const tmRows=Array.isArray(tmResult.matches)?tmResult.matches:[];
           const pitchRows=Array.isArray(pitchResult&&pitchResult.matches)?pitchResult.matches:[];
-          if(!pitchRows.length)return {body:{matches:tmRows,source:tmRows.length?"Transfermarkt":"",available:tmRows.length>0,message:tmRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError},ttl:tmRows.length?600:120};
+          if(!pitchRows.length)return {body:{matches:tmRows.slice(0,outputLimit),source:tmRows.length?"Transfermarkt":"",available:tmRows.length>0,message:tmRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError},ttl:tmRows.length?600:120};
           if(!tmRows.length)return {body:{...pitchResult,source:"PitchAPI",available:true},ttl:300};
           const byKey=new Map(tmRows.map(row=>[String(row.date||"")+"|"+pitchNorm(row.opponent||""),row]));
           const merged=pitchRows.map(row=>{
@@ -10218,7 +10219,7 @@ export default {
             return tm?{...tm,...row,home:tm.home,away:tm.away,scoreHome:tm.scoreHome,scoreAway:tm.scoreAway,goals:tm.goals,assists:tm.assists,minutes:tm.minutes,rating:row.rating??null,source:"Transfermarkt + PitchAPI"}:row;
           });
           const used=new Set(merged.map(row=>String(row.date||"")+"|"+pitchNorm(row.opponent||"")));
-          const combined=merged.concat(tmRows.filter(row=>!used.has(String(row.date||"")+"|"+pitchNorm(row.opponent||"")))).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,13);
+          const combined=merged.concat(tmRows.filter(row=>!used.has(String(row.date||"")+"|"+pitchNorm(row.opponent||"")))).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,outputLimit);
           return {body:{matches:combined,source:"Transfermarkt + PitchAPI",available:combined.length>0},ttl:300};
         });
       } else if (p === "/pitch-player-resolve") {
