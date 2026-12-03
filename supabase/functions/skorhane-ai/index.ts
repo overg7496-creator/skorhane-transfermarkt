@@ -363,6 +363,31 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     sources,
   });
 
+  // Match duration and added time (IFAB Laws 7 and 10). Run before penalty-topic matchers:
+  // a mention of a penalty shoot-out in a match-duration question must not trigger the generic penalty answer.
+  if (/(maçın (?:normal )?süresi|normal süre|kaç dakika|devre arası|uzatma dakik|uzatma süresi|ek süre|maç süresi|maç kaç|penaltı atışları)/i.test(q) &&
+      /(maç|devre|hakem|dördüncü hakem|uzatma|penaltı|dakika|süre)/i.test(q)) {
+    return finish([
+      "**Normal maç süresi:** Bir maç, kural olarak **45'er dakikalık iki eşit devreden**, toplam 90 dakikadan oluşur. Devre süreleri ancak maç başlamadan önce hakem ve iki takımın anlaşmasıyla ve organizasyon kurallarına uygun olarak kısaltılabilir.",
+      "**Devre arası:** En fazla **15 dakika** sürer. Organizasyon kuralları süreyi belirler; değişiklik hakemin izniyle yapılabilir.",
+      "**Hakem neden uzatma dakikası ekler?** Her devrede kaybolan süre için ekleme yapılır. Başlıca nedenler oyuncu değişiklikleri, sakat oyuncuların değerlendirilmesi veya sahadan çıkarılması, zaman geçirme, disiplin cezaları, kurallara uygun su/mola duraklamaları, VAR kontrolleri ve incelemeleri, gol sevinçleri ve oyunun yeniden başlamasındaki diğer önemli gecikmelerdir.",
+      "**Dördüncü hakemin gösterdiği 5 dakika:** Bu süre **asgari ilave süredir**. Hakem, ilave süre içinde yaşanan yeni kayıpları dikkate alarak süreyi artırabilir; gösterilen süreyi azaltamaz. Bu nedenle maçın tam 5. dakikada bitirilmesi zorunlu değildir.",
+      "**Uzatma devreleri:** Eleme usulündeki bir maçta veya eşitlik bozularak kazananın belirlenmesi gereken karşılaşmada organizasyon talimatı uzatma öngörüyorsa, **15 dakikayı aşmayan iki eşit uzatma devresi** oynanabilir. Her iki devrede de kaybolan süre için ayrıca ilave süre eklenebilir. Uzatma her maçta otomatik uygulanmaz; organizasyon kurallarına bağlıdır.",
+      "**Penaltı atışları ile farkı:** Penaltı atışları (seri penaltılar), maç sona erdikten sonra yapılır; normal sürenin veya uzatma devrelerinin ilave dakikalarına dahil değildir. Ancak bir devrenin sonunda penaltı vuruşu yapılması veya tekrarlanması gerekiyorsa, o devre vuruş tamamlanana kadar uzatılır.",
+      "**Örnekler:**",
+      "- Hakem 5 dakika gösterir ve bu 5 dakika içinde uzun bir sakatlık/VAR incelemesi yaşanır: kaybolan süreye göre hakem ilave süreyi artırabilir.",
+      "- Hakem 5 dakika gösterir ve yeni bir gecikme olmaz: hakem en az 5 dakikayı oynatır; tam 5. dakikada bitirmek zorunda değildir.",
+      "- Eleme maçının normal süresi berabere biter ve talimat uzatma öngörür: iki eşit, en fazla 15'er dakikalık uzatma devresi oynanır; eşitlik sürerse talimata göre seri penaltılara geçilebilir.",
+      "- İkinci devrenin sonunda penaltı kararı verilmiştir: devre, penaltı vuruşu tamamlanana kadar devam ettirilir; bu, maç sonundaki seri penaltı atışlarıyla aynı şey değildir."
+    ].join("\\n"), [
+      "Uzatma dakikasında penaltı verilirse maç ne zaman biter?",
+      "İlave süre ile iki devreli uzatma arasındaki fark nedir?"
+    ], [
+      law(7, "the-duration-of-the-match", "The Duration of the Match"),
+      law(10, "determining-the-outcome-of-a-match", "Determining the Outcome of a Match")
+    ]);
+  }
+
   // Substitution rules (IFAB Law 3); keep ahead of generic chat fallback.
   if (/(oyuncu değiş|oyuncu değişt|yedek oyuncu|değişiklik hakk|değişiklik fırsat|sakatlanan oyuncu)/i.test(q) &&
       /(kaç|en fazla|nasıl|tekrar|yeniden|erken|izinsiz|sahaya gir|sakat|hak|fırsat|örnek|kural)/i.test(q)) {
@@ -516,7 +541,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
   }
 
-  if (/penaltı/i.test(q) && /(nedir|hangi durum|ne zaman|nasıl|kural|vuruş|verilir|açıkla|anlat)/i.test(q)) {
+  if (/(penaltı vuruşu|penaltı noktas|penaltıda|penaltının|penaltı kull|penaltı tekrarı|penaltı kararı)/i.test(q) && /(nedir|hangi durum|ne zaman|nasıl|kural|vuruş|verilir|açıkla|anlat)/i.test(q)) {
     return finish([
       "**Penaltı vuruşu**, savunma takımının kendi ceza alanında direkt serbest vuruş gerektiren bir ihlal yapması durumunda verilir.",
       "**Temel uygulama kuralları:**",
