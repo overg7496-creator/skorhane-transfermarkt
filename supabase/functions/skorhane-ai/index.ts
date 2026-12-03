@@ -527,12 +527,33 @@ async function callCloudflare(
     {
       method: "POST",
       headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, max_tokens: outputLimit, temperature: 0.55 }),
+      body: JSON.stringify({
+        messages,
+        max_tokens: outputLimit,
+        temperature: 0.55,
+        // Do not wait in Cloudflare capacity queues; fail over promptly when busy.
+        options: { rejectIfBusy: true },
+      }),
       signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
     },
   );
   const raw = await response.text();
-  if (!response.ok) throw providerFailure("Cloudflare Workers AI sağlayıcı hatası.", response.status);
+  if (!response.ok) {
+    let cloudflareErrorCode = "";
+    try {
+      const errorPayload = JSON.parse(raw) as Record<string, unknown>;
+      const errors = Array.isArray(errorPayload.errors) ? errorPayload.errors as Array<Record<string, unknown>> : [];
+      if (errors[0]?.code !== undefined) cloudflareErrorCode = String(errors[0].code).slice(0, 40);
+    } catch { /* Keep the provider failure generic when the error body is not JSON. */ }
+    if (response.status === 429 && cloudflareErrorCode === "3040") {
+      throw providerFailure("Cloudflare Workers AI kapasitesi geçici olarak dolu.", 429, "CLOUDFLARE_CAPACITY_BUSY");
+    }
+    throw providerFailure(
+      "Cloudflare Workers AI sağlayıcı hatası.",
+      response.status,
+      cloudflareErrorCode ? "CLOUDFLARE_HTTP_" + cloudflareErrorCode : "CLOUDFLARE_HTTP_ERROR",
+    );
+  }
   let data: Record<string, unknown>;
   try { data = JSON.parse(raw); } catch { throw providerFailure("Cloudflare AI cevabı JSON olarak okunamadı.", 502); }
   if (data.success === false) throw providerFailure("Cloudflare Workers AI isteği başarısız oldu.", 502);
@@ -940,7 +961,7 @@ Deno.serve(async (req: Request) => {
       force_gemini_429_test: FORCE_GEMINI_429,
       providers: {
         gemini: { configured: providers.gemini, models: [GEMINI_MODEL_DEEP, GEMINI_MODEL_LITE] },
-        cloudflare: { configured: providers.cloudflare, model: CLOUDFLARE_MODEL_FAST },
+        cloudflare: { configured: providers.cloudflare, model: CLOUDFLARE_MODEL_FAST, reject_if_busy: true },
         groq: { configured: providers.groq, models: [GROQ_MODEL_PRIMARY, GROQ_MODEL_SECONDARY] },
         zai: { configured: providers.zai, text_model: ZAI_TEXT_MODEL, vision_model: ZAI_VISION_MODEL },
         openrouter: { configured: providers.openrouter, model: OPENROUTER_MODEL },
