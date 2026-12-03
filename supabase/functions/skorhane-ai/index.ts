@@ -372,7 +372,7 @@ Yanıt ilkesi:
 - Şampiyonluk, gol krallığı ve asist krallığı sorularında mevcut sezonu ve yanıt tarihini açıkça belirt; liderlik verisi ile kendi sezon sonu tahminini birbirinden ayır. Şampiyonluk tahmininde puan durumu, maç eksiği, kalan fikstür, form ve kadro kalitesini tart. Gol/asist kralı tahmininde güncel liderleri, oyuncu dakikalarını, penaltı rolünü ve takımın kalan maçlarını değerlendir.
 - "Bu maçta kim gol atar?" gibi tahminlerde seçili maçın takımlarını, doğrulanmış kadroyu/son kadro verisini, oyuncuların gol ve dakika istatistiklerini, muhtemel ilk 11 ve penaltı sorumlularını kontrol et. Kadro açıklanmamışsa tahmini olduğunu söyle; maç veya oyuncu verisi bulunmuyorsa isim uydurma.
 - Google Search grounding kullanılmışsa kaynakları ve mümkünse yayın tarihlerini cevapta göster. Arama sonucu ile SkorHane verisi çelişirse iki kaynağı ve tarihlerini açıkça ayır.
-- Güven düzeyini kısa şekilde belirt: Yüksek / Orta / Düşük ve nedenini tek cümleyle açıkla.
+- Yanıtın içine güven düzeyi, güvenlilik etiketi veya bu etiketi açıklayan neden satırı ekleme.
 - Üslubun doğal, saygılı, futbol bilgisi güçlü ve tarafsız olsun. Kullanıcının takımını destekleyen ancak gerçekleri çarpıtmayan bir dil kullan.
 - Maç bağlamını yalnızca kullanıcı açıkça seçili karşılaşmayı soruyorsa veya mesajda o karşılaşmanın takımlarını/maçını belirgin biçimde kastediyorsa kullan.
 - Genel futbol kuralları, terimler, taktik teorisi ve maçtan bağımsız sorularda seçili maç bağlamını tamamen yok say; takım ve oyuncu adlarını örneklere taşıma.
@@ -2032,9 +2032,6 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
   const sources = [...footballDataSources, ...providerResult.sources]
     .filter((item, index, all) => all.findIndex((entry) => entry.url === item.url) === index)
     .slice(0, 12);
-  if (independentFootballDataAvailable && !/skor3\.overg7496\.workers\.dev/i.test(cleanAnswer)) {
-    cleanAnswer += "\n\n**Veri kaynağı:** [SkorHane güncel lig verisi](https://skor3.overg7496.workers.dev/)";
-  }
   const confidenceAssessment = assessConfidence(
     taskType,
     hasReportInput,
@@ -2046,11 +2043,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
     providerResult.model === "skorhane-ifab-rulebook-2026-27-v1",
   );
   const confidence = confidenceAssessment.level;
-  const answer = [
-    cleanAnswer,
-    "**Güven Düzeyi:** " + confidence,
-    "**Nedeni:** " + confidenceAssessment.reason,
-  ].filter(Boolean).join("\n\n");
+  const answer = cleanAnswer;
 
   const userRows = await dbRequest("sk_ai_messages", {
     method: "POST",
