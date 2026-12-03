@@ -783,7 +783,7 @@ async function fetchSkorHaneRecentMatchContext(matchContext: unknown, message: s
   const requestedTeams = namedTeams.length ? namedTeams : [home, away];
   const leagueName = footballText(context.league, 100);
   let code = footballText(context.league_code || context.leagueCode, 24).toLowerCase();
-  if (!code && /(süper\\s*lig|super\\s*lig|trendyol)/i.test(leagueName)) code = "tur.1";
+  if (!code && /(?:süper|super)\s*lig|trendyol/i.test(leagueName)) code = "tur.1";
   if (!/^[a-z0-9._-]{1,24}$/.test(code)) return [];
   const seasonValue = Number(context.season || context.season_year);
   const season = Number.isInteger(seasonValue) && seasonValue >= 1900 && seasonValue <= 2200
@@ -803,9 +803,12 @@ function buildUnverifiedLastPlayedAnswer(matchContext: unknown, histories: Array
     ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Istanbul" }).format(new Date(kickoff))
     : "tarihi doğrulanamayan";
   const lookupSucceeded = histories.some((history) => history.lookup_ok);
-  const reason = lookupSucceeded
-    ? "SkorHane'nin takım sezon fikstüründe doğrulanabilir tamamlanmış maç kaydı bulunamadı."
-    : "SkorHane'nin takım sezon fikstürüne şu anda erişilemedi ve doğrulanabilir bir dış arama kaynağı da elde edilemedi.";
+  const lookupFailure = histories.find((history) => !history.lookup_ok);
+  const reason = !histories.length
+    ? "Maç bağlamından lig kodu veya takım bilgisi çıkarılamadığı için takım fikstürü sorgusu başlatılamadı."
+    : lookupSucceeded
+      ? "SkorHane'nin takım sezon fikstürü açıldı ancak doğrulanabilir tamamlanmış maç kaydı bulunamadı."
+      : "SkorHane takım fikstürü isteği başarısız oldu (" + (lookupFailure?.error_code || "bilinmeyen hata") + ").";
   return [
     "**Son oynanan maçı şu anda doğrulayamıyorum.**",
     "Açık olan " + home + " - " + away + " karşılaşması " + kickoffText + " tarihinde planlanmış görünüyor. Seçili maç henüz başlamadığı için bu, takımın son oynadığı maç değildir.",
