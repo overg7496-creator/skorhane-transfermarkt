@@ -522,6 +522,24 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
   }
 
   if (/kaleci/i.test(q) &&
+      /(rakibe doğru|rakibe|rakip oyuncu|rakip topu|topu kazan|uzaklaştır|tekrar ayağıyla|yeniden ayağıyla)/i.test(q) &&
+      /(geri pas|takım arkadaş|bilerek ayağıyla|ayağıyla verdiği|ayağıyla gönder)/i.test(q) &&
+      /(üç|3|örnek|durum|ne olur|kazanabilir)/i.test(q)) {
+    return finish([
+      "**Temel kural:** Takım arkadaşının ayağıyla bilerek kaleciye gönderdiği topa ilişkin el kullanma yasağı, kalecinin topu ayağıyla kontrol etmesi veya rakibe doğru uzaklaştırmasıyla ortadan kalkmaz. Kaleci topu eliyle/koluyla kontrol ederse rakibe endirekt serbest vuruş verilir.",
+      "**Rakip topu kazanırsa:** Kaleci topu ayağıyla rakibe doğru oynar ve rakip oyuncu topu gerçekten kazanıp kontrol ederse, artık rakibin yeni oyunu söz konusudur. Rakipten sonra top kaleciye dönerse, ilk geri pasın devamı gibi otomatik değerlendirilmez; kalecinin topu eliyle alması tek başına ilk pas nedeniyle ihlal sayılmaz. Pozisyonun nasıl geliştiği önemlidir.",
+      "**Kalecinin yeniden ayağıyla oynaması:** Kaleci topu ayağıyla uzaklaştırır ve top rakibe geçmeden tekrar kendisine gelirse, takım arkadaşının ilk geri pasına ilişkin kısıtlama devam eder; kaleci topu eliyle alamaz. Araya rakibin gerçek ve kontrollü oyunu girerse değerlendirme değişebilir.",
+      "**Üç örnek:**",
+      "- **Rakip topu kazanır:** Kaleci geri pası ayağıyla rakibe doğru uzaklaştırır; rakip topu kontrol edip oynar, top daha sonra kaleciye döner. İlk geri pas nedeniyle otomatik ihlal yoktur.",
+      "- **Top doğrudan kaleciye döner:** Kaleci geri pası ayağıyla açar; rakip dokunmadan top kaleciye geri gelir. Kaleci topu eliyle tutarsa geri pas ihlali vardır.",
+      "- **Kaleci yeniden ayağıyla oynar:** Kaleci geri pası ayağıyla uzaklaştırır, top rakibe değmeden tekrar önüne gelir ve kaleci yeniden ayağıyla oynar. Ayağıyla oynaması serbesttir; ancak aynı geri pas nedeniyle topu eliyle alamaz."
+    ].join("\\n"), [
+      "Rakibin topu kontrol ederek oynaması ile topa yalnızca çarpması arasındaki fark nedir?",
+      "Kaleci geri pası ayağıyla uzaklaştırdıktan sonra top rakibe çarparsa ne olur?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
+  if (/kaleci/i.test(q) &&
       /(önce ayağıyla|ayağıyla kontrol|ayağından aç|tekrar eline|ayağıyla oynadıktan|ayağıyla dokunduktan)/i.test(q) &&
       /(geri pas|takım arkadaş|topu|eliyle|elle)/i.test(q)) {
     return finish([
