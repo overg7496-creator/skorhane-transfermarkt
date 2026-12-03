@@ -1379,9 +1379,11 @@ async function generateWithFreeProviders(
   outputLimit: number,
 ) {
   const configured = configuredProviders();
-  // Never silently use an ungrounded fallback for current squads, standings or forecasts.
+  // Gemini is the only provider with Google Search grounding. If it is unavailable,
+  // try configured free providers with an explicit no-live-search constraint rather than
+  // returning an immediate cached summary. Never let a fallback invent current facts.
   const order: ProviderName[] = taskType === "current_data_analysis"
-    ? ["gemini"]
+    ? ["gemini", "cloudflare", "groq", "zai", "openrouter"]
     : preferred === "gemini"
       ? ["gemini", "cloudflare", "groq", "zai", "openrouter"]
       : ["cloudflare", "gemini", "groq", "zai", "openrouter"];
@@ -1395,17 +1397,27 @@ async function generateWithFreeProviders(
     const attemptStartedAt = Date.now();
     try {
       let result: ProviderResult;
+      // Non-Gemini providers do not have Google Search grounding. Keep them as a
+      // resilience fallback, but explicitly prohibit claims of live search or invented
+      // current rosters, standings, injuries and statistics.
+      const providerContent = taskType === "current_data_analysis" && provider !== "gemini"
+        ? lastContent.map((item) => item.type === "input_text"
+          ? { ...item, text: String(item.text || "") +
+              "\n\nYEDEK SAĞLAYICI GÜVENLİK KISITI: Bu sağlayıcıda canlı Google Search yok. İnternette arama yaptığını ASLA iddia et. Yalnızca bu istekte verilen SkorHane bağlamındaki doğrulanabilir güncel verileri kullan. Bağlamda bulunmayan 2026-27 puan durumu, gol/asist lideri, güncel kadro, teknik direktör, sakatlık veya maç istatistiği uydurma; eski eğitim bilgilerini güncelmiş gibi sunma. Gerekli veri yoksa bunu açıkça söyle ve yalnızca genel futbol bilgisine dayalı, kesin olmayan görüşü ayrı etiketle."
+            }
+          : item)
+        : lastContent;
       if (provider === "gemini") {
         if (FORCE_GEMINI_429) throw providerFailure("Test amaçlı Gemini 429 simülasyonu.", 429, "FORCED_GEMINI_429");
         result = await callGemini(history, lastContent, outputLimit, deadline, taskType);
       } else if (provider === "cloudflare") {
-        result = await callCloudflare(history, lastContent, outputLimit, Math.min(CLOUDFLARE_PROVIDER_TIMEOUT_MS, remaining));
+        result = await callCloudflare(history, providerContent, outputLimit, Math.min(CLOUDFLARE_PROVIDER_TIMEOUT_MS, remaining));
       } else if (provider === "groq") {
-        result = await callGroq(history, lastContent, outputLimit, deadline);
+        result = await callGroq(history, providerContent, outputLimit, deadline);
       } else if (provider === "zai") {
-        result = await callZai(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
+        result = await callZai(history, providerContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
       } else {
-        result = await callOpenRouter(history, lastContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
+        result = await callOpenRouter(history, providerContent, outputLimit, Math.min(PROVIDER_TIMEOUT_MS, remaining));
       }
       return {
         ...result,
@@ -1471,13 +1483,30 @@ function buildCachedContextFallback(value: unknown): string | null {
     const score = context.score && typeof context.score === "object" ? context.score as Record<string, unknown> : {};
     const status = fallbackValue(context.status);
     lines.push("Lig: " + (fallbackValue(context.league) || "Veri yok"));
-    lines.push("Tarih: " + (fallbackValue(context.date) || "Veri yok"));
+    const rawDate = fallbackValue(context.date);
+    let displayDate = rawDate || "Veri yok";
+    if (rawDate) {
+      const parsedDate = new Date(rawDate);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        displayDate = new Intl.DateTimeFormat("tr-TR", {
+          dateStyle: "long", timeStyle: "short", timeZone: "Europe/Istanbul",
+        }).format(parsedDate) + " (Türkiye saati)";
+      }
+    }
+    lines.push("Tarih: " + displayDate);
     lines.push("Durum: " + (status || "Veri yok") + (context.elapsed ? " · " + fallbackValue(context.elapsed) + "'" : ""));
     lines.push("Skor: " + (fallbackValue(teams.home) || "Ev sahibi") + " " + fallbackValue(score.home) + " - " + fallbackValue(score.away) + " " + (fallbackValue(teams.away) || "Deplasman"));
     const events = Array.isArray(context.events) ? context.events.slice(-5) as Array<Record<string, unknown>> : [];
     if (events.length) lines.push("Son olaylar: " + events.map((e) => [fallbackValue(e.minute) ? fallbackValue(e.minute) + "'" : "", fallbackValue(e.team), fallbackValue(e.player), fallbackValue(e.type), fallbackValue(e.detail)].filter(Boolean).join(" · ")).join(" | "));
-    const stats = Array.isArray(context.statistics) ? context.statistics.slice(0, 2) : [];
-    if (stats.length) lines.push("Takım istatistikleri: " + JSON.stringify(stats).slice(0, 900));
+    const stats = Array.isArray(context.statistics) ? context.statistics.slice(0, 2) as Array<Record<string, unknown>> : [];
+    if (stats.length) {
+      const namedStats = stats.map((item, index) => {
+        const team = fallbackValue(item.team) ||
+          (index === 0 ? fallbackValue(teams.home) : index === 1 ? fallbackValue(teams.away) : "");
+        return { ...item, team: team || "Takım adı eşleştirilemedi" };
+      });
+      lines.push("Takım istatistikleri: " + JSON.stringify(namedStats).slice(0, 900));
+    }
   } else if (kind === "player") {
     const player = context.player && typeof context.player === "object" ? context.player as Record<string, unknown> : {};
     lines.push("Takım: " + (fallbackValue(player.current_team) || "Veri yok"));
