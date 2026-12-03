@@ -493,12 +493,16 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
-  if (/(kaleci|kalecinin)/i.test(q) && /(8 saniye|sekiz saniye|topu elinde|elinde tut|topu bırak)/i.test(q)) {
+  if (/kaleci/i.test(q) && /(8 saniye|sekiz saniye|saniye|süre|elinde tut|topu elinde|topu bırak|kontrol)/i.test(q)) {
     return finish([
-      "Kaleci topu elleriyle/kollarıyla kontrolü altındayken **8 saniyeden fazla** tutamaz. Hakem, sürenin son bölümünü görsel olarak geri sayar. Süre aşılırsa rakip takıma, kalecinin bulunduğu tarafa göre korner verilir.",
-      "Bu kural, topu elinde tutarak oyunun yeniden başlamasını geciktirmeyi önlemek içindir."
+      "**8 saniye kuralı:** Kaleci, kendi ceza alanında topu elleriyle/kollarıyla kontrolünde **8 saniyeden fazla** tutarsa rakip takıma korner verilir. Tam 8 saniye dolması tek başına ihlal değildir; süre aşılmalıdır.",
+      "**Kontrol ne zaman başlar?** Top iki elinin/kollarının arasında veya eliyle vücudu/zemin arasında olduğunda, açık avucunda tuttuğunda ya da topu sektirip havaya attığında kontrol devam eder. Hakem, kalecinin top üzerinde açık kontrol kurduğu anı belirler.",
+      "**Hakemin takibi:** Hakem son 5 saniyeyi elini kaldırıp parmaklarıyla görsel olarak 5'ten 0'a geri sayar. Bu kural için VAR veya kronometre kullanılması şart değildir.",
+      "**Karar:** 8 saniye aşılırsa korner, kalecinin ihlal anındaki konumuna en yakın kale çizgisi tarafındaki köşe yayından kullanılır. İhlal nedeniyle otomatik sarı kart verilmez; kaleci bu ihlali tekrar tekrar yaparsa ihtar verilebilir.",
+      "**Örnek 1:** Kaleci topu 8 saniye içinde bırakır. İhlal yoktur, oyun devam eder.",
+      "**Örnek 2:** Kaleci topu 9 saniye kontrolünde tutar. Rakip takıma kalecinin konumuna en yakın taraftan korner verilir."
     ].join("\n"), [
-      "Kaleci topu kontrol ediyor sayılmak için hangi şartları sağlamalıdır?",
+      "Kaleci topu sektirirse 8 saniyelik süre sıfırlanır mı?",
       "Kaleci 8 saniyeyi aşarsa korner hangi taraftan kullanılır?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
