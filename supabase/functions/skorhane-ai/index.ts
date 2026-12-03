@@ -349,7 +349,7 @@ type RulebookAnswer = {
   sources: Array<Record<string, unknown>>;
 };
 function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
-  const q = message.toLocaleLowerCase("tr-TR").replace(/\\s+/g, " ").trim();
+  const q = message.toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
   // Do not turn a match-specific incident into a generic rule explanation.
   if (/(seçili maç|bu maç|bu karşılaşma|karşılaşmada|maçta|maçın|şu pozisyon|bu pozisyon|pozisyonda|hakem bu|bu kararı|dünkü maç|bugünkü maç|oyuncu neden kart gördü)/i.test(q)) {
     return null;
@@ -359,7 +359,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     title: "IFAB 2026/27 · Law " + number + " · " + title,
   });
   const finish = (body: string, questions: string[], sources: Array<Record<string, unknown>>): RulebookAnswer => ({
-    text: body + "\\n\\n**Devam edebileceğin sorular:**\\n" + questions.map((item, index) => (index + 1) + ". " + item).join("\\n"),
+    text: body + "\n\n**Devam edebileceğin sorular:**\n" + questions.map((item, index) => (index + 1) + ". " + item).join("\n"),
     sources,
   });
 
@@ -376,7 +376,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "- Topa son dokunan oyuncu mavi takımdan bir oyuncudur ve top sağ taç çizgisini tamamen geçer. Taç atışını rakip takım kullanır.",
       "- Topa son dokunan oyuncu kırmızı takımdan bir oyuncudur ve top sol taç çizgisini tamamen geçer. Taç atışı diğer takıma verilir.",
       "**Ek bilgi:** Bir oyuncu topu doğrudan taç atışından alırsa ofsayt olmaz."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Taç atışında hatalı kullanım ne zaman rakibe geçer?",
       "Taç atışından doğrudan gol neden sayılmaz?"
     ], [
@@ -395,7 +395,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "3. Rakip oyuncular, top oyuna girene kadar köşe yayından en az 9,15 metre uzakta durur.",
       "4. Kornerden doğrudan rakip kaleye gol atılabilir. Top doğrudan kullanan oyuncunun kendi kalesine girerse rakip takıma korner verilir.",
       "**Örnek:** Hücum oyuncusunun şutu savunma oyuncusuna çarpıp kale çizgisini geçer ve gol olmazsa korner verilir. Şut savunmaya değmeden hücum oyuncusundan çıkarsa kale vuruşu verilir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Kornerden doğrudan gol atılabilir mi?",
       "Korner sırasında savunma oyuncuları kaç metre uzakta durmalı?"
     ], [law(17, "the-corner-kick", "The Corner Kick")]);
@@ -410,7 +410,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "3. Top oyuna girene kadar rakip oyuncular ceza alanının dışında kalır.",
       "4. Kale vuruşundan doğrudan rakip kaleye gol atılabilir. Top doğrudan vuruşu yapan takımın kendi kalesine girerse rakip takıma korner verilir.",
       "5. 2026/27 kuralına göre hakem, kale vuruşunun bilerek geciktirildiği durumda 5 saniyelik geri sayım başlatabilir. Süre sonunda vuruş yapılmazsa rakip takıma korner verilir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Kale vuruşundan doğrudan gol olur mu?",
       "Aut atışında rakip oyuncular nerede durmalı?"
     ], [
@@ -426,7 +426,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**İki önemli istisna:** Oyuncu topu doğrudan taç atışından, kale vuruşundan veya kornerden alırsa ofsayt olmaz. Ofsayt ihlalinde rakip takıma ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir.",
       "**Örnek 1:** Forvet, takım arkadaşı pas verdiği anda sondan ikinci rakipten ileridedir ve pası alarak oyuna katılır. Ofsayt kararı verilir.",
       "**Örnek 2:** Forvet kendi yarı sahasındayken pas alır. Rakip kaleye yakın olsa bile bu konumda ofsayt olmaz."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Taç atışında neden ofsayt olmaz?",
       "Ofsayt konumunda olup topa dokunmayan oyuncuya hangi durumda ofsayt verilir?"
     ], [law(11, "offside", "Offside")]);
@@ -439,7 +439,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "2. Topa vurulduğu anda en az bir ayağının bir kısmı kale çizgisine temas etmeli, çizgi hizasında olmalı veya çizginin gerisinde bulunmalıdır. İki ayağının da çizginin önünde olması ihlaldir.",
       "3. Kaleci, vuruşu yapan oyuncuyu haksız biçimde rahatsız etmek için oyunu geciktiremez veya kale direklerine, üst direğe ya da fileye dokunarak dikkatini dağıtamaz.",
       "Kalecinin yalnızca bir ayağının çizgi hizasında veya gerisinde olması yeterlidir; iki ayağının da çizgi üzerinde olması gerekmez."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Penaltıda kaleci çizgiden erken çıkarsa ne olur?",
       "Penaltı sırasında diğer oyuncular nerede beklemelidir?"
     ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
@@ -454,7 +454,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "3. Diğer oyuncular penaltı noktasından en az 9,15 metre uzakta, penaltı noktasının gerisinde, saha içinde ve ceza alanının dışında olmalıdır.",
       "4. Penaltıyı kullanan oyuncu topu ileri doğru vurur ve top başka bir oyuncuya dokunmadan topa ikinci kez dokunamaz.",
       "Penaltı vuruşundan doğrudan gol atılabilir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Penaltıda kaleci ve oyuncular hangi ihlalleri yapabilir?",
       "Penaltı tekrarı hangi durumlarda verilir?"
     ], [law(14, "the-penalty-kick", "The Penalty Kick")]);
@@ -466,7 +466,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Kırmızı kart**, oyuncunun ihraç edilmesi ve maçın geri kalanında oyuna devam edememesi anlamına gelir. Ciddi faullü oyun, şiddet içeren hareket, tükürme, bariz gol şansını kurala aykırı biçimde engelleme ve ikinci sarı kart gibi ihlaller ihraç sebebi olabilir.",
       "**İkinci sarı kart:** Aynı maçta ikinci kez sarı kart gören oyuncuya ardından kırmızı kart gösterilir ve oyuncu oyundan çıkar.",
       "Kartın disiplin cezası, sonraki maçlara yansıması ve uzaklaştırma süresi ilgili organizasyonun talimatlarına göre değişebilir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Hangi fauller doğrudan kırmızı kart gerektirir?",
       "İkinci sarı karttan sonra takım oyuncu değişikliği yapabilir mi?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
@@ -477,7 +477,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Direkt serbest vuruş:** Oyuncu topu doğrudan rakip kaleye gönderirse gol olabilir. Genellikle rakibe tekme atma, çelme takma, itme veya elle oynama gibi direkt serbest vuruş gerektiren ihlallerde verilir.",
       "**Endirekt serbest vuruş:** Gol olması için topun vuruştan sonra başka bir oyuncuya dokunması gerekir. Hakem, vuruş kullanılana ve top başka bir oyuncuya dokunana ya da oyun durana kadar kolunu başının üzerinde kaldırır.",
       "**Doğrudan kaleye giderse:** Direkt vuruş rakip kaleye girerse gol; endirekt vuruş rakip kaleye başka oyuncuya değmeden girerse kale vuruşu olur. Her iki vuruş da doğrudan kullanan takımın kendi kalesine girerse rakibe korner verilir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Kaleciye geri pas hangi durumda endirekt serbest vuruş olur?",
       "Endirekt serbest vuruşta hakem kolunu neden kaldırır?"
     ], [law(13, "free-kicks", "Free Kicks")]);
@@ -487,7 +487,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "**Geri pas kuralına göre** kaleci, takım arkadaşının ayağıyla bilerek kendisine gönderdiği topu kendi ceza alanında elleriyle tutamaz. Takım arkadaşının taç atışından doğrudan gelen topu da elleriyle alamaz.",
       "Kaleci böyle bir topu eliyle kontrol ederse rakip takıma, ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir. Topun istemeden sekmesi veya takım arkadaşının bilerek ayağıyla kaleciye pas vermemesi gibi durumlar aynı şekilde değerlendirilmez."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Kaleci takım arkadaşının kafa pasını eliyle tutabilir mi?",
       "Geri pas ihlalinde serbest vuruş nereden kullanılır?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
@@ -497,7 +497,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "Kaleci topu elleriyle/kollarıyla kontrolü altındayken **8 saniyeden fazla** tutamaz. Hakem, sürenin son bölümünü görsel olarak geri sayar. Süre aşılırsa rakip takıma, kalecinin bulunduğu tarafa göre korner verilir.",
       "Bu kural, topu elinde tutarak oyunun yeniden başlamasını geciktirmeyi önlemek içindir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Kaleci topu kontrol ediyor sayılmak için hangi şartları sağlamalıdır?",
       "Kaleci 8 saniyeyi aşarsa korner hangi taraftan kullanılır?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
@@ -508,7 +508,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Her topun ele veya kola değmesi otomatik olarak elle oynama ihlali değildir.** Hakem, oyuncunun topa bilerek dokunup dokunmadığını ve kolunun konumuyla vücudunu doğal olmayan şekilde büyütüp büyütmediğini değerlendirir.",
       "Örneğin oyuncu kolunu doğal olmayan biçimde açarak vücudunu büyütür ve top kola çarparsa ihlal olabilir. Buna karşılık topun oyuncunun koluna beklenmedik biçimde, kol doğal konumdayken gelmesi her durumda faul değildir.",
       "Elle oynama kararı; temasın şekline, kolun konumuna ve kuraldaki özel gol/atak durumlarına göre verilir. Bu nedenle yalnızca topun kola değmiş olmasıyla kesin karar verilemez."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Kolun doğal olmayan şekilde büyütülmesi ne demektir?",
       "Hücum oyuncusunun elle oynayıp gol atması nasıl değerlendirilir?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
