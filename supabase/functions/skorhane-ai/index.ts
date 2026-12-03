@@ -376,7 +376,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**2. Kaleci takım arkadaşının bilerek ayağıyla gönderdiği pası elle kontrol ediyor:** Kaleci topu kendi ceza alanında eliyle/koluyla kontrol ederse geri pas ihlali yapar. Rakip takıma endirekt serbest vuruş verilir. Topun kaleciye gelmeden önce rakibe yalnızca çarpması veya rakibin başarısız müdahalesi bu yasağı tek başına kaldırmaz.",
       "**3. Korneri kullanan oyuncu topa başka biri dokunmadan tekrar dokunuyor:** Top oyuna girdikten sonra korneri kullanan oyuncu, başka bir oyuncu topa dokunmadan yeniden dokunursa rakip takıma endirekt serbest vuruş verilir. İkinci dokunuş elle oynama ihlaliyse karar direkt serbest vuruş; ihlal kendi ceza alanında ve penaltı gerektiren koşullarda gerçekleşmişse penaltıdır.",
       "**Kararların özeti:** İlk olayda, rakibi etkileme yoksa oyun devam eder; varsa ofsayt ve endirekt serbest vuruş. İkinci olayda endirekt serbest vuruş. Üçüncü olayda normal ikinci dokunuş için endirekt serbest vuruş."
-    ].join("\\n\\n"), [
+    ].join("\n\n"), [
       "Ofsayt pozisyonundaki oyuncu kalecinin görüşünü kapatırsa karar nedir?",
       "Korneri kullanan oyuncu ikinci kez elle dokunursa oyun nasıl başlar?"
     ], [
