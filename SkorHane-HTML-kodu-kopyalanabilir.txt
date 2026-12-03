@@ -7316,7 +7316,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     const players=(()=>{try{return JSON.parse(localStorage.getItem('skorhane_player_favorites_v1')||'[]')}catch(_){return []}})();
     const teams=(()=>{try{return JSON.parse(localStorage.getItem('skorhane.teamFavoriteNames.v1')||'[]')}catch(_){return []}})();
     const prefs={takip_edilen_futbolcular:players.slice(0,12).map(x=>x.name||x),takip_edilen_takimlar:teams.slice(0,12).map(x=>x.name||x),açık_sayfa:snapshot().label};
-    launchChat('Bana kişiselleştirilmiş futbol önerileri hazırla. Takip ettiğim kulüp ve futbolcuları önceliklendir. Takip listeme göre izlemeye değer maçlar, formda oyuncular, gelişmekte olan genç yetenekler ve takip etmeye değer ligler öner. Güncel bilgi gerekiyorsa web araması yap; kesin olmayan önerileri tahmin diye işaretle. Kullanıcı takip verileri: '+JSON.stringify(prefs));
+    launchChat('Bana kişiselleştirilmiş futbol önerileri hazırla. Takip ettiğim kulüp ve futbolcuları önceliklendir. Takip listeme göre izlemeye değer maçlar, formda oyuncular, gelişmekte olan genç yetenekler ve takip etmeye değer ligler öner. Güncel bilgi gerekiyorsa yalnızca SkorHane'nin sağladığı güncel veriyi kullan; veri yoksa canlı web doğrulaması yapılamadığını açıkça belirt ve bilgi uydurma. Kullanıcı takip verileri: '+JSON.stringify(prefs));
   };
   const launchModule=kind=>{
     if(kind==='search')return aiSearch();
