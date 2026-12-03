@@ -1641,7 +1641,7 @@ async function fetchSkorHaneLivePlayerStats(matchContext: unknown, message: stri
     const teams = footballRecord(context.teams);
     const home = footballText(context.home_raw, 100) || footballText(teams.home, 100);
     const away = footballText(context.away_raw, 100) || footballText(teams.away, 100);
-    if (code && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && home && away) {
+    if (code && /^\d{4}-\d{2}-\d{2}$/.test(date) && home && away) {
       const params = new URLSearchParams({ code, date, home, away, season: String(context.season || "") });
       const lookup = await fetchSkorHaneWorkerResource("/pitch-match-data?" + params.toString(), 10_000);
       if (lookup.ok && lookup.data) {
