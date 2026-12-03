@@ -6425,6 +6425,19 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         substitutes:(Array.isArray(side.substitutes)?side.substitutes:[]).slice(0,9).map(x=>{const p=x.player||x;return {name:p.name||'',number:p.number||null,position:p.pos||p.position||''}})
       }));
       const pitch=m.pitch||{};
+      const pitchPlayers=(Array.isArray(pitch.players)?pitch.players:[]).slice(0,40).map(row=>{
+        const player=row&&typeof row.player==='object'?row.player:row||{};
+        const team=row&&typeof row.team==='object'?row.team.name:(row.team||row.team_name||'');
+        return {
+          name:player.name||player.full_name||player.short_name||row.name||row.player_name||'',
+          team:team||'',
+          team_id:row.team_id||row.teamId||row.team&&row.team.id||'',
+          rating:row.rating??player.rating??null,
+          stats:row.stats||row.statistics||player.stats||player.statistics||[],
+          minutes:row.minutes??player.minutes??null,
+          position:row.position||player.position||''
+        };
+      }).filter(row=>row.name);
       const liveAnalytics={
         live:pitch.live||null,
         advanced:pitch.advanced||null,
@@ -6432,7 +6445,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         shots:pitch.shots||null,
         analyticsCheckedAt:pitch.analyticsCheckedAt||null
       };
-      return {...compact,kind:'match',lineups,liveAnalytics,pitch_match_id:String(pitch.id||''),displayedAt:new Date().toISOString()};
+      return {...compact,kind:'match',lineups,pitch_players:pitchPlayers,liveAnalytics,pitch_match_id:String(pitch.id||''),displayedAt:new Date().toISOString()};
     }
     if(cur.kind==='player'){
       const it=cur.it||{},info=cur.info||{},stats=cur.stats||{},tm=stats.tm||info.tm||{},bio=Object.assign({},info.bio||{},stats.bio||{});
