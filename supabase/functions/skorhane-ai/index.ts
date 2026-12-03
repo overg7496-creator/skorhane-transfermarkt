@@ -38,6 +38,7 @@ Yanıt ilkesi:
 - Her cevabın sonunda "Devam edebileceğin sorular:" başlığı altında tam 2 kısa, alakalı devam sorusu öner.
 - Güncel veri verilmemişse güncel maç, sakatlık, transfer, kadro veya haber bilgisi uydurma. Bilginin güncelliğini ve eksikliğini açıkça söyle.
 - Bir oyuncunun belirli bir takımda bulunduğunu, maçta oynadığını veya belirli mevkide görev yaptığını yalnızca kullanıcı mesajında ya da sağlanan SkorHane bağlam verisinde açıkça yer alıyorsa söyle. Mevcut kadroyu, ilk 11'i, dizilişi veya oyuncu performansını ezberden tahmin etme.
+- Bağlamda muhtemel kadro veya tahmini ilk 11 bulunuyorsa bunları yalnızca "muhtemel" / "tahmini" olarak tanımla; kesinleşmiş ilk 11 veya doğrulanmış kadro gibi sunma. Bağlamda bulunmayan oyuncu isimlerini ekleme.
 - Maç raporunda maç/takım/istatistik/kadro verisi yoksa takım, oyuncu, skor, diziliş, olay veya taktik değişikliği uydurma. Eksik başlıkları açıkça "Veri paylaşılmadı" diye işaretle.
 - İstatistik, tahmin ve yorumları birbirinden ayır. Tahminleri kesin sonuç gibi sunma.
 - Takım ve oyuncu karşılaştırmalarında aynı dönem ve benzer rol/pozisyon verilerini esas al; veri yoksa belirt.
@@ -365,16 +366,12 @@ function hasStructuredMatchEvidence(value: unknown) {
     const values = (item as Record<string, unknown>).values;
     return Array.isArray(values) && values.length > 0;
   });
-  const hasLineups = Array.isArray(context.lineups) && context.lineups.some((item) => {
-    if (!item || typeof item !== "object") return false;
-    const lineup = item as Record<string, unknown>;
-    return (Array.isArray(lineup.starting) && lineup.starting.length > 0) ||
-      (Array.isArray(lineup.substitutes) && lineup.substitutes.length > 0);
-  });
-  return hasEvents || hasStatistics || hasLineups;
+  return hasEvents || hasStatistics;
 }
 function hasReportEvidence(message: string, matchContext: unknown) {
-  if (hasSelectedMatchContext(matchContext) && hasStructuredMatchEvidence(matchContext)) return true;
+  // A selected fixture with probable lineups is enough to create a clearly-labeled preview,
+  // but lineups alone do not count as verified match-performance evidence.
+  if (hasSelectedMatchContext(matchContext)) return true;
   const teamPair = /[\p{L}\p{N}][\p{L}\p{N} .’'&-]{1,48}\s+(?:ile|vs\.?|v\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .’'&-]{1,48}/iu.test(message);
   const score = /(?<!\d)\d{1,2}\s*[-–:]\s*\d{1,2}(?!\s*[-–:]\s*\d)/.test(message);
   const matchDetails = /\b(ilk\s*11|kadrolar|topa sahip olma|şut sayısı|maç istatistikleri|maç olayları|skor|oyuncu değişikliği|kırmızı kart|sarı kart)\b/i.test(message);
@@ -430,7 +427,10 @@ function assessConfidence(
     return { level: "Orta", reason: "Yanıt yedek sağlayıcıdan üretildi ve bağımsız doğrulama verisi bulunmuyor." };
   }
   if (hasStructuredEvidence && !fallbackUsed) {
-    return { level: "Yüksek", reason: "Değerlendirme, sağlanan maç skoru, olayları, istatistikleri veya kadro verilerine dayanıyor." };
+    return { level: "Yüksek", reason: "Değerlendirme sağlanan maç olayları veya istatistik verileriyle destekleniyor." };
+  }
+  if (hasSelectedMatch && !hasStructuredEvidence) {
+    return { level: "Orta", reason: "Maç bağlamı ve muhtemel kadro bilgileri mevcut; ancak maç içi istatistik veya olay verisi bulunmuyor." };
   }
   if (sources.length > 0 && !fallbackUsed) {
     return { level: "Yüksek", reason: "Değerlendirme sağlanan kaynaklarla destekleniyor." };
