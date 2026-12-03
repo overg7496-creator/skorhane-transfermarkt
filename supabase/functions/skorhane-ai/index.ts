@@ -1305,6 +1305,9 @@ function stripModelConfidenceLines(answer: string) {
     .filter((line) => {
       const normalized = line.trim().replace(/^[\s>*_#-]+/, "").toLowerCase();
       return !normalized.startsWith("güven düzeyi") &&
+        !normalized.startsWith("güvenlilik düzeyi") &&
+        !normalized.startsWith("güven seviyesi") &&
+        !normalized.startsWith("confidence level") &&
         !normalized.startsWith("güven:") &&
         !normalized.startsWith("nedeni:") &&
         !normalized.startsWith("neden:");
