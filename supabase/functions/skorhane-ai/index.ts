@@ -370,7 +370,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "**Gol ne zaman geçerlidir?** Topun tamamı, kale direklerinin arasından ve üst direğin altından kale çizgisini bütünüyle geçtiğinde gol olur. Topun yalnızca bir kısmı çizgiyi geçmişse gol değildir. Ayrıca golü atan takımın gol öncesinde kural ihlali yapmamış olması gerekir.",
       "**Hakem düdüğünden sonra:** Hakem oyunu durdurduktan sonra top çizgiyi geçerse gol geçerli olmaz. Çünkü oyun düdükle durmuştur; topun daha sonra kaleye girmesi sonucu değiştirmez. Hakem top tamamen çizgiyi geçmeden yanlışlıkla gol işareti verirse oyun hakem atışıyla yeniden başlatılır.",
-      "**Gol öncesinde hücum oyuncusunun elle oynaması:** Golü atan oyuncunun eline/k koluna top kazara bile değse ve oyuncu hemen ardından gol atsa gol iptal edilir; rakip takıma direkt serbest vuruş verilir. Hücum takımından başka bir oyuncunun kazara elle teması ise tek başına otomatik olarak golü iptal ettirmez; temasın kasıtlı olup olmadığı ve kolun konumu gibi Law 12 ölçütleri değerlendirilir.",
+      "**Gol öncesinde hücum oyuncusunun elle oynaması:** Golü atan oyuncunun eline/koluna top kazara bile değse ve oyuncu hemen ardından gol atsa gol iptal edilir; rakip takıma direkt serbest vuruş verilir. Hücum takımından başka bir oyuncunun kazara elle teması ise tek başına otomatik olarak golü iptal ettirmez; temasın kasıtlı olup olmadığı ve kolun konumu gibi Law 12 ölçütleri değerlendirilir.",
       "**Kendi kalesine gol:** Oyuncu normal oyun akışı içinde topu kendi kalesine gönderirse gol rakip takım lehine yazılır. Ancak bazı yeniden başlatmalarda top doğrudan kendi kalene girerse gol verilmez; örneğin başlama vuruşunda doğrudan kendi kalene girerse rakip takıma korner verilir.",
       "**Ofsayt pozisyonundaki oyuncu topa dokunmazsa:** Ofsayt pozisyonunda bulunmak tek başına ihlal değildir. Oyuncu topa dokunmuyor ve rakibin görüşünü/oynama imkânını etkilemiyor, rakiple top için mücadele etmiyor veya başka şekilde oyuna müdahil olmuyorsa gol geçerlidir. Ancak topa dokunmasa bile kalecinin görüşünü kapatır ya da rakibin topa oynama imkânını etkilerse ofsayt ihlali verilir ve gol iptal edilir.",
       "**Örnekler:**",
@@ -380,7 +380,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "- Golü atan oyuncunun eline top kazara değer ve hemen ardından gol olur: gol iptal, rakibe direkt serbest vuruş.",
       "- Forvet ofsayt konumundadır ancak topa dokunmaz ve kaleciyi/rakibi etkilemez; başka takım arkadaşı gol atar: gol geçerli.",
       "- Ofsayt konumundaki forvet topa dokunmasa da kalecinin görüşünü kapatır: ofsayt, gol iptal."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Top çizgiye temas ederken kale çizgisini tamamen geçmiş sayılır mı?",
       "Ofsayt pozisyonundaki oyuncu kalecinin görüşünü kapatırsa karar nasıl verilir?"
     ], [
