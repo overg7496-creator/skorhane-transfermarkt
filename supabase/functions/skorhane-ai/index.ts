@@ -522,6 +522,24 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
   }
 
   if (/kaleci/i.test(q) &&
+      /(rakibe doğru|rakibe|rakip topu|topu kazan|uzaklaştır|tekrar ayağıyla|yeniden ayağıyla)/i.test(q) &&
+      /(geri pas|takım arkadaş|bilerek ayağıyla|ayağıyla verdiği|ayağıyla gönder)/i.test(q) &&
+      /(üç|3|örnek|durum|ne olur|kazanabilir)/i.test(q)) {
+    return finish([
+      "**Önemli ayrım:** IFAB 2025/26 ve 2026/27 Law 12'ye göre, takım arkadaşının bilerek ayağıyla kaleciye gönderdiği topu kaleci normal şekilde kontrol edip eliyle alamaz. Ancak kaleci topu oyuna sokmak/uzaklaştırmak amacıyla açıkça ayağıyla vurmuş veya vurmaya teşebbüs etmişse, bu özel istisna uygulanır. Sadece ayağıyla durdurması ya da kontrol etmesi, açık bir uzaklaştırma vuruşu değildir.",
+      "**Rakip topu kazanırsa:** Kaleci topu açıkça oyuna/uzaklaştırmaya yönelik bir vuruşla rakibe doğru gönderir ve rakip topu kazanırsa, bu artık kalecinin ilk geri pası kontrol etmesi senaryosundan farklıdır. Rakibin sonraki oyunundan sonra top kaleciye dönerse, ilk geri pas tek başına kalecinin el kullanmasını yasaklamaz.",
+      "**Top kaleciye geri dönerse:** Kaleci topu yalnızca ayağıyla kontrol etmiş veya önüne almış, fakat açıkça uzaklaştırmaya yönelik vuruş yapmamışsa geri pas kısıtlaması sürer; eliyle alırsa endirekt serbest vuruş verilir. Açıkça uzaklaştırmaya/vurmaya teşebbüs etmişse Law 12'deki istisna geçerlidir.",
+      "**Üç örnek:**",
+      "- **Sadece kontrol:** Stoper topu bilerek kaleciye pas verir. Kaleci ayağıyla durdurur, sonra elleriyle alır. İhlal vardır; endirekt serbest vuruş.",
+      "- **Açık uzaklaştırma vuruşu:** Kaleci geri pası rakibe doğru güçlü ve belirgin bir vuruşla uzaklaştırmaya çalışır; topa istediği gibi vuramasa bile açıkça uzaklaştırma girişimindedir. Law 12 istisnası uygulanır; bu nedenle top daha sonra kaleciye gelirse sırf ilk geri pas nedeniyle el kullanma ihlali verilmez.",
+      "- **Rakip kazanır:** Kaleci topu açıkça uzaklaştırır, rakip oyuncu topu kontrol ederek oynar ve top daha sonra kaleciye döner. İlk geri pas nedeniyle otomatik ihlal yoktur."
+    ].join("\\n"), [
+      "Kalecinin topu ayağıyla kontrol etmesi ile açıkça uzaklaştırmaya çalışması nasıl ayırt edilir?",
+      "Kaleci geri pası uzaklaştırmaya çalışırken topa vuramazsa ne olur?"
+    ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
+  }
+
+  if (/kaleci/i.test(q) &&
       /(rakibe doğru|rakibe|rakip oyuncu|rakip topu|topu kazan|uzaklaştır|tekrar ayağıyla|yeniden ayağıyla)/i.test(q) &&
       /(geri pas|takım arkadaş|bilerek ayağıyla|ayağıyla verdiği|ayağıyla gönder)/i.test(q) &&
       /(üç|3|örnek|durum|ne olur|kazanabilir)/i.test(q)) {
