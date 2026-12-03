@@ -19,7 +19,7 @@ The implementation contains **no OpenAI or paid-provider code path**. It calls o
 For deep analysis, tactics, reports, comparisons, and image analysis:
 
 1. **Google Gemini** — `gemini-3.8-flash`; same-provider backup: `gemini-3.5-flash-lite`.
-2. **Cloudflare Workers AI** — `@cf/google/gemma-4-26b-a4b-it`.
+2. **Cloudflare Workers AI** — text chat: `@cf/zai-org/glm-4.7-flash` (fast multilingual dialogue); image requests: `@cf/google/gemma-4-26b-a4b-it` (vision).
 3. **Groq** — `openai/gpt-oss-120b`; same-provider backup model: `qwen/qwen3.8-27b`.
 4. **Z.ai** — `glm-4.7-flash`; image input uses the free vision model `glm-4.6v-flash`.
 5. **OpenRouter** — `openrouter/free` router, which selects from available free models.
@@ -28,14 +28,14 @@ For short chat, summaries, and basic recommendations, Cloudflare is tried first,
 
 Model IDs are fixed in source code rather than being overrideable through secrets or request parameters. This prevents an accidental model override from routing traffic to a paid model. Do not add model-override secrets.
 
-Cloudflare Workers AI has a dedicated 12-second timeout for the Gemma 4 26B inference route; the other providers retain 8-second per-provider timeouts. The total provider chain is limited to 45 seconds. Cloudflare Workers AI requests set `options.rejectIfBusy=true`: when inference capacity is unavailable, Cloudflare can return HTTP 429 (code 3040) instead of holding the request in a capacity queue. The live test returned HTTP 408 at the former 8-second client timeout, not a 3040 capacity response; therefore the Cloudflare route now has a dedicated 12-second inference timeout, while other providers retain 8 seconds. Any 429/408 still moves to the next configured free route. Other HTTP 429, 5xx, network failures, unsupported capabilities, malformed/empty responses, and timeouts also move to the next configured free route. A common JSON response contract is returned irrespective of provider.
+Cloudflare Workers AI uses a dedicated 12-second timeout; the other providers retain 8-second per-provider timeouts. The total provider chain is limited to 45 seconds. Text requests use the catalog's fast multilingual GLM-4.7-Flash model, while image requests stay on Gemma 4 26B to preserve vision support. Cloudflare requests set `options.rejectIfBusy=true`: when inference capacity is unavailable, Cloudflare can return HTTP 429 (code 3040) instead of holding the request in a capacity queue. Earlier live tests showed a client-side 408 timeout on Gemma 4 26B after 12 seconds, so the text and vision routes are deliberately separated rather than making the large vision model handle ordinary chat. Timeout failures are logged as `UPSTREAM_TIMEOUT`; any 429/408 moves to the next configured free route. Other 5xx, network failures, unsupported capabilities, malformed/empty responses, and timeouts also move to the next configured free route. A common JSON response contract is returned irrespective of provider.
 
 If all external providers fail, the function attempts to create a deterministic summary from the current page context already sent by SkorHane (match, player, team, or league). This is explicitly labeled as a data summary, not an AI-generated analysis. When there is no usable page context, the user gets a retryable capacity message.
 
 ### Free-tier and quota notes
 
 - **Gemini:** Google lists free input/output usage for Gemini 3.8 Flash and Gemini 3.5 Flash-Lite in the free tier. The account's actual RPM/TPM/RPD values are project/model specific; check Google AI Studio's usage and rate limits. The free tier's data may be used to improve Google's products. Do not attach billing or upgrade this project if the strict zero-cost requirement applies.
-- **Cloudflare Workers AI:** Workers Free includes 10,000 Neurons/day at no charge. When that daily allocation is exhausted, further operations fail on Workers Free; Workers Paid can bill usage above the free allocation. Keep the account on Workers Free and do not upgrade or add paid credits. The selected Gemma model uses the provider's published neuron rates; the free cap is an account-wide daily allowance, not an unlimited quota.
+- **Cloudflare Workers AI:** Workers Free includes 10,000 Neurons/day at no charge. Text chat uses the multilingual `@cf/zai-org/glm-4.7-flash`; image requests use `@cf/google/gemma-4-26b-a4b-it`. The model catalog publishes per-token unit pricing, but the account's Workers Free daily allocation remains the no-charge usage ceiling. When that allocation is exhausted, further operations fail on Workers Free; Workers Paid can bill usage above the free allocation. Keep the account on Workers Free and do not upgrade or add paid credits.
 - **Groq:** Current published free limits for `openai/gpt-oss-120b` and `qwen/qwen3.8-27b` are 30 RPM, 1,000 RPD, 8K TPM and 200K TPD. Limits are organization-level and can change; keep the account on the Free tier and do not add a payment method or upgrade to Developer.
 - **Z.ai:** The official pricing table currently lists `GLM-4.7-Flash`, `GLM-4.5-Flash`, and `GLM-4.6V-Flash` with free input/output token pricing. The public pricing page does not publish one universal numeric daily request quota; check the account's own limits and current pricing before launch. Do not add paid credits or call paid GLM models.
 - **OpenRouter:** `openrouter/free` routes to models available at $0. Free variants are capped at 20 RPM and 50 RPD for an unfunded account. The higher 1,000 RPD cap requires at least $10 in purchased credits, which this zero-cost setup must not do. Free model availability can vary.
@@ -107,7 +107,7 @@ Provider errors use a stable failure shape: `ok: false`, `schema_version: 1`, `e
 - The model receives only the latest 8 messages; full conversation history remains stored in Supabase.
 - Output token limits depend on answer-length preference (650 / 1,400 / 2,200).
 - Player/team/match/league context is compacted in the HTML client.
-- Short prompts begin with Cloudflare to protect the Gemini allocation.
+- Short prompts begin with Cloudflare's fast multilingual text model to protect the Gemini allocation; image prompts use the vision-capable Gemma route when Cloudflare is reached.
 - Current free-provider configuration does not enable paid search-grounding tools. For current facts, the assistant must use the up-to-date data supplied by SkorHane or disclose that it cannot verify live news.
 
 ## Actions
