@@ -10198,6 +10198,7 @@ export default {
         if ((!/^p_[A-Za-z0-9]+$/.test(playerId) && !/^\d{1,20}$/.test(tmId) && !playerName) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz oyuncu kimliği veya sezon." }, 400);
         const requestedLimit=Number(q.get("limit")||13),scanLimit=60;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(13,requestedLimit):13;
+        // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
         const cacheKey = "player-recent:v10:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
