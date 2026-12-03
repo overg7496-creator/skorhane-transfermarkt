@@ -363,6 +363,26 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     sources,
   });
 
+  // Dropped-ball rules (IFAB Law 8). Must run before generic restart/goal matchers.
+  if (/(hakem atışı|hakem atışında|hakem atışından|hakem atışıyla)/i.test(q)) {
+    return finish([
+      "**Hakem atışı ne zaman yapılır?** Hakem, oyun devam ederken oyunu durdurduğunda ve başka bir yeniden başlatma türü gerekmiyorsa oyun hakem atışıyla başlatılır. Örneğin top hakeme çarpıp oyunda kalırken takım kontrolü değişirse veya umut vadeden bir hücum başlarsa hakem oyunu durdurup hakem atışı yapabilir.",
+      "**Top ceza alanı içindeyken:** Oyun durduğu anda top ceza alanının içindeyse hakem atışı, savunma yapan takımın kalecisine kendi ceza alanı içinde yapılır.",
+      "**Top ceza alanı dışındayken:** Hakem, topun durduğu anda topa sahip olan veya hakem atışı olmasaydı topa sahip olacağı belirlenebilen takımdan bir oyuncuya atış yapar. Bu belirlenemiyorsa topa en son dokunan takımın bir oyuncusuna verilir. Atış, oyun durduğunda topun bulunduğu yerde yapılır.",
+      "**Diğer oyuncuların mesafesi:** Her iki takımın diğer bütün oyuncuları, top yere değerek oyuna girene kadar toptan en az 4 metre uzakta durmalıdır. 9,15 metre kuralı uygulanmaz.",
+      "**Top ne zaman oyuna girer?** Top, hakemin elinden bırakılıp yere değdiği anda oyuna girer; açıkça hareket etmesi gerekmez. Top yere değmeden bir oyuncuya dokunursa veya yere değdikten sonra hiçbir oyuncuya değmeden oyun alanını terk ederse hakem atışı tekrarlanır.",
+      "**Hakem atışından doğrudan gol:** Top hakem atışından sonra başka hiçbir oyuncuya değmeden rakip kaleye girerse gol verilmez ve kale vuruşu yapılır. Kullanan takımın kendi kalesine girerse gol verilmez ve rakip takıma korner verilir. Gol olabilmesi için topun yere değdikten sonra en az bir başka oyuncuya daha dokunması gerekir.",
+      "**Örnekler:**",
+      "- Ceza alanı içinde oyun durur: top savunma yapan takımın kalecisine ceza alanında bırakılır.",
+      "- Ceza alanı dışında oyun durur: top, topa sahip olacak takımdan bir oyuncuya; bu belirlenemiyorsa son dokunan takımın oyuncusuna verilir.",
+      "- Rakip oyuncular 4 metreden daha yakına girerse top oyuna girene kadar mesafeyi korumamış olurlar.",
+      "- Top yere değer değmez oyundadır; başka bir oyuncu dokunmadan doğrudan kaleye girerse gol değil, kale vuruşu veya korner kararı verilir."
+    ].join("\n"), [
+      "Hakem atışında top yere değmeden oyuncu dokunursa ne olur?",
+      "Hakem atışından sonra kaleci topu eliyle tutabilir mi?"
+    ], [law(8, "the-start-and-restart-of-play", "The Start and Restart of Play")]);
+  }
+
   // Kick-off and dropped-ball restart rules (IFAB Law 8). Must run before
   // goal-validity matching because kickoff questions can mention a direct goal.
   if (/(başlama vuruşu|başlama vuruşundan|oyun nasıl başlar|oyunu başlatma)/i.test(q) &&
