@@ -363,10 +363,10 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     sources,
   });
 
-  // Goal validity (IFAB Laws 10, 11 and 12). Give the main goal question priority
-  // over an offside sub-question that may appear at the end of a multi-part prompt.
-  if (/(gol|kale çizgisi|kendi kalesine|ofsayt pozisyon)/i.test(q) &&
-      /(geçerli|sayılır|tamamı|çizgiyi|düdük|elle|el oyn|kendi kalesine|ofsayt|gol hangi şart|gol ne zaman)/i.test(q)) {
+  // Goal validity (IFAB Laws 10, 11 and 12). Match only when the user is
+  // actually asking about a goal; an offside question may mention a goal incident.
+  if (/(gol|kale çizgisi|kendi kalesine)/i.test(q) &&
+      /(geçerli|sayılır|tamamı|çizgiyi|düdük|elle|el oyn|kendi kalesine|gol hangi şart|gol ne zaman)/i.test(q)) {
     return finish([
       "**Gol ne zaman geçerlidir?** Topun tamamı, kale direklerinin arasından ve üst direğin altından kale çizgisini bütünüyle geçtiğinde gol olur. Topun yalnızca bir kısmı çizgiyi geçmişse gol değildir. Ayrıca golü atan takımın gol öncesinde kural ihlali yapmamış olması gerekir.",
       "**Hakem düdüğünden sonra:** Hakem oyunu durdurduktan sonra top çizgiyi geçerse gol geçerli olmaz. Çünkü oyun düdükle durmuştur; topun daha sonra kaleye girmesi sonucu değiştirmez. Hakem top tamamen çizgiyi geçmeden yanlışlıkla gol işareti verirse oyun hakem atışıyla yeniden başlatılır.",
@@ -525,16 +525,23 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ]);
   }
 
-  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş|olur mu|sayılır mı|verilir mi|kararı değişir|aynı hizada)/i.test(q)) {
+  if (/ofsayt/i.test(q) && /(nedir|kural|nasıl|hangi durum|örnek|açıkla|anlat|ofsayta düş|olur mu|sayılır mı|verilir mi|kararı değişir|aynı hizada|rakibin görüş|bilerek müdahale|kale vuruşu|taç atışı|korner)/i.test(q)) {
     return finish([
-      "**Ofsayt konumunda olmak tek başına ihlal değildir.** Bir oyuncunun başı, vücudu veya ayağının herhangi bir kısmı rakip yarı sahada (orta saha çizgisi hariç) ve hem toptan hem de sondan ikinci rakip oyuncudan rakip kale çizgisine daha yakınsa ofsayt konumundadır. Eller ve kollar hesaba katılmaz. Oyuncu sondan ikinci rakiple aynı hizadaysa veya son iki rakipten biriyle aynı hizadaysa ofsayt konumunda sayılmaz.",
-      "**Ofsayt ihlali ne zaman olur?** Takım arkadaşı topa oynadığı veya dokunduğu anda ofsayt konumunda olan oyuncu; topa dokunarak/oynayarak oyuna katılırsa, rakibin görüşünü kapatırsa, rakiple top için mücadele ederse veya rakibin top oynama imkânını açıkça etkilerse cezalandırılabilir. Ayrıca top direkten, üst direkten, hakemden veya rakip oyuncudan sekip/deflect olup kendisine gelirse ya da rakibin kurtarışından sonra topu oynarsa avantaj sağlayarak ofsayt ihlali yapabilir. Ancak rakip oyuncunun topu bilinçli şekilde oynaması (kurtarış hariç) genellikle yeni bir değerlendirme başlatır; topun rakibe yalnızca çarpıp sekmesi bilinçli oynama sayılmaz.",
-      "**İki önemli istisna:** Oyuncu topu doğrudan taç atışından, kale vuruşundan veya kornerden alırsa ofsayt olmaz. Ofsayt ihlalinde rakip takıma ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir.",
-      "**Örnek 1:** Forvet, takım arkadaşı pas verdiği anda sondan ikinci rakipten ileridedir ve pası alarak oyuna katılır. Ofsayt kararı verilir.",
-      "**Örnek 2:** Forvet kendi yarı sahasındayken pas alır. Rakip kaleye yakın olsa bile bu konumda ofsayt olmaz."
+      "**Ofsayt konumunda olmak tek başına ihlal değildir.** Bir oyuncunun başı, gövdesi veya ayaklarının herhangi bir kısmı rakip yarı sahada (orta saha çizgisi hariç) ve hem toptan hem de sondan ikinci rakip oyuncudan rakip kale çizgisine daha yakınsa ofsayt konumundadır. Eller ve kollar değerlendirmeye katılmaz. Oyuncu topla veya sondan ikinci rakiple aynı hizadaysa ofsayt konumunda değildir.",
+      "**Ofsayt ihlali ne zaman oluşur?** Takım arkadaşı topa oynadığı veya dokunduğu anda ofsayt konumunda bulunan oyuncu, ancak aktif oyuna katılırsa cezalandırılır. Bu; topa dokunmak/oynamak, rakibin görüşünü açıkça kapatmak, rakiple top için mücadele etmek veya rakibin top oynama ya da oynayabilme imkânını açıkça etkileyen bir hareket yapmak olabilir. Topa dokunmamak tek başına oyuncuyu ofsayttan kurtarmaz.",
+      "**Savunmacının topa bilerek müdahalesi:** Savunma oyuncusu topu gerçekten kontrol etme, takım arkadaşına pas verme veya uzaklaştırma imkânına sahip olduğu hâlde topu bilerek oynamaya çalışırsa, hareketi hatalı veya başarısız olsa bile bu genellikle yeni bir oyun değerlendirmesi başlatır ve önceki ofsayt konumu sıfırlanır. Ancak top savunmacıya yalnızca çarpar/sekerek gelirse bu bilerek oynama değildir. Kaleye giden veya kaleye çok yakın topu kurtarmaya yönelik müdahale (kurtarış) da ofsaytı sıfırlamaz.",
+      "**Ofsayt olmayan yeniden başlatmalar:** Oyuncu topu doğrudan kale vuruşundan, taç atışından veya kornerden alırsa ofsayt olmaz. Bu istisnalar yalnızca topun doğrudan ilgili yeniden başlatmadan gelmesi hâlinde geçerlidir.",
+      "**Oyun nasıl başlatılır?** Ofsayt ihlalinde rakip takıma, ihlalin gerçekleştiği yerden endirekt serbest vuruş verilir. İhlal, oyuncunun aktif oyuna katıldığı noktada değerlendirilir; ofsayt pozisyonuna girdiği yerde değil.",
+      "**Örnekler:**",
+      "- Forvet, takım arkadaşı pas verdiği anda ofsayt konumundadır ve topa dokunarak oyuna katılır: ofsayt.",
+      "- Ofsayt konumundaki forvet topa dokunmaz ancak kalecinin görüşünü açıkça kapatır: ofsayt.",
+      "- Ofsayt konumundaki oyuncu rakibin topu oynama imkânını etkileyen bir mücadeleye girer: ofsayt.",
+      "- Savunmacı topu kontrol etmeye veya uzaklaştırmaya bilinçli şekilde çalışır ancak kötü vurur: kurtarış değilse yeni oyun değerlendirmesi doğar; önceki ofsayt konumu nedeniyle otomatik ihlal verilmez.",
+      "- Top savunmacıya yalnızca çarpıp ofsayt konumundaki hücumcuya gider: ofsayt değerlendirmesi sürer.",
+      "- Top doğrudan kale vuruşu, taç atışı veya kornerden gelir: ofsayt yok."
     ].join("\n"), [
-      "Taç atışında neden ofsayt olmaz?",
-      "Ofsayt konumunda olup topa dokunmayan oyuncuya hangi durumda ofsayt verilir?"
+      "Savunmacının başarısız müdahalesi ile topun savunmacıya çarpıp sekmesi nasıl ayırt edilir?",
+      "Ofsayt ihlalinde endirekt serbest vuruş tam olarak nereden kullanılır?"
     ], [law(11, "offside", "Offside")]);
   }
 
