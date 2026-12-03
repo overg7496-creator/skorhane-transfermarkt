@@ -505,9 +505,12 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
 
   if (/(elle oynama|el ile oynama|el kuralı|elle temas)/i.test(q) && /(kural|nedir|hangi durum|ne zaman|açıkla|anlat)/i.test(q)) {
     return finish([
-      "**Her topun ele veya kola değmesi otomatik olarak elle oynama ihlali değildir.** Hakem, oyuncunun topa bilerek dokunup dokunmadığını ve kolunun konumuyla vücudunu doğal olmayan şekilde büyütüp büyütmediğini değerlendirir.",
-      "Örneğin oyuncu kolunu doğal olmayan biçimde açarak vücudunu büyütür ve top kola çarparsa ihlal olabilir. Buna karşılık topun oyuncunun koluna beklenmedik biçimde, kol doğal konumdayken gelmesi her durumda faul değildir.",
-      "Elle oynama kararı; temasın şekline, kolun konumuna ve kuraldaki özel gol/atak durumlarına göre verilir. Bu nedenle yalnızca topun kola değmiş olmasıyla kesin karar verilemez."
+      "**Her topun ele veya kola değmesi otomatik olarak elle oynama ihlali değildir.** Hakem, oyuncunun topa bilerek dokunup dokunmadığını ve kolunun konumunun o hareket için doğal olup olmadığını değerlendirir.",
+      "**Elle oynama ihlali olabilir:**",
+      "1. Oyuncu elini veya kolunu bilerek topa doğru götürürse.",
+      "2. El veya kol, oyuncunun hareketiyle açıklanamayacak biçimde vücudu doğal olmayan şekilde büyütüyorsa ve top kola değerse.",
+      "3. Oyuncu rakip kaleye elinden/kolundan doğrudan gol atarsa veya top eline/k koluna değdikten hemen sonra gol atarsa; bu son iki durumda temas kazara olsa da ihlal verilir.",
+      "Buna karşılık topun beklenmedik biçimde, oyuncunun doğal hareketinin parçası olan koluna değmesi tek başına otomatik faul değildir. Hakem temasın şeklini ve kolun konumunu birlikte değerlendirir."
     ].join("\n"), [
       "Kolun doğal olmayan şekilde büyütülmesi ne demektir?",
       "Hücum oyuncusunun elle oynayıp gol atması nasıl değerlendirilir?"
