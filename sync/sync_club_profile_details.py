@@ -22,7 +22,7 @@ if not LOG.handlers:
     LOG.addHandler(handler)
 
 COMPETITIONS = ("TR1", "TR2", "GB1", "ES1", "L1", "IT1", "FR1")
-SEASON = "2026"
+SEASON = source.os.getenv("TM_CLUB_PROFILE_SEASON", "2026").strip()
 
 
 def text_value(value: Any) -> str:
@@ -58,7 +58,10 @@ def compact_achievement_rows(payload: Any) -> tuple[list[dict[str, Any]], int]:
         if key in seen:
             continue
         seen.add(key)
-        count = max(0, int(item.get("count") or 0))
+        try:
+            count = max(0, int(item.get("count") or 0))
+        except (TypeError, ValueError):
+            count = 0
         details: list[dict[str, Any]] = []
         for detail in item.get("details") or []:
             if not isinstance(detail, dict):
