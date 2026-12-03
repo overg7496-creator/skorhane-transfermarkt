@@ -452,7 +452,7 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "- Takım arkadaşı taç atışını doğrudan kaleciye gönderir ve kaleci tutar: endirekt serbest vuruş.",
       "- Savunmacı normal bir kafa pası verir: kaleci eliyle alabilir.",
       "- Kaleci geri pası açıkça uzaklaştırmak için ayağıyla vurmaya çalışır ancak ıskalar: açık teşebbüs istisnası değerlendirilir; yalnızca kontrol hareketi yeterli değildir."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Rakibin topa bilinçli müdahalesi geri pas yasağını hangi durumda kaldırır?",
       "Kalecinin açık uzaklaştırma teşebbüsü ile topu ayağıyla kontrol etmesi nasıl ayırt edilir?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
