@@ -367,18 +367,20 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "**Taç atışı**, topun tamamı taç çizgisini yerden veya havadan geçtiğinde, topa son dokunan oyuncunun rakip takımına verilir.",
       "**Doğru kullanımı:**",
-      "1. Oyuncu sahaya dönük durur; iki ayağının bir kısmı taç çizgisinde veya çizginin dışındaki zeminde kalır.",
-      "2. Top iki elle, başın arkasından ve üzerinden geçirilerek atılır.",
-      "3. Rakipler atış noktasından en az 2 metre uzakta durur. Top sahaya girdiğinde oyuna girer. Top sahaya girmeden yere değerse atış aynı takım tarafından tekrarlanır; hatalı kullanılırsa taç rakibe verilir.",
-      "4. Taç atışından doğrudan gol olmaz. Top doğrudan rakip kaleye girerse aut/kale vuruşu, kendi kaleye girerse rakip takım lehine korner verilir.",
-      "5. 2026/27 kuralına göre hakem, atışın bilerek geciktirildiğine karar verip 5 saniyelik geri sayım başlatır ve süre sonunda atış yapılmazsa taç atışını rakip takıma verir.",
-      "**İki örnek:**",
-      "- Topa son dokunan oyuncu mavi takımdan bir oyuncudur ve top sağ taç çizgisini tamamen geçer. Taç atışını rakip takım kullanır.",
-      "- Topa son dokunan oyuncu kırmızı takımdan bir oyuncudur ve top sol taç çizgisini tamamen geçer. Taç atışı diğer takıma verilir.",
+      "1. Atışı kullanan oyuncu sahaya dönük olmalı; atış anında her iki ayağının da bir kısmı taç çizgisine basmalı veya taç çizgisinin dışındaki zeminde bulunmalıdır.",
+      "2. Top iki elle, başın arkasından ve üzerinden, topun saha dışına çıktığı noktadan atılmalıdır.",
+      "3. Rakipler atış noktasından en az 2 metre uzakta durur. Top sahaya girdiğinde oyuna girer. Top sahaya girmeden önce yere değerse aynı takım aynı noktadan atışı tekrarlar.",
+      "4. Atış kurallara aykırı yapılır ve top sahaya girerse taç rakip takıma geçer. Hatalı atış top sahaya hiç girmeden sonuçlanırsa aynı takım atışı tekrarlar.",
+      "5. Taç atışından doğrudan gol olmaz. Top doğrudan rakip kaleye girerse kale vuruşu; doğrudan kullanan oyuncunun kendi kalesine girerse rakip takıma korner verilir.",
+      "6. 2026/27 kuralına göre hakem, takımın taç atışını bilerek geciktirdiğini belirlerse düdük ve işaretle 5 saniyelik görsel geri sayım başlatır. Süre sonunda top oyuna girmemişse taç aynı noktadan rakip takıma verilir. Oyuncu yalnızca bu nedenle otomatik olarak sarı kart görmez.",
+      "**Üç örnek:**",
+      "- **Hatalı atış:** Oyuncu topu başının arkasından ve üzerinden değil, göğüs hizasından atar ve top sahaya girer. Taç rakip takıma verilir. Top sahaya hiç girmeseydi aynı takım tekrar kullanırdı.",
+      "- **Rakip kaleye doğrudan:** Oyuncunun taç atışı hiçbir oyuncuya değmeden rakip kaleye girer. Gol sayılmaz; kale vuruşu verilir.",
+      "- **Kendi kalesine doğrudan:** Oyuncunun taç atışı hiçbir oyuncuya değmeden kendi kalesine girer. Gol sayılmaz; rakip takıma korner verilir.",
       "**Ek bilgi:** Bir oyuncu topu doğrudan taç atışından alırsa ofsayt olmaz."
     ].join("\n"), [
-      "Taç atışında hatalı kullanım ne zaman rakibe geçer?",
-      "Taç atışından doğrudan gol neden sayılmaz?"
+      "Taç atışında rakip oyuncu 2 metreden yakın durursa ne olur?",
+      "Taç atışında 5 saniyelik geri sayım hangi durumda başlatılır?"
     ], [
       law(15, "the-throw-in", "The Throw-in"),
       { url: "https://www.theifab.com/laws/latest/throw-in-and-goal-kick-countdown-protocol/", title: "IFAB · Taç ve kale vuruşu 5 saniye geri sayım protokolü" },
