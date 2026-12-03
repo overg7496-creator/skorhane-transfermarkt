@@ -532,14 +532,16 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "4. Atış kurallara aykırı yapılır ve top sahaya girerse taç rakip takıma geçer. Hatalı atış top sahaya hiç girmeden sonuçlanırsa aynı takım atışı tekrarlar.",
       "5. Taç atışından doğrudan gol olmaz. Top doğrudan rakip kaleye girerse kale vuruşu; doğrudan kullanan oyuncunun kendi kalesine girerse rakip takıma korner verilir.",
       "6. 2026/27 kuralına göre hakem, takımın taç atışını bilerek geciktirdiğini belirlerse düdük ve işaretle 5 saniyelik görsel geri sayım başlatır. Süre sonunda top oyuna girmemişse taç aynı noktadan rakip takıma verilir. Oyuncu yalnızca bu nedenle otomatik olarak sarı kart görmez.",
+      "**Atışı yapan oyuncunun ikinci dokunuşu:** Top başka bir oyuncuya değmeden atışı yapan oyuncu topa yeniden dokunursa rakip takıma endirekt serbest vuruş verilir. Oyuncu elle oynama ihlali yaparsa doğrudan serbest vuruş; kendi ceza alanında penaltı kararı verilir.",
       "**Üç örnek:**",
       "- **Hatalı atış:** Oyuncu topu başının arkasından ve üzerinden değil, göğüs hizasından atar ve top sahaya girer. Taç rakip takıma verilir. Top sahaya hiç girmeseydi aynı takım tekrar kullanırdı.",
       "- **Rakip kaleye doğrudan:** Oyuncunun taç atışı hiçbir oyuncuya değmeden rakip kaleye girer. Gol sayılmaz; kale vuruşu verilir.",
       "- **Kendi kalesine doğrudan:** Oyuncunun taç atışı hiçbir oyuncuya değmeden kendi kalesine girer. Gol sayılmaz; rakip takıma korner verilir.",
+      "- **İkinci dokunuş:** Atışı kullanan oyuncu, top başka bir oyuncuya değmeden yeniden oynarsa rakibe endirekt serbest vuruş verilir.",
       "**Ek bilgi:** Bir oyuncu topu doğrudan taç atışından alırsa ofsayt olmaz."
     ].join("\n"), [
       "Taç atışında rakip oyuncu 2 metreden yakın durursa ne olur?",
-      "Taç atışında 5 saniyelik geri sayım hangi durumda başlatılır?"
+      "Taç atışını kullanan oyuncu topa ikinci kez dokunursa karar ne olur?"
     ], [
       law(15, "the-throw-in", "The Throw-in"),
       { url: "https://www.theifab.com/laws/latest/throw-in-and-goal-kick-countdown-protocol/", title: "IFAB · Taç ve kale vuruşu 5 saniye geri sayım protokolü" },
