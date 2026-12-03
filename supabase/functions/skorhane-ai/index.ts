@@ -317,7 +317,7 @@ function promptTaskType(message: string, answerLength: string, hasImages: boolea
   if (hasImages) return "image_analysis";
   if (/(taktik|diziliş|formasyon|oyun planı|pres|savunma kurgusu|hücum organizasyonu)/i.test(message)) return "tactics";
   if (/(karşılaştır|kıyasla|hangisi daha iyi|kim daha iyi|iki oyuncu|çoklu oyuncu)/i.test(message)) return "comparison";
-  if (/(rapor|detaylı analiz|kapsamlı analiz|maç değerlendirmesi|performans değerlendirmesi)/i.test(message)) return "report";
+  if (/(rapor|detaylı analiz|kapsamlı analiz|maç analiz|maç değerlendirmesi|takım analiz|oyuncu analiz|performans analiz|performans değerlendirmesi)/i.test(message)) return "report";
   if (answerLength === "detailed" || webSearch) return "deep_analysis";
   if (/(öner|tavsiye|hangi oyuncu|kimi takip)/i.test(message)) return "recommendation";
   return "chat";
