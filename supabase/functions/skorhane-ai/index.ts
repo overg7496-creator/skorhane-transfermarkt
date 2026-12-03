@@ -392,14 +392,18 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     return finish([
       "**Korner (köşe vuruşu)**, topun tamamı kale çizgisini yerden veya havadan geçtiğinde, topa en son savunma takımı oyuncusu dokunmuşsa ve gol olmamışsa hücum takımına verilir.",
       "**Nasıl kullanılır?**",
-      "1. Top, çıktığı noktaya en yakın köşe alanına yerleştirilir ve hareketsiz olmalıdır.",
-      "2. Hücum takımından bir oyuncu topa ayakla vurur. Topa vurulup belirgin biçimde hareket ettiğinde oyun başlar; köşe alanından çıkması gerekmez.",
-      "3. Rakip oyuncular, top oyuna girene kadar köşe yayından en az 9,15 metre uzakta durur.",
-      "4. Kornerden doğrudan rakip kaleye gol atılabilir. Top doğrudan kullanan oyuncunun kendi kalesine girerse rakip takıma korner verilir.",
-      "**Örnek:** Hücum oyuncusunun şutu savunma oyuncusuna çarpıp kale çizgisini geçer ve gol olmazsa korner verilir. Şut savunmaya değmeden hücum oyuncusundan çıkarsa kale vuruşu verilir."
+      "1. Top, kale çizgisini geçtiği noktaya en yakın köşe alanının içine yerleştirilir ve hareketsiz olmalıdır.",
+      "2. Hücum takımından bir oyuncu topa ayakla vurur. Topa vurulup belirgin biçimde hareket ettiğinde oyuna girer; köşe alanından çıkması gerekmez.",
+      "3. Rakip oyuncular, top oyuna girene kadar köşe yayından en az 9,15 metre uzakta durmalıdır.",
+      "4. Korneri kullanan oyuncu, top başka bir oyuncuya dokunmadan önce topa ikinci kez dokunamaz.",
+      "5. Kornerden doğrudan rakip kaleye gol atılabilir. Top doğrudan korneri kullanan oyuncunun kendi kalesine girerse gol olmaz; rakip takıma korner verilir.",
+      "**Üç örnek:**",
+      "- **Korner kararı:** Savunma oyuncusu topa son dokunur ve top kale çizgisini geçer; gol olmaz. Hücum takımına korner verilir. Son dokunan hücum oyuncusu olsaydı kale vuruşu verilirdi.",
+      "- **Doğrudan rakip kaleye:** Oyuncu korneri kullanır ve top başka kimseye değmeden rakip kaleye girer. Gol geçerlidir.",
+      "- **Doğrudan kendi kalesine:** Oyuncu korneri kullanır ve top başka kimseye değmeden kendi kalesine girer. Gol olmaz; rakip takıma korner verilir."
     ].join("\n"), [
-      "Kornerden doğrudan gol atılabilir mi?",
-      "Korner sırasında savunma oyuncuları kaç metre uzakta durmalı?"
+      "Korner sırasında top köşe alanından çıkmadan oyuna girebilir mi?",
+      "Kornerde rakip oyuncu 9,15 metreden yakın durursa ne olur?"
     ], [law(17, "the-corner-kick", "The Corner Kick")]);
   }
 
