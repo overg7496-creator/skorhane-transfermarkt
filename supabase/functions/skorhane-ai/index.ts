@@ -351,7 +351,7 @@ type RulebookAnswer = {
 function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
   const q = message.toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
   // Do not turn a match-specific incident into a generic rule explanation.
-  if (/(bu maç|bu karşılaşma|karşılaşmada(?:ki)?\\b|maçta(?:ki)?\\b|maçın (?:skoru|istatistikleri|kadrosu|olayları|performansı|raporu|analizi)\\b|şu pozisyon|bu pozisyon|pozisyonda\\b|hakem bu|bu kararı|dünkü maç|bugünkü maç|oyuncu neden kart gördü)/i.test(q)) {
+  if (/(bu maç|bu karşılaşma|karşılaşmada(?:ki)?\b|maçta(?:ki)?\b|maçın (?:skoru|istatistikleri|kadrosu|olayları|performansı|raporu|analizi)\b|şu pozisyon|bu pozisyon|pozisyonda\b|hakem bu|bu kararı|dünkü maç|bugünkü maç|oyuncu neden kart gördü)/i.test(q)) {
     return null;
   }
   const law = (number: number, slug: string, title: string) => ({
@@ -544,7 +544,7 @@ function hasSelectedMatchContext(value: unknown) {
   );
 }
 function isMatchContextRelevant(message: string, taskType: string, value: unknown) {
-  const explicitlyExcludesMatch = /(?:seçili maç|bu maç|bu karşılaşma|gerçek oyuncular?).{0,70}(?:bağlantı kurma|kullanma|verme|örnek verme|bahsetme|katma|ilişkilendirme|dahil etme)|(?:bağlantı kurma|kullanma|verme|örnek verme|bahsetme|katma|ilişkilendirme|dahil etme).{0,70}(?:seçili maç|bu maç|bu karşılaşma|gerçek oyuncular?)/i.test(message);
+  const explicitlyExcludesMatch = /(?:seçili maç|bu maç|bu karşılaşma|gerçek maç|gerçek oyuncular?|oyuncu verisi).{0,70}(?:bağlantı kurma|kullanma|verme|örnek verme|bahsetme|katma|ilişkilendirme|dahil etme)|(?:bağlantı kurma|kullanma|verme|örnek verme|bahsetme|katma|ilişkilendirme|dahil etme).{0,70}(?:seçili maç|bu maç|bu karşılaşma|gerçek maç|gerçek oyuncular?|oyuncu verisi)/i.test(message);
   if (explicitlyExcludesMatch || !hasSelectedMatchContext(value)) return false;
   const context = value as Record<string, unknown>;
   const teams = context.teams && typeof context.teams === "object"
