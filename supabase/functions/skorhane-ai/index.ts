@@ -525,17 +525,21 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
-  if (/(elle oynama|el ile oynama|el kuralı|elle temas)/i.test(q) && /(kural|nedir|hangi durum|ne zaman|açıkla|anlat)/i.test(q)) {
+  if (/(elle oynama|el ile oynama|el kuralı|elle temas|elle dokun|eline çarp|elinin değ|kolun doğal olmayan|doğal olmayan şekilde büyü|vücudu doğal olmayan)/i.test(q) &&
+      /(kural|nedir|hangi durum|ne zaman|açıkla|anlat|faul|gol|örnek|olur mu|sayılır mı)/i.test(q)) {
     return finish([
-      "**Her topun ele veya kola değmesi otomatik olarak elle oynama ihlali değildir.** Hakem, oyuncunun topa bilerek dokunup dokunmadığını ve kolunun konumunun o hareket için doğal olup olmadığını değerlendirir.",
-      "**Elle oynama ihlali olabilir:**",
-      "1. Oyuncu elini veya kolunu bilerek topa doğru götürürse.",
-      "2. El veya kol, oyuncunun hareketiyle açıklanamayacak biçimde vücudu doğal olmayan şekilde büyütüyorsa ve top kola değerse.",
-      "3. Oyuncu rakip kaleye elinden/kolundan doğrudan gol atarsa veya top eline/koluna değdikten hemen sonra gol atarsa; bu son iki durumda temas kazara olsa da ihlal verilir.",
-      "Buna karşılık topun beklenmedik biçimde, oyuncunun doğal hareketinin parçası olan koluna değmesi tek başına otomatik faul değildir. Hakem temasın şeklini ve kolun konumunu birlikte değerlendirir."
+      "**Topun ele veya kola değmesi her zaman faul değildir.** Hakem, temasın kasıtlı olup olmadığını ve kolun konumunu oyuncunun o andaki vücut hareketi açısından değerlendirir. Elle oynama bakımından kolun üst sınırı koltuk altının alt hizasıdır; omuz bu alanın dışındadır.",
+      "**Elle oynama ihlali şu durumlarda verilir:**",
+      "1. Oyuncu elini veya kolunu bilerek topa doğru hareket ettirirse.",
+      "2. Oyuncunun el/kol konumu, o pozisyondaki vücut hareketinin doğal bir sonucu veya haklı bir parçası değilse ve bu konum vücudu doğal olmayan şekilde büyütüyorsa top kola değdiğinde. Oyuncu bu konumla topun koluna çarpması riskini üstlenmiş sayılır.",
+      "3. Oyuncu rakip kaleye elinden/kolundan doğrudan gol atarsa veya top eline/koluna değdikten hemen sonra gol atarsa. Bu özel gol durumlarında temasın kazara olması kararı değiştirmez.",
+      "**Kolun vücudu doğal olmayan şekilde büyütmesi**, kolun yalnızca vücuttan açıkta olması demek değildir. Kolun pozisyonunun oyuncunun o hareketi için haklı gösterilememesi ve topa müdahale alanını haksız biçimde genişletmesi gerekir. Her pozisyonda kolların vücuda yapıştırılması veya arkada tutulması beklenmez.",
+      "**İki örnek:**",
+      "- Savunma oyuncusu ceza alanında şutu engellemek için kayarken, destek kolu olmayan kolunu vücudundan belirgin biçimde uzağa açar ve top bu kola çarpar. Kolun konumu hareketle haklı gösterilemiyorsa elle oynama kararı ve penaltı verilir.",
+      "- Hücum oyuncusunun kontrol etmeye çalıştığı top kazara eline/koluna çarpar ve oyuncu hemen ardından gol atar. Temas istem dışı olsa bile gol geçerli olmaz; rakip takım lehine direkt serbest vuruş verilir."
     ].join("\n"), [
-      "Kolun doğal olmayan şekilde büyütülmesi ne demektir?",
-      "Hücum oyuncusunun elle oynayıp gol atması nasıl değerlendirilir?"
+      "Top takım arkadaşının eline çarpıp gol olursa karar değişir mi?",
+      "Ceza alanında destek koluna çarpan top her zaman penaltı mıdır?"
     ], [law(12, "fouls-and-misconduct", "Fouls and Misconduct")]);
   }
 
