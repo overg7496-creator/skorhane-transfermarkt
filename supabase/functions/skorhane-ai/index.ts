@@ -377,10 +377,10 @@ function buildFootballRulebookAnswer(message: string): RulebookAnswer | null {
       "**Örnekler:**",
       "- Maçın başında, ikinci devrede veya uzatma devresinin başında: başlama vuruşu.",
       "- Bir takım gol atar: diğer takım orta noktadan başlar.",
-      "- Vuruştan önce rakip oyuncu topa 9,15 metreden fazla yaklaşır: başlama vuruşu kurallarına aykırıdır; ihlal giderilerek vuruş yapılır.",
+      "- Vuruştan önce rakip oyuncu toptan 9,15 metreden daha yakına girerse başlama vuruşu kurallarını ihlal eder; ihlal giderilerek vuruş yapılır.",
       "- Top başlama vuruşundan doğrudan rakip kaleye gider: gol.",
       "- Top doğrudan kullanan takımın kendi kalesine gider: gol yok, rakibe korner."
-    ].join("\\n"), [
+    ].join("\n"), [
       "Başlama vuruşunda topun ileriye doğru gitmesi zorunlu mudur?",
       "Başlama vuruşunu kullanan oyuncu top başka birine değmeden yeniden dokunursa karar nedir?"
     ], [law(8, "the-start-and-restart-of-play", "The Start and Restart of Play")]);
