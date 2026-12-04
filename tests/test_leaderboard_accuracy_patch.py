@@ -80,12 +80,13 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes", self.worker)
         self.assertIn("tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload", self.worker)
         self.assertIn("tm-league-data:v6:", self.worker)
-        self.assertIn("tm-team-data:v5:", self.worker)
+        self.assertIn("tm-team-data:v6:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
-        self.assertIn("player-recent:v11:", self.worker)
+        self.assertIn("player-recent:v12:", self.worker)
+        self.assertIn('metricSummary:pitchPlayerMetricSummary(pitchRows)', self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
-        self.assertIn("tm-team-data:v5:", self.worker)
+        self.assertIn("tm-team-data:v6:", self.worker)
         self.assertIn("normalizedStatsScope", self.worker)
         self.assertIn("statsSeasonFilter", self.worker)
         self.assertIn("appearancesCompetitionFilter", self.worker)
@@ -104,7 +105,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("payload->opponent->>id=eq.", h2h)
         self.assertNotIn("season_id=eq.", h2h)
         self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[])', self.worker)
-        self.assertIn("minutes,goals,assists,payload&tm_id=eq.", self.worker)
+        self.assertIn("minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq.", self.worker)
         absences = self.worker.split("async function tmMatchAbsences", 1)[1].split("async function tmHeadToHead", 1)[0]
         self.assertIn("absences_payload,injuries_payload", absences)
         self.assertIn("tmPayloadArray(player.absences_payload", absences)
@@ -149,8 +150,8 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('"pf54:"', self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("tm-league-data:v6:", self.worker)
-        self.assertIn("tm-team-data:v5:", self.worker)
-        self.assertIn("player-recent:v11:", self.worker)
+        self.assertIn("tm-team-data:v6:", self.worker)
+        self.assertIn("player-recent:v12:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
@@ -277,6 +278,48 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("players_remaining_injuries", sql)
         self.assertIn("grant select on public.tm_league_player_detail_sync_dashboard to service_role", sql)
         self.assertIn("from public.tm_league_player_detail_sync_dashboard", self.detail_dashboard_verify_sql)
+
+
+
+    def test_recent_player_metrics_cards_and_names_are_provider_shape_safe(self):
+        self.assertIn("line.player_stats,line.playerStats,line.stat_groups", self.worker)
+        self.assertIn("player.stats,player.statistics,person.stats", self.worker)
+        self.assertIn("function pitchIstanbulDay(match)", self.worker)
+        self.assertIn("yellow_cards,red_cards,payload", self.worker)
+        self.assertIn("yellowCards:yellow+secondYellow,secondYellowCards:secondYellow,redCards:red", self.worker)
+        self.assertIn("player-recent:v12:", self.worker)
+        self.assertIn("yellows:0,reds:0", self.html)
+        self.assertIn("g.yellows+=Number", self.html)
+
+    def test_foundation_year_uses_verified_api_football_team_fallback(self):
+        self.assertIn("tmClubProfileDetails(env,clubId,club.name)", self.worker)
+        self.assertIn("af-team-founded:v1:", self.worker)
+        self.assertIn("resolveApiFootballTeam(env,lookupName)", self.worker)
+        self.assertIn("foundedSource||", self.worker)
+        self.assertIn("founded:x.founded||null", self.worker)
+
+    def test_tff_first_league_date_duplicates_and_requested_league_order(self):
+        self.assertIn("filter(match=>pitchIstanbulDay(match)===String(date))", self.worker)
+        self.assertIn("pitchTeamNameMatches(home,oldHome)", self.worker)
+        self.assertIn("Math.abs(date-oldDate)>6*60*60*1000", self.worker)
+        self.assertIn("Math.abs(date-oldDate)>6*60*60*1000", self.html)
+        self.assertIn("const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v3'", self.html)
+        self.assertIn("['por.1','Liga Portugal'],['ned.1','Eredivisie'],['bel.1','Belçika Pro Lig'],['ksa.1','Suudi Pro Lig']", self.html)
+        self.assertIn("'bel.1':999", self.html)
+
+    def test_search_examples_have_images_and_typed_search_hides_showcase_and_dedupes(self):
+        self.assertIn("async function loadSearchShowcaseEntities(view)", self.html)
+        self.assertIn("searchShowcaseEntityCard(type,name)", self.html)
+        self.assertIn("const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML()", self.html)
+        self.assertIn("dedupeSearchItems(findPlayers(fast),type)", self.html)
+        self.assertIn("dedupeSearchItems(mergeSearchPhotos(findPlayers(full),my.fastItems||[]),type)", self.html)
+
+    def test_standings_logos_have_verified_api_football_fallback_and_lineup_sizes_are_equal(self):
+        self.assertIn("standings-team-af:v1:", self.worker)
+        self.assertIn("await resolveApiFootballTeam(env,name,known)", self.worker)
+        self.assertIn("pitch:team-standings:v7:", self.worker)
+        self.assertIn("#shBody .pitch .pp .dot,#shBody .pitch .pp.compact .dot", self.html)
+        self.assertIn("width:56px!important;height:56px!important", self.html)
 
 
 if __name__ == "__main__":

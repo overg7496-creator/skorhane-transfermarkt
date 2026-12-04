@@ -71,7 +71,9 @@ jobs:
           const day = get("year") + "-" + get("month") + "-" + get("day");
           const checks = [
             ["daily fixtures", "/fixtures?date=" + encodeURIComponent(day) + "&part=0"],
-            ["Transfermarkt team bundle", "/tm-team-data?code=tur.1&name=Galatasaray&season=2026"]
+            ["Transfermarkt team bundle", "/tm-team-data?code=tur.1&name=Galatasaray&season=2026"],
+            ["PitchAPI player form and stats", "/pitch-player-recent?name=Victor%20Osimhen&team=Galatasaray&code=tur.1&season=2026&tm=401923&limit=13"],
+            ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
             const started = performance.now();
@@ -89,6 +91,20 @@ jobs:
             }
             const cors = response.headers.get("access-control-allow-origin");
             if (cors !== "*") throw new Error(label + ": CORS başlığı beklenmiyor: " + String(cors));
+            if (label === "PitchAPI player form and stats") {
+              const rows = Array.isArray(body.matches) ? body.matches : [];
+              const rated = rows.filter(row => row && row.rating != null && Number.isFinite(Number(row.rating))).length;
+              const metricGroups = Array.isArray(body.metricSummary) ? body.metricSummary.length : 0;
+              console.log(label + ": " + rows.length + " maç · " + rated + " puan · " + metricGroups + " istatistik grubu");
+            } else if (label === "PitchAPI league standings and logos") {
+              const rows = (body.tables || []).flatMap(table => table.rows || []);
+              const withLogo = rows.filter(row => row.team && (row.team.logo || (row.team.logoCandidates || []).length)).length;
+              console.log(label + ": " + rows.length + " takım · " + withLogo + " arma mevcut");
+            } else if (label === "daily fixtures") {
+              const rows = Array.isArray(body.response) ? body.response : [];
+              const tff1 = rows.filter(row => row.league && row.league.code === "tur.2").length;
+              console.log(label + ": " + rows.length + " maç · TFF 1. Lig " + tff1 + " maç");
+            }
             console.log(label + ": HTTP " + response.status + " · " + Math.round(performance.now() - started) + " ms · CORS OK");
           }));
           JS

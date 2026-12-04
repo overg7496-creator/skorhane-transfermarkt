@@ -263,29 +263,25 @@ function dedupeDayFixtures(matches) {
   const byId=new Map();
   for(const match of matches||[]){
     if(!match||!match.fixture||!match.teams||!match.teams.home||!match.teams.away)continue;
-    const id=String(match.fixture.id||"");
-    if(!id)continue;
-    const old=byId.get(id);
-    if(!old||dayFixtureQuality(match)>dayFixtureQuality(old))byId.set(id,match);
+    const id=String(match.fixture.id||"");if(!id)continue;
+    const old=byId.get(id);if(!old||dayFixtureQuality(match)>dayFixtureQuality(old))byId.set(id,match);
   }
   const unique=[];
   for(const match of byId.values()){
-    const date=Date.parse(match.fixture.date);
-    const home=teamSearchKey(match.teams.home.name||"");
-    const away=teamSearchKey(match.teams.away.name||"");
+    const date=Date.parse(match.fixture.date),home=match.teams.home.name||"",away=match.teams.away.name||"";
     let duplicate=-1;
     if(Number.isFinite(date)&&home&&away){
       for(let i=0;i<unique.length;i++){
         const old=unique[i],oldDate=Date.parse(old.fixture.date);
-        if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>90*60*1000)continue;
-        const oldHome=teamSearchKey(old.teams.home.name||"");
-        const oldAway=teamSearchKey(old.teams.away.name||"");
-        if((home===oldHome&&away===oldAway)||(home===oldAway&&away===oldHome)){duplicate=i;break;}
+        if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>6*60*60*1000)continue;
+        const oldHome=old.teams.home.name||"",oldAway=old.teams.away.name||"";
+        const same=pitchTeamNameMatches(home,oldHome)&&pitchTeamNameMatches(away,oldAway);
+        const reverse=pitchTeamNameMatches(home,oldAway)&&pitchTeamNameMatches(away,oldHome);
+        if(same||reverse){duplicate=i;break;}
       }
     }
     if(duplicate<0){unique.push(match);continue;}
-    const old=unique[duplicate];
-    if(dayFixtureQuality(match)>dayFixtureQuality(old))unique[duplicate]=match;
+    if(dayFixtureQuality(match)>dayFixtureQuality(unique[duplicate]))unique[duplicate]=match;
   }
   return unique.sort((a,b)=>String(a.fixture.date||"").localeCompare(String(b.fixture.date||"")));
 }
@@ -297,7 +293,7 @@ async function pitchTurkeyFirstLeagueFixturesForDay(env,date){
   try{
     const league=await pitchLeagueForCode(env,"tur.2",year);
     const matches=await pitchLeagueMatches(env,league.id,league.season,"all");
-    return (matches||[]).filter(match=>istDay(pitchDateString(match))===String(date))
+    return (matches||[]).filter(match=>pitchIstanbulDay(match)===String(date))
       .map(match=>pitchAppFixture(match,"tur.2",league.name||"TFF 1. Lig",league.season));
   }catch(_){return []}
 }
@@ -3114,32 +3110,42 @@ async function attachCareerTeamLogos(env, rows) {
   return rows;
 }
 
-async function enrichStandingsTeamLogos(env, tables) {
-  const refs = [];
-  for (const table of Array.isArray(tables) ? tables : []) {
-    for (const row of Array.isArray(table && table.rows) ? table.rows : []) {
-      if (!row || !row.team || !row.team.name) continue;
-      const target = {
-        "Takım": row.team.name,
-        logo: String(row.team.logo || ""),
-        teamAfId: String(row.team.afId || (/^\d+$/.test(String(row.team.id || "")) ? row.team.id : ""))
-      };
-      refs.push({ row, target });
+async function enrichStandingsTeamLogos(env,tables) {
+  const refs=[];
+  for(const table of Array.isArray(tables)?tables:[])for(const row of Array.isArray(table&&table.rows)?table.rows:[]){
+    if(!row||!row.team||!row.team.name)continue;
+    const target={"Takım":row.team.name,logo:String(row.team.logo||""),
+      teamAfId:String(row.team.afId||(/^\d+$/.test(String(row.team.id||""))?row.team.id:""))};
+    refs.push({row,target});
+  }
+  if(refs.length)try{await attachCareerTeamLogos(env,refs.map(ref=>ref.target));}catch(_){}
+  const unresolved=refs.filter(ref=>!(Array.isArray(ref.target.logoCandidates)&&ref.target.logoCandidates.length)&&
+    !/^https?:\/\//i.test(String(ref.target.logo||"")));
+  if(apiFootballKey(env)){
+    for(let i=0;i<unresolved.length;i+=4){
+      await Promise.all(unresolved.slice(i,i+4).map(async ref=>{
+        const name=String(ref.target["Takım"]||"").trim(),known=String(ref.target.teamAfId||"");
+        if(!name)return;
+        try{
+          const resolved=await cached("standings-team-af:v1:"+teamSearchKey(name),async()=>{
+            const team=await resolveApiFootballTeam(env,name,known);
+            return {body:team||null,ttl:team&&team.logo?604800:3600};
+          });
+          const team=resolved.body;if(!team||!team.verified)return;
+          if(team.id){ref.row.team.afId=String(team.id);ref.target.teamAfId=String(team.id);}
+          const candidates=[team.logo,team.id?"https://media.api-sports.io/football/teams/"+encodeURIComponent(team.id)+".png":""]
+            .filter((value,index,array)=>/^https?:\/\//i.test(String(value||""))&&array.indexOf(value)===index);
+          if(candidates.length){ref.target.logoCandidates=candidates;ref.target.logo=candidates[0];}
+        }catch(_){}
+      }));
     }
   }
-  if (refs.length) {
-    try { await attachCareerTeamLogos(env, refs.map(ref => ref.target)); } catch (_) {}
-  }
-  for (const ref of refs) {
-    const candidates = [
-      ...(Array.isArray(ref.target.logoCandidates) ? ref.target.logoCandidates : []),
-      ref.target.logo,
-      ref.row.team.logo
-    ].filter((value,index,array)=>typeof value==="string"&&/^https?:\/\//i.test(value)&&array.indexOf(value)===index);
-    const png = candidates.find(value=>/\.png(?:[?#]|$)/i.test(value));
-    const chosen = png || candidates[0] || "";
-    if (chosen) ref.row.team.logo = chosen;
-    if (candidates.length) ref.row.team.logoCandidates = candidates;
+  for(const ref of refs){
+    const candidates=[...(Array.isArray(ref.target.logoCandidates)?ref.target.logoCandidates:[]),ref.target.logo,ref.row.team.logo]
+      .filter((value,index,array)=>typeof value==="string"&&/^https?:\/\//i.test(value)&&array.indexOf(value)===index);
+    const png=candidates.find(value=>/\.png(?:[?#]|$)/i.test(value)),chosen=png||candidates[0]||"";
+    if(chosen)ref.row.team.logo=chosen;
+    if(candidates.length)ref.row.team.logoCandidates=candidates;
   }
   return tables;
 }
@@ -3924,10 +3930,13 @@ async function tsdbTeamSearch(q) {
   const j = await getJSON(TSDB + "searchteams.php?t=" + encodeURIComponent(q.replace(/\s+/g, "_")));
   return (j.teams || []).filter((x) => /soccer|football/i.test(x.strSport || "Soccer")).slice(0, 10).map((x) => ({ name: x.strTeam || "", tsdb: String(x.idTeam || ""), team: [x.strLeague, x.strCountry].filter(Boolean).join(" · "), logo: x.strBadge || x.strLogo || "" })).filter((x) => x.name);
 }
-async function apiFootballTeamSearch(env, q) {
-  if (!apiFootballKey(env) || String(q || "").trim().length < 3) return [];
-  const j = await apiFootballJSON(env, "/teams", { search: String(q).trim() });
-  return (j.response || []).map(x => x.team || {}).filter(x => x.name).map(x => ({ name: x.name, af: String(x.id || ""), apiLogo: x.logo || "", logo: x.logo || "", team: [x.country, x.code].filter(Boolean).join(" · ") }));
+async function apiFootballTeamSearch(env,q){
+  if(!apiFootballKey(env)||String(q||"").trim().length<3)return [];
+  const j=await apiFootballJSON(env,"/teams",{search:String(q).trim()});
+  return (j.response||[]).map(x=>x.team||{}).filter(x=>x.name).map(x=>({
+    name:x.name,af:String(x.id||""),apiLogo:x.logo||"",logo:x.logo||"",founded:x.founded||null,
+    team:[x.country,x.code].filter(Boolean).join(" · ")
+  }));
 }
 const AF_COUNTRY_NAMES = {
   turkiye:"Turkey", ingiltere:"England", ispanya:"Spain", almanya:"Germany", italya:"Italy", fransa:"France",
@@ -4665,10 +4674,10 @@ async function tmLeagueData(env, code, year) {
     errors:{goals:statsError,assists:statsError,roster:membershipR.status==="rejected"?String(membershipR.reason&&membershipR.reason.message||membershipR.reason):"",coverage:"",totals:statsError}
   };
 }
-async function tmClubProfileDetails(env, clubId) {
+async function tmClubProfileDetails(env,clubId,clubName=""){
   const id=String(clubId||"").replace(/\D/g,"");
   if(!/^\d{1,20}$/.test(id))return {metadata:{},achievements:[],championships:null};
-  const result=await cached("tm:club-details:v2:"+id,async()=>{
+  const result=await cached("tm:club-details:v3:"+id,async()=>{
     const [metadataResult,profileResult]=await Promise.allSettled([
       profileDbRows(env,"tm_source_records?select=payload,fetched_at&source=eq.felipeall&record_type=eq.club_metadata&external_id=eq."+encodeURIComponent(id)+"&order=fetched_at.desc&limit=12"),
       profileDbRows(env,"tm_club_profile_details?select=name,founded_year,championships,achievements,profile,updated_at&club_id=eq."+encodeURIComponent(id)+"&limit=1")
@@ -4677,41 +4686,43 @@ async function tmClubProfileDetails(env, clubId) {
     const metadata={};
     for(const row of metadataRows){
       const payload=tmJsonObject(row.payload);
-      for(const [key,value] of Object.entries(payload)){
-        if((metadata[key]==null||metadata[key]==="")&&value!=null&&value!=="")metadata[key]=value;
+      for(const [key,value] of Object.entries(payload))if((metadata[key]==null||metadata[key]==="")&&value!=null&&value!=="")metadata[key]=value;
+    }
+    const detailsRows=profileResult.status==="fulfilled"?profileResult.value:[],detail=detailsRows[0]||{},detailProfile=tmJsonObject(detail.profile);
+    if(detail.name&&!metadata.club_name)metadata.club_name=detail.name;
+    if(detail.founded_year&&!metadata.founded_year)metadata.founded_year=detail.founded_year;
+    let foundedSource=metadata.founded_year||metadata.foundation_year?"Transfermarkt":"";
+    if(!metadata.founded_year&&!metadata.foundation_year&&apiFootballKey(env)){
+      const lookupName=String(clubName||metadata.club_name||"").trim();
+      if(lookupName){
+        try{
+          const resolved=await cached("af-team-founded:v1:"+teamSearchKey(lookupName),async()=>{
+            const team=await resolveApiFootballTeam(env,lookupName);
+            return {body:team||null,ttl:team&&team.founded?604800:3600};
+          });
+          const founded=resolved.body&&resolved.body.founded;
+          if(founded!=null&&founded!==""&&Number.isFinite(Number(founded))){
+            metadata.founded_year=Number(founded);metadata.founded_source="API-Football";foundedSource="API-Football";
+          }
+        }catch(_){}
       }
     }
-    const detailsRows=profileResult.status==="fulfilled"?profileResult.value:[];
-    const detail=detailsRows[0]||{};
-    const detailProfile=tmJsonObject(detail.profile);
-    const achievementRows=Array.isArray(detail.achievements)?detail.achievements:
-      Array.isArray(detailProfile.achievements)?detailProfile.achievements:[];
+    const achievementRows=Array.isArray(detail.achievements)?detail.achievements:Array.isArray(detailProfile.achievements)?detailProfile.achievements:[];
     const byTitle=new Map();
     for(const item of achievementRows){
       if(!item||!item.title)continue;
-      const title=String(item.title).trim();
-      const key=title.toLowerCase();
-      const previous=byTitle.get(key);
+      const title=String(item.title).trim(),key=title.toLowerCase(),previous=byTitle.get(key);
       if(!previous||Number(item.count)>Number(previous.count))byTitle.set(key,{title,count:Number(item.count)||0,details:Array.isArray(item.details)?item.details:[]});
     }
     const achievements=[...byTitle.values()];
-    const calculated=achievements.filter(item=>{
-      const title=String(item.title||"").toLowerCase();
-      return /(winner|champion)/.test(title)&&!/(runner[- ]?up|third place|participat)/.test(title);
-    }).reduce((sum,item)=>sum+Math.max(0,Number(item.count)||0),0);
-    const championships=detail.championships!=null?Number(detail.championships):
-      achievements.length?calculated:null;
+    const calculated=achievements.filter(item=>/(winner|champion)/.test(String(item.title||"").toLowerCase())&&!/(runner[- ]?up|third place|participat)/.test(String(item.title||"").toLowerCase())).reduce((sum,item)=>sum+Math.max(0,Number(item.count)||0),0);
+    const championships=detail.championships!=null?Number(detail.championships):achievements.length?calculated:null;
     return {body:{
-      metadata:{
-        ...metadata,
-        ...(detail.name?{club_name:detail.name}:{}),
-        ...(detail.founded_year?{founded_year:detail.founded_year}:{})
-      },
-      achievements,
-      championships:Number.isFinite(championships)?championships:null,
+      metadata:{...metadata,...(detail.name?{club_name:detail.name}:{}),...(detail.founded_year?{founded_year:detail.founded_year}:{})},
+      achievements,championships:Number.isFinite(championships)?championships:null,
+      foundedSource:foundedSource||"Transfermarkt ve API-Football kaynaklarında kuruluş yılı yok",
       metadataError:metadataResult.status==="rejected"?String(metadataResult.reason&&metadataResult.reason.message||metadataResult.reason):"",
-      achievementError:profileResult.status==="rejected"?String(profileResult.reason&&profileResult.reason.message||profileResult.reason):
-        achievements.length?"":"Transfermarkt başarı kayıtları profil veritabanına henüz aktarılmadı."
+      achievementError:profileResult.status==="rejected"?String(profileResult.reason&&profileResult.reason.message||profileResult.reason):achievements.length?"":"Transfermarkt başarı kayıtları profil veritabanına henüz aktarılmadı."
     },ttl:86400};
   });
   return result.body||{metadata:{},achievements:[],championships:null};
@@ -4870,7 +4881,7 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
     goalsConceded:sumField("goalsConceded"),cleanSheets:sumField("cleanSheets"),
     form:teamMatches.slice(0,5).map(game=>game.clubGoals>game.opponentGoals?"W":game.clubGoals<game.opponentGoals?"L":"D")
   };
-  const clubDetails=await tmClubProfileDetails(env,clubId);
+  const clubDetails=await tmClubProfileDetails(env,clubId,club.name);
   const clubMeta=clubDetails.metadata||{};
   const team={
     id:clubId,name:club.name,
@@ -4880,7 +4891,7 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
     championships:clubDetails.championships,
     achievements:clubDetails.achievements||[],
     achievementSource:clubDetails.achievements&&clubDetails.achievements.length?"Transfermarkt":"Transfermarkt başarı kayıtları henüz senkronize edilmedi",
-    foundedSource:clubMeta.founded_year||clubMeta.foundation_year?"Transfermarkt profile":"Transfermarkt güncel profilinde kuruluş yılı alanı sunulmuyor",
+    foundedSource:clubMeta.founded_source||clubDetails.foundedSource||(clubMeta.founded_year||clubMeta.foundation_year?"Transfermarkt":"Kuruluş yılı doğrulanmış kaynaklarda bulunamadı"),
     coach:String(clubMeta.coach_name||""),
     stadium:String(clubMeta.stadium_name||""),
     stadiumCapacity:clubMeta.stadium_capacity??null,
@@ -4915,66 +4926,82 @@ function tmPositionRole(position) {
   if (/midfield|playmaker|right midfield|left midfield|orta saha/.test(value)) return "MF";
   return "";
 }
-async function tmPlayerRecentMatches(env, tmId, year=2026, limit=13) {
+async function tmPlayerRecentMatches(env,tmId,year=2026,limit=13){
   const id=String(tmId||"").replace(/\D/g,"");
   if(!/^\d{1,20}$/.test(id))return {matches:[],source:"Transfermarkt",available:false};
   const season=String(Number(year)||2026),take=Math.max(1,Math.min(13,Number(limit)||13));
   const rows=await profileDbRows(env,
-    "tm_appearances?select=tm_id,game_id,played_at,competition_name,club_name,opponent_name,minutes,goals,assists,payload&tm_id=eq."+encodeURIComponent(id)+
+    "tm_appearances?select=tm_id,game_id,played_at,competition_id,competition_name,club_name,opponent_name,minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq."+encodeURIComponent(id)+
     "&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc&limit="+take);
   const matches=[],seen=new Set();
+  const safeCount=(...values)=>{
+    for(const value of values){if(value==null||value==="")continue;const n=Number(value);if(Number.isFinite(n))return Math.max(0,n);}
+    return 0;
+  };
   for(const row of rows){
     const payload=tmJsonObject(row.payload),gameId=String(row.game_id||payload.gameId||"");
     if(!gameId||seen.has(gameId))continue;seen.add(gameId);
     const club=tmJsonObject(payload.club),opponent=tmJsonObject(payload.opponent);
-    const venue=String(payload.venue||"").toLowerCase(),isHome=venue==="home";
-    const competition=tmJsonObject(payload.competition);
+    const venue=String(payload.venue||"").toLowerCase(),isHome=venue==="home",competition=tmJsonObject(payload.competition);
     const competitionId=String(row.competition_id||payload.competitionId||payload.competition_id||competition.id||"");
-    const clubName=String(row.club_name||club.name||"");
-    const opponentName=String(row.opponent_name||opponent.name||"");
+    const clubName=String(row.club_name||club.name||""),opponentName=String(row.opponent_name||opponent.name||"");
     const clubId=String(club.id||payload.clubId||""),opponentId=String(opponent.id||payload.opponentId||"");
     const clubLogo=transfermarktClubLogoUrl(clubId),opponentLogo=transfermarktClubLogoUrl(opponentId);
     const clubGoals=Number(payload.clubGoals),opponentGoals=Number(payload.opponentGoals);
     const scoreKnown=Number.isFinite(clubGoals)&&Number.isFinite(opponentGoals);
-    const goalsValue=Number(row.goals ?? payload.goals),assistsValue=Number(row.assists ?? payload.assists),minutesValue=Number(row.minutes ?? payload.minutes);
+    const goalsValue=Number(row.goals??payload.goals),assistsValue=Number(row.assists??payload.assists),minutesValue=Number(row.minutes??payload.minutes);
+    const yellow=safeCount(row.yellow_cards,payload.yellow_cards,payload.yellowCards,payload.yellowCard);
+    const secondYellow=safeCount(row.second_yellow_cards,payload.second_yellow_cards,payload.secondYellowCards,payload.secondYellowCard);
+    const red=safeCount(row.red_cards,payload.red_cards,payload.redCards,payload.redCard);
     matches.push({
       gameId,date:String(row.played_at||payload.date||"").slice(0,10),
       home:isHome?{id:clubId,name:clubName,logo:clubLogo}:{id:opponentId,name:opponentName,logo:opponentLogo},
       away:isHome?{id:opponentId,name:opponentName,logo:opponentLogo}:{id:clubId,name:clubName,logo:clubLogo},
       scoreHome:scoreKnown?(isHome?clubGoals:opponentGoals):null,
       scoreAway:scoreKnown?(isHome?opponentGoals:clubGoals):null,
-      isHome,opponent:opponentName,league:String(row.competition_name||competition.name||""),
-      competitionId,
-      goals:Number.isFinite(goalsValue)?goalsValue:0,
-      assists:Number.isFinite(assistsValue)?assistsValue:0,
+      isHome,opponent:opponentName,league:String(row.competition_name||competition.name||"Maç"),competitionId,
+      goals:Number.isFinite(goalsValue)?goalsValue:0,assists:Number.isFinite(assistsValue)?assistsValue:0,
       minutes:Number.isFinite(minutesValue)?minutesValue:null,
+      yellowCards:yellow+secondYellow,secondYellowCards:secondYellow,redCards:red,
       rating:null,ratingSource:"Transfermarkt maç puanı yayımlanmıyor",source:"Transfermarkt"
     });
   }
   return {matches:matches.slice(0,take),source:"Transfermarkt",available:matches.length>0,season:Number(season)};
 }
 function pitchPlayerStatsGroupsFromLine(line) {
-  const source=line&&(line.stats??line.statistics??line.player_stats??line.playerStats);
-  const groups=Array.isArray(source)?source:(source&&typeof source==="object"?Object.entries(source).map(([key,value])=>({key,stats:value})):[]);
-  const output=[];
-  for(const group of groups){
-    if(!group||typeof group!=="object")continue;
-    const groupKey=String(group.key||group.name||group.title||group.label||"other");
-    const fields=group.stats&&typeof group.stats==="object"?group.stats:{};
-    const entries=Array.isArray(fields)?fields.map((item,index)=>[String(item&&(item.key||item.name||item.title)||index),item]):Object.entries(fields);
-    const metrics=[];
-    for(const [label,item] of entries){
-      if(item==null)continue;
-      const stat=item&&typeof item==="object"&&item.stat&&typeof item.stat==="object"?item.stat:item;
-      const raw=stat.value??stat.total??stat.count??item.value??item.total??item.count;
-      const number=raw&&typeof raw==="object"?Number(raw.value??raw.count??raw.total??raw.displayValue):Number(raw);
-      if(raw==null||raw===""||!Number.isFinite(number))continue;
-      metrics.push({key:String(item.key||stat.key||label),label:String(item.title||item.name||stat.title||stat.name||label),
-        type:String(stat.type||item.type||"number"),value:number,displayValue:String(stat.display_value??stat.displayValue??item.displayValue??raw)});
+  if(!line||typeof line!=="object")return [];
+  const player=line.player&&typeof line.player==="object"?line.player:{};
+  const person=line.person&&typeof line.person==="object"?line.person:{};
+  const sources=[line.stats,line.statistics,line.player_stats,line.playerStats,line.stat_groups,player.stats,player.statistics,person.stats,person.statistics].filter(x=>x&&typeof x==="object");
+  const output=new Map();
+  for(const source of sources){
+    let groups=Array.isArray(source)?source:Array.isArray(source.groups)?source.groups:Array.isArray(source.items)?source.items:
+      Object.entries(source).map(([key,value])=>({key,...(value&&typeof value==="object"&&!Array.isArray(value)&&(value.stats||value.statistics||value.metrics||value.values||value.items)?value:{stats:{[key]:value}}}));
+    for(const group of groups){
+      if(!group||typeof group!=="object")continue;
+      const key=String(group.key||group.name||group.title||group.label||"other");
+      const fields=group.stats??group.statistics??group.metrics??group.values??group.items??{};
+      const entries=Array.isArray(fields)?fields.map((item,index)=>[String(item&&(item.key||item.name||item.title||item.label)||index),item]):fields&&typeof fields==="object"?Object.entries(fields):[];
+      if(!output.has(key))output.set(key,{key,label:String(group.title||group.name||group.label||key),metrics:new Map()});
+      const bucket=output.get(key);
+      for(const [label,item] of entries){
+        if(item==null)continue;
+        const stat=item&&typeof item==="object"&&item.stat&&typeof item.stat==="object"?item.stat:item&&typeof item==="object"?item:{value:item};
+        const raw=stat.value??stat.total??stat.count??stat.display_value??stat.displayValue??item.value??item.total??item.count??item.displayValue;
+        if(raw==null||raw===""||typeof raw==="boolean")continue;
+        const number=typeof raw==="number"?raw:Number(String(raw).replace(",","."));
+        if(!Number.isFinite(number))continue;
+        const metricKey=String(item.key||stat.key||label);
+        bucket.metrics.set(metricKey,{key:metricKey,label:String(item.title||item.name||item.label||stat.title||stat.name||label),type:String(stat.type||item.type||"number"),value:number,displayValue:String(stat.display_value??stat.displayValue??item.display_value??item.displayValue??raw)});
+      }
     }
-    if(metrics.length)output.push({key:groupKey,label:String(group.title||group.name||groupKey),metrics});
   }
-  return output;
+  const rating=[line.rating,line.rating_title,line.average_rating,player.rating,player.rating_title,person.rating].find(value=>value!=null&&value!=="");
+  if(rating!=null&&Number.isFinite(Number(rating))){
+    if(!output.has("top_stats"))output.set("top_stats",{key:"top_stats",label:"Genel",metrics:new Map()});
+    output.get("top_stats").metrics.set("rating",{key:"rating",label:"Rating",type:"number",value:Number(rating),displayValue:String(rating)});
+  }
+  return [...output.values()].map(group=>({...group,metrics:[...group.metrics.values()]})).filter(group=>group.metrics.length);
 }
 function pitchPlayerMetricSummary(matches) {
   const groups=new Map();
@@ -6133,40 +6160,32 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
 // PitchAPI oyuncu profili endpoint'i kimlik bilgisi döndürür; sezon toplamı endpoint'i yoktur.
 // Bu nedenle seçilen ligdeki maç listesi, oyuncu satırı, olaylar ve ilk 11 verileri birleştirilir.
 const PITCH_PLAYER_CAREER_PAGE_SIZE = 8;
-function pitchMetricValue(entry, wanted) {
-  const aliases = new Set((wanted || []).map(pitchNorm));
-  const candidates = [];
-  const add = (item, label) => {
-    if (item == null || typeof item !== "object") return;
-    const stat = item.stat && typeof item.stat === "object" ? item.stat : item;
-    const keys = [label,item.key,item.title,item.name,item.label,item.type,stat.key,stat.title,stat.name,stat.label,stat.type]
-      .filter(Boolean).map(pitchNorm);
-    if (!keys.some(key => aliases.has(key))) return;
-    const raw = stat.value ?? stat.total ?? item.value ?? item.total ?? item.count;
-    if (raw == null || raw === "") return;
-    const n = Number(raw);
-    if (Number.isFinite(n)) candidates.push(n);
+function pitchMetricValue(entry,wanted){
+  const aliases=new Set((wanted||[]).map(pitchNorm)),candidates=[],seen=new Set();
+  const numeric=value=>{if(value==null||value===""||typeof value==="boolean")return null;const n=typeof value==="number"?value:Number(String(value).replace(",","."));return Number.isFinite(n)?n:null;};
+  const add=(item,label)=>{
+    if(!item||typeof item!=="object")return;
+    const stat=item.stat&&typeof item.stat==="object"?item.stat:item;
+    const keys=[label,item.key,item.title,item.name,item.label,item.type,stat.key,stat.title,stat.name,stat.label,stat.type].filter(Boolean).map(pitchNorm);
+    if(!keys.some(key=>aliases.has(key)))return;
+    const raw=stat.value??stat.total??stat.count??stat.display_value??stat.displayValue??item.value??item.total??item.count??item.display_value??item.displayValue;
+    const n=numeric(raw);if(n!=null)candidates.push(n);
   };
-  const walk = (node, label="", depth=0) => {
-    if (node == null || depth > 9) return;
-    if (Array.isArray(node)) { for (const item of node) walk(item,label,depth+1); return; }
-    if (typeof node !== "object") return;
-    add(node,label);
-    for (const [key,value] of Object.entries(node)) {
-      if (aliases.has(pitchNorm(key)) && value != null && typeof value !== "object") {
-        const n=Number(value); if(Number.isFinite(n))candidates.push(n);
-      }
-      if (value && typeof value === "object") walk(value,key,depth+1);
+  const walk=(node,label="",depth=0)=>{
+    if(node==null||depth>10)return;
+    if(Array.isArray(node)){for(const item of node)walk(item,label,depth+1);return;}
+    if(typeof node!=="object"||seen.has(node))return;
+    seen.add(node);add(node,label);
+    for(const [key,value] of Object.entries(node)){
+      if(aliases.has(pitchNorm(key))&&value!=null&&typeof value!=="object"){const n=numeric(value);if(n!=null)candidates.push(n);}
+      if(value&&typeof value==="object")walk(value,key,depth+1);
     }
   };
-  // Documented PitchAPI shape: stats[] -> {key:"top_stats",stats:{Rating:{key:"rating_title",stat:{type:"double",value:8.9}}}}
-  // Also accept alternative provider wrappers and direct games.rating fields.
-  walk(entry && (entry.stats ?? entry.statistics ?? entry.player_stats ?? entry), "stats");
-  if (candidates.length) return candidates[0];
-  const directPaths=[entry&&entry.rating,entry&&entry.rating_title,entry&&entry.average_rating,
-    entry&&entry.player&&entry.player.rating,entry&&entry.player&&entry.player.rating_title,
-    entry&&entry.games&&entry.games.rating,entry&&entry.statistics&&entry.statistics[0]&&entry.statistics[0].games&&entry.statistics[0].games.rating];
-  for(const raw of directPaths){if(raw!=null&&raw!==""){const n=Number(raw);if(Number.isFinite(n))return n;}}
+  const player=entry&&entry.player&&typeof entry.player==="object"?entry.player:{};
+  const person=entry&&entry.person&&typeof entry.person==="object"?entry.person:{};
+  for(const root of [entry&&entry.stats,entry&&entry.statistics,entry&&entry.player_stats,entry&&entry.playerStats,entry&&entry.stat_groups,player.stats,player.statistics,person.stats,person.statistics,entry])if(root!=null)walk(root,"stats");
+  if(candidates.length)return candidates[0];
+  for(const raw of [entry&&entry.rating,entry&&entry.rating_title,entry&&entry.average_rating,player.rating,player.rating_title,person.rating,entry&&entry.games&&entry.games.rating]){const n=numeric(raw);if(n!=null)return n;}
   return null;
 }
 function pitchUnwrapList(value, keys) {
@@ -6196,16 +6215,13 @@ function pitchHasPlayerStatValues(stats) {
   return walk(stats);
 }
 const PITCH_PLAYER_RESOLVE_PAGE_SIZE = 5;
-function pitchPlayerNameMatches(wanted, candidate) {
-  const a = pitchNorm(wanted).split(/\s+/).filter(Boolean);
-  const b = pitchNorm(candidate).split(/\s+/).filter(Boolean);
-  if (!a.length || !b.length) return false;
-  if (a.join(" ") === b.join(" ")) return true;
-  // Providers sometimes abbreviate first names ("M. Greenwood").
-  if (a.length >= 2 && b.length >= 2 && a[a.length - 1] === b[b.length - 1]) {
-    return a[0][0] === b[0][0] && (a[0].length === 1 || b[0].length === 1 || a[0] === b[0]);
-  }
-  return false;
+function pitchPlayerNameMatches(wanted,candidate){
+  const a=pitchNorm(wanted).split(/\s+/).filter(Boolean),b=pitchNorm(candidate).split(/\s+/).filter(Boolean);
+  if(!a.length||!b.length)return false;
+  if(a.join(" ")===b.join(" "))return true;
+  const first=a[0][0]===b[0][0]&&(a[0].length===1||b[0].length===1||a[0]===b[0]);
+  if(!first)return false;
+  return a[a.length-1]===b[b.length-1]||(a.length>=2&&b.length>=2&&a.slice(-2).join(" ")===b.slice(-2).join(" "));
 }
 function pitchTeamNameMatches(wanted, candidate) {
   const a = pitchNorm(wanted), b = pitchNorm(candidate);
@@ -6952,10 +6968,18 @@ function pitchPositionShort(id) {
   return ({ 0:"GK", 1:"DF", 2:"MF", 3:"FW" })[Number(id)] || "";
 }
 function pitchDateString(match) {
-  const value = match && (match.time_utc || match.date || match.kickoff || match.start_time) || "";
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? String(value).slice(0,10) : d.toISOString().slice(0,10);
+  const value=match&&(match.time_utc||match.date||match.kickoff||match.start_time)||"";
+  if(!value)return "";
+  const d=new Date(value);
+  return Number.isNaN(d.getTime())?String(value).slice(0,10):d.toISOString().slice(0,10);
+}
+function pitchIstanbulDay(match) {
+  const raw=String(match&&(match.time_utc||match.date||match.kickoff||match.start_time)||"").trim();
+  if(!raw)return "";
+  const date=new Date(raw);if(Number.isNaN(date.getTime()))return raw.slice(0,10);
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+  const part=type=>parts.find(item=>item.type===type)?.value||"";
+  return part("year")+"-"+part("month")+"-"+part("day");
 }
 function pitchDateDistance(a, b) {
   if (!a || !b) return 99;
@@ -9184,7 +9208,7 @@ async function resolveApiFootballTeam(env, name, knownId = "") {
   if (expected.length < 3) return null;
   const found = await apiFootballTeamSearch(env, expected);
   const exact = found.filter(x => teamSearchKey(x.name) === expectedKey);
-  if (exact.length === 1) return enrich({ id: exact[0].af, name: exact[0].name, logo: exact[0].logo || exact[0].apiLogo || "", country: exact[0].team || "", verified: true });
+  if (exact.length === 1) return enrich({ id: exact[0].af, name: exact[0].name, logo: exact[0].logo || exact[0].apiLogo || "", country: exact[0].team || "", founded: exact[0].founded || null, verified: true });
   if (!exact.length) {
     const loose = found.filter(x => nameLike(teamSearchKey(x.name), expectedKey) || nameLike(expectedKey, teamSearchKey(x.name)));
     if (loose.length === 1) return enrich({ id: loose[0].af, name: loose[0].name, logo: loose[0].logo || loose[0].apiLogo || "", country: loose[0].team || "", verified: true });
@@ -10401,7 +10425,7 @@ export default {
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
-        res=await cached("pitch:team-standings:v6:"+code+":"+year,async()=>{
+        res=await cached("pitch:team-standings:v7:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
           await enrichStandingsTeamLogos(env,data.tables||[]);
           return {body:data,ttl:1800};
@@ -10485,7 +10509,7 @@ export default {
         const requestedLimit=Number(q.get("limit")||13),scanLimit=60;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(13,requestedLimit):13;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
-        const cacheKey = "player-recent:v11:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":");
+        const cacheKey = "player-recent:v12:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
@@ -10505,7 +10529,7 @@ export default {
           if(!pitchRows.length)return {body:{matches:crossRows.slice(0,outputLimit),metricSummary:crossMetricSummary,
             source:crossRows.some(row=>row.pitchMatchId)?"PitchAPI + Transfermarkt":tmRows.length?"Transfermarkt":"",
             available:crossRows.length>0,message:crossRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError},ttl:tmRows.length?600:120};
-          if(!tmRows.length)return {body:{...pitchResult,source:"PitchAPI",available:true},ttl:300};
+          if(!tmRows.length)return {body:{...pitchResult,metricSummary:pitchPlayerMetricSummary(pitchRows),source:"PitchAPI",available:true},ttl:300};
           const byKey=new Map(crossRows.map(row=>[String(row.date||"")+"|"+pitchNorm(row.opponent||""),row]));
           const merged=pitchRows.map(row=>{
             const key=String(row.date||"")+"|"+pitchNorm(row.opponent||""),tm=byKey.get(key);
@@ -10573,7 +10597,7 @@ export default {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v5:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
+        res = await cached("tm-team-data:v6:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
           body: await tmTeamData(env, code, year, name, statsScope), ttl: 600
         }));
       } else if (p === "/league") {
