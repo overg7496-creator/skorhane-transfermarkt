@@ -498,6 +498,9 @@ body.drawer-open{overflow:hidden}
 .pitch-radar-wrap{display:grid;grid-template-columns:minmax(130px,190px) 1fr;gap:10px;align-items:center;margin:8px 0 13px;padding:9px;background:#17231b;border:1px solid #2c3a30;border-radius:12px}.pitch-radar{width:100%;max-width:190px;height:auto;overflow:visible}.pitch-radar-grid{fill:none;stroke:#45564a;stroke-width:1}.pitch-radar-value{fill:#36cf7130;stroke:#51e27b;stroke-width:2}.pitch-radar-point{fill:#8cf0a5;stroke:#122016;stroke-width:1}.pitch-radar-legend{display:grid;gap:6px;min-width:0}.pitch-radar-legend span{display:flex;justify-content:space-between;gap:8px;color:#9eafa3;font-size:10px}.pitch-radar-legend b{color:#e5f4e8;font-size:11px}.pitch-metric-unavailable{padding:12px;border-radius:10px;background:#1b251e;border:1px dashed #3a4b3e;color:#a9b8ad;font-size:12px;line-height:1.5}.pitch-player-metric-group h4{margin:4px 0 8px}.pitch-metric-row{padding:7px 0}.pitch-metric-row small{display:block;margin-top:4px;color:#829187;font-size:9px}
 @media(max-width:420px){.pitch-radar-wrap{grid-template-columns:1fr;justify-items:center}.pitch-radar{max-width:170px}.pitch-radar-legend{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}}
 </style>
+<style id="skorhane-competition-rounds">
+.competition-rounds{display:grid;gap:12px;margin:10px 0}.competition-round{border:1px solid #2c3930;border-radius:13px;background:#121914;padding:10px}.competition-round>h4{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;font-size:13px}.competition-round>h4 small{color:#92a297;font-size:10px;font-weight:500}.competition-round-match{display:grid;grid-template-columns:55px minmax(0,1fr) 55px minmax(0,1fr);gap:7px;align-items:center;padding:9px 2px;border-top:1px solid #28352c;font-size:11px}.competition-round-match small{color:#8b9b90;font-size:9px}.competition-round-match b{text-align:center;color:#e5efe7;font-size:13px}.competition-round-match span:last-child{text-align:right}.competition-round-match span{overflow-wrap:anywhere}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -4254,12 +4257,21 @@ function changeTeamSeason(year){
   renderTeam();loadTeamData(my);
 }
 const TEAM_COMP_NAME_CODES=[
-  ['tur.1',['süper lig','super lig','trendyol süper lig']],['tur.cup',['türkiye kupası','turkiye kupasi','turkish cup','zıraat türkiye kupası','ziraat turkiye kupasi']],
+  ['tur.1',['süper lig','super lig','trendyol süper lig']],['tur.2',['tff 1. lig','tff 1 lig','1. lig türkiye']],['tur.cup',['türkiye kupası','turkiye kupasi','turkish cup','ziraat türkiye kupası','ziraat turkiye kupasi']],
   ['uefa.champions',['şampiyonlar ligi','sampiyonlar ligi','uefa champions league','champions league']],['uefa.europa',['avrupa ligi','uefa europa league','europa league']],['uefa.europa.conf',['konferans ligi','uefa conference league','conference league']],
-  ['eng.1',['premier league','premier lig']],['eng.fa',['fa cup']],['eng.league_cup',['efl cup','league cup','lig kupası']],
-  ['esp.1',['la liga','laliga']],['esp.copa_del_rey',['kral kupası','copa del rey']],['ger.1',['bundesliga']],['ger.dfb_pokal',['dfb pokal']],
-  ['ita.1',['serie a']],['ita.coppa_italia',['coppa italia','italya kupası']],['fra.1',['ligue 1']],['fra.coupe_de_france',['coupe de france','fransa kupası']],
-  ['ned.1',['eredivisie']],['por.1',['liga portugal','primeira liga']],['sco.1',['scottish premiership','premiership']],
+  ['uefa.nations',['uefa uluslar ligi','uefa nations league']],['uefa.euro',['avrupa şampiyonası','european championship','uefa euro']],['uefa.euroq',['euro qualifiers','european championship qualification']],['uefa.super_cup',['uefa super cup']],
+  ['fifa.world',['dünya kupası','fifa world cup']],['fifa.worldq.uefa',['uefa world cup qualification','uefa world cup qualifiers']],['fifa.friendly',['international friendly','international friendlies']],['fifa.cwc',['fifa club world cup','club world cup']],
+  ['eng.1',['premier league','premier lig']],['eng.fa',['fa cup']],['eng.league_cup',['efl cup','league cup','lig kupası']],['eng.trophy',['efl trophy']],
+  ['esp.1',['la liga','laliga']],['esp.copa_del_rey',['kral kupası','copa del rey']],['esp.super_cup',['spanish super cup']],
+  ['ger.1',['bundesliga']],['ger.dfb_pokal',['dfb pokal']],['ger.super_cup',['german super cup']],
+  ['ita.1',['serie a']],['ita.coppa_italia',['coppa italia','italya kupası']],['ita.super_cup',['italian super cup']],
+  ['fra.1',['ligue 1']],['fra.coupe_de_france',['coupe de france','fransa kupası']],['fra.super_cup',['trophee des champions']],
+  ['ned.1',['eredivisie']],['ned.cup',['knvb cup','dutch cup']],['por.1',['liga portugal','primeira liga']],['por.taca.portugal',['taca de portugal','portuguese cup']],
+  ['sco.1',['scottish premiership','premiership']],['sco.tennents',['scottish cup']],['sco.cis',['scottish league cup']],
+  ['bra.1',['brasileirao serie a','brazilian serie a']],['bra.copa_do_brazil',['copa do brasil','brazil cup']],['arg.1',['argentina primera division']],['arg.copa',['copa argentina']],
+  ['conmebol.libertadores',['copa libertadores','libertadores']],['conmebol.sudamericana',['copa sudamericana','sudamericana']],['conmebol.america',['copa america']],
+  ['concacaf.champions',['concacaf champions cup','concacaf champions league']],['concacaf.nations.league',['concacaf nations league']],['concacaf.gold',['gold cup']],
+  ['caf.nations',['africa cup of nations','afcon']],['caf.champions',['caf champions league']],['afc.champions',['afc champions league']],['afc.asian.cup',['afc asian cup','asian cup']]
 ];
 function teamCompetitionCodeFromName(value){
   const n=pitchClientTeamKey(value);if(!n)return '';
@@ -4287,6 +4299,19 @@ function teamCompetitionOptions(d,withAll=false){
   const priority=x=>/super lig|süper lig|premier league|la liga|bundesliga|serie a|ligue 1|eredivisie|liga portugal/i.test(x.name)?0:/champions league|şampiyonlar ligi/i.test(x.name)?1:2;
   out.sort((a,b)=>priority(a)-priority(b)||a.name.localeCompare(b.name,'tr'));
   return withAll?[{code:'all',name:'Tümü'},...out]:out;
+}
+function competitionRoundsHTML(rounds){
+  const rows=Array.isArray(rounds)?rounds:[];
+  if(!rows.length)return '';
+  return '<div class="competition-rounds">'+rows.map(round=>{
+    const matches=Array.isArray(round.matches)?round.matches:[];
+    return '<section class="competition-round"><h4>'+esc(round.name||'Tur')+'<small>'+matches.length+' maç</small></h4>'+
+      (matches.length?matches.map(match=>{
+        const date=match.date?playerHistoryDate(match.date):'';
+        const score=match.scoreHome!=null&&match.scoreAway!=null?match.scoreHome+' - '+match.scoreAway:'—';
+        return '<div class="competition-round-match"><small>'+esc(date)+'</small><span>'+esc(trTeam(match.home&&match.home.name||''))+'</span><b>'+score+'</b><span>'+esc(trTeam(match.away&&match.away.name||''))+'</span></div>';
+      }).join(''):'<div class="empty">Bu tur için maç sonucu bulunamadı.</div>')+'</section>';
+  }).join('')+'</div>';
 }
 function addTeamStatPage(target,page){
   const t=target.team,p=page.team||{};
@@ -4360,9 +4385,9 @@ function teamTab(t){
   if(d&&t==='puan'){
     const options=teamCompetitionOptions(d),selected=options.find(x=>x.code===my.stComp)||options[0];
     if(selected){my.stComp=selected.code;my.stCompName=selected.name;const key=selected.code+':'+season;
-      if(my.stByCode&&my.stByCode[key]){my.st=my.stByCode[key];my.sterr='';my.stLoading=false}
+      if(my.stByCode&&my.stByCode[key]){my.st=my.stByCode[key];my.stRounds=my.stByRounds&&my.stByRounds[key]||[];const meta=my.stByMeta&&my.stByMeta[key]||{};my.stTableType=meta.tableType||'';my.stMessage=meta.message||'';my.sterr='';my.stLoading=false}
       else if(!my.stLoading||my.stLoadingCode!==selected.code){my.stLoading=true;my.stLoadingCode=selected.code;my.sterr='';my.st=null;const token=(my.stReqToken||0)+1;my.stReqToken=token;
-        api('/pitch-team-standings?code='+encodeURIComponent(selected.code)+'&season='+encodeURIComponent(season)).then(j=>{const tb=j.tables||[];if(cur===my&&my.stReqToken===token){my.stByCode=my.stByCode||{};my.stByCode[key]=tb;my.st=tb;my.stLoading=false;if(!tb.length)my.sterr=j.message||'Bu kulvarda yayınlanan bir puan tablosu yok.';renderTeam()}}).catch(e=>{if(cur===my&&my.stReqToken===token){my.stLoading=false;my.sterr=e.message||String(e);renderTeam()}});
+        api('/pitch-team-standings?code='+encodeURIComponent(selected.code)+'&season='+encodeURIComponent(season)).then(j=>{const tb=j.tables||[],rounds=j.rounds||[];if(cur===my&&my.stReqToken===token){my.stByCode=my.stByCode||{};my.stByRounds=my.stByRounds||{};my.stByMeta=my.stByMeta||{};my.stByCode[key]=tb;my.stByRounds[key]=rounds;my.stByMeta[key]={tableType:j.tableType||'',message:j.message||''};my.st=tb;my.stRounds=rounds;my.stTableType=j.tableType||'';my.stMessage=j.message||'';my.stLoading=false;if(!tb.length&&!rounds.length)my.sterr=j.message||'Bu kulvarda henüz yayınlanan tablo veya maç sonucu yok.';renderTeam()}}).catch(e=>{if(cur===my&&my.stReqToken===token){my.stLoading=false;my.sterr=e.message||String(e);renderTeam()}});
       }
     }
   }
@@ -4462,8 +4487,9 @@ function renderTeam(){
     if(comps.length)h+='<div class="chips team-competition-chips">'+comps.map(x=>`<div class="chip ${cur.stComp===x.code?'on':''}" data-stcomp="${esc(x.code)}">${esc(lgT({id:'x',name:x.name}).name)}</div>`).join('')+'</div>';
     if(cur.sterr)h+='<div class="empty">'+nice(cur.sterr)+'</div>';
     else if(!cur.st)h+='<div class="empty"><small>'+esc(cur.stCompName||'Puan durumu')+' yükleniyor…</small></div>';
-    else if(!cur.st.length)h+='<div class="empty">Puan tablosu şu anda görüntülenemiyor.</div>';
-    else h+=stTables(cur.st,cur.stComp,team);
+    else if(cur.st.length)h+=stTables(cur.st,cur.stComp,[team]);
+    else if(cur.stRounds&&cur.stRounds.length)h+=competitionRoundsHTML(cur.stRounds);
+    else h+='<div class="empty">'+esc(cur.stMessage||'Bu kulvarda yayınlanan puan tablosu veya tamamlanmış tur sonucu bulunamadı.')+'</div>';
   }else if(cur.tab==='istat'||cur.tab==='liderler'){
     const data=cur.pitchTeamStats;
     if(cur.tab==='istat')h+='<div class="reference-segment team-stat-modes"><button type="button" class="'+(cur.teamStatsMode==='team'?'on':'')+'" data-tstat="team">Takım</button><button type="button" class="'+(cur.teamStatsMode==='player'?'on':'')+'" data-tstat="player">Oyuncular</button></div>';
