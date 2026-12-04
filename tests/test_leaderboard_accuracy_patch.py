@@ -106,7 +106,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("payload->club->>id=eq.", h2h)
         self.assertIn("payload->opponent->>id=eq.", h2h)
         self.assertNotIn("season_id=eq.", h2h)
-        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[])', self.worker)
+        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"")', self.worker)
         self.assertIn("minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq.", self.worker)
         absences = self.worker.split("async function tmMatchAbsences", 1)[1].split("async function tmHeadToHead", 1)[0]
         self.assertIn("absences_payload,injuries_payload", absences)
@@ -307,7 +307,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("af-team-founded:v1:", self.worker)
         self.assertIn("resolveApiFootballTeam(env,lookupName)", self.worker)
         self.assertIn("foundedSource||", self.worker)
-        self.assertIn("founded:x.founded||null", self.worker)
+        self.assertIn("founded:team.founded||null", self.worker)
 
     def test_tff_first_league_date_duplicates_and_requested_league_order(self):
         self.assertIn("filter(match=>pitchIstanbulDay(match)===String(date))", self.worker)
