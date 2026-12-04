@@ -4970,9 +4970,9 @@ async function tmPlayerRecentMatches(env,tmId,year=2026,limit=13){
 }
 function pitchPlayerStatsGroupsFromLine(line) {
   if(!line||typeof line!=="object")return [];
-  const player=line.player&&typeof line.player==="object"?line.player:{};
+  const player=line.player&&typeof line.player==="object"?line.player:line.person&&typeof line.person==="object"?line.person:line;
   const person=line.person&&typeof line.person==="object"?line.person:{};
-  const sources=[line.stats,line.statistics,line.player_stats,line.playerStats,line.stat_groups,player.stats,player.statistics,person.stats,person.statistics].filter(x=>x&&typeof x==="object");
+  const sources=[...(Array.isArray(line)?[line]:[]),line.stats,line.statistics,line.player_stats,line.playerStats,line.stat_groups,player.stats,player.statistics,person.stats,person.statistics].filter(x=>x&&typeof x==="object");
   const output=new Map();
   for(const source of sources){
     let groups=Array.isArray(source)?source:Array.isArray(source.groups)?source.groups:Array.isArray(source.items)?source.items:
@@ -5079,9 +5079,10 @@ async function pitchEnrichRecentAppearances(env, appearances, playerName, player
       let feed;try{feed=(await feedCache.get(id)).body}catch(_){continue}
       const list=pitchUnwrapList(feed,["players","lineups","player_stats"]),ownTeam=appearance.isHome===false?away:home;
       const found=list.map(line=>{
-        const player=line&&(line.player||line.person)||{},pid=String(player.id||player.player_id||line.player_id||line.playerId||"");
-        const name=String(player.name||player.full_name||player.short_name||line.player_name||line.name||"");
-        const rowTeam=String(line.team&&line.team.name||line.team_name||"");
+        const player=line&&(line.player||line.person)||line||{},teamObject=line&&line.team&&typeof line.team==="object"?line.team:{};
+        const pid=String(player.id||player.player_id||line.id||line.player_id||line.playerId||"");
+        const name=String(player.name||player.full_name||player.short_name||line.player_name||line.full_name||line.short_name||line.name||"");
+        const rowTeam=String(teamObject.name||player.team&&player.team.name||line.team_name||(typeof line.team==="string"?line.team:"")||"");
         const idOK=/^p_[A-Za-z0-9]+$/.test(String(playerId||""))&&pid===String(playerId);
         const nameOK=!!playerName&&pitchPlayerNameMatches(playerName,name);
         return (idOK||nameOK)&&(!rowTeam||pitchTeamNameMatches(rowTeam,ownTeam))?{line,idOK,exact:pitchNorm(name)===pitchNorm(playerName)}:null;
@@ -6551,14 +6552,16 @@ async function pitchPlayerResolveBatch(env, name, team, code, season, offset) {
     const players = pitchUnwrapList(playerResult.body, ["players"]);
     const candidates = [];
     for (const row of players) {
-      const p = row && row.player || {};
-      const names = [p.name, p.short_name, p.full_name].filter(Boolean);
+      const p = row && (row.player || row.person) || row || {};
+      const teamObject=row&&row.team&&typeof row.team==="object"?row.team:{};
+      const playerTeam=p&&p.team&&typeof p.team==="object"?p.team:{};
+      const names = [p.name,p.short_name,p.full_name,row&&row.name,row&&row.short_name,row&&row.full_name,row&&row.player_name].filter(Boolean);
       if (!names.some(candidate => pitchPlayerNameMatches(name, candidate))) continue;
-      const teamId = String(row.team_id || "");
-      const teamName = teamId && String(home.id || "") === teamId ? home.name : teamId && String(away.id || "") === teamId ? away.name : (row.team && row.team.name) || "";
-      if (team && !pitchTeamNameMatches(team, teamName)) continue;
+      const teamId = String(row.team_id || teamObject.id || teamObject.team_id || p.team_id || "");
+      const teamName = teamObject.name || playerTeam.name || (teamId && String(home.id || "") === teamId ? home.name : teamId && String(away.id || "") === teamId ? away.name : (typeof row.team==="string"?row.team:row.team_name||""));
+      if (team && teamName && !pitchTeamNameMatches(team, teamName)) continue;
       const exact = names.some(candidate => pitchNorm(candidate) === pitchNorm(name));
-      candidates.push({ playerId: p.id || p.player_id || row.player_id || "", playerName: p.name || p.short_name || name, playerPhoto: p.image_url || "", team: teamName, exact: exact ? 1 : 0 });
+      candidates.push({ playerId:p.id||p.player_id||row.id||row.player_id||row.playerId||"",playerName:p.name||p.short_name||p.full_name||row.name||row.player_name||name,playerPhoto:p.image_url||p.photo||row.image_url||"",team:teamName,exact:exact?1:0 });
     }
     candidates.sort((a,b) => b.exact - a.exact);
     return candidates[0] || null;
@@ -7019,6 +7022,8 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     const home = match && match.home_team || {}, away = match && match.away_team || {};
     return pitchTeamNameMatches(teamName, home.name) || pitchTeamNameMatches(teamName, away.name);
   }).sort((a, b) => String(pitchDateString(b)).localeCompare(String(pitchDateString(a)))).slice(0, Math.max(13, Math.min(60, Number(requestedLimit)||60)));
+  const diagnostics={leagueId:league.id,league:league.name,season:league.season,allFixtures:all.length,relevantFixtures:relevant.length,
+    scannedFixtures:0,playerLines:0,matchedLines:0,ratedLines:0,linesWithStats:0,failedMatches:0,samples:[],targetLines:[]};
   const settled = await pitchAllSettledLimit(relevant, 8, async match => {
     const matchId = String(match && (match.id || match.match_id) || "");
     if (!matchId) return null;
@@ -7026,13 +7031,44 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
       body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId) + "/players"), ttl: 900,
     }));
     const rows = pitchUnwrapList(result.body, ["players"]);
+    diagnostics.scannedFixtures++;diagnostics.playerLines+=rows.length;
     const home = match.home_team || {}, away = match.away_team || {};
+    const targetLines=rows.filter(sample=>{
+      const p=sample&&(sample.player||sample.person)||sample||{};
+      return [p.name,p.full_name,p.short_name,sample&&sample.name,sample&&sample.full_name,sample&&sample.short_name,sample&&sample.player_name]
+        .filter(Boolean).some(candidate=>pitchPlayerNameMatches(playerName,candidate));
+    });
+    for(const sample of targetLines.slice(0,3)){
+      const p=sample&&(sample.player||sample.person)||sample||{},t=sample&&sample.team&&typeof sample.team==="object"?sample.team:{};
+      const groups=Array.isArray(sample&&sample.stats)?sample.stats:Array.isArray(sample&&sample.statistics)?sample.statistics:[];
+      diagnostics.targetLines.push({fixtureId:String(match.id||match.match_id||""),date:pitchDateString(match),
+        id:String(p.id||p.player_id||sample&&sample.id||sample&&sample.player_id||""),
+        name:String(p.name||p.full_name||p.short_name||sample&&sample.name||sample&&sample.player_name||""),
+        team:String(t.name||sample&&sample.team_name||""),
+        groupKeys:groups.map(group=>group&&group.key||""),
+        metrics:groups.flatMap(group=>Array.isArray(group&&group.stats)?group.stats.map(stat=>stat&&stat.key||""):Object.keys(group&&group.stats||{}))});
+    }
+    if(diagnostics.samples.length<5){
+      for(const sample of rows.slice(0,Math.max(0,5-diagnostics.samples.length))){
+        const samplePlayer=sample&&(sample.player||sample.person)||sample||{},sampleTeam=sample&&sample.team&&typeof sample.team==="object"?sample.team:{};
+        const groupRows=Array.isArray(sample&&sample.stats)?sample.stats:Array.isArray(sample&&sample.statistics)?sample.statistics:[];
+        diagnostics.samples.push({fixtureId:String(match.id||match.match_id||""),fixtureDate:pitchDateString(match),
+          lineIsArray:Array.isArray(sample),lineKeys:sample&&typeof sample==="object"?Object.keys(sample).slice(0,20):[],
+          playerKeys:samplePlayer&&typeof samplePlayer==="object"?Object.keys(samplePlayer).slice(0,14):[],
+          playerId:String(samplePlayer.id||samplePlayer.player_id||sample&&sample.id||sample&&sample.player_id||""),
+          playerName:String(samplePlayer.name||samplePlayer.full_name||samplePlayer.short_name||sample&&sample.name||sample&&sample.player_name||""),
+          team:String(sampleTeam.name||sample&&sample.team_name||""),
+          groups:groupRows.slice(0,5).map(group=>({key:group&&group.key||"",metricKeys:Array.isArray(group&&group.stats)?group.stats.slice(0,10).map(stat=>stat&&stat.key||""):Object.keys(group&&group.stats||{}).slice(0,10)}))});
+      }
+    }
     const candidates = rows.map(row => {
-      const player = row && (row.player || row.person) || {};
-      const rowTeamId = String(row && (row.team_id || row.team && (row.team.id || row.team.team_id)) || "");
-      const rowTeam = String(row && row.team && row.team.name || (rowTeamId && String(home.id || "") === rowTeamId ? home.name : rowTeamId && String(away.id || "") === rowTeamId ? away.name : row && row.team_name || ""));
-      const ids = [player.id, player.player_id, row && row.player_id, row && row.playerId].filter(v => v != null).map(String);
-      const names = [player.name, player.full_name, player.short_name, row && row.player_name].filter(Boolean);
+      const player = row && (row.player || row.person) || row || {};
+      const rowTeamObject=row&&row.team&&typeof row.team==="object"?row.team:{};
+      const playerTeamObject=player&&player.team&&typeof player.team==="object"?player.team:{};
+      const rowTeamId = String(row && (row.team_id || rowTeamObject.id || rowTeamObject.team_id || player.team_id || playerTeamObject.id) || "");
+      const rowTeam = String(rowTeamObject.name || playerTeamObject.name || (rowTeamId && String(home.id || "") === rowTeamId ? home.name : rowTeamId && String(away.id || "") === rowTeamId ? away.name : row && (row.team_name || (typeof row.team==="string"?row.team:"")) || ""));
+      const ids = [player.id, player.player_id, row && row.id, row && row.player_id, row && row.playerId].filter(v => v != null).map(String);
+      const names = [player.name, player.full_name, player.short_name, row && row.name, row && row.full_name, row && row.short_name, row && row.player_name].filter(Boolean);
       const byId = /^p_[A-Za-z0-9]+$/.test(String(playerId || "")) && ids.includes(String(playerId));
       const byName = playerName && names.some(name => pitchPlayerNameMatches(playerName, name));
       if (!byId && !byName) return null;
@@ -7040,6 +7076,7 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
       const exact = names.some(name => pitchNorm(name) === pitchNorm(playerName)) ? 1 : 0;
       return { row, player, rowTeam, rowTeamId, exact, byId };
     }).filter(Boolean).sort((a, b) => Number(b.byId) - Number(a.byId) || b.exact - a.exact);
+    if(candidates.length)diagnostics.matchedLines++;
     const found = candidates[0];
     if (!found) return null;
     const row = found.row, player = found.player;
@@ -7060,6 +7097,9 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     const scoreHome = scoreHomeRaw == null || scoreHomeRaw === "" || !Number.isFinite(Number(scoreHomeRaw)) ? null : Number(scoreHomeRaw);
     const scoreAway = scoreAwayRaw == null || scoreAwayRaw === "" || !Number.isFinite(Number(scoreAwayRaw)) ? null : Number(scoreAwayRaw);
     const val = keys => pitchMetricValue(row, keys);
+    const rating=val(["rating","rating_title","average_rating"]),statGroups=pitchPlayerStatsGroupsFromLine(row);
+    if(rating!=null)diagnostics.ratedLines++;
+    if(statGroups.length)diagnostics.linesWithStats++;
     return {
       id: matchId, date: pitchDateString(match), league: league.name, leagueCode: code,
       home: { name: home.name || "", logo: home.image_url || home.logo || "" },
@@ -7069,9 +7109,9 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
       player: { id: String(player.id || player.player_id || row.player_id || ""), name: player.name || player.full_name || player.short_name || playerName, photo: /^https:\/\//i.test(photo) ? photo : "" },
       team: rowTeam, teamLogo: isHome ? (home.image_url || home.logo || "") : (away.image_url || away.logo || ""),
       opponent: isHome ? (away.name || "") : (home.name || ""), isHome: !!isHome,
-      rating: val(["rating", "rating_title", "average_rating"]),
+      rating,
       minutes: val(["minutes", "minutes_played"]), goals: val(["goals"]), assists: val(["assists"]),
-      statGroups: pitchPlayerStatsGroupsFromLine(row),
+      statGroups,
       source: "PitchAPI",
     };
   });
@@ -7088,9 +7128,13 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     ratingMatches: rated.length,
   };
   const current = allPlayerMatches[0] || null;
+  diagnostics.failedMatches=settled.filter(item=>item.status==="rejected").length;
+  diagnostics.matchedFixtures=allPlayerMatches.length;
+  diagnostics.ratedLines=allPlayerMatches.filter(item=>item.rating!=null).length;
+  diagnostics.linesWithStats=allPlayerMatches.filter(item=>Array.isArray(item.statGroups)&&item.statGroups.length).length;
   return { playerId: String(playerId || (current && current.player && current.player.id) || ""), playerName, team: teamName || (current && current.team) || "", teamLogo: current && current.teamLogo || "", league: league.name, season: league.season, matches, seasonStats,
-    metricSummary:pitchPlayerMetricSummary(matches),
-    failedMatches: settled.filter(item => item.status === "rejected").length };
+    metricSummary:pitchPlayerMetricSummary(matches),diagnostics,
+    failedMatches: diagnostics.failedMatches };
 }
 function pitchH2HExtract(raw) {
   let value = raw;
@@ -10509,7 +10553,7 @@ export default {
         const requestedLimit=Number(q.get("limit")||13),scanLimit=60;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(13,requestedLimit):13;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
-        const cacheKey = "player-recent:v12:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":");
+        const cacheKey = "player-recent:v13:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
@@ -10528,8 +10572,10 @@ export default {
           }
           if(!pitchRows.length)return {body:{matches:crossRows.slice(0,outputLimit),metricSummary:crossMetricSummary,
             source:crossRows.some(row=>row.pitchMatchId)?"PitchAPI + Transfermarkt":tmRows.length?"Transfermarkt":"",
-            available:crossRows.length>0,message:crossRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError},ttl:tmRows.length?600:120};
-          if(!tmRows.length)return {body:{...pitchResult,metricSummary:pitchPlayerMetricSummary(pitchRows),source:"PitchAPI",available:true},ttl:300};
+            available:crossRows.length>0,message:crossRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError,
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,tmMatches:tmRows.length,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:tmRows.length?600:120};
+          if(!tmRows.length)return {body:{...pitchResult,metricSummary:pitchPlayerMetricSummary(pitchRows),source:"PitchAPI",available:true,
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics}}:{})},ttl:300};
           const byKey=new Map(crossRows.map(row=>[String(row.date||"")+"|"+pitchNorm(row.opponent||""),row]));
           const merged=pitchRows.map(row=>{
             const key=String(row.date||"")+"|"+pitchNorm(row.opponent||""),tm=byKey.get(key);
@@ -10541,7 +10587,8 @@ export default {
           const combined=merged.concat(crossRows.filter(row=>!used.has(String(row.date||"")+"|"+pitchNorm(row.opponent||""))))
             .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,outputLimit);
           return {body:{matches:combined,metricSummary:pitchPlayerMetricSummary(combined)||crossMetricSummary,
-            source:"Transfermarkt + PitchAPI",available:combined.length>0},ttl:300};
+            source:"Transfermarkt + PitchAPI",available:combined.length>0,
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:300};
         });
       } else if (p === "/pitch-player-resolve") {
         const name = (q.get("name") || "").trim().slice(0, 100);
