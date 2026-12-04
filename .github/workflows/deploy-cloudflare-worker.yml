@@ -51,6 +51,41 @@ jobs:
               subprocess.run(["node", "--check", str(path)], check=True)
           PY
 
+
+      - name: Smoke test production Worker endpoints
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          const base = "https://skor3.overg7496.workers.dev";
+          const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit"
+          }).formatToParts(new Date());
+          const get = type => parts.find(part => part.type === type)?.value;
+          const day = get("year") + "-" + get("month") + "-" + get("day");
+          const checks = [
+            ["daily fixtures", "/fixtures?date=" + encodeURIComponent(day) + "&part=0"],
+            ["Transfermarkt team bundle", "/tm-team-data?code=tur.1&name=Galatasaray&season=2026"]
+          ];
+          await Promise.all(checks.map(async ([label, path]) => {
+            const started = performance.now();
+            const response = await fetch(base + path, {
+              headers: { Accept: "application/json", Origin: "https://skor3.overg7496.workers.dev" },
+              signal: AbortSignal.timeout(45000),
+              cache: "no-store"
+            });
+            const raw = await response.text();
+            let body;
+            try { body = JSON.parse(raw); }
+            catch { throw new Error(label + ": HTTP " + response.status + ", JSON olmayan cevap: " + raw.slice(0, 350)); }
+            if (!response.ok || body?.error) {
+              throw new Error(label + ": HTTP " + response.status + " — " + JSON.stringify(body).slice(0, 700));
+            }
+            const cors = response.headers.get("access-control-allow-origin");
+            if (cors !== "*") throw new Error(label + ": CORS başlığı beklenmiyor: " + String(cors));
+            console.log(label + ": HTTP " + response.status + " · " + Math.round(performance.now() - started) + " ms · CORS OK");
+          }));
+          JS
+
       - name: Deploy Worker and static HTML to Cloudflare
         uses: cloudflare/wrangler-action@v4
         with:
