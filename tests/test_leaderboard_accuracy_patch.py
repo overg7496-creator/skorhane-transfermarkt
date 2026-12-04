@@ -338,6 +338,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('"f:v2:" + date + ":" + part', self.worker)
         self.assertIn('{id:"12382",names:["amed sportif"', self.worker)
         self.assertIn('{id:"10484",names:["kasimpasa"', self.worker)
+        self.assertIn('careerTeamLogoLookupName(name).replace(/[ıİ]/g,"i")', self.worker)
         self.assertIn('{id:"126",names:["rizespor"', self.worker)
         self.assertIn('await resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"")', self.worker)
         self.assertIn("pitch:team-standings:v7:", self.worker)
