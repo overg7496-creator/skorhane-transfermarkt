@@ -30,7 +30,7 @@ const SITE_V2 = "https://site.api.espn.com/apis/v2/sports/soccer/";
 // [ESPN kodu, sıralama için lig no (önemli ligler) veya null, Türkçe ad, ülke]
 // Cloudflare ücretsiz plan: istek başına en fazla 50 alt istek. Bu yüzden liste PART_SIZE'lık parçalara bölünür
 // ve sayfa parçaları ayrı ayrı (paralel) ister. Olmayan bir ESPN kodu sadece boş döner, zararı yoktur.
-const PART_SIZE = 45;
+const PART_SIZE = 40;
 const LEAGUES = [
   // --- Türkiye ---
   ["tur.1",203,"Süper Lig","Türkiye"],["tur.2",204,"TFF 1. Lig","Türkiye"],["tur.cup",206,"Türkiye Kupası","Türkiye"],["tur.3",null,"TFF 2. Lig","Türkiye"],
@@ -3034,6 +3034,22 @@ async function attachCareerTeamLogos(env, rows) {
     tmDirectory = Array.isArray(directoryResult.body) ? directoryResult.body : [];
   } catch (_) {}
   const tmLogosByName = new Map();
+  // These three Turkish clubs are present in the Transfermarkt squad directory
+  // with a slightly different display name than the live standings provider.
+  // Use the verified directory IDs directly instead of spending API-Football calls.
+  const verifiedTurkishClubs=[
+    {id:"12382",names:["amed sportif","amed sportif faaliyetler","amed","amed sk","amedspor"]},
+    {id:"10484",names:["kasimpasa","kasimpasa sk"]},
+    {id:"126",names:["rizespor","caykur rizespor","caykur rizespor sk"]}
+  ];
+  for(const club of verifiedTurkishClubs){
+    const logo=transfermarktClubLogoUrl(club.id);
+    if(!logo)continue;
+    for(const name of club.names){
+      const key=lookupKey(name);
+      if(key)tmLogosByName.set(key,logo);
+    }
+  }
   for (const club of tmDirectory) {
     const logo = transfermarktClubLogoUrl(club && club.club_id);
     if (!logo) continue;
@@ -9972,7 +9988,7 @@ export default {
         } else {
           const part = Number(q.get("part") || 0);
           if (!Number.isInteger(part) || part < 0 || part >= PARTS) return json({ source: "ESPN", parts: PARTS, response: [] });
-          res = await cached("f:" + date + ":" + part, async () => ({
+          res = await cached("f:v2:" + date + ":" + part, async () => ({
             body: { source: "ESPN + API-Football", parts: PARTS, response: await dayList(env, date, part) },
             ttl,
           }));
