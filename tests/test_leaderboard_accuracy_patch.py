@@ -296,7 +296,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         recent_query = self.worker.split("async function tmPlayerRecentMatches", 1)[1].split("function pitchPlayerStatsGroupsFromLine", 1)[0]
         self.assertIn("select=tm_id,game_id,played_at,competition_name", recent_query)
         self.assertNotIn("competition_id,competition_name", recent_query)
-        self.assertIn("player-recent:v12:", self.worker)
+        self.assertIn("player-recent:v13:", self.worker)
         self.assertIn("yellows:0,reds:0", self.html)
         self.assertIn("g.yellows+=Number", self.html)
 
