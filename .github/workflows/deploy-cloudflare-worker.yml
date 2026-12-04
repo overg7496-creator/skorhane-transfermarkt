@@ -74,7 +74,7 @@ jobs:
             ["Transfermarkt team bundle", "/tm-team-data?code=tur.1&name=Galatasaray&season=2026"],
             ["PitchAPI player form and stats", "/pitch-player-recent?name=Victor%20Osimhen&team=Galatasaray&code=tur.1&season=2026&tm=401923&limit=13&debug=1"],
             ["TFF 1. Lig next round fixtures", "/fixtures?date=2026-12-05&part=0"],
-            ["TFF 1. Lig data-source diagnostics", "/debug-tff1?date=2026-12-05"],
+            ["TFF 1. Lig data-source diagnostics", "/fixtures?date=2026-12-05&part=0&debugTff=1"],
             ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
@@ -100,7 +100,7 @@ jobs:
               console.log(label + ": " + rows.length + " maç · " + rated + " puan · " + metricGroups + " istatistik grubu · kaynak " + String(body.source || "yok"));
               console.log("player diagnostics: " + JSON.stringify(body.debug || {}).slice(0, 5000));
             } else if (label === "TFF 1. Lig data-source diagnostics") {
-              console.log(label + ": " + JSON.stringify(body).slice(0, 5000));
+              console.log(label + ": " + JSON.stringify(body.tff1Diagnostics || {}).slice(0, 5000));
             } else if (label === "TFF 1. Lig next round fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               const tff1 = rows.filter(row => row.league && row.league.code === "tur.2");

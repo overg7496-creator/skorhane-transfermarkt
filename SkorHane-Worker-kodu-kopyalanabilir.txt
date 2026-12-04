@@ -1844,7 +1844,7 @@ const PITCH_COUNTRY_CODES = {
   "ingiltere":"ENG", "ispanya":"ESP", "almanya":"GER", "italya":"ITA", "fransa":"FRA", "turkiye":"TUR", "hollanda":"NED", "portekiz":"POR", "abd":"USA", "s arabistan":"KSA", "brezilya":"BRA", "arjantin":"ARG", "iskocya":"SCO", "irlanda":"IRL", "k irlanda":"NIR", "galler":"WAL", "belcika":"BEL", "yunanistan":"GRE", "rusya":"RUS", "ukrayna":"UKR", "avusturya":"AUT", "isvicre":"SUI", "danimarka":"DEN", "isvec":"SWE", "norvec":"NOR", "finlandiya":"FIN", "izlanda":"ISL", "polonya":"POL", "ceky a":"CZE", "cekya":"CZE", "hirvatistan":"CRO", "sirbistan":"SRB", "romanya":"ROU", "macaristan":"HUN", "bulgaristan":"BUL", "slovakya":"SVK", "slovenya":"SVN", "bosna hersek":"BIH", "arnavutluk":"ALB", "k makedonya":"MKD", "kibris":"CYP", "israil":"ISR", "gurcistan":"GEO", "azerbaycan":"AZE", "ermenistan":"ARM", "kazakistan":"KAZ", "letonya":"LVA", "litvanya":"LTU", "estonya":"EST", "malta":"MLT", "luksemburg":"LUX", "kanada":"CAN", "meksika":"MEX", "kolombiya":"COL", "sili":"CHI", "uruguay":"URU", "paraguay":"PAR", "peru":"PER", "ekvador":"ECU", "venezuela":"VEN", "bolivya":"BOL", "kostarika":"CRC", "honduras":"HON", "guatemala":"GUA", "el salvador":"SLV", "japonya":"JPN", "g kore":"KOR", "cin":"CHN", "avustralya":"AUS", "hindistan":"IND", "tayland":"THA", "vietnam":"VIE", "iran":"IRN", "katar":"QAT", "bae":"UAE", "endonezya":"IDN", "malezya":"MAS", "singapur":"SIN", "g afrika":"RSA", "misir":"EGY", "fas":"MAR", "tunus":"TUN", "cezayir":"ALG", "nijerya":"NGA"
 };
 const PITCH_LEAGUE_ALIASES = {
-  "tur.1":["Super Lig","Süper Lig"], "tur.2":["1. Lig","First League","TFF 1. Lig"],
+  "tur.1":["Super Lig","Süper Lig"], "tur.2":["1. Lig","First League","TFF 1. Lig","Trendyol 1. Lig","Trendyol First League"],
   "tur.cup":["Turkish Cup","Turkey Cup","Turkish Cup Competition","Türkiye Kupası"],
   "eng.1":["Premier League"], "eng.2":["Championship"], "eng.3":["League One"], "eng.4":["League Two"],
   "esp.1":["La Liga","Primera Division"], "esp.2":["La Liga 2","Segunda Division"],
@@ -9940,7 +9940,11 @@ export default {
         const sm = (q.get("id") || "").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);
         if (sm) {
           res = await ssDetailC(env, sm[1], sm[2]);
-          return json(res.body, 200, { "X-Cache": res.state });
+          if(p==="/fixtures"&&q.get("debugTff")==="1"){
+        const debugDate=(q.get("date")||todayTR).trim();
+        res={...res,body:{...(res.body||{}),tff1Diagnostics:await pitchTff1Diagnostics(env,debugDate)}};
+      }
+      return json(res.body, 200, { "X-Cache": res.state });
         }
         const tm = (q.get("id") || "").match(/^t:(\d+)$/i);
         if (tm) {
@@ -10586,10 +10590,6 @@ export default {
           }
           return {body:{photos,source:"Transfermarkt"+(pitchApiKey(env)?" + PitchAPI":"")},ttl:Object.keys(photos).length?86400:900};
         });
-      } else if (p === "/debug-tff1") {
-        const date=(q.get("date")||"").trim();
-        if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({error:"Tarih YYYY-MM-DD biçiminde olmalı."},400);
-        res=await cached("debug-tff1:v1:"+date,async()=>({body:await pitchTff1Diagnostics(env,date),ttl:120}));
       } else if (p === "/pitch-player-recent") {
         const playerId = (q.get("player") || "").trim();
         const tmId = String(q.get("tm") || q.get("transfermarkt") || "").replace(/\D/g,"");

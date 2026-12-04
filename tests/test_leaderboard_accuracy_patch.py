@@ -289,6 +289,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("line.player_stats,line.playerStats,line.stat_groups", self.worker)
         self.assertIn("player.stats,player.statistics,person.stats", self.worker)
         self.assertIn("function pitchIstanbulDay(match)", self.worker)
+        self.assertIn('"tur.2":["1. Lig","First League","TFF 1. Lig","Trendyol 1. Lig","Trendyol First League"]', self.worker)
         self.assertIn("async function pitchTff1Diagnostics(env,date)", self.worker)
         self.assertIn("yellow_cards,red_cards,payload", self.worker)
         self.assertIn("yellowCards:yellow+secondYellow,secondYellowCards:secondYellow,redCards:red", self.worker)
