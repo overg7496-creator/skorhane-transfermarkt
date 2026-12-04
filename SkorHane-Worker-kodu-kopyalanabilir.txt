@@ -4751,8 +4751,29 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   const competitionId = competitionIds[0] || tmCompetitionIdForCode(code);
   const season = String(year), nameKey = teamSearchKey(teamName);
   if (!competitionId || !nameKey) return {found:false,roster:[],players:{},seasons:[Number(season)]};
-  const baseFilter = "&competition_id=eq."+encodeURIComponent(competitionId)+"&season_id=eq."+encodeURIComponent(season);
-  const memberships = await profileDbRowsPaged(env,"tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,shirt_number,age,nationality,market_value_eur,contract_expires,payload"+baseFilter+"&order=club_name.asc,shirt_number.asc.nullslast",1000,6000);
+  const baseFilter = "&competition_id=eq." + encodeURIComponent(competitionId) + "&season_id=eq." + encodeURIComponent(season);
+  const membershipSelect = "tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,shirt_number,age,nationality,market_value_eur,contract_expires,payload";
+  const exactClubName = String(teamName || "").replace(/[*,%()\\\\]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 100);
+  let memberships = [];
+  if (exactClubName) {
+    // The fixture card usually supplies the exact club display name. Fetch only
+    // that club first so we do not transfer every roster in the competition.
+    // If naming differs (suffix/alias/diacritic), retain the old fuzzy fallback.
+    memberships = await profileDbRowsPaged(
+      env,
+      membershipSelect + baseFilter + "&club_name=ilike." + encodeURIComponent(exactClubName) + "&order=club_name.asc,shirt_number.asc.nullslast",
+      1000,
+      1000
+    );
+  }
+  if (!memberships.length) {
+    memberships = await profileDbRowsPaged(
+      env,
+      membershipSelect + baseFilter + "&order=club_name.asc,shirt_number.asc.nullslast",
+      1000,
+      6000
+    );
+  }
   const clubGroups = new Map();
   for (const row of memberships) {
     const key = String(row.club_id||"")+"|"+teamSearchKey(row.club_name||"");

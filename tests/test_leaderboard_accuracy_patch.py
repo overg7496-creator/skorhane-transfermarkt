@@ -219,6 +219,17 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("grant select on public.tm_league_player_season_totals_cache to service_role", self.cache_sql)
         self.assertIn("grant execute on function public.tm_refresh_player_league_season_totals_cache(text) to service_role", self.cache_sql)
 
+    def test_team_data_requests_exact_club_roster_before_fuzzy_league_fallback(self):
+        start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
+        end = self.worker.index("function tmJsonObject", start)
+        team_reader = self.worker[start:end]
+        self.assertIn("const membershipSelect =", team_reader)
+        self.assertIn("&club_name=ilike.", team_reader)
+        self.assertIn("if (!memberships.length)", team_reader)
+        self.assertIn("membershipSelect + baseFilter + \"&order=club_name.asc,shirt_number.asc.nullslast\"", team_reader)
+        self.assertIn("teamSearchKey(group.name)===nameKey", team_reader)
+
+
     def test_worker_reads_canonical_transfermarkt_season_stats(self):
         start = self.worker.index("async function tmLeagueData(env, code, year) {")
         end = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {', start)
