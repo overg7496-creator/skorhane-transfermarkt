@@ -1275,7 +1275,10 @@ async function openMatch(id,b2,initialTab='ozet'){
   showSheet();
   cur={kind:'match',id,tab:initialTab||'ozet',data:restored,base,err:'',detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,matchCacheHydrated:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
   const savedH2H=readMatchExtra('h2h',restored||base,7*24*3600000);
-  if(savedH2H){cur.h2h=savedH2H.h2h||null;cur.h2hSource=savedH2H.source||'';cur.h2hLoaded=true;cur.h2hError=savedH2H.error||'';}
+  const embeddedH2H=restored&&restored.pitch&&restored.pitch.h2h;
+  if(hasMatchH2HData(embeddedH2H)){
+    cur.h2h=pitchUnwrapClient(embeddedH2H);cur.h2hSource='PitchAPI';cur.h2hLoaded=true;cur.h2hError='';
+  }else if(savedH2H){cur.h2h=savedH2H.h2h||null;cur.h2hSource=savedH2H.source||'';cur.h2hLoaded=true;cur.h2hError=savedH2H.error||'';}
   const savedAbsences=readMatchExtra('absences',restored||base,30*60000);
   if(savedAbsences){cur.absences=savedAbsences;cur.absencesLoaded=true;}
   const savedPreview=readMatchExtra('preview',restored||base,6*3600000);
@@ -2839,7 +2842,8 @@ function hasMatchH2HData(value){
 function pitchH2HHTML(m,override){
   if(override&&override.h2hLoading&&!override.h2h)return '<div class="empty">İkili rekabet kayıtları yükleniyor…</div>';
   if(override&&override.h2hError&&!override.h2h&&!hasMatchH2HData(m&&m.pitch&&m.pitch.h2h))return '<div class="empty">'+esc(override.h2hError)+'</div>';
-  const raw=pitchUnwrapClient(override&&override.h2hLoaded?override.h2h:((override&&override.h2h)||(m.pitch&&m.pitch.h2h)))||{};
+  const savedH2H=override&&override.h2h;
+  const raw=pitchUnwrapClient(savedH2H?savedH2H:(m.pitch&&m.pitch.h2h))||{};
   const rawRows=Array.isArray(raw)?raw:(Array.isArray(raw.recent_matches)?raw.recent_matches:Array.isArray(raw.matches)?raw.matches:Array.isArray(raw.fixtures)?raw.fixtures:Array.isArray(raw.results)?raw.results:Array.isArray(raw.items)?raw.items:[]);
   const rows=rawRows.filter(x=>{if(!x||x.finished===false)return false;const score=x.score||x.scores||x.result||{};const sh=x.score_home??x.home_score??score.home??score.home_score;const sa=x.score_away??x.away_score??score.away??score.away_score;return sh!=null&&sa!=null&&sh!==''&&sa!==''});
   const h=Array.isArray(raw)?{}:raw;
@@ -4985,8 +4989,8 @@ async function hydrateMatchPersistence(view){
     if(view.data&&view.data.fixture)view.data.fixture.id=id;
     view.detailLoaded=!!view.data;
   }
-  if(!view.h2hLoaded&&savedH2H){
-    view.h2h=savedH2H.h2h||null;view.h2hSource=savedH2H.source||'';view.h2hError=savedH2H.error||'';view.h2hLoaded=true;
+  if(savedH2H&&(!view.h2hLoaded||(savedH2H.h2h&&hasMatchH2HData(savedH2H.h2h)&&!hasMatchH2HData(view.h2h)))){
+    view.h2h=savedH2H.h2h||view.h2h||null;view.h2hSource=savedH2H.source||view.h2hSource||'';view.h2hError=savedH2H.error||'';view.h2hLoaded=true;
   }
   if(!view.matchPreviewLoaded&&savedPreview){view.matchPreview=savedPreview;view.matchPreviewLoaded=true;}
   if(!view.absencesLoaded&&savedAbsences){view.absences=savedAbsences;view.absencesLoaded=true;}
