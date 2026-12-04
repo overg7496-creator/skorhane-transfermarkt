@@ -118,8 +118,10 @@ jobs:
               if (!rows.length || missing.length) throw new Error("Puan tablosunda eksik takım arması var: " + JSON.stringify(missing));
             } else if (label === "daily fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
-              const tff1 = rows.filter(row => row.league && row.league.code === "tur.2").length;
-              console.log(label + ": " + rows.length + " maç · TFF 1. Lig " + tff1 + " maç");
+              const tff1Rows = rows.filter(row => row.league && row.league.code === "tur.2");
+              const tff1 = tff1Rows.length;
+              console.log(label + ": " + rows.length + " maç · TFF 1. Lig " + tff1 + " maç · " + tff1Rows.slice(0,8).map(row => (row.teams?.home?.name || "") + " - " + (row.teams?.away?.name || "")).join(" | "));
+              if (!tff1) throw new Error("5 Aralık 2026 TFF 1. Lig fikstür kaydı bulunamadı; PitchAPI günlük maç kaynağı ana listede görünmüyor.");
             }
             console.log(label + ": HTTP " + response.status + " · " + Math.round(performance.now() - started) + " ms · CORS OK");
           }));
