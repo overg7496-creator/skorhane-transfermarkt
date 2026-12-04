@@ -3626,8 +3626,18 @@ async function loadMatchStandings(){
   if(!code){my.matchStErr='Puan durumu şu anda görüntülenemiyor.';renderMatch();return;}
   if(my.matchStLoading||my.matchStLoadedKey===key)return;
   my.matchStCode=code;my.matchStSeason=season;my.matchStLoading=true;my.matchStErr='';my.matchStLoadedKey=key;renderMatch();
-  try{let tables=matchStCache.get(key);if(!tables){const j=await api('/standings?league='+encodeURIComponent(code)+'&season='+encodeURIComponent(season));tables=j.tables||[];my.matchStMessage=j.message||'';my.matchStSource=j.source||'';my.matchStTableType=j.tableType||'';if(tables.length)matchStCache.set(key,tables)}if(cur!==my)return;my.matchTables=tables;my.matchStLoading=false;}
-  catch(e){if(cur!==my)return;my.matchStLoading=false;my.matchStErr=e.message||String(e);}
+  try{
+    let cached=matchStCache.get(key);
+    if(!cached){
+      const j=await api('/standings?league='+encodeURIComponent(code)+'&season='+encodeURIComponent(season));
+      cached={tables:j.tables||[],rounds:j.rounds||[],message:j.message||'',source:j.source||'',tableType:j.tableType||''};
+      if(cached.tables.length||cached.rounds.length)matchStCache.set(key,cached);
+    }
+    if(cur!==my)return;
+    my.matchTables=cached.tables||[];my.matchRounds=cached.rounds||[];
+    my.matchStMessage=cached.message||'';my.matchStSource=cached.source||'';my.matchStTableType=cached.tableType||'';
+    my.matchStLoading=false;
+  }catch(e){if(cur!==my)return;my.matchStLoading=false;my.matchStErr=e.message||String(e);}
   renderMatch();
 }
 function projectLiveMatchStandings(tables,m){
@@ -3659,9 +3669,12 @@ function matchStandingsHTML(m){
   if(cur.matchStLoading)return '<div class="empty">'+esc(m.league.name||'Kulvar')+' puan durumu yükleniyor…</div>';
   if(cur.matchStErr)return '<div class="empty">'+esc(cur.matchStErr)+'</div>';
   if(!cur.matchStLoadedKey)return '<div class="empty">Puan durumu yükleniyor…</div>';
-  if(!cur.matchTables||!cur.matchTables.length)return '<div class="empty">'+esc(cur.matchStMessage||'Bu kulvar için puan tablosu bulunmuyor.')+'</div>';
-  const projected=liveS(stat(m)),tables=projectLiveMatchStandings(cur.matchTables,m);
-  return '<div class="match-standings-note">'+(projected?'Canlı puan durumu simülasyonu: maçın mevcut skoru işlenerek olası puanlar ve sıralama hesaplandı.':'Bu maçın iki takımı puan tablosunda sarı renkle işaretlendi.')+'</div>'+stTables(tables,cur.matchStCode,[m.teams.home,m.teams.away]);
+  if(cur.matchTables&&cur.matchTables.length){
+    const projected=liveS(stat(m)),tables=projectLiveMatchStandings(cur.matchTables,m);
+    return '<div class="match-standings-note">'+(projected?'Canlı puan durumu simülasyonu: maçın mevcut skoru işlenerek olası puanlar ve sıralama hesaplandı.':'Bu maçın iki takımı puan tablosunda sarı renkle işaretlendi.')+'</div>'+stTables(tables,cur.matchStCode,[m.teams.home,m.teams.away]);
+  }
+  if(cur.matchRounds&&cur.matchRounds.length)return competitionRoundsHTML(cur.matchRounds);
+  return '<div class="empty">'+esc(cur.matchStMessage||'Bu kulvar için puan tablosu veya tamamlanmış eleme turu bulunmuyor.')+'</div>';
 }
 
 /* --- Puan durumu --- */
@@ -3674,12 +3687,12 @@ async function openStandings(code){
 }
 async function loadSt(){
   const my=cur;if(!my||my.kind!=='st')return;
-  my.tables=null;my.err='';renderSt();
+  my.tables=null;my.rounds=[];my.message='';my.err='';renderSt();
   try{
-    let tables=stCache[my.id];
-    if(!tables){const j=await api('/standings?league='+encodeURIComponent(my.id));tables=j.tables||[];if(tables.length)stCache[my.id]=tables}
+    let cached=stCache[my.id];
+    if(!cached){const j=await api('/standings?league='+encodeURIComponent(my.id));cached={tables:j.tables||[],rounds:j.rounds||[],message:j.message||''};if(cached.tables.length||cached.rounds.length)stCache[my.id]=cached;}
     if(cur!==my)return;
-    my.tables=tables;
+    my.tables=cached.tables||[];my.rounds=cached.rounds||[];my.message=cached.message||'';
   }catch(e){if(cur!==my)return;my.err=e.message||String(e)}
   renderSt();
 }
@@ -3702,8 +3715,9 @@ function renderSt(){
   let body;
   if(cur.err)body='<div class="empty">'+nice(cur.err)+'</div>';
   else if(!cur.tables)body='<div class="empty">Yükleniyor…</div>';
-  else if(!cur.tables.length)body='<div class="empty">Puan durumu şu anda görüntülenemiyor.<br><small>Kupa ve eleme turnuvalarında puan tablosu olmayabilir.</small></div>';
-  else body=stTables(cur.tables,cur.id,null);
+  else if(cur.tables.length)body=stTables(cur.tables,cur.id,null);
+  else if(cur.rounds&&cur.rounds.length)body=competitionRoundsHTML(cur.rounds);
+  else body='<div class="empty">'+esc(cur.message||'Bu kulvar için puan tablosu veya tamamlanmış eleme turu bulunamadı.')+'</div>';
   $('#shBody').innerHTML=chips+body;
   const on=$('#shBody .chip.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});
   const nm=(list.find(x=>x[0]===cur.id)||[])[1];
@@ -5816,7 +5830,7 @@ function playerHTML(it,j,loadingStats,tab,f){
       h+='<div class="player-form-chart">'+recent.slice(0,13).reverse().map((match,index)=>{const value=match.rating==null?null:Number(match.rating),height=value==null?4:Math.max(8,Math.min(100,value*10));return '<div class="player-form-bar-wrap"><b>'+(value==null?'—':value.toFixed(1))+'</b><span class="player-form-bar '+playerRatingBarClass(value)+'" style="height:'+height+'%"></span><small>'+(index+1)+'</small></div>'}).join('')+'</div><div class="player-form-legend"><span>← Eski maç</span><span>Yeni maç →</span></div>';
       const recentRows=recent.slice(0,13);
       // The single accessible table below replaces the old unstyled duplicate history.
-      h+='<div class="player-form-table-wrap"><table class="player-form-table"><thead><tr><th>Tarih</th><th>Rakip</th><th>Skor</th><th>Puan</th><th>Gol</th><th>Asist</th><th>Dakika</th></tr></thead><tbody>'+recentRows.map(match=>{const opponent=match.isHome===false?(match.home&&match.home.name):(match.away&&match.away.name);const known=match.scoreHome!=null&&match.scoreAway!=null;const score=known?match.scoreHome+' - '+match.scoreAway:'—';return '<tr><td>'+esc(playerHistoryDate(match.date||''))+'</td><td>'+esc(trTeam(opponent||'Rakip belirtilmedi'))+'</td><td>'+score+'</td><td class="'+playerRatingBarClass(match.rating)+'">'+(match.rating==null?'—':Number(match.rating).toFixed(1))+'</td><td>'+(match.goals==null?'—':match.goals)+'</td><td>'+(match.assists==null?'—':match.assists)+'</td><td>'+(match.minutes==null?'—':match.minutes)+'</td></tr>'}).join('')+'</tbody></table></div>';
+      h+='<div class="player-form-table-wrap"><table class="player-form-table"><thead><tr><th>Tarih</th><th>Kulvar</th><th>Rakip</th><th>Skor</th><th>Puan</th><th>Gol</th><th>Asist</th><th>Dakika</th></tr></thead><tbody>'+recentRows.map(match=>{const opponent=match.isHome===false?(match.home&&match.home.name):(match.away&&match.away.name);const known=match.scoreHome!=null&&match.scoreAway!=null;const score=known?match.scoreHome+' - '+match.scoreAway:'—';return '<tr><td>'+esc(playerHistoryDate(match.date||''))+'</td><td>'+esc(match.league||'—')+'</td><td>'+esc(trTeam(opponent||'Rakip belirtilmedi'))+'</td><td>'+score+'</td><td class="'+playerRatingBarClass(match.rating)+'">'+(match.rating==null?'—':Number(match.rating).toFixed(1))+'</td><td>'+(match.goals==null?'—':match.goals)+'</td><td>'+(match.assists==null?'—':match.assists)+'</td><td>'+(match.minutes==null?'—':match.minutes)+'</td></tr>'}).join('')+'</tbody></table></div>';
     }else if(cur.pitchRecentLoading||!cur.pitchRecentLoaded)h+='<div class="empty">Son maç performansı hazırlanıyor…</div>';else if(cur.pitchRecentError)h+='<div class="empty">Son maç performansı şu anda alınamıyor.</div>';
     const last=recent.slice(0,3);h+='<section class="player-recent-card"><div class="player-summary-title"><b>Son Maçlar</b><button type="button" data-pt="maclar">Tümünü gör ›</button></div>';
     if(last.length)h+=last.map(match=>playerRecentMatchCard(match)).join('');else if(cur.pitchRecentLoading||!cur.pitchRecentLoaded)h+='<div class="empty">Son maçlar yükleniyor…</div>';else if(cur.pitchRecentError)h+='<div class="empty">Son maç performansı şu anda alınamıyor.</div>';
