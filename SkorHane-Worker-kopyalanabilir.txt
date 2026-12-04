@@ -286,6 +286,35 @@ function dedupeDayFixtures(matches) {
   return unique.sort((a,b)=>String(a.fixture.date||"").localeCompare(String(b.fixture.date||"")));
 }
 
+async function pitchTff1Diagnostics(env,date) {
+  const parsed=new Date(String(date)+"T12:00:00Z");
+  const year=Number.isNaN(parsed.getTime())?seasonStartYear():(parsed.getUTCMonth()>=6?parsed.getUTCFullYear():parsed.getUTCFullYear()-1);
+  const out={date,year,pitch:null,apiFootball:null};
+  if(pitchApiKey(env)){
+    try{
+      const league=await pitchLeagueForCode(env,"tur.2",year);
+      const matches=await pitchLeagueMatches(env,league.id,league.season,"all");
+      const forDay=matches.filter(match=>pitchIstanbulDay(match)===String(date));
+      const upcoming=matches.filter(match=>{
+        const d=pitchIstanbulDay(match);return d>=String(date)&&d<=String(date).slice(0,4)+"-12-31";
+      }).sort((a,b)=>String(pitchDateString(a)).localeCompare(String(pitchDateString(b)))).slice(0,12);
+      out.pitch={leagueId:league.id,league:league.name,season:league.season,totalMatches:matches.length,dayCount:forDay.length,
+        dayMatches:forDay.map(match=>({date:pitchDateString(match),localDate:pitchIstanbulDay(match),home:match.home_team&&match.home_team.name,away:match.away_team&&match.away_team.name})),
+        upcoming:upcoming.map(match=>({date:pitchDateString(match),localDate:pitchIstanbulDay(match),home:match.home_team&&match.home_team.name,away:match.away_team&&match.away_team.name}))};
+    }catch(error){out.pitch={error:String(error&&error.message||error)};}
+  }else out.pitch={error:"PITCH_API_KEY not configured"};
+  if(apiFootballKey(env)){
+    try{
+      const daily=await apiFootballPaged(env,"/fixtures",{date:String(date)},5);
+      const dailyRows=(daily.response||[]).filter(item=>String(item.league&&item.league.id||"")==="204");
+      const seasonal=await apiFootballLeagueFixtures(env,"tur.2",year);
+      const seasonRows=seasonal.filter(match=>istDay(match.fixture&&match.fixture.date||"")===String(date));
+      out.apiFootball={dailyCount:dailyRows.length,dailyMatches:dailyRows.slice(0,10).map(item=>({date:item.fixture&&item.fixture.date,home:item.teams&&item.teams.home&&item.teams.home.name,away:item.teams&&item.teams.away&&item.teams.away.name})),
+        seasonCount:seasonRows.length,seasonMatches:seasonRows.slice(0,10).map(item=>({date:item.fixture&&item.fixture.date,home:item.teams&&item.teams.home&&item.teams.home.name,away:item.teams&&item.teams.away&&item.teams.away.name}))};
+    }catch(error){out.apiFootball={error:String(error&&error.message||error)};}
+  }else out.apiFootball={error:"API_FOOTBALL_KEY not configured"};
+  return out;
+}
 async function pitchTurkeyFirstLeagueFixturesForDay(env,date){
   if(!pitchApiKey(env))return [];
   const parsed=new Date(String(date)+"T12:00:00Z");if(Number.isNaN(parsed.getTime()))return [];
@@ -7014,6 +7043,21 @@ async function pitchLeagueMatches(env, leagueId, season, status="all") {
   });
 }
 
+async function pitchAllSettledLimit(items, concurrency, mapper) {
+  const rows=Array.isArray(items)?items:[];
+  const results=new Array(rows.length);
+  const limit=Math.max(1,Math.min(rows.length||1,Math.floor(Number(concurrency)||1)));
+  let cursor=0;
+  await Promise.all(Array.from({length:limit},async()=>{
+    while(true){
+      const index=cursor++;
+      if(index>=rows.length)return;
+      try{results[index]={status:"fulfilled",value:await mapper(rows[index],index)};}
+      catch(reason){results[index]={status:"rejected",reason};}
+    }
+  }));
+  return results;
+}
 async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code, year, requestedLimit=36) {
   const league = await pitchLeagueForCode(env, code, year);
   const all = await pitchLeagueMatches(env, league.id, league.season, "played");
@@ -10542,6 +10586,10 @@ export default {
           }
           return {body:{photos,source:"Transfermarkt"+(pitchApiKey(env)?" + PitchAPI":"")},ttl:Object.keys(photos).length?86400:900};
         });
+      } else if (p === "/debug-tff1") {
+        const date=(q.get("date")||"").trim();
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({error:"Tarih YYYY-MM-DD biçiminde olmalı."},400);
+        res=await cached("debug-tff1:v1:"+date,async()=>({body:await pitchTff1Diagnostics(env,date),ttl:120}));
       } else if (p === "/pitch-player-recent") {
         const playerId = (q.get("player") || "").trim();
         const tmId = String(q.get("tm") || q.get("transfermarkt") || "").replace(/\D/g,"");
