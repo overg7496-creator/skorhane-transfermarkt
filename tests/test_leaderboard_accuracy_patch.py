@@ -335,6 +335,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
 
     def test_tff1_daily_and_diagnostics_requests_are_bounded(self):
+        # The date-filtered endpoint avoids whole-season page fan-out in one Worker request.
         daily = self.worker.split("async function apiFootballTurkeyLowerDivisionFixturesForDay", 1)[1].split("function dayFixtureQuality", 1)[0]
         self.assertIn('apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)})', daily)
         self.assertNotIn('apiFootballLeagueFixtures(env,"tur.2",', daily)
