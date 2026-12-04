@@ -3251,26 +3251,30 @@ function profileSupabaseConfig(env) {
 async function profileDbRows(env, query) {
   const config = profileSupabaseConfig(env);
   let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const retryableStatuses = new Set([408,429,500,502,503,504,520,521,522,523,524]);
+  for (let attempt = 0; attempt < 3; attempt++) {
     let response;
     try {
       response = await fetch(config.base + "/rest/v1/" + query, {
         headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" },
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(14000)
       });
     } catch (error) {
       lastError = error;
-      if (attempt === 0) { await new Promise(resolve => setTimeout(resolve, 350)); continue; }
+      if (attempt < 2) { await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1))); continue; }
       throw error;
     }
     if (!response.ok) {
       const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
       const table = String(query || "").split("?")[0].replace(/[^a-zA-Z0-9_./-]/g, "").slice(0, 120);
-      if (attempt === 0 && [429,502,503,504].includes(response.status)) {
-        await new Promise(resolve => setTimeout(resolve, 450));
+      const error = new Error("Profil Supabase REST HTTP " + response.status + " (" + table + "): " + (detail || "response body empty"));
+      error.status = response.status;
+      if (attempt < 2 && retryableStatuses.has(response.status)) {
+        lastError = error;
+        await new Promise(resolve => setTimeout(resolve, 450 * (attempt + 1)));
         continue;
       }
-      throw new Error("Profil Supabase REST HTTP " + response.status + " (" + table + "): " + (detail || "response body empty"));
+      throw error;
     }
     const rows = await response.json();
     return Array.isArray(rows) ? rows : [];
@@ -4975,20 +4979,33 @@ async function pitchEnrichRecentAppearances(env, appearances, playerName, player
   const leagueCache=new Map(),feedCache=new Map();
   const codeFromName=name=>{
     const n=pitchNorm(name),rules=[
-      [/champions league|ucl/,"uefa.champions"],[/europa league|uel/,"uefa.europa"],[/conference league/,"uefa.europa.conf"],
-      [/turkish cup|turkey cup|turkiye kupasi|türkiye kupasi|ziraat/,"tur.cup"],[/fa cup/,"eng.fa"],[/efl cup|league cup/,"eng.league_cup"],
-      [/copa del rey/,"esp.copa_del_rey"],[/coppa italia/,"ita.coppa_italia"],[/dfb pokal/,"ger.dfb_pokal"],
-      [/libertadores/,"conmebol.libertadores"],[/sudamericana/,"conmebol.sudamericana"]
+      [/champions league|ucl/,"uefa.champions"],[/europa league|uel/,"uefa.europa"],[/conference league|uecl/,"uefa.europa.conf"],
+      [/concacaf nations league/,"concacaf.nations.league"],[/uefa nations league|uefa uluslar ligi/,"uefa.nations"],[/european championship|uefa euro/,"uefa.euro"],[/euro qualifiers|european championship qualification/,"uefa.euroq"],
+      [/uefa world cup qualification|uefa world cup qualifiers/,"fifa.worldq.uefa"],[/fifa world cup|world cup finals/,"fifa.world"],
+      [/international friendlies|international friendly/,"fifa.friendly"],[/uefa super cup/,"uefa.super_cup"],[/club world cup|fifa club world cup/,"fifa.cwc"],
+      [/turkish cup|turkey cup|turkiye kupasi|türkiye kupasi|ziraat/,"tur.cup"],[/fa cup/,"eng.fa"],[/efl cup|league cup/,"eng.league_cup"],[/efl trophy/,"eng.trophy"],
+      [/scottish cup/,"sco.tennents"],[/scottish league cup/,"sco.cis"],[/copa del rey/,"esp.copa_del_rey"],[/spanish super cup/,"esp.super_cup"],
+      [/coppa italia|italy cup/,"ita.coppa_italia"],[/italian super cup/,"ita.super_cup"],[/dfb pokal/,"ger.dfb_pokal"],[/german super cup/,"ger.super_cup"],
+      [/coupe de france|france cup/,"fra.coupe_de_france"],[/trophee des champions|france super cup/,"fra.super_cup"],
+      [/dutch cup|knvb cup/,"ned.cup"],[/taca de portugal|portuguese cup/,"por.taca.portugal"],[/brazil cup|copa do brasil/,"bra.copa_do_brazil"],
+      [/copa argentina|argentina cup/,"arg.copa"],[/libertadores/,"conmebol.libertadores"],[/sudamericana/,"conmebol.sudamericana"],[/copa america/,"conmebol.america"],
+      [/concacaf champions/,"concacaf.champions"],[/gold cup/,"concacaf.gold"],
+      [/africa cup of nations|afcon/,"caf.nations"],[/caf champions league/,"caf.champions"],[/afc champions league/,"afc.champions"],[/asian cup/,"afc.asian.cup"]
     ];
     return (rules.find(([re])=>re.test(n))||[])[1]||"";
   };
+  const canonicalCompetitionName=name=>pitchNorm(name)
+    .replace(/\b(?:qualification|qualifying|qualifiers|preliminary round|playoffs?)\b/g," ")
+    .replace(/\b(?:group|grup)\s+[a-h]\b/g," ")
+    .replace(/\s+/g," ").trim();
   const chooseLeague=appearance=>{
     const payload=tmJsonObject(appearance.payload),comp=tmJsonObject(payload.competition);
     const competitionId=String(appearance.competitionId||payload.competitionId||payload.competition_id||comp.id||"");
     const directCode=TM_PITCH_LEAGUE_CODES[competitionId]||codeFromName(appearance.league||comp.name||"");
     const names=[appearance.league,comp.name,payload.competition_name].filter(Boolean).map(pitchNorm),aliases=new Set(names);
     if(directCode){const meta=META[directCode];if(meta)aliases.add(pitchNorm(meta[2]));for(const alias of PITCH_LEAGUE_ALIASES[directCode]||[])aliases.add(pitchNorm(alias));}
-    let candidates=catalog.filter(item=>item&&item.id&&aliases.has(pitchNorm(item.name)));
+    const canonicalNames=new Set(names.map(canonicalCompetitionName).filter(Boolean));
+    let candidates=catalog.filter(item=>item&&item.id&&(aliases.has(pitchNorm(item.name))||canonicalNames.has(canonicalCompetitionName(item.name))));
     const meta=directCode&&META[directCode],expected=meta&&PITCH_COUNTRY_CODES[pitchNorm(meta[3])]||PITCH_COUNTRY_CODES[pitchNorm(comp.country||payload.country||"")]||"";
     if(expected){const subset=candidates.filter(item=>String(item.country_code||"").toUpperCase()===expected);if(subset.length)candidates=subset;}
     if(directCode&&/^uefa\./i.test(directCode)){const subset=candidates.filter(item=>["UEFA","EUR","EU","EUROPE","INT","INTERNATIONAL"].includes(String(item.country_code||"").toUpperCase()));if(subset.length)candidates=subset;}
@@ -5119,14 +5136,18 @@ async function tmMatchAbsences(env, options={}) {
     return key===normalizedHome?"home":key===normalizedAway?"away":"";
   };
   const ids=[...new Set(membershipRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
-  const playerRows=[],injuryRows=[];
-  for(let i=0;i<ids.length;i+=80){
-    const batch=ids.slice(i,i+80);
-    const [players,injuries]=await Promise.all([
-      profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
-      profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
-    ]);
-    playerRows.push(...players);injuryRows.push(...injuries);
+  const playerRows=[],injuryRows=[],idBatches=[];
+  for(let i=0;i<ids.length;i+=80)idBatches.push(ids.slice(i,i+80));
+  // Fetch a bounded number of roster batches concurrently; avoid sequential latency on large squads.
+  for(let i=0;i<idBatches.length;i+=3){
+    const results=await Promise.all(idBatches.slice(i,i+3).map(async batch=>{
+      const [players,injuries]=await Promise.all([
+        profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
+        profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
+      ]);
+      return {players,injuries};
+    }));
+    for(const result of results){playerRows.push(...result.players);injuryRows.push(...result.injuries);}
   }
   const playerById=new Map(playerRows.map(row=>[String(row.tm_id||""),row]));
   const output={home:[],away:[]},seen=new Set();
@@ -6709,19 +6730,48 @@ async function pitchPlayerSeasonBatch(env, playerId, code, season, offset, reque
 async function pitchTeamStandingsForCode(env, code, year) {
   const league=await pitchLeagueForCode(env,code,year),matches=await pitchLeagueMatches(env,league.id,league.season,"played");
   const leaguePhase=["uefa.champions","uefa.europa","uefa.europa.conf"].includes(code);
-  const cup=/cup|kupa|pokal|copa|coppa|taca/i.test(String(league.name||""))||
-    new Set(["tur.cup","eng.fa","eng.league_cup","esp.copa_del_rey","ita.coppa_italia","ger.dfb_pokal","fra.coupe_de_france",
-      "sco.tennents","sco.cis","conmebol.libertadores","conmebol.sudamericana"]).has(code);
+  const cup=/cup|kupa|pokal|copa|coppa|taca|super cup|shield/i.test(String(league.name||""))||
+    new Set(["tur.cup","eng.fa","eng.league_cup","eng.trophy","esp.copa_del_rey","esp.super_cup","ita.coppa_italia","ita.super_cup","ger.dfb_pokal","ger.super_cup","fra.coupe_de_france","fra.super_cup","sco.tennents","sco.cis","ned.cup","por.taca.portugal","bra.copa_do_brazil","arg.copa","conmebol.libertadores","conmebol.sudamericana","conmebol.america","concacaf.champions","concacaf.gold","caf.nations","caf.champions","afc.champions","afc.asian.cup","uefa.super_cup","fifa.cwc"]).has(code);
+  const groupCompetition=new Set(["uefa.nations","uefa.euro","uefa.euroq","fifa.world","fifa.worldq.uefa","fifa.worldq.conmebol","fifa.worldq.concacaf","fifa.worldq.afc","fifa.worldq.caf","fifa.worldq.ofc","fifa.friendly","concacaf.nations.league","caf.nations","afc.asian.cup","conmebol.america"]).has(code);
   const groupOf=match=>{
-    const fields=[match.group_name,match.group,match.stage_name,match.stage,match.round_name,match.round,match.league&&match.league.round];
+    const fields=[match.group_name,match.group,match.group_label,match.stage_name,match.stage,match.round_name,match.round,match.league&&match.league.round];
     for(const field of fields){
-      const val=field&&typeof field==="object"?(field.name||field.title||field.label||field.id||""):field;
-      const raw=String(val||"").trim(),found=raw.match(/(?:group|grup)\s*(?:stage\s*)?[-: ]?\s*([A-Z0-9]+)/i);
+      const value=field&&typeof field==="object"?(field.name||field.title||field.label||field.id||""):field;
+      const raw=String(value||"").trim(),found=raw.match(/(?:group|grup)\s*(?:stage\s*)?[-: ]?\s*([A-Z0-9]+)/i);
       if(found)return "Grup "+found[1].toUpperCase();
     }
-    const rawGroup=match.group&&typeof match.group==="object"?(match.group.name||match.group.label||match.group.id):match.group;
-    if(rawGroup!=null&&/^[A-H]$/i.test(String(rawGroup).trim()))return "Grup "+String(rawGroup).trim().toUpperCase();
-    return "";
+    const raw=match.group&&typeof match.group==="object"?(match.group.name||match.group.label||match.group.id):match.group;
+    return raw!=null&&/^[A-H]$/i.test(String(raw).trim())?"Grup "+String(raw).trim().toUpperCase():"";
+  };
+  const roundName=match=>{
+    const fields=[match.round_name,match.round,match.stage_name,match.stage,match.league&&match.league.round];
+    for(const field of fields){
+      const value=field&&typeof field==="object"?(field.name||field.title||field.label||""):field;
+      if(String(value||"").trim())return String(value).trim();
+    }
+    return "Eleme Turu";
+  };
+  const roundsFrom=items=>{
+    const groups=new Map();
+    for(const match of items||[]){
+      const home=match.home_team||{},away=match.away_team||{};
+      const hg=Number(match.score_home??match.home_score??(match.score&&match.score.home));
+      const ag=Number(match.score_away??match.away_score??(match.score&&match.score.away));
+      if(!home.name||!away.name||!Number.isFinite(hg)||!Number.isFinite(ag))continue;
+      const label=roundName(match);
+      if(!groups.has(label))groups.set(label,[]);
+      groups.get(label).push({
+        id:String(match.id||match.match_id||""),
+        date:String(match.date||match.utc_date||"").slice(0,10),
+        home:{id:String(home.id||""),name:String(home.name||"")},
+        away:{id:String(away.id||""),name:String(away.name||"")},
+        scoreHome:hg,scoreAway:ag,
+        winner:hg===ag?"":hg>ag?String(home.name):String(away.name)
+      });
+    }
+    return [...groups.entries()]
+      .map(([name,rows])=>({name,matches:rows.sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")))}))
+      .sort((a,b)=>a.name.localeCompare(b.name,"tr"));
   };
   const build=(items,name)=>{
     const table=new Map();
@@ -6741,26 +6791,34 @@ async function pitchTeamStandingsForCode(env, code, year) {
     const rows=[...table.values()].sort((a,b)=>b.points-a.points||b.diff-a.diff||b.goalsFor-a.goalsFor||a.team.name.localeCompare(b.team.name,"tr"));
     rows.forEach((row,index)=>row.rank=index+1);return {name,rows};
   };
-  let tables=[],tableType="league",message="";
-  if(cup&&!leaguePhase){
+  let tables=[],tableType="league",message="",rounds=[];
+  if((cup||groupCompetition)&&!leaguePhase){
     const groups=new Map();
     for(const match of matches||[]){const label=groupOf(match);if(label){if(!groups.has(label))groups.set(label,[]);groups.get(label).push(match);}}
-    if(groups.size){tables=[...groups.entries()].map(([name,items])=>build(items,name)).filter(item=>item.rows.length);tableType="groups";}
-    else{tableType="knockout";message="Bu kulvar eleme usulü ilerliyor; lig tipi puan tablosu bulunmuyor.";}
+    if(groups.size){
+      tables=[...groups.entries()].map(([name,items])=>build(items,name)).filter(item=>item.rows.length);
+      tableType="groups";
+    }else{
+      rounds=roundsFrom(matches);
+      if(rounds.length){tableType="knockout";message=cup?"Bu kulvar eleme aşamalarından oluşuyor; maçlar turlara göre gösteriliyor.":"Grup adları sağlayıcıda yayınlanmadı; mevcut maçlar aşamalarına göre gösteriliyor.";}
+      else{tableType=groupCompetition?"groups":"knockout";message="Bu turnuva için grup veya tur ayrıntısı sağlayıcı tarafından henüz yayınlanmadı.";}
+    }
   }else{
     let eligible=matches||[];
     if(leaguePhase){
       const phase=eligible.filter(match=>/league phase|league stage|lig aşaması|lig etabı/i.test(String(match.round_name||match.round||match.stage_name||match.stage||"")));
       if(phase.length)eligible=phase;
       else if(eligible.some(match=>/round of|quarter|semi.?final|final|son 16|çeyrek|yarı final/i.test(String(match.round_name||match.round||"")))){
-        eligible=[];tableType="knockout";message="Bu aşamada lig tablosu yerine eleme turu sonuçları geçerlidir.";
+        eligible=[];rounds=roundsFrom(matches);tableType="knockout";message="Bu aşamada lig tablosu yerine eleme turu maçları gösteriliyor.";
       }
     }
-    if(tableType!=="knockout"){const table=build(eligible,league.name||"Puan durumu");if(table.rows.length)tables=[table];else message="Bu kulvar için puan tablosuna işlenebilir maç sonucu bulunamadı.";}
+    if(tableType!=="knockout"){
+      const table=build(eligible,league.name||"Puan durumu");
+      if(table.rows.length)tables=[table];else message="Bu kulvar için puan tablosuna işlenebilir maç sonucu bulunamadı.";
+    }
   }
-  return {found:tables.length>0,source:"PitchAPI",code,league:league.name,season:league.season,tableType,message,tables};
+  return {found:tables.length>0||rounds.length>0,source:"PitchAPI",code,league:league.name,season:league.season,tableType,message,tables,rounds};
 }
-
 async function pitchTeamStatsBatch(env,code,year,teamName,offset,limit){
   const league=await pitchLeagueForCode(env,code,year),all=await pitchLeagueMatches(env,league.id,league.season,"played");
   const matches=all.filter(m=>pitchTeamNameMatches(teamName,m&&m.home_team&&m.home_team.name)||pitchTeamNameMatches(teamName,m&&m.away_team&&m.away_team.name));
@@ -10322,7 +10380,7 @@ export default {
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
-        res=await cached("pitch:team-standings:v5:"+code+":"+year,async()=>{
+        res=await cached("pitch:team-standings:v6:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
           await enrichStandingsTeamLogos(env,data.tables||[]);
           return {body:data,ttl:1800};
@@ -10494,7 +10552,7 @@ export default {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v4:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
+        res = await cached("tm-team-data:v5:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
           body: await tmTeamData(env, code, year, name, statsScope), ttl: 600
         }));
       } else if (p === "/league") {
@@ -10515,22 +10573,30 @@ export default {
       } else if (p === "/standings") {
         const code = q.get("league") || "", teamId = (q.get("team") || "").replace(/\D/g, ""), year = Number(q.get("season")) || seasonStartYear();
         if ((!code && !teamId) || (code && !/^[a-z0-9._-]+$/i.test(code)) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
-        res = await cached("standings:v9:" + [code,teamId,year].join(":"), async () => {
-          let tables = [],tableType="",message="",source="";
+        res = await cached("standings:v10:" + [code,teamId,year].join(":"), async () => {
+          let tables = [],tableType="",message="",source="",rounds=[];
           try { tables = teamId ? await apiFootballStandingsForTeam(env, code, year, teamId) : await apiFootballStandings(env, code, year);if(tables.length)source="API-Football"; } catch (_) {}
           if (!tables.length && code && META[code]) { try { tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))));if(tables.length)source="ESPN"; } catch (_) {} }
-          if(!tables.length&&code&&META[code]&&pitchApiKey(env)){
-            try{const pitchTable=await pitchTeamStandingsForCode(env,code,year);tables=pitchTable.tables||[];tableType=pitchTable.tableType||"";message=pitchTable.message||"";source="PitchAPI";}catch(_){}
+          if(code&&META[code]&&pitchApiKey(env)){
+            try{
+              const pitchTable=await pitchTeamStandingsForCode(env,code,year);
+              if((pitchTable.tables&&pitchTable.tables.length)||(pitchTable.rounds&&pitchTable.rounds.length)||!tables.length){
+                tables=pitchTable.tables||[];rounds=pitchTable.rounds||[];tableType=pitchTable.tableType||"";message=pitchTable.message||"";source="PitchAPI";
+              }
+            }catch(_){}
           }
           await enrichStandingsTeamLogos(env, tables);
-          return { body: { tables, season: year,tableType,message,source }, ttl: tables.length ? 1800 : 300 };
+          return { body: { tables,rounds,season: year,tableType,message,source }, ttl: tables.length||rounds.length ? 1800 : 300 };
         });
       } else {
         return json({ error: "Bilinmeyen adres" }, 404);
       }
       return json(res.body, 200, { "X-Cache": res.state });
     } catch (e) {
-      return json({ error: e.message }, 502);
+      const route=String(p||"unknown").slice(0,100);
+      const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2,8);
+      console.error("[SkorHane Worker] route failure",JSON.stringify({route,requestId,message:String(e&&e.message||e).slice(0,500),status:e&&e.status||null}));
+      return json({error:"İstek şu anda tamamlanamadı. Lütfen yeniden deneyin.",route,requestId},502,{"X-SkorHane-Request-Id":requestId});
     }
   },
 };
