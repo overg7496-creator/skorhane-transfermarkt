@@ -4979,20 +4979,33 @@ async function pitchEnrichRecentAppearances(env, appearances, playerName, player
   const leagueCache=new Map(),feedCache=new Map();
   const codeFromName=name=>{
     const n=pitchNorm(name),rules=[
-      [/champions league|ucl/,"uefa.champions"],[/europa league|uel/,"uefa.europa"],[/conference league/,"uefa.europa.conf"],
-      [/turkish cup|turkey cup|turkiye kupasi|türkiye kupasi|ziraat/,"tur.cup"],[/fa cup/,"eng.fa"],[/efl cup|league cup/,"eng.league_cup"],
-      [/copa del rey/,"esp.copa_del_rey"],[/coppa italia/,"ita.coppa_italia"],[/dfb pokal/,"ger.dfb_pokal"],
-      [/libertadores/,"conmebol.libertadores"],[/sudamericana/,"conmebol.sudamericana"]
+      [/champions league|ucl/,"uefa.champions"],[/europa league|uel/,"uefa.europa"],[/conference league|uecl/,"uefa.europa.conf"],
+      [/nations league/,"uefa.nations"],[/european championship|uefa euro/,"uefa.euro"],[/euro qualifiers|european championship qualification/,"uefa.euroq"],
+      [/uefa world cup qualification|uefa world cup qualifiers/,"fifa.worldq.uefa"],[/fifa world cup|world cup finals/,"fifa.world"],
+      [/international friendlies|international friendly/,"fifa.friendly"],[/uefa super cup/,"uefa.super_cup"],[/club world cup|fifa club world cup/,"fifa.cwc"],
+      [/turkish cup|turkey cup|turkiye kupasi|türkiye kupasi|ziraat/,"tur.cup"],[/fa cup/,"eng.fa"],[/efl cup|league cup/,"eng.league_cup"],[/efl trophy/,"eng.trophy"],
+      [/scottish cup/,"sco.tennents"],[/scottish league cup/,"sco.cis"],[/copa del rey/,"esp.copa_del_rey"],[/spanish super cup/,"esp.super_cup"],
+      [/coppa italia|italy cup/,"ita.coppa_italia"],[/italian super cup/,"ita.super_cup"],[/dfb pokal/,"ger.dfb_pokal"],[/german super cup/,"ger.super_cup"],
+      [/coupe de france|france cup/,"fra.coupe_de_france"],[/trophee des champions|france super cup/,"fra.super_cup"],
+      [/dutch cup|knvb cup/,"ned.cup"],[/taca de portugal|portuguese cup/,"por.taca.portugal"],[/brazil cup|copa do brasil/,"bra.copa_do_brazil"],
+      [/copa argentina|argentina cup/,"arg.copa"],[/libertadores/,"conmebol.libertadores"],[/sudamericana/,"conmebol.sudamericana"],[/copa america/,"conmebol.america"],
+      [/concacaf champions/,"concacaf.champions"],[/concacaf nations league/,"concacaf.nations.league"],[/gold cup/,"concacaf.gold"],
+      [/africa cup of nations|afcon/,"caf.nations"],[/caf champions league/,"caf.champions"],[/afc champions league/,"afc.champions"],[/asian cup/,"afc.asian.cup"]
     ];
     return (rules.find(([re])=>re.test(n))||[])[1]||"";
   };
+  const canonicalCompetitionName=name=>pitchNorm(name)
+    .replace(/\b(?:qualification|qualifying|qualifiers|preliminary round|playoffs?)\b/g," ")
+    .replace(/\b(?:group|grup)\s+[a-h]\b/g," ")
+    .replace(/\s+/g," ").trim();
   const chooseLeague=appearance=>{
     const payload=tmJsonObject(appearance.payload),comp=tmJsonObject(payload.competition);
     const competitionId=String(appearance.competitionId||payload.competitionId||payload.competition_id||comp.id||"");
     const directCode=TM_PITCH_LEAGUE_CODES[competitionId]||codeFromName(appearance.league||comp.name||"");
     const names=[appearance.league,comp.name,payload.competition_name].filter(Boolean).map(pitchNorm),aliases=new Set(names);
     if(directCode){const meta=META[directCode];if(meta)aliases.add(pitchNorm(meta[2]));for(const alias of PITCH_LEAGUE_ALIASES[directCode]||[])aliases.add(pitchNorm(alias));}
-    let candidates=catalog.filter(item=>item&&item.id&&aliases.has(pitchNorm(item.name)));
+    const canonicalNames=new Set(names.map(canonicalCompetitionName).filter(Boolean));
+    let candidates=catalog.filter(item=>item&&item.id&&(aliases.has(pitchNorm(item.name))||canonicalNames.has(canonicalCompetitionName(item.name))));
     const meta=directCode&&META[directCode],expected=meta&&PITCH_COUNTRY_CODES[pitchNorm(meta[3])]||PITCH_COUNTRY_CODES[pitchNorm(comp.country||payload.country||"")]||"";
     if(expected){const subset=candidates.filter(item=>String(item.country_code||"").toUpperCase()===expected);if(subset.length)candidates=subset;}
     if(directCode&&/^uefa\./i.test(directCode)){const subset=candidates.filter(item=>["UEFA","EUR","EU","EUROPE","INT","INTERNATIONAL"].includes(String(item.country_code||"").toUpperCase()));if(subset.length)candidates=subset;}
