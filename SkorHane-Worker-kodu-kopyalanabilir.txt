@@ -8281,6 +8281,7 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
     if(!bundle.events||!pitchUnwrapList(bundle.events,["events"]).length)bundle.events=liveRoot.events||liveRoot.match_events||bundle.events||[];
     if(!bundle.stats||!Object.keys(bundle.stats||{}).length)bundle.stats=liveRoot.stats||liveRoot.team_stats||liveRoot.statistics||bundle.stats||{};
     // Some live match snapshots contain no player rows. Only those matches fall back to /players.
+    // Keep this branch bounded and cached: the snapshot remains primary for the whole live match.
     if(live&&!liveRows.some(row=>pitchHasPlayerStatValues(row.stats||row.statistics||[]))){
       try{
         const fallback=await cached("pitch:match-live-player-fallback:"+PITCH_MATCH_CACHE_VERSION+":"+matchId+refreshToken,async()=>({
