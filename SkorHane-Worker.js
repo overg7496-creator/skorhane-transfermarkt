@@ -3251,26 +3251,30 @@ function profileSupabaseConfig(env) {
 async function profileDbRows(env, query) {
   const config = profileSupabaseConfig(env);
   let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const retryableStatuses = new Set([408,429,500,502,503,504,520,521,522,523,524]);
+  for (let attempt = 0; attempt < 3; attempt++) {
     let response;
     try {
       response = await fetch(config.base + "/rest/v1/" + query, {
         headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" },
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(14000)
       });
     } catch (error) {
       lastError = error;
-      if (attempt === 0) { await new Promise(resolve => setTimeout(resolve, 350)); continue; }
+      if (attempt < 2) { await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1))); continue; }
       throw error;
     }
     if (!response.ok) {
       const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
       const table = String(query || "").split("?")[0].replace(/[^a-zA-Z0-9_./-]/g, "").slice(0, 120);
-      if (attempt === 0 && [429,502,503,504].includes(response.status)) {
-        await new Promise(resolve => setTimeout(resolve, 450));
+      const error = new Error("Profil Supabase REST HTTP " + response.status + " (" + table + "): " + (detail || "response body empty"));
+      error.status = response.status;
+      if (attempt < 2 && retryableStatuses.has(response.status)) {
+        lastError = error;
+        await new Promise(resolve => setTimeout(resolve, 450 * (attempt + 1)));
         continue;
       }
-      throw new Error("Profil Supabase REST HTTP " + response.status + " (" + table + "): " + (detail || "response body empty"));
+      throw error;
     }
     const rows = await response.json();
     return Array.isArray(rows) ? rows : [];
@@ -5119,14 +5123,18 @@ async function tmMatchAbsences(env, options={}) {
     return key===normalizedHome?"home":key===normalizedAway?"away":"";
   };
   const ids=[...new Set(membershipRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
-  const playerRows=[],injuryRows=[];
-  for(let i=0;i<ids.length;i+=80){
-    const batch=ids.slice(i,i+80);
-    const [players,injuries]=await Promise.all([
-      profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
-      profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
-    ]);
-    playerRows.push(...players);injuryRows.push(...injuries);
+  const playerRows=[],injuryRows=[],idBatches=[];
+  for(let i=0;i<ids.length;i+=80)idBatches.push(ids.slice(i,i+80));
+  // Fetch a bounded number of roster batches concurrently; avoid sequential latency on large squads.
+  for(let i=0;i<idBatches.length;i+=3){
+    const results=await Promise.all(idBatches.slice(i,i+3).map(async batch=>{
+      const [players,injuries]=await Promise.all([
+        profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
+        profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
+      ]);
+      return {players,injuries};
+    }));
+    for(const result of results){playerRows.push(...result.players);injuryRows.push(...result.injuries);}
   }
   const playerById=new Map(playerRows.map(row=>[String(row.tm_id||""),row]));
   const output={home:[],away:[]},seen=new Set();
@@ -10322,7 +10330,7 @@ export default {
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
-        res=await cached("pitch:team-standings:v5:"+code+":"+year,async()=>{
+        res=await cached("pitch:team-standings:v6:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
           await enrichStandingsTeamLogos(env,data.tables||[]);
           return {body:data,ttl:1800};
@@ -10494,7 +10502,7 @@ export default {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v4:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
+        res = await cached("tm-team-data:v5:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
           body: await tmTeamData(env, code, year, name, statsScope), ttl: 600
         }));
       } else if (p === "/league") {
@@ -10530,7 +10538,10 @@ export default {
       }
       return json(res.body, 200, { "X-Cache": res.state });
     } catch (e) {
-      return json({ error: e.message }, 502);
+      const route=String(p||"unknown").slice(0,100);
+      const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2,8);
+      console.error("[SkorHane Worker] route failure",JSON.stringify({route,requestId,message:String(e&&e.message||e).slice(0,500),status:e&&e.status||null}));
+      return json({error:"İstek şu anda tamamlanamadı. Lütfen yeniden deneyin.",route,requestId},502,{"X-SkorHane-Request-Id":requestId});
     }
   },
 };
