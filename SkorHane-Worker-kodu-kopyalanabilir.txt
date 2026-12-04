@@ -4976,7 +4976,7 @@ function pitchPlayerStatsGroupsFromLine(line) {
   const output=new Map();
   for(const source of sources){
     let groups=Array.isArray(source)?source:Array.isArray(source.groups)?source.groups:Array.isArray(source.items)?source.items:
-      Object.entries(source).map(([key,value])=>({key,...(value&&typeof value==="object"&&!Array.isArray(value)&&(value.stats||value.statistics||value.metrics||value.values||value.items)?value:{stats:{[key]:value}}}));
+      Object.entries(source).map(([key,value])=>{if(value&&typeof value==="object"&&!Array.isArray(value)&&(value.stats||value.statistics||value.metrics||value.values||value.items))return {key,...value};return {key,stats:{[key]:value}};});
     for(const group of groups){
       if(!group||typeof group!=="object")continue;
       const key=String(group.key||group.name||group.title||group.label||"other");
