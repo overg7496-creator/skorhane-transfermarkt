@@ -83,7 +83,7 @@ class PlayerProfileFinalHardeningTests(unittest.TestCase):
                 self.assertIn(token, self.html)
 
     def test_browser_profile_cache_uses_current_indexeddb_namespaces(self):
-        self.assertIn("indexeddb-v2", self.html)
+        self.assertIn("indexeddb-v3", self.html)
         self.assertIn("skorhane.playerinfo.tm.v10.", self.html)
         self.assertIn("skorhane.playerstats.tm.v17.", self.html)
         self.assertIn("idbSavePlayerProfile", self.html)
