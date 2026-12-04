@@ -4931,7 +4931,7 @@ async function tmPlayerRecentMatches(env,tmId,year=2026,limit=13){
   if(!/^\d{1,20}$/.test(id))return {matches:[],source:"Transfermarkt",available:false};
   const season=String(Number(year)||2026),take=Math.max(1,Math.min(13,Number(limit)||13));
   const rows=await profileDbRows(env,
-    "tm_appearances?select=tm_id,game_id,played_at,competition_id,competition_name,club_name,opponent_name,minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq."+encodeURIComponent(id)+
+    "tm_appearances?select=tm_id,game_id,played_at,competition_name,club_name,opponent_name,minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq."+encodeURIComponent(id)+
     "&payload->>season_id=eq."+encodeURIComponent(season)+"&order=played_at.desc&limit="+take);
   const matches=[],seen=new Set();
   const safeCount=(...values)=>{
