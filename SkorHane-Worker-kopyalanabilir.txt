@@ -7734,7 +7734,7 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
   const detail = d;
   const pitch = {
     id: String(d.id || f.id || ""), lineups: lineupsRaw, players: [...playerMap.values()], stats: bundle.stats || null,
-    events: bundle.events || null, h2h: bundle.h2h || null, advanced: bundle.advanced || null,
+    events: bundle.events || null, live: bundle.live || null, h2h: bundle.h2h || null, advanced: bundle.advanced || null,
     network: bundle.network || null, advancedPlayers: bundle.advancedPlayers || null,
     heatmaps: bundle.heatmaps || null, momentum: bundle.momentum || null, shots: bundle.shots || null,
     analyticsChecked: bundle.analyticsChecked === true,
@@ -8086,6 +8086,7 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
   ]);
   if(bundle.liveSnapshot){
     const liveRoot=bundle.liveSnapshot.data||bundle.liveSnapshot;
+    bundle.live=liveRoot;
     bundle.detail=pitchMergeLiveSummary(bundle.detail,liveRoot);
     bundle.players=pitchMergeLivePlayerRows(pitchUnwrapList(bundle.players,["players"]),liveRoot);
     if(!bundle.lineups||!Object.keys(bundle.lineups).length){
@@ -9929,15 +9930,23 @@ export default {
           return {body:{photos},ttl:30};
         });
        } else if (p === "/pitch-match-analytics") {
-        const id=(q.get("id")||"").trim();
+        const id=(q.get("id")||"").trim(),section=String(q.get("section")||"all").toLowerCase(),forceRefresh=q.get("refresh")==="1";
         if(!/^m_[A-Za-z0-9]{6}$/.test(id))return json({error:"Geçersiz PitchAPI maç kimliği."},400);
-        res=await cached("pitch:live-analytics:v3:"+id,async()=>{
-          // The live snapshot supplies the current event/stat feed; the five analytic resources
-          // are fetched independently so a missing network never blocks the shot map, etc.
-          const specs=[["live","/live"],["advanced","/advanced"],["network","/advanced/network"],["heatmaps","/heatmaps?frame=home_ltr"],["momentum","/momentum"],["shots","/shots"]];
+        const sectionSpecs={
+          all:[["advanced","/advanced"],["network","/advanced/network"],["heatmaps","/heatmaps?frame=home_ltr"],["momentum","/momentum"],["shots","/shots"]],
+          ppda:[["advanced","/advanced"]],
+          network:[["network","/advanced/network"]],
+          heat:[["heatmaps","/heatmaps?frame=home_ltr"]],
+          momentum:[["momentum","/momentum"]],
+          shots:[["shots","/shots"]]
+        };
+        const specs=sectionSpecs[section];
+        if(!specs)return json({error:"Geçersiz canlı analiz bölümü."},400);
+        const refreshToken=forceRefresh?":refresh:"+Math.floor(Date.now()/30000):"";
+        res=await cached("pitch:live-analytics-route:v4:"+id+":"+section+refreshToken,async()=>{
           const settled=await Promise.allSettled(specs.map(async([key,path])=>{
             try{
-              const result=await cached("pitch:live-analytics-endpoint:v3:"+id+":"+key,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+path),ttl:key==="live"?12:10}));
+              const result=await cached("pitch:live-analytics-endpoint:v4:"+id+":"+key+refreshToken,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+path),ttl:forceRefresh?8:10}));
               return [key,result.body];
             }catch(error){
               if(pitchExpectedMissingAnalytics(error))return [key,null];
@@ -9950,9 +9959,8 @@ export default {
             if(item.status==="fulfilled")analytics[key]=item.value[1];
             else analytics.errors[key]=item.reason&&item.reason.message||String(item.reason);
           });
-          return {body:{analytics},ttl:8};
-        });
-       } else if (p === "/pitch-match-player") {
+          return {body:{analytics,section},ttl:forceRefresh?6:8};
+        });       } else if (p === "/pitch-match-player") {
         const id = (q.get("id") || "").trim(), player = (q.get("player") || "").trim();
         const playerName = (q.get("name") || "").trim().slice(0,100), teamName = (q.get("team") || "").trim().slice(0,100);
         if (!/^m_[A-Za-z0-9]{6}$/.test(id) || (!/^p_[A-Za-z0-9]+$/.test(player) && !playerName)) return json({error:"Geçersiz maç veya oyuncu bilgisi."},400);
@@ -9963,7 +9971,7 @@ export default {
         res = await cached(key, async () => {
           let liveRoot=null, liveRows=[];
           try {
-            const liveResult=await cached("pitch:match-player-live:v13:"+id,async()=>({
+            const liveResult=await cached("pitch:match-live:"+PITCH_MATCH_CACHE_VERSION+":"+id,async()=>({
               body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/live"),ttl:10
             }));
             liveRoot=liveResult.body&&(liveResult.body.data||liveResult.body)||null;
@@ -9972,22 +9980,25 @@ export default {
           const rawLiveStatus=liveRoot&&(liveRoot.status||liveRoot.match&&liveRoot.match.status)||"";
           const liveStatus=rawLiveStatus&&typeof rawLiveStatus==="object"?(rawLiveStatus.short||rawLiveStatus.code||rawLiveStatus.status||rawLiveStatus.name||""):rawLiveStatus;
           const isLive=!!(liveRoot&&(liveRoot.live===true||["1H","HT","2H","ET","P","SUSP","INT"].includes(pitchMatchStatus(liveStatus))));
-          let rows=[];
-          try{
-            const listResult = await cached("pitch:match-player-list:v13:"+id, async () => ({
-              body: await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/players"),
-              ttl: isLive ? 10 : 21600
-            }));
-            rows=pitchUnwrapList(listResult.body,["players"]);
-          }catch(_){rows=[];}
-          if(liveRoot&&liveRows.length)rows=pitchMergeLivePlayerRows(rows,liveRoot);
+          // The 10-second live snapshot already contains current player stat lines.
+          // Use it first; call the separate /players feed only when the snapshot has no rows.
+          let rows=liveRows.slice();
+          if(!rows.length){
+            try{
+              const listResult = await cached("pitch:match-player-list:v14:"+id, async () => ({
+                body: await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/players"),
+                ttl: isLive ? 10 : 21600
+              }));
+              rows=pitchUnwrapList(listResult.body,["players"]);
+            }catch(_){rows=[];}
+          }
           let line = null;
           const idMatch=row=>String(row&&row.player&&(row.player.id||row.player.player_id)||row&&row.player_id||"")===player;
           if (/^p_[A-Za-z0-9]+$/.test(player)) line = rows.find(idMatch) || null;
           // The match lineups and /players feed can occasionally expose different IDs or name forms.
           // Resolve with the actual team first, then a conservative full/short-name match.
           let expectedTeamId="";
-          if(teamName){
+          if(teamName&&!line){
             try{
               const summary=await cached("pitch:match-summary:"+PITCH_MATCH_CACHE_VERSION+":"+id,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)),ttl:1800}));
               const d=summary.body||{},home=d.home_team||{},away=d.away_team||{};
@@ -10030,7 +10041,7 @@ export default {
               return null;
             }
           };
-          if(resolvedPlayer)await fetchDirect(resolvedPlayer);
+          if(resolvedPlayer&&(!line||!pitchHasPlayerStatValues(line.stats)))await fetchDirect(resolvedPlayer);
           if((!line||!pitchHasPlayerStatValues(line.stats))&&playerName){
             // As a last identity source, resolve the player's provider ID from the confirmed match lineup.
             try{
