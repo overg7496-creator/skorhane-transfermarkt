@@ -331,6 +331,9 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
     def test_standings_logos_have_verified_api_football_fallback_and_lineup_sizes_are_equal(self):
         self.assertIn("standings-team-af:v2:", self.worker)
+        self.assertIn('"amed sk":"amed sportif"', self.worker)
+        self.assertIn('"caykur rizespor":"rizespor"', self.worker)
+        self.assertIn('!(foundLogos.get(lookupKey(name)) || []).length', self.worker)
         self.assertIn('await resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"")', self.worker)
         self.assertIn("pitch:team-standings:v7:", self.worker)
         self.assertIn("#shBody .pitch .pp .dot,#shBody .pitch .pp.compact .dot", self.html)

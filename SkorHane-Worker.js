@@ -3011,7 +3011,15 @@ async function attachCareerTeamLogos(env, rows) {
   const allRows = rows || [];
   const names = [...new Set(allRows.map(r => String(r && r["Takım"] || "").trim()).filter(Boolean))];
   const foundLogos = new Map();
-  const lookupKey = name => teamSearchKey(careerTeamLogoLookupName(name));
+  const lookupAliases={
+    "amed sportif":"amed sportif","amed sportif faaliyetler":"amed sportif","amedspor":"amed sportif","amed sk":"amed sportif",
+    "kasimpasa":"kasimpasa","kasimpasa sk":"kasimpasa",
+    "rizespor":"rizespor","caykur rizespor":"rizespor","caykur rizespor sk":"rizespor"
+  };
+  const lookupKey = name => {
+    const key=teamSearchKey(careerTeamLogoLookupName(name));
+    return lookupAliases[key]||key;
+  };
 
   // Transfermarkt kulüp sözlüğü ilk yedektir; ESPN ve API-Football yalnızca
   // Transfermarkt'ta logo bulunmayan takımları tamamlar.
@@ -3075,7 +3083,7 @@ async function attachCareerTeamLogos(env, rows) {
   // Resolve provider-native team IDs once per unique historical club. Those IDs are
   // carried into the click payload for fixtures and standings.
   if (apiFootballKey(env)) {
-    const missingIds = names.filter(name => allRows.some(row => lookupKey(row["Takım"]) === lookupKey(name) && !/^\d+$/.test(String(row.teamAfId || ""))));
+    const missingIds = names.filter(name => !(foundLogos.get(lookupKey(name)) || []).length && allRows.some(row => lookupKey(row["Takım"]) === lookupKey(name) && !/^\d+$/.test(String(row.teamAfId || ""))));
     for (let i = 0; i < missingIds.length; i += 4) {
       await Promise.all(missingIds.slice(i, i + 4).map(async originalName => {
         const key = lookupKey(originalName);
