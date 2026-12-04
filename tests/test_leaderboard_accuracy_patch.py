@@ -179,7 +179,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("scope='+encodeURIComponent(scope)", self.html)
         self.assertIn("match-pre-absence-note", self.html)
         self.assertIn("Transfermarkt oyuncu sakatlık ve ceza kayıtları", self.html)
-        self.assertIn("Transfermarkt · '+season+' sezonunda kaydedilen maç", self.html)
+        self.assertNotIn("Transfermarkt · '+season+' sezonunda kaydedilen maç", self.html)
 
     def test_league_sync_writes_canonical_ids_and_versions_checkpoints(self):
         self.assertIn('"competition_id": str(target.get("competition_id") or "")', self.league_sync)
