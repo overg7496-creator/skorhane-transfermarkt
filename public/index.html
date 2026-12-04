@@ -494,6 +494,10 @@ body.drawer-open{overflow:hidden}
   #shBody .pitch .pp .pn{font-size:7px!important}
 }
 </style>
+<style id="skorhane-player-radar-and-metric-details">
+.pitch-radar-wrap{display:grid;grid-template-columns:minmax(130px,190px) 1fr;gap:10px;align-items:center;margin:8px 0 13px;padding:9px;background:#17231b;border:1px solid #2c3a30;border-radius:12px}.pitch-radar{width:100%;max-width:190px;height:auto;overflow:visible}.pitch-radar-grid{fill:none;stroke:#45564a;stroke-width:1}.pitch-radar-value{fill:#36cf7130;stroke:#51e27b;stroke-width:2}.pitch-radar-point{fill:#8cf0a5;stroke:#122016;stroke-width:1}.pitch-radar-legend{display:grid;gap:6px;min-width:0}.pitch-radar-legend span{display:flex;justify-content:space-between;gap:8px;color:#9eafa3;font-size:10px}.pitch-radar-legend b{color:#e5f4e8;font-size:11px}.pitch-metric-unavailable{padding:12px;border-radius:10px;background:#1b251e;border:1px dashed #3a4b3e;color:#a9b8ad;font-size:12px;line-height:1.5}.pitch-player-metric-group h4{margin:4px 0 8px}.pitch-metric-row{padding:7px 0}.pitch-metric-row small{display:block;margin-top:4px;color:#829187;font-size:9px}
+@media(max-width:420px){.pitch-radar-wrap{grid-template-columns:1fr;justify-items:center}.pitch-radar{max-width:170px}.pitch-radar-legend{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -2944,14 +2948,13 @@ function statHTML(m){
 }
 function matchPreviewHTML(m,view){
   const data=view&&view.matchPreview;
-  if(view&&view.matchPreviewLoading&&!data)return '<div class="empty">Maç öncesi takım ve oyuncu istatistikleri yükleniyor…</div>';
+  if(view&&view.matchPreviewLoading&&!data)return '<div class="empty">Maç önü istatistikleri yükleniyor…</div>';
   if(view&&view.matchPreviewError&&!data)return '<div class="empty">'+esc(view.matchPreviewError)+'</div>';
-  if(!data)return '<div class="empty">Bu maçın sezon öncesi istatistikleri hazırlanıyor…</div>';
-  const playerRows=(team,key)=>{const rows=(team.players||[]).slice().sort((a,b)=>(Number(b[key])||0)-(Number(a[key])||0)).filter(p=>(Number(p[key])||0)>0).slice(0,5);return rows.length?rows.map((p,i)=>`<div class="preview-player"><span class="preview-rank">${i+1}</span><span class="preview-player-name">${esc(trPlayerName(p.name))}</span><b>${Number(p[key])||0}</b></div>`).join(''):'<div class="preview-empty">Henüz veri yok</div>'};
-  const card=(team,title,logo)=>`<div class="preview-card"><div class="preview-team">${logo?img(logo):''}<b>${esc(title)}</b></div><h4>En çok gol atan 5 oyuncu</h4>${playerRows(team,'goals')}<h4>En çok asist yapan 5 oyuncu</h4>${playerRows(team,'assists')}</div>`;
-  const summary=(t,label)=>`<div class="preview-summary-card"><b>${esc(label)}</b><div class="preview-summary-grid"><span>Oynanan maç <strong>${t.matches??'—'}</strong></span><span>Atılan gol <strong>${t.goalsFor??'—'}</strong></span><span>Yenilen gol <strong>${t.goalsAgainst??'—'}</strong></span><span>Galibiyet <strong>${t.wins??'—'}</strong></span><span>Beraberlik <strong>${t.draws??'—'}</strong></span><span>Mağlubiyet <strong>${t.losses??'—'}</strong></span><span>Penaltı golü <strong>${t.penaltyEventsAllKnown?t.penaltyGoals:'—'}</strong></span><span>Gol/maç <strong>${t.matches?((t.goalsFor||0)/t.matches).toFixed(2):'—'}</strong></span></div></div>`;
-  const scope=data.scope||'Bu ligde, bu sezondaki tamamlanmış maçların verileri';
-  return `<div class="match-preview"><div class="preview-heading"><b>Maç öncesi istatistikleri</b><small>${esc(scope)}</small></div><div class="preview-columns">${card(data.home,m.teams.home.name,m.teams.home.logo)}${card(data.away,m.teams.away.name,m.teams.away.logo)}</div><h4 class="preview-section-title">Takım karşılaştırması</h4><div class="preview-columns">${summary(data.home,m.teams.home.name)}${summary(data.away,m.teams.away.name)}</div>${data.truncated?'<div class="pnote">İstatistik taraması sağlayıcı istek sınırına ulaştı; değerler incelenen maçlarla sınırlıdır.</div>':''}<div class="pnote">Penaltı golü yalnızca maç olayları eksiksiz alındığında gösterilir; eksik kaynak verisi sıfır kabul edilmez.</div></div>`;
+  if(!data)return '<div class="empty">Bu maçın maç önü istatistikleri hazırlanıyor…</div>';
+  const playerRows=(team,key)=>{const rows=(team.players||[]).slice().sort((a,b)=>(Number(b[key])||0)-(Number(a[key])||0)).filter(p=>(Number(p[key])||0)>0).slice(0,5);return rows.length?rows.map((p,i)=>'<div class="preview-player"><span class="preview-rank">'+(i+1)+'</span><span class="preview-player-name">'+esc(trPlayerName(p.name))+'</span><b>'+(Number(p[key])||0)+'</b></div>').join(''):'<div class="preview-empty">Oyuncu verisi bulunamadı</div>'};
+  const card=(team,title,logo)=>'<div class="preview-card"><div class="preview-team">'+(logo?img(logo):'')+'<b>'+esc(title)+'</b></div>'+(team.available===false?'<div class="preview-empty">Bu takımın maç önü verisi şu anda alınamıyor.</div>':'')+'<h4>En çok gol atan 5 oyuncu</h4>'+playerRows(team,'goals')+'<h4>En çok asist yapan 5 oyuncu</h4>'+playerRows(team,'assists')+'</div>';
+  const summary=(team,label)=>'<div class="preview-summary-card"><b>'+esc(label)+'</b><div class="preview-summary-grid"><span>Oynanan maç <strong>'+(team.matches??'—')+'</strong></span><span>Atılan gol <strong>'+(team.goalsFor??'—')+'</strong></span><span>Yenilen gol <strong>'+(team.goalsAgainst??'—')+'</strong></span><span>Galibiyet <strong>'+(team.wins??'—')+'</strong></span><span>Beraberlik <strong>'+(team.draws??'—')+'</strong></span><span>Mağlubiyet <strong>'+(team.losses??'—')+'</strong></span><span>Penaltı golü <strong>'+(team.penaltyEventsAllKnown?team.penaltyGoals:'—')+'</strong></span><span>Gol/maç <strong>'+(team.matches?((team.goalsFor||0)/team.matches).toFixed(2):'—')+'</strong></span></div></div>';
+  return '<div class="match-preview"><div class="preview-heading"><b>Maç öncesi istatistikleri</b></div><div class="preview-columns">'+card(data.home,m.teams.home.name,m.teams.home.logo)+card(data.away,m.teams.away.name,m.teams.away.logo)+'</div><h4 class="preview-section-title">Takım karşılaştırması</h4><div class="preview-columns">'+summary(data.home,m.teams.home.name)+summary(data.away,m.teams.away.name)+'</div>'+(data.partial?'<div class="pnote">Bazı takım verileri şu anda alınamadı; bulunan bilgiler gösteriliyor.</div>':'')+'</div>';
 }
 async function loadMatchPreviewStats(view){
   const m=view&&(view.data||view.base);
@@ -2974,10 +2977,16 @@ async function loadMatchPreviewStats(view){
       players,truncated:false,source:'Transfermarkt'};
   };
   try{
-    const [home,away]=await Promise.all([loadSide(m.teams.home),loadSide(m.teams.away)]);
+    // A failed request for one club must not hide the other club's successful pre-match stats.
+    const sides=await Promise.all([m.teams.home,m.teams.away].map(async team=>{
+      try{return {value:await loadSide(team),available:true};}
+      catch(error){return {value:{matches:null,wins:null,draws:null,losses:null,goalsFor:null,goalsAgainst:null,points:null,cleanSheets:null,penaltyGoals:null,penaltyEventsKnownMatches:0,penaltyEventsAllKnown:false,players:[],source:'Transfermarkt',available:false,error:String(error&&error.message||error)},available:false};}
+    }));
     if(cur!==view)return;
-    view.matchPreview={home,away,truncated:false,scope:'Transfermarkt · '+season+' sezonunda kaydedilen maç ve oyuncu istatistikleri'};
-    view.matchPreviewLoaded=true;writeMatchExtra('preview',m,view.matchPreview);
+    view.matchPreview={home:sides[0].value,away:sides[1].value,partial:!sides.every(side=>side.available)};
+    view.matchPreviewLoaded=sides.some(side=>side.available);
+    if(view.matchPreviewLoaded)writeMatchExtra('preview',m,view.matchPreview);
+    else throw new Error('Her iki takım için de maç önü verisi alınamadı.');
   }catch(error){
     if(cur!==view)return;
     view.matchPreviewError='Maç önü istatistikleri geçici olarak alınamadı. Bağlantı yeniden deneniyor.';
@@ -5726,26 +5735,29 @@ function myTeamFromBio(bio,it){return (it&& (it.team||it.teamName))||(bio&& (bio
 function playerPitchMetricsHTML(groups){
   const names={top_stats:'Genel',attack:'Hücum',defense:'Savunma',duels:'İkili Mücadele',goalkeeping:'Kalecilik',other:'Diğer'};
   const labels={rating:'Puan',goals:'Gol',assists:'Asist',shots:'Şut',shots_on_target:'İsabetli şut',expected_goals:'Beklenen gol (xG)',expected_assists:'Beklenen asist (xA)',
-    touches:'Topla buluşma',successful_dribbles:'Başarılı dripling',dribbles:'Dripling',key_passes:'Kilit pas',passes_into_final_third:'Son bölge pası',
-    accurate_passes:'İsabetli pas',passes:'Pas',clearances:'Uzaklaştırma',interceptions:'Araya girme',recoveries:'Top kazanma',tackles:'Müdahale',blocks:'Blok',
-    duels_won:'Kazanılan ikili mücadele',aerial_duels:'Hava topu mücadelesi',ground_duels:'Yerde ikili mücadele',fouls_committed:'Yapılan faul',
-    fouls_won:'Kazanılan faul',saves:'Kurtarış',yellow_cards:'Sarı kart',red_cards:'Kırmızı kart',crosses:'Orta',accurate_crosses:'İsabetli orta',
-    long_balls:'Uzun top',offsides:'Ofsayt',minutes:'Dakika'};
+    touches:'Topla buluşma',successful_dribbles:'Başarılı dripling',dribbles:'Dripling',key_passes:'Kilit pas',passes_into_final_third:'Son bölge pası',accurate_passes:'İsabetli pas',passes:'Pas',
+    clearances:'Uzaklaştırma',interceptions:'Araya girme',recoveries:'Top kazanma',tackles:'Müdahale',blocks:'Blok',duels_won:'Kazanılan ikili mücadele',aerial_duels:'Hava topu mücadelesi',
+    ground_duels:'Yerde ikili mücadele',fouls_committed:'Yapılan faul',fouls_won:'Kazanılan faul',saves:'Kurtarış',yellow_cards:'Sarı kart',red_cards:'Kırmızı kart',crosses:'Orta',
+    accurate_crosses:'İsabetli orta',long_balls:'Uzun top',offsides:'Ofsayt',minutes:'Dakika',big_chances_created:'Yaratılan büyük fırsat',big_chances_missed:'Kaçırılan büyük fırsat',
+    ground_duels_won:'Kazanılan yer mücadelesi',aerial_duels_won:'Kazanılan hava topu',tackles_won:'Başarılı müdahale',total_passes:'Toplam pas',accurate_long_balls:'İsabetli uzun top',
+    passes_accuracy:'Pas isabeti',saves_percentage:'Kurtarış yüzdesi',goals_conceded:'Yenilen gol',clean_sheets:'Gol yemeden tamamlanan maç',penalties_saved:'Kurtarılan penaltı',penalties_missed:'Kaçırılan penaltı'};
   const cards=[];
+  const formatValue=metric=>{const value=Number(metric.average),type=String(metric.type||'').toLowerCase();return /percentage|fractionwithpercentage/.test(type)?(Math.abs(value)<=1?(value*100).toFixed(1)+'%':value.toFixed(1)+'%'):(Math.abs(value)>=100?value.toFixed(0):value.toFixed(2).replace(/0+$/,'').replace(/[.]$/,''));};
   for(const group of Array.isArray(groups)?groups:[]){
     const metrics=(group&&Array.isArray(group.metrics)?group.metrics:[]).filter(m=>m&&m.average!=null&&Number.isFinite(Number(m.average))&&Number(m.matches)>0);
     if(!metrics.length)continue;
     const max=Math.max(1,...metrics.map(m=>Math.abs(Number(m.average))).filter(Number.isFinite));
-    const items=metrics.slice(0,16).map(metric=>{
-      const key=String(metric.key||''),value=Number(metric.average),type=String(metric.type||'').toLowerCase(),percent=/percentage|fractionwithpercentage/.test(type);
-      const shown=percent?(Math.abs(value)<=1?(value*100).toFixed(1)+'%':value.toFixed(1)+'%'):(Math.abs(value)>=100?value.toFixed(0):value.toFixed(2).replace(/0+$/,'').replace(/[.]$/,''));
-      const width=Math.max(2,Math.min(100,Math.round(Math.abs(value)/max*100)));
+    const radarMetrics=metrics.slice(0,8),count=radarMetrics.length;
+    const xy=(index,ratio)=>{const angle=-Math.PI/2+(Math.PI*2*index/Math.max(3,count));return (100+Math.cos(angle)*68*ratio).toFixed(1)+','+(100+Math.sin(angle)*68*ratio).toFixed(1)};
+    const radar=count>=3?'<div class="pitch-radar-wrap"><svg class="pitch-radar" viewBox="0 0 200 200" role="img" aria-label="'+esc(names[String(group.key||'').toLowerCase()]||group.label||'İstatistik')+' performans dağılımı">'+[0.33,0.66,1].map(r=>'<polygon class="pitch-radar-grid" points="'+radarMetrics.map((m,i)=>xy(i,r)).join(' ')+'"></polygon>').join('')+'<polygon class="pitch-radar-value" points="'+radarMetrics.map((m,i)=>xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).join(' ')+'"></polygon>'+radarMetrics.map((m,i)=>'<circle class="pitch-radar-point" cx="'+xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).split(',')[0]+'" cy="'+xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).split(',')[1]+'" r="3"></circle>').join('')+'</svg><div class="pitch-radar-legend">'+radarMetrics.map(m=>'<span>'+esc(labels[m.key]||m.label||m.key)+' <b>'+esc(formatValue(m))+'</b></span>').join('')+'</div></div>':'';
+    const items=metrics.map(metric=>{
+      const key=String(metric.key||''),value=Number(metric.average),shown=formatValue(metric),width=Math.max(2,Math.min(100,Math.round(Math.abs(value)/max*100)));
       return '<div class="pitch-metric-row"><div class="pitch-metric-meta"><span>'+esc(labels[key]||metric.label||key.replace(/[_-]+/g,' '))+'</span><b>'+esc(shown)+'</b></div><div class="pitch-metric-track"><i style="width:'+width+'%"></i></div><small>'+Number(metric.matches)+' maçta mevcut</small></div>';
     }).join('');
-    cards.push('<section class="pitch-player-metric-group"><h4>'+esc(names[String(group.key||'').toLowerCase()]||group.label||group.key||'İstatistik')+'</h4>'+items+'</section>');
+    cards.push('<section class="pitch-player-metric-group"><h4>'+esc(names[String(group.key||'').toLowerCase()]||group.label||group.key||'İstatistik')+'</h4>'+radar+items+'</section>');
   }
-  if(!cards.length)return '';
-  return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>PitchAPI · son 13 maçta yayınlanan veriler</small></div><div class="pitch-player-metric-grid">'+cards.join('')+'</div></section>';
+  if(!cards.length)return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>Son 13 maç</small></div><div class="pitch-metric-unavailable">Bu oyuncunun son 13 maçında sağlayıcı tarafından yayınlanmış ek oyuncu istatistiği bulunamadı. Veri olmayan metrikler sıfır olarak gösterilmez.</div></section>';
+  return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>Son 13 maçta yayınlanan gerçek veriler</small></div><div class="pitch-player-metric-grid">'+cards.join('')+'</div></section>';
 }
 function playerHTML(it,j,loadingStats,tab,f){
   const pl=(j&&j.player)||{},coach=it.role==='coach';
