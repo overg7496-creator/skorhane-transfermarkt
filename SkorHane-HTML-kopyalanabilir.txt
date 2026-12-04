@@ -1215,40 +1215,56 @@ function initialMatchSnapshot(base,id){
 }
 const MATCH_DETAIL_CACHE_KEY='skorhane.match-detail-cache.v1';
 const MATCH_EXTRA_CACHE_KEY='skorhane.match-extra-cache.v1';
-function matchStableKey(value){
+function matchLegacyStableKey(value){
   if(typeof value==='string'||typeof value==='number')return String(value);
   const m=value||{},f=m.fixture||{};
   return String(f.id||[String(f.date||'').slice(0,16),nk(m.teams&&m.teams.home&&m.teams.home.name||''),nk(m.teams&&m.teams.away&&m.teams.away.name||'')].join('|'));
 }
+function matchStableKey(value){
+  if(typeof value==='string'||typeof value==='number')return String(value);
+  const m=value||{},f=m.fixture||{},teams=m.teams||{};
+  const day=String(f.date||'').slice(0,10);
+  const home=nk(teams.home&&teams.home.name||''),away=nk(teams.away&&teams.away.name||'');
+  // Provider IDs can change when a fixture is re-matched. Keep the same match cache key across feeds.
+  return day&&home&&away?'fixture|'+day+'|'+home+'|'+away:matchLegacyStableKey(value);
+}
 function readMatchDetailCache(id){
   try{const entry=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}')[String(id||'')];
-    return entry&&entry.data&&Date.now()-Number(entry.savedAt||0)<72*3600000?entry.data:null;
+    return entry&&entry.data&&Date.now()-Number(entry.savedAt||0)<7*24*3600000?entry.data:null;
   }catch(_){return null}
 }
 function writeMatchDetailCache(id,data){
   if(!id||!data||!data.fixture)return;
+  const savedAt=Date.now(),stableKey=matchStableKey(data);
   try{
-    const store=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}');store[String(id)]={savedAt:Date.now(),data};
+    const store=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}');store[String(id)]={savedAt,data};
     const entries=Object.entries(store).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,10);
     let encoded=JSON.stringify(Object.fromEntries(entries));
     while(encoded.length>1100000&&entries.length>1){entries.pop();encoded=JSON.stringify(Object.fromEntries(entries));}
     if(encoded.length<=1100000)localStorage.setItem(MATCH_DETAIL_CACHE_KEY,encoded);
   }catch(_){}
+  // IndexedDB is the durable copy; localStorage remains the instant synchronous fallback.
+  void idbWriteMatchCache('match:'+String(id),data,savedAt);
+  void idbWriteMatchCache('match-stable:'+stableKey,data,savedAt);
 }
 function readMatchExtra(kind,match,maxAge){
-  try{const entry=JSON.parse(localStorage.getItem(MATCH_EXTRA_CACHE_KEY)||'{}')[kind+'|'+matchStableKey(match)];
+  try{
+    const store=JSON.parse(localStorage.getItem(MATCH_EXTRA_CACHE_KEY)||'{}');
+    const entry=store[kind+'|'+matchStableKey(match)]||store[kind+'|'+matchLegacyStableKey(match)];
     return entry&&entry.data&&Date.now()-Number(entry.savedAt||0)<maxAge?entry.data:null;
   }catch(_){return null}
 }
 function writeMatchExtra(kind,match,data){
   if(!match||!data)return;
+  const savedAt=Date.now(),key=String(kind)+'|'+matchStableKey(match);
   try{
-    const store=JSON.parse(localStorage.getItem(MATCH_EXTRA_CACHE_KEY)||'{}');store[kind+'|'+matchStableKey(match)]={savedAt:Date.now(),data};
+    const store=JSON.parse(localStorage.getItem(MATCH_EXTRA_CACHE_KEY)||'{}');store[key]={savedAt,data};
     const entries=Object.entries(store).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,45);
     let encoded=JSON.stringify(Object.fromEntries(entries));
     while(encoded.length>600000&&entries.length>1){entries.pop();encoded=JSON.stringify(Object.fromEntries(entries));}
     if(encoded.length<=600000)localStorage.setItem(MATCH_EXTRA_CACHE_KEY,encoded);
   }catch(_){}
+  void idbWriteMatchCache('extra:'+key,data,savedAt);
 }
 async function openMatch(id,b2,initialTab='ozet'){
   const prevT=cur&&(cur.kind==='team'||cur.kind==='league')?cur:null;
@@ -1257,15 +1273,20 @@ async function openMatch(id,b2,initialTab='ozet'){
   const restored=detailCache&&fresh?mergeMatchSnapshot(detailCache,fresh):fresh;
   if(restored&&restored.fixture)restored.fixture.id=id;
   showSheet();
-  cur={kind:'match',id,tab:initialTab||'ozet',data:restored,base,err:'',detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
-  const savedH2H=readMatchExtra('h2h',restored||base,24*3600000);
-  if(savedH2H){cur.h2h=savedH2H.h2h||null;cur.h2hSource=savedH2H.source||'';cur.h2hLoaded=true;cur.h2hError=savedH2H.error||'';}
+  cur={kind:'match',id,tab:initialTab||'ozet',data:restored,base,err:'',detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,matchCacheHydrated:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
+  const savedH2H=readMatchExtra('h2h',restored||base,7*24*3600000);
+  const embeddedH2H=restored&&restored.pitch&&restored.pitch.h2h;
+  if(hasMatchH2HData(embeddedH2H)){
+    cur.h2h=pitchUnwrapClient(embeddedH2H);cur.h2hSource='PitchAPI';cur.h2hLoaded=true;cur.h2hError='';
+  }else if(savedH2H){cur.h2h=savedH2H.h2h||null;cur.h2hSource=savedH2H.source||'';cur.h2hLoaded=true;cur.h2hError=savedH2H.error||'';}
   const savedAbsences=readMatchExtra('absences',restored||base,30*60000);
   if(savedAbsences){cur.absences=savedAbsences;cur.absencesLoaded=true;}
   const savedPreview=readMatchExtra('preview',restored||base,6*3600000);
   if(savedPreview){cur.matchPreview=savedPreview;cur.matchPreviewLoaded=true;}
   $('#shTitle').textContent=base?base.teams.home.name+' - '+base.teams.away.name:'Maç';
   renderMatch();
+  // Restore larger durable snapshots after the instant localStorage paint. Section fetches wait for this.
+  void hydrateMatchPersistence(cur);
   // Immediately start PitchAPI enrichment for every match source, including native PitchAPI IDs.
   if(base&&String(id).startsWith('p:'))loadPitchMatchEvents(cur,false);
   if(base)loadPitchMatchEnrichment(cur,false);
@@ -2820,8 +2841,9 @@ function hasMatchH2HData(value){
 }
 function pitchH2HHTML(m,override){
   if(override&&override.h2hLoading&&!override.h2h)return '<div class="empty">İkili rekabet kayıtları yükleniyor…</div>';
-  if(override&&override.h2hError&&!override.h2h)return '<div class="empty">'+esc(override.h2hError)+'</div>';
-  const raw=pitchUnwrapClient(override&&override.h2hLoaded?override.h2h:((override&&override.h2h)||(m.pitch&&m.pitch.h2h)))||{};
+  if(override&&override.h2hError&&!override.h2h&&!hasMatchH2HData(m&&m.pitch&&m.pitch.h2h))return '<div class="empty">'+esc(override.h2hError)+'</div>';
+  const savedH2H=override&&override.h2h;
+  const raw=pitchUnwrapClient(savedH2H?savedH2H:(m.pitch&&m.pitch.h2h))||{};
   const rawRows=Array.isArray(raw)?raw:(Array.isArray(raw.recent_matches)?raw.recent_matches:Array.isArray(raw.matches)?raw.matches:Array.isArray(raw.fixtures)?raw.fixtures:Array.isArray(raw.results)?raw.results:Array.isArray(raw.items)?raw.items:[]);
   const rows=rawRows.filter(x=>{if(!x||x.finished===false)return false;const score=x.score||x.scores||x.result||{};const sh=x.score_home??x.home_score??score.home??score.home_score;const sa=x.score_away??x.away_score??score.away??score.away_score;return sh!=null&&sa!=null&&sh!==''&&sa!==''});
   const h=Array.isArray(raw)?{}:raw;
@@ -2857,8 +2879,16 @@ function luHTML(m){
 }
 async function loadMatchH2H(view){
   const m=view&&(view.data||view.base);
-  if(!m||view.h2hLoading||view.h2hLoaded||Number(view.h2hAttempts||0)>=3||Date.now()<Number(view.h2hRetryAt||0))return;
-  const saved=readMatchExtra('h2h',m,24*3600000);
+  if(!m||view.matchCacheHydrated===false||view.h2hLoading||view.h2hLoaded||Number(view.h2hAttempts||0)>=3||Date.now()<Number(view.h2hRetryAt||0))return;
+  // Reuse the H2H already bundled with the full PitchAPI match response.
+  const embedded=m.pitch&&m.pitch.h2h;
+  if(hasMatchH2HData(embedded)){
+    view.h2h=pitchUnwrapClient(embedded);view.h2hSource='PitchAPI';view.h2hLoaded=true;view.h2hError='';
+    writeMatchExtra('h2h',m,{h2h:view.h2h,source:view.h2hSource,error:''});
+    if(cur===view)renderMatch();
+    return;
+  }
+  const saved=readMatchExtra('h2h',m,7*24*3600000);
   if(saved){view.h2h=saved.h2h||null;view.h2hSource=saved.source||'';view.h2hError=saved.error||'';view.h2hLoaded=true;if(cur===view)renderMatch();return;}
   view.h2hLoading=true;view.h2hAttempts=(Number(view.h2hAttempts)||0)+1;view.h2hError='';if(cur===view)renderMatch();
   try{
@@ -2909,7 +2939,7 @@ function matchPreviewHTML(m,view){
 }
 async function loadMatchPreviewStats(view){
   const m=view&&(view.data||view.base);
-  if(!m||view.matchPreviewLoading||view.matchPreviewLoaded||Number(view.matchPreviewAttempts||0)>=3||Date.now()<Number(view.matchPreviewRetryAt||0))return;
+  if(!m||view.matchCacheHydrated===false||view.matchPreviewLoading||view.matchPreviewLoaded||Number(view.matchPreviewAttempts||0)>=3||Date.now()<Number(view.matchPreviewRetryAt||0))return;
   const saved=readMatchExtra('preview',m,6*3600000);
   if(saved){view.matchPreview=saved;view.matchPreviewLoaded=true;if(cur===view)renderMatch();return;}
   const code=matchLeagueCode(m),season=matchSeasonYear(m);
@@ -3443,7 +3473,7 @@ function matchRefereeStatsHTML(m,view){
   return "<section class=\"match-referee-stats\"><div class=\"match-referee-head\"><h3>Hakem İstatistikleri</h3><span>"+matches+" maç örneği</span></div><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"match-referee-grid\">"+metric("Maç başı sarı kart",data.yellowPerMatch)+metric("Maç başı kırmızı kart",data.redPerMatch)+metric("Maç başı penaltı",data.penaltiesPerMatch)+"</div><small class=\"match-referee-source\">"+esc(data.sample||"API-Football hakem maç kayıtları")+"</small></section>";
 }
 async function loadMatchAbsences(view){
-  if(!view||view!==cur||view.kind!=="match"||!view.data||view.absencesLoading||view.absencesLoaded||
+  if(!view||view!==cur||view.kind!=="match"||!view.data||view.matchCacheHydrated===false||view.absencesLoading||view.absencesLoaded||
     Number(view.absencesAttempts||0)>=3||Date.now()<Number(view.absencesRetryAt||0))return;
   const m=view.data;if(!NS.includes(stat(m)))return;
   const saved=readMatchExtra('absences',m,30*60000);
@@ -3503,7 +3533,7 @@ function renderMatch(){
   else if(cur.tab==='kadro')body=luHTML(m);
   else if(cur.tab==='stat')body=statHTML(m);
   else if(cur.tab==='iddaa')body=iddaaHTML(m,cur);
-  else if(cur.tab==='h2h'){body=pitchH2HHTML(m,cur);if(!cur.h2hLoaded&&!cur.h2hLoading)loadMatchH2H(cur);}
+  else if(cur.tab==='h2h'){body=pitchH2HHTML(m,cur);if(cur.matchCacheHydrated!==false&&!cur.h2hLoaded&&!cur.h2hLoading)loadMatchH2H(cur);}
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   bodyEl.innerHTML=head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body+(cur.err&&cur.data?'<div class="empty"><small>Bu bölüm şu anda görüntülenemiyor.</small></div>':'');
@@ -4862,9 +4892,11 @@ const playerInfoCacheKey=tmId=>'skorhane.playerinfo.tm.v10.'+playerCacheTmId(tmI
 
 // Large player packages are stored in IndexedDB. Small preferences remain in localStorage.
 const PLAYER_PROFILE_DB_NAME='skorhane-profile-cache';
-const PLAYER_PROFILE_DB_VERSION=2;
+const PLAYER_PROFILE_DB_VERSION=3;
 const PLAYER_PROFILE_STORE='profiles';
 const PLAYER_PROFILE_ALIAS_STORE='aliases';
+const MATCH_CACHE_STORE='match_cache';
+const MATCH_CACHE_LIMIT=180;
 const PLAYER_PROFILE_SCHEMA_VERSION=3;
 const PLAYER_PROFILE_CACHE_LIMIT=600;
 let PLAYER_PROFILE_DB_PROMISE=null;
@@ -4885,12 +4917,85 @@ function openPlayerProfileDB(){
         if(!store.indexNames.contains('accessedAt'))store.createIndex('accessedAt','accessedAt',{unique:false});
       }
       if(!db.objectStoreNames.contains(PLAYER_PROFILE_ALIAS_STORE))db.createObjectStore(PLAYER_PROFILE_ALIAS_STORE,{keyPath:'key'});
+      if(!db.objectStoreNames.contains(MATCH_CACHE_STORE)){
+        const store=db.createObjectStore(MATCH_CACHE_STORE,{keyPath:'key'});
+        store.createIndex('savedAt','savedAt',{unique:false});
+      }else{
+        const store=request.transaction.objectStore(MATCH_CACHE_STORE);
+        if(!store.indexNames.contains('savedAt'))store.createIndex('savedAt','savedAt',{unique:false});
+      }
     };
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>resolve(null);
     request.onblocked=()=>resolve(null);
   });
   return PLAYER_PROFILE_DB_PROMISE;
+}
+async function idbReadMatchCache(key,maxAge=7*24*3600000){
+  const db=await openPlayerProfileDB();
+  if(!db||!db.objectStoreNames.contains(MATCH_CACHE_STORE))return null;
+  return new Promise(resolve=>{
+    let tx,request,row=null;
+    try{tx=db.transaction(MATCH_CACHE_STORE,'readonly');request=tx.objectStore(MATCH_CACHE_STORE).get(String(key||''));}
+    catch(_){resolve(null);return}
+    request.onsuccess=()=>{
+      const found=request.result;
+      if(found&&found.data&&Date.now()-Number(found.savedAt||0)<maxAge)row=found.data;
+    };
+    tx.oncomplete=()=>resolve(row);
+    tx.onerror=()=>resolve(null);
+    tx.onabort=()=>resolve(null);
+  });
+}
+async function idbWriteMatchCache(key,data,savedAt=Date.now()){
+  if(!key||data==null)return false;
+  const db=await openPlayerProfileDB();
+  if(!db||!db.objectStoreNames.contains(MATCH_CACHE_STORE))return false;
+  return new Promise(resolve=>{
+    let tx;
+    try{
+      tx=db.transaction(MATCH_CACHE_STORE,'readwrite');
+      const store=tx.objectStore(MATCH_CACHE_STORE);
+      store.put({key:String(key),savedAt:Number(savedAt)||Date.now(),data});
+      const all=store.getAll();
+      all.onsuccess=()=>{
+        const rows=Array.isArray(all.result)?all.result:[];
+        if(rows.length>MATCH_CACHE_LIMIT){
+          rows.sort((a,b)=>(Number(b.savedAt)||0)-(Number(a.savedAt)||0));
+          rows.slice(MATCH_CACHE_LIMIT).forEach(row=>{if(row&&row.key!==String(key))store.delete(row.key);});
+        }
+      };
+    }catch(_){resolve(false);return}
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=()=>resolve(false);
+    tx.onabort=()=>resolve(false);
+  });
+}
+async function hydrateMatchPersistence(view){
+  if(!view||view!==cur)return;
+  const current=view.data||view.base||{},stable=matchStableKey(current),id=String(view.id||'');
+  const [byId,byStable,savedH2H,savedPreview,savedAbsences]=await Promise.all([
+    idbReadMatchCache('match:'+id,7*24*3600000),
+    idbReadMatchCache('match-stable:'+stable,7*24*3600000),
+    idbReadMatchCache('extra:h2h|'+stable,7*24*3600000),
+    idbReadMatchCache('extra:preview|'+stable,6*3600000),
+    idbReadMatchCache('extra:absences|'+stable,30*60000)
+  ]);
+  if(view!==cur)return;
+  const detail=byId||byStable;
+  if(detail){
+    const incoming=view.data||view.base||detail;
+    view.data=mergeMatchSnapshot(detail,incoming);
+    if(view.data&&view.data.fixture)view.data.fixture.id=id;
+    view.detailLoaded=!!view.data;
+  }
+  if(savedH2H&&(!view.h2hLoaded||(savedH2H.h2h&&hasMatchH2HData(savedH2H.h2h)&&!hasMatchH2HData(view.h2h)))){
+    view.h2h=savedH2H.h2h||view.h2h||null;view.h2hSource=savedH2H.source||view.h2hSource||'';view.h2hError=savedH2H.error||'';view.h2hLoaded=true;
+  }
+  if(!view.matchPreviewLoaded&&savedPreview){view.matchPreview=savedPreview;view.matchPreviewLoaded=true;}
+  if(!view.absencesLoaded&&savedAbsences){view.absences=savedAbsences;view.absencesLoaded=true;}
+  view.matchCacheHydrated=true;
+  renderMatch();
 }
 function playerProfileAliasKey(it){
   const name=String(it&&it.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
