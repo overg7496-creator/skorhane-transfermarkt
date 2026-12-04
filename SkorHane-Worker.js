@@ -4980,7 +4980,7 @@ async function pitchEnrichRecentAppearances(env, appearances, playerName, player
   const codeFromName=name=>{
     const n=pitchNorm(name),rules=[
       [/champions league|ucl/,"uefa.champions"],[/europa league|uel/,"uefa.europa"],[/conference league|uecl/,"uefa.europa.conf"],
-      [/nations league/,"uefa.nations"],[/european championship|uefa euro/,"uefa.euro"],[/euro qualifiers|european championship qualification/,"uefa.euroq"],
+      [/concacaf nations league/,"concacaf.nations.league"],[/uefa nations league|uefa uluslar ligi/,"uefa.nations"],[/european championship|uefa euro/,"uefa.euro"],[/euro qualifiers|european championship qualification/,"uefa.euroq"],
       [/uefa world cup qualification|uefa world cup qualifiers/,"fifa.worldq.uefa"],[/fifa world cup|world cup finals/,"fifa.world"],
       [/international friendlies|international friendly/,"fifa.friendly"],[/uefa super cup/,"uefa.super_cup"],[/club world cup|fifa club world cup/,"fifa.cwc"],
       [/turkish cup|turkey cup|turkiye kupasi|türkiye kupasi|ziraat/,"tur.cup"],[/fa cup/,"eng.fa"],[/efl cup|league cup/,"eng.league_cup"],[/efl trophy/,"eng.trophy"],
@@ -4989,7 +4989,7 @@ async function pitchEnrichRecentAppearances(env, appearances, playerName, player
       [/coupe de france|france cup/,"fra.coupe_de_france"],[/trophee des champions|france super cup/,"fra.super_cup"],
       [/dutch cup|knvb cup/,"ned.cup"],[/taca de portugal|portuguese cup/,"por.taca.portugal"],[/brazil cup|copa do brasil/,"bra.copa_do_brazil"],
       [/copa argentina|argentina cup/,"arg.copa"],[/libertadores/,"conmebol.libertadores"],[/sudamericana/,"conmebol.sudamericana"],[/copa america/,"conmebol.america"],
-      [/concacaf champions/,"concacaf.champions"],[/concacaf nations league/,"concacaf.nations.league"],[/gold cup/,"concacaf.gold"],
+      [/concacaf champions/,"concacaf.champions"],[/gold cup/,"concacaf.gold"],
       [/africa cup of nations|afcon/,"caf.nations"],[/caf champions league/,"caf.champions"],[/afc champions league/,"afc.champions"],[/asian cup/,"afc.asian.cup"]
     ];
     return (rules.find(([re])=>re.test(n))||[])[1]||"";
