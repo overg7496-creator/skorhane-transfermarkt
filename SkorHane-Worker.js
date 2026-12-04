@@ -6716,9 +6716,11 @@ async function pitchTeamStandingsForCode(env, code, year) {
     const fields=[match.group_name,match.group,match.stage_name,match.stage,match.round_name,match.round,match.league&&match.league.round];
     for(const field of fields){
       const val=field&&typeof field==="object"?(field.name||field.title||field.label||field.id||""):field;
-      const found=String(val||"").match(/(?:group|grup)\s*(?:stage\s*)?[-: ]?\s*([A-Z0-9]+)/i);
+      const raw=String(val||"").trim(),found=raw.match(/(?:group|grup)\s*(?:stage\s*)?[-: ]?\s*([A-Z0-9]+)/i);
       if(found)return "Grup "+found[1].toUpperCase();
     }
+    const rawGroup=match.group&&typeof match.group==="object"?(match.group.name||match.group.label||match.group.id):match.group;
+    if(rawGroup!=null&&/^[A-H]$/i.test(String(rawGroup).trim()))return "Grup "+String(rawGroup).trim().toUpperCase();
     return "";
   };
   const build=(items,name)=>{
