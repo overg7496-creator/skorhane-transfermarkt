@@ -9936,6 +9936,11 @@ export default {
             ttl,   // bugün 30 sn: canlı skorlar
           }));
         }
+        if(q.get("debugTff")==="1"){
+          const debugDate=(q.get("date")||todayTR).trim();
+          const diagnostics=await pitchTff1Diagnostics(env,debugDate);
+          res={...res,body:{...(res.body||{}),tff1Diagnostics:diagnostics}};
+        }
       } else if (p === "/match") {
         const sm = (q.get("id") || "").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);
         if (sm) {
@@ -10726,10 +10731,6 @@ export default {
         });
       } else {
         return json({ error: "Bilinmeyen adres" }, 404);
-      }
-      if(p==="/fixtures"&&q.get("debugTff")==="1"){
-        const debugDate=(q.get("date")||todayTR).trim();
-        res={...res,body:{...(res.body||{}),tff1Diagnostics:await pitchTff1Diagnostics(env,debugDate)}};
       }
       return json(res.body, 200, { "X-Cache": res.state });
     } catch (e) {
