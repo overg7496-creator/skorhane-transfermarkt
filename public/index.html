@@ -623,39 +623,52 @@ let oddsPickerMatch=null,oddsPickerData=null,oddsPickerLoading=false,oddsPickerE
 function persistTrackedPicks(){try{localStorage.setItem(TRACKED_PICK_KEY,JSON.stringify(trackedPicks.slice(-100)))}catch(_){}}
 const ymd=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 const isToday=()=>ymd(state.date)===ymd(new Date());
-const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v1';
-const readFixtureDayCache=day=>{
+const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v2';
+const FIXTURE_DAY_CACHE_TTL=7*24*3600000;
+const fixturePrefetching=new Set();
+const readFixtureDayEntry=day=>{
   try{
     const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}');
     const entry=cache&&cache[day];
-    return entry&&Array.isArray(entry.rows)?entry.rows:[];
-  }catch(_){return []}
+    return entry&&Array.isArray(entry.rows)&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL?entry:null;
+  }catch(_){return null}
 };
+const hasFixtureDayCache=day=>!!readFixtureDayEntry(day);
+const readFixtureDayCache=day=>{const entry=readFixtureDayEntry(day);return entry?entry.rows:[]};
 const writeFixtureDayCache=(day,rows)=>{
-  if(!Array.isArray(rows)||!rows.length)return;
+  if(!day||!Array.isArray(rows))return;
   try{
     const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}')||{};
     cache[day]={savedAt:Date.now(),rows};
-    let entries=Object.entries(cache).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,5);
+    let entries=Object.entries(cache).filter(([,entry])=>entry&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL)
+      .sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,21);
     let payload=JSON.stringify(Object.fromEntries(entries));
-    while(payload.length>1600000&&entries.length>1){
-      entries.pop();
-      payload=JSON.stringify(Object.fromEntries(entries));
-    }
-    localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+    while(payload.length>1800000&&entries.length>1){entries.pop();payload=JSON.stringify(Object.fromEntries(entries));}
+    if(payload.length<=1800000)localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
   }catch(_){}
 };
 const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function fetchFixturePart(day,part){
   let lastError=null;
-  for(let attempt=0;attempt<2;attempt++){
+  for(let attempt=0;attempt<3;attempt++){
     try{return await api('/fixtures?date='+day+'&part='+part);}
-    catch(error){
-      lastError=error;
-      if(attempt===0)await fixtureRetryDelay(350+Math.floor(Math.random()*450));
-    }
+    catch(error){lastError=error;if(attempt<2)await fixtureRetryDelay(300*(attempt+1)+Math.floor(Math.random()*180));}
   }
   throw lastError||new Error('Maç kaynağı yanıt vermedi.');
+}
+async function prefetchFixtureDay(day){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day||''))||hasFixtureDayCache(day)||fixturePrefetching.has(day))return;
+  fixturePrefetching.add(day);
+  try{
+    const parts=await Promise.all([...Array(PARTS).keys(),'s'].map(async part=>{
+      try{const result=await fetchFixturePart(day,part);return Array.isArray(result&&result.response)?result.response:[];}catch(_){return null;}
+    }));
+    if(parts.some(part=>part!==null))writeFixtureDayCache(day,dedupe(parts.filter(Boolean).flat()));
+  }finally{fixturePrefetching.delete(day);}
+}
+function prefetchAdjacentFixtureDays(day){
+  const base=new Date(day+'T12:00:00');if(Number.isNaN(base.getTime()))return;
+  [-1,1].forEach(offset=>{const target=new Date(base);target.setDate(target.getDate()+offset);const key=ymd(target);setTimeout(()=>{if(!document.hidden)prefetchFixtureDay(key)},1000+Math.abs(offset)*350);});
 }
 
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -790,25 +803,27 @@ setTimeout(dismissSplash,15000);
 
 /* ---------- Sunucu isteği ---------- */
 async function api(path,timeoutOverride){
-  const ms=Number(timeoutOverride)>0?Number(timeoutOverride):(/^\/match\?/.test(path)?25000:(/^\/fixtures\?/.test(path)?12000:30000));
+  const longRoute=/^\/(?:match-absences|tm-team-data|match-h2h|pitch-player-recent|pitch-team-standings)(?:\?|$)/.test(path);
+  const ms=Number(timeoutOverride)>0?Number(timeoutOverride):(/^\/match\?/.test(path)?25000:(/^\/fixtures\?/.test(path)?12000:(longRoute?45000:30000)));
   const retryable=/^\/(?:match-absences|tm-team-data|match-h2h|standings|fixtures|pitch-player-recent|pitch-team-standings)(?:\?|$)/.test(path);
+  const maxAttempts=retryable?3:1,retryableStatuses=[408,429,500,502,503,504,520,521,522,523,524];
   let lastError=null;
-  for(let attempt=0;attempt<(retryable?2:1);attempt++){
+  for(let attempt=0;attempt<maxAttempts;attempt++){
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms);
     try{
       const response=await fetch(WORKER_URL+path,{cache:'no-store',signal:ctl.signal});
-      let data;try{data=await response.json()}catch(e){throw new Error('Sunucu cevabı okunamadı (HTTP '+response.status+')')}
+      let data;try{data=await response.json()}catch(_){const error=new Error('Sunucu cevabı okunamadı (HTTP '+response.status+')');error.status=response.status;throw error;}
       if(!response.ok||data.error){
         const error=new Error(data.error||('HTTP '+response.status));error.status=response.status;
-        if(attempt+1<(retryable?2:1)&&[429,500,502,503,504].includes(response.status)){lastError=error;clearTimeout(to);await fixtureRetryDelay(400);continue;}
+        if(attempt+1<maxAttempts&&retryableStatuses.includes(response.status)){lastError=error;clearTimeout(to);await fixtureRetryDelay(350*(attempt+1));continue;}
         throw error;
       }
       if(!/^\/(search|player)/.test(path))trTeamsIn(data,'');
       return data;
     }catch(error){
       lastError=error;
-      const transient=error&&((error.name==='AbortError')||(error.name==='TypeError')||[429,500,502,503,504].includes(Number(error.status)));
-      if(attempt+1<(retryable?2:1)&&transient){await fixtureRetryDelay(450);continue;}
+      const transient=error&&((error.name==='AbortError')||(error.name==='TimeoutError')||(error.name==='TypeError')||retryableStatuses.includes(Number(error.status)));
+      if(attempt+1<maxAttempts&&transient){await fixtureRetryDelay(350*(attempt+1));continue;}
       if(error&&error.name==='AbortError')throw new Error('Sunucu yanıt vermedi (zaman aşımı)');
       throw error;
     }finally{clearTimeout(to);}
@@ -969,7 +984,7 @@ async function load(silent){
   const my=++loadSeq, day=ymd(state.date);
   state.requesting=true;state.cacheFallback=false;
   const immediateCache=!silent?readFixtureDayCache(day):[];
-  if(!silent&&immediateCache.length){
+  if(!silent&&hasFixtureDayCache(day)){
     state.data=dedupe(immediateCache);state.partial=0;state.loading=true;state.cacheFallback=true;
     state.loadedAt=Date.now();syncLiveMinutes(state.data);render();
   }else if(!silent){
@@ -993,7 +1008,7 @@ async function load(silent){
     if(!ok.length){
       if(silent&&state.data.length)return;
       const cached=readFixtureDayCache(day);
-      if(cached.length){
+      if(hasFixtureDayCache(day)){
         state.data=dedupe(cached);state.cacheFallback=true;state.partial=PARTS+1;
         state.loadedAt=Date.now();syncLiveMinutes(state.data);render();dismissSplash();
       }else{
@@ -1011,11 +1026,12 @@ async function load(silent){
     else if(ssFailed)all=all.concat(state.data.filter(m=>String(m.fixture.id).startsWith('s:')));
     state.capped=res.some(r=>r&&r.capped);
     state.data=dedupe(all);
-    if(state.data.length)writeFixtureDayCache(day,state.data);
+    writeFixtureDayCache(day,state.data);
     try{localStorage.favs=JSON.stringify([...state.favs])}catch(_){}
     syncLiveMinutes(state.data);observeFavoriteMatchUpdates(state.data);
     state.partial=fails.length;state.src='';state.loadedAt=Date.now();state.cacheFallback=fails.length>0&&state.data.length>0;
     render();dismissSplash();
+    prefetchAdjacentFixtureDays(day);
   }finally{
     if(my===loadSeq){state.requesting=false;if(refreshQueued){refreshQueued=false;setTimeout(()=>{if(!document.hidden&&isToday()&&!sheetOpen)load(true)},250);}}
   }
