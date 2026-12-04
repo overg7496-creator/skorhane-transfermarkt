@@ -309,7 +309,7 @@ class SyncHelperTests(unittest.TestCase):
         ]
         with (
             patch.object(sync, "db_get", return_value=rows),
-            patch.dict(os.environ, {"TM_DETAIL_EXPECTED_COHORT_SIZE": "2"}),
+            patch.dict(os.environ, {"TM_DETAIL_EXPECTED_COHORT_SIZE": "2", "TM_DETAIL_STALE_DAYS": "30"}),
         ):
             pending = sync.load_pending_player_detail_candidates(
                 squad_seen_after="2026-11-12T08:00:00Z",
@@ -328,7 +328,7 @@ class SyncHelperTests(unittest.TestCase):
         ]
         with (
             patch.object(sync, "db_get", return_value=rows),
-            patch.dict(os.environ, {"TM_DETAIL_EXPECTED_COHORT_SIZE": ""}),
+            patch.dict(os.environ, {"TM_DETAIL_EXPECTED_COHORT_SIZE": "", "TM_DETAIL_STALE_DAYS": "30"}),
         ):
             with self.assertLogs(sync.LOG, level="INFO") as captured:
                 pending = sync.load_pending_player_detail_candidates(
