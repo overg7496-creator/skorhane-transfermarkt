@@ -81,7 +81,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload", self.worker)
         self.assertIn("tm-league-data:v6:", self.worker)
         self.assertIn("tm-team-data:v4:", self.worker)
-        self.assertIn("match-absences-transfermarkt:v4:", self.worker)
+        self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("player-recent:v9:", self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
@@ -152,7 +152,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm-team-data:v4:", self.worker)
         self.assertIn("player-recent:v9:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
-        self.assertIn("match-absences-transfermarkt:v4:", self.worker)
+        self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
         self.assertIn('PROFILE_EDGE_VERSION = "v5"', self.worker)
         self.assertEqual(self.worker, self.worker_copy)
@@ -179,7 +179,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("scope='+encodeURIComponent(scope)", self.html)
         self.assertIn("match-pre-absence-note", self.html)
         self.assertIn("Transfermarkt oyuncu sakatlık ve ceza kayıtları", self.html)
-        self.assertIn("Transfermarkt · 2026/27 sezonunda kaydedilen maç", self.html)
+        self.assertIn("Transfermarkt · '+season+' sezonunda kaydedilen maç", self.html)
 
     def test_league_sync_writes_canonical_ids_and_versions_checkpoints(self):
         self.assertIn('"competition_id": str(target.get("competition_id") or "")', self.league_sync)
