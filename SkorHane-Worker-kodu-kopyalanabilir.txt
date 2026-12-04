@@ -3017,7 +3017,8 @@ async function attachCareerTeamLogos(env, rows) {
     "rizespor":"rizespor","caykur rizespor":"rizespor","caykur rizespor sk":"rizespor"
   };
   const lookupKey = name => {
-    const key=teamSearchKey(careerTeamLogoLookupName(name));
+    const normalizedName=careerTeamLogoLookupName(name).replace(/[ıİ]/g,"i");
+    const key=teamSearchKey(normalizedName);
     return lookupAliases[key]||key;
   };
 
