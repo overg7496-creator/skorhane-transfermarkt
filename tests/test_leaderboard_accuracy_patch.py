@@ -119,7 +119,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("const parseJson = value", self.worker)
         self.assertIn("const mergedStats = new Map()", self.worker)
         self.assertIn("tmPositionRole(tmPlayer.position)", self.worker)
-        self.assertIn("apiFootballLeagueFixtures(env, \"tur.2\", season)", self.worker)
+        self.assertIn('apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)})', self.worker)
 
     def test_cup_and_european_match_preview_falls_back_to_domestic_tm_roster(self):
         start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
