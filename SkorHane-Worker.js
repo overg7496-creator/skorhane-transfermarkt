@@ -7734,7 +7734,7 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
   const detail = d;
   const pitch = {
     id: String(d.id || f.id || ""), lineups: lineupsRaw, players: [...playerMap.values()], stats: bundle.stats || null,
-    events: bundle.events || null, h2h: bundle.h2h || null, advanced: bundle.advanced || null,
+    events: bundle.events || null, live: bundle.live || null, h2h: bundle.h2h || null, advanced: bundle.advanced || null,
     network: bundle.network || null, advancedPlayers: bundle.advancedPlayers || null,
     heatmaps: bundle.heatmaps || null, momentum: bundle.momentum || null, shots: bundle.shots || null,
     analyticsChecked: bundle.analyticsChecked === true,
@@ -8086,6 +8086,7 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
   ]);
   if(bundle.liveSnapshot){
     const liveRoot=bundle.liveSnapshot.data||bundle.liveSnapshot;
+    bundle.live=liveRoot;
     bundle.detail=pitchMergeLiveSummary(bundle.detail,liveRoot);
     bundle.players=pitchMergeLivePlayerRows(pitchUnwrapList(bundle.players,["players"]),liveRoot);
     if(!bundle.lineups||!Object.keys(bundle.lineups).length){
