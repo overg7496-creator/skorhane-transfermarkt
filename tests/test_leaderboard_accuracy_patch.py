@@ -159,6 +159,18 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertEqual(self.worker, self.requested_worker_copy)
         self.assertEqual(self.html, self.html_copy)
 
+    def test_fixture_date_navigation_avoids_nested_retries_and_prefetches_adjacent_days(self):
+        fetch_part = self.html.split("async function fetchFixturePart(day,part){", 1)[1].split("async function prefetchFixtureDay", 1)[0]
+        self.assertIn("return api('/fixtures?date='+day+'&part='+part);", fetch_part)
+        self.assertNotIn("for(let attempt=0;attempt<3;attempt++)", fetch_part)
+        adjacent = self.html.split("function prefetchAdjacentFixtureDays(day){", 1)[1].split("const esc=", 1)[0]
+        self.assertIn("prefetchFixtureDay(key)", adjacent)
+        self.assertNotIn("setTimeout", adjacent)
+        self.assertIn("const maxAttempts=retryable?(longRoute?2:3):1", self.html)
+        self.assertIn("Number(view.matchPreviewAttempts||0)>=2", self.html)
+        self.assertIn("Number(view.absencesAttempts||0)>=2", self.html)
+
+
     def test_html_profile_cache_uses_transfermarkt_id_not_name(self):
         self.assertIn("playerCacheTmId", self.html)
         self.assertIn("skorhane.playerstats.tm.v17.", self.html)

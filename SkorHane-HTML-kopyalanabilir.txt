@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="skorhane-profile-cache" content="indexeddb-v2">
+<meta name="skorhane-profile-cache" content="indexeddb-v3">
 <link rel="preconnect" href="https://cdn.pitchapi.dev" crossorigin>
 <link rel="preconnect" href="https://media.api-sports.io" crossorigin>
 <link rel="dns-prefetch" href="//cdn.pitchapi.dev">
@@ -656,12 +656,8 @@ const writeFixtureDayCache=(day,rows)=>{
 };
 const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function fetchFixturePart(day,part){
-  let lastError=null;
-  for(let attempt=0;attempt<3;attempt++){
-    try{return await api('/fixtures?date='+day+'&part='+part);}
-    catch(error){lastError=error;if(attempt<2)await fixtureRetryDelay(300*(attempt+1)+Math.floor(Math.random()*180));}
-  }
-  throw lastError||new Error('Maç kaynağı yanıt vermedi.');
+  // api() already retries transient HTTP/network errors; avoid nesting a second 3-attempt loop.
+  return api('/fixtures?date='+day+'&part='+part);
 }
 async function prefetchFixtureDay(day){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day||''))||hasFixtureDayCache(day)||fixturePrefetching.has(day))return;
@@ -675,7 +671,7 @@ async function prefetchFixtureDay(day){
 }
 function prefetchAdjacentFixtureDays(day){
   const base=new Date(day+'T12:00:00');if(Number.isNaN(base.getTime()))return;
-  [-1,1].forEach(offset=>{const target=new Date(base);target.setDate(target.getDate()+offset);const key=ymd(target);setTimeout(()=>{if(!document.hidden)prefetchFixtureDay(key)},1000+Math.abs(offset)*350);});
+  [-1,1].forEach(offset=>{const target=new Date(base);target.setDate(target.getDate()+offset);const key=ymd(target);if(!document.hidden)prefetchFixtureDay(key);});
 }
 
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -813,7 +809,7 @@ async function api(path,timeoutOverride){
   const longRoute=/^\/(?:match-absences|tm-team-data|match-h2h|pitch-player-recent|pitch-team-standings)(?:\?|$)/.test(path);
   const ms=Number(timeoutOverride)>0?Number(timeoutOverride):(/^\/match\?/.test(path)?25000:(/^\/fixtures\?/.test(path)?12000:(longRoute?45000:30000)));
   const retryable=/^\/(?:match-absences|tm-team-data|match-h2h|standings|fixtures|pitch-player-recent|pitch-team-standings)(?:\?|$)/.test(path);
-  const maxAttempts=retryable?3:1,retryableStatuses=[408,429,500,502,503,504,520,521,522,523,524];
+  const maxAttempts=retryable?(longRoute?2:3):1,retryableStatuses=[408,429,500,502,503,504,520,521,522,523,524];
   let lastError=null;
   for(let attempt=0;attempt<maxAttempts;attempt++){
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms);
@@ -2961,7 +2957,7 @@ function matchPreviewHTML(m,view){
 }
 async function loadMatchPreviewStats(view){
   const m=view&&(view.data||view.base);
-  if(!m||view.matchCacheHydrated===false||view.matchPreviewLoading||view.matchPreviewLoaded||Number(view.matchPreviewAttempts||0)>=3||Date.now()<Number(view.matchPreviewRetryAt||0))return;
+  if(!m||view.matchCacheHydrated===false||view.matchPreviewLoading||view.matchPreviewLoaded||Number(view.matchPreviewAttempts||0)>=2||Date.now()<Number(view.matchPreviewRetryAt||0))return;
   const saved=readMatchExtra('preview',m,6*3600000);
   if(saved){
     view.matchPreview=saved;
@@ -3003,7 +2999,7 @@ async function loadMatchPreviewStats(view){
     view.matchPreviewRetryAt=Date.now()+Math.min(10000,1500*view.matchPreviewAttempts);
   }finally{
     if(cur===view){view.matchPreviewLoading=false;renderMatch();}
-    if(cur===view&&!view.matchPreviewLoaded&&view.matchPreviewAttempts<3)setTimeout(()=>{if(cur===view)loadMatchPreviewStats(view);},Math.max(100,view.matchPreviewRetryAt-Date.now()));
+    if(cur===view&&!view.matchPreviewLoaded&&view.matchPreviewAttempts<2)setTimeout(()=>{if(cur===view)loadMatchPreviewStats(view);},Math.max(100,view.matchPreviewRetryAt-Date.now()));
   }
 }
 
@@ -3509,7 +3505,7 @@ function matchRefereeStatsHTML(m,view){
 }
 async function loadMatchAbsences(view){
   if(!view||view!==cur||view.kind!=="match"||!view.data||view.matchCacheHydrated===false||view.absencesLoading||view.absencesLoaded||
-    Number(view.absencesAttempts||0)>=3||Date.now()<Number(view.absencesRetryAt||0))return;
+    Number(view.absencesAttempts||0)>=2||Date.now()<Number(view.absencesRetryAt||0))return;
   const m=view.data;if(!NS.includes(stat(m)))return;
   const saved=readMatchExtra('absences',m,30*60000);
   if(saved){view.absences=saved;view.absencesLoaded=true;renderMatch();return;}
@@ -3528,7 +3524,7 @@ async function loadMatchAbsences(view){
     view.absencesRetryAt=Date.now()+Math.min(10000,1500*view.absencesAttempts);
   }finally{
     if(cur===view){view.absencesLoading=false;renderMatch();}
-    if(cur===view&&!view.absencesLoaded&&view.absencesAttempts<3)setTimeout(()=>{if(cur===view)loadMatchAbsences(view);},Math.max(100,view.absencesRetryAt-Date.now()));
+    if(cur===view&&!view.absencesLoaded&&view.absencesAttempts<2)setTimeout(()=>{if(cur===view)loadMatchAbsences(view);},Math.max(100,view.absencesRetryAt-Date.now()));
   }
 }
 
