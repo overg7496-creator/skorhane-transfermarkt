@@ -293,6 +293,10 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("async function pitchTff1Diagnostics(env,date)", self.worker)
         fixtures_branch = self.worker.split('if (p === "/fixtures")', 1)[1].split('} else if (p === "/match")', 1)[0]
         self.assertIn('if(q.get("debugTff")==="1")', fixtures_branch)
+        debug_branch = fixtures_branch.split('if(q.get("debugTff")==="1"){', 1)[1].split('}else if (q.get("part") === "s")', 1)[0]
+        self.assertIn('pitchTff1Diagnostics(env,debugDate)', debug_branch)
+        self.assertNotIn("dayList(env", debug_branch)
+        self.assertNotIn("pitchTurkeyFirstLeagueFixturesForDay", debug_branch)
         self.assertIn("yellow_cards,red_cards,payload", self.worker)
         self.assertIn("yellowCards:yellow+secondYellow,secondYellowCards:secondYellow,redCards:red", self.worker)
         recent_query = self.worker.split("async function tmPlayerRecentMatches", 1)[1].split("function pitchPlayerStatsGroupsFromLine", 1)[0]

@@ -9948,7 +9948,15 @@ export default {
         const date = q.get("date") || todayTR;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Geçersiz tarih" }, 400);
         const ttl = date === todayTR ? 5 : date < todayTR ? 21600 : 3600;
-        if (q.get("part") === "s") {
+        // Diagnostics are intentionally isolated from the full match-list request.
+        // Running both inside one Worker invocation can exceed its subrequest budget.
+        if(q.get("debugTff")==="1"){
+          const debugDate=date.trim();
+          res=await cached("tff1-diagnostics:v1:"+debugDate,async()=>({
+            body:{source:"TFF1 diagnostics",parts:PARTS,response:[],tff1Diagnostics:await pitchTff1Diagnostics(env,debugDate)},
+            ttl:900
+          }));
+        }else if (q.get("part") === "s") {
           res = await cached("ss:" + date, async () => {
             const r = await ssDay(env, date, todayTR);
             return { body: { source: "SportScore", parts: PARTS, capped: r.capped, response: r.list }, ttl: date === todayTR ? 5 : ttl };
@@ -9958,13 +9966,8 @@ export default {
           if (!Number.isInteger(part) || part < 0 || part >= PARTS) return json({ source: "ESPN", parts: PARTS, response: [] });
           res = await cached("f:" + date + ":" + part, async () => ({
             body: { source: "ESPN + API-Football", parts: PARTS, response: await dayList(env, date, part) },
-            ttl,   // bugün 30 sn: canlı skorlar
+            ttl,
           }));
-        }
-        if(q.get("debugTff")==="1"){
-          const debugDate=(q.get("date")||todayTR).trim();
-          const diagnostics=await pitchTff1Diagnostics(env,debugDate);
-          res={...res,body:{...(res.body||{}),tff1Diagnostics:diagnostics}};
         }
       } else if (p === "/match") {
         const sm = (q.get("id") || "").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);
