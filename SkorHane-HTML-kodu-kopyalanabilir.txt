@@ -1367,25 +1367,34 @@ async function loadPitchLivePhotos(my,forceRefresh=false){
   })();
   my.pitchPhotosPromise=task;return task;
 }
-async function loadPitchLiveAnalytics(my,forceRefresh=false){
-  if(!my||my!==cur||my.kind!=="match"||!my.data||!liveS(my.data.fixture&&my.data.fixture.status&&my.data.fixture.status.short))return null;
-  const matchId=String(my.data.pitch&&my.data.pitch.id||String(my.id||"").replace(/^p:/,""));
+async function loadPitchLiveAnalytics(my,forceRefresh=false,section='all'){
+  if(!my||my!==cur||my.kind!=='match'||!my.data||!liveS(my.data.fixture&&my.data.fixture.status&&my.data.fixture.status.short))return null;
+  const matchId=String(my.data.pitch&&my.data.pitch.id||String(my.id||'').replace(/^p:/,''));
   if(!/^m_[A-Za-z0-9]{6}$/.test(matchId))return null;
+  const sectionMap={all:['advanced','network','heatmaps','momentum','shots'],ppda:['advanced'],network:['network'],heat:['heatmaps'],momentum:['momentum'],shots:['shots']};
+  const sectionKey=Object.prototype.hasOwnProperty.call(sectionMap,String(section))?String(section):'all';
+  if(!my.pitchAnalyticsLoadedSections)my.pitchAnalyticsLoadedSections=new Set();
+  if(!forceRefresh&&my.pitchAnalyticsLoadedSections.has(sectionKey))return my.data.pitch;
   if(my.pitchAnalyticsPromise)return my.pitchAnalyticsPromise;
-  if(!forceRefresh&&Date.now()-Number(my.pitchAnalyticsAt||0)<9000)return my.data.pitch;
-  my.pitchAnalyticsAt=Date.now();
   const task=(async()=>{
     try{
-      const result=await api('/pitch-match-analytics?id='+encodeURIComponent(matchId));
+      const params=new URLSearchParams({id:matchId,section:sectionKey});
+      if(forceRefresh)params.set('refresh','1');
+      const result=await api('/pitch-match-analytics?'+params.toString());
       if(cur!==my||!my.data)return null;
       const root=result&&result.data&&typeof result.data==='object'?result.data:result||{};
       const analytics=root.analytics&&typeof root.analytics==='object'?root.analytics:root;
-      const old=my.data.pitch||{};
-      const take=(key)=>analytics[key]&&typeof analytics[key]==='object'&&Object.keys(analytics[key]).length?analytics[key]:(old[key]||null);
-      my.data.pitch={...old,live:take('live'),advanced:take('advanced'),network:take('network'),heatmaps:take('heatmaps'),momentum:take('momentum'),shots:take('shots'),analyticsLive:true,analyticsCheckedAt:Date.now(),analyticsErrors:analytics.errors||{}};
+      const old=my.data.pitch||{},updates={},errors={...(old.analyticsErrors||{})};
+      for(const key of sectionMap[sectionKey]){
+        const value=analytics[key];
+        if(value&&typeof value==='object'&&Object.keys(value).length){updates[key]=value;delete errors[key];}
+        else if(analytics.errors&&analytics.errors[key])errors[key]=analytics.errors[key];
+      }
+      my.data.pitch={...old,...updates,analyticsLive:true,analyticsCheckedAt:Date.now(),analyticsErrors:errors};
+      my.pitchAnalyticsLoadedSections.add(sectionKey);
       renderMatch();return my.data.pitch;
     }catch(_){return null}
-    finally{if(cur===my){my.pitchAnalyticsPromise=null}}
+    finally{if(cur===my)my.pitchAnalyticsPromise=null}
   })();
   my.pitchAnalyticsPromise=task;return task;
 }
@@ -1415,13 +1424,13 @@ async function loadPitchMatchEnrichment(my,forceRefresh=false){
         my.pitchErr='';
         renderMatch();
         loadPitchLivePhotos(my,false);
-        if(liveS(my.data.fixture&&my.data.fixture.status&&my.data.fixture.status.short))loadPitchLiveAnalytics(my,false);
+        
         return my.data;
       }
       if(!mergePitchMatchIntoCurrent(my,j))throw new Error('PitchAPI maç verisi eksik döndü.');
       my.pitchErr='';renderMatch();
       loadPitchLivePhotos(my,false);
-      if(liveS(my.data.fixture&&my.data.fixture.status&&my.data.fixture.status.short))loadPitchLiveAnalytics(my,false);
+      
       return my.data;
     }catch(e){if(cur===my){my.pitchLookupAt=0;my.pitchLoaded=false;my.pitchErr=e&&e.message||String(e);renderMatch()}return null}
     finally{if(cur===my){my.pitchLookupBusy=false;my.pitchLookupDone=false;my.pitchLookupPromise=null}}
@@ -1669,7 +1678,7 @@ async function loadMatch(){
       rememberFinalMatch(my.data);
       const listed=state.data.find(x=>String(x.fixture.id)===String(my.id));
       if(listed){listed.fixture.status={...(listed.fixture.status||{}),short:st.short,elapsed:null};listed.goals=mergeMatchGoals(my.data.goals,listed.goals)}
-    }else if(liveS(st.short)){setLiveMinute(my.id,st.elapsed,st.short);loadPitchLiveAnalytics(my,false)}
+    }else if(liveS(st.short)){setLiveMinute(my.id,st.elapsed,st.short)}
     loadPitchLivePhotos(my,false);
     render();
   }catch(e){if(cur!==my)return;my.err=e.message||String(e);my.detailLoaded=!!my.data;my.detailLoading=false}
@@ -2595,6 +2604,10 @@ async function loadPitchMatchPlayer(my,playerId,playerName,teamName=''){
     if(!/^m_[A-Za-z0-9]{6}$/.test(matchId))throw new Error('Bu karşılaşma PitchAPI ile eşleştirilemedi; maç verisi yenilenemedi.');
     const localRows=matchPlayerSource(my.data||{});
     const localRow=localRows.find(x=>String(x.id||x.player_id||'')===String(playerId||''))||localRows.find(x=>playerName&&matchPlayerIdentityEqual(x,{name:playerName}))||{};
+    if(pitchPlayerStatItems({stats:localRow.stats}).length){
+      my.matchPlayerData={player:{...localRow,stats:localRow.stats,rating:localRow.rating??null},advanced:localRow.advanced||null};
+      return;
+    }
     const requestPlayer=String(playerId||localRow.id||localRow.player_id||'');
     const params=new URLSearchParams({id:matchId,name:String(playerName||localRow.name||'')});
     if(/^p_[A-Za-z0-9]+$/.test(requestPlayer))params.set('player',requestPlayer);
@@ -2744,7 +2757,6 @@ function pitchH2HHTML(m,override){
 }
 function luHTML(m){
   const L=m.lineups||[];
-  if(liveS(m.fixture&&m.fixture.status&&m.fixture.status.short)&&cur&&cur.kind==='match'&&!cur.pitchAnalyticsPromise&&(!m.pitch||!m.pitch.analyticsLive))loadPitchLiveAnalytics(cur,false);
   const views=[['kadro','İlk 11'],['heat','Takım ısı haritası'],['ppda','PPDA / Analiz'],['network','Pas ağı'],['momentum','Momentum'],['shots','Şut haritası']];
   cur.kview=cur.kview||'kadro';
   const nav=`<div class="pitch-views">${views.map(([k,l])=>`<button data-kview="${k}" class="${cur.kview===k?'on':''}">${l}</button>`).join('')}</div>${liveS(m.fixture&&m.fixture.status&&m.fixture.status.short)?'<div class="pitch-source-note">Canlı analizler PitchAPI’den ayrı olarak güncellenir. <button data-pitch-analytics-retry style="border:0;background:none;color:var(--acc);font:inherit;font-weight:700">Şimdi yenile</button></div>':''}`;
@@ -5857,9 +5869,9 @@ document.addEventListener('click',e=>{
   const playerBack=e.target.closest('[data-match-player-back]');
   if(playerBack&&cur&&cur.kind==='match'){cur.matchPlayerId='';cur.matchPlayerName='';cur.matchPlayerData=null;cur.matchPlayerLoading=false;cur.matchPlayerError='';renderMatch();return}
   if(e.target.closest('[data-pitch-lineup-retry]')&&cur&&cur.kind==='match'){cur.pitchLookupAt=0;loadPitchMatchEnrichment(cur,true);return}
-  if(e.target.closest('[data-pitch-analytics-retry]')&&cur&&cur.kind==='match'){cur.pitchAnalyticsAt=0;cur.pitchAnalyticsPromise=null;if(cur.data&&cur.data.pitch)cur.data.pitch.analyticsLive=false;loadPitchLiveAnalytics(cur,true);return}
+  if(e.target.closest('[data-pitch-analytics-retry]')&&cur&&cur.kind==='match'){cur.pitchAnalyticsPromise=null;if(cur.data&&cur.data.pitch)cur.data.pitch.analyticsLive=false;loadPitchLiveAnalytics(cur,true,cur.kview==='kadro'?'all':cur.kview);return}
   const kv=e.target.closest('[data-kview]');
-  if(kv&&cur&&cur.kind==='match'){cur.kview=kv.dataset.kview;renderMatch();return}
+  if(kv&&cur&&cur.kind==='match'){cur.kview=kv.dataset.kview;if(cur.kview!=='kadro'&&liveS(stat(cur.data||cur.base||{})))loadPitchLiveAnalytics(cur,false,cur.kview);renderMatch();return}
   const benchSide=e.target.closest('[data-bench-side]');
   if(benchSide&&cur&&cur.kind==='match'){cur.benchSide=benchSide.dataset.benchSide;cur.kview='kadro';renderMatch();return}
   const hs=e.target.closest('[data-hs]');
