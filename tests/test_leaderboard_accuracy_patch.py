@@ -106,7 +106,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("payload->club->>id=eq.", h2h)
         self.assertIn("payload->opponent->>id=eq.", h2h)
         self.assertNotIn("season_id=eq.", h2h)
-        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[])', self.worker)
+        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"")', self.worker)
         self.assertIn("minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq.", self.worker)
         absences = self.worker.split("async function tmMatchAbsences", 1)[1].split("async function tmHeadToHead", 1)[0]
         self.assertIn("absences_payload,injuries_payload", absences)
@@ -119,7 +119,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("const parseJson = value", self.worker)
         self.assertIn("const mergedStats = new Map()", self.worker)
         self.assertIn("tmPositionRole(tmPlayer.position)", self.worker)
-        self.assertIn("apiFootballLeagueFixtures(env, \"tur.2\", season)", self.worker)
+        self.assertIn('apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)})', self.worker)
 
     def test_cup_and_european_match_preview_falls_back_to_domestic_tm_roster(self):
         start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
@@ -307,7 +307,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("af-team-founded:v1:", self.worker)
         self.assertIn("resolveApiFootballTeam(env,lookupName)", self.worker)
         self.assertIn("foundedSource||", self.worker)
-        self.assertIn("founded:x.founded||null", self.worker)
+        self.assertIn("founded:team.founded||null", self.worker)
 
     def test_tff_first_league_date_duplicates_and_requested_league_order(self):
         self.assertIn("filter(match=>pitchIstanbulDay(match)===String(date))", self.worker)
@@ -326,11 +326,58 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("dedupeSearchItems(mergeSearchPhotos(findPlayers(full),my.fastItems||[]),type)", self.html)
 
     def test_standings_logos_have_verified_api_football_fallback_and_lineup_sizes_are_equal(self):
-        self.assertIn("standings-team-af:v1:", self.worker)
-        self.assertIn("await resolveApiFootballTeam(env,name,known)", self.worker)
+        self.assertIn("standings-team-af:v2:", self.worker)
+        self.assertIn('await resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"")', self.worker)
         self.assertIn("pitch:team-standings:v7:", self.worker)
         self.assertIn("#shBody .pitch .pp .dot,#shBody .pitch .pp.compact .dot", self.html)
         self.assertIn("width:56px!important;height:56px!important", self.html)
+
+
+
+    def test_tff1_daily_and_diagnostics_requests_are_bounded(self):
+        # The date-filtered endpoint avoids whole-season page fan-out in one Worker request.
+        daily = self.worker.split("async function apiFootballTurkeyLowerDivisionFixturesForDay", 1)[1].split("function dayFixtureQuality", 1)[0]
+        self.assertIn('apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)})', daily)
+        self.assertNotIn('apiFootballLeagueFixtures(env,"tur.2",', daily)
+        diagnostics = self.worker.split("async function pitchTff1Diagnostics", 1)[1].split("async function pitchTurkeyFirstLeagueFixturesForDay", 1)[0]
+        self.assertIn('apiFootballJSON(env,"/fixtures",{league:"204",season:String(year),date:String(date)})', diagnostics)
+        self.assertNotIn("apiFootballLeagueFixtures(env,", diagnostics)
+
+    def test_turkish_team_logo_lookup_uses_ascii_query_and_country_aware_aliases(self):
+        self.assertIn("const raw=String(q).trim(),ascii=nkp(raw)", self.worker)
+        self.assertIn('"amed sportif":["amed sportif faaliyetler","amedspor","amed sfk","amedspor sfk"]', self.worker)
+        self.assertIn('"rizespor":["caykur rizespor","caykur rizespor sk","rizespor"]', self.worker)
+        self.assertIn('async function enrichStandingsTeamLogos(env,tables,countryHint="") {', self.worker)
+        self.assertIn("country:team.country||\"\"", self.worker)
+        self.assertIn('META[code]&&META[code][3]||""', self.worker)
+
+    def test_pitch_league_alias_object_has_no_duplicate_england_league_one_key(self):
+        aliases = self.worker.split("const PITCH_LEAGUE_ALIASES = {", 1)[1].split("\n};", 1)[0]
+        self.assertEqual(aliases.count('"eng.3":'), 1)
+        self.assertIn('"eng.3":["League One","EFL League One"]', aliases)
+
+
+
+    def test_tff1_daily_and_diagnostics_requests_are_bounded(self):
+        daily = self.worker.split("async function apiFootballTurkeyLowerDivisionFixturesForDay", 1)[1].split("function dayFixtureQuality", 1)[0]
+        self.assertIn('apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)})', daily)
+        self.assertNotIn('apiFootballLeagueFixtures(env,"tur.2",', daily)
+        diagnostics = self.worker.split("async function pitchTff1Diagnostics", 1)[1].split("async function pitchTurkeyFirstLeagueFixturesForDay", 1)[0]
+        self.assertIn('apiFootballJSON(env,"/fixtures",{league:"204",season:String(year),date:String(date)})', diagnostics)
+        self.assertNotIn("apiFootballLeagueFixtures(env,", diagnostics)
+
+    def test_turkish_team_logo_lookup_uses_ascii_query_and_country_aware_aliases(self):
+        self.assertIn("const raw=String(q).trim(),ascii=nkp(raw)", self.worker)
+        self.assertIn('"amed sportif":["amed sportif faaliyetler","amedspor","amed sfk","amedspor sfk"]', self.worker)
+        self.assertIn('"rizespor":["caykur rizespor","caykur rizespor sk","rizespor"]', self.worker)
+        self.assertIn('async function enrichStandingsTeamLogos(env,tables,countryHint="") {', self.worker)
+        self.assertIn('resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"")', self.worker)
+        self.assertIn('META[code]&&META[code][3]||""', self.worker)
+
+    def test_pitch_league_alias_object_has_no_duplicate_england_league_one_key(self):
+        aliases = self.worker.split("const PITCH_LEAGUE_ALIASES = {", 1)[1].split("\n};", 1)[0]
+        self.assertEqual(aliases.count('"eng.3":'), 1)
+        self.assertIn('"eng.3":["League One","EFL League One"]', aliases)
 
 
 if __name__ == "__main__":

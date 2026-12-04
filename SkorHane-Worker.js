@@ -199,51 +199,32 @@ function listMatch(code, ev) {
     goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
   };
 }
-async function apiFootballTurkeyLowerDivisionFixturesForDay(env, date) {
-  if (!apiFootballKey(env)) return [];
-  const divisions = {
-    "204": { code: "tur.2", name: "TFF 1. Lig" },
-    "318": { code: "af-318", name: "TFF 2. Lig" },
-    "321": { code: "af-321", name: "TFF 3. Lig" }
+async function apiFootballTurkeyLowerDivisionFixturesForDay(env,date){
+  if(!apiFootballKey(env))return [];
+  const parsed=new Date(String(date)+"T12:00:00Z");
+  if(Number.isNaN(parsed.getTime()))return [];
+  const year=parsed.getUTCMonth()>=6?parsed.getUTCFullYear():parsed.getUTCFullYear()-1;
+  const divisions={
+    "204":{code:"tur.2",name:"TFF 1. Lig"},
+    "318":{code:"af-318",name:"TFF 2. Lig"},
+    "321":{code:"af-321",name:"TFF 3. Lig"}
   };
-  let dailyRows = [];
-  try {
-    const result = await cached("af-fixtures-day:" + date, async () => ({
-      body: await apiFootballPaged(env, "/fixtures", { date: String(date) }, 5), ttl: 900
-    }));
-    dailyRows = Array.isArray(result.body && result.body.response) ? result.body.response : [];
-  } catch (_) {}
-
-  const mapped = rows => (rows || []).flatMap(item => {
-    const league = item && item.league || {};
-    const division = divisions[String(league.id || "")];
-    if (!division) return [];
-    const match = apiFootballFixtureMatch(item, division.code);
-    match.league = {
-      ...(match.league || {}), id: Number(league.id), code: division.code,
-      name: division.name, country: "Türkiye", round: league.round || "",
-      logo: league.logo || "https://media.api-sports.io/football/leagues/" + league.id + ".png"
-    };
-    return match.teams && match.teams.home && match.teams.home.name &&
-      match.teams.away && match.teams.away.name ? [match] : [];
-  });
-
-  let fixtures = mapped(dailyRows);
-  // The daily API endpoint has occasionally returned an incomplete result set.
-  // Fall back to the full 2026/27 league schedule for TFF 1. Lig only when today's
-  // daily response did not contain a TFF 1. Lig fixture.
-  if (!fixtures.some(match => match.league && match.league.code === "tur.2")) {
-    try {
-      const season = seasonStartYear();
-      const seasonal = await apiFootballLeagueFixtures(env, "tur.2", season);
-      const fromSeason = (seasonal || []).filter(match =>
-        istDay(match.fixture && match.fixture.date || "") === String(date)
-      );
-      fixtures = fixtures.concat(fromSeason);
-    } catch (_) {}
-  }
-
-  return dedupeDayFixtures(fixtures);
+  const results=await Promise.all(Object.entries(divisions).map(async([id,division])=>{
+    try{
+      const result=await cached("af-lower-division-fixtures-day:v1:"+id+":"+year+":"+date,async()=>({
+        body:await apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)}),ttl:900
+      }));
+      return (result.body&&Array.isArray(result.body.response)?result.body.response:[]).map(item=>{
+        const match=apiFootballFixtureMatch(item,division.code),league=item&&item.league||{};
+        match.league={
+          ...(match.league||{}),id:Number(league.id||id),code:division.code,name:division.name,country:"Türkiye",
+          round:league.round||"",logo:league.logo||"https://media.api-sports.io/football/leagues/"+id+".png"
+        };
+        return match.teams&&match.teams.home&&match.teams.home.name&&match.teams.away&&match.teams.away.name?match:null;
+      }).filter(Boolean);
+    }catch(_){return []}
+  }));
+  return dedupeDayFixtures(results.flat());
 }
 
 function dayFixtureQuality(match) {
@@ -296,7 +277,7 @@ async function pitchTff1Diagnostics(env,date) {
       const matches=await pitchLeagueMatches(env,league.id,league.season,"all");
       const forDay=matches.filter(match=>pitchIstanbulDay(match)===String(date));
       const upcoming=matches.filter(match=>{
-        const d=pitchIstanbulDay(match);return d>=String(date)&&d<=String(date).slice(0,4)+"-12-31";
+        const day=pitchIstanbulDay(match);return day>=String(date)&&day<=String(date).slice(0,4)+"-12-31";
       }).sort((a,b)=>String(pitchDateString(a)).localeCompare(String(pitchDateString(b)))).slice(0,12);
       out.pitch={leagueId:league.id,league:league.name,season:league.season,totalMatches:matches.length,dayCount:forDay.length,
         dayMatches:forDay.map(match=>({date:pitchDateString(match),localDate:pitchIstanbulDay(match),home:match.home_team&&match.home_team.name,away:match.away_team&&match.away_team.name})),
@@ -305,12 +286,13 @@ async function pitchTff1Diagnostics(env,date) {
   }else out.pitch={error:"PITCH_API_KEY not configured"};
   if(apiFootballKey(env)){
     try{
-      const daily=await apiFootballPaged(env,"/fixtures",{date:String(date)},5);
-      const dailyRows=(daily.response||[]).filter(item=>String(item.league&&item.league.id||"")==="204");
-      const seasonal=await apiFootballLeagueFixtures(env,"tur.2",year);
-      const seasonRows=seasonal.filter(match=>istDay(match.fixture&&match.fixture.date||"")===String(date));
-      out.apiFootball={dailyCount:dailyRows.length,dailyMatches:dailyRows.slice(0,10).map(item=>({date:item.fixture&&item.fixture.date,home:item.teams&&item.teams.home&&item.teams.home.name,away:item.teams&&item.teams.away&&item.teams.away.name})),
-        seasonCount:seasonRows.length,seasonMatches:seasonRows.slice(0,10).map(item=>({date:item.fixture&&item.fixture.date,home:item.teams&&item.teams.home&&item.teams.home.name,away:item.teams&&item.teams.away&&item.teams.away.name}))};
+      const daily=await cached("af-lower-division-fixtures-day:v1:204:"+year+":"+date,async()=>({
+        body:await apiFootballJSON(env,"/fixtures",{league:"204",season:String(year),date:String(date)}),ttl:900
+      }));
+      const dailyRows=Array.isArray(daily.body&&daily.body.response)?daily.body.response:[];
+      out.apiFootball={dailyCount:dailyRows.length,dailyMatches:dailyRows.slice(0,10).map(item=>({
+        date:item.fixture&&item.fixture.date,home:item.teams&&item.teams.home&&item.teams.home.name,away:item.teams&&item.teams.away&&item.teams.away.name
+      })),query:{league:"204",season:String(year),date:String(date)}};
     }catch(error){out.apiFootball={error:String(error&&error.message||error)};}
   }else out.apiFootball={error:"API_FOOTBALL_KEY not configured"};
   return out;
@@ -1846,7 +1828,7 @@ const PITCH_COUNTRY_CODES = {
 const PITCH_LEAGUE_ALIASES = {
   "tur.1":["Super Lig","Süper Lig"], "tur.2":["1. Lig","First League","TFF 1. Lig","Trendyol 1. Lig","Trendyol First League"],
   "tur.cup":["Turkish Cup","Turkey Cup","Turkish Cup Competition","Türkiye Kupası"],
-  "eng.1":["Premier League"], "eng.2":["Championship"], "eng.3":["League One"], "eng.4":["League Two"],
+  "eng.1":["Premier League"], "eng.2":["Championship"], "eng.3":["League One","EFL League One"], "eng.4":["League Two"],
   "esp.1":["La Liga","Primera Division"], "esp.2":["La Liga 2","Segunda Division"],
   "ger.1":["Bundesliga","1. Bundesliga"], "ger.2":["2. Bundesliga"],
   "ita.1":["Serie A"], "ita.2":["Serie B"], "fra.1":["Ligue 1"], "fra.2":["Ligue 2"],
@@ -1871,7 +1853,6 @@ const PITCH_LEAGUE_ALIASES = {
   "cze.1":["Czech First League","Czech 1. Liga","Chance Liga","1. Liga"],
   "usa.mls_next_pro":["MLS Next Pro","MLS Next Pro League"],
   "usa.usl.1":["USL Championship"],
-  "eng.3":["League One","EFL League One"],
   "bra.2":["Brasileirao Serie B","Brasileirão Série B","Campeonato Brasileiro Serie B","Brazilian Serie B"],
   "qat.1":["Qatar Stars League","Stars League"],
   "uae.1":["UAE Pro League","UAE ADNOC Pro League"],
@@ -3139,8 +3120,9 @@ async function attachCareerTeamLogos(env, rows) {
   return rows;
 }
 
-async function enrichStandingsTeamLogos(env,tables) {
+async function enrichStandingsTeamLogos(env,tables,countryHint="") {
   const refs=[];
+  const countryCacheKey=value=>{const key=nkp(value);return key==="turkiye"?"turkey":key;};
   for(const table of Array.isArray(tables)?tables:[])for(const row of Array.isArray(table&&table.rows)?table.rows:[]){
     if(!row||!row.team||!row.team.name)continue;
     const target={"Takım":row.team.name,logo:String(row.team.logo||""),
@@ -3156,12 +3138,13 @@ async function enrichStandingsTeamLogos(env,tables) {
         const name=String(ref.target["Takım"]||"").trim(),known=String(ref.target.teamAfId||"");
         if(!name)return;
         try{
-          const resolved=await cached("standings-team-af:v1:"+teamSearchKey(name),async()=>{
-            const team=await resolveApiFootballTeam(env,name,known);
+          const resolved=await cached("standings-team-af:v2:"+countryCacheKey(countryHint||ref.row.team.country||"") + ":"+teamSearchKey(name),async()=>{
+            const team=await resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"");
             return {body:team||null,ttl:team&&team.logo?604800:3600};
           });
           const team=resolved.body;if(!team||!team.verified)return;
           if(team.id){ref.row.team.afId=String(team.id);ref.target.teamAfId=String(team.id);}
+          if(team.country)ref.row.team.country=team.country;
           const candidates=[team.logo,team.id?"https://media.api-sports.io/football/teams/"+encodeURIComponent(team.id)+".png":""]
             .filter((value,index,array)=>/^https?:\/\//i.test(String(value||""))&&array.indexOf(value)===index);
           if(candidates.length){ref.target.logoCandidates=candidates;ref.target.logo=candidates[0];}
@@ -3961,11 +3944,22 @@ async function tsdbTeamSearch(q) {
 }
 async function apiFootballTeamSearch(env,q){
   if(!apiFootballKey(env)||String(q||"").trim().length<3)return [];
-  const j=await apiFootballJSON(env,"/teams",{search:String(q).trim()});
-  return (j.response||[]).map(x=>x.team||{}).filter(x=>x.name).map(x=>({
-    name:x.name,af:String(x.id||""),apiLogo:x.logo||"",logo:x.logo||"",founded:x.founded||null,
-    team:[x.country,x.code].filter(Boolean).join(" · ")
-  }));
+  const raw=String(q).trim(),ascii=nkp(raw),queries=[...new Set([ascii,raw].filter(value=>value&&value.length>=3))],found=new Map();
+  for(const term of queries){
+    try{
+      const result=await apiFootballJSON(env,"/teams",{search:term});
+      for(const item of result.response||[]){
+        const team=item&&item.team||{};if(!team.name)continue;
+        const id=String(team.id||"");if(!id)continue;
+        found.set(id,{
+          name:team.name,af:id,apiLogo:team.logo||"",logo:team.logo||"",founded:team.founded||null,
+          country:team.country||"",team:[team.country,team.code].filter(Boolean).join(" · ")
+        });
+      }
+      if(found.size)break;
+    }catch(_){}
+  }
+  return [...found.values()];
 }
 const AF_COUNTRY_NAMES = {
   turkiye:"Turkey", ingiltere:"England", ispanya:"Spain", almanya:"Germany", italya:"Italy", fransa:"France",
@@ -9268,38 +9262,69 @@ async function rosterEspn(code, id) {
       return { name, number: a.jersey || "", pos: normalizeRosterPos((a.position && (a.position.abbreviation || a.position.displayName)) || ""), age: a.age || "", nat: a.citizenship || "", espnPlayerId: a.id == null ? "" : String(a.id), photo, photos: [espnPhoto, ph[name]].filter((x,i,a)=>x&&a.indexOf(x)===i) };
   }).filter(x => x.name);
 }
-async function resolveApiFootballTeam(env, name, knownId = "") {
-  const expected = careerTeamLogoLookupName(name);
-  const expectedKey = teamSearchKey(expected);
-  if (!expectedKey || !apiFootballKey(env)) return null;
-  const enrich = async base => {
-    if (!base || !base.id) return base;
-    try {
-      const detail = await cached("af-team-detail:v1:" + String(base.id), async () => ({ body: await apiFootballJSON(env, "/teams", { id: String(base.id) }), ttl: 86400 }));
-      const record = (detail.body.response || [])[0] || {}, team = record.team || {}, venue = record.venue || {};
-      if (team.name && teamSearchKey(team.name) !== expectedKey) return base;
-      return { ...base, name: team.name || base.name, logo: team.logo || base.logo || "", country: team.country || base.country || "", founded: team.founded || base.founded || null, venue: venue.name || "", city: venue.city || "", verified: true };
-    } catch (_) { return base; }
+async function resolveApiFootballTeam(env,name,knownId="",preferredCountry=""){
+  const expected=careerTeamLogoLookupName(name),expectedKey=teamSearchKey(expected);
+  if(!expectedKey||!apiFootballKey(env))return null;
+  const aliases={
+    "amed sportif":["amed sportif faaliyetler","amedspor","amed sfk","amedspor sfk"],
+    "kasimpasa":["kasimpasa sk","kasimpasa"],
+    "rizespor":["caykur rizespor","caykur rizespor sk","rizespor"]
   };
-  if (knownId && /^\d+$/.test(String(knownId))) {
-    try {
-      const j = await apiFootballJSON(env, "/teams", { id: String(knownId) });
-      const t = ((j.response || [])[0] || {}).team || {};
-      // A stale/mismatched provider ID (e.g. a reserve/loan-labelled entry)
-      // must never override the visible club name.
-      if (t.id && teamSearchKey(t.name || "") === expectedKey) {
-        const record = (j.response || [])[0] || {}, venue = record.venue || {};
-        return { id: String(t.id), name: t.name || expected, logo: t.logo || "", country: t.country || "", founded: t.founded || null, venue: venue.name || "", city: venue.city || "", verified: true };
+  const aliasKeys=new Set([expectedKey,...(aliases[expectedKey]||[]).map(teamSearchKey)]);
+  const matchesName=value=>{
+    const key=teamSearchKey(value);
+    return !!key&&([...aliasKeys].some(alias=>key===alias||(Math.min(key.length,alias.length)>=6&&(key.includes(alias)||alias.includes(key)))));
+  };
+  const countryKey=value=>{
+    const key=nkp(value);
+    return key==="turkiye"?"turkey":key;
+  };
+  const preferred=countryKey(preferredCountry);
+  const inCountry=team=>{
+    if(!preferred||!team||!team.country)return true;
+    const candidate=countryKey(team.country);
+    return candidate===preferred||candidate.includes(preferred)||preferred.includes(candidate);
+  };
+  const senior=team=>!/(women|ladies|femenino|feminino|\bu\s?\d{2}\b|youth|academy|reserve|reserves|b team)/i.test(String(team&&team.name||""));
+  const enrich=async base=>{
+    if(!base||!base.id)return base;
+    try{
+      const detail=await cached("af-team-detail:v1:"+String(base.id),async()=>({body:await apiFootballJSON(env,"/teams",{id:String(base.id)}),ttl:86400}));
+      const record=(detail.body.response||[])[0]||{},team=record.team||{},venue=record.venue||{};
+      if(team.name&&!matchesName(team.name))return base;
+      if(preferred&&!inCountry({country:team.country||base.country}))return base;
+      return {...base,name:team.name||base.name,logo:team.logo||base.logo||"",country:team.country||base.country||"",founded:team.founded||base.founded||null,
+        venue:venue.name||"",city:venue.city||"",verified:true};
+    }catch(_){return base;}
+  };
+  if(knownId&&/^\d+$/.test(String(knownId))){
+    try{
+      const result=await apiFootballJSON(env,"/teams",{id:String(knownId)}),record=(result.response||[])[0]||{},team=record.team||{},venue=record.venue||{};
+      if(team.id&&matchesName(team.name||"")&&inCountry({country:team.country||""})){
+        return {id:String(team.id),name:team.name||expected,logo:team.logo||"",country:team.country||"",founded:team.founded||null,
+          venue:venue.name||"",city:venue.city||"",verified:true};
       }
-    } catch (_) {}
+    }catch(_){}
   }
-  if (expected.length < 3) return null;
-  const found = await apiFootballTeamSearch(env, expected);
-  const exact = found.filter(x => teamSearchKey(x.name) === expectedKey);
-  if (exact.length === 1) return enrich({ id: exact[0].af, name: exact[0].name, logo: exact[0].logo || exact[0].apiLogo || "", country: exact[0].team || "", founded: exact[0].founded || null, verified: true });
-  if (!exact.length) {
-    const loose = found.filter(x => nameLike(teamSearchKey(x.name), expectedKey) || nameLike(expectedKey, teamSearchKey(x.name)));
-    if (loose.length === 1) return enrich({ id: loose[0].af, name: loose[0].name, logo: loose[0].logo || loose[0].apiLogo || "", country: loose[0].team || "", verified: true });
+  if(expected.length<3)return null;
+  const found=await apiFootballTeamSearch(env,expected);
+  const countryMatches=found.filter(inCountry),pool=(countryMatches.length?countryMatches:found).filter(senior);
+  const exact=pool.filter(item=>aliasKeys.has(teamSearchKey(item.name)));
+  if(exact.length===1)return enrich({id:exact[0].af,name:exact[0].name,logo:exact[0].logo||exact[0].apiLogo||"",
+    country:exact[0].country||"",founded:exact[0].founded||null,verified:true});
+  const loose=pool.filter(item=>matchesName(item.name));
+  if(loose.length===1)return enrich({id:loose[0].af,name:loose[0].name,logo:loose[0].logo||loose[0].apiLogo||"",
+    country:loose[0].country||"",founded:loose[0].founded||null,verified:true});
+  if(loose.length>1){
+    const score=item=>{
+      const key=teamSearchKey(item.name);
+      if(aliasKeys.has(key))return 100;
+      if(key.startsWith(expectedKey)||expectedKey.startsWith(key))return 60;
+      return 40;
+    };
+    const best=Math.max(...loose.map(score)),top=loose.filter(item=>score(item)===best);
+    if(top.length===1)return enrich({id:top[0].af,name:top[0].name,logo:top[0].logo||top[0].apiLogo||"",
+      country:top[0].country||"",founded:top[0].founded||null,verified:true});
   }
   return null;
 }
@@ -10520,7 +10545,7 @@ export default {
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
         res=await cached("pitch:team-standings:v7:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
-          await enrichStandingsTeamLogos(env,data.tables||[]);
+          await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"");
           return {body:data,ttl:1800};
         });
       } else if (p === "/match-h2h") {
@@ -10707,7 +10732,7 @@ export default {
               body.tables=pitchTable.tables||[];body.tableType=pitchTable.tableType||"";
               body.tableMessage=pitchTable.message||"";body.standingsSource="PitchAPI"; } catch (_) {}
           }
-          if (Array.isArray(body.tables) && body.tables.length) await enrichStandingsTeamLogos(env, body.tables);
+          if (Array.isArray(body.tables) && body.tables.length) await enrichStandingsTeamLogos(env,body.tables,META[code]&&META[code][3]||"");
           const leaderFailed = !!(body.errors && (body.errors.goals || body.errors.assists));
           return { body, ttl: leaderFailed ? 60 : 900 };
         });
@@ -10726,7 +10751,7 @@ export default {
               }
             }catch(_){}
           }
-          await enrichStandingsTeamLogos(env, tables);
+          await enrichStandingsTeamLogos(env,tables,META[code]&&META[code][3]||"");
           return { body: { tables,rounds,season: year,tableType,message,source }, ttl: tables.length||rounds.length ? 1800 : 300 };
         });
       } else {

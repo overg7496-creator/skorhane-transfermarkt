@@ -97,10 +97,14 @@ jobs:
               const rows = Array.isArray(body.matches) ? body.matches : [];
               const rated = rows.filter(row => row && row.rating != null && Number.isFinite(Number(row.rating))).length;
               const metricGroups = Array.isArray(body.metricSummary) ? body.metricSummary.length : 0;
+              if (!rows.length || !rated || !metricGroups) throw new Error("Oyuncu formunda maç puanı/istatistik grubu eksik: " + rows.length + "/" + rated + "/" + metricGroups);
               console.log(label + ": " + rows.length + " maç · " + rated + " puan · " + metricGroups + " istatistik grubu · kaynak " + String(body.source || "yok"));
               console.log("player diagnostics: " + JSON.stringify(body.debug || {}).slice(0, 5000));
             } else if (label === "TFF 1. Lig data-source diagnostics") {
-              console.log(label + ": keys=" + Object.keys(body || {}).join(",") + " · " + JSON.stringify(body.tff1Diagnostics || {}).slice(0, 5000));
+              const diagnostics = body.tff1Diagnostics || {};
+              const providerErrors = [diagnostics.pitch && diagnostics.pitch.error, diagnostics.apiFootball && diagnostics.apiFootball.error].filter(Boolean);
+              if (providerErrors.some(error => /Too many subrequests/i.test(String(error)))) throw new Error("TFF 1. Lig teşhisi Worker alt-istek sınırına takıldı: " + providerErrors.join(" | "));
+              console.log(label + ": keys=" + Object.keys(body || {}).join(",") + " · " + JSON.stringify(diagnostics).slice(0, 5000));
             } else if (label === "TFF 1. Lig next round fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               const tff1 = rows.filter(row => row.league && row.league.code === "tur.2");
@@ -108,8 +112,10 @@ jobs:
             } else if (label === "PitchAPI league standings and logos") {
               const rows = (body.tables || []).flatMap(table => table.rows || []);
               const withLogo = rows.filter(row => row.team && (row.team.logo || (row.team.logoCandidates || []).length)).length;
+              const missing = rows.filter(row => !row.team || !(row.team.logo || (row.team.logoCandidates || []).length)).map(row => row.team && row.team.name || "unknown");
               console.log(label + ": " + rows.length + " takım · " + withLogo + " arma mevcut");
-              console.log("missing standings logos: " + JSON.stringify(rows.filter(row => !row.team || !(row.team.logo || (row.team.logoCandidates || []).length)).map(row => row.team && row.team.name || "unknown")));
+              console.log("missing standings logos: " + JSON.stringify(missing));
+              if (!rows.length || missing.length) throw new Error("Puan tablosunda eksik takım arması var: " + JSON.stringify(missing));
             } else if (label === "daily fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               const tff1 = rows.filter(row => row.league && row.league.code === "tur.2").length;
