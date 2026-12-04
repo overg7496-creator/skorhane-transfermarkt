@@ -100,7 +100,7 @@ class PlayerProfileFallbackTests(unittest.TestCase):
         self.assertIn("priority-seven-current-season", helper)
         self.assertIn("const enforceCompetition=competitionIds.length>0&&scopedRows.length>0", helper)
         self.assertIn("if(enforceCompetition&&itemCompetition", helper)
-        self.assertIn('"match-absences-transfermarkt:v4:"', self.worker)
+        self.assertIn('"match-absences-transfermarkt:v5:"', self.worker)
 
     def test_transfer_logos_use_transfermarkt_png_from_resolved_club_id(self):
         player = self.worker.split("async function tmPlayer(env, id, preparedBundle = null)", 1)[1].split("async function tsdbPlayer", 1)[0]
