@@ -1907,7 +1907,7 @@ const PITCH_COUNTRY_DIRECT_CODES = new Set([
   "LVA","NED","NOR","POL","POR","ROU","RUS","SCO","SRB","SVK","ESP","SWE","SUI","TUR","WAL","NIR",
   "ARG","BOL","BRA","CHI","COL","ECU","PAR","PER","VEN","CAN","MEX","USA","AUS","CHN","IND",
   "JPN","QAT","KSA","KOR","THA","UAE","EGY","RSA","UEFA","EUROPE","INTERNATIONAL","WORLD",
-  "CONMEBOL","CONCACAF","ASIA","AFRICA"
+  "CONMEBOL","CONCACAF","AFC","CAF","FIFA","ASIA","AFRICA"
 ]);
 function pitchCountryCode(value) {
   if (value && typeof value === "object") {
