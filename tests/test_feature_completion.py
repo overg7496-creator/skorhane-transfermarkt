@@ -29,6 +29,8 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("secrets.FELIPE_API_BASE", DEPLOY_WORKFLOW)
         self.assertIn("secrets.TRANSFERMARKT_API_BASE", DEPLOY_WORKFLOW)
         self.assertIn("FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}", DEPLOY_WORKFLOW)
+        self.assertIn("Check optional Transfermarkt achievements proxy", DEPLOY_WORKFLOW)
+        self.assertIn("TRANSFERMARKT_API_BASE_PRESENT", DEPLOY_WORKFLOW)
 
     def test_player_achievement_tab_loads_on_demand_and_can_retry(self):
         self.assertIn("async function loadPlayerAchievements(view,force=false)", HTML)
