@@ -4330,7 +4330,7 @@ function loadTeamData(my){
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
     my.rosterNote='';my.rerr='';
-    my.tmTeamStats=db.teamStats||{};my.pitchTeamStats=null;my.pitchTeamStatsLoading=false;my.pitchTeamStatsError='';
+    my.tmTeamStats=db.teamStats||{};
     if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
     else {const previousTeam=my.data.team||{},tmTeam=db.team||{};my.data={...my.data,team:{...previousTeam,...tmTeam,founded:tmTeam.founded??previousTeam.founded??null,championships:tmTeam.championships??previousTeam.championships??previousTeam.titles??null,logo:tmTeam.logo||previousTeam.logo||"",country:tmTeam.country||previousTeam.country||""},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};}
     renderTeam();
@@ -4465,7 +4465,7 @@ async function loadPitchTeamStats(my){
   const req=++my.pitchTeamStatsReq,season=Number(my.season)||currentTeamSeason(),team=String(my.raw||my.name||'').trim();
   renderTeam();
   const totals={matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,penaltyGoals:0,penaltyEventsKnownMatches:0,penaltyEventsAllKnown:false};
-  const players=new Map(),failed=[],successful=[],totalMatchesByCode={};
+  const players=new Map(),failed=[],successful=[],totalMatchesByCode={};let failedMatchCount=0;
   const rosterRows=Array.isArray(my.roster)?my.roster:Array.isArray(my.data&&my.data.roster)?my.data.roster:[];
   const rosterByName=new Map(rosterRows.map(player=>[pitchClientTeamKey(player.name||''),player]));
   const addPlayer=source=>{
@@ -4494,6 +4494,7 @@ async function loadPitchTeamStats(my){
           if(!page||!Array.isArray(page.players))throw new Error(page&&page.error||'PitchAPI oyuncu istatistikleri boş döndü.');
           if(pageCount===0)competitionMatches=Number(page.totalMatches)||0;
           const summary=page.team||{};
+          failedMatchCount+=Number(page.failedMatches)||0;
           for(const key of Object.keys(totals))if(key!=='penaltyEventsAllKnown')totals[key]+=Number(summary[key])||0;
           if(summary.penaltyEventsAllKnown===false)totals.penaltyEventsAllKnown=false;
           for(const player of page.players)addPlayer(player);
@@ -4521,7 +4522,7 @@ async function loadPitchTeamStats(my){
     const playerMap=Object.fromEntries(playerRows.map(player=>[String(player.id),player]));
     totals.penaltyEventsAllKnown=totals.matches>0&&totals.penaltyEventsKnownMatches>=totals.matches;
     my.pitchTeamStats={team:totals,players:playerMap,done:true,totalMatches:Object.values(totalMatchesByCode).reduce((sum,value)=>sum+value,0),
-      failedMatches:0,source:'PitchAPI',competitions:successful,totalMatchesByCode,ratingSource:'PitchAPI'};
+      failedMatches:failedMatchCount,source:'PitchAPI',competitions:successful,totalMatchesByCode,ratingSource:'PitchAPI'};
     my.pitchTeamStatsFailedCompetitions=failed;my.pitchTeamStatsError='';
     my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar · PitchAPI':(selected&&selected.name||requested)+' · PitchAPI';
   }catch(error){
@@ -4631,6 +4632,7 @@ function renderTeam(){
     if(cur.pitchTeamHistoryLoading)h+='<div class="empty">Son 5 sezonun verileri PitchAPI’den alınıyor…</div>';
     else if(chartPoints.length){
       h+='<div class="team-summary-history-chart"><svg viewBox="0 0 316 112" role="img" aria-label="Son beş sezon takım lig sıralaması"><path d="'+historyPath+'" fill="none" stroke="#20d879" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>'+chartPoints.map(point=>'<circle cx="'+point.x.toFixed(1)+'" cy="'+point.y.toFixed(1)+'" r="4" fill="#39e58a"></circle><text x="'+point.x.toFixed(1)+'" y="'+Math.max(11,point.y-9).toFixed(1)+'" text-anchor="middle">'+point.rank+'.</text>').join('')+'</svg><div class="team-summary-history-years">'+history.map(row=>'<span>'+esc(String(row.season||row.year))+'</span>').join('')+'</div></div>';
+      h+='<div class="team-summary-history-details">'+history.map(row=>'<div><b>'+esc(String(row.season||row.year))+'</b><span>'+(row.rank?esc(row.rank+'. sıra'):'Sıralama yok')+'</span><small>'+(row.points!=null?esc(row.points+' puan'):'')+(row.wins!=null?' · '+esc(row.wins+'G '+(row.draws||0)+'B '+(row.losses||0)+'M'):'')+'</small></div>').join('')+'</div>';
       if(history.some(row=>!row.available))h+='<small class="team-summary-history-note">Bazı sezonlarda bu turnuva için sıralama kaydı bulunmuyor.</small>';
     }else h+='<div class="empty">'+esc(cur.pitchTeamHistoryError||history.find(row=>row.message)&&history.find(row=>row.message).message||'Bu turnuva için lig sıralaması verisi bulunamadı.')+'</div>';
     h+='</section>';
@@ -6702,6 +6704,11 @@ document.addEventListener('click',e=>{
 #shBody .team-summary-history-chart svg text{fill:#eaf4ec;font-size:10px;font-weight:800}
 #shBody .team-summary-history-years{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;color:#93a397;text-align:center;font-size:8px}
 #shBody .team-summary-history-note{display:block;color:#87978c;font-size:9px;margin-top:7px}
+#shBody .team-summary-history-details{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:9px}
+#shBody .team-summary-history-details>div{min-width:0;background:#18231c;border-radius:8px;padding:6px 3px;text-align:center}
+#shBody .team-summary-history-details b{display:block;color:#cbd9ce;font-size:8px;white-space:nowrap}
+#shBody .team-summary-history-details span{display:block;color:#52d98b;font-weight:800;font-size:9px;margin-top:3px}
+#shBody .team-summary-history-details small{display:block;color:#92a197;font-size:7px;line-height:1.2;margin-top:3px}
 #shBody .team-summary-achievements-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 #shBody .team-summary-achievements-list>div{min-width:0;background:#18231c;border:1px solid #29372e;border-radius:9px;padding:8px 4px;text-align:center}
 #shBody .team-summary-achievements-list b{display:block;color:#f3c84d;font-size:16px}
