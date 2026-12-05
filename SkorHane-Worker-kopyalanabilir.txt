@@ -2035,7 +2035,16 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   if (regionCodes.has(expectedCountry)) expectedCountry = "";
   const countryAliasMap={ENG:["GBR"],SCO:["GBR"],WAL:["GBR"],NIR:["GBR"]};
   const countryAliases = new Set([expectedCountry,...(countryAliasMap[expectedCountry]||[])].filter(Boolean));
-  const europeanCompetition=/^(uefa\.|fifa\.|conmebol\.|concacaf\.|caf\.|afc\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
+  const regionMatch=String(code||"").match(/^(uefa|fifa|conmebol|concacaf|caf|afc)\\./i);
+  const competitionRegion=(regionMatch&&regionMatch[1].toLowerCase())||(pitchNorm(meta[3])==="avrupa"?"uefa":"");
+  const regionCountryAliases={
+    uefa:new Set(["UEFA","EUROPE","EUR","EU","INTERNATIONAL","INT"]),
+    fifa:new Set(["WORLD","INTERNATIONAL","INT","FIFA"]),
+    conmebol:new Set(["CONMEBOL","SOUTH AMERICA","INTERNATIONAL","INT"]),
+    concacaf:new Set(["CONCACAF","NORTH AMERICA","INTERNATIONAL","INT"]),
+    caf:new Set(["CAF","AFRICA","INTERNATIONAL","INT"]),
+    afc:new Set(["AFC","ASIA","INTERNATIONAL","INT"])
+  };
   const itemCountry=item=>{
     const values=[...pitchLeagueCountryCodes(item)];
     return values.find(value=>value!=="GBR")||values[0]||"";
@@ -2051,32 +2060,11 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
       }
     }
   }
-  if(europeanCompetition){
-    const europe=matches.filter(item=>["UEFA","EUR","EU","EUROPE","INT","INTERNATIONAL"].includes(itemCountry(item)));
-    if(europe.length)candidates=europe;
+  if(competitionRegion){
+    const acceptedRegions=regionCountryAliases[competitionRegion];
+    const regionMatches=matches.filter(item=>[...pitchLeagueCountryCodes(item)].some(value=>acceptedRegions&&acceptedRegions.has(value)));
+    if(regionMatches.length)candidates=regionMatches;
   }
-  // A few catalogs publish a men's league and a women's/youth competition under
-  // the same display name. Keep the senior men's competition for this app.
-  const senior=candidates.filter(item=>!/(women|female|ladies|femen|kadın|kadin|under ?(?:17|18|19|20|21|23)|u(?:17|18|19|20|21|23)|youth)/i.test(String(item.name||"")+" "+String(item.gender||item.category||item.type||"")));
-  if(senior.length)candidates=senior;
-  const seasonValue = item => {
-    if (typeof item === "string" || typeof item === "number") return String(item).trim();
-    if (!item || typeof item !== "object") return "";
-    if (item.start_year && item.end_year) return String(item.start_year) + "/" + String(item.end_year);
-    return String(item.name || item.label || item.season || item.year || "").trim();
-  };
-  const normalizedSeasons=item=>(Array.isArray(item&&item.seasons)?item.seasons:[]).map(seasonValue).map(value=>{
-    const short=value.match(/^((?:19|20)\d{2})\/(\d{2})$/);
-    return short?short[1]+"/"+String(Number(short[1].slice(0,2)+short[2])):value;
-  }).filter(value=>/^(?:19|20)\d{2}(?:\/(?:19|20)\d{2})?$/.test(value));
-  const wanted=Number(requestedYear)||0;
-  if(wanted){
-    const seasonMatches=candidates.filter(item=>normalizedSeasons(item).some(season=>season===String(wanted)||season.startsWith(wanted+"/")||season.endsWith("/"+wanted)||season.slice(0,4)===String(wanted)||season.slice(-4)===String(wanted)));
-    if(seasonMatches.length)candidates=seasonMatches;
-  }
-  const exact=candidates.filter(item=>pitchNorm(item.name)===pitchNorm(meta[2]));
-  if(exact.length)candidates=exact;
-  if(!candidates.length)throw new Error("PitchAPI bu ligi kapsamıyor: "+meta[2]+". Transfermarkt ve mevcut kaynak verileri kullanılmaya devam eder.");
   if(candidates.length>1){
     // Prefer the listing that covers the requested season and has the fullest
     // verified season history; this resolves duplicate alias rows such as La Liga.
