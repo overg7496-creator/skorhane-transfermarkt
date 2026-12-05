@@ -10704,6 +10704,11 @@ export default {
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     try {
       let res;
+      if (p === "/pitch-league-catalog") {
+        const leagues = Object.entries(META).map(([code, meta]) => ({ code, name: String(meta && meta[2] || code), country: String(meta && meta[3] || "") }))
+          .sort((a,b) => a.country.localeCompare(b.country,"tr") || a.name.localeCompare(b.name,"tr"));
+        return json({ source: "PitchAPI", count: leagues.length, leagues });
+      }
       if (p === "/fixtures") {
         const date = q.get("date") || todayTR;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Geçersiz tarih" }, 400);
@@ -11130,7 +11135,21 @@ export default {
           }
           return {body:{photos},ttl:30};
         });
-       } else if (p === "/pitch-match-analytics") {
+       } else if (p === "/pitch-match-live-stream") {
+        const matchId = String(q.get("id") || "").trim();
+        if (!/^m_[A-Za-z0-9]{6}$/.test(matchId)) return json({ error: "Geçersiz PitchAPI maç kimliği." }, 400);
+        const key = pitchApiKey(env);
+        if (!key) return json({ error: "PitchAPI anahtarı tanımlı değil." }, 503);
+        const upstream = await fetch("https://api.pitchapi.dev/v1/matches/" + encodeURIComponent(matchId) + "/live/stream", {
+          method: "GET", headers: { "X-API-KEY": key, "Accept": "text/event-stream" }, cache: "no-store"
+        });
+        const headers = new Headers(CORS);
+        headers.set("Cache-Control", "no-cache, no-transform");
+        headers.set("X-Accel-Buffering", "no");
+        headers.set("Content-Type", upstream.headers.get("content-type") || (upstream.ok ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8"));
+        if (!upstream.ok) return new Response(await upstream.text(), { status: upstream.status, headers });
+        return new Response(upstream.body, { status: 200, headers });
+      } else if (p === "/pitch-match-analytics") {
         const id=(q.get("id")||"").trim(),section=String(q.get("section")||"all").toLowerCase(),forceRefresh=q.get("refresh")==="1";
         if(!/^m_[A-Za-z0-9]{6}$/.test(id))return json({error:"Geçersiz PitchAPI maç kimliği."},400);
         const sectionSpecs={
