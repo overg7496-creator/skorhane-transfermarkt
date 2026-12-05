@@ -62,6 +62,16 @@ jobs:
         env:
           FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
 
+      - name: Check optional Transfermarkt achievements proxy
+        env:
+          TRANSFERMARKT_API_BASE_PRESENT: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
+        run: |
+          if [ -n "$TRANSFERMARKT_API_BASE_PRESENT" ]; then
+            echo "Transfermarkt API proxy secret is configured."
+          else
+            echo "::warning::No Transfermarkt API proxy secret is configured; achievement lookups will use the API-Football fallback."
+          fi
+
       - name: Smoke test production Worker endpoints
         run: |
           set -euo pipefail
