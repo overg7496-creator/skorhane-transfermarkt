@@ -9508,7 +9508,7 @@ async function tmEnrichScoutingRows(env, rows) {
       const team=teamSearchKey(item.team_name||"");
       return team&&teamParts.some(part=>team===part||nameLike(team,part)||nameLike(part,team));
     }):[];
-    const selected=teamMatches.length===1?teamMatches[0]:candidates.length===1?candidates[0]:null;
+    const selected=teamParts.length?(teamMatches.length===1?teamMatches[0]:null):(candidates.length===1?candidates[0]:null);
     if(!selected)continue;
     const profile=tmJsonObject(selected.profile_payload);
     const positionData=profile.position&&typeof profile.position==="object"?profile.position:{};
