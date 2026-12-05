@@ -160,7 +160,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm-team-data:v7:", self.worker)
         self.assertIn("player-recent:v14:", self.worker)
         self.assertIn("async function pitchAllSettledLimit(items, concurrency, mapper)", self.worker)
-        self.assertIn("pitchAllSettledLimit(relevant, 8", self.worker)
+        self.assertIn("pitchAllSettledLimit(relevant, 6", self.worker)
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
