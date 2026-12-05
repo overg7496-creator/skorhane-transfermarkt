@@ -87,7 +87,9 @@ jobs:
             ["TFF 1. Lig primary standings", "/standings?league=tur.2&season=2026"],
             ["TFF 1. Lig direct PitchAPI standings", "/pitch-team-standings?code=tur.2&season=2026"],
             ["Turkish derby H2H lookup", "/match-h2h?home=Fenerbahce&away=Galatasaray&code=tur.1&season=2026"],
-            ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"]
+            ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"],
+            ["Player career trophies", "/tm-player-achievements?name=Harry%20Kane&team=Bayern%20Munich"],
+            ["Scouting player metadata", "/pitch-stat-leaders?code=tur.2&season=2026&metric=goals&offset=0&limit=1"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
             const started = performance.now();
@@ -198,6 +200,17 @@ jobs:
               console.log(label + ": " + rows.length + " takım · " + withLogo + " arma mevcut");
               console.log("missing standings logos: " + JSON.stringify(missing));
               if (!rows.length || missing.length) throw new Error("Puan tablosunda eksik takım arması var: " + JSON.stringify(missing));
+            } else if (label === "Player career trophies") {
+              if (!Array.isArray(body.trophies) || body.source !== "API-Football") {
+                throw new Error("Oyuncu kupa uç noktası beklenen veri biçimini döndürmedi: " + JSON.stringify(body).slice(0,1200));
+              }
+              console.log(label + ": " + body.trophies.length + " kayıt · " + String(body.message || "veri mevcut"));
+            } else if (label === "Scouting player metadata") {
+              if (!Array.isArray(body.rows) || !Number.isFinite(Number(body.nextOffset)) || !Number.isFinite(Number(body.totalMatches))) {
+                throw new Error("Scouting liderlik uç noktası beklenen veri biçimini döndürmedi: " + JSON.stringify(body).slice(0,1200));
+              }
+              const enriched = body.rows.filter(row => row && (row.age != null || row.position || row.marketValueEur != null)).length;
+              console.log(label + ": " + body.rows.length + " lider · " + enriched + " Transfermarkt eşleşmesi");
             } else if (label === "daily fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               console.log(label + ": " + rows.length + " maç");
