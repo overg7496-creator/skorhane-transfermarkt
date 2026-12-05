@@ -1879,7 +1879,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   const countryAliases = new Set([
     expectedCountry,
     expectedCountry.slice(0,2),
-    ({ESP:"ES",FRA:"FR",DEU:"DE",ITA:"IT",ENG:"GB",TUR:"TR",NLD:"NL",PRT:"PT",USA:"US",BRA:"BR",ARG:"AR",SAU:"SA",BEL:"BE",AUT:"AT",CHE:"CH",SCO:"GB",IRL:"IE",WAL:"GB",NIR:"GB"})[expectedCountry] || ""
+    ({ESP:"ES",FRA:"FR",GER:"DE",ITA:"IT",ENG:"GB",TUR:"TR",NLD:"NL",POR:"PT",PRT:"PT",USA:"US",BRA:"BR",ARG:"AR",KSA:"SA",SAU:"SA",BEL:"BE",AUT:"AT",SUI:"CH",CHE:"CH",SCO:"GB",IRL:"IE",WAL:"GB",NIR:"GB"})[expectedCountry] || ""
   ].filter(Boolean).map(value=>String(value).toUpperCase()));
   const europeanCompetition=/^(uefa\.|fifa\.|conmebol\.|concacaf\.|caf\.|afc\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
   const itemCountry=item=>String(item&&(
