@@ -90,7 +90,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("diagnostics.playerLines+=rows.length", self.worker)
         self.assertIn('metricSummary:pitchPlayerMetricSummary(pitchRows)', self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
-        self.assertIn("tm-team-data:v6:", self.worker)
+        self.assertIn("tm-team-data:v7:", self.worker)
         self.assertIn("normalizedStatsScope", self.worker)
         self.assertIn("statsSeasonFilter", self.worker)
         self.assertIn("appearancesCompetitionFilter", self.worker)
@@ -127,9 +127,12 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
         end = self.worker.index("async function tmPlayer(env, id, preparedBundle = null) {", start)
         team_reader = self.worker[start:end]
-        self.assertIn("if (!competitionIds.length && !tmCompetitionIdForCode(code))", team_reader)
+        self.assertIn('const domesticCompetitionIds = new Set(["TR1","TR2","GB1","ES1","L1","IT1","FR1"])', team_reader)
+        self.assertIn('if (!domesticCompetitionIds.has(String(requestedCompetitionId||"")))', team_reader)
         self.assertIn('const priorityIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"]', team_reader)
         self.assertIn("statsBasisCompetition:domestic.code", team_reader)
+        self.assertIn("istatistikleri tüm müsabakalar", team_reader)
+        self.assertIn("unique.set(clubId,result)", team_reader)
 
     def test_transfermarkt_wingers_are_forward_roles_for_weekly_xi(self):
         start = self.worker.index("function tmPositionRole(position)")
@@ -153,7 +156,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
     def test_worker_cache_versions_are_bumped_and_copies_match(self):
         self.assertIn('"pf54:"', self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
-        self.assertIn("tm-league-data:v6:", self.worker)
+        self.assertIn("tm-league-data:v7:", self.worker)
         self.assertIn("tm-team-data:v6:", self.worker)
         self.assertIn("player-recent:v13:", self.worker)
         self.assertIn("async function pitchAllSettledLimit(items, concurrency, mapper)", self.worker)
@@ -236,6 +239,16 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("membershipSelect + baseFilter + \"&order=club_name.asc,shirt_number.asc.nullslast\"", team_reader)
         self.assertIn("teamSearchKey(group.name)===nameKey", team_reader)
 
+
+    def test_team_summary_splits_league_table_from_all_competition_stats_and_market_value(self):
+        start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
+        end = self.worker.index("function tmJsonObject", start)
+        team_reader = self.worker[start:end]
+        self.assertIn("marketHistoryQuery", team_reader)
+        self.assertIn("squadMarketValueChangePercent", team_reader)
+        self.assertIn("leagueStats:{matches:leagueMatches.length", team_reader)
+        self.assertIn("competitionId:gameCompetitionId", team_reader)
+        self.assertIn("teamMatches.slice(0,5)", team_reader)
 
     def test_worker_reads_canonical_transfermarkt_season_stats(self):
         start = self.worker.index("async function tmLeagueData(env, code, year) {")
