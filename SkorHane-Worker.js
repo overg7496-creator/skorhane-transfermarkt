@@ -7161,10 +7161,15 @@ async function pitchLeagueChampionsForCode(env,code,year) {
         .sort((a,b)=>String(pitchDateString(a)||"").localeCompare(String(pitchDateString(b)||"")));
       if(finalMatches.length){
         const final=finalMatches[finalMatches.length-1],winner=pitchLeagueFinalWinner(final);
-        if(winner&&winner.name)return {year:seasonYear,season:league.season,champion:winner.name,logo:winner.logo||"",teamId:winner.id||"",source:"PitchAPI final",available:true};
+        if(winner&&winner.name){
+          const logoTable=[{name:"",rows:[{team:{id:winner.id||"",name:winner.name,logo:winner.logo||""}}]}];
+          await enrichStandingsTeamLogos(env,logoTable,META[code]&&META[code][3]||"");
+          return {year:seasonYear,season:league.season,champion:winner.name,logo:logoTable[0].rows[0].team.logo||winner.logo||"",teamId:winner.id||"",source:"PitchAPI final",available:true};
+        }
       }
       const standings=await pitchTeamStandingsForCode(env,code,seasonYear);
       if(standings.tableType==="league"&&allMatches.length>0&&playedMatches.length>=allMatches.length){
+        await enrichStandingsTeamLogos(env,standings.tables||[],META[code]&&META[code][3]||"");
         const rows=(standings.tables||[]).flatMap(table=>Array.isArray(table&&table.rows)?table.rows:[])
           .sort((a,b)=>Number(a.rank||999)-Number(b.rank||999));
         const first=rows[0],team=first&&first.team||{};
