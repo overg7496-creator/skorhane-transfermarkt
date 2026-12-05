@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Persist Transfermarkt competition champions from its official season-table API."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import random
+import re
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from sync_transfermarkt import (  # noqa: E402
+    FELIPE_API_BASE,
+    HTTP_TIMEOUT,
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY,
+    db_get,
+    db_headers,
+    json_request,
+    safe_error_for_log,
+    supabase_http_request,
+)
+
+LOG = logging.getLogger("skorhane.competition-achievements")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+# Transfermarkt competition IDs used by the profile/statistics tables.
+DEFAULT_COMPETITIONS = {
+    "eng.1": ("GB1", "Premier League"),
+    "eng.2": ("GB2", "Championship"),
+    "esp.1": ("ES1", "LaLiga"),
+    "esp.2": ("ES2", "LaLiga 2"),
+    "ger.1": ("L1", "Bundesliga"),
+    "ger.2": ("L2", "2. Bundesliga"),
+    "ita.1": ("IT1", "Serie A"),
+    "ita.2": ("IT2", "Serie B"),
+    "fra.1": ("FR1", "Ligue 1"),
+    "fra.2": ("FR2", "Ligue 2"),
+    "tur.1": ("TR1", "Süper Lig"),
+    "tur.2": ("TR2", "TFF 1. Lig"),
+    "ned.1": ("NL1", "Eredivisie"),
+    "por.1": ("PO1", "Liga Portugal"),
+    "bel.1": ("BE1", "Belgian Pro League"),
+    "aut.1": ("A1", "Austrian Bundesliga"),
+    "arg.1": ("ARG1", "Liga Profesional"),
+    "bra.1": ("BRA1", "Brasileirão Série A"),
+    "sui.1": ("C1", "Swiss Super League"),
+    "ksa.1": ("SA1", "Saudi Pro League"),
+    "sco.1": ("SC1", "Scottish Premiership"),
+    "den.1": ("DK1", "Danish Superliga"),
+    "cro.1": ("KR1", "HNL"),
+    "pol.1": ("PL1", "Ekstraklasa"),
+    "rou.1": ("RO1", "Liga I"),
+    "gre.1": ("GR1", "Super League Greece"),
+    "ser.1": ("SER1", "Serbian SuperLiga"),
+    "cze.1": ("TS1", "Czech First League"),
+    "aus.1": ("AUS1", "A-League"),
+    "isr.1": ("ISR1", "Israeli Premier League"),
+    "mex.1": ("MEXA", "Liga MX"),
+}
+
+def _unwrap(payload):
+    if isinstance(payload, dict):
+        for key in ("data", "result"):
+            nested = payload.get(key)
+            if isinstance(nested, dict):
+                return nested
+    return payload if isinstance(payload, dict) else {}
+
+def _season_rows(payload):
+    data = _unwrap(payload)
+    rows = data.get("seasons") or []
+    return [row for row in rows if isinstance(row, dict) and row.get("id")]
+
+def _table_rows(payload):
+    data = _unwrap(payload)
+    tables = data.get("tables") or []
+    if not isinstance(tables, list) or len(tables) != 1:
+        # Multi-group tables do not identify one overall champion. Do not count
+        # every group winner as the competition champion.
+        return []
+    table = tables[0] if isinstance(tables[0], dict) else {}
+    rows = table.get("rows") or []
+    return [row for row in rows if isinstance(row, dict)]
+
+def _champion_row(payload):
+    rows = _table_rows(payload)
+    if not rows:
+        return None
+    ranked = []
+    for row in rows:
+        try:
+            position = int(row.get("position"))
+        except (TypeError, ValueError):
+            continue
+        if position > 0:
+            ranked.append((position, row))
+    if not ranked:
+        return None
+    position, row = min(ranked, key=lambda item: item[0])
+    if position != 1:
+        return None
+    club_id = str(row.get("club_id") or "").strip()
+    club_name = str(row.get("club_name") or "").strip()
+    if not club_id or not club_name:
+        return None
+    return {
+        "club_id": club_id,
+        "club_name": club_name,
+        "position": position,
+        "matches": row.get("matches"),
+        "points": row.get("points"),
+    }
+
+def _upsert_rows(rows):
+    if not rows:
+        return
+    url = SUPABASE_URL.rstrip("/") + "/rest/v1/tm_competition_achievements?on_conflict=competition_id,season_id,club_id"
+    body = json.dumps(rows, ensure_ascii=False).encode("utf-8")
+    headers = {
+        **db_headers(),
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+    req_factory = lambda: Request(url, data=body, headers=headers, method="POST")
+    supabase_http_request(req_factory, operation="UPSERT tm_competition_achievements")
+
+def _club_logos(club_ids):
+    ids = sorted({str(value).strip() for value in club_ids if str(value).strip()})
+    if not ids:
+        return {}
+    # Keep PostgREST URLs bounded.
+    found = {}
+    for offset in range(0, len(ids), 150):
+        batch = ids[offset:offset + 150]
+        quoted = ",".join(batch)
+        path = (
+            "tm_club_directory?select=club_id,name,logo_url"
+            + "&club_id=in.(" + quote(quoted, safe=",") + ")"
+        )
+        try:
+            rows = db_get(path)
+            for row in rows if isinstance(rows, list) else []:
+                if isinstance(row, dict) and row.get("club_id"):
+                    found[str(row["club_id"])] = row.get("logo_url") or ""
+        except Exception as exc:
+            LOG.warning("Kulüp logoları okunamadı: %s", safe_error_for_log(exc))
+    return found
+
+def sync_competition_achievements():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY gerekli.")
+    codes = [
+        code.strip() for code in os.getenv(
+            "TM_ACHIEVEMENTS_COMPETITIONS",
+            ",".join(DEFAULT_COMPETITIONS.keys()),
+        ).split(",") if code.strip()
+    ]
+    max_seasons = max(5, min(100, int(os.getenv("TM_ACHIEVEMENTS_MAX_SEASONS", "80"))))
+    refresh_recent = max(0, min(8, int(os.getenv("TM_ACHIEVEMENTS_REFRESH_RECENT", "3"))))
+    force = os.getenv("TM_ACHIEVEMENTS_FORCE", "").lower() in {"1", "true", "yes"}
+    total_written = 0
+    completed = 0
+    now = datetime.now(timezone.utc).isoformat()
+
+    for code in codes:
+        if code not in DEFAULT_COMPETITIONS:
+            LOG.warning("Bilinmeyen yarışma kodu atlandı: %s", code)
+            continue
+        competition_id, fallback_name = DEFAULT_COMPETITIONS[code]
+        LOG.info("Transfermarkt sezon şampiyonları: %s (%s)", fallback_name, competition_id)
+
+        season_url = f"{FELIPE_API_BASE}/competitions/{quote(competition_id, safe='')}/seasons"
+        season_payload = json_request(
+            season_url, source=f"Transfermarkt {competition_id} sezonları",
+            retries=2, delay_range=(0.35, 0.75),
+        )
+        seasons = _season_rows(season_payload)
+        seasons = seasons[:max_seasons]
+        if not seasons:
+            LOG.warning("%s için Transfermarkt sezon listesi boş.", code)
+            continue
+
+        existing = set()
+        if not force:
+            try:
+                old_rows = db_get(
+                    "tm_competition_achievements?select=season_id"
+                    + "&competition_code=eq." + quote(code, safe="")
+                )
+                existing = {
+                    str(row.get("season_id")) for row in old_rows
+                    if isinstance(row, dict) and row.get("season_id") is not None
+                }
+            except Exception as exc:
+                LOG.warning("%s mevcut sezon kayıtları okunamadı; tüm sezonlar kontrol edilecek: %s", code, safe_error_for_log(exc))
+
+        season_items = []
+        for index, season in enumerate(seasons):
+            season_id = str(season.get("id") or "").strip()
+            if not season_id:
+                continue
+            # Refresh the most recent seasons each run so late table corrections
+            # are picked up; older completed seasons are fetched once.
+            if not force and season_id in existing and index >= refresh_recent:
+                continue
+            season_name = str(season.get("name") or season_id)
+            table_url = (
+                f"{FELIPE_API_BASE}/competitions/{quote(competition_id, safe='')}/table"
+                f"?season_id={quote(season_id, safe='')}"
+            )
+            try:
+                table_payload = json_request(
+                    table_url, source=f"Transfermarkt {competition_id}/{season_id} puan tablosu",
+                    retries=2, delay_range=(0.35, 0.75),
+                )
+                champion = _champion_row(table_payload)
+                if champion:
+                    season_items.append({
+                        "competition_id": competition_id,
+                        "competition_code": code,
+                        "competition_name": str(_unwrap(table_payload).get("name") or fallback_name),
+                        "season_id": season_id,
+                        "season_name": season_name,
+                        "club_id": champion["club_id"],
+                        "club_name": champion["club_name"],
+                        "position": 1,
+                        "matches": champion.get("matches"),
+                        "points": champion.get("points"),
+                        "source": "Transfermarkt",
+                        "source_url": table_url,
+                        "fetched_at": now,
+                        "updated_at": now,
+                    })
+                completed += 1
+            except Exception as exc:
+                LOG.warning("%s/%s sezon tablosu alınamadı: %s", code, season_id, safe_error_for_log(exc))
+
+        logos = _club_logos([row["club_id"] for row in season_items])
+        for row in season_items:
+            row["logo_url"] = logos.get(row["club_id"]) or None
+        for offset in range(0, len(season_items), 100):
+            _upsert_rows(season_items[offset:offset + 100])
+        total_written += len(season_items)
+        LOG.info("%s: %s sezon tablosu kontrol edildi, %s şampiyon kaydı yazıldı.", code, completed, len(season_items))
+
+    LOG.info("Transfermarkt sezon şampiyon senkronizasyonu tamamlandı: %s kayıt.", total_written)
+    return total_written
+
+if __name__ == "__main__":
+    sync_competition_achievements()
