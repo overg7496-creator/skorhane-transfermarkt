@@ -4811,9 +4811,12 @@ function tmTransfermarktSlug(code,meta) {
 }
 function tmParseRecordHolders(html) {
   const source=String(html||"");
-  const marker=/(?:record[-\s]?holding champions|record winner|rekordmeister|rekordsieger|record champions|record holder)/i.exec(source);
-  if(!marker)return [];
-  const start=marker.index,tail=source.slice(start,start+90000);
+  const markerPattern=/(?:record[-\s]?holding champions|record winner|rekordmeister|rekordsieger|record champions|record holder)/ig;
+  const markers=[...source.matchAll(markerPattern)];
+  if(!markers.length)return [];
+  // Transfermarkt repeats "Record-holding champions" in the page header and
+  // again above the actual rankings table. Use the last section heading.
+  const start=markers[markers.length-1].index,tail=source.slice(start,start+90000);
   const tableStart=tail.search(/<table\b/i);
   if(tableStart<0)return [];
   const after=tail.slice(tableStart),tableEnd=after.search(/<\/table\s*>/i);
