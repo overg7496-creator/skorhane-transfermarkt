@@ -4790,106 +4790,31 @@ async function tmLeagueData(env, code, year) {
   };
 }
 
-const TM_COMPETITION_SLUGS=Object.freeze({
-  "eng.1":"premier-league","eng.2":"championship","eng.fa":"fa-cup","eng.league_cup":"efl-cup",
-  "esp.1":"laliga","esp.2":"laliga2","esp.copa_del_rey":"copa-del-rey",
-  "fra.1":"ligue1","fra.2":"ligue2","ger.1":"bundesliga","ger.2":"2-bundesliga","ger.dfb_pokal":"dfb-pokal",
-  "ita.1":"serie-a","ita.2":"serie-b","ita.coppa_italia":"coppa-italia",
-  "tur.1":"super-lig","tur.2":"1-lig","tur.cup":"tuerkiye-kupasi",
-  "uefa.champions":"champions-league","uefa.europa":"europa-league","uefa.europa.conf":"europa-conference-league",
-  "ned.1":"eredivisie","por.1":"liga-portugal","bel.1":"jupiler-pro-league","aut.1":"bundesliga",
-  "sco.1":"premiership","ksa.1":"saudi-professional-league","usa.1":"major-league-soccer",
-  "bra.1":"campeonato-brasileiro-serie-a","arg.1":"primera-division"
-});
-function tmDecodeHTML(value) {
-  return String(value||"").replace(/&nbsp;|&#160;/gi," ")
-    .replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
-    .replace(/&uuml;/gi,"ü").replace(/&Uuml;/g,"Ü").replace(/&ouml;/gi,"ö").replace(/&Ouml;/g,"Ö")
-    .replace(/&auml;/gi,"ä").replace(/&Auml;/g,"Ä").replace(/&szlig;/gi,"ß").replace(/&eacute;/gi,"é")
-    .replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n)||32))
-    .replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16)||32));
-}
-function tmTextFromHTML(value) {
-  return tmDecodeHTML(String(value||"").replace(/<script\b[\s\S]*?<\/script>/gi," ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<!--[\s\S]*?-->/g," ")
-    .replace(/<br\s*\/?>/gi," ").replace(/<\/(?:td|th|tr|li|div|p|h\d)>/gi," ")
-    .replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim();
-}
-function tmTransfermarktSlug(code,meta) {
-  return TM_COMPETITION_SLUGS[code]||String(meta&&meta[2]||code||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
-    .toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-}
-function tmParseRecordHolders(html) {
-  const source=String(html||"");
-  const markerPattern=/(?:record[-\s]?holding champions|record winner|rekordmeister|rekordsieger|record champions|record holder)/ig;
-  const markers=[...source.matchAll(markerPattern)];
-  if(!markers.length)return [];
-  // Transfermarkt repeats "Record-holding champions" in the page header and
-  // again above the actual rankings table. Use the last section heading.
-  const start=markers[markers.length-1].index,tail=source.slice(start,start+90000);
-  const tableStart=tail.search(/<table\b/i);
-  if(tableStart<0)return [];
-  const after=tail.slice(tableStart),tableEnd=after.search(/<\/table\s*>/i);
-  if(tableEnd<0)return [];
-  const table=after.slice(0,tableEnd+8),out=[],seen=new Set();
-  const rows=table.match(/<tr\b[\s\S]*?<\/tr\s*>/gi)||[];
-  for(const row of rows){
-    const link=/<a\b([^>]*?)href=["'][^"']*\/verein\/(\d+)(?:\/[^"']*)?["']([^>]*)>([\s\S]*?)<\/a>/i.exec(row);
-    if(!link)continue;
-    const id=String(link[2]||"");
-    const attrs=(link[1]||"")+" "+(link[3]||"");
-    const title=(attrs.match(/\btitle=["']([^"']+)["']/i)||[])[1]||"";
-    const team=tmTextFromHTML(title||link[4]);
-    if(!id||!team||seen.has(id))continue;
-    const cells=[...(row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi))].map(m=>tmTextFromHTML(m[1]));
-    const numeric=cells.slice().reverse().find(value=>/^\d{1,4}$/.test(value));
-    const count=Number(numeric||"");
-    if(!Number.isFinite(count)||count<=0)continue;
-    seen.add(id);
-    out.push({team,clubId:id,logo:transfermarktClubLogoUrl(id),count,source:"Transfermarkt"});
-  }
-  return out.sort((a,b)=>b.count-a.count||a.team.localeCompare(b.team,"tr"));
-}
 async function tmLeagueAchievements(env,code) {
   const canonical=canonicalPitchLeagueCode(code)||String(code||"").trim();
-  const meta=META[canonical],competitionId=tmCompetitionIdForCode(canonical);
-  if(!meta||!competitionId)return {source:"Transfermarkt",code:canonical,available:false,topChampions:[],message:"Bu organizasyonun Transfermarkt yarışma eşlemesi henüz tanımlı değil."};
-  const slug=tmTransfermarktSlug(canonical,meta);
-  const routes=[
-    "https://www.transfermarkt.com/"+slug+"/erfolge/wettbewerb/"+encodeURIComponent(competitionId),
-    "https://www.transfermarkt.com.tr/"+slug+"/erfolge/wettbewerb/"+encodeURIComponent(competitionId),
-    "https://www.transfermarkt.de/"+slug+"/erfolge/wettbewerb/"+encodeURIComponent(competitionId)
-  ];
-  let lastError=null;
-  for(const url of routes){
-    try{
-      const response=await fetch(url,{
-        headers:{
-          "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36",
-          "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language":"en-US,en;q=0.9,tr-TR;q=0.8",
-          "Referer":"https://www.transfermarkt.com/"
-        },
-        signal:AbortSignal.timeout(15000)
-      });
-      if(!response.ok){lastError=new Error("Transfermarkt başarı sayfası HTTP "+response.status);continue;}
-      const html=await response.text();
-      if(/javascript is disabled|verify you are human|not a robot|captcha/i.test(html.slice(0,60000))){
-        lastError=new Error("Transfermarkt sayfası bot doğrulaması istedi.");continue;
-      }
-      const topChampions=tmParseRecordHolders(html);
-      if(topChampions.length)return {
-        source:"Transfermarkt",code:canonical,competitionId,available:true,
-        topChampions:topChampions.slice(0,10),recordHolder:topChampions[0]||null,
-        pageUrl:url,fetchedAt:new Date().toISOString()
-      };
-      lastError=new Error("Transfermarkt sayfasında rekor şampiyonluk listesi ayrıştırılamadı.");
-    }catch(error){lastError=error;}
+  const competitionIds=tmCompetitionIdsForCode(canonical);
+  if(!competitionIds.length)return {source:"Transfermarkt",code:canonical,available:false,topChampions:[],message:"Bu organizasyon için Transfermarkt yarışma eşlemesi tanımlı değil."};
+  const ids=[...new Set(competitionIds.map(String))];
+  const query="tm_competition_achievements?select=competition_id,competition_code,competition_name,season_id,club_id,club_name,logo_url,position,source,fetched_at&competition_code=eq."+encodeURIComponent(canonical)+"&position=eq.1&order=season_id.desc";
+  const rows=await profileDbRowsPaged(env,query,1000,20000);
+  const byClub=new Map();
+  for(const row of rows){
+    const id=String(row.club_id||"").trim(),name=String(row.club_name||"").trim();
+    if(!id||!name)continue;
+    const old=byClub.get(id)||{team:name,clubId:id,logo:row.logo_url||"",count:0,seasons:[]};
+    old.count++;
+    if(!old.logo&&row.logo_url)old.logo=row.logo_url;
+    old.seasons.push(String(row.season_id||""));
+    byClub.set(id,old);
   }
-  return {source:"Transfermarkt",code:canonical,competitionId,available:false,topChampions:[],
-    message:String(lastError&&lastError.message||"Transfermarkt başarı verisi alınamadı.").slice(0,220)};
+  const topChampions=[...byClub.values()].sort((a,b)=>b.count-a.count||a.team.localeCompare(b.team,"tr"))
+    .slice(0,10).map((row,index)=>({...row,rank:index+1}));
+  return {
+    source:"Transfermarkt",code:canonical,competitionIds:ids,available:rows.length>0,
+    topChampions,recordHolder:topChampions[0]||null,completedSeasons:rows.length,
+    message:rows.length?"":"Transfermarkt sezon tabloları henüz Supabase'e senkronize edilmedi."
+  };
 }
-
 async function tmClubProfileDetails(env,clubId,clubName=""){
   const id=String(clubId||"").replace(/\D/g,"");
   if(!/^\d{1,20}$/.test(id))return {metadata:{},achievements:[],championships:null};
