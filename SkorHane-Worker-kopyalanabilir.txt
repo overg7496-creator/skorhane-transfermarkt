@@ -9489,8 +9489,8 @@ async function tmEnrichScoutingRows(env, rows) {
   if (!names.length) return rows;
   const metaRows=[];
   try {
-    for (let offset=0; offset<names.length; offset+=20) {
-      const part=names.slice(offset,offset+20);
+    for (let offset=0; offset<names.length; offset+=60) {
+      const part=names.slice(offset,offset+60);
       const inValue="in.("+part.map(name=>'"'+name.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"').join(",")+")";
       const params=new URLSearchParams({select:"tm_id,name,team_name,position,current_market_value_eur,current_market_value_text,profile_payload",name:inValue,limit:"200"});
       metaRows.push(...await profileDbRows(env,"tm_players?"+params.toString()));
@@ -9513,7 +9513,8 @@ async function tmEnrichScoutingRows(env, rows) {
     const profile=tmJsonObject(selected.profile_payload);
     const positionData=profile.position&&typeof profile.position==="object"?profile.position:{};
     const position=String(positionData.main||selected.position||"").trim();
-    const market=Number(selected.current_market_value_eur??profile.marketValue);
+    const marketRaw=selected.current_market_value_eur??profile.marketValue;
+    const market=marketRaw==null||marketRaw===""?NaN:Number(marketRaw);
     row.tmId=String(selected.tm_id||"");row.age=tmScoutingAge(profile);row.position=position;
     row.positionGroup=tmScoutingPositionGroup(position,positionData.group||"");
     row.marketValueEur=Number.isFinite(market)&&market>=0?market:null;
@@ -9528,7 +9529,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   const league = await pitchLeagueForCode(env, code, year);
   const matches = await pitchLeagueMatches(env, league.id, league.season, "played");
   // Keep each Worker invocation below Cloudflare's subrequest ceiling.
-  const size = Math.max(1, Math.min(10, Number(requestedLimit) || 10)), batch = matches.slice(offset, offset + size);
+  const size = Math.max(1, Math.min(8, Number(requestedLimit) || 8)), batch = matches.slice(offset, offset + size);
   const map = new Map(); let failedMatches = 0;
   const settled = await Promise.allSettled(batch.map(async match => {
     const id = String(match && match.id || ""); if (!id) return [];
