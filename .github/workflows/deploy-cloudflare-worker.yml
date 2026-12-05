@@ -84,6 +84,9 @@ jobs:
             ["TFF 1. Lig player match stats", "/pitch-player-recent?name=Pedrinho&team=Batman%20Petrolspor&code=tur.2&season=2026&tm=742063&limit=13&debug=1"],
             ["TFF 1. Lig next round fixtures", "/fixtures?date=2026-12-05&part=0"],
             ["TFF 1. Lig data-source diagnostics", "/fixtures?date=2026-12-05&part=0&debugTff=1"],
+            ["TFF 1. Lig primary standings", "/standings?league=tur.2&season=2026"],
+            ["TFF 1. Lig direct PitchAPI standings", "/pitch-team-standings?code=tur.2&season=2026"],
+            ["Turkish derby H2H lookup", "/match-h2h?home=Fenerbahce&away=Galatasaray&code=tur.1&season=2026"],
             ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
@@ -180,6 +183,14 @@ jobs:
               const tff1 = rows.filter(row => row.league && row.league.code === "tur.2");
               console.log(label + ": " + tff1.length + " maç · " + tff1.slice(0,8).map(row => (row.teams?.home?.name || "") + " - " + (row.teams?.away?.name || "")).join(" | "));
               if (!tff1.length) throw new Error("5 Aralık 2026 TFF 1. Lig fikstürü ana günlük listede görünmüyor.");
+            } else if (label === "TFF 1. Lig primary standings" || label === "TFF 1. Lig direct PitchAPI standings") {
+              const rows = (body.tables || []).flatMap(table => table.rows || []);
+              const rounds = Array.isArray(body.rounds) ? body.rounds : [];
+              console.log(label + ": " + rows.length + " takım satırı · " + rounds.length + " tur kaydı · kaynak " + String(body.source || "PitchAPI/API-Football/ESPN"));
+              if (!rows.length && !rounds.length) throw new Error(label + " boş döndü: " + JSON.stringify(body).slice(0, 1600));
+            } else if (label === "Turkish derby H2H lookup") {
+              console.log(label + ": " + Number(body.matchCount || 0) + " geçmiş maç · available=" + String(body.available));
+              if (body.transient) throw new Error("İkili rekabet arşivine geçici olarak erişilemedi: " + JSON.stringify(body).slice(0, 1200));
             } else if (label === "PitchAPI league standings and logos") {
               const rows = (body.tables || []).flatMap(table => table.rows || []);
               const withLogo = rows.filter(row => row.team && (row.team.logo || (row.team.logoCandidates || []).length)).length;
