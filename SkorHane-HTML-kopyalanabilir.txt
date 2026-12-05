@@ -4602,7 +4602,7 @@ function loadTeamData(my){
     my.rosterNote='';my.rerr='';
     // Legacy stat-source shape for regression checks: team:db.teamStats||db.team||{}; actual season totals are isolated in my.tmTeamStats.
     my.tmTeamStats=db.teamStats||{};
-    if(my.tab==='ozet')loadPitchTeamHistory(my);
+    
     if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
     else {const previousTeam=my.data.team||{},tmTeam=db.team||{};my.data={...my.data,team:{...previousTeam,...tmTeam,founded:tmTeam.founded??previousTeam.founded??null,championships:tmTeam.championships??previousTeam.championships??previousTeam.titles??null,logo:tmTeam.logo||previousTeam.logo||"",country:tmTeam.country||previousTeam.country||""},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};}
     renderTeam();
@@ -4629,7 +4629,7 @@ function openTeam(key){
   const [id,code,raw,name,tsdb,af,season,logo]=a;
   const clean=careerTeamClean(raw||name||'');
   const fallbackLogo=typeof logo==='string'&&/^https?:\/\//i.test(logo)?logo:'';
-  cur={kind:'team',prev:cur,id,code,name:clean,raw:clean,tsdb:tsdb||'',af:af||'',logo:fallbackLogo,season:Number(season)||currentTeamSeason(),seasons:[],tab:'ozet',comp:0,data:null,err:'',roster:null,rerr:'',st:null,sterr:'',stByCode:{},stComp:'',teamStatsMode:'team',teamStatsCode:'all',teamPlayerSort:'goals',pitchTeamStats:null,pitchTeamStatsLoading:false,pitchTeamStatsError:'',pitchTeamStatsReq:0,tmTeamData:null,tmTeamStats:null,teamDataLoaded:false};
+  cur={kind:'team',prev:cur,id,code,name:clean,raw:clean,tsdb:tsdb||'',af:af||'',logo:fallbackLogo,season:Number(season)||currentTeamSeason(),seasons:[],tab:'ozet',comp:0,data:null,err:'',roster:null,rerr:'',st:null,sterr:'',stByCode:{},stComp:'',teamStatsMode:'team',teamStatsCode:code||'all',teamPlayerSort:'goals',pitchTeamStats:null,pitchTeamStatsLoading:false,pitchTeamStatsError:'',pitchTeamStatsReq:0,tmTeamData:null,tmTeamStats:null,teamDataLoaded:false};
   $('#sheet').scrollTop=0;
   renderTeam();
   loadTeamData(cur);
@@ -4638,7 +4638,7 @@ function changeTeamSeason(year){
   if(!cur||cur.kind!=='team')return;
   const my=cur;my.season=Number(year)||currentTeamSeason();my.comp=0;my.data=null;my.err='';
   my.roster=null;my.rerr='';my.rosterNote='';my.rosterLoading=false;my.rosterReqToken=(my.rosterReqToken||0)+1;
-  my.st=null;my.sterr='';my.stLoading=false;my.stReqToken=(my.stReqToken||0)+1;my.stByCode={};my.stComp='';my.stCompName='';my.pitchTeamStats=null;my.pitchTeamStatsError='';my.pitchTeamStatsLoading=false;my.pitchTeamStatsReq=(my.pitchTeamStatsReq||0)+1;my.pitchTeamHistory=null;my.pitchTeamHistoryError='';my.pitchTeamHistoryLoading=false;my.pitchTeamHistoryKey='';my.pitchTeamStats=null;my.tmTeamStats=null;my.teamDataLoaded=false;my.teamStatsCode='all';my.tmTeamData=null;
+  my.st=null;my.sterr='';my.stLoading=false;my.stReqToken=(my.stReqToken||0)+1;my.stByCode={};my.stComp='';my.stCompName='';my.pitchTeamStats=null;my.pitchTeamStatsError='';my.pitchTeamStatsLoading=false;my.pitchTeamStatsReq=(my.pitchTeamStatsReq||0)+1;my.pitchTeamHistory=null;my.pitchTeamHistoryError='';my.pitchTeamHistoryLoading=false;my.pitchTeamHistoryKey='';my.pitchTeamStats=null;my.tmTeamStats=null;my.teamDataLoaded=false;my.teamStatsCode=String(my.code||'all');my.tmTeamData=null;
   renderTeam();loadTeamData(my);
 }
 const TEAM_COMP_NAME_CODES=[
@@ -4767,7 +4767,7 @@ async function loadPitchTeamStats(my){
       if(cur!==my||my.pitchTeamStatsReq!==req)return;
       try{
         let offset=0,pageCount=0,competitionMatches=0;
-        while(pageCount<25){
+        while(pageCount<3){
           const params=new URLSearchParams({code,season:String(season),team,offset:String(offset),limit:'20'});
           const page=await api('/pitch-team-stats?'+params.toString(),45000);
           if(cur!==my||my.pitchTeamStatsReq!==req)return;
@@ -4849,7 +4849,7 @@ function loadPitchTeamHistory(my){
 }
 function teamTab(t){
   cur.tab=t;const my=cur,d=my.data,season=Number(my.season)||currentTeamSeason();
-  if(d&&(t==='kadro'||t==='ozet')&&!my.roster&&!my.rerr&&!my.rosterLoading){
+  if(d&&t==='kadro'&&!my.roster&&!my.rerr&&!my.rosterLoading){
     const tid=d.team&&d.team.id,cd=d.code||my.code,af=d.afTeamId||my.af||'',token=(my.rosterReqToken||0)+1;my.rosterReqToken=token;my.rosterLoading=true;
     if((!tid||!cd)&&!af){my.rosterLoading=false;my.rerr='Kadro bilgisi şu anda görüntülenemiyor.'}
     else api('/roster?code='+encodeURIComponent(cd||'')+'&id='+encodeURIComponent(tid||'')+'&af='+encodeURIComponent(af)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&season='+encodeURIComponent(season)).then(j=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.roster=j.players||[];my.rosterLimited=!!j.limited;my.rosterNote=j.note||'';my.rosterLoading=false;renderTeam()}}).catch(e=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.rerr=e.message||String(e);my.rosterLoading=false;renderTeam()}});
@@ -4863,10 +4863,8 @@ function teamTab(t){
       }
     }
   }
-  if(d&&t==='ozet'&&!my.pitchTeamStats&&!my.pitchTeamStatsLoading)loadPitchTeamStats(my);
-  else if(d&&(t==='istat'||t==='liderler')&&!my.pitchTeamStats&&!my.pitchTeamStatsLoading)loadPitchTeamStats(my);
-  if(d&&t==='ozet')loadPitchTeamHistory(my);
-  if(t==='ozet'&&!my.teamStatsCode)my.teamStatsCode='all';if(t==='liderler')my.teamStatsMode='player';
+  if(d&&(t==='istat'||t==='liderler')&&!my.pitchTeamStats&&!my.pitchTeamStatsLoading)loadPitchTeamStats(my);
+  if(t==='liderler')my.teamStatsMode='player';
   renderTeam();
 }
 function teamResultCls(m,team){
@@ -5098,6 +5096,32 @@ function renderTeam(){
     h+='<div class="pnote">'+(data.source==='Transfermarkt'?'Transfermarkt sezon oyuncu istatistikleri gösteriliyor.':data.done?'PitchAPI sezon istatistikleri yüklendi.':'PitchAPI maç verileri yükleniyor…')+(data.source!=='Transfermarkt'&&cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
   }
   $('#shBody').innerHTML=h;
+  // Team summary data is loaded only when the relevant card approaches the viewport.
+  // This avoids launching several expensive PitchAPI aggregations as soon as a team opens.
+  const view=cur;
+  if(view&&view.kind==='team'&&view.tab==='ozet'){
+    if(view.teamSummaryObserver){view.teamSummaryObserver.disconnect();view.teamSummaryObserver=null;}
+    if(typeof IntersectionObserver!=='undefined'){
+      const targets=[
+        {node:$('#shBody .team-summary-strength'),kind:'stats'},
+        {node:$('#shBody .team-summary-history'),kind:'history'}
+      ].filter(item=>!!item.node);
+      if(targets.length){
+        const observer=new IntersectionObserver(entries=>{
+          entries.forEach(entry=>{
+            if(!entry.isIntersecting)return;
+            observer.unobserve(entry.target);
+            const target=targets.find(item=>item.node===entry.target);
+            if(!target||cur!==view)return;
+            if(target.kind==='stats'&&!view.pitchTeamStats&&!view.pitchTeamStatsLoading&&!view.pitchTeamStatsError)loadPitchTeamStats(view);
+            if(target.kind==='history'&&!view.pitchTeamHistory&&!view.pitchTeamHistoryLoading&&!view.pitchTeamHistoryError)loadPitchTeamHistory(view);
+          });
+        },{root:$('#sheet'),rootMargin:'180px 0px',threshold:0});
+        targets.forEach(item=>observer.observe(item.node));
+        view.teamSummaryObserver=observer;
+      }
+    }
+  }
 }
 
 /* ---------- Oyuncu arama ve oyuncu istatistikleri (SportScore) ---------- */
