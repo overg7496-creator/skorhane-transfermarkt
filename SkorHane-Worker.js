@@ -11210,7 +11210,7 @@ export default {
       } else if (p === "/tm-league-achievements") {
         const code=q.get("code")||"";
         if(!/^[a-z0-9._-]+$/i.test(code))return json({error:"Geçersiz Transfermarkt lig kodu."},400);
-        res=await cached("tm-league-achievements:v1:"+code,async()=>({
+        res=await cached("tm-league-achievements:v2:"+code,async()=>({
           body:await tmLeagueAchievements(env,code),ttl:21600
         }));
       } else if (p === "/tm-team-data") {
