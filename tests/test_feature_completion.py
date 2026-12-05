@@ -31,6 +31,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("current_market_value_eur,current_market_value_text,profile_payload", WORKER)
         self.assertIn("row.age=tmScoutingAge(profile)", WORKER)
         self.assertIn('row.positionGroup=tmScoutingPositionGroup(position,positionData.group||"")', WORKER)
+        self.assertIn("teamParts.length?(teamMatches.length===1?teamMatches[0]:null):(candidates.length===1?candidates[0]:null)", WORKER)
         self.assertIn('marketRaw==null||marketRaw===""', WORKER)
         self.assertIn("await tmEnrichScoutingRows(env, rows)", WORKER)
         self.assertIn("Math.min(8, Number(requestedLimit) || 8)", WORKER)
