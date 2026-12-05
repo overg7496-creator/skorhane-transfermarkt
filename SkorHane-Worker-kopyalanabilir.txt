@@ -1879,7 +1879,10 @@ const PITCH_COUNTRY_NAME_CODES = {
   "asia":"ASIA","asya":"ASIA","africa":"AFRICA","afrika":"AFRICA"
 };
 const PITCH_COUNTRY_NORMALIZED_NAME_CODES = Object.fromEntries(
-  Object.entries(PITCH_COUNTRY_NAME_CODES).map(([name, code]) => [pitchNorm(name), code])
+  Object.entries(PITCH_COUNTRY_NAME_CODES).map(([name, code]) => [
+    String(name).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+    code
+  ])
 );
 const PITCH_COUNTRY_ISO_CODES = {
   AT:"AUT",AUT:"AUT",BE:"BEL",BEL:"BEL",HR:"CRO",HRV:"CRO",CZ:"CZE",CZE:"CZE",
