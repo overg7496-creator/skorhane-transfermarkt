@@ -157,7 +157,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('"pf54:"', self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("tm-league-data:v7:", self.worker)
-        self.assertIn("tm-team-data:v6:", self.worker)
+        self.assertIn("tm-team-data:v7:", self.worker)
         self.assertIn("player-recent:v13:", self.worker)
         self.assertIn("async function pitchAllSettledLimit(items, concurrency, mapper)", self.worker)
         self.assertIn("pitchAllSettledLimit(relevant, 8", self.worker)
