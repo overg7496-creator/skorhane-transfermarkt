@@ -5024,7 +5024,7 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
   const statsCompetitionId=normalizedStatsScope==="competition"?(tmCompetitionIdForCode(statsCompetitionCode)||competitionId):"";
   const statsCompetitionFilter=statsCompetitionId?"&competition_id=eq."+encodeURIComponent(statsCompetitionId):"";
   const statsQuery="tm_player_season_stats?select=tm_id,club_id,competition_id,competition_name,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets"+"&club_id=eq."+encodeURIComponent(clubId)+inFilter+statsCompetitionFilter+"&order=tm_id.asc";
-  const photosQuery="tm_players?select=tm_id,photo_url"+inFilter;
+  const photosQuery="tm_players?select=tm_id,photo_url,current_market_value_eur,current_market_value_text"+inFilter;
   const appearancesCompetitionFilter=normalizedStatsScope==="competition"?"&payload->competition->>id=eq."+encodeURIComponent(competitionId):"";
   const appearancesQuery="tm_appearances?select=game_id,played_at,club_name,opponent_name,competition_name,payload&payload->club->>id=eq."+encodeURIComponent(clubId)+"&payload->>season_id=eq."+encodeURIComponent(season)+appearancesCompetitionFilter+"&order=played_at.desc";
   const [statsR,photosR,appearanceR]=await Promise.allSettled([
@@ -5033,7 +5033,8 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
     profileDbRowsPaged(env,appearancesQuery,1000,5000)
   ]);
   const statsRows=statsR.status==="fulfilled"?statsR.value:[];
-  const photoMap=new Map((photosR.status==="fulfilled"?photosR.value:[]).map(row=>[String(row.tm_id||""),String(row.photo_url||"")]));
+  const playerSnapshotMap=new Map((photosR.status==="fulfilled"?photosR.value:[]).map(row=>[String(row.tm_id||""),row]));
+  const photoMap=new Map([...playerSnapshotMap.entries()].map(([id,row])=>[id,String(row.photo_url||"")]));
   const statsFields=["appearances","starts","goals","assists","minutes","yellow_cards","second_yellow_cards","red_cards","goals_conceded","clean_sheets"];
   const statsById=new Map(),statsByCompetition=new Map();
   const addStatRow=(map,id,row)=>{
@@ -5052,12 +5053,13 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
     }
   }
   const roster=rosterRows.map(row=>{
-    const id=String(row.tm_id||""),photo=String(row.photo_url||photoMap.get(id)||"");
+    const id=String(row.tm_id||""),snapshot=playerSnapshotMap.get(id)||{},photo=String(row.photo_url||snapshot.photo_url||"");
     const position=String(row.position||profilePositionById.get(id)||"");
+    const marketValueEur=Number(row.market_value_eur)||Number(snapshot.current_market_value_eur)||0;
     return {id,name:row.player_name||"",pos:position,position,photo,number:row.shirt_number,age:row.age,
       nat:Array.isArray(row.nationality)?row.nationality.join(", "):row.nationality||"",
       nationality:Array.isArray(row.nationality)?row.nationality.join(", "):row.nationality||"",
-      marketValueEur:row.market_value_eur,contractExpires:row.contract_expires};
+      marketValueEur:marketValueEur||null,marketValueText:String(snapshot.current_market_value_text||""),contractExpires:row.contract_expires};
   }).filter(row=>row.id&&row.name);
   const players={};
   for(const row of roster){
