@@ -2022,7 +2022,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   if (regionCodes.has(expectedCountry)) expectedCountry = "";
   const countryAliasMap={ENG:["GBR"],SCO:["GBR"],WAL:["GBR"],NIR:["GBR"]};
   const countryAliases = new Set([expectedCountry,...(countryAliasMap[expectedCountry]||[])].filter(Boolean));
-  const europeanCompetition=/^(uefa\\.|fifa\\.|conmebol\\.|concacaf\\.|caf\\.|afc\\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
+  const europeanCompetition=/^(uefa\.|fifa\.|conmebol\.|concacaf\.|caf\.|afc\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
   const itemCountry=item=>{
     const values=[...pitchLeagueCountryCodes(item)];
     return values.find(value=>value!=="GBR")||values[0]||"";
@@ -6808,19 +6808,19 @@ function pitchTeamNameVariants(value) {
   const normalized = pitchNorm(value);
   if (!normalized) return [];
   const base = normalized
-    .replace(/^(?:(?:football|futbol) club|fc|cf|sc|afc|cfr|club)\\s+/, "")
-    .replace(/\\s+(?:fc|cf|sc|club)$/, "")
-    .replace(/\\s+/g, " ")
+    .replace(/^(?:(?:football|futbol) club|fc|cf|sc|afc|cfr|club)\s+/, "")
+    .replace(/\s+(?:fc|cf|sc|club)$/, "")
+    .replace(/\s+/g, " ")
     .trim();
   const variants = new Set([normalized, base]);
   for (const item of [...variants]) {
-    variants.add(item.replace(/\\bmunchen\\b/g, "munich"));
-    variants.add(item.replace(/\\bmunich\\b/g, "munchen"));
-    variants.add(item.replace(/\\bmuenchen\\b/g, "munich"));
-    variants.add(item.replace(/\\bmuenchen\\b/g, "munchen"));
-    variants.add(item.replace(/\\bmoenchengladbach\\b/g, "monchengladbach"));
+    variants.add(item.replace(/\bmunchen\b/g, "munich"));
+    variants.add(item.replace(/\bmunich\b/g, "munchen"));
+    variants.add(item.replace(/\bmuenchen\b/g, "munich"));
+    variants.add(item.replace(/\bmuenchen\b/g, "munchen"));
+    variants.add(item.replace(/\bmoenchengladbach\b/g, "monchengladbach"));
   }
-  if (/\\bbayern\\b/.test(base) && /\\b(munich|munchen|muenchen)\\b/.test(base)) {
+  if (/\bbayern\b/.test(base) && /\b(munich|munchen|muenchen)\b/.test(base)) {
     variants.add("bayern munich");
     variants.add("bayern munchen");
   }
