@@ -1,3 +1,4 @@
+// Keep the deploy Worker and both copyable Worker files in exact sync.
 // Cloudflare Worker: ESPN ve SportScore'dan maç verisi çeker, kısa süre önbellekler.
 // İsteğe bağlı gizli değişkenler: PITCH_API_KEY (gol/asist sezon toplaması), ODDSPAPI_API_KEY (İddaa maç önü oranları ve maç önü tarihsel arşivi; alternatif ad: ODDSPAPI_KEY), SPORTSCORE_KEY, API_FOOTBALL_KEY (alias: APISPORTS_KEY veya API_KEY), SOCCER_DATA_KEY, THESPORTSDB_API_KEY, FOOTBALL_DATA_TOKEN.
 //
