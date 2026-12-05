@@ -1876,10 +1876,13 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
   const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)));
   const expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
+  const countryAliasMap={
+    ESP:["ES"],FRA:["FR"],GER:["DE","DEU"],ITA:["IT"],ENG:["GB","GBR"],TUR:["TR"],NLD:["NL","NED"],
+    POR:["PT","PRT"],USA:["US"],BRA:["BR"],ARG:["AR"],KSA:["SA"],SAU:["SA"],BEL:["BE"],AUT:["AT"],
+    SUI:["CH"],CHE:["CH"],SCO:["GB","GBR"],IRL:["IE"],WAL:["GB","GBR"],NIR:["GB","GBR"]
+  };
   const countryAliases = new Set([
-    expectedCountry,
-    expectedCountry.slice(0,2),
-    ({ESP:"ES",FRA:"FR",GER:"DE",ITA:"IT",ENG:"GB",TUR:"TR",NLD:"NL",POR:"PT",PRT:"PT",USA:"US",BRA:"BR",ARG:"AR",KSA:"SA",SAU:"SA",BEL:"BE",AUT:"AT",SUI:"CH",CHE:"CH",SCO:"GB",IRL:"IE",WAL:"GB",NIR:"GB"})[expectedCountry] || ""
+    expectedCountry,expectedCountry.slice(0,2),...(countryAliasMap[expectedCountry]||[])
   ].filter(Boolean).map(value=>String(value).toUpperCase()));
   const europeanCompetition=/^(uefa\.|fifa\.|conmebol\.|concacaf\.|caf\.|afc\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
   const itemCountry=item=>String(item&&(
