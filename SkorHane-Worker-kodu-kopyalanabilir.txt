@@ -11471,7 +11471,11 @@ export default {
         const posHint=String(q.get("position")||"").trim().slice(0,60);
         const afId=String(q.get("af")||"").replace(/\D/g,"").slice(0,16);
         if(!playerName&&!afId)return json({error:"Oyuncu adı veya sağlayıcı kimliği gerekli."},400);
-        res={body:await apiFootballPlayerTrophies(env,playerName,afId,teamHint,posHint),ttl:3600};
+        const trophyCacheKey="tm:player-achievements:v1:"+[pitchNorm(playerName),teamSearchKey(teamHint),pitchNorm(posHint),afId].join(":");
+        res=await cached(trophyCacheKey,async()=>{
+          const body=await apiFootballPlayerTrophies(env,playerName,afId,teamHint,posHint);
+          return {body,ttl:body&&body.error?30:body&&body.available?3600:300};
+        });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
         const metric = (q.get("metric") || "goals").trim();
