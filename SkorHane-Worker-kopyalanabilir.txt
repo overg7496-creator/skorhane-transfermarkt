@@ -7816,7 +7816,7 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
   }).sort((a, b) => String(pitchDateString(b)).localeCompare(String(pitchDateString(a)))).slice(0, Math.max(13, Math.min(60, Number(requestedLimit)||60)));
   const diagnostics={leagueId:league.id,league:league.name,season:league.season,allFixtures:all.length,relevantFixtures:relevant.length,
     scannedFixtures:0,playerLines:0,matchedLines:0,ratedLines:0,linesWithStats:0,failedMatches:0,samples:[],targetLines:[]};
-  const settled = await pitchAllSettledLimit(relevant, 8, async match => {
+  const settled = await pitchAllSettledLimit(relevant, 6, async match => {
     const matchId = String(match && (match.id || match.match_id) || "");
     if (!matchId) return null;
     const result = await cached("pitch:player-recent-lines:v3:" + matchId, async () => ({
@@ -11429,10 +11429,10 @@ export default {
             if(exact.length)tmId=String(exact[0].tm_id||"").replace(/\D/g,"");
           }catch(_){}
         }
-        const requestedLimit=Number(q.get("limit")||36),scanLimit=60;
+        const requestedLimit=Number(q.get("limit")||36),scanLimit=36;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
-        const cacheKey = "player-recent:v13:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
+        const cacheKey = "player-recent:v14:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
