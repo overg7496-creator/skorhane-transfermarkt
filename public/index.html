@@ -4455,9 +4455,10 @@ async function loadPitchTeamStats(my){
   const requested=String(my.teamStatsCode||'all'),allOptions=teamCompetitionOptions(my.data).filter(item=>item&&item.code&&item.code!=='all');
   const primary=String(my.code||my.data&&my.data.code||teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||'').trim();
   const selected=requested==='all'?null:allOptions.find(item=>String(item.code)===requested);
+  const canonicalOptions=allOptions.map(item=>({...item,code:teamCompetitionCodeFromName(item.name)||item.code}));
   const codes=requested==='all'
-    ?[...new Set([...allOptions.map(item=>String(item.code).trim()),primary].filter(Boolean))]
-    :[String(selected&&selected.code||requested||primary).trim()].filter(Boolean);
+    ?[...new Set([...canonicalOptions.map(item=>String(item.code).trim()),teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||primary].filter(Boolean))]
+    :[String(selected&& (teamCompetitionCodeFromName(selected.name)||selected.code)||requested||primary).trim()].filter(Boolean);
   if(!codes.length){my.pitchTeamStatsError='Bu takım için PitchAPI lig kodu eşleştirilemedi.';renderTeam();return;}
   my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar · PitchAPI':(selected&&selected.name||requested)+' · PitchAPI';
   my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
@@ -4634,9 +4635,11 @@ function renderTeam(){
     }else h+='<div class="empty">'+esc(cur.pitchTeamHistoryError||history.find(row=>row.message)&&history.find(row=>row.message).message||'Bu turnuva için lig sıralaması verisi bulunamadı.')+'</div>';
     h+='</section>';
     const achievements=Array.isArray(d.team&&d.team.achievements)?d.team.achievements.filter(item=>item&&item.title):[];
+    const championshipCount=d.team?(d.team.championships??d.team.titles??d.team.trophies_count??d.team.league_titles):null;
     h+='<section class="team-summary-leaders"><div class="team-summary-section-head"><b>Mevcut En İyi Oyuncular</b><small>Sezon · Tüm müsabakalar</small></div><div class="team-summary-leader-cols"><div><h4>En Golcü 3</h4>'+miniLeader(scorerRows,'goals')+'</div><div><h4>En Çok Asist Yapan 3</h4>'+miniLeader(assistRows,'assists')+'</div></div></section>';
     h+='<section class="team-summary-achievements"><div class="team-summary-section-head"><b>Başarılar</b></div>';
     if(achievements.length)h+='<div class="team-summary-achievements-list">'+achievements.map(item=>'<div><b>'+esc(item.count==null?'—':item.count)+'</b><small>'+esc(item.title)+'</small></div>').join('')+'</div>';
+    else if(championshipCount!=null&&championshipCount!=='')h+='<div class="team-summary-achievements-list"><div><b>'+esc(championshipCount)+'</b><small>Şampiyonluk</small></div></div>';
     else h+='<div class="team-summary-achievements-empty">Bu takım için doğrulanmış başarı kayıtları henüz kaynakta bulunmuyor.</div>';
     h+='</section>';
     if(!cur.roster&&!cur.rosterLoading)teamTab('ozet');
