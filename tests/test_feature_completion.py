@@ -80,7 +80,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
 
     def test_club_achievement_empty_state_and_cache_allow_sync_retries(self):
         self.assertIn('cached("tm:club-details:v5:"+id', WORKER)
-        self.assertIn("ttl:achievements.length?86400:300", WORKER)
+        self.assertIn('ttl:achievements.length?86400:/HTTP 429|rate limit|too many requests/i.test(achievementLoadError)?21600:300', WORKER)
         self.assertIn("achievementMessage:clubDetails.achievementError", WORKER)
         self.assertIn("d.team&&d.team.achievementMessage", HTML)
         self.assertIn("tm-team-data:v9:", WORKER)
