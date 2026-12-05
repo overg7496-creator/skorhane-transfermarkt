@@ -75,6 +75,7 @@ jobs:
             ["PitchAPI player form and stats", "/pitch-player-recent?name=Victor%20Osimhen&team=Galatasaray&code=tur.1&season=2026&tm=401923&limit=13&debug=1"],
             ["TFF 1. Lig duplicate-name resolver", "/player-profile-resolve?name=Pedrinho&team=Batman%20Petrolspor"],
             ["TFF 1. Lig prepared player profile", "/player-profile?tm=742063"],
+            ["TFF 1. Lig player match stats", "/pitch-player-recent?name=Pedrinho&team=Batman%20Petrolspor&code=tur.2&season=2026&tm=742063&limit=13&debug=1"],
             ["TFF 1. Lig next round fixtures", "/fixtures?date=2026-12-05&part=0"],
             ["TFF 1. Lig data-source diagnostics", "/fixtures?date=2026-12-05&part=0&debugTff=1"],
             ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"]
@@ -111,6 +112,16 @@ jobs:
                 throw new Error("TFF oyuncu profil sekmeleri eksik: " + JSON.stringify({profileReady:body.profileReady,pitchCode:body.pitchCode,counts,bio:body.bio}));
               }
               console.log(label + ": " + JSON.stringify({pitchCode:body.pitchCode,pitchYear:body.pitchYear,counts,marketValue:body.bio && body.bio["Piyasa Değeri"]}));
+            } else if (label === "TFF 1. Lig player match stats") {
+              const rows = Array.isArray(body.matches) ? body.matches : [];
+              const metricGroups = Array.isArray(body.metricSummary) ? body.metricSummary.length : 0;
+              if (!rows.length || !metricGroups) {
+                throw new Error("TFF oyuncu maç/istatistik verisi eksik: " + JSON.stringify({
+                  matches: rows.length, metricGroups, source: body.source || "", debug: body.debug || {}
+                }).slice(0, 2500));
+              }
+              console.log(label + ": " + rows.length + " maç · " + metricGroups + " istatistik grubu · kaynak " + String(body.source || "yok"));
+              console.log("TFF player diagnostics: " + JSON.stringify(body.debug || {}).slice(0, 4000));
             } else if (label === "PitchAPI player form and stats") {
               const rows = Array.isArray(body.matches) ? body.matches : [];
               const rated = rows.filter(row => row && row.rating != null && Number.isFinite(Number(row.rating))).length;
