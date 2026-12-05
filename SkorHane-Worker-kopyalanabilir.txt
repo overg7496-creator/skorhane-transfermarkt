@@ -3635,8 +3635,11 @@ function playerCandidateScore(candidate, wantedName, teamHint = "", posHint = ""
   if (!score && a.every(t => b.some(x => x === t || (t.length >= 4 && x.startsWith(t))))) score = 86;
   if (!score && a.length >= 2 && b.length >= 2 && a[a.length - 1] === b[b.length - 1] && (a[0][0] === b[0][0] || a[0] === b[0])) score = 72;
   if (!score && (candidateName.includes(wanted) || wanted.includes(candidateName)) && Math.min(candidateName.length, wanted.length) >= 6) score = 68;
-  const teamList = candidate && Array.isArray(candidate.teams) ? candidate.teams.map(item => item && (item.team || item)).map(item => item && (item.name || item.display_name || item.displayName)).filter(Boolean).join(" | ") : "";
-  const team = candidate && (candidate.team && (candidate.team.name || candidate.team.displayName) || candidate.teamName || candidate.club || candidate.clubName || candidate.current_team && candidate.current_team.name || teamList || "");
+  const teamList = candidate && Array.isArray(candidate.teams) ? candidate.teams.map(item => item && (item.team || item)).map(item => typeof item === "string" ? item : item && (item.name || item.display_name || item.displayName)).filter(Boolean).join(" | ") : "";
+  const teamValue = candidate && candidate.team;
+  const team = (typeof teamValue === "string" ? teamValue : teamValue && (teamValue.name || teamValue.displayName || teamValue.display_name))
+    || candidate && (candidate.teamName || candidate.team_name || candidate.club || candidate.clubName || candidate.club_name ||
+      (typeof candidate.current_team === "string" ? candidate.current_team : candidate.current_team && candidate.current_team.name) || teamList) || "";
   if (teamHint && team) {
     if (teamSearchKey(team) === teamSearchKey(teamHint)) score += 28;
     else if (nameLike(team, teamHint)) score += 18;
@@ -3760,7 +3763,7 @@ async function tmSearch(env, q) {
     select: "tm_id,name,team_name,position,photo_url",
     name: "ilike.*" + term + "*",
     order: "name.asc",
-    limit: "15"
+    limit: "50"
   });
   const rows = await profileDbRows(env, "tm_players?" + params.toString());
   return rows.map(x => ({
@@ -10772,7 +10775,7 @@ export default {
         const team = String(q.get("team") || "").trim().slice(0, 100);
         const position = String(q.get("pos") || "").trim().slice(0, 40);
         if (!name) return json({ error: "Oyuncu adı gerekli." }, 400);
-        res = await cached("tm-profile-resolve:v2:" + teamSearchKey(name) + ":" + teamSearchKey(team), async () => ({
+        res = await cached("tm-profile-resolve:v3:" + teamSearchKey(name) + ":" + teamSearchKey(team), async () => ({
           body: await resolveTransfermarktPlayer(env, name, team, position), ttl: 21600
         }));
       } else if (p === "/tm-player-photo") {
