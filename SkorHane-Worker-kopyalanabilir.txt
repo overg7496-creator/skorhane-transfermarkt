@@ -7806,6 +7806,7 @@ async function pitchAllSettledLimit(items, concurrency, mapper) {
   }));
   return results;
 }
+// Keep recent-player lookup bounded: the overview needs the last 13 appearances, not a full-season scan.
 async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code, year, requestedLimit=36) {
   const league = await pitchLeagueForCode(env, code, year);
   const all = await pitchLeagueMatches(env, league.id, league.season, "played");
