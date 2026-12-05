@@ -1,0 +1,93 @@
+name: Sync Transfermarkt Competition Champions
+
+on:
+  schedule:
+    - cron: "20 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      competitions:
+        description: "Virgülle ayrılmış Transfermarkt yarışma kodları (boş bırakılırsa varsayılan tüm ana ligler)"
+        required: false
+        type: string
+        default: ""
+      force:
+        description: "Tüm sezon tablolarını yeniden çek"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skorhane-transfermarkt-competition-achievements
+  cancel-in-progress: false
+
+jobs:
+  sync-achievements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FELIPE_API_BASE: http://127.0.0.1:8000
+      HTTP_TIMEOUT_SECONDS: "45"
+      HTTP_MAX_RETRIES: "3"
+      REQUEST_DELAY_MIN_SECONDS: "0.35"
+      REQUEST_DELAY_MAX_SECONDS: "0.75"
+      TM_ACHIEVEMENTS_COMPETITIONS: ${{ github.event.inputs.competitions }}
+      TM_ACHIEVEMENTS_FORCE: ${{ github.event.inputs.force }}
+      TM_ACHIEVEMENTS_MAX_SEASONS: "80"
+      TM_ACHIEVEMENTS_REFRESH_RECENT: "3"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Felipe API uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: ${{ runner.os }}-felipe-transfermarkt-api-v5.0.0-achievements-uv
+          restore-keys: |
+            ${{ runner.os }}-felipe-transfermarkt-api-v5.0.0-uv
+
+      - name: Start Transfermarkt API v5.0.0
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location uv
+          git clone --quiet --depth 1 --branch v5.0.0 https://github.com/felipeall/transfermarkt-api.git "$RUNNER_TEMP/transfermarkt-api"
+          cd "$RUNNER_TEMP/transfermarkt-api"
+          uv sync --extra server --no-dev
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/transfermarkt-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/transfermarkt-api.pid"
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8000/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/transfermarkt-api.log"
+            echo "Transfermarkt API 90 saniye içinde başlamadı."
+            exit 1
+          fi
+
+      - name: Validate and sync competition champions
+        run: |
+          set -euo pipefail
+          python -m py_compile sync/sync_competition_achievements.py sync/sync_transfermarkt.py
+          python sync/sync_competition_achievements.py
+
+      - name: Stop local API
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/transfermarkt-api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/transfermarkt-api.pid")" 2>/dev/null || true
+          fi
