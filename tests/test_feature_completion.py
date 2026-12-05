@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKER = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
 HTML = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
 CLUB_WORKFLOW = (ROOT / ".github" / "workflows" / "sync-club-profile-details.yml").read_text(encoding="utf-8")
+DEPLOY_WORKFLOW = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.yml").read_text(encoding="utf-8")
 
 
 class SkorHaneFeatureCompletionTests(unittest.TestCase):
@@ -61,6 +62,12 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn('sync/sync_club_profile_details.py', CLUB_WORKFLOW)
         self.assertIn('tm_storage_budget_status', CLUB_WORKFLOW)
         self.assertIn('Storage guard blocked this import', CLUB_WORKFLOW)
+
+    def test_production_deploy_smoke_tests_cover_new_routes(self):
+        self.assertIn('["Player career trophies", "/tm-player-achievements?', DEPLOY_WORKFLOW)
+        self.assertIn('["Scouting player metadata", "/pitch-stat-leaders?', DEPLOY_WORKFLOW)
+        self.assertIn('Array.isArray(body.trophies)', DEPLOY_WORKFLOW)
+        self.assertIn('Array.isArray(body.rows)', DEPLOY_WORKFLOW)
 
     def test_club_achievement_empty_state_and_cache_allow_sync_retries(self):
         self.assertIn('cached("tm:club-details:v4:"+id', WORKER)
