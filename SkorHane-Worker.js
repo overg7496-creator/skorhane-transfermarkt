@@ -10605,7 +10605,7 @@ export default {
         }
         const afTeamId = afTeam && afTeam.id || "";
         const seasonsPromise = afTeamId ? apiFootballTeamSeasons(env, afTeamId).catch(() => []) : code ? apiFootballLeagueSeasons(env, code).catch(() => []) : Promise.resolve([]);
-        res = await cached("team:v15:" + [code,id2,afTeamId,tsId,cleanNm.toLowerCase(),year,fallbackLogo].join(":"), async () => {
+        res = await cached("team:v16:" + [code,id2,afTeamId,tsId,cleanNm.toLowerCase(),year,fallbackLogo].join(":"), async () => {
           let espnBody = null, err = "";
           if (code && META[code] && id2) { try { espnBody = await teamEspn(code, id2, year); } catch (e) { err = e.message || String(e); } }
           let afFixtures = { rows: [], limited: false };
@@ -10622,13 +10622,20 @@ export default {
           // ESPN team schedules can be empty or return only a partial season for some clubs.
           // Backfill from the already cached league fixture feed so the team overview still
           // has its upcoming match and latest completed results.
-          if (cleanNm && code && META[code] && merged.length < 12) {
+          if (cleanNm && code && META[code]) {
             try {
               const leagueMatches=await leagueFixtures(env,code,year);
+              const targetKey=teamSearchKey(cleanNm);
+              const reserveName=/\b(?:castilla|bayern munich ii|bayern ii|dortmund ii|barcelona b|real madrid b|u(?:17|18|19|20|21|23)|women|ladies|reserve|junior|youth)\b/i;
               const fallback=leagueMatches.filter(match=>{
                 const home=match&&match.teams&&match.teams.home&&match.teams.home.name||"";
                 const away=match&&match.teams&&match.teams.away&&match.teams.away.name||"";
-                return [home,away].some(name=>teamSearchKey(name)===teamSearchKey(cleanNm)||nameLike(name,cleanNm)||nameLike(cleanNm,name));
+                return [home,away].some(name=>{
+                  const key=teamSearchKey(name);
+                  if(!key)return false;
+                  if(key===targetKey)return true;
+                  return key.includes(targetKey)&&!reserveName.test(name);
+                });
               });
               if(fallback.length)merged=mergeFixtureRows([merged,fallback]);
             }catch(_){}
