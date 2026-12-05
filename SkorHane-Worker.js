@@ -7039,6 +7039,71 @@ async function pitchTeamStandingsForCode(env, code, year) {
   return {found:tables.length>0||rounds.length>0,source:"PitchAPI",code,league:league.name,season:league.season,tableType,message,tables,rounds};
 }
 
+function pitchLeagueRoundLabel(match) {
+  const fields=[match&&match.round_name,match&&match.round,match&&match.stage_name,match&&match.stage,match&&match.league&&match.league.round];
+  return fields.map(value=>value&&typeof value==="object"?(value.name||value.title||value.label||""):value).filter(Boolean).join(" ").trim();
+}
+function pitchLeagueFinalWinner(match) {
+  if(!match)return null;
+  const home=match.home_team||{},away=match.away_team||{};
+  const winner=match.winner||match.winner_team||match.winnerTeam||match.result&&match.result.winner;
+  if(typeof winner==="string"&&winner.trim()) {
+    const raw=winner.trim();
+    if(pitchTeamNameMatches(raw,home.name))return {name:home.name,logo:home.logo||home.image_url||"",id:String(home.id||"")};
+    if(pitchTeamNameMatches(raw,away.name))return {name:away.name,logo:away.logo||away.image_url||"",id:String(away.id||"")};
+    return {name:raw,logo:"",id:""};
+  }
+  if(winner&&typeof winner==="object") {
+    const id=String(winner.id||winner.team_id||"");
+    const name=String(winner.name||winner.team_name||"");
+    if(id&&id===String(home.id||"")||name&&pitchTeamNameMatches(name,home.name))return {name:home.name||name,logo:home.logo||home.image_url||winner.logo||"",id:String(home.id||id)};
+    if(id&&id===String(away.id||"")||name&&pitchTeamNameMatches(name,away.name))return {name:away.name||name,logo:away.logo||away.image_url||winner.logo||"",id:String(away.id||id)};
+  }
+  const homePen=Number(match.score_home_penalties??match.home_penalties??match.penalty_score_home??match.home_penalty_score??(match.penalties&&match.penalties.home));
+  const awayPen=Number(match.score_away_penalties??match.away_penalties??match.penalty_score_away??match.away_penalty_score??(match.penalties&&match.penalties.away));
+  if(Number.isFinite(homePen)&&Number.isFinite(awayPen)&&homePen!==awayPen)return homePen>awayPen?{name:home.name,logo:home.logo||home.image_url||"",id:String(home.id||"")}:{name:away.name,logo:away.logo||away.image_url||"",id:String(away.id||"")};
+  const homeScore=Number(match.score_home??match.home_score??(match.score&&match.score.home));
+  const awayScore=Number(match.score_away??match.away_score??(match.score&&match.score.away));
+  if(Number.isFinite(homeScore)&&Number.isFinite(awayScore)&&homeScore!==awayScore)return homeScore>awayScore?{name:home.name,logo:home.logo||home.image_url||"",id:String(home.id||"")}:{name:away.name,logo:away.logo||away.image_url||"",id:String(away.id||"")};
+  return null;
+}
+async function pitchLeagueChampionsForCode(env,code,year) {
+  const years=Array.from({length:5},(_,index)=>year-index-1);
+  const settled=await pitchAllSettledLimit(years,2,async seasonYear=>{
+    try{
+      const league=await pitchLeagueForCode(env,code,seasonYear);
+      const [allMatches,playedMatches]=await Promise.all([
+        pitchLeagueMatches(env,league.id,league.season,"all"),
+        pitchLeagueMatches(env,league.id,league.season,"played")
+      ]);
+      const finalMatches=playedMatches.filter(match=>/\bfinal\b|finals|finali|finale/i.test(pitchLeagueRoundLabel(match))&&!/semi|quarter|son 16|round of 16/i.test(pitchLeagueRoundLabel(match)))
+        .sort((a,b)=>String(pitchDateString(a)||"").localeCompare(String(pitchDateString(b)||"")));
+      if(finalMatches.length){
+        const final=finalMatches[finalMatches.length-1],winner=pitchLeagueFinalWinner(final);
+        if(winner&&winner.name)return {year:seasonYear,season:league.season,champion:winner.name,logo:winner.logo||"",teamId:winner.id||"",source:"PitchAPI final",available:true};
+      }
+      const standings=await pitchTeamStandingsForCode(env,code,seasonYear);
+      if(standings.tableType==="league"&&allMatches.length>0&&playedMatches.length>=allMatches.length){
+        const rows=(standings.tables||[]).flatMap(table=>Array.isArray(table&&table.rows)?table.rows:[])
+          .sort((a,b)=>Number(a.rank||999)-Number(b.rank||999));
+        const first=rows[0],team=first&&first.team||{};
+        if(team.name)return {year:seasonYear,season:league.season,champion:team.name,logo:team.logo||"",teamId:String(team.id||""),source:"PitchAPI table",available:true};
+      }
+      return {year:seasonYear,season:league.season,champion:"",logo:"",teamId:"",source:"PitchAPI",available:false};
+    }catch(error){
+      return {year:seasonYear,season:String(seasonYear),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,message:String(error&&error.message||error||"Sezon verisi bulunamadı.").slice(0,180)};
+    }
+  });
+  const champions=settled.map((item,index)=>item.status==="fulfilled"?item.value:{
+    year:years[index],season:String(years[index]),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,
+    message:String(item.reason&&item.reason.message||item.reason||"Sezon verisi bulunamadı.").slice(0,180)
+  });
+  const counts=new Map();
+  for(const item of champions)if(item.available&&item.champion){const key=pitchNorm(item.champion);const old=counts.get(key)||{team:item.champion,logo:item.logo||"",count:0};old.count++;if(!old.logo&&item.logo)old.logo=item.logo;counts.set(key,old);}
+  const topChampions=[...counts.values()].sort((a,b)=>b.count-a.count||a.team.localeCompare(b.team,"tr")).slice(0,3).map((item,index)=>({...item,rank:index+1}));
+  return {source:"PitchAPI",code,season:Number(year),champions,topChampions,available:champions.some(item=>item.available),completedCount:champions.filter(item=>item.available).length};
+}
+
 async function pitchTeamHistoryForCode(env,code,year,teamName) {
   const years=Array.from({length:5},(_,index)=>year-4+index);
   const settled=await pitchAllSettledLimit(years,2,async seasonYear=>{
@@ -10746,6 +10811,12 @@ export default {
           await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"");
           return {body:data,ttl:1800};
         });
+      } else if (p === "/pitch-league-history") {
+        const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
+        if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig sezon geçmişi isteği."},400);
+        res=await cached("pitch:league-history:v1:"+code+":"+year,async()=>({
+          body:await pitchLeagueChampionsForCode(env,code,year),ttl:21600
+        }));
       } else if (p === "/pitch-team-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),team=(q.get("team")||"").trim().slice(0,100);
         if(!code||!team||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz takım sezon geçmişi isteği."},400);
