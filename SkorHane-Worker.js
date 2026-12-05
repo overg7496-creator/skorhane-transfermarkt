@@ -1880,7 +1880,10 @@ const PITCH_COUNTRY_NAME_CODES = {
 };
 const PITCH_COUNTRY_NORMALIZED_NAME_CODES = Object.fromEntries(
   Object.entries(PITCH_COUNTRY_NAME_CODES).map(([name, code]) => [
-    String(name).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+    String(name).normalize("NFD").split("").filter(character => {
+      const point = character.codePointAt(0);
+      return point < 0x300 || point > 0x36f;
+    }).join("").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
     code
   ])
 );
@@ -2035,8 +2038,8 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   if (regionCodes.has(expectedCountry)) expectedCountry = "";
   const countryAliasMap={ENG:["GBR"],SCO:["GBR"],WAL:["GBR"],NIR:["GBR"]};
   const countryAliases = new Set([expectedCountry,...(countryAliasMap[expectedCountry]||[])].filter(Boolean));
-  const regionMatch=String(code||"").match(/^(uefa|fifa|conmebol|concacaf|caf|afc)\\./i);
-  const competitionRegion=(regionMatch&&regionMatch[1].toLowerCase())||(pitchNorm(meta[3])==="avrupa"?"uefa":"");
+  const regionPrefix=["uefa","fifa","conmebol","concacaf","caf","afc"].find(prefix=>String(code||"").toLowerCase().startsWith(prefix+"."));
+  const competitionRegion=regionPrefix||(pitchNorm(meta[3])==="avrupa"?"uefa":"");
   const regionCountryAliases={
     uefa:new Set(["UEFA","EUROPE","EUR","EU","INTERNATIONAL","INT"]),
     fifa:new Set(["WORLD","INTERNATIONAL","INT","FIFA"]),
