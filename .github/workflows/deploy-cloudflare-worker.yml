@@ -58,6 +58,9 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+          secrets: ${{ (secrets.FELIPE_API_BASE != '' || secrets.TRANSFERMARKT_API_BASE != '') && 'FELIPE_API_BASE' || '' }}
+        env:
+          FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
 
       - name: Smoke test production Worker endpoints
         run: |
