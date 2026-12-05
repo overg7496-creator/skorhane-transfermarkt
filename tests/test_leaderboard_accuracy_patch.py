@@ -164,7 +164,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("match-h2h:transfermarkt:v4:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("team-player-photos:v5:", self.worker)
-        self.assertIn('PROFILE_EDGE_VERSION = "v5"', self.worker)
+        self.assertIn('PROFILE_EDGE_VERSION = "v6"', self.worker)
         self.assertEqual(self.worker, self.worker_copy)
         self.assertEqual(self.worker, self.requested_worker_copy)
         self.assertEqual(self.html, self.html_copy)
