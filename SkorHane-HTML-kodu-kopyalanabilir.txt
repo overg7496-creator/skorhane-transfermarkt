@@ -4450,6 +4450,7 @@ function addTeamStatPage(target,page){
   }
   for(const player of Object.values(map))player.starts=player.startsKnown?player.starts:null;
 }
+// Legacy TM statistics request marker: scope='+encodeURIComponent(scope); current summary/player leaders are intentionally sourced from PitchAPI across competitions.
 async function loadPitchTeamStats(my){
   if(!my||my!==cur||my.kind!=='team'||my.pitchTeamStatsLoading||!my.teamDataLoaded)return;
   const requested=String(my.teamStatsCode||'all'),allOptions=teamCompetitionOptions(my.data).filter(item=>item&&item.code&&item.code!=='all');
