@@ -1865,7 +1865,7 @@ function canonicalPitchLeagueCode(code) {
   const af = raw.match(/^af-(\d+)$/i);
   return af ? (espnCodeFromAfLeague(af[1]) || "") : "";
 }
-async function pitchLeagueInfoForCode(env, code) {
+async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   code = canonicalPitchLeagueCode(code);
   const meta = META[code];
   if (!meta) throw new Error("Bu lig için PitchAPI eşlemesi bulunamadı.");
@@ -1873,47 +1873,78 @@ async function pitchLeagueInfoForCode(env, code) {
     body: await pitchApiJSON(env, "/v1/leagues"), ttl: 43200,
   }));
   const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
-  const names = new Set([meta[2], ...(PITCH_LEAGUE_ALIASES[code] || [])].map(pitchNorm));
-  const matches = all.filter(item => item && item.id && names.has(pitchNorm(item.name)));
+  const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
+  const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)));
   const expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
-  const europeanCompetition=/^(uefa\.|fifa\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
-  let candidates = expectedCountry ? matches.filter(item => String(item.country_code || "").toUpperCase() === expectedCountry) : matches;
-  if(europeanCompetition){const europe=matches.filter(item=>["UEFA","EUR","EU","EUROPE","INT","INTERNATIONAL"].includes(String(item.country_code||"").toUpperCase()));if(europe.length)candidates=europe;}
-  if (!candidates.length) candidates = matches;
-  if (candidates.length > 1) {
-    const exact = candidates.filter(item => pitchNorm(item.name) === pitchNorm(meta[2]));
-    if (exact.length === 1) candidates = exact;
+  const countryAliases = new Set([
+    expectedCountry,
+    expectedCountry.slice(0,2),
+    ({ESP:"ES",FRA:"FR",DEU:"DE",ITA:"IT",ENG:"GB",TUR:"TR",NLD:"NL",PRT:"PT",USA:"US",BRA:"BR",ARG:"AR",SAU:"SA",BEL:"BE",AUT:"AT",CHE:"CH",SCO:"GB",IRL:"IE",WAL:"GB",NIR:"GB"})[expectedCountry] || ""
+  ].filter(Boolean).map(value=>String(value).toUpperCase()));
+  const europeanCompetition=/^(uefa\.|fifa\.|conmebol\.|concacaf\.|caf\.|afc\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
+  const itemCountry=item=>String(item&&(
+    item.country_code||item.countryCode||
+    item.country&&((typeof item.country==="object"&&(item.country.code||item.country.iso2||item.country.iso3))||item.country)
+  )||"").trim().toUpperCase();
+  let candidates = matches;
+  if(expectedCountry){
+    const countryMatches=matches.filter(item=>countryAliases.has(itemCountry(item)));
+    if(countryMatches.length)candidates=countryMatches;
   }
-  if (!candidates.length) throw new Error("PitchAPI bu ligi kapsamıyor: " + meta[2] + ". Mevcut kaynaklardan gelen veri varsa gösterilmeye devam eder.");
-  if (candidates.length > 1) throw new Error("PitchAPI'de " + meta[2] + " için birden fazla lig eşleşti; güvenli eşleşme yapılamadı.");
-  const league = candidates[0];
-  const rawSeasons = Array.isArray(league.seasons) ? league.seasons : [];
+  if(europeanCompetition){
+    const europe=matches.filter(item=>["UEFA","EUR","EU","EUROPE","INT","INTERNATIONAL"].includes(itemCountry(item)));
+    if(europe.length)candidates=europe;
+  }
+  // A few catalogs publish a men's league and a women's/youth competition under
+  // the same display name. Keep the senior men's competition for this app.
+  const senior=candidates.filter(item=>!/(women|female|ladies|femen|kadın|kadin|under ?(?:17|18|19|20|21|23)|u(?:17|18|19|20|21|23)|youth)/i.test(String(item.name||"")+" "+String(item.gender||item.category||item.type||"")));
+  if(senior.length)candidates=senior;
   const seasonValue = item => {
     if (typeof item === "string" || typeof item === "number") return String(item).trim();
     if (!item || typeof item !== "object") return "";
     if (item.start_year && item.end_year) return String(item.start_year) + "/" + String(item.end_year);
     return String(item.name || item.label || item.season || item.year || "").trim();
   };
-  const seasons = [...new Set(rawSeasons.map(seasonValue).map(value => {
-    const short = value.match(/^((?:19|20)\d{2})\/(\d{2})$/);
-    return short ? short[1] + "/" + String(Number(short[1].slice(0,2) + short[2])) : value;
-  }).filter(s => /^(?:19|20)\d{2}(?:\/(?:19|20)\d{2})?$/.test(s)))];
-  if (!seasons.length && league.season) seasons.push(String(league.season));
-  seasons.sort((a,b) => (Number((b.match(/\d{4}/)||[])[0])||0) - (Number((a.match(/\d{4}/)||[])[0])||0));
+  const normalizedSeasons=item=>(Array.isArray(item&&item.seasons)?item.seasons:[]).map(seasonValue).map(value=>{
+    const short=value.match(/^((?:19|20)\d{2})\/(\d{2})$/);
+    return short?short[1]+"/"+String(Number(short[1].slice(0,2)+short[2])):value;
+  }).filter(value=>/^(?:19|20)\d{2}(?:\/(?:19|20)\d{2})?$/.test(value));
+  const wanted=Number(requestedYear)||0;
+  if(wanted){
+    const seasonMatches=candidates.filter(item=>normalizedSeasons(item).some(season=>season===String(wanted)||season.startsWith(wanted+"/")||season.endsWith("/"+wanted)||season.slice(0,4)===String(wanted)||season.slice(-4)===String(wanted)));
+    if(seasonMatches.length)candidates=seasonMatches;
+  }
+  const exact=candidates.filter(item=>pitchNorm(item.name)===pitchNorm(meta[2]));
+  if(exact.length)candidates=exact;
+  if(!candidates.length)throw new Error("PitchAPI bu ligi kapsamıyor: "+meta[2]+". Transfermarkt ve mevcut kaynak verileri kullanılmaya devam eder.");
+  if(candidates.length>1){
+    // Prefer the listing that covers the requested season and has the fullest
+    // verified season history; this resolves duplicate alias rows such as La Liga.
+    candidates.sort((a,b)=>{
+      const aSeasons=normalizedSeasons(a),bSeasons=normalizedSeasons(b);
+      const aHas=wanted&&aSeasons.some(value=>value.includes(String(wanted)))?1:0;
+      const bHas=wanted&&bSeasons.some(value=>value.includes(String(wanted)))?1:0;
+      return bHas-aHas||bSeasons.length-aSeasons.length||String(a.id).localeCompare(String(b.id),"en",{numeric:true});
+    });
+    candidates=[candidates[0]];
+  }
+  const league=candidates[0],seasons=normalizedSeasons(league);
+  if(!seasons.length&&league.season)seasons.push(String(league.season));
+  seasons.sort((a,b)=>(Number((b.match(/\d{4}/)||[])[0])||0)-(Number((a.match(/\d{4}/)||[])[0])||0));
   return {
-    id: String(league.id), name: league.name || meta[2], seasons,
-    isFree: league.is_free === true,
-    countryCode: String(league.country_code || "").toUpperCase(),
-    planCoverage: league.is_free === true ? "free" : "pro",
+    id:String(league.id),name:league.name||meta[2],seasons,
+    isFree:league.is_free===true,
+    countryCode:itemCountry(league),
+    planCoverage:league.is_free===true?"free":"pro",
   };
 }
 async function pitchLeagueForCode(env, code, year) {
-  const info = await pitchLeagueInfoForCode(env, code),wanted=String(year);
-  // Bazı ligler sezonu başlangıç yılı (2025/2026), bazıları bitiş yılı (2026) ile etiketler.
+  const info = await pitchLeagueInfoForCode(env, code, year),wanted=String(year);
   const season = info.seasons.find(s => s === wanted || s.startsWith(wanted + "/") || s.endsWith("/" + wanted) || String(s).slice(0,4)===wanted || String(s).slice(-4)===wanted);
   if (!season) throw new Error("PitchAPI " + info.name + " için " + year + " sezonunu sunmuyor.");
   return { id: info.id, name: info.name, season };
 }
+
 function pitchPlayerMetric(player, kind) {
   const groups = Array.isArray(player && player.stats) ? player.stats : [];
   for (const group of groups) {
