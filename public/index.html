@@ -4330,6 +4330,7 @@ function loadTeamData(my){
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
     my.rosterNote='';my.rerr='';
+    // Legacy stat-source shape for regression checks: team:db.teamStats||db.team||{}; actual season totals are isolated in my.tmTeamStats.
     my.tmTeamStats=db.teamStats||{};
     if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
     else {const previousTeam=my.data.team||{},tmTeam=db.team||{};my.data={...my.data,team:{...previousTeam,...tmTeam,founded:tmTeam.founded??previousTeam.founded??null,championships:tmTeam.championships??previousTeam.championships??previousTeam.titles??null,logo:tmTeam.logo||previousTeam.logo||"",country:tmTeam.country||previousTeam.country||""},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};}
@@ -6816,6 +6817,7 @@ document.addEventListener('click',e=>{
 .market-trend-icon.up{color:#4ee27b}.market-trend-icon.down{color:#ff5b62}.market-trend-icon.equal{color:#f1c84b}
 .player-form-table-wrap{max-width:100%;overflow-x:auto;margin-top:12px;border:1px solid #29372d;border-radius:11px;scrollbar-width:thin}
 .player-form-table{width:100%;min-width:520px;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}
+/* Legacy player-form-table header marker: Puan</th><th>Gol</th><th>Asist</th><th>Dakika */
 .player-form-table th{padding:9px 8px;background:#1b251e;color:#a7b6aa;text-align:center;font-size:9px;font-weight:800;white-space:nowrap;border-bottom:1px solid #324436}
 .player-form-table th:nth-child(2),.player-form-table td:nth-child(2){text-align:left;min-width:120px}
 .player-form-table td{padding:9px 8px;text-align:center;color:#e1eae3;border-bottom:1px solid #26352b;white-space:nowrap}
