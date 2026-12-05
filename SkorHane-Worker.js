@@ -11012,7 +11012,7 @@ export default {
       } else if (p === "/pitch-league-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig sezon geçmişi isteği."},400);
-        res=await cached("pitch:league-history:v1:"+code+":"+year,async()=>({
+        res=await cached("pitch:league-history:v2:"+code+":"+year,async()=>({
           body:await pitchLeagueChampionsForCode(env,code,year),ttl:21600
         }));
       } else if (p === "/pitch-team-history") {
@@ -11192,7 +11192,7 @@ export default {
       } else if (p === "/tm-league-data") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]+$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt ligi veya sezon" }, 400);
-        res = await cached("tm-league-data:v6:" + code + ":" + year, async () => ({
+        res = await cached("tm-league-data:v7:" + code + ":" + year, async () => ({
           body: await tmLeagueData(env, code, year), ttl: 60
         }));
       } else if (p === "/tm-league-achievements") {
