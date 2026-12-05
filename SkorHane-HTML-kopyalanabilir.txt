@@ -1869,7 +1869,8 @@ async function loadPitchLiveAnalytics(my,forceRefresh=false,section='all'){
         else if(analytics.errors&&analytics.errors[key])errors[key]=analytics.errors[key];
       }
       my.data.pitch={...old,...updates,analyticsLive:true,analyticsCheckedAt:Date.now(),analyticsErrors:errors};
-      if(sectionKey==='network')my.pitchNetworkRefreshAt=Date.now();
+      my.pitchAnalyticsAt=Date.now();
+      if(sectionKey==='network')my.pitchNetworkRefreshAt=my.pitchAnalyticsAt;
       my.pitchAnalyticsLoadedSections.add(sectionKey);
       renderMatch();return my.data.pitch;
     }catch(_){return null}
@@ -4001,11 +4002,7 @@ function applyPitchLiveStreamSnapshot(view,payload){
   match.pitch={...(match.pitch||{}),live,liveSnapshotAt:live.fetched_at||new Date().toISOString()};
   const playerRows=Array.isArray(live.players)?live.players:Array.isArray(live.player_stats)?live.player_stats:null;
   if(playerRows)match.pitch.livePlayers=playerRows;
-  view.data=match;
-  const refreshLiveNetwork=view.tab==='kadro'&&view.kview==='network'&&liveS(stat(match))&&Date.now()-Number(view.pitchNetworkRefreshAt||0)>=60000;
-  if(refreshLiveNetwork)view.pitchNetworkRefreshAt=Date.now();
-  renderMatch();
-  if(refreshLiveNetwork)loadPitchLiveAnalytics(view,true,'network');
+  view.data=match;renderMatch();
 }
 function schedulePitchLiveStreamRetry(view){
   if(!view||view!==cur||view.liveStreamRetryTimer||!liveS(stat(view.data||view.base||{})))return;
@@ -7434,7 +7431,13 @@ document.addEventListener('click',e=>{
   const playerBack=e.target.closest('[data-match-player-back]');
   if(playerBack&&cur&&cur.kind==='match'){cur.matchPlayerId='';cur.matchPlayerName='';cur.matchPlayerData=null;cur.matchPlayerLoading=false;cur.matchPlayerError='';renderMatch();return}
   if(e.target.closest('[data-pitch-lineup-retry]')&&cur&&cur.kind==='match'){cur.pitchLookupAt=0;loadPitchMatchEnrichment(cur,true);return}
-  if(e.target.closest('[data-pitch-analytics-retry]')&&cur&&cur.kind==='match'){cur.pitchAnalyticsPromise=null;if(cur.data&&cur.data.pitch)cur.data.pitch.analyticsLive=false;loadPitchLiveAnalytics(cur,true,cur.kview==='kadro'?'all':cur.kview);return}
+  if(e.target.closest('[data-pitch-analytics-retry]')&&cur&&cur.kind==='match'){
+    cur.pitchAnalyticsPromise=null;
+    if(cur.data&&cur.data.pitch)cur.data.pitch.analyticsLive=false;
+    if(cur.kview==='kadro')loadPitchMatchEnrichment(cur,true);
+    else loadPitchLiveAnalytics(cur,true,cur.kview);
+    return;
+  }
   const kv=e.target.closest('[data-kview]');
   if(kv&&cur&&cur.kind==='match'){cur.kview=kv.dataset.kview;if(cur.kview!=='kadro'&&liveS(stat(cur.data||cur.base||{})))loadPitchLiveAnalytics(cur,false,cur.kview);renderMatch();return}
   const benchSide=e.target.closest('[data-bench-side]');
@@ -7537,14 +7540,11 @@ window.addEventListener('focus',()=>{if(isToday()&&!sheetOpen){load(true);schedu
 window.addEventListener('online',()=>{if(isToday()&&!sheetOpen){load(true);scheduleHomeRefresh(1200)}});
 setInterval(()=>{
   const view=cur;
-  if(document.hidden||!view||view.kind!=='match'||view.tab!=='ozet'||!view.data||!liveS(stat(view.data)))return;
-  const now=Date.now();
-  if(view.liveStreamController){
-    if(now-Number(view.pitchAnalyticsAt||0)>60000)loadPitchLiveAnalytics(view,true);
-  }else{
-    if(now-Number(view.liveStreamFallbackAt||0)>20000){view.liveStreamFallbackAt=now;loadPitchMatchEnrichment(view,true)}
-    if(now-Number(view.pitchAnalyticsAt||0)>45000)loadPitchLiveAnalytics(view,true);
-  }
+  if(document.hidden||!view||view.kind!=='match'||view.tab!=='kadro'||!view.data||!liveS(stat(view.data)))return;
+  const section=String(view.kview||'');
+  if(!['ppda','network','heat','momentum','shots'].includes(section))return;
+  const now=Date.now(),refreshWindow=section==='network'?60000:45000;
+  if(now-Number(view.pitchAnalyticsAt||0)>=refreshWindow)loadPitchLiveAnalytics(view,true,section);
 },12000);
 scheduleHomeRefresh(15000);
 
