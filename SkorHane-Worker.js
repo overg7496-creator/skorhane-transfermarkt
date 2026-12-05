@@ -4905,12 +4905,22 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
   ]);
   const statsRows=statsR.status==="fulfilled"?statsR.value:[];
   const photoMap=new Map((photosR.status==="fulfilled"?photosR.value:[]).map(row=>[String(row.tm_id||""),String(row.photo_url||"")]));
-  const statsById=new Map();
+  const statsFields=["appearances","starts","goals","assists","minutes","yellow_cards","second_yellow_cards","red_cards","goals_conceded","clean_sheets"];
+  const statsById=new Map(),statsByCompetition=new Map();
+  const addStatRow=(map,id,row)=>{
+    const old=map.get(id)||{tm_id:id,appearances:0,starts:0,goals:0,assists:0,minutes:0,yellow_cards:0,second_yellow_cards:0,red_cards:0,goals_conceded:0,clean_sheets:0};
+    for(const field of statsFields)old[field]+=Number(row[field])||0;
+    map.set(id,old);
+  };
   for(const row of statsRows){
     const id=String(row.tm_id||"");if(!id)continue;
-    const old=statsById.get(id)||{tm_id:id,appearances:0,starts:0,goals:0,assists:0,minutes:0,yellow_cards:0,second_yellow_cards:0,red_cards:0,goals_conceded:0,clean_sheets:0};
-    for(const field of ["appearances","starts","goals","assists","minutes","yellow_cards","second_yellow_cards","red_cards","goals_conceded","clean_sheets"])old[field]+=Number(row[field])||0;
-    statsById.set(id,old);
+    addStatRow(statsById,id,row);
+    const competitionCode=tmCompetitionCodeForId(row.competition_id);
+    if(competitionCode){
+      const bucket=statsByCompetition.get(competitionCode)||new Map();
+      addStatRow(bucket,id,row);
+      statsByCompetition.set(competitionCode,bucket);
+    }
   }
   const roster=rosterRows.map(row=>{
     const id=String(row.tm_id||""),photo=String(row.photo_url||photoMap.get(id)||"");
@@ -4930,6 +4940,19 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
       redCards:Number(s.red_cards)||0,goalsConceded:Number(s.goals_conceded)||0,cleanSheets:Number(s.clean_sheets)||0
     };
   }
+  const rosterById=new Map(roster.map(row=>[String(row.id),row]));
+  const competitionPlayers=Object.fromEntries([...statsByCompetition.entries()].map(([code,map])=>{
+    const rows={};
+    for(const [id,stats] of map.entries()){
+      const person=rosterById.get(String(id));if(!person)continue;
+      rows[id]={id,name:person.name,photo:person.photo||"",position:person.position||"",
+        apps:Number(stats.appearances)||0,starts:Number(stats.starts)||0,goals:Number(stats.goals)||0,
+        assists:Number(stats.assists)||0,minutes:Number(stats.minutes)||0,
+        yellowCards:(Number(stats.yellow_cards)||0)+(Number(stats.second_yellow_cards)||0),
+        redCards:Number(stats.red_cards)||0,goalsConceded:Number(stats.goals_conceded)||0,cleanSheets:Number(stats.clean_sheets)||0};
+    }
+    return [code,rows];
+  }));
   const gameMap=new Map();
   for(const row of (appearanceR.status==="fulfilled"?appearanceR.value:[])){
     const payload=row.payload&&typeof row.payload==="object"?row.payload:{};
@@ -4976,7 +4999,7 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
   return {
     found:true,code:competitionId,season:Number(season),clubId,seasons:[Number(season)],statsScope:normalizedStatsScope,
     competitions:[...new Set(statsRows.map(row=>String(row.competition_id||"")).filter(Boolean))],
-    team,roster,players,teamStats,teamMatches,standings:[],
+    team,roster,players,competitionPlayers,teamStats,teamMatches,standings:[],
     sourceErrors:{
       roster:"",stats:statsR.status==="rejected"?String(statsR.reason&&statsR.reason.message||statsR.reason):"",
       appearances:appearanceR.status==="rejected"?String(appearanceR.reason&&appearanceR.reason.message||appearanceR.reason):"",
@@ -11027,9 +11050,10 @@ export default {
       } else if (p === "/tm-team-data") {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
+        const statsCompetitionCode = String(q.get("statsCompetition") || "").trim().slice(0,80);
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v6:" + code + ":" + year + ":" + statsScope + ":" + teamSearchKey(name), async () => ({
-          body: await tmTeamData(env, code, year, name, statsScope), ttl: 600
+        res = await cached("tm-team-data:v7:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async () => ({
+          body: await tmTeamData(env, code, year, name, statsScope, statsCompetitionCode), ttl: 600
         }));
       } else if (p === "/league") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
