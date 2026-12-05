@@ -4244,6 +4244,7 @@ function renderLeagueOverview(my,d,name,fixtures) {
   const tables=Array.isArray(d.tables)?d.tables:[],allRows=tables.flatMap(table=>Array.isArray(table&&table.rows)?table.rows:[]);
   const teamMap=new Map();
   for(const row of allRows){const team=row&&row.team||{},key=String(team.id||team.afId||team.name||"");if(key&&!teamMap.has(key))teamMap.set(key,team);}
+  if(!teamMap.size)for(const match of fixtures||[])for(const side of ["home","away"]){const team=match&&match.teams&&match.teams[side]||{},key=String(team.id||team.name||"");if(key&&!teamMap.has(key))teamMap.set(key,team);}
   const played=(fixtures||[]).filter(match=>match&&match.goals&&match.goals.home!=null&&match.goals.away!=null&&DONE.includes(stat(match)));
   const matchCount=played.length;
   const goalCount=played.reduce((sum,match)=>sum+(Number(match.goals.home)||0)+(Number(match.goals.away)||0),0);
