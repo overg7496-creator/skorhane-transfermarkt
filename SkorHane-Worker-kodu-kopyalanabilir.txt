@@ -2023,6 +2023,47 @@ function canonicalPitchLeagueCode(code) {
   const af = raw.match(/^af-(\d+)$/i);
   return af ? (espnCodeFromAfLeague(af[1]) || "") : "";
 }
+
+// PitchAPI season values are either calendar years (2026) or full
+// cross-year labels (2026/2027). Keep the provider's exact year span.
+function normalizedSeasons(league) {
+  if (!league || typeof league !== "object") return [];
+  const values = [];
+  const add = value => {
+    if (value == null || value === "") return;
+    if (Array.isArray(value)) {
+      for (const item of value) add(item);
+      return;
+    }
+    if (typeof value === "object") {
+      const start = value.start_year ?? value.startYear ?? value.start ?? value.year_start ?? value.yearStart;
+      const end = value.end_year ?? value.endYear ?? value.end ?? value.year_end ?? value.yearEnd;
+      if (start != null) {
+        const startYear = String(start).trim();
+        const endYear = end == null ? "" : String(end).trim();
+        add(endYear ? startYear + "/" + endYear : startYear);
+        return;
+      }
+      for (const key of ["season","name","label","display_name","displayName","year","id","value"]) {
+        if (value[key] != null && value[key] !== "") { add(value[key]); return; }
+      }
+      return;
+    }
+    const raw = String(value).trim().replace(/[–—−]/g, "/").replace(/\s+/g, "");
+    if (!raw) return;
+    const canonical = soccerDataSeason(raw) || raw;
+    if (/^(?:(?:19|20)\d{2})(?:\/(?:19|20)?\d{2})?$/.test(canonical) || /^(?:19|20)\d{2}$/.test(canonical)) {
+      values.push(canonical);
+    }
+  };
+  for (const key of ["seasons","available_seasons","availableSeasons","season_list","seasonList"]) {
+    if (Array.isArray(league[key])) add(league[key]);
+  }
+  for (const key of ["season","current_season","currentSeason","season_name","seasonName"]) {
+    if (league[key] != null) add(league[key]);
+  }
+  return [...new Set(values)];
+}
 async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   code = canonicalPitchLeagueCode(code);
   const meta = META[code];
@@ -2031,6 +2072,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
     body: await pitchApiJSON(env, "/v1/leagues"), ttl: 43200,
   }));
   const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
+  const wanted = String(requestedYear || "");
   const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
   const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)));
   let expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
