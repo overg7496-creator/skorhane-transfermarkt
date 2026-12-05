@@ -428,6 +428,38 @@ body.drawer-open{overflow:hidden}
 #shBody .player-career-milestones small{display:block;color:#9caea1;font-size:9px;margin-top:4px}
 @media(max-width:370px){.data-lab-grid{grid-template-columns:1fr}.data-lab-full{grid-column:auto}.scout-player-row{gap:5px}}
 
+
+.goal-organization{margin:10px 12px;padding:12px;border:1px solid #334638;border-radius:14px;background:#111a14;color:#eff7f0}
+.goal-organization-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.goal-organization-head span{display:block;color:#73dd9b;font-size:8px;font-weight:900;letter-spacing:1.2px}
+.goal-organization-head b{display:block;font-size:14px;margin-top:3px}
+.goal-organization-head>small{color:#8ea294;font-size:9px}
+.goal-organization-picks{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
+.goal-organization-picks button{flex:0 0 auto;display:grid;gap:2px;min-width:74px;padding:7px 9px;border:1px solid #2b3a30;border-radius:9px;background:#18231b;color:#dce9df;text-align:left}
+.goal-organization-picks button.on{border-color:#52c981;background:#1b3525}
+.goal-organization-picks button b{font-size:10px;color:#70e39c}
+.goal-organization-picks button span{font-size:9px;max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.goal-organization-scorer b{font-size:12px}
+.goal-organization-scorer small{display:block;color:#91a397;font-size:9px;margin-top:3px}
+.goal-organization-facts{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.goal-organization-facts>div{flex:1;min-width:74px;padding:7px;border:1px solid #29392f;border-radius:8px;background:#17221a}
+.goal-organization-facts small{display:block;color:#8ea294;font-size:8px}
+.goal-organization-facts b{display:block;font-size:11px;color:#f3f7f4;margin-top:3px}
+.goal-shot-pitch{position:relative;margin-top:10px;aspect-ratio:1.55;background:linear-gradient(90deg,#1c5639,#15432e);border:1px solid rgba(255,255,255,.18);border-radius:9px;overflow:hidden}
+.goal-shot-pitch:before{content:"";position:absolute;inset:5%;border:1px solid rgba(255,255,255,.32);border-radius:3px}
+.goal-shot-pitch:after{content:"";position:absolute;left:50%;top:5%;bottom:5%;border-left:1px solid rgba(255,255,255,.28)}
+.goal-shot-pitch small{position:absolute;left:7px;bottom:5px;font-size:8px;color:#d6e7da}
+.goal-shot-marker{position:absolute;z-index:2;width:11px;height:11px;border-radius:50%;background:#ffe07a;border:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 0 0 5px rgba(255,224,122,.2)}
+.goal-organization-subhead{font-size:10px;font-weight:900;margin:12px 0 7px;color:#b9e6c7}
+.goal-organization-chain{display:grid;gap:5px}
+.goal-chain-step{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 7px;padding:7px;background:#17231a;border:1px solid #2a3a30;border-radius:8px}
+.goal-chain-step>span{grid-row:span 2;display:grid;place-items:center;border-radius:50%;width:20px;height:20px;background:#244b32;color:#a6e9bb;font-size:9px;font-weight:900}
+.goal-chain-step b{font-size:10px}
+.goal-chain-step small{font-size:8px;color:#9bad9f}
+.goal-organization-note{padding:9px;border-radius:8px;background:#18231c;color:#9fb0a3;font-size:9px;line-height:1.5}
+.heat-player-select-label{display:block;margin:9px 12px;color:#9caf9f;font-size:9px;font-weight:800}
+.heat-player-select-label select{margin-top:5px}
+
 </style>
 <style id="iddaa-picker-visible-fix">
 .m{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:pointer}
@@ -2202,12 +2234,12 @@ function matchPressureGraphHTML(m,events){
     }
     if(buckets.some(value=>Math.abs(value)>.01)){points=buckets.map((value,minute)=>({minute,value}));derived=true;}
   }
-  if(points.length<2)return "<section class=\"match-pressure\"><div class=\"match-pressure-head\"><b>Momentum ve Baskı</b><small>Canlı baskı grafiği</small></div><div class=\"match-pressure-empty\">Bu maç için dakika bazlı momentum veya baskı olayı henüz yayımlanmadı.</div></section>";
+  if(points.length<2)return "<section class=\"match-pressure\"><div class=\"match-pressure-head\"><b>Dakika Dakika Maç Baskısı</b><small>Canlı baskı grafiği</small></div><div class=\"match-pressure-empty\">Bu maç için dakika bazlı momentum veya baskı olayı henüz yayımlanmadı.</div></section>";
   const max=Math.max(1,...points.map(point=>Math.abs(Number(point.value)||0))),scale=43/max;
   const coords=points.sort((a,b)=>a.minute-b.minute).map(point=>[4+Math.max(0,Math.min(120,Number(point.minute)||0))/120*92,Math.max(5,Math.min(95,50-(Number(point.value)||0)*scale))]);
   const line=coords.map(point=>point.map(value=>value.toFixed(2)).join(",")).join(" "),area="4,50 "+line+" 96,50";
   const ticks=[15,30,45,60,75,90,105,120].map(minute=>"<text x=\""+(4+minute/120*92).toFixed(1)+"\" y=\"98\" text-anchor=\"middle\">"+minute+"</text>").join("");
-  return "<section class=\"match-pressure\"><div class=\"match-pressure-head\"><b>Momentum ve Baskı</b><div><span class=\"match-pressure-key home\">Ev sahibi</span><span class=\"match-pressure-key away\">Deplasman</span></div></div><svg class=\"match-pressure-svg\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Dakika bazlı ev sahibi ve deplasman baskı grafiği\"><line x1=\"4\" y1=\"50\" x2=\"96\" y2=\"50\" class=\"pressure-zero\"/><line x1=\"4\" y1=\"28\" x2=\"96\" y2=\"28\" class=\"pressure-guide\"/><line x1=\"4\" y1=\"72\" x2=\"96\" y2=\"72\" class=\"pressure-guide\"/><polygon points=\""+area+"\" class=\"pressure-area\"/><polyline points=\""+line+"\" class=\"pressure-line\"/>"+ticks+"</svg><div class=\"match-pressure-foot\">"+(derived?"Maç olaylarından dakika bazında türetilmiştir.":"Kaynağın yayımladığı momentum verisi.")+" · Sıfır çizgisinin üstü ev sahibi, altı deplasman</div></section>";
+  return "<section class=\"match-pressure\"><div class=\"match-pressure-head\"><b>Dakika Dakika Maç Baskısı</b><div><span class=\"match-pressure-key home\">Ev sahibi</span><span class=\"match-pressure-key away\">Deplasman</span></div></div><svg class=\"match-pressure-svg\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Dakika bazlı ev sahibi ve deplasman baskı grafiği\"><line x1=\"4\" y1=\"50\" x2=\"96\" y2=\"50\" class=\"pressure-zero\"/><line x1=\"4\" y1=\"28\" x2=\"96\" y2=\"28\" class=\"pressure-guide\"/><line x1=\"4\" y1=\"72\" x2=\"96\" y2=\"72\" class=\"pressure-guide\"/><polygon points=\""+area+"\" class=\"pressure-area\"/><polyline points=\""+line+"\" class=\"pressure-line\"/>"+ticks+"</svg><div class=\"match-pressure-foot\">"+(derived?"Maç olaylarından dakika bazında türetilmiştir.":"Kaynağın yayımladığı momentum verisi.")+" · Sıfır çizgisinin üstü ev sahibi, altı deplasman</div></section>";
 }
 
 function evHTML(m){
@@ -3106,13 +3138,22 @@ function matchPlayerPanel(m){
 }
 function pitchArray(v,key){const x=pitchUnwrapClient(v);if(Array.isArray(x))return x;if(Array.isArray(x[key]))return x[key];if(Array.isArray(x.data&&x.data[key]))return x.data[key];return []}
 function pitchAnalyticsNote(m,key){const pitch=m.pitch||{},errors=pitch.analyticsErrors||{};if(pitch.analyticsLive&&errors[key])return `<div class="pitch-source-note">PitchAPI yanıtı: ${esc(String(errors[key]))}</div>`;if(pitch.analyticsLive)return '<div class="pitch-source-note">Canlı analiz verisi kontrol edildi; sağlayıcı henüz bu bölüm için veri yayımlamamış olabilir.</div>';return "<div class=\"pitch-source-note\">Canlı analiz PitchAPI’den isteniyor…</div>"}
+
 function pitchHeatmapHTML(m){
-  const heat=pitchUnwrapClient(m.pitch&&m.pitch.heatmaps),teams=heat.teams||heat.team_heatmaps||heat.teamHeatmaps||[];
-  if(!teams.length)return '<div class="empty">Isı haritası verisi henüz gelmedi.</div>'+pitchAnalyticsNote(m,'heatmaps');
-  const side=cur.heatSide||'home',item=teams.find(x=>(x.side||'')===side)||teams[0],cells=item.cells||[];
-  if(!cells.length)return '<div class="empty">Bu takım için ısı haritası verisi henüz yayımlanmamış.</div>'+pitchAnalyticsNote(m,'heatmaps');
-  const max=Math.max(...cells.map(x=>Number(x[2])||0),1);
-  return `<div class="metric-pills"><button data-hs="home" class="${side==='home'?'on':''}">${esc(m.teams.home.name)}</button><button data-hs="away" class="${side==='away'?'on':''}">${esc(m.teams.away.name)}</button></div><div class="pitch-board">${cells.map(c=>`<span class="hm-cell" style="left:${(Number(c[1])+0.5)/12*100}%;top:${(Number(c[0])+0.5)/16*100}%;opacity:${Math.max(.12,Math.min(.9,(Number(c[2])||0)/max))};background:rgb(255,${Math.round(90+(1-(Number(c[2])||0)/max)*90)},30)"></span>`).join('')}</div><div class="pitch-source-note">${esc(item.team&&item.team.name||m.teams[side].name)} · 16 × 12 hücre · hareket yoğunluğu</div>`;
+  const heat=pitchUnwrapClient(m.pitch&&m.pitch.heatmaps)||{};
+  const teams=Array.isArray(heat.teams)?heat.teams:Array.isArray(heat.team_heatmaps)?heat.team_heatmaps:Array.isArray(heat.teamHeatmaps)?heat.teamHeatmaps:[];
+  const players=Array.isArray(heat.players)?heat.players:Array.isArray(heat.player_heatmaps)?heat.player_heatmaps:Array.isArray(heat.playerHeatmaps)?heat.playerHeatmaps:[];
+  const side=cur.heatSide||'home',teamItem=teams.find(item=>(item.side||'')===side)||teams[side==='away'?1:0]||teams[0];
+  const selectedPlayer=cur.heatPlayerId?players.find((item,index)=>String(item.player&&item.player.id||item.player_id||item.id||index)===String(cur.heatPlayerId)):null;
+  const item=selectedPlayer||teamItem,cells=item&&Array.isArray(item.cells)?item.cells:[];
+  if(!item||!cells.length)return '<div class="empty">Bu maç/takım için ısı haritası verisi henüz yayımlanmamış.</div>'+pitchAnalyticsNote(m,'heatmaps');
+  const max=Math.max(1,...cells.map(cell=>Number(cell[2])||0));
+  const playerOptions='<option value="">Takım ısı haritası</option>'+players.map((player,index)=>{const person=player.player||player.person||{},id=String(person.id||player.player_id||player.id||index),label=person.name||player.player_name||player.name||'Oyuncu '+(index+1);return '<option value="'+esc(id)+'" '+(String(cur.heatPlayerId||'')===id?'selected':'')+'>'+esc(label)+' · '+(player.side==='away'?'Deplasman':'Ev sahibi')+'</option>'}).join('');
+  const board=cells.map(cell=>{const x=Math.max(0,Math.min(11,Number(cell[1])||0)),y=Math.max(0,Math.min(15,Number(cell[0])||0)),actions=Number(cell[2])||0,opacity=Math.max(.12,Math.min(.9,actions/max));return '<span class="hm-cell" style="left:'+((x+.5)/12*100)+'%;top:'+((y+.5)/16*100)+'%;opacity:'+opacity+';background:rgb(255,'+Math.round(90+(1-actions/max)*90)+',30)"></span>'}).join('');
+  const sideButtons='<div class="metric-pills"><button data-hs="home" class="'+(!selectedPlayer&&side==='home'?'on':'')+'">'+esc(m.teams.home.name)+'</button><button data-hs="away" class="'+(!selectedPlayer&&side==='away'?'on':'')+'">'+esc(m.teams.away.name)+'</button></div>';
+  const selector=players.length?'<label class="heat-player-select-label">Bireysel oyuncu<select class="data-lab-select" data-heat-player>'+playerOptions+'</select></label>':'';
+  const frame=heat.grid&&heat.grid.frame||'acting_ltr';
+  return sideButtons+selector+'<div class="pitch-board">'+board+'</div><div class="pitch-source-note">'+esc(selectedPlayer&&((selectedPlayer.player&&selectedPlayer.player.name)||selectedPlayer.player_name)||item.team&&item.team.name||m.teams[side].name)+' · 16 × 12 saha hücresi · '+(selectedPlayer?'oyuncu hareket yoğunluğu':'takım hareket yoğunluğu')+' · '+esc(frame)+'</div>';
 }
 function pitchDeepMetricValue(root,aliases){
   const wanted=new Set((aliases||[]).map(x=>String(x).toLowerCase().replace(/[^a-z0-9]+/g,'')));
@@ -3149,9 +3190,9 @@ function pitchAdvancedHTML(m){
   return cards?`<div class="pitch-stat-cards">${cards}</div><div class="pitch-source-note">PPDA: rakip paslarına göre savunma aksiyonu yoğunluğu. Bazı metrikler yalnızca analiz üretilen maçlarda bulunur.</div>`:'<div class="empty">Bu maç için görüntülenebilir gelişmiş metrik yok.</div>';
 }
 function pitchNetworkHTML(m){
-  const d=pitchUnwrapClient(m.pitch&&m.pitch.network),teams=d.networks||d.teams||[];
+  const d=pitchUnwrapClient(m.pitch&&m.pitch.network)||{},rawTeams=d.networks||d.pass_networks||d.teams||(d.home||d.away?[d.home,d.away].filter(Boolean):[]),teams=Array.isArray(rawTeams)?rawTeams:Object.values(rawTeams||{});
   const side=cur.networkSide||'home',net=teams[side==='away'?1:0]||teams[0];
-  if(!net||!Array.isArray(net.nodes)||!net.nodes.length)return '<div class="empty">Pas ağı verisi henüz yayımlanmamış.</div>'+pitchAnalyticsNote(m,'network');
+  if(!net||!Array.isArray(net.nodes)||!net.nodes.length)return '<div class="empty">Bu maç için doğrulanmış pas bağlantı ağı verisi yayımlanmamış.</div>'+pitchAnalyticsNote(m,'network');
   const nodes=net.nodes,edges=net.edges||[],byId=new Map(nodes.map(n=>[String(n.player&&n.player.id||n.player_id||n.id),n]));
   const x=n=>Math.max(3,Math.min(65,Number(n.avg_y)||34)),y=n=>Math.max(3,Math.min(102,Number(n.avg_x)||52.5));
   const lines=edges.map(e=>{const a=byId.get(String(e.from&&typeof e.from==='object'?e.from.id:e.from)),b=byId.get(String(e.to&&typeof e.to==='object'?e.to.id:e.to));return a&&b?`<line x1="${x(a)}" y1="${y(a)}" x2="${x(b)}" y2="${y(b)}" stroke="rgba(255,255,255,.48)" stroke-width="${Math.max(.4,Math.min(2,Number(e.passes||1)/5))}"/>`:''}).join('');
@@ -3207,7 +3248,7 @@ function pitchH2HHTML(m,override){
 }
 function luHTML(m){
   const L=m.lineups||[];
-  const views=[['kadro','İlk 11'],['heat','Takım ısı haritası'],['ppda','PPDA / Analiz'],['network','Pas ağı'],['momentum','Momentum'],['shots','Şut haritası']];
+  const views=[['kadro','İlk 11'],['heat','Oyuncu / Takım Isı Haritası'],['ppda','PPDA / Analiz'],['network',liveS(m.fixture&&m.fixture.status&&m.fixture.status.short)?'Canlı Pas Bağlantı Ağı':'Pas Bağlantı Ağı'],['momentum','Dakika Dakika Baskı'],['shots','Şut haritası']];
   cur.kview=cur.kview||'kadro';
   const nav=`<div class="pitch-views">${views.map(([k,l])=>`<button data-kview="${k}" class="${cur.kview===k?'on':''}">${l}</button>`).join('')}</div>${liveS(m.fixture&&m.fixture.status&&m.fixture.status.short)?'<div class="pitch-source-note">Canlı analizler PitchAPI’den ayrı olarak güncellenir. <button data-pitch-analytics-retry style="border:0;background:none;color:var(--acc);font:inherit;font-weight:700">Şimdi yenile</button></div>':''}`;
   if(cur.kview==='heat')return nav+pitchHeatmapHTML(m);
@@ -3920,6 +3961,117 @@ function matchPreMatchAvailabilityHTML(m,view){
   }).join(""):"<small>Bu takım için doğrulanmış eksik kaydı yok.</small>")+"</div>";
   return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"match-pre-absence-grid\">"+side(m.teams.home.name,data.home||[])+side(m.teams.away.name,data.away||[])+"</div><small class=\"match-pre-absence-note\">Kaynak: Transfermarkt oyuncu sakatlık ve ceza kayıtları.</small></section>";
 }
+
+function stopPitchLiveStream(view){
+  if(!view)return;
+  if(view.liveStreamRetryTimer){clearTimeout(view.liveStreamRetryTimer);view.liveStreamRetryTimer=null}
+  if(view.liveStreamController){try{view.liveStreamController.abort()}catch(_){}view.liveStreamController=null}
+}
+function pitchLiveSnapshotRoot(payload){
+  let root=payload;
+  for(let i=0;i<4&&root&&typeof root==='object';i++){
+    if(root.data&&typeof root.data==='object'){root=root.data;continue}
+    if(root.match&&typeof root.match==='object'){root=root.match;continue}
+    break;
+  }
+  return root&&typeof root==='object'?root:{};
+}
+function applyPitchLiveStreamSnapshot(view,payload){
+  if(!view||view!==cur||!view.data)return;
+  const live=pitchLiveSnapshotRoot(payload),match=view.data;
+  const score=live.score&&typeof live.score==='object'?live.score:live.scores&&typeof live.scores==='object'?live.scores:{};
+  const home=live.score_home??live.home_score??live.homeScore??score.home??score.home_score??(match.goals&&match.goals.home);
+  const away=live.score_away??live.away_score??live.awayScore??score.away??score.away_score??(match.goals&&match.goals.away);
+  if(home!=null&&Number.isFinite(Number(home)))match.goals={...(match.goals||{}),home:Number(home)};
+  if(away!=null&&Number.isFinite(Number(away)))match.goals={...(match.goals||{}),away:Number(away)};
+  const statusRaw=live.status&&typeof live.status==='object'?(live.status.short||live.status.code||live.status.name||live.status.value):live.status||live.match_status||live.state||'';
+  const statusKey=String(statusRaw||'').toLowerCase().replace(/[\s-]+/g,'_');
+  const statusMap={first_half:'1H',1st_half:'1H',second_half:'2H',2nd_half:'2H',half_time:'HT',halftime:'HT',full_time:'FT',finished:'FT',after_extra_time:'AET',after_penalties:'PEN',not_started:'NS',not_started_yet:'NS',live:'LIVE',in_play:'LIVE',extra_time:'ET',penalty_shootout:'P'};
+  const statusCode=statusMap[statusKey]||String(statusRaw||'').toUpperCase();
+  if(statusCode&&match.fixture&&match.fixture.status&&/^(1H|2H|HT|FT|AET|PEN|NS|LIVE|ET|P|SUSP|INT|BT|CANC|ABD)$/.test(statusCode))match.fixture.status.short=statusCode;
+  const time=live.time&&typeof live.time==='object'?live.time:live.clock&&typeof live.clock==='object'?live.clock:{};
+  const elapsed=live.elapsed??live.minute??live.current_minute??live.currentMinute??time.elapsed??time.minute??time.current_minute;
+  if(elapsed!=null&&match.fixture&&match.fixture.status)match.fixture.status.elapsed=Number(elapsed)||0;
+  const events=Array.isArray(live.events)?live.events:Array.isArray(live.match_events)?live.match_events:null;
+  if(events)match.events=mergeMatchEventHistory(match.events||[],events);
+  const teamStats=live.team_stats||live.teamStats||live.statistics;
+  if(Array.isArray(teamStats)){match.statistics=teamStats;match.stats=teamStats}
+  match.pitch={...(match.pitch||{}),live,liveSnapshotAt:live.fetched_at||new Date().toISOString()};
+  const playerRows=Array.isArray(live.players)?live.players:Array.isArray(live.player_stats)?live.player_stats:null;
+  if(playerRows)match.pitch.livePlayers=playerRows;
+  view.data=match;renderMatch();
+}
+function schedulePitchLiveStreamRetry(view){
+  if(!view||view!==cur||view.liveStreamRetryTimer||!liveS(stat(view.data||view.base||{})))return;
+  view.liveStreamRetries=Number(view.liveStreamRetries||0)+1;
+  const delay=Math.min(30000,5000*view.liveStreamRetries);
+  view.liveStreamRetryTimer=setTimeout(()=>{
+    view.liveStreamRetryTimer=null;
+    if(cur!==view||!liveS(stat(view.data||view.base||{})))return;
+    loadPitchMatchEnrichment(view,true);startPitchLiveStream(view);
+  },delay);
+}
+async function startPitchLiveStream(view){
+  if(!view||view!==cur||view.kind!=='match'||!view.data||view.liveStreamController||!liveS(stat(view.data)))return;
+  const matchId=String(view.data.pitch&&view.data.pitch.id||String(view.id||'').replace(/^p:/,''));
+  if(!/^m_[A-Za-z0-9]{6}$/.test(matchId))return;
+  const controller=new AbortController();view.liveStreamController=controller;view.liveStreamMatchId=matchId;
+  try{
+    const response=await fetch(WORKER_URL+'/pitch-match-live-stream?id='+encodeURIComponent(matchId),{method:'GET',headers:{Accept:'text/event-stream'},cache:'no-store',signal:controller.signal});
+    const contentType=String(response.headers.get('content-type')||'').toLowerCase();
+    if(!response.ok||!response.body||!contentType.includes('text/event-stream')){
+      let message='Canlı akış açılamadı (HTTP '+response.status+').';
+      try{const payload=await response.json();message=payload.error||message}catch(_){}
+      throw new Error(message);
+    }
+    view.liveStreamRetries=0;
+    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',ended=false;
+    const processFrame=frame=>{
+      let eventName='message',dataLines=[];
+      for(const line of frame.split(/\r?\n/)){if(!line||line.charAt(0)===':')continue;if(line.startsWith('event:'))eventName=line.slice(6).trim();else if(line.startsWith('data:'))dataLines.push(line.slice(5).trim())}
+      if(eventName==='end'){ended=true;return}
+      if(eventName!=='snapshot'||!dataLines.length)return;
+      try{applyPitchLiveStreamSnapshot(view,JSON.parse(dataLines.join('\n')))}catch(error){console.warn('PitchAPI snapshot could not be applied:',error)}
+    };
+    while(true){
+      const chunk=await reader.read();if(chunk.done)break;
+      if(cur!==view||controller.signal.aborted)break;
+      buffer+=decoder.decode(chunk.value,{stream:true});
+      const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||'';
+      for(const frame of frames){processFrame(frame);if(ended)break}
+      if(ended)break;
+    }
+    if(ended&&cur===view){view.liveStreamFinished=true;stopPitchLiveStream(view);loadPitchMatchEnrichment(view,true);return}
+    if(cur===view&&!controller.signal.aborted)schedulePitchLiveStreamRetry(view);
+  }catch(error){if(cur===view&&!controller.signal.aborted){view.liveStreamError=error&&error.message||String(error);schedulePitchLiveStreamRetry(view)}}
+  finally{if(view.liveStreamController===controller)view.liveStreamController=null}
+}
+
+
+function matchGoalOrganizationHTML(m,view){
+  const events=mergeMatchEventHistory([],Array.isArray(m&&m.events)?m.events:[]);
+  const isGoal=event=>/goal|penalty|own goal/i.test(String([event&&event.type,event&&event.event_type,event&&event.detail,event&&event.comments,event&&event.description].filter(Boolean).join(' ')));
+  const failed=event=>/miss|saved|failed|disallow|cancel|void|no goal|missed penalty|penalty saved|ruled out|overturned/i.test(String([event&&event.type,event&&event.event_type,event&&event.detail,event&&event.comments,event&&event.description].filter(Boolean).join(' ')));
+  const goals=events.filter(event=>isGoal(event)&&!failed(event));if(!goals.length)return '';
+  const minute=event=>{const time=event&&event.time||{};return time.elapsed??event.elapsed??event.minute??'—'};
+  const name=value=>{const player=value&&typeof value==='object'?value:{name:typeof value==='string'?value:''};return player.name||player.full_name||player.short_name||player.player_name||''};
+  const selected=Number.isInteger(view.goalOrgIndex)&&goals[view.goalOrgIndex]?view.goalOrgIndex:goals.length-1;
+  const event=goals[selected],scorer=name(event.player||event.scorer),assist=name(event.assist||event.assist_player||event.assisting_player);
+  const rawShots=m&&m.pitch&&m.pitch.shots||{},periods=Array.isArray(rawShots.periods)?rawShots.periods:Array.isArray(rawShots.data&&rawShots.data.periods)?rawShots.data.periods:[];
+  const shots=periods.flatMap(period=>Array.isArray(period.shots)?period.shots:[]),targetMinute=Number(String(minute(event)).split('+')[0]);
+  const shot=shots.find(item=>scorer&&name(item.player||item.person)===scorer&&Math.abs((Number(item.minute)||0)-targetMinute)<=2)||shots.find(item=>Math.abs((Number(item.minute)||0)-targetMinute)<=1);
+  const xg=shot&&(shot.expected_goals??shot.xg??shot.xG),xgot=shot&&(shot.expected_goals_on_target??shot.xgot??shot.xGOT);
+  const sequenceRaw=event.passes||event.pass_sequence||event.passSequence||event.build_up||event.buildUp||event.sequence||event.goal_sequence,sequence=Array.isArray(sequenceRaw)?sequenceRaw:[];
+  const seqName=row=>name(row&&(row.player||row.actor||row.from_player||row.passer||row))||(row&&(row.name||row.player_name))||'Pas';
+  const seqDetail=row=>{const start=row&&(row.start||row.from_coordinates||row.from_location||row.from)||null,end=row&&(row.end||row.to_coordinates||row.to_location||row.to)||null;const point=value=>value&&typeof value==='object'?[value.x??value[0],value.y??value[1]].filter(v=>v!=null).join(', '):'';const a=point(start),b=point(end);return a&&b?' · '+a+' → '+b:a?' · '+a:''};
+  const sequenceHTML=sequence.length?'<div class="goal-organization-chain">'+sequence.map((row,index)=>'<div class="goal-chain-step"><span>'+(index+1)+'</span><b>'+esc(seqName(row))+'</b><small>'+esc(row.action||row.type||'Pas')+esc(seqDetail(row))+'</small></div>').join('')+'</div>':'<div class="goal-organization-note">Bu maçın veri kaynağı sıralı gol öncesi pasları yayınlamıyor. Pas zinciri uydurulmadı; golcü, varsa asist ve yayınlanan şut verisi gösteriliyor.</div>';
+  let shotHTML='';
+  if(shot&&Number.isFinite(Number(shot.x))&&Number.isFinite(Number(shot.y))){const left=Math.max(0,Math.min(68,Number(shot.y)))/68*100,top=Math.max(0,Math.min(105,Number(shot.x)))/105*100;shotHTML='<div class="goal-shot-pitch"><span class="goal-shot-marker" style="left:'+left+'%;top:'+top+'%"></span><small>Şut noktası · saha koordinatı</small></div>'}
+  else shotHTML='<div class="goal-organization-note">Bu gol için doğrulanmış şut koordinatı bulunmuyor.</div>';
+  const metric=(label,value)=>value==null||value===''?'':'<div><small>'+label+'</small><b>'+esc(Number.isFinite(Number(value))?Number(value).toFixed(2):value)+'</b></div>';
+  return '<section class="goal-organization"><div class="goal-organization-head"><div><span>MAÇ ANALİZİ</span><b>Gol Organizasyonu</b></div><small>'+goals.length+' gol</small></div><div class="goal-organization-picks">'+goals.map((row,index)=>'<button type="button" data-goal-index="'+index+'" class="'+(index===selected?'on':'')+'"><b>'+esc(minute(row))+'’</b><span>'+esc(name(row.player||row.scorer)||'Gol')+'</span></button>').join('')+'</div><div class="goal-organization-detail"><div class="goal-organization-scorer"><b>'+esc(scorer||'Golü atan oyuncu bilgisi yok')+'</b><small>'+esc(event.team&&event.team.name||'')+' · '+esc(minute(event))+'’</small></div><div class="goal-organization-facts">'+(assist?'<div><small>Asist</small><b>'+esc(assist)+'</b></div>':'<div><small>Asist</small><b>Yayınlanmadı</b></div>')+metric('xG',xg)+metric('xGOT',xgot)+'</div>'+shotHTML+'<div class="goal-organization-subhead">Gol öncesi pas zinciri</div>'+sequenceHTML+'</div></section>';
+}
+
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
   const bodyEl=$('#shBody');
@@ -3940,7 +4092,7 @@ function renderMatch(){
   const tabs=[['ozet','Özet'],['kadro','Kadro'],['stat','İstatistik'],['iddaa','İddaa'],['h2h','İkili Rekabet'],['bilgi','Maç Bilgisi'],['puan','Puan Durumu']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-mt="${k}">${l}</div>`).join('');
   let body;
   if(!cur.data)body='<div class="empty">'+(cur.err?nice(cur.err):'Detaylar yükleniyor…')+'</div>';
-  else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=matchPreMatchAvailabilityHTML(m,cur)+(hasEvents?evHTML(m):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika yukarıda gösteriliyor. Maç olayları arka planda alınıyor.</p></div>':evHTML(m)))+matchRefereeStatsHTML(m,cur);}
+  else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=matchPreMatchAvailabilityHTML(m,cur)+matchGoalOrganizationHTML(m,cur)+(hasEvents?evHTML(m):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika arka planda alınıyor.</p></div>':evHTML(m)))+matchRefereeStatsHTML(m,cur);}
   else if(cur.tab==='kadro')body=luHTML(m);
   else if(cur.tab==='stat')body=statHTML(m);
   else if(cur.tab==='iddaa')body=iddaaHTML(m,cur);
@@ -3948,6 +4100,7 @@ function renderMatch(){
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   bodyEl.innerHTML=head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body;
+  if(lv)startPitchLiveStream(cur);else stopPitchLiveStream(cur);
   if(cur.tab==='kadro'&&cur.data)loadMatchLineupPhotos(cur);
   if(cur.tab==='ozet'&&cur.data){
     if(Array.isArray(m.events)&&m.events.length)loadMatchEventPhotos(cur);
