@@ -22,6 +22,14 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("Aynı isimli oyuncular arasında güvenilir takım eşleşmesi yapılamadı", WORKER)
         self.assertIn("Bu oyuncu için API-Football üzerinde doğrulanmış profil eşleşmesi bulunamadı", WORKER)
 
+    def test_transfermarkt_proxy_is_optional_and_injected_as_worker_secret(self):
+        self.assertNotIn("transfermarkt-api.fly.dev", WORKER)
+        self.assertIn("env.FELIPE_API_BASE||env.TRANSFERMARKT_API_BASE", WORKER)
+        self.assertIn('return base.startsWith("https://")?base:""', WORKER)
+        self.assertIn("secrets.FELIPE_API_BASE", DEPLOY_WORKFLOW)
+        self.assertIn("secrets.TRANSFERMARKT_API_BASE", DEPLOY_WORKFLOW)
+        self.assertIn("FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}", DEPLOY_WORKFLOW)
+
     def test_player_achievement_tab_loads_on_demand_and_can_retry(self):
         self.assertIn("async function loadPlayerAchievements(view,force=false)", HTML)
         self.assertIn("api('/tm-player-achievements?'+params.toString(),45000)", HTML)
