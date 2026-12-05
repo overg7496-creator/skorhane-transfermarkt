@@ -2051,8 +2051,14 @@ function normalizedSeasons(league) {
     }
     const raw = String(value).trim().replace(/[–—−]/g, "/").replace(/\s+/g, "");
     if (!raw) return;
-    const canonical = soccerDataSeason(raw) || raw;
-    if (/^(?:(?:19|20)\d{2})(?:\/(?:19|20)?\d{2})?$/.test(canonical) || /^(?:19|20)\d{2}$/.test(canonical)) {
+    const shortened = soccerDataSeason(raw) || raw;
+    // The API expects a full end year for cross-year leagues (2026/2027),
+    // even when catalogue payloads use the compact label 2026/27.
+    const compactPair = shortened.match(/^((?:19|20)\d{2})\/(\d{2})$/);
+    const canonical = compactPair
+      ? compactPair[1] + "/" + String(Math.floor(Number(compactPair[1]) / 100) * 100 + Number(compactPair[2]) + (Number(compactPair[2]) < Number(compactPair[1].slice(-2)) ? 100 : 0))
+      : shortened;
+    if (/^(?:19|20)\d{2}(?:\/(?:19|20)\d{2})?$/.test(canonical)) {
       values.push(canonical);
     }
   };
