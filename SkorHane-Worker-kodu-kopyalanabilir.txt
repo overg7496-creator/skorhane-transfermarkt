@@ -1847,7 +1847,7 @@ const PITCH_COUNTRY_NAME_CODES = {
   "croatia":"CRO","hrvatska":"CRO","hırvatistan":"CRO",
   "czechia":"CZE","czech republic":"CZE","çekya":"CZE","çek cumhuriyeti":"CZE",
   "denmark":"DEN","danmark":"DEN","danimarka":"DEN",
-  "england":"ENG","ingiltere":"ENG","scotland":"SCO","iskocya":"SCO","iskoçya":"SCO",
+  "england":"ENG","ingiltere":"ENG","scotland":"SCO","iskocya":"SCO","iskoçya":"SCO","united kingdom":"GBR","great britain":"GBR","uk":"GBR",
   "wales":"WAL","galler":"WAL","northern ireland":"NIR","kuzey irlanda":"NIR",
   "finland":"FIN","finlandiya":"FIN","france":"FRA","fransa":"FRA",
   "germany":"GER","deutschland":"GER","almanya":"GER",
