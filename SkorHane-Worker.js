@@ -4970,9 +4970,19 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all", statsCo
   const domesticCompetitionIds = new Set(["TR1","TR2","GB1","ES1","L1","IT1","FR1"]);
   if (competitionIds.length > 1) {
     const results = await Promise.all(competitionIds.map(id => tmTeamData(env,id,year,teamName,statsScope,statsCompetitionCode)));
-    const found = results.filter(result=>result&&result.found);
-    if (found.length===1) return {...found[0],requestedCompetition:code};
-    if (found.length>1) return {found:false,competitionId:competitionIds.join("+"),season:Number(year),seasons:[Number(year)],roster:[],players:{},teamStats:{},error:"Takım adı birden fazla Transfermarkt kulübüyle eşleşti."};
+    const unique=new Map();
+    for(const result of results){
+      if(!result||!result.found)continue;
+      const clubId=String(result.clubId||result.team&&result.team.id||"");
+      if(clubId)unique.set(clubId,result);
+    }
+    if(unique.size===1){
+      const found=[...unique.values()][0];
+      return {...found,requestedCompetition:code,
+        statsBasisCompetition:found.statsBasisCompetition||found.code,
+        statsBasis:found.statsBasis||"Transfermarkt · eşleşen kulüp sezon kadrosu"};
+    }
+    if(unique.size>1)return {found:false,competitionId:competitionIds.join("+"),season:Number(year),seasons:[Number(year)],roster:[],players:{},teamStats:{},error:"Takım adı birden fazla Transfermarkt kulübüyle eşleşti."};
   }
   const requestedCompetitionId = competitionIds[0] || tmCompetitionIdForCode(code);
   // Cup and continental pages still need the club's domestic roster. Resolve
