@@ -3986,7 +3986,7 @@ function applyPitchLiveStreamSnapshot(view,payload){
   if(away!=null&&Number.isFinite(Number(away)))match.goals={...(match.goals||{}),away:Number(away)};
   const statusRaw=live.status&&typeof live.status==='object'?(live.status.short||live.status.code||live.status.name||live.status.value):live.status||live.match_status||live.state||'';
   const statusKey=String(statusRaw||'').toLowerCase().replace(/[\s-]+/g,'_');
-  const statusMap={first_half:'1H',1st_half:'1H',second_half:'2H',2nd_half:'2H',half_time:'HT',halftime:'HT',full_time:'FT',finished:'FT',after_extra_time:'AET',after_penalties:'PEN',not_started:'NS',not_started_yet:'NS',live:'LIVE',in_play:'LIVE',extra_time:'ET',penalty_shootout:'P'};
+  const statusMap={first_half:'1H','1st_half':'1H',second_half:'2H','2nd_half':'2H',half_time:'HT',halftime:'HT',full_time:'FT',finished:'FT',after_extra_time:'AET',after_penalties:'PEN',not_started:'NS',not_started_yet:'NS',live:'LIVE',in_play:'LIVE',extra_time:'ET',penalty_shootout:'P'};
   const statusCode=statusMap[statusKey]||String(statusRaw||'').toUpperCase();
   if(statusCode&&match.fixture&&match.fixture.status&&/^(1H|2H|HT|FT|AET|PEN|NS|LIVE|ET|P|SUSP|INT|BT|CANC|ABD)$/.test(statusCode))match.fixture.status.short=statusCode;
   const time=live.time&&typeof live.time==='object'?live.time:live.clock&&typeof live.clock==='object'?live.clock:{};
