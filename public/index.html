@@ -6066,7 +6066,31 @@ function pitchMetricLabelTR(key,fallback=''){
   const fk=normal(f);
   if(labels[fk])return labels[fk];
   if(f&&/[çğıöşü]/i.test(f))return f;
-  return 'Diğer istatistik';
+  const terms={
+    expected:'Beklenen',non:'Penaltısız',penalty:'Penaltı',xg:'xG',xag:'xAG',xt:'xT',vaep:'VAEP',pv:'PV',
+    successful:'Başarılı',success:'Başarı',accurate:'İsabetli',accuracy:'İsabeti',completed:'Tamamlanan',completion:'Tamamlama',
+    attempted:'Denemesi',attempts:'Deneme',progressive:'İlerletici',total:'Toplam',average:'Ortalama',avg:'Ortalama',
+    pass:'Pas',passes:'Pas',passing:'Pas',shot:'Şut',shots:'Şut',goal:'Gol',goals:'Gol',assist:'Asist',assists:'Asist',
+    save:'Kurtarış',saves:'Kurtarış',tackle:'Müdahale',tackles:'Müdahale',interception:'Araya girme',interceptions:'Araya girme',
+    clearance:'Uzaklaştırma',clearances:'Uzaklaştırma',block:'Blok',blocks:'Blok',duel:'Mücadele',duels:'Mücadele',
+    aerial:'Hava topu',ground:'Yer',won:'Kazanılan',lost:'Kaybedilen',foul:'Faul',fouls:'Faul',cross:'Orta',crosses:'Orta',
+    long:'Uzun',ball:'Top',balls:'Top',through:'Ara',key:'Kilit',carry:'Top taşıma',carries:'Top taşıma',
+    dribble:'Dripling',dribbles:'Dripling',touch:'Topla buluşma',touches:'Topla buluşma',minute:'Dakika',minutes:'Dakika',
+    played:'Oynanan',created:'Yaratılan',creation:'Pozisyon üretimi',chance:'Fırsat',chances:'Fırsat',
+    distance:'Mesafe',into:'',box:'Ceza sahası',final:'Son',third:'üçte bir',entries:'Giriş',
+    pressure:'Pres',pressures:'Pres',pressing:'Pres',counterpress:'Karşı pres',regains:'Geri kazanım',
+    recovery:'Top kazanma',recoveries:'Top kazanma',possession:'Topa sahip olma',value:'Değeri',
+    defensive:'Savunma',defending:'Savunma',offensive:'Hücum',attacking:'Hücum',physical:'Fiziksel',
+    actions:'Aksiyon',sequence:'Hücum',sprints:'Sprint',speed:'Hız',top:'Top',high:'Önde',
+    turnovers:'Top kaybı',opponent:'Rakip',percentage:'Yüzdesi',pct:'Yüzdesi',clean:'Gol yemeden',
+    sheets:'Tamamlanan maç',yellow:'Sarı',red:'Kırmızı',cards:'Kart',offsides:'Ofsayt',
+    prevented:'Önlenen',conceded:'Yenilen',scored:'Atılan',missed:'Kaçırılan',faced:'Karşılaşılan',
+    goalkeeper:'Kalecilik',goalkeeping:'Kalecilik',attack:'Hücum',defense:'Savunma',duel:'Mücadele',
+    possession_value:'Topa sahip olma değeri',carrying:'Top taşıma',passing:'Pas',creation:'Pozisyon üretimi'
+  };
+  const words=(f||String(key||'').replace(/[_-]+/g,' ')).toLowerCase().match(/[a-z0-9]+/g)||[];
+  const translated=words.map(word=>terms[word]);
+  return translated.length&&translated.every(Boolean)?translated.join(' '):'Diğer istatistik';
 }
 function playerPitchMetricsHTML(groups){
   const names={top_stats:'Genel',attack:'Hücum',defense:'Savunma',duels:'İkili Mücadele',goalkeeping:'Kalecilik',other:'Diğer',possession_value:'Topa Sahip Olma Değeri',passing:'Pas',carrying:'Top Taşıma',creation:'Pozisyon Üretimi',defending:'Savunma',physical_metrics:'Fiziksel Veriler'};
@@ -6085,12 +6109,12 @@ function playerPitchMetricsHTML(groups){
     const max=Math.max(1,...metrics.map(m=>Math.abs(Number(m.average))).filter(Number.isFinite));
     const radarMetrics=metrics.slice(0,8),count=radarMetrics.length;
     const xy=(index,ratio)=>{const angle=-Math.PI/2+(Math.PI*2*index/Math.max(3,count));return (100+Math.cos(angle)*68*ratio).toFixed(1)+','+(100+Math.sin(angle)*68*ratio).toFixed(1)};
-    const radar=count>=3?'<div class="pitch-radar-wrap"><svg class="pitch-radar" viewBox="0 0 200 200" role="img" aria-label="'+esc(names[String(group.key||'').toLowerCase()]||group.label||'İstatistik')+' performans dağılımı">'+[0.33,0.66,1].map(r=>'<polygon class="pitch-radar-grid" points="'+radarMetrics.map((m,i)=>xy(i,r)).join(' ')+'"></polygon>').join('')+'<polygon class="pitch-radar-value" points="'+radarMetrics.map((m,i)=>xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max)))).join(' ')+'"></polygon>'+radarMetrics.map((m,i)=>'<circle class="pitch-radar-point" cx="'+xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).split(',')[0]+'" cy="'+xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).split(',')[1]+'" r="3"></circle>').join('')+'</svg><div class="pitch-radar-legend">'+radarMetrics.map(m=>'<span>'+esc(pitchMetricLabelTR(m.key,m.label||m.key))+' <b>'+esc(formatValue(m))+'</b></span>').join('')+'</div></div>':'';
+    const radar=count>=3?'<div class="pitch-radar-wrap"><svg class="pitch-radar" viewBox="0 0 200 200" role="img" aria-label="'+esc(names[String(group.key||'').toLowerCase()]||pitchMetricLabelTR(group.key,group.label||group.key||'İstatistik'))+' performans dağılımı">'+[0.33,0.66,1].map(r=>'<polygon class="pitch-radar-grid" points="'+radarMetrics.map((m,i)=>xy(i,r)).join(' ')+'"></polygon>').join('')+'<polygon class="pitch-radar-value" points="'+radarMetrics.map((m,i)=>xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max)))).join(' ')+'"></polygon>'+radarMetrics.map((m,i)=>'<circle class="pitch-radar-point" cx="'+xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).split(',')[0]+'" cy="'+xy(i,Math.max(0.04,Math.min(1,Math.abs(Number(m.average))/max))).split(',')[1]+'" r="3"></circle>').join('')+'</svg><div class="pitch-radar-legend">'+radarMetrics.map(m=>'<span>'+esc(pitchMetricLabelTR(m.key,m.label||m.key))+' <b>'+esc(formatValue(m))+'</b></span>').join('')+'</div></div>':'';
     const items=metrics.map(metric=>{
       const key=String(metric.key||''),value=Number(metric.average),shown=formatValue(metric),width=Math.max(2,Math.min(100,Math.round(Math.abs(value)/max*100)));
       return '<div class="pitch-metric-row"><div class="pitch-metric-meta"><span>'+esc(pitchMetricLabelTR(key,metric.label||key))+'</span><b>'+esc(shown)+'</b></div><div class="pitch-metric-track"><i style="width:'+width+'%"></i></div><small>'+Number(metric.matches)+' maçta mevcut</small></div>';
     }).join('');
-    cards.push('<section class="pitch-player-metric-group"><h4>'+esc(names[String(group.key||'').toLowerCase()]||group.label||group.key||'İstatistik')+'</h4>'+radar+items+'</section>');
+    cards.push('<section class="pitch-player-metric-group"><h4>'+esc(names[String(group.key||'').toLowerCase()]||pitchMetricLabelTR(group.key,group.label||group.key||'İstatistik'))+'</h4>'+radar+items+'</section>');
   }
   if(!cards.length)return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>Son 13 maç</small></div><div class="pitch-metric-unavailable">Bu oyuncunun son 13 maçında sağlayıcı tarafından yayınlanmış ek oyuncu istatistiği bulunamadı. Veri olmayan metrikler sıfır olarak gösterilmez.</div></section>';
   return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>Son 13 maçta yayınlanan gerçek veriler</small></div><div class="pitch-player-metric-grid">'+cards.join('')+'</div></section>';
