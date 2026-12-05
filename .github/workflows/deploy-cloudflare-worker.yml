@@ -58,6 +58,19 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+          secrets: ${{ (secrets.FELIPE_API_BASE != '' || secrets.TRANSFERMARKT_API_BASE != '') && 'FELIPE_API_BASE' || '' }}
+        env:
+          FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
+
+      - name: Check optional Transfermarkt achievements proxy
+        env:
+          TRANSFERMARKT_API_BASE_PRESENT: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
+        run: |
+          if [ -n "$TRANSFERMARKT_API_BASE_PRESENT" ]; then
+            echo "Transfermarkt API proxy secret is configured."
+          else
+            echo "::warning::No Transfermarkt API proxy secret is configured; achievement lookups will use the API-Football fallback."
+          fi
 
       - name: Smoke test production Worker endpoints
         run: |
@@ -88,7 +101,7 @@ jobs:
             ["TFF 1. Lig direct PitchAPI standings", "/pitch-team-standings?code=tur.2&season=2026"],
             ["Turkish derby H2H lookup", "/match-h2h?home=Fenerbahce&away=Galatasaray&code=tur.1&season=2026"],
             ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"],
-            ["Player career trophies", "/tm-player-achievements?name=Harry%20Kane&team=Bayern%20Munich"],
+            ["Player career achievements", "/tm-player-achievements?tm=132098&name=Harry%20Kane&team=Bayern%20Munich"],
             ["Scouting player metadata", "/pitch-stat-leaders?code=tur.2&season=2026&metric=goals&offset=0&limit=1"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
@@ -102,7 +115,9 @@ jobs:
             let body;
             try { body = JSON.parse(raw); }
             catch { throw new Error(label + ": HTTP " + response.status + ", JSON olmayan cevap: " + raw.slice(0, 350)); }
-            if (!response.ok || body?.error) {
+            const providerQuotaError = label === "Player career achievements" &&
+              /request limit for the day|too many requests|rate limit|HTTP 429/i.test(String(body?.error || ""));
+            if (!response.ok || (body?.error && !providerQuotaError)) {
               throw new Error(label + ": HTTP " + response.status + " — " + JSON.stringify(body).slice(0, 700));
             }
             const cors = response.headers.get("access-control-allow-origin");
@@ -200,11 +215,13 @@ jobs:
               console.log(label + ": " + rows.length + " takım · " + withLogo + " arma mevcut");
               console.log("missing standings logos: " + JSON.stringify(missing));
               if (!rows.length || missing.length) throw new Error("Puan tablosunda eksik takım arması var: " + JSON.stringify(missing));
-            } else if (label === "Player career trophies") {
-              if (!Array.isArray(body.trophies) || body.source !== "API-Football") {
-                throw new Error("Oyuncu kupa uç noktası beklenen veri biçimini döndürmedi: " + JSON.stringify(body).slice(0,1200));
+            } else if (label === "Player career achievements") {
+              if (!Array.isArray(body.trophies) || !Array.isArray(body.achievements) ||
+                  !["Transfermarkt", "API-Football"].includes(body.source)) {
+                throw new Error("Oyuncu başarı uç noktası beklenen veri biçimini döndürmedi: " + JSON.stringify(body).slice(0,1200));
               }
-              console.log(label + ": " + body.trophies.length + " kayıt · " + String(body.message || "veri mevcut"));
+              if (body.error) console.warn(label + ": sağlayıcı geçici kotası/sınırı: " + String(body.message || body.error));
+              else console.log(label + ": " + body.trophies.length + " kayıt · kaynak " + body.source);
             } else if (label === "Scouting player metadata") {
               if (!Array.isArray(body.rows) || !Number.isFinite(Number(body.nextOffset)) || !Number.isFinite(Number(body.totalMatches))) {
                 throw new Error("Scouting liderlik uç noktası beklenen veri biçimini döndürmedi: " + JSON.stringify(body).slice(0,1200));

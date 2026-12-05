@@ -700,6 +700,70 @@ async function apiFootballPlayerSearch(env, query) {
   }).filter(x => x.name && (nkp(x.name) === target || target.split(" ").every(t => nkp(x.name).split(" ").some(w => w.startsWith(t))))).slice(0, 10);
 }
 
+
+function transfermarktAchievementApiBase(env) {
+  let base=String(env&&(env.FELIPE_API_BASE||env.TRANSFERMARKT_API_BASE)||"").trim();
+  while(base.endsWith("/"))base=base.slice(0,-1);
+  return base.startsWith("https://")?base:"";
+}
+async function transfermarktPlayerAchievements(env, tmId) {
+  const id=String(tmId||"").split("").filter(ch=>ch>="0"&&ch<="9").join("");
+  if(!/^\d{1,20}$/.test(id))return {available:false,trophies:[],achievements:[],source:"Transfermarkt",message:"Transfermarkt oyuncu kimliği bulunamadı."};
+  const base=transfermarktAchievementApiBase(env);
+  if(!base)throw new Error("Transfermarkt API proxy adresi yapılandırılmamış.");
+  const result=await cached("tm:player-achievements:source:v1:"+id,async()=>{
+    const raw=await getJSON(base+"/players/"+encodeURIComponent(id)+"/achievements",2);
+    const rows=Array.isArray(raw&&raw.achievements)?raw.achievements:[];
+    return {body:{id:String(raw&&raw.id||id),achievements:rows},ttl:rows.length?86400:300};
+  });
+  const achievements=Array.isArray(result.body&&result.body.achievements)?result.body.achievements:[];
+  return {
+    available:achievements.length>0,trophies:achievements,achievements,source:"Transfermarkt",
+    player:{id,name:""},
+    message:achievements.length?"":"Transfermarkt bu oyuncu için doğrulanmış kupa veya bireysel ödül kaydı yayımlamıyor."
+  };
+}
+async function playerAchievementsWithFallback(env, playerName, tmId="", afId="", teamHint="", posHint="") {
+  const name=String(playerName||"").trim().slice(0,100);
+  let resolvedTmId=String(tmId||"").split("").filter(ch=>ch>="0"&&ch<="9").join("");
+  if(!resolvedTmId&&name){
+    try{
+      const candidates=await tmSearch(env,name);
+      const selected=selectPlayerCandidate(candidates,name,teamHint,posHint);
+      if(selected&&selected.tm)resolvedTmId=String(selected.tm).split("").filter(ch=>ch>="0"&&ch<="9").join("");
+    }catch(_){}
+  }
+  let transfermarktError="",transfermarktEmpty="";
+  if(resolvedTmId){
+    try{
+      const result=await transfermarktPlayerAchievements(env,resolvedTmId);
+      if(result.available)return {...result,player:{id:resolvedTmId,name}};
+      transfermarktEmpty=result.message||"";
+    }catch(error){
+      transfermarktError=String(error&&error.message||error).slice(0,220);
+    }
+  }else{
+    transfermarktEmpty="Transfermarkt oyuncu kimliği güvenilir biçimde eşleştirilemedi.";
+  }
+  const fallback=await apiFootballPlayerTrophies(env,name,afId,teamHint,posHint);
+  const fallbackRows=Array.isArray(fallback&&fallback.trophies)?fallback.trophies:[];
+  if(fallback&&fallback.available)return {...fallback,achievements:fallbackRows};
+  const errorText=String(fallback&&fallback.error||"");
+  const quotaLimited=/request limit for the day|too many requests|rate limit|HTTP 429/i.test(errorText+" "+transfermarktError);
+  const messages=[];
+  if(transfermarktError)messages.push(/yapılandırılmamış/i.test(transfermarktError)?"Transfermarkt API proxy adresi yapılandırılmamış.":"Transfermarkt başarı kaynağı şu anda erişilemiyor.");
+  else if(transfermarktEmpty)messages.push(transfermarktEmpty);
+  if(quotaLimited){
+    messages.push(/HTTP 429|rate limit/i.test(transfermarktError)?"Transfermarkt başarı kaynağı geçici istek sınırına ulaştı.":"API-Football günlük istek kotasına ulaşıldı.");
+  }else if(fallback&&fallback.message)messages.push(fallback.message);
+  return {
+    ...(fallback||{}),available:false,trophies:fallbackRows,achievements:fallbackRows,
+    source:fallback&&fallback.source||"Transfermarkt",
+    message:messages.filter(Boolean).join(" ")||"Doğrulanmış kupa kaydı bulunamadı.",
+    error:quotaLimited?(errorText||transfermarktError):transfermarktError||errorText||undefined
+  };
+}
+
 async function apiFootballPlayerTrophies(env, playerName, knownPlayerId = "", teamHint = "", posHint = "") {
   const name = String(playerName || "").trim().slice(0, 100);
   if (!apiFootballKey(env)) return { available:false, trophies:[], source:"API-Football", message:"API-Football kupa kaynağı yapılandırılmamış." };
@@ -718,7 +782,9 @@ async function apiFootballPlayerTrophies(env, playerName, knownPlayerId = "", te
   if (!candidates.length && name) {
     try { candidates = await apiFootballPlayerSearch(env, name); }
     catch (error) {
-      return { available:false, trophies:[], source:"API-Football", message:"Oyuncu kupa verisi şu anda alınamıyor.", error:String(error && error.message || error).slice(0, 180) };
+      const detail=String(error && error.message || error).slice(0, 180);
+      const quota=/request limit for the day|too many requests|rate limit/i.test(detail);
+      return { available:false, trophies:[], source:"API-Football", message:quota?"API-Football günlük istek kotasına ulaşıldı.":"Oyuncu kupa verisi şu anda alınamıyor.", error:detail };
     }
   }
   const unique = [...new Map(candidates.filter(row => row && (row.af || row.id)).map(row => [String(row.af || row.id), row])).values()];
@@ -765,7 +831,9 @@ async function apiFootballPlayerTrophies(env, playerName, knownPlayerId = "", te
       player:{ id:playerId, name:String(selected.name || name) },
       message:trophies.length ? "" : "API-Football bu oyuncu için doğrulanmış kupa veya turnuva kaydı yayımlamıyor." };
   } catch (error) {
-    return { available:false, trophies:[], source:"API-Football", message:"Oyuncunun kupa geçmişi şu anda alınamıyor.", error:String(error && error.message || error).slice(0, 180) };
+    const detail=String(error && error.message || error).slice(0, 180);
+    const quota=/request limit for the day|too many requests|rate limit/i.test(detail);
+    return { available:false, trophies:[], source:"API-Football", message:quota?"API-Football günlük istek kotasına ulaşıldı.":"Oyuncunun kupa geçmişi şu anda alınamıyor.", error:detail };
   }
 }
 
@@ -5108,7 +5176,7 @@ async function tmLeagueAchievements(env,code) {
 async function tmClubProfileDetails(env,clubId,clubName=""){
   const id=String(clubId||"").replace(/\D/g,"");
   if(!/^\d{1,20}$/.test(id))return {metadata:{},achievements:[],championships:null};
-  const result=await cached("tm:club-details:v4:"+id,async()=>{
+  const result=await cached("tm:club-details:v5:"+id,async()=>{
     const [metadataResult,profileResult]=await Promise.allSettled([
       profileDbRows(env,"tm_source_records?select=payload,fetched_at&source=eq.felipeall&record_type=eq.club_metadata&external_id=eq."+encodeURIComponent(id)+"&order=fetched_at.desc&limit=12"),
       profileDbRows(env,"tm_club_profile_details?select=name,founded_year,championships,achievements,profile,updated_at&club_id=eq."+encodeURIComponent(id)+"&limit=1")
@@ -5138,7 +5206,27 @@ async function tmClubProfileDetails(env,clubId,clubName=""){
         }catch(_){}
       }
     }
-    const achievementRows=Array.isArray(detail.achievements)?detail.achievements:Array.isArray(detailProfile.achievements)?detailProfile.achievements:[];
+    let achievementRows=Array.isArray(detail.achievements)?detail.achievements:Array.isArray(detailProfile.achievements)?detailProfile.achievements:[];
+    let achievementSource=achievementRows.length?"Supabase":"";
+    let achievementLoadError="";
+    if(!achievementRows.length){
+      try{
+        const apiBase=transfermarktAchievementApiBase(env);
+        if(apiBase){
+          const live=await cached("tm:club-achievements:transfermarkt:v1:"+id,async()=>{
+            const raw=await getJSON(apiBase+"/clubs/"+encodeURIComponent(id)+"/achievements",2);
+            const rows=Array.isArray(raw&&raw.achievements)?raw.achievements:[];
+            return {body:{achievements:rows},ttl:rows.length?86400:300};
+          });
+          achievementRows=Array.isArray(live.body&&live.body.achievements)?live.body.achievements:[];
+          if(achievementRows.length)achievementSource="Transfermarkt";
+        }else{
+          achievementLoadError="Transfermarkt API proxy adresi yapılandırılmamış.";
+        }
+      }catch(error){
+        achievementLoadError=String(error&&error.message||error).slice(0,220);
+      }
+    }
     const byTitle=new Map();
     for(const item of achievementRows){
       if(!item||!item.title)continue;
@@ -5151,10 +5239,11 @@ async function tmClubProfileDetails(env,clubId,clubName=""){
     return {body:{
       metadata:{...metadata,...(detail.name?{club_name:detail.name}:{}),...(detail.founded_year?{founded_year:detail.founded_year}:{})},
       achievements,championships:Number.isFinite(championships)?championships:null,
+      achievementSource:achievementSource||"Transfermarkt",
       foundedSource:foundedSource||"Transfermarkt ve API-Football kaynaklarında kuruluş yılı yok",
       metadataError:metadataResult.status==="rejected"?String(metadataResult.reason&&metadataResult.reason.message||metadataResult.reason):"",
-      achievementError:profileResult.status==="rejected"?"Transfermarkt kulüp başarı kayıtları şu anda alınamıyor.":achievements.length?"":"Transfermarkt kulüp başarı kayıtları henüz senkronize edilmedi."
-    },ttl:achievements.length?86400:300};
+      achievementError:achievements.length?"":achievementLoadError||"Transfermarkt kulüp başarı kaydı bulunamadı veya kaynağa geçici olarak erişilemiyor."
+    },ttl:achievements.length?86400:/HTTP 429|rate limit|too many requests/i.test(achievementLoadError)?21600:300};
   });
   return result.body||{metadata:{},achievements:[],championships:null};
 }
@@ -5466,8 +5555,8 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
     founded:clubMeta.founded_year||clubMeta.foundation_year||null,
     championships:clubDetails.championships,
     achievements:clubDetails.achievements||[],
-    achievementSource:"Transfermarkt",
-    achievementMessage:clubDetails.achievementError||"Transfermarkt kulüp başarı kayıtları henüz senkronize edilmedi.",
+    achievementSource:clubDetails.achievementSource||"Transfermarkt",
+    achievementMessage:clubDetails.achievementError||"Transfermarkt kulüp başarı kaydı bulunamadı veya kaynağa geçici olarak erişilemiyor.",
     foundedSource:clubMeta.founded_source||clubDetails.foundedSource||(clubMeta.founded_year||clubMeta.foundation_year?"Transfermarkt":"Kuruluş yılı doğrulanmış kaynaklarda bulunamadı"),
     coach:String(clubMeta.coach_name||""),
     stadium:String(clubMeta.stadium_name||""),
@@ -11469,12 +11558,15 @@ export default {
         const playerName=String(q.get("name")||"").trim().slice(0,100);
         const teamHint=String(q.get("team")||"").trim().slice(0,100);
         const posHint=String(q.get("position")||"").trim().slice(0,60);
+        const tmId=String(q.get("tm")||"").replace(/\D/g,"").slice(0,16);
         const afId=String(q.get("af")||"").replace(/\D/g,"").slice(0,16);
-        if(!playerName&&!afId)return json({error:"Oyuncu adı veya sağlayıcı kimliği gerekli."},400);
-        const trophyCacheKey="tm:player-achievements:v1:"+[pitchNorm(playerName),teamSearchKey(teamHint),pitchNorm(posHint),afId].join(":");
+        if(!playerName&&!tmId&&!afId)return json({error:"Oyuncu adı veya oyuncu kimliği gerekli."},400);
+        const trophyCacheKey="tm:player-achievements:v2:"+[pitchNorm(playerName),teamSearchKey(teamHint),pitchNorm(posHint),tmId,afId].join(":");
         res=await cached(trophyCacheKey,async()=>{
-          const body=await apiFootballPlayerTrophies(env,playerName,afId,teamHint,posHint);
-          return {body,ttl:body&&body.error?30:body&&body.available?3600:300};
+          const body=await playerAchievementsWithFallback(env,playerName,tmId,afId,teamHint,posHint);
+          const errorText=String(body&&body.error||"");
+          const quota=/request limit for the day|too many requests|rate limit|HTTP 429/i.test(errorText);
+          return {body,ttl:quota?21600:body&&body.error?60:body&&body.available?86400:300};
         });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
@@ -11695,7 +11787,7 @@ export default {
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
         const statsCompetitionCode = String(q.get("statsCompetition") || "").trim().slice(0,80);
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v8:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async () => {
+        res = await cached("tm-team-data:v9:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async () => {
           const body=await tmTeamData(env, code, year, name, statsScope, statsCompetitionCode);
           const hasAchievements=!!(body&&body.team&&Array.isArray(body.team.achievements)&&body.team.achievements.length);
           return {body,ttl:hasAchievements?3600:300};

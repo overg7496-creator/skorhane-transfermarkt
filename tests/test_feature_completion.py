@@ -11,17 +11,32 @@ DEPLOY_WORKFLOW = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.ym
 class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_player_trophies_use_documented_provider_endpoints_and_safe_matching(self):
         self.assertIn('p === "/tm-player-achievements"', WORKER)
-        self.assertIn("tm:player-achievements:v1:", WORKER)
-        self.assertIn("return {body,ttl:body&&body.error?30:body&&body.available?3600:300}", WORKER)
+        self.assertIn('"/players/"+encodeURIComponent(id)+"/achievements"', WORKER)
+        self.assertIn('"/clubs/"+encodeURIComponent(id)+"/achievements"', WORKER)
+        self.assertIn("playerAchievementsWithFallback(env,playerName,tmId,afId,teamHint,posHint)", WORKER)
+        self.assertIn("tm:player-achievements:v2:", WORKER)
+        self.assertIn("return {body,ttl:quota?21600:body&&body.error?60:body&&body.available?86400:300}", WORKER)
         self.assertIn('apiFootballJSON(env, "/players/profiles", { player:suppliedId })', WORKER)
         self.assertIn('apiFootballJSON(env, "/trophies", { player:playerId })', WORKER)
         self.assertIn('apiFootballJSON(env, "/players/teams", { player:id })', WORKER)
         self.assertIn("Aynı isimli oyuncular arasında güvenilir takım eşleşmesi yapılamadı", WORKER)
         self.assertIn("Bu oyuncu için API-Football üzerinde doğrulanmış profil eşleşmesi bulunamadı", WORKER)
 
+    def test_transfermarkt_proxy_is_optional_and_injected_as_worker_secret(self):
+        self.assertNotIn("transfermarkt-api.fly.dev", WORKER)
+        self.assertIn("env.FELIPE_API_BASE||env.TRANSFERMARKT_API_BASE", WORKER)
+        self.assertIn('return base.startsWith("https://")?base:""', WORKER)
+        self.assertIn("secrets.FELIPE_API_BASE", DEPLOY_WORKFLOW)
+        self.assertIn("secrets.TRANSFERMARKT_API_BASE", DEPLOY_WORKFLOW)
+        self.assertIn("FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}", DEPLOY_WORKFLOW)
+        self.assertIn("Check optional Transfermarkt achievements proxy", DEPLOY_WORKFLOW)
+        self.assertIn("TRANSFERMARKT_API_BASE_PRESENT", DEPLOY_WORKFLOW)
+
     def test_player_achievement_tab_loads_on_demand_and_can_retry(self):
         self.assertIn("async function loadPlayerAchievements(view,force=false)", HTML)
         self.assertIn("api('/tm-player-achievements?'+params.toString(),45000)", HTML)
+        self.assertIn("if(tm)params.set('tm',tm)", HTML)
+        self.assertIn("const detailRows=Array.isArray(item.details)?item.details.slice(0,12)", HTML)
         self.assertIn("if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur)", HTML)
         self.assertIn("data-player-achievement-retry", HTML)
         self.assertIn("j.achievementSource", HTML)
@@ -57,27 +72,28 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("loadPitchLiveAnalytics(view,true,section)", HTML)
         self.assertNotIn("if(liveS(stat(m)))loadPitchLiveAnalytics(cur,false);", HTML)
 
-    def test_club_achievements_are_backfilled_after_merge_and_refreshed_weekly(self):
-        self.assertIn('schedule:', CLUB_WORKFLOW)
-        self.assertIn('cron: "0 3 * * 1"', CLUB_WORKFLOW)
-        self.assertIn('push:', CLUB_WORKFLOW)
-        self.assertIn('.github/workflows/sync-club-profile-details.yml', CLUB_WORKFLOW)
-        self.assertIn('sync/sync_club_profile_details.py', CLUB_WORKFLOW)
+    def test_club_achievements_are_fetched_live_without_database_import(self):
+        self.assertIn('"/clubs/"+encodeURIComponent(id)+"/achievements"', WORKER)
+        self.assertIn('cached("tm:club-achievements:transfermarkt:v1:"+id', WORKER)
+        self.assertIn('tm:club-details:v5:', WORKER)
+        self.assertIn('achievementSource:achievementSource||"Transfermarkt"', WORKER)
         self.assertIn('tm_storage_budget_status', CLUB_WORKFLOW)
-        self.assertIn('Storage guard blocked this import', CLUB_WORKFLOW)
+        self.assertIn('workflow_dispatch:', CLUB_WORKFLOW)
+        self.assertNotIn('schedule:', CLUB_WORKFLOW)
+        self.assertNotIn('push:', CLUB_WORKFLOW)
 
     def test_production_deploy_smoke_tests_cover_new_routes(self):
-        self.assertIn('["Player career trophies", "/tm-player-achievements?', DEPLOY_WORKFLOW)
+        self.assertIn('["Player career achievements", "/tm-player-achievements?tm=132098', DEPLOY_WORKFLOW)
         self.assertIn('["Scouting player metadata", "/pitch-stat-leaders?', DEPLOY_WORKFLOW)
         self.assertIn('Array.isArray(body.trophies)', DEPLOY_WORKFLOW)
         self.assertIn('Array.isArray(body.rows)', DEPLOY_WORKFLOW)
 
     def test_club_achievement_empty_state_and_cache_allow_sync_retries(self):
-        self.assertIn('cached("tm:club-details:v4:"+id', WORKER)
-        self.assertIn("ttl:achievements.length?86400:300", WORKER)
+        self.assertIn('cached("tm:club-details:v5:"+id', WORKER)
+        self.assertIn('ttl:achievements.length?86400:/HTTP 429|rate limit|too many requests/i.test(achievementLoadError)?21600:300', WORKER)
         self.assertIn("achievementMessage:clubDetails.achievementError", WORKER)
         self.assertIn("d.team&&d.team.achievementMessage", HTML)
-        self.assertIn("tm-team-data:v8:", WORKER)
+        self.assertIn("tm-team-data:v9:", WORKER)
 
 
 if __name__ == "__main__":
