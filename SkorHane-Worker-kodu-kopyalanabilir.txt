@@ -4559,10 +4559,11 @@ function tmSeasonStatCandidates(year) {
   return [...new Set([start+"/"+String(end).slice(-2),start+"/"+end,String(start)])];
 }
 async function tmSeasonStatsPaged(env,query,year,pageSize=1000,maxRows=20000) {
+  const statsSeasonFilter=tmSeasonStatCandidates(year).map(seasonId=>"&season_id=eq."+encodeURIComponent(seasonId));
   let lastError=null;
-  for(const seasonId of tmSeasonStatCandidates(year)) {
+  for(const seasonFilter of statsSeasonFilter) {
     try {
-      const rows=await profileDbRowsPaged(env,String(query||"")+"&season_id=eq."+encodeURIComponent(seasonId),pageSize,maxRows);
+      const rows=await profileDbRowsPaged(env,String(query||"")+seasonFilter,pageSize,maxRows);
       if(rows.length)return rows;
     } catch(error) { lastError=error; }
   }
@@ -4718,7 +4719,7 @@ async function tmLeagueData(env, code, year) {
   const statsFilter = "&competition_id=eq." + encodeURIComponent(competitionId);
   const [membershipR, statsR] = await Promise.allSettled([
     profileDbRowsPaged(env, "tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,competition_id,season_id" + membershipFilter + "&order=tm_id.asc", 1000, 5000),
-    tmSeasonStatsPaged(env, "tm_player_season_stats?select=tm_id,club_id,club_name,competition_id,competition_name,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets" + statsFilter + "&order=tm_id.asc", 1000, 10000)
+    tmSeasonStatsPaged(env, "tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes,competition_id,competition_name,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets" + statsFilter + "&order=tm_id.asc", 1000, 10000)
   ]);
   if (membershipR.status === "rejected" && statsR.status === "rejected") {
     const message = String(statsR.reason && statsR.reason.message || membershipR.reason && membershipR.reason.message || "Transfermarkt sezon verisi okunamadı.");
