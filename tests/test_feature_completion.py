@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
 HTML = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+CLUB_WORKFLOW = (ROOT / ".github" / "workflows" / "sync-club-profile-details.yml").read_text(encoding="utf-8")
 
 
 class SkorHaneFeatureCompletionTests(unittest.TestCase):
@@ -51,6 +52,15 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("refreshWindow=section==='network'?60000:45000", HTML)
         self.assertIn("loadPitchLiveAnalytics(view,true,section)", HTML)
         self.assertNotIn("if(liveS(stat(m)))loadPitchLiveAnalytics(cur,false);", HTML)
+
+    def test_club_achievements_are_backfilled_after_merge_and_refreshed_weekly(self):
+        self.assertIn('schedule:', CLUB_WORKFLOW)
+        self.assertIn('cron: "0 3 * * 1"', CLUB_WORKFLOW)
+        self.assertIn('push:', CLUB_WORKFLOW)
+        self.assertIn('.github/workflows/sync-club-profile-details.yml', CLUB_WORKFLOW)
+        self.assertIn('sync/sync_club_profile_details.py', CLUB_WORKFLOW)
+        self.assertIn('tm_storage_budget_status', CLUB_WORKFLOW)
+        self.assertIn('Storage guard blocked this import', CLUB_WORKFLOW)
 
     def test_club_achievement_empty_state_and_cache_allow_sync_retries(self):
         self.assertIn('cached("tm:club-details:v4:"+id', WORKER)
