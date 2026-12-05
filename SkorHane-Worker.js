@@ -1896,6 +1896,13 @@ const PITCH_COUNTRY_ISO_CODES = {
   QA:"QAT",QAT:"QAT",SA:"KSA",KSA:"KSA",KR:"KOR",KOR:"KOR",TH:"THA",THA:"THA",
   AE:"UAE",ARE:"UAE",UAE:"UAE",EG:"EGY",EGY:"EGY",ZA:"RSA",ZAF:"RSA",RSA:"RSA"
 };
+const PITCH_COUNTRY_DIRECT_CODES = new Set([
+  "AUT","BEL","CRO","CZE","DEN","ENG","FIN","FRA","GER","GRE","ISL","IRL","ISR","ITA",
+  "LVA","NED","NOR","POL","POR","ROU","RUS","SCO","SRB","SVK","ESP","SWE","SUI","TUR","WAL","NIR",
+  "ARG","BOL","BRA","CHI","COL","ECU","PAR","PER","VEN","CAN","MEX","USA","AUS","CHN","IND",
+  "JPN","QAT","KSA","KOR","THA","UAE","EGY","RSA","UEFA","EUROPE","INTERNATIONAL","WORLD",
+  "CONMEBOL","CONCACAF","ASIA","AFRICA"
+]);
 function pitchCountryCode(value) {
   if (value && typeof value === "object") {
     value = value.code || value.iso2 || value.iso_2 || value.iso3 || value.iso_3 ||
@@ -1907,7 +1914,7 @@ function pitchCountryCode(value) {
   if (PITCH_COUNTRY_CODES[normalized]) return String(PITCH_COUNTRY_CODES[normalized]).toUpperCase();
   if (PITCH_COUNTRY_NORMALIZED_NAME_CODES[normalized]) return PITCH_COUNTRY_NORMALIZED_NAME_CODES[normalized];
   const compact = raw.toUpperCase().replace(/[^A-Z]/g, "");
-  return PITCH_COUNTRY_ISO_CODES[compact] || "";
+  return PITCH_COUNTRY_DIRECT_CODES.has(compact) ? compact : (PITCH_COUNTRY_ISO_CODES[compact] || "");
 }
 function pitchLeagueCountryCodes(item) {
   const country = item && item.country;
