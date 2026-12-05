@@ -115,7 +115,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tmPayloadArray(player.absences_payload", absences)
         self.assertIn("tmPayloadArray(player.injuries_payload", absences)
         self.assertIn("tm_injuries?select=tm_id", absences)
-        self.assertIn("const PROFILE_EDGE_VERSION = \"v5\";", self.worker)
+        self.assertIn("const PROFILE_EDGE_VERSION = \"v6\";", self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("function tmPayloadArray", self.worker)
         self.assertIn("const parseJson = value", self.worker)
