@@ -1645,6 +1645,7 @@ function writeMatchExtra(kind,match,data){
   void idbWriteMatchCache('extra:'+key,data,savedAt);
 }
 async function openMatch(id,b2,initialTab='ozet'){
+  stopPitchLiveStream(cur);
   const prevT=cur&&(cur.kind==='team'||cur.kind==='league')?cur:null;
   const base=(prevT&&b2)||b2||state.data.find(m=>String(m.fixture.id)===String(id))||matchForLongPress(String(id),null);
   const detailCache=readMatchDetailCache(id),initial=initialMatchSnapshot(base,id),fresh=initial||base||detailCache;
@@ -3986,7 +3987,7 @@ function applyPitchLiveStreamSnapshot(view,payload){
   if(away!=null&&Number.isFinite(Number(away)))match.goals={...(match.goals||{}),away:Number(away)};
   const statusRaw=live.status&&typeof live.status==='object'?(live.status.short||live.status.code||live.status.name||live.status.value):live.status||live.match_status||live.state||'';
   const statusKey=String(statusRaw||'').toLowerCase().replace(/[\s-]+/g,'_');
-  const statusMap={first_half:'1H','1st_half':'1H',second_half:'2H','2nd_half':'2H',half_time:'HT',halftime:'HT',full_time:'FT',finished:'FT',after_extra_time:'AET',after_penalties:'PEN',not_started:'NS',not_started_yet:'NS',live:'LIVE',in_play:'LIVE',extra_time:'ET',penalty_shootout:'P'};
+  const statusMap={first_half:'1H','1st_half':'1H',second_half:'2H','2nd_half':'2H',half_time:'HT',halftime:'HT',full_time:'FT',fulltime:'FT',finished:'FT',after_extra_time:'AET',after_penalties:'PEN',not_started:'NS',not_started_yet:'NS',live:'LIVE',in_play:'LIVE',extra_time:'ET',penalty_shootout:'P'};
   const statusCode=statusMap[statusKey]||String(statusRaw||'').toUpperCase();
   if(statusCode&&match.fixture&&match.fixture.status&&/^(1H|2H|HT|FT|AET|PEN|NS|LIVE|ET|P|SUSP|INT|BT|CANC|ABD)$/.test(statusCode))match.fixture.status.short=statusCode;
   const time=live.time&&typeof live.time==='object'?live.time:live.clock&&typeof live.clock==='object'?live.clock:{};
@@ -4012,7 +4013,7 @@ function schedulePitchLiveStreamRetry(view){
   },delay);
 }
 async function startPitchLiveStream(view){
-  if(!view||view!==cur||view.kind!=='match'||!view.data||view.liveStreamController||!liveS(stat(view.data)))return;
+  if(!view||view!==cur||view.kind!=='match'||!view.data||view.liveStreamController||view.liveStreamRetryTimer||!liveS(stat(view.data)))return;
   const matchId=String(view.data.pitch&&view.data.pitch.id||String(view.id||'').replace(/^p:/,''));
   if(!/^m_[A-Za-z0-9]{6}$/.test(matchId))return;
   const controller=new AbortController();view.liveStreamController=controller;view.liveStreamMatchId=matchId;
@@ -4064,7 +4065,7 @@ function matchGoalOrganizationHTML(m,view){
   const sequenceRaw=event.passes||event.pass_sequence||event.passSequence||event.build_up||event.buildUp||event.sequence||event.goal_sequence,sequence=Array.isArray(sequenceRaw)?sequenceRaw:[];
   const seqName=row=>name(row&&(row.player||row.actor||row.from_player||row.passer||row))||(row&&(row.name||row.player_name))||'Pas';
   const seqDetail=row=>{const start=row&&(row.start||row.from_coordinates||row.from_location||row.from)||null,end=row&&(row.end||row.to_coordinates||row.to_location||row.to)||null;const point=value=>value&&typeof value==='object'?[value.x??value[0],value.y??value[1]].filter(v=>v!=null).join(', '):'';const a=point(start),b=point(end);return a&&b?' · '+a+' → '+b:a?' · '+a:''};
-  const sequenceHTML=sequence.length?'<div class="goal-organization-chain">'+sequence.map((row,index)=>'<div class="goal-chain-step"><span>'+(index+1)+'</span><b>'+esc(seqName(row))+'</b><small>'+esc(row.action||row.type||'Pas')+esc(seqDetail(row))+'</small></div>').join('')+'</div>':'<div class="goal-organization-note">Bu maçın veri kaynağı sıralı gol öncesi pasları yayınlamıyor. Pas zinciri uydurulmadı; golcü, varsa asist ve yayınlanan şut verisi gösteriliyor.</div>';
+  const sequenceHTML=sequence.length?'<div class="goal-organization-chain">'+sequence.map((row,index)=>'<div class="goal-chain-step"><span>'+(index+1)+'</span><b>'+esc(seqName(row))+'</b><small>'+esc(row&&(row.action||row.type)||'Pas')+esc(seqDetail(row))+'</small></div>').join('')+'</div>':'<div class="goal-organization-note">Bu maçın veri kaynağı sıralı gol öncesi pasları yayınlamıyor. Pas zinciri uydurulmadı; golcü, varsa asist ve yayınlanan şut verisi gösteriliyor.</div>';
   let shotHTML='';
   if(shot&&Number.isFinite(Number(shot.x))&&Number.isFinite(Number(shot.y))){const left=Math.max(0,Math.min(68,Number(shot.y)))/68*100,top=Math.max(0,Math.min(105,Number(shot.x)))/105*100;shotHTML='<div class="goal-shot-pitch"><span class="goal-shot-marker" style="left:'+left+'%;top:'+top+'%"></span><small>Şut noktası · saha koordinatı</small></div>'}
   else shotHTML='<div class="goal-organization-note">Bu gol için doğrulanmış şut koordinatı bulunmuyor.</div>';
@@ -4416,7 +4417,7 @@ const PITCH_LEAGUE_METRICS=[['goals','Gol'],['assists','Asist'],['rating','Ortal
 function mergePitchMetricBatch(map,rows,metric){
   for(const r of rows||[]){
     const name=String(r.player||'').trim(),providerId=String(r.playerId||'');
-    const id=pitchClientTeamKey(name)||providerId;if(!id)continue;
+    const id=providerId||pitchClientTeamKey(name);if(!id)continue;
     let old=map.get(id);if(!old){old={playerId:providerId||id,player:name,logo:r.logo||'',value:0,teams:new Set(),appearances:0,ratingTotal:0};map.set(id,old)}
     const value=Number(r.value)||0,count=Math.max(1,Number(r.appearances)||1);
     if(metric==='rating'){old.ratingTotal+=value*count;old.appearances+=count;old.value=old.appearances?old.ratingTotal/old.appearances:0}
@@ -4428,7 +4429,7 @@ function mergePitchMetricBatch(map,rows,metric){
   }
 }
 function pitchMetricRowsFromMap(map,metric){
-  return [...map.values()].map(r=>({playerId:r.playerId,player:r.player,logo:r.logo,team:[...r.teams].join(' / '),value:Number((r.value||0).toFixed(metric==='rating'?2:0)),source:'PitchAPI'}))
+  return [...map.values()].map(r=>({playerId:r.playerId,player:r.player,logo:r.logo,team:[...r.teams].join(' / '),value:Number((r.value||0).toFixed(metric==='rating'?2:0)),appearances:Number(r.appearances||0),source:'PitchAPI'}))
     .sort((a,b)=>b.value-a.value||String(a.player).localeCompare(b.player,'tr')).map((r,i)=>({...r,rank:i+1}));
 }
 async function loadPitchStatLeaders(my,metric){
@@ -7369,7 +7370,7 @@ document.addEventListener('click',e=>{
   const benchSide=e.target.closest('[data-bench-side]');
   if(benchSide&&cur&&cur.kind==='match'){cur.benchSide=benchSide.dataset.benchSide;cur.kview='kadro';renderMatch();return}
   const hs=e.target.closest('[data-hs]');
-  if(hs&&cur&&cur.kind==='match'){cur.heatSide=hs.dataset.hs;renderMatch();return}
+  if(hs&&cur&&cur.kind==='match'){cur.heatSide=hs.dataset.hs;cur.heatPlayerId='';renderMatch();return}
   const netSide=e.target.closest('[data-ns]');
   if(netSide&&cur&&cur.kind==='match'){cur.networkSide=netSide.dataset.ns;renderMatch();return}
   const playerLink=e.target.closest('[data-player-profile]');
@@ -7466,7 +7467,12 @@ setInterval(()=>{
   const view=cur;
   if(document.hidden||!view||view.kind!=='match'||view.tab!=='ozet'||!view.data||!liveS(stat(view.data)))return;
   const now=Date.now();
-  if(now-Number(view.pitchAnalyticsAt||0)>10500)loadPitchLiveAnalytics(view,true);
+  if(view.liveStreamController){
+    if(now-Number(view.pitchAnalyticsAt||0)>60000)loadPitchLiveAnalytics(view,true);
+  }else{
+    if(now-Number(view.liveStreamFallbackAt||0)>20000){view.liveStreamFallbackAt=now;loadPitchMatchEnrichment(view,true)}
+    if(now-Number(view.pitchAnalyticsAt||0)>45000)loadPitchLiveAnalytics(view,true);
+  }
 },12000);
 scheduleHomeRefresh(15000);
 
