@@ -1878,6 +1878,9 @@ const PITCH_COUNTRY_NAME_CODES = {
   "conmebol":"CONMEBOL","north america":"CONCACAF","concacaf":"CONCACAF",
   "asia":"ASIA","asya":"ASIA","africa":"AFRICA","afrika":"AFRICA"
 };
+const PITCH_COUNTRY_NORMALIZED_NAME_CODES = Object.fromEntries(
+  Object.entries(PITCH_COUNTRY_NAME_CODES).map(([name, code]) => [pitchNorm(name), code])
+);
 const PITCH_COUNTRY_ISO_CODES = {
   AT:"AUT",AUT:"AUT",BE:"BEL",BEL:"BEL",HR:"CRO",HRV:"CRO",CZ:"CZE",CZE:"CZE",
   DK:"DEN",DNK:"DEN",FI:"FIN",FIN:"FIN",FR:"FRA",FRA:"FRA",DE:"GER",DEU:"GER",GER:"GER",
@@ -1902,7 +1905,7 @@ function pitchCountryCode(value) {
   if (!raw) return "";
   const normalized = pitchNorm(raw);
   if (PITCH_COUNTRY_CODES[normalized]) return String(PITCH_COUNTRY_CODES[normalized]).toUpperCase();
-  if (PITCH_COUNTRY_NAME_CODES[normalized]) return PITCH_COUNTRY_NAME_CODES[normalized];
+  if (PITCH_COUNTRY_NORMALIZED_NAME_CODES[normalized]) return PITCH_COUNTRY_NORMALIZED_NAME_CODES[normalized];
   const compact = raw.toUpperCase().replace(/[^A-Z]/g, "");
   return PITCH_COUNTRY_ISO_CODES[compact] || "";
 }
@@ -1927,7 +1930,7 @@ function pitchLeagueCountryCodes(item) {
   const slugs = [item && item.country_slug, item && item.countrySlug, item && item.slug].filter(Boolean);
   for (const slug of slugs) {
     const normalized = pitchNorm(slug);
-    for (const [name, code] of Object.entries(PITCH_COUNTRY_NAME_CODES)) {
+    for (const [name, code] of Object.entries(PITCH_COUNTRY_NORMALIZED_NAME_CODES)) {
       if (normalized === name || normalized.endsWith(" " + name) || normalized.endsWith("-" + name) || normalized.endsWith("/" + name)) codes.add(code);
     }
   }
