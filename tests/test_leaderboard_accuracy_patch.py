@@ -127,9 +127,9 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
         end = self.worker.index("async function tmPlayer(env, id, preparedBundle = null) {", start)
         team_reader = self.worker[start:end]
-        self.assertIn('const domesticCompetitionIds = new Set(["TR1","TR2","GB1","ES1","L1","IT1","FR1"])', team_reader)
+        self.assertIn('const domesticCompetitionIds = new Set(["TR1","TR2","GB1","GB2","ES1","ES2","L1","L2","IT1","IT2","FR1","FR2"])', team_reader)
         self.assertIn('if (!domesticCompetitionIds.has(String(requestedCompetitionId||"")))', team_reader)
-        self.assertIn('const priorityIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"]', team_reader)
+        self.assertIn('const priorityIds=["TR1","TR2","GB1","GB2","ES1","ES2","L1","L2","IT1","IT2","FR1","FR2"]', team_reader)
         self.assertIn("statsBasisCompetition:domestic.code", team_reader)
         self.assertIn("istatistikleri tüm müsabakalar", team_reader)
         self.assertIn("unique.set(clubId,result)", team_reader)
@@ -239,6 +239,14 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("membershipSelect + baseFilter + \"&order=club_name.asc,shirt_number.asc.nullslast\"", team_reader)
         self.assertIn("teamSearchKey(group.name)===nameKey", team_reader)
 
+
+    def test_team_summary_can_use_current_tm_player_rosters_without_seed_memberships(self):
+        start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
+        end = self.worker.index("function tmJsonObject", start)
+        team_reader = self.worker[start:end]
+        self.assertIn("tmPlayerCurrentTeamRoster(env,teamName,exactClubName)", team_reader)
+        self.assertIn("tm_players?select=tm_id,name,team_name,position,photo_url,current_market_value_eur", self.worker)
+        self.assertIn("priority_league_roster", self.worker)
 
     def test_team_summary_splits_league_table_from_all_competition_stats_and_market_value(self):
         start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
