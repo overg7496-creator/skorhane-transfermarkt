@@ -748,17 +748,18 @@ async function playerAchievementsWithFallback(env, playerName, tmId="", afId="",
   const fallbackRows=Array.isArray(fallback&&fallback.trophies)?fallback.trophies:[];
   if(fallback&&fallback.available)return {...fallback,achievements:fallbackRows};
   const errorText=String(fallback&&fallback.error||"");
-  const quotaLimited=/request limit for the day|too many requests|rate limit/i.test(errorText);
+  const quotaLimited=/request limit for the day|too many requests|rate limit|HTTP 429/i.test(errorText+" "+transfermarktError);
   const messages=[];
   if(transfermarktError)messages.push("Transfermarkt başarı kaynağı şu anda erişilemiyor.");
   else if(transfermarktEmpty)messages.push(transfermarktEmpty);
-  if(quotaLimited)messages.push("API-Football günlük istek kotasına ulaşıldı.");
-  else if(fallback&&fallback.message)messages.push(fallback.message);
+  if(quotaLimited){
+    messages.push(/HTTP 429|rate limit/i.test(transfermarktError)?"Transfermarkt başarı kaynağı geçici istek sınırına ulaştı.":"API-Football günlük istek kotasına ulaşıldı.");
+  }else if(fallback&&fallback.message)messages.push(fallback.message);
   return {
     ...(fallback||{}),available:false,trophies:fallbackRows,achievements:fallbackRows,
     source:fallback&&fallback.source||"Transfermarkt",
     message:messages.filter(Boolean).join(" ")||"Doğrulanmış kupa kaydı bulunamadı.",
-    error:quotaLimited?errorText:transfermarktError||errorText||undefined
+    error:quotaLimited?(errorText||transfermarktError):transfermarktError||errorText||undefined
   };
 }
 
@@ -5237,7 +5238,7 @@ async function tmClubProfileDetails(env,clubId,clubName=""){
       foundedSource:foundedSource||"Transfermarkt ve API-Football kaynaklarında kuruluş yılı yok",
       metadataError:metadataResult.status==="rejected"?String(metadataResult.reason&&metadataResult.reason.message||metadataResult.reason):"",
       achievementError:achievements.length?"":achievementLoadError||"Transfermarkt kulüp başarı kaydı bulunamadı veya kaynağa geçici olarak erişilemiyor."
-    },ttl:achievements.length?86400:300};
+    },ttl:achievements.length?86400:/HTTP 429|rate limit|too many requests/i.test(achievementLoadError)?21600:300};
   });
   return result.body||{metadata:{},achievements:[],championships:null};
 }
@@ -11559,7 +11560,7 @@ export default {
         res=await cached(trophyCacheKey,async()=>{
           const body=await playerAchievementsWithFallback(env,playerName,tmId,afId,teamHint,posHint);
           const errorText=String(body&&body.error||"");
-          const quota=/request limit for the day|too many requests|rate limit/i.test(errorText);
+          const quota=/request limit for the day|too many requests|rate limit|HTTP 429/i.test(errorText);
           return {body,ttl:quota?21600:body&&body.error?60:body&&body.available?86400:300};
         });
       } else if (p === "/pitch-stat-leaders") {
