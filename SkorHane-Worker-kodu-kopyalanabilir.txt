@@ -702,14 +702,15 @@ async function apiFootballPlayerSearch(env, query) {
 
 
 function transfermarktAchievementApiBase(env) {
-  let base=String(env&&(env.FELIPE_API_BASE||env.TRANSFERMARKT_API_BASE)||"https://transfermarkt-api.fly.dev").trim();
+  let base=String(env&&(env.FELIPE_API_BASE||env.TRANSFERMARKT_API_BASE)||"").trim();
   while(base.endsWith("/"))base=base.slice(0,-1);
-  return base.startsWith("https://")?base:"https://transfermarkt-api.fly.dev";
+  return base.startsWith("https://")?base:"";
 }
 async function transfermarktPlayerAchievements(env, tmId) {
   const id=String(tmId||"").split("").filter(ch=>ch>="0"&&ch<="9").join("");
   if(!/^\d{1,20}$/.test(id))return {available:false,trophies:[],achievements:[],source:"Transfermarkt",message:"Transfermarkt oyuncu kimliği bulunamadı."};
   const base=transfermarktAchievementApiBase(env);
+  if(!base)throw new Error("Transfermarkt API proxy adresi yapılandırılmamış.");
   const result=await cached("tm:player-achievements:source:v1:"+id,async()=>{
     const raw=await getJSON(base+"/players/"+encodeURIComponent(id)+"/achievements",2);
     const rows=Array.isArray(raw&&raw.achievements)?raw.achievements:[];
@@ -750,7 +751,7 @@ async function playerAchievementsWithFallback(env, playerName, tmId="", afId="",
   const errorText=String(fallback&&fallback.error||"");
   const quotaLimited=/request limit for the day|too many requests|rate limit|HTTP 429/i.test(errorText+" "+transfermarktError);
   const messages=[];
-  if(transfermarktError)messages.push("Transfermarkt başarı kaynağı şu anda erişilemiyor.");
+  if(transfermarktError)messages.push(/yapılandırılmamış/i.test(transfermarktError)?"Transfermarkt API proxy adresi yapılandırılmamış.":"Transfermarkt başarı kaynağı şu anda erişilemiyor.");
   else if(transfermarktEmpty)messages.push(transfermarktEmpty);
   if(quotaLimited){
     messages.push(/HTTP 429|rate limit/i.test(transfermarktError)?"Transfermarkt başarı kaynağı geçici istek sınırına ulaştı.":"API-Football günlük istek kotasına ulaşıldı.");
@@ -5211,13 +5212,17 @@ async function tmClubProfileDetails(env,clubId,clubName=""){
     if(!achievementRows.length){
       try{
         const apiBase=transfermarktAchievementApiBase(env);
-        const live=await cached("tm:club-achievements:transfermarkt:v1:"+id,async()=>{
-          const raw=await getJSON(apiBase+"/clubs/"+encodeURIComponent(id)+"/achievements",2);
-          const rows=Array.isArray(raw&&raw.achievements)?raw.achievements:[];
-          return {body:{achievements:rows},ttl:rows.length?86400:300};
-        });
-        achievementRows=Array.isArray(live.body&&live.body.achievements)?live.body.achievements:[];
-        if(achievementRows.length)achievementSource="Transfermarkt";
+        if(apiBase){
+          const live=await cached("tm:club-achievements:transfermarkt:v1:"+id,async()=>{
+            const raw=await getJSON(apiBase+"/clubs/"+encodeURIComponent(id)+"/achievements",2);
+            const rows=Array.isArray(raw&&raw.achievements)?raw.achievements:[];
+            return {body:{achievements:rows},ttl:rows.length?86400:300};
+          });
+          achievementRows=Array.isArray(live.body&&live.body.achievements)?live.body.achievements:[];
+          if(achievementRows.length)achievementSource="Transfermarkt";
+        }else{
+          achievementLoadError="Transfermarkt API proxy adresi yapılandırılmamış.";
+        }
       }catch(error){
         achievementLoadError=String(error&&error.message||error).slice(0,220);
       }
