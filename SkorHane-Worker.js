@@ -4484,13 +4484,15 @@ const TM_PITCH_LEAGUE_CODES = Object.freeze({
   NL1:"ned.1", PO1:"por.1", SA1:"ksa.1", SC1:"sco.1", TR1:"tur.1", TR2:"tur.2"
 });
 const TM_COMPETITION_IDS = Object.freeze({
-  "eng.1":"GB1", "eng.2":"GB2",
-  "esp.1":"ES1", "esp.2":"ES2",
-  "ger.1":"L1", "ger.2":"L2",
-  "ita.1":"IT1", "ita.2":"IT2",
-  "fra.1":"FR1", "fra.2":"FR2",
-  "tur.1":"TR1", "tur.2":"TR2", "af-203":"TR1", "af-204":"TR2",
+  "eng.1":"GB1", "eng.2":"GB2", "eng.fa":"FAC", "eng.league_cup":"CGB", "eng.trophy":"GBFL",
+  "esp.1":"ES1", "esp.2":"ES2", "esp.copa_del_rey":"CDR",
+  "ger.1":"L1", "ger.2":"L2", "ger.dfb_pokal":"DFB",
+  "ita.1":"IT1", "ita.2":"IT2", "ita.coppa_italia":"CIT",
+  "fra.1":"FR1", "fra.2":"FR2", "fra.coupe_de_france":"FRC", "fra.super_cup":"FRCH",
+  "tur.1":"TR1", "tur.2":"TR2", "tur.cup":"TRP", "af-203":"TR1", "af-204":"TR2",
   "af-39":"GB1", "af-140":"ES1", "af-78":"L1", "af-135":"IT1", "af-61":"FR1",
+  "uefa.champions":"CL", "uefa.europa":"EL", "uefa.europa.conf":"UCOL",
+  "uefa.super_cup":"USC", "fifa.cwc":"KLUB",
   "aut.1":"A1", "arg.1":"ARG1", "bel.1":"BE1", "bra.1":"BRA1",
   "sui.1":"C1", "por.1":"PO1", "ksa.1":"SA1", "sco.1":"SC1", "ned.1":"NL1",
   "TR1":"TR1", "TR2":"TR2", "TR3A":"TR3A", "TR3B":"TR3B",
@@ -4503,6 +4505,28 @@ const TM_COMPETITION_IDS = Object.freeze({
 function tmCompetitionIdForCode(code) {
   const raw = String(code || "").trim();
   return TM_COMPETITION_IDS[raw] || TM_COMPETITION_IDS[raw.toLowerCase()] || (/^(?:TR[1-4][A-D]?|GB1|ES1|L1|IT1|FR1)$/.test(raw) ? raw : "");
+}
+function tmCompetitionCodeForId(id) {
+  const value=String(id||"").trim();
+  if(!value)return "";
+  const match=Object.entries(TM_COMPETITION_IDS).find(([code,competitionId])=>code.includes(".")&&competitionId===value);
+  return match?match[0]:(TM_PITCH_LEAGUE_CODES[value]||"");
+}
+function tmSeasonStatCandidates(year) {
+  const start=Number(year),end=start+1;
+  if(!Number.isInteger(start))return [];
+  return [...new Set([start+"/"+String(end).slice(-2),start+"/"+end,String(start)])];
+}
+async function tmSeasonStatsPaged(env,query,year,pageSize=1000,maxRows=20000) {
+  let lastError=null;
+  for(const seasonId of tmSeasonStatCandidates(year)) {
+    try {
+      const rows=await profileDbRowsPaged(env,String(query||"")+"&season_id=eq."+encodeURIComponent(seasonId),pageSize,maxRows);
+      if(rows.length)return rows;
+    } catch(error) { lastError=error; }
+  }
+  if(lastError)throw lastError;
+  return [];
 }
 function tmCompetitionIdsForCode(code) {
   const raw = String(code || "").trim().toLowerCase();
@@ -4649,10 +4673,11 @@ async function tmLeagueData(env, code, year) {
     leaderboardCoverage:{complete:false,expectedPlayers:0,completedPlayers:0,missingPlayers:0,version:4},
     metricAvailability:{}, errors:{goals:"Transfermarkt lig eşleştirmesi bulunamadı.",assists:"Transfermarkt lig eşleştirmesi bulunamadı."}
   };
-  const baseFilter = "&competition_id=eq." + encodeURIComponent(competitionId) + "&season_id=eq." + encodeURIComponent(season);
+  const membershipFilter = "&competition_id=eq." + encodeURIComponent(competitionId) + "&season_id=eq." + encodeURIComponent(season);
+  const statsFilter = "&competition_id=eq." + encodeURIComponent(competitionId);
   const [membershipR, statsR] = await Promise.allSettled([
-    profileDbRowsPaged(env, "tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,competition_id,season_id" + baseFilter + "&order=tm_id.asc", 1000, 5000),
-    profileDbRowsPaged(env, "tm_player_season_stats?select=tm_id,club_id,club_name,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets" + baseFilter + "&order=tm_id.asc", 1000, 10000)
+    profileDbRowsPaged(env, "tm_profile_seed_memberships?select=tm_id,player_name,club_id,club_name,position,photo_url,competition_id,season_id" + membershipFilter + "&order=tm_id.asc", 1000, 5000),
+    tmSeasonStatsPaged(env, "tm_player_season_stats?select=tm_id,club_id,club_name,competition_id,competition_name,appearances,starts,goals,assists,minutes,yellow_cards,second_yellow_cards,red_cards,goals_conceded,clean_sheets" + statsFilter + "&order=tm_id.asc", 1000, 10000)
   ]);
   if (membershipR.status === "rejected" && statsR.status === "rejected") {
     const message = String(statsR.reason && statsR.reason.message || membershipR.reason && membershipR.reason.message || "Transfermarkt sezon verisi okunamadı.");
