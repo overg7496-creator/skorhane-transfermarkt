@@ -5030,6 +5030,22 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
     clubId=fallback.clubId;rosterRows=fallback.rosterRows;
     if(fallback.competitionId)competitionId=fallback.competitionId;
     teamLeagueNameFromRoster=fallback.competitionName||"";
+    if(!fallback.competitionId){
+      const domesticLeagueIds=["TR1","TR2","TR3A","TR3B","TR4A","TR4B","TR4C","GB1","GB2","GB3","GB4","ES1","ES2","L1","L2","L3","IT1","IT2","FR1","FR2","FR3","NL1","NL2","PO1","PO2","BE1","BE2","A1","ARG1","BRA1","C1","SA1","SC1","DK1","KR1","PL1","RO1","GR1","SER1","TS1","AUS1","ISR1","MEXA"];
+      try{
+        const leagueRows=await tmSeasonStatsPaged(env,"tm_player_season_stats?select=competition_id,competition_name,appearances,tm_id&club_id=eq."+encodeURIComponent(clubId)+"&competition_id=in.("+domesticLeagueIds.join(",")+")",Number(season),1000,3000);
+        const totalsByCompetition=new Map();
+        for(const row of leagueRows){
+          const id=String(row.competition_id||"");if(!id)continue;
+          const aggregate=totalsByCompetition.get(id)||{id,name:String(row.competition_name||""),appearances:0,players:0};
+          aggregate.appearances+=Number(row.appearances)||0;aggregate.players++;
+          if(!aggregate.name&&row.competition_name)aggregate.name=String(row.competition_name);
+          totalsByCompetition.set(id,aggregate);
+        }
+        const best=[...totalsByCompetition.values()].sort((a,b)=>b.appearances-a.appearances||b.players-a.players)[0];
+        if(best){competitionId=best.id;teamLeagueNameFromRoster=best.name;}
+      }catch(_){}
+    }
   }
   const missingPositionIds=[...new Set(rosterRows.filter(row=>!String(row.position||"").trim()).map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
   const profilePositionById=new Map();
