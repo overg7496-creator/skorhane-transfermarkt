@@ -6808,8 +6808,15 @@ function pitchPlayerNameMatches(wanted,candidate){
   if(!first)return false;
   return a[a.length-1]===b[b.length-1]||(a.length>=2&&b.length>=2&&a.slice(-2).join(" ")===b.slice(-2).join(" "));
 }
+function pitchTeamTextNorm(value) {
+  if (value && typeof value === "object") value = value.name || value.short_name || value.display_name || value.title || "";
+  return String(value || "").normalize("NFD").split("").filter(character => {
+    const point = character.codePointAt(0);
+    return point < 0x300 || point > 0x36f;
+  }).join("").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
 function pitchTeamNameVariants(value) {
-  const normalized = pitchNorm(value);
+  const normalized = pitchTeamTextNorm(value);
   if (!normalized) return [];
   const base = normalized
     .replace(/^(?:(?:football|futbol) club|fc|cf|sc|afc|cfr|club)\s+/, "")
