@@ -5964,12 +5964,19 @@ async function tmPlayer(env, id, preparedBundle = null) {
     const value = await profileDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
     return { body: value, ttl: value && value.player ? 60 : 5 };
   })).body;
-  const currentSquad = bundle && bundle.current_squad && typeof bundle.current_squad === "object" ? bundle.current_squad : {};
-  const currentCompetitionId = String(currentSquad.competition_id || "").trim();
-  out.pitchCode = TM_PITCH_LEAGUE_CODES[currentCompetitionId] || "";
-  out.pitchYear = String(currentSquad.season_id || "").match(/(?:19|20)\d{2}/)?.[0] || "";
-  out.currentTeamName = String(currentSquad.club_name || "");
   const dbRow = bundle && bundle.player;
+  const playerProfilePayload = dbRow && dbRow.profile_payload && typeof dbRow.profile_payload === "object" ? dbRow.profile_payload : {};
+  const profileIdentity = playerProfilePayload.player || playerProfilePayload.data || playerProfilePayload.profile || playerProfilePayload;
+  const priorityRoster = profileIdentity.priority_league_roster || profileIdentity.squad_import || playerProfilePayload.priority_league_roster || playerProfilePayload.squad_import || {};
+  const storedCurrentSquad = bundle && bundle.current_squad && typeof bundle.current_squad === "object" ? bundle.current_squad : {};
+  // Older profile DB snapshots can have complete player data but an empty
+  // current_squad projection. Recover the verified competition from the
+  // player's imported roster payload instead of leaving PitchAPI unscoped.
+  const currentSquad = storedCurrentSquad.competition_id ? storedCurrentSquad : priorityRoster;
+  const currentCompetitionId = String(currentSquad.competition_id || profileIdentity.leagueCode || "").trim();
+  out.pitchCode = TM_PITCH_LEAGUE_CODES[currentCompetitionId] || tmCompetitionCodeForId(currentCompetitionId) || "";
+  out.pitchYear = String(currentSquad.season_id || profileIdentity.season || "").match(/(?:19|20)\d{2}/)?.[0] || "";
+  out.currentTeamName = String(currentSquad.club_name || dbRow && dbRow.team_name || "");
   const sourceRecords = Array.isArray(bundle && bundle.source_records) ? bundle.source_records : [];
   const bundleSeasonRows = Array.isArray(bundle && bundle.season_stats) ? bundle.season_stats : [];
   const bundleTransfers = Array.isArray(bundle && bundle.transfers) ? bundle.transfers : [];
@@ -10530,7 +10537,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v5";
+const PROFILE_EDGE_VERSION = "v6";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
