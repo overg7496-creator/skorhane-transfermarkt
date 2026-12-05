@@ -1,0 +1,64 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKER = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
+HTML = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+
+
+class SkorHaneFeatureCompletionTests(unittest.TestCase):
+    def test_player_trophies_use_documented_provider_endpoints_and_safe_matching(self):
+        self.assertIn('p === "/tm-player-achievements"', WORKER)
+        self.assertIn('apiFootballJSON(env, "/players/profiles", { player:suppliedId })', WORKER)
+        self.assertIn('apiFootballJSON(env, "/trophies", { player:playerId })', WORKER)
+        self.assertIn('apiFootballJSON(env, "/players/teams", { player:id })', WORKER)
+        self.assertIn("Aynı isimli oyuncular arasında güvenilir takım eşleşmesi yapılamadı", WORKER)
+        self.assertIn("Bu oyuncu için API-Football üzerinde doğrulanmış profil eşleşmesi bulunamadı", WORKER)
+
+    def test_player_achievement_tab_loads_on_demand_and_can_retry(self):
+        self.assertIn("async function loadPlayerAchievements(view,force=false)", HTML)
+        self.assertIn("api('/tm-player-achievements?'+params.toString(),45000)", HTML)
+        self.assertIn("if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur)", HTML)
+        self.assertIn("data-player-achievement-retry", HTML)
+        self.assertIn("j.achievementSource", HTML)
+        self.assertIn("j.achievementMessage", HTML)
+
+    def test_scouting_rows_are_enriched_with_verified_transfermarkt_metadata(self):
+        self.assertIn("async function tmEnrichScoutingRows(env, rows)", WORKER)
+        self.assertIn('profileDbRows(env,"tm_players?"+params.toString())', WORKER)
+        self.assertIn("current_market_value_eur,current_market_value_text,profile_payload", WORKER)
+        self.assertIn("row.age=tmScoutingAge(profile)", WORKER)
+        self.assertIn('row.positionGroup=tmScoutingPositionGroup(position,positionData.group||"")', WORKER)
+        self.assertIn('marketRaw==null||marketRaw===""', WORKER)
+        self.assertIn("await tmEnrichScoutingRows(env, rows)", WORKER)
+        self.assertIn("Math.min(8, Number(requestedLimit) || 8)", WORKER)
+        self.assertIn("offset+=60", WORKER)
+
+    def test_scouting_filters_are_client_side_and_keep_player_identity(self):
+        self.assertIn('data-scout-filter="position"', HTML)
+        self.assertIn('data-scout-filter="ageMin"', HTML)
+        self.assertIn('data-scout-filter="ageMax"', HTML)
+        self.assertIn('data-scout-filter="maxMarketValue"', HTML)
+        self.assertIn("row.tmId||''", HTML)
+        self.assertIn("playerLink.dataset.playerTmId||''", HTML)
+        self.assertIn("if(key==='position')cur.position=value", HTML)
+        self.assertIn("else if(key==='maxMarketValue')cur.maxMarketValue=value", HTML)
+
+    def test_live_advanced_analytics_are_lazy_and_refresh_the_active_panel(self):
+        self.assertIn("my.pitchAnalyticsAt=Date.now()", HTML)
+        self.assertIn("if(kv&&cur&&cur.kind==='match')", HTML)
+        self.assertIn("loadPitchLiveAnalytics(cur,false,cur.kview)", HTML)
+        self.assertIn("refreshWindow=section==='network'?60000:45000", HTML)
+        self.assertIn("loadPitchLiveAnalytics(view,true,section)", HTML)
+        self.assertNotIn("if(liveS(stat(m)))loadPitchLiveAnalytics(cur,false);", HTML)
+
+    def test_club_achievement_empty_state_and_cache_allow_sync_retries(self):
+        self.assertIn('cached("tm:club-details:v4:"+id', WORKER)
+        self.assertIn("ttl:achievements.length?86400:300", WORKER)
+        self.assertIn("achievementMessage:clubDetails.achievementError", WORKER)
+        self.assertIn("d.team&&d.team.achievementMessage", HTML)
+        self.assertIn("tm-team-data:v8:", WORKER)
+
+
+if __name__ == "__main__":
+    unittest.main()
