@@ -73,6 +73,10 @@ jobs:
             ["daily fixtures", "/fixtures?date=" + encodeURIComponent(day) + "&part=0"],
             ["Transfermarkt team bundle", "/tm-team-data?code=tur.1&name=Galatasaray&season=2026"],
             ["PitchAPI player form and stats", "/pitch-player-recent?name=Victor%20Osimhen&team=Galatasaray&code=tur.1&season=2026&tm=401923&limit=13&debug=1"],
+            ["Bundesliga Harry Kane profile", "/player-profile?tm=132098"],
+            ["Bundesliga Harry Kane match stats", "/pitch-player-recent?name=Harry%20Kane&team=FC%20Bayern%20Munich&code=ger.1&season=2026&tm=132098&limit=13&debug=1"],
+            ["LaLiga Lamine Yamal profile", "/player-profile?tm=937958"],
+            ["LaLiga Lamine Yamal match stats", "/pitch-player-recent?name=Lamine%20Yamal&team=FC%20Barcelona&code=esp.1&season=2026&tm=937958&limit=13&debug=1"],
             ["TFF 1. Lig duplicate-name resolver", "/player-profile-resolve?name=Pedrinho&team=Batman%20Petrolspor"],
             ["TFF 1. Lig prepared player profile", "/player-profile?tm=742063"],
             ["TFF 1. Lig player match stats", "/pitch-player-recent?name=Pedrinho&team=Batman%20Petrolspor&code=tur.2&season=2026&tm=742063&limit=13&debug=1"],
@@ -96,7 +100,25 @@ jobs:
             }
             const cors = response.headers.get("access-control-allow-origin");
             if (cors !== "*") throw new Error(label + ": CORS başlığı beklenmiyor: " + String(cors));
-            if (label === "TFF 1. Lig duplicate-name resolver") {
+            if (label === "Bundesliga Harry Kane profile" || label === "LaLiga Lamine Yamal profile") {
+              const expectedCode = label.startsWith("Bundesliga") ? "ger.1" : "esp.1";
+              const counts = {
+                seasons: Array.isArray(body.seasons) ? body.seasons.length : 0,
+                transfers: Array.isArray(body.transfers) ? body.transfers.length : 0,
+                marketValues: Array.isArray(body.marketValueHistory) ? body.marketValueHistory.length : 0
+              };
+              if (body.profileReady !== true || body.pitchCode !== expectedCode || !counts.seasons || !counts.marketValues) {
+                throw new Error(label + " eksik: " + JSON.stringify({profileReady:body.profileReady,pitchCode:body.pitchCode,counts}));
+              }
+              console.log(label + ": " + JSON.stringify({pitchCode:body.pitchCode,pitchYear:body.pitchYear,counts,marketValue:body.bio && body.bio["Piyasa Değeri"]}));
+            } else if (label === "Bundesliga Harry Kane match stats" || label === "LaLiga Lamine Yamal match stats") {
+              const rows = Array.isArray(body.matches) ? body.matches : [];
+              const metricGroups = Array.isArray(body.metricSummary) ? body.metricSummary.length : 0;
+              if (!rows.length || !metricGroups) {
+                throw new Error(label + " maç/özellik verisi eksik: " + JSON.stringify({matches:rows.length,metricGroups,source:body.source||"",debug:body.debug||{}}).slice(0,2500));
+              }
+              console.log(label + ": " + rows.length + " maç · " + metricGroups + " istatistik grubu · kaynak " + String(body.source || "yok"));
+            } else if (label === "TFF 1. Lig duplicate-name resolver") {
               if (!body.found || String(body.tmId) !== "742063") {
                 throw new Error("Batman Petrolspor Pedrinho yanlış/eksik eşleşti: " + JSON.stringify(body));
               }
