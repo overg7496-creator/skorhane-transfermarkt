@@ -1984,18 +1984,18 @@ const PITCH_LEAGUE_ALIASES = {
   "per.1":["Liga 1","Peruvian Primera Division","Peru Liga 1"]
 };
 const PITCH_EXTRA_LEAGUE_ALIASES = {
-  "aut.1":["Bundesliga"],
+  "aut.1":["Bundesliga","Austrian Bundesliga"],
   "bel.1":["First Division A","Belgian Pro League","Jupiler Pro League"],
   "bel.2":["Challenger Pro League"],"cro.1":["HNL"],
   "cze.1":["1. Liga","Czech 1. Liga","Chance Liga"],
   "den.1":["Superligaen"],"den.2":["1. Division"],
   "eng.1":["Premier League"],"eng.2":["Championship"],"eng.3":["League One"],"eng.4":["League Two"],
   "fin.1":["Veikkausliiga"],"fra.1":["Ligue 1"],"fra.2":["Ligue 2"],
-  "ger.1":["Bundesliga"],"ger.2":["2. Bundesliga"],"ger.3":["3. Liga"],
+  "ger.1":["Bundesliga","German Bundesliga"],"ger.2":["2. Bundesliga"],"ger.3":["3. Liga"],
   "gre.1":["Super League 1"],"isl.1":["Besta deild"],"irl.1":["Premier Division"],
   "isr.1":["Ligat ha'Al"],"ita.1":["Serie A"],"ita.2":["Serie B"],"lva.1":["Virsliga"],
   "ned.1":["Eredivisie"],"ned.2":["Eerste Divisie"],"nor.1":["Eliteserien"],
-  "pol.1":["Ekstraklasa"],"por.1":["Liga Portugal"],"rou.1":["Liga I"],
+  "pol.1":["Ekstraklasa"],"por.1":["Liga Portugal"],"rou.1":["Liga I","Liga 1","SuperLiga","Romanian SuperLiga"],
   "rus.1":["Premier League"],"sco.1":["Premiership"],"srb.1":["Super Liga"],"svk.1":["1. liga"],
   "esp.1":["LaLiga","La Liga"],"esp.2":["LaLiga2","La Liga 2"],"swe.1":["Allsvenskan"],
   "sui.1":["Super League"],"sui.2":["Challenge League"],"tur.1":["Super Lig"],"tur.2":["1. Lig"],
@@ -2004,11 +2004,11 @@ const PITCH_EXTRA_LEAGUE_ALIASES = {
   "per.1":["Liga 1"],"ven.1":["Primera Division"],"bra.paulista":["Paulista A1"],
   "can.1":["Premier League"],"mex.1":["Liga MX"],"usa.1":["MLS"],"usa.usl.1":["USL Championship"],
   "usa.mls_next_pro":["MLS Next Pro"],"usa.usl.one":["USL League One"],
-  "aus.1":["A-League"],"chn.1":["Super League"],"ind.1":["Indian Super League"],
+  "aus.1":["A-League","A-League Men"],"chn.1":["Super League","Chinese Super League"],"ind.1":["Indian Super League"],
   "jpn.1":["J. League","J League","J1 League"],"jpn.3":["J3 League"],
-  "qat.1":["Qatar Stars League"],"ksa.1":["Saudi Pro League"],"ksa.wpl":["Women's Premier League"],
-  "ksa.2":["Saudi First Division"],"kor.1":["K League 1"],"kor.2":["K League 2"],
-  "tha.1":["Thai League 1"],"uae.1":["Pro League"],"egy.1":["Premier League"],
+  "qat.1":["Qatar Stars League"],"ksa.1":["Saudi Pro League"],"ksa.wpl":["Women's Premier League","Saudi Women's Premier League"],
+  "ksa.2":["Saudi First Division","First Division"],"kor.1":["K League 1"],"kor.2":["K League 2"],
+  "tha.1":["Thai League 1"],"uae.1":["Pro League","UAE Pro League"],"egy.1":["Premier League","Egyptian Premier League"],
   "rsa.1":["Premier Soccer League"],"uefa.champions":["Champions League"],
   "uefa.europa":["Europa League"],"uefa.europa.conf":["Conference League"],"fifa.world":["World Cup"]
 };
