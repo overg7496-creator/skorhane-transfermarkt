@@ -247,6 +247,9 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tmPlayerCurrentTeamRoster(env,teamName,exactClubName)", team_reader)
         self.assertIn("tm_players?select=tm_id,name,team_name,position,photo_url,current_market_value_eur", self.worker)
         self.assertIn("priority_league_roster", self.worker)
+        self.assertIn("domesticLeagueIds", team_reader)
+        self.assertIn("tmSeasonStatsPaged(env,", team_reader)
+        self.assertIn("totalsByCompetition", team_reader)
 
     def test_team_summary_splits_league_table_from_all_competition_stats_and_market_value(self):
         start = self.worker.index('async function tmTeamData(env, code, year, teamName, statsScope = "all") {')
