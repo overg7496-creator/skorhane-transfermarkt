@@ -713,11 +713,14 @@ body.drawer-open{overflow:hidden}
 #shBody .team-summary-record-grid b{display:block;color:#f0f7f1;font-size:15px;margin-top:5px;font-variant-numeric:tabular-nums}
 #shBody .team-summary-performance-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #shBody .team-summary-performance-grid b{display:block;color:#64df98;font-size:18px;margin-top:5px;font-variant-numeric:tabular-nums}
-#shBody .team-summary-strength-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#shBody .team-summary-strength-grid>div{background:#18231c;border:1px solid #29372e;border-radius:10px;padding:9px;min-width:0}
-#shBody .team-summary-strength-grid small{display:block;color:#96a69a;font-size:9px;line-height:1.25}
-#shBody .team-summary-strength-grid b{display:inline-block;color:#f3f7f3;font-size:17px;margin-top:5px}
-#shBody .team-summary-strength-grid span{font-size:9px;color:#91a096;margin-left:4px}
+#shBody .team-summary-strength-layout{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;align-items:center}
+#shBody .team-summary-radar{display:block;width:100%;max-width:154px;overflow:visible}
+#shBody .team-summary-strength-list{display:grid;gap:6px;min-width:0}
+#shBody .team-summary-strength-list>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px;align-items:baseline;border-bottom:1px solid #29372e;padding-bottom:5px}
+#shBody .team-summary-strength-list span{font-size:9px;color:#96a69a;min-width:0}
+#shBody .team-summary-strength-list b{font-size:12px;color:#f3f7f3;font-variant-numeric:tabular-nums}
+#shBody .team-summary-strength-list small{grid-column:1/-1;font-size:8px;color:#778b7d}
+#shBody .team-summary-radar-note{display:block;font-size:8px;line-height:1.35;color:#788a7d;margin-top:8px}
 #shBody .team-summary-strength-empty{font-size:10px;color:#9aaba0;line-height:1.5;padding:5px 0}
 #shBody .team-summary-best-players .team-summary-section-head{display:block}
 #shBody .team-summary-leader-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;align-items:start}
@@ -745,6 +748,9 @@ body.drawer-open{overflow:hidden}
  #shBody .team-summary-performance-grid{gap:4px}
  #shBody .team-summary-performance-grid>div{padding:7px 2px}
  #shBody .team-summary-performance-grid b{font-size:15px}
+ #shBody .team-summary-strength-layout{grid-template-columns:132px minmax(0,1fr);gap:5px}
+ #shBody .team-summary-radar{max-width:136px}
+ #shBody .team-summary-strength-list span{font-size:8px}
  #shBody .team-summary-leader-cols{gap:5px}
  #shBody .team-summary-leader-cols>div{padding:6px}
  #shBody .team-summary-leader-cols h4{font-size:8px}
@@ -4945,19 +4951,29 @@ function renderTeam(){
     ].map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div></section>';
 
     const pitchTotal=key=>pitchPlayers.reduce((sum,p)=>sum+(Number(p[key])||0),0);
-    const shots=pitchTotal('shots'),passes=pitchTotal('passes'),accuratePasses=pitchTotal('accuratePasses');
+    const shots=pitchTotal('shots'),passes=pitchTotal('passes');
     const tackles=pitchTotal('tackles'),interceptions=pitchTotal('interceptions'),saves=pitchTotal('saves');
-    const passAccuracy=passes>0?accuratePasses/passes*100:null;
+    const goalContributions=(seasonGoals||0)+(seasonAssists||0);
     const strengthMetrics=[
-      ['Hücum · Şut',shots>0?metric(shots):null,'şut'],
-      ['Pas İsabeti',passAccuracy==null?null:metric(passAccuracy,1),'%'],
-      ['Top Kazanma',tackles+interceptions>0?metric(tackles+interceptions):null,'müdahale'],
-      ['Kurtarış',saves>0?metric(saves):null,'kurtarış'],
-      ['Gol Katkısı',(seasonGoals||0)+(seasonAssists||0)>0?metric((seasonGoals||0)+(seasonAssists||0)):null,'gol + asist']
-    ].filter(item=>item[1]!=null);
-    h+='<section class="team-summary-strength"><div class="team-summary-section-head"><b>Takımın Güçlü Yönleri</b><small>PitchAPI maç oyuncu istatistikleri</small></div>';
-    if(strengthMetrics.length)h+='<div class="team-summary-strength-grid">'+strengthMetrics.map(([label,value,unit])=>'<div><small>'+label+'</small><b>'+value+'</b><span>'+unit+'</span></div>').join('')+'</div>';
-    else h+='<div class="team-summary-strength-empty">'+(cur.pitchTeamStatsLoading?'Takımın detaylı maç istatistikleri yükleniyor…':'Bu takım için detaylı maç metrikleri henüz kaynakta bulunmuyor.')+'</div>';
+      {label:'Hücum',value:shots,unit:'şut'},
+      {label:'Savunma',value:tackles+interceptions,unit:'müdahale'},
+      {label:'Pas Oyunu',value:passes,unit:'pas'},
+      {label:'Kalecilik',value:saves,unit:'kurtarış'},
+      {label:'Gol Katkısı',value:goalContributions,unit:'gol + asist'}
+    ].filter(item=>Number(item.value)>0);
+    const radarMax=Math.max(1,...strengthMetrics.map(item=>Number(item.value)||0));
+    const radarPoint=(index,scale)=>{
+      const angle=-Math.PI/2+index*(Math.PI*2/Math.max(1,strengthMetrics.length));
+      const radius=58*scale;
+      return {x:78+Math.cos(angle)*radius,y:78+Math.sin(angle)*radius};
+    };
+    const radarRing=scale=>strengthMetrics.map((_,i)=>{const p=radarPoint(i,scale);return p.x.toFixed(1)+','+p.y.toFixed(1)}).join(' ');
+    const radarAxis=strengthMetrics.map((_,i)=>{const p=radarPoint(i,1);return '<line x1="78" y1="78" x2="'+p.x.toFixed(1)+'" y2="'+p.y.toFixed(1)+'" stroke="#35463b" stroke-width="1"/>'}).join('');
+    const radarShape=strengthMetrics.map((item,i)=>{const p=radarPoint(i,Math.max(0.08,Number(item.value)/radarMax));return p.x.toFixed(1)+','+p.y.toFixed(1)}).join(' ');
+    h+='<section class="team-summary-strength"><div class="team-summary-section-head"><b>Takımın Güçlü Yönleri</b><small>Gerçek maç istatistikleri</small></div>';
+    if(strengthMetrics.length){
+      h+='<div class="team-summary-strength-layout"><svg class="team-summary-radar" viewBox="0 0 156 156" role="img" aria-label="Takım istatistiklerinin göreli radar grafiği"><polygon points="'+radarRing(1)+'" fill="none" stroke="#35463b" stroke-width="1"/><polygon points="'+radarRing(.75)+'" fill="none" stroke="#35463b" stroke-width="1"/><polygon points="'+radarRing(.5)+'" fill="none" stroke="#35463b" stroke-width="1"/><polygon points="'+radarRing(.25)+'" fill="none" stroke="#35463b" stroke-width="1"/>'+radarAxis+'<polygon points="'+radarShape+'" fill="#20d879" fill-opacity=".20" stroke="#39e58a" stroke-width="2" stroke-linejoin="round"/>'+strengthMetrics.map((item,i)=>{const p=radarPoint(i,Math.max(.08,Number(item.value)/radarMax));return '<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="3" fill="#6be7a0"/>'}).join('')+'</svg><div class="team-summary-strength-list">'+strengthMetrics.map(item=>'<div><span>'+item.label+'</span><b>'+metric(item.value)+'</b><small>'+item.unit+'</small></div>').join('')+'</div></div><small class="team-summary-radar-note">Grafik, bu sezon kaydedilen metriklerin kendi içindeki göreli dağılımını gösterir; 100 üzerinden oyuncu puanı değildir.</small>';
+    }else h+='<div class="team-summary-strength-empty">'+(cur.pitchTeamStatsLoading?'Takımın detaylı maç istatistikleri yükleniyor…':'Bu takım için detaylı maç metrikleri henüz kaynakta bulunmuyor.')+'</div>';
     h+='</section>';
 
     const history=Array.isArray(cur.pitchTeamHistory&&cur.pitchTeamHistory.seasons)?cur.pitchTeamHistory.seasons:[];
