@@ -4811,7 +4811,18 @@ async function loadPitchTeamStats(my){
 function loadPitchTeamHistory(my){
   if(!my||my!==cur||my.kind!=='team'||!my.teamDataLoaded)return;
   const team=String(my.raw||my.name||'').trim(),basis=String(my.tmTeamData&&my.tmTeamData.statsBasisCompetition||my.tmTeamData&&my.tmTeamData.code||'').trim();
-  const domesticPitchCode=({TR1:'tur.1',TR2:'tur.2',GB1:'eng.1',ES1:'esp.1',L1:'ger.1',IT1:'ita.1',FR1:'fra.1'})[basis]||'';
+  const domesticPitchCode=({
+    TR1:'tur.1',TR2:'tur.2',TR3A:'tur.3',TR3B:'tur.3',TR4A:'tur.4',TR4B:'tur.4',TR4C:'tur.4',
+    GB1:'eng.1',GB2:'eng.2',GB3:'eng.3',GB4:'eng.4',
+    ES1:'esp.1',ES2:'esp.2',
+    L1:'ger.1',L2:'ger.2',L3:'ger.3',
+    IT1:'ita.1',IT2:'ita.2',
+    FR1:'fra.1',FR2:'fra.2',FR3:'fra.3',
+    NL1:'ned.1',NL2:'ned.2',PO1:'por.1',PO2:'por.2',BE1:'bel.1',BE2:'bel.2',
+    A1:'aut.1',ARG1:'arg.1',BRA1:'bra.1',C1:'sui.1',SA1:'ksa.1',SC1:'sco.1',
+    DK1:'den.1',KR1:'cro.1',PL1:'pol.1',RO1:'rou.1',GR1:'gre.1',SER1:'ser.1',
+    TS1:'cze.1',AUS1:'aus.1',ISR1:'isr.1',MEXA:'mex.1'
+  })[basis]||'';
   const code=String(domesticPitchCode||my.code||my.data&&my.data.code||teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||'').trim(),season=Number(my.season)||currentTeamSeason();
   const key=[code,season,pitchClientTeamKey(team)].join('|');
   if(!team||!code){my.pitchTeamHistoryError='Bu takım için PitchAPI lig kodu eşleştirilemedi.';return;}
