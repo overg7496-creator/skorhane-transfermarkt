@@ -94,6 +94,20 @@ const LEAGUES = [
 ];
 const PARTS = Math.ceil(LEAGUES.length / PART_SIZE);
 const META = Object.fromEntries(LEAGUES.map((m) => [m[0], m]));
+// PitchAPI'nin resmi 77 lig kataloğunda ESPN ana fikstür listesinde bulunmayan
+// sekiz yarışma da yer alıyor. Bunları META'ya ekliyoruz; ana ESPN fikstür
+// listesine eklemediğimiz için boş/olmayan ESPN lig istekleri üretilmez.
+const PITCH_CATALOG_ONLY_LEAGUES = [
+  ["den.2", null, "1. Division", "Danimarka"],
+  ["sui.2", null, "Challenge League", "İsviçre"],
+  ["bra.paulista", null, "Paulista A1", "Brezilya"],
+  ["usa.usl.one", null, "USL League One", "ABD"],
+  ["jpn.3", null, "J3 League", "Japonya"],
+  ["ksa.wpl", null, "Women's Premier League", "S. Arabistan"],
+  ["ksa.2", null, "Saudi First Division", "S. Arabistan"],
+  ["kor.2", null, "K League 2", "G. Kore"],
+];
+for (const league of PITCH_CATALOG_ONLY_LEAGUES) META[league[0]] = league;
 const AF_LEAGUE_TO_ESPN = Object.fromEntries(LEAGUES.filter(m => m[1] != null).map(m => [String(m[1]), m[0]]));
 function espnCodeFromAfLeague(id) { return AF_LEAGUE_TO_ESPN[String(id || "")] || ""; }
 function recentSeasonYears(count = 20) {
@@ -1825,6 +1839,104 @@ async function pitchApiJSON(env, path) {
 const PITCH_COUNTRY_CODES = {
   "ingiltere":"ENG", "ispanya":"ESP", "almanya":"GER", "italya":"ITA", "fransa":"FRA", "turkiye":"TUR", "hollanda":"NED", "portekiz":"POR", "abd":"USA", "s arabistan":"KSA", "brezilya":"BRA", "arjantin":"ARG", "iskocya":"SCO", "irlanda":"IRL", "k irlanda":"NIR", "galler":"WAL", "belcika":"BEL", "yunanistan":"GRE", "rusya":"RUS", "ukrayna":"UKR", "avusturya":"AUT", "isvicre":"SUI", "danimarka":"DEN", "isvec":"SWE", "norvec":"NOR", "finlandiya":"FIN", "izlanda":"ISL", "polonya":"POL", "ceky a":"CZE", "cekya":"CZE", "hirvatistan":"CRO", "sirbistan":"SRB", "romanya":"ROU", "macaristan":"HUN", "bulgaristan":"BUL", "slovakya":"SVK", "slovenya":"SVN", "bosna hersek":"BIH", "arnavutluk":"ALB", "k makedonya":"MKD", "kibris":"CYP", "israil":"ISR", "gurcistan":"GEO", "azerbaycan":"AZE", "ermenistan":"ARM", "kazakistan":"KAZ", "letonya":"LVA", "litvanya":"LTU", "estonya":"EST", "malta":"MLT", "luksemburg":"LUX", "kanada":"CAN", "meksika":"MEX", "kolombiya":"COL", "sili":"CHI", "uruguay":"URU", "paraguay":"PAR", "peru":"PER", "ekvador":"ECU", "venezuela":"VEN", "bolivya":"BOL", "kostarika":"CRC", "honduras":"HON", "guatemala":"GUA", "el salvador":"SLV", "japonya":"JPN", "g kore":"KOR", "cin":"CHN", "avustralya":"AUS", "hindistan":"IND", "tayland":"THA", "vietnam":"VIE", "iran":"IRN", "katar":"QAT", "bae":"UAE", "endonezya":"IDN", "malezya":"MAS", "singapur":"SIN", "g afrika":"RSA", "misir":"EGY", "fas":"MAR", "tunus":"TUN", "cezayir":"ALG", "nijerya":"NGA"
 };
+ // PitchAPI /v1/leagues returns country as an ISO code, a country name, or a
+ // nested object. Normalize all supported forms before comparing duplicate names.
+const PITCH_COUNTRY_NAME_CODES = {
+  "austria":"AUT","österreich":"AUT","avusturya":"AUT",
+  "belgium":"BEL","belgique":"BEL","belçika":"BEL",
+  "croatia":"CRO","hrvatska":"CRO","hırvatistan":"CRO",
+  "czechia":"CZE","czech republic":"CZE","çekya":"CZE","çek cumhuriyeti":"CZE",
+  "denmark":"DEN","danmark":"DEN","danimarka":"DEN",
+  "england":"ENG","ingiltere":"ENG","scotland":"SCO","iskocya":"SCO","iskoçya":"SCO",
+  "wales":"WAL","galler":"WAL","northern ireland":"NIR","kuzey irlanda":"NIR",
+  "finland":"FIN","finlandiya":"FIN","france":"FRA","fransa":"FRA",
+  "germany":"GER","deutschland":"GER","almanya":"GER",
+  "greece":"GRE","yunanistan":"GRE","iceland":"ISL","izlanda":"ISL",
+  "ireland":"IRL","irlanda":"IRL","israel":"ISR","israil":"ISR",
+  "italy":"ITA","italia":"ITA","italya":"ITA","latvia":"LVA","letonya":"LVA",
+  "netherlands":"NED","holland":"NED","hollanda":"NED",
+  "norway":"NOR","norveç":"NOR","norvec":"NOR","poland":"POL","polonya":"POL",
+  "portugal":"POR","romania":"ROU","romanya":"ROU","russia":"RUS","rusya":"RUS",
+  "serbia":"SRB","sırbistan":"SRB","sirbistan":"SRB","slovakia":"SVK","slovakya":"SVK",
+  "spain":"ESP","españa":"ESP","espana":"ESP","ispanya":"ESP",
+  "sweden":"SWE","isveç":"SWE","isvec":"SWE","switzerland":"SUI","schweiz":"SUI","isviçre":"SUI","isvicre":"SUI",
+  "türkiye":"TUR","turkiye":"TUR","turkey":"TUR",
+  "argentina":"ARG","arjantin":"ARG","bolivia":"BOL","bolivya":"BOL",
+  "brazil":"BRA","brasil":"BRA","brezilya":"BRA","chile":"CHI","şili":"CHI","sili":"CHI",
+  "colombia":"COL","kolombiya":"COL","ecuador":"ECU","ekvador":"ECU",
+  "paraguay":"PAR","peru":"PER","venezuela":"VEN",
+  "canada":"CAN","kanada":"CAN","mexico":"MEX","méxico":"MEX","meksika":"MEX",
+  "united states":"USA","united states of america":"USA","usa":"USA","abd":"USA",
+  "australia":"AUS","avustralya":"AUS","china":"CHN","çin":"CHN","cin":"CHN",
+  "india":"IND","hindistan":"IND","japan":"JPN","japonya":"JPN",
+  "qatar":"QAT","katar":"QAT","saudi arabia":"KSA","suudi arabistan":"KSA",
+  "south korea":"KOR","korea republic":"KOR","korea, republic of":"KOR","güney kore":"KOR","g kore":"KOR",
+  "thailand":"THA","tayland":"THA","united arab emirates":"UAE","uae":"UAE","birleşik arap emirlikleri":"UAE",
+  "egypt":"EGY","mısır":"EGY","misir":"EGY","south africa":"RSA","güney afrika":"RSA","guney afrika":"RSA",
+  "europe":"EUROPE","avrupa":"EUROPE","uefa":"UEFA","international":"INTERNATIONAL",
+  "world":"WORLD","dünya":"WORLD","dunya":"WORLD","south america":"CONMEBOL",
+  "conmebol":"CONMEBOL","north america":"CONCACAF","concacaf":"CONCACAF",
+  "asia":"ASIA","asya":"ASIA","africa":"AFRICA","afrika":"AFRICA"
+};
+const PITCH_COUNTRY_NORMALIZED_NAME_CODES = Object.fromEntries(
+  Object.entries(PITCH_COUNTRY_NAME_CODES).map(([name, code]) => [pitchNorm(name), code])
+);
+const PITCH_COUNTRY_ISO_CODES = {
+  AT:"AUT",AUT:"AUT",BE:"BEL",BEL:"BEL",HR:"CRO",HRV:"CRO",CZ:"CZE",CZE:"CZE",
+  DK:"DEN",DNK:"DEN",FI:"FIN",FIN:"FIN",FR:"FRA",FRA:"FRA",DE:"GER",DEU:"GER",GER:"GER",
+  GR:"GRE",GRC:"GRE",IS:"ISL",ISL:"ISL",IE:"IRL",IRL:"IRL",IL:"ISR",ISR:"ISR",
+  IT:"ITA",ITA:"ITA",LV:"LVA",LVA:"LVA",NL:"NED",NLD:"NED",NO:"NOR",NOR:"NOR",
+  PL:"POL",POL:"POL",PT:"POR",PRT:"POR",RO:"ROU",ROU:"ROU",RU:"RUS",RUS:"RUS",
+  RS:"SRB",SRB:"SRB",SK:"SVK",SVK:"SVK",ES:"ESP",ESP:"ESP",SE:"SWE",SWE:"SWE",
+  CH:"SUI",CHE:"SUI",TR:"TUR",TUR:"TUR",GB:"GBR",GBR:"GBR",
+  AR:"ARG",ARG:"ARG",BO:"BOL",BOL:"BOL",BR:"BRA",BRA:"BRA",CL:"CHI",CHL:"CHI",
+  CO:"COL",COL:"COL",EC:"ECU",ECU:"ECU",PY:"PAR",PRY:"PAR",PE:"PER",PER:"PER",
+  VE:"VEN",VEN:"VEN",CA:"CAN",CAN:"CAN",MX:"MEX",MEX:"MEX",US:"USA",USA:"USA",
+  AU:"AUS",AUS:"AUS",CN:"CHN",CHN:"CHN",IN:"IND",IND:"IND",JP:"JPN",JPN:"JPN",
+  QA:"QAT",QAT:"QAT",SA:"KSA",KSA:"KSA",KR:"KOR",KOR:"KOR",TH:"THA",THA:"THA",
+  AE:"UAE",ARE:"UAE",UAE:"UAE",EG:"EGY",EGY:"EGY",ZA:"RSA",ZAF:"RSA",RSA:"RSA"
+};
+function pitchCountryCode(value) {
+  if (value && typeof value === "object") {
+    value = value.code || value.iso2 || value.iso_2 || value.iso3 || value.iso_3 ||
+      value.name || value.label || value.title || value.slug || "";
+  }
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const normalized = pitchNorm(raw);
+  if (PITCH_COUNTRY_CODES[normalized]) return String(PITCH_COUNTRY_CODES[normalized]).toUpperCase();
+  if (PITCH_COUNTRY_NORMALIZED_NAME_CODES[normalized]) return PITCH_COUNTRY_NORMALIZED_NAME_CODES[normalized];
+  const compact = raw.toUpperCase().replace(/[^A-Z]/g, "");
+  return PITCH_COUNTRY_ISO_CODES[compact] || "";
+}
+function pitchLeagueCountryCodes(item) {
+  const country = item && item.country;
+  const values = [
+    item && item.country_code, item && item.countryCode,
+    country && typeof country === "object" ? country.code : country,
+    country && typeof country === "object" ? country.iso2 : "",
+    country && typeof country === "object" ? country.iso3 : "",
+    country && typeof country === "object" ? country.name : "",
+    country && typeof country === "object" ? country.label : "",
+    country && typeof country === "object" ? country.title : "",
+    item && item.country_name, item && item.countryName,
+    item && item.nation, item && item.nation_name
+  ];
+  const codes = new Set();
+  for (const value of values) {
+    const code = pitchCountryCode(value);
+    if (code) codes.add(code);
+  }
+  const slugs = [item && item.country_slug, item && item.countrySlug, item && item.slug].filter(Boolean);
+  for (const slug of slugs) {
+    const normalized = pitchNorm(slug);
+    for (const [name, code] of Object.entries(PITCH_COUNTRY_NORMALIZED_NAME_CODES)) {
+      if (normalized === name || normalized.endsWith(" " + name) || normalized.endsWith("-" + name) || normalized.endsWith("/" + name)) codes.add(code);
+    }
+  }
+  return codes;
+}
+
 const PITCH_LEAGUE_ALIASES = {
   "tur.1":["Super Lig","Süper Lig"], "tur.2":["1. Lig","First League","TFF 1. Lig","Trendyol 1. Lig","Trendyol First League"],
   "tur.cup":["Turkish Cup","Turkey Cup","Turkish Cup Competition","Türkiye Kupası"],
@@ -1858,6 +1970,39 @@ const PITCH_LEAGUE_ALIASES = {
   "uae.1":["UAE Pro League","UAE ADNOC Pro League"],
   "per.1":["Liga 1","Peruvian Primera Division","Peru Liga 1"]
 };
+const PITCH_EXTRA_LEAGUE_ALIASES = {
+  "aut.1":["Bundesliga"],
+  "bel.1":["First Division A","Belgian Pro League","Jupiler Pro League"],
+  "bel.2":["Challenger Pro League"],"cro.1":["HNL"],
+  "cze.1":["1. Liga","Czech 1. Liga","Chance Liga"],
+  "den.1":["Superligaen"],"den.2":["1. Division"],
+  "eng.1":["Premier League"],"eng.2":["Championship"],"eng.3":["League One"],"eng.4":["League Two"],
+  "fin.1":["Veikkausliiga"],"fra.1":["Ligue 1"],"fra.2":["Ligue 2"],
+  "ger.1":["Bundesliga"],"ger.2":["2. Bundesliga"],"ger.3":["3. Liga"],
+  "gre.1":["Super League 1"],"isl.1":["Besta deild"],"irl.1":["Premier Division"],
+  "isr.1":["Ligat ha'Al"],"ita.1":["Serie A"],"ita.2":["Serie B"],"lva.1":["Virsliga"],
+  "ned.1":["Eredivisie"],"ned.2":["Eerste Divisie"],"nor.1":["Eliteserien"],
+  "pol.1":["Ekstraklasa"],"por.1":["Liga Portugal"],"rou.1":["Liga I"],
+  "rus.1":["Premier League"],"sco.1":["Premiership"],"srb.1":["Super Liga"],"svk.1":["1. liga"],
+  "esp.1":["LaLiga","La Liga"],"esp.2":["LaLiga2","La Liga 2"],"swe.1":["Allsvenskan"],
+  "sui.1":["Super League"],"sui.2":["Challenge League"],"tur.1":["Super Lig"],"tur.2":["1. Lig"],
+  "arg.1":["Liga Profesional"],"bol.1":["Primera Division"],"bra.1":["Serie A"],"bra.2":["Serie B"],
+  "chi.1":["Liga de Primera"],"col.1":["Primera A"],"ecu.1":["Serie A"],"par.1":["Division Profesional"],
+  "per.1":["Liga 1"],"ven.1":["Primera Division"],"bra.paulista":["Paulista A1"],
+  "can.1":["Premier League"],"mex.1":["Liga MX"],"usa.1":["MLS"],"usa.usl.1":["USL Championship"],
+  "usa.mls_next_pro":["MLS Next Pro"],"usa.usl.one":["USL League One"],
+  "aus.1":["A-League"],"chn.1":["Super League"],"ind.1":["Indian Super League"],
+  "jpn.1":["J. League","J League","J1 League"],"jpn.3":["J3 League"],
+  "qat.1":["Qatar Stars League"],"ksa.1":["Saudi Pro League"],"ksa.wpl":["Women's Premier League"],
+  "ksa.2":["Saudi First Division"],"kor.1":["K League 1"],"kor.2":["K League 2"],
+  "tha.1":["Thai League 1"],"uae.1":["Pro League"],"egy.1":["Premier League"],
+  "rsa.1":["Premier Soccer League"],"uefa.champions":["Champions League"],
+  "uefa.europa":["Europa League"],"uefa.europa.conf":["Conference League"],"fifa.world":["World Cup"]
+};
+for (const [code, aliases] of Object.entries(PITCH_EXTRA_LEAGUE_ALIASES)) {
+  PITCH_LEAGUE_ALIASES[code] = [...new Set([...(PITCH_LEAGUE_ALIASES[code] || []), ...aliases])];
+}
+
 function canonicalPitchLeagueCode(code) {
   const raw = String(code || "").trim();
   if (META[raw]) return raw;
@@ -1875,24 +2020,26 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
   const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
   const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
   const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)));
-  const expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
-  const countryAliasMap={
-    ESP:["ES"],FRA:["FR"],GER:["DE","DEU"],ITA:["IT"],ENG:["GB","GBR"],TUR:["TR"],NLD:["NL","NED"],
-    POR:["PT","PRT"],USA:["US"],BRA:["BR"],ARG:["AR"],KSA:["SA"],SAU:["SA"],BEL:["BE"],AUT:["AT"],
-    SUI:["CH"],CHE:["CH"],SCO:["GB","GBR"],IRL:["IE"],WAL:["GB","GBR"],NIR:["GB","GBR"]
-  };
-  const countryAliases = new Set([
-    expectedCountry,expectedCountry.slice(0,2),...(countryAliasMap[expectedCountry]||[])
-  ].filter(Boolean).map(value=>String(value).toUpperCase()));
+  let expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
+  const regionCodes = new Set(["UEFA","EUROPE","EUR","EU","INTERNATIONAL","INT","WORLD","CONMEBOL","CONCACAF","AFC","CAF","ASIA","AFRICA"]);
+  if (regionCodes.has(expectedCountry)) expectedCountry = "";
+  const countryAliasMap={ENG:["GBR"],SCO:["GBR"],WAL:["GBR"],NIR:["GBR"]};
+  const countryAliases = new Set([expectedCountry,...(countryAliasMap[expectedCountry]||[])].filter(Boolean));
   const europeanCompetition=/^(uefa\.|fifa\.|conmebol\.|concacaf\.|caf\.|afc\.)/i.test(code)||pitchNorm(meta[3])==="avrupa";
-  const itemCountry=item=>String(item&&(
-    item.country_code||item.countryCode||
-    item.country&&((typeof item.country==="object"&&(item.country.code||item.country.iso2||item.country.iso3))||item.country)
-  )||"").trim().toUpperCase();
+  const itemCountry=item=>{
+    const values=[...pitchLeagueCountryCodes(item)];
+    return values.find(value=>value!=="GBR")||values[0]||"";
+  };
   let candidates = matches;
   if(expectedCountry){
-    const countryMatches=matches.filter(item=>countryAliases.has(itemCountry(item)));
+    const countryMatches=matches.filter(item=>[...pitchLeagueCountryCodes(item)].some(value=>countryAliases.has(value)));
     if(countryMatches.length)candidates=countryMatches;
+    else {
+      const hasCountryMetadata=matches.some(item=>pitchLeagueCountryCodes(item).size>0);
+      if(matches.length>1||hasCountryMetadata){
+        throw new Error("PitchAPI "+meta[2]+" için ülke eşleşmesi doğrulanamadı (beklenen: "+expectedCountry+"). Yanlış lig verisi kullanılmadı.");
+      }
+    }
   }
   if(europeanCompetition){
     const europe=matches.filter(item=>["UEFA","EUR","EU","EUROPE","INT","INTERNATIONAL"].includes(itemCountry(item)));
@@ -6660,9 +6807,34 @@ function pitchPlayerNameMatches(wanted,candidate){
   if(!first)return false;
   return a[a.length-1]===b[b.length-1]||(a.length>=2&&b.length>=2&&a.slice(-2).join(" ")===b.slice(-2).join(" "));
 }
+function pitchTeamNameVariants(value) {
+  const normalized = pitchNorm(value);
+  if (!normalized) return [];
+  const base = normalized
+    .replace(/^(?:(?:football|futbol) club|fc|cf|sc|afc|cfr|club)\s+/, "")
+    .replace(/\s+(?:fc|cf|sc|club)$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const variants = new Set([normalized, base]);
+  for (const item of [...variants]) {
+    variants.add(item.replace(/\bmunchen\b/g, "munich"));
+    variants.add(item.replace(/\bmunich\b/g, "munchen"));
+    variants.add(item.replace(/\bmuenchen\b/g, "munich"));
+    variants.add(item.replace(/\bmuenchen\b/g, "munchen"));
+    variants.add(item.replace(/\bmoenchengladbach\b/g, "monchengladbach"));
+  }
+  if (/\bbayern\b/.test(base) && /\b(munich|munchen|muenchen)\b/.test(base)) {
+    variants.add("bayern munich");
+    variants.add("bayern munchen");
+  }
+  return [...variants].filter(Boolean);
+}
 function pitchTeamNameMatches(wanted, candidate) {
-  const a = pitchNorm(wanted), b = pitchNorm(candidate);
-  return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 6 && (a.includes(b) || b.includes(a))));
+  const a = pitchTeamNameVariants(wanted), b = pitchTeamNameVariants(candidate);
+  if (!a.length || !b.length) return false;
+  return a.some(left => b.some(right =>
+    left === right || (Math.min(left.length, right.length) >= 6 && (left.includes(right) || right.includes(left)))
+  ));
 }
 async function pitchPlayerPhotoFromProfile(env, playerId) {
   const id = String(playerId || "").trim();
@@ -7477,7 +7649,7 @@ async function pitchTeamStatsBatch(env,code,year,teamName,offset,limit){
   });
   const team={matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,form,penaltyGoals:0,penaltyEventsKnownMatches:0,penaltyEventsAllKnown:false},players=new Map();let failedMatches=0;
   for(const item of settled){if(item.status!=="fulfilled"){failedMatches++;continue}const v=item.value;if(!v)continue;for(const k of Object.keys(team))team[k]+=Number(v.team[k])||0;for(const p of v.players){const id=String(p.id||"").trim()||pitchNorm(p.name)||String(p.name);if(!players.has(id))players.set(id,{...p,apps:0,starts:0,startsKnown:true,goals:0,assists:0,minutes:0,minutesKnown:true,ratingTotal:0,ratingCount:0,shots:0,shotsOnTarget:0,passes:0,accuratePasses:0,tackles:0,interceptions:0,saves:0,yellowCards:0,redCards:0});const r=players.get(id);r.apps++;if(p.starts==null)r.startsKnown=false;else if(r.startsKnown)r.starts+=Number(p.starts)||0;for(const k of ["goals","assists","shots","shotsOnTarget","passes","accuratePasses","tackles","interceptions","saves","yellowCards","redCards"])r[k]+=Number(p[k])||0;if(p.minutes==null)r.minutesKnown=false;else r.minutes+=Number(p.minutes)||0;if(p.rating!=null){r.ratingTotal+=Number(p.rating);r.ratingCount++}}}
-  const nextOffset=offset+batch.length;team.penaltyEventsAllKnown=team.matches>0&&team.penaltyEventsKnownMatches===team.matches;return {league:league.name,season:league.season,totalMatches:matches.length,offset,nextOffset,done:nextOffset>=matches.length,team,players:[...players.values()].map(row=>({...row,starts:row.startsKnown?row.starts:null})),failedMatches};
+  const nextOffset=offset+batch.length;team.penaltyEventsAllKnown=team.matches>0&&team.penaltyEventsKnownMatches===team.matches;return {league:league.name,season:league.season,leagueMatchCount:all.length,totalMatches:matches.length,offset,nextOffset,done:nextOffset>=matches.length,team,players:[...players.values()].map(row=>({...row,starts:row.startsKnown?row.starts:null})),failedMatches};
 }
 
 // ---------- PitchAPI ultra maç merkezi ve lig fikstürü ----------
