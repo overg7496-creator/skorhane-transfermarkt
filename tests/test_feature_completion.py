@@ -11,6 +11,8 @@ DEPLOY_WORKFLOW = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.ym
 class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_player_trophies_use_documented_provider_endpoints_and_safe_matching(self):
         self.assertIn('p === "/tm-player-achievements"', WORKER)
+        self.assertIn("tm:player-achievements:v1:", WORKER)
+        self.assertIn("return {body,ttl:body&&body.error?30:body&&body.available?3600:300}", WORKER)
         self.assertIn('apiFootballJSON(env, "/players/profiles", { player:suppliedId })', WORKER)
         self.assertIn('apiFootballJSON(env, "/trophies", { player:playerId })', WORKER)
         self.assertIn('apiFootballJSON(env, "/players/teams", { player:id })', WORKER)
