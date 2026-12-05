@@ -1861,6 +1861,7 @@ const PITCH_LEAGUE_ALIASES = {
 function canonicalPitchLeagueCode(code) {
   const raw = String(code || "").trim();
   if (META[raw]) return raw;
+  if (TM_PITCH_LEAGUE_CODES[raw]) return TM_PITCH_LEAGUE_CODES[raw];
   const af = raw.match(/^af-(\d+)$/i);
   return af ? (espnCodeFromAfLeague(af[1]) || "") : "";
 }
@@ -5055,19 +5056,70 @@ function pitchPlayerStatsGroupsFromLine(line) {
 function pitchAdvancedPlayerStatsGroupsFromLine(line) {
   if(!line||typeof line!=="object")return [];
   const player=line.player&&typeof line.player==="object"?line.player:line.person&&typeof line.person==="object"?line.person:line;
-  const groupLabels={possession_value:"Topa sahip olma değeri",passing:"Pas",carrying:"Top taşıma",creation:"Pozisyon üretimi",defending:"Savunma",goalkeeping:"Kalecilik"};
-  const groups=[];
-  for(const key of Object.keys(groupLabels)){
-    const value=line[key]??(line.metrics&&line.metrics[key])??(player&&player[key]);
-    if(value&&typeof value==="object"&&!Array.isArray(value))groups.push({key,label:groupLabels[key],stats:value});
+  const root=line.advanced&&typeof line.advanced==="object"?line.advanced:line;
+  const groupLabels={
+    possession_value:"Topa sahip olma değeri",passing:"Pas",carrying:"Top taşıma",
+    creation:"Pozisyon üretimi",defending:"Savunma",goalkeeping:"Kalecilik",
+    physical:"Fiziksel veriler",physical_metrics:"Fiziksel veriler",
+    pressing:"Pres",attacking:"Hücum",top_stats:"Genel",attack:"Hücum",defense:"Savunma"
+  };
+  const ignored=new Set(["player","person","team","team_id","team_name","id","player_id","playerid","name","full_name","short_name","image_url","photo","photo_url","position","position_name","shirt_number","number","match","match_id","fixture","league","season","rating","rating_title"]);
+  const groups=new Map();
+  const add=(groupKey,metricKey,node)=>{
+    if(!metricKey||ignored.has(String(metricKey).toLowerCase()))return;
+    let raw=node;
+    if(raw&&typeof raw==="object"){
+      const stat=raw.stat&&typeof raw.stat==="object"?raw.stat:raw;
+      raw=stat.value??stat.total??stat.count??stat.display_value??stat.displayValue??stat.amount??null;
+    }
+    if(raw==null||raw===""||typeof raw==="boolean"||!Number.isFinite(Number(raw)))return;
+    const key=groupLabels[groupKey]?groupKey:"other";
+    if(!groups.has(key))groups.set(key,{key,label:groupLabels[key]||"Diğer",stats:{}});
+    const bucket=groups.get(key).stats;
+    const value=node&&typeof node==="object"?(node.stat&&typeof node.stat==="object"?node.stat:node):{};
+    bucket[String(metricKey)]={
+      value:Number(raw),
+      type:String(value.type||value.format_type||"number"),
+      display_value:String(value.display_value??value.displayValue??raw)
+    };
+  };
+  const walk=(node,groupKey,path=[],depth=0)=>{
+    if(node==null||depth>6)return;
+    if(Array.isArray(node)){
+      node.forEach((value,index)=>walk(value,groupKey,path.concat(String(value&&typeof value==="object"?(value.key||value.name||value.title||index):index)),depth+1));
+      return;
+    }
+    if(typeof node!=="object")return;
+    const stat=node.stat&&typeof node.stat==="object"?node.stat:node;
+    const candidate=stat.value??stat.total??stat.count??stat.display_value??stat.displayValue??stat.amount;
+    if(candidate!=null&&candidate!==""&&typeof candidate!=="boolean"&&Number.isFinite(Number(candidate))){
+      add(groupKey,path[path.length-1]||stat.key||stat.name||"value",node);
+      return;
+    }
+    for(const [key,value] of Object.entries(node)){
+      const lower=String(key).toLowerCase();
+      if(ignored.has(lower)||lower.startsWith("_"))continue;
+      if(!groupKey&&groupLabels[lower])walk(value,lower,[],depth+1);
+      else walk(value,groupKey,path.concat(key),depth+1);
+    }
+  };
+  const categoryKeys=Object.keys(groupLabels);
+  for(const category of categoryKeys){
+    const value=root[category]??(root.metrics&&root.metrics[category])??(root.statistics&&root.statistics[category]);
+    if(value!=null)walk(value,category,[],0);
   }
-  const top={};
-  for(const key of ["actions","minutes_played"]){
-    const value=line[key]??player[key];
-    if(value!=null&&value!==""&&Number.isFinite(Number(value)))top[key]={value:Number(value),type:"number"};
+  for(const source of [root.metrics,root.statistics,root.stats,root.advanced_stats,root.advancedStats]){
+    if(source&&typeof source==="object")walk(source,"other",[],0);
   }
-  if(Object.keys(top).length)groups.unshift({key:"top_stats",label:"Genel",stats:top});
-  return pitchPlayerStatsGroupsFromLine({player,stats:groups});
+  if(!groups.size)walk(root,"other",[],0);
+  for(const key of ["minutes_played","actions","sprints","top_speed","distance_covered"]){
+    const value=root[key]??player[key];
+    if(value!=null&&value!==""&&Number.isFinite(Number(value))){
+      if(!groups.has("top_stats"))groups.set("top_stats",{key:"top_stats",label:"Genel",stats:{}});
+      groups.get("top_stats").stats[key]={value:Number(value),type:"number"};
+    }
+  }
+  return pitchPlayerStatsGroupsFromLine({player,stats:[...groups.values()]});
 }
 function pitchMergePlayerStatGroups(primary,secondary) {
   const map=new Map();
@@ -5087,10 +5139,10 @@ async function pitchAdvancedPlayerLine(env,matchId,playerId,playerName,teamName)
   const id=String(matchId||"");
   if(!id||!pitchApiKey(env))return null;
   try{
-    const result=await cached("pitch:advanced-player-lines:v1:"+id,async()=>({
+    const result=await cached("pitch:advanced-player-lines:v2:"+id,async()=>({
       body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:1800
     }));
-    const rows=pitchUnwrapList(result.body,["players"]);
+    const rows=pitchUnwrapList(result.body,["players","statistics","player_stats"]);
     const wantedId=String(playerId||"");
     const matches=rows.map(line=>{
       const player=line&&(line.player||line.person)||line||{};
@@ -5104,7 +5156,15 @@ async function pitchAdvancedPlayerLine(env,matchId,playerId,playerName,teamName)
       if(teamName&&club&&!pitchTeamNameMatches(teamName,club))return null;
       return {line,byId,exact:pitchNorm(name)===pitchNorm(playerName)};
     }).filter(Boolean).sort((a,b)=>Number(b.byId)-Number(a.byId)||Number(b.exact)-Number(a.exact));
-    return matches[0]&&matches[0].line||null;
+    if(matches.length)return matches[0].line;
+    if(/^p_[A-Za-z0-9]+$/.test(wantedId)){
+      const individual=await cached("pitch:advanced-player-line:v1:"+id+":"+wantedId,async()=>({
+        body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players/"+encodeURIComponent(wantedId)),ttl:1800
+      }));
+      const one=individual.body&&individual.body.player||individual.body&&individual.body.person||individual.body;
+      if(one&&typeof one==="object")return one;
+    }
+    return null;
   }catch(error){
     if(pitchExpectedMissingAnalytics(error))return null;
     throw error;
