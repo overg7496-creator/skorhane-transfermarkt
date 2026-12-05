@@ -7048,7 +7048,9 @@ function pitchLeagueFinalWinner(match) {
   const home=match.home_team||{},away=match.away_team||{};
   const winner=match.winner||match.winner_team||match.winnerTeam||match.result&&match.result.winner;
   if(typeof winner==="string"&&winner.trim()) {
-    const raw=winner.trim();
+    const raw=winner.trim(),normalized=pitchNorm(raw);
+    if(["home","h","home team","ev sahibi"].includes(normalized))return {name:home.name,logo:home.logo||home.image_url||"",id:String(home.id||"")};
+    if(["away","a","away team","deplasman"].includes(normalized))return {name:away.name,logo:away.logo||away.image_url||"",id:String(away.id||"")};
     if(pitchTeamNameMatches(raw,home.name))return {name:home.name,logo:home.logo||home.image_url||"",id:String(home.id||"")};
     if(pitchTeamNameMatches(raw,away.name))return {name:away.name,logo:away.logo||away.image_url||"",id:String(away.id||"")};
     return {name:raw,logo:"",id:""};
