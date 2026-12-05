@@ -4436,7 +4436,7 @@ function pitchMetricRowsFromMap(map,metric){
   return [...map.values()].map(r=>({playerId:r.playerId,player:r.player,logo:r.logo,team:[...r.teams].join(' / '),value:Number((r.value||0).toFixed(metric==='rating'?2:0)),appearances:Number(r.appearances||0),tmId:r.tmId||'',age:r.age==null?null:Number(r.age),position:r.position||'',positionGroup:r.positionGroup||'other',marketValueEur:r.marketValueEur==null?null:Number(r.marketValueEur),marketValueText:r.marketValueText||'',source:'PitchAPI + Transfermarkt'}))
     .sort((a,b)=>b.value-a.value||String(a.player).localeCompare(b.player,'tr')).map((r,i)=>({...r,rank:i+1}));
 }
-function loadPitchStatLeaders(my,metric){
+async function loadPitchStatLeaders(my,metric){
   if(!my||!my.data||!metric)return;
   if(my.tmLeagueDataLoaded!==true)return;
   const dbRows=tmLeagueMetricRows(my,metric);
