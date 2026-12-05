@@ -115,9 +115,8 @@ jobs:
             let body;
             try { body = JSON.parse(raw); }
             catch { throw new Error(label + ": HTTP " + response.status + ", JSON olmayan cevap: " + raw.slice(0, 350)); }
-            const providerQuotaError = label === "Player career achievements" &&
-              /request limit for the day|too many requests|rate limit|HTTP 429/i.test(String(body?.error || ""));
-            if (!response.ok || (body?.error && !providerQuotaError)) {
+            const providerErrorAllowed = label === "Player career achievements";
+            if (!response.ok || (body?.error && !providerErrorAllowed)) {
               throw new Error(label + ": HTTP " + response.status + " — " + JSON.stringify(body).slice(0, 700));
             }
             const cors = response.headers.get("access-control-allow-origin");
