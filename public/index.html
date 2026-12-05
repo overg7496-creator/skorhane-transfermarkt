@@ -4331,7 +4331,6 @@ function loadTeamData(my){
     if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
     my.rosterNote='';my.rerr='';
     my.tmTeamStats=db.teamStats||{};my.pitchTeamStats=null;my.pitchTeamStatsLoading=false;my.pitchTeamStatsError='';
-    my.tmTeamStats=db.teamStats||{};
     if(!my.data)my.data={team:db.team||{},code:my.code,groups:[],tables:[],seasons:my.seasons,players:db.players||{},roster:db.roster||[],warning:''};
     else {const previousTeam=my.data.team||{},tmTeam=db.team||{};my.data={...my.data,team:{...previousTeam,...tmTeam,founded:tmTeam.founded??previousTeam.founded??null,championships:tmTeam.championships??previousTeam.championships??previousTeam.titles??null,logo:tmTeam.logo||previousTeam.logo||"",country:tmTeam.country||previousTeam.country||""},players:db.players||my.data.players||{},roster:db.roster||my.data.roster||[]};}
     renderTeam();
@@ -4358,7 +4357,7 @@ function openTeam(key){
   const [id,code,raw,name,tsdb,af,season,logo]=a;
   const clean=careerTeamClean(raw||name||'');
   const fallbackLogo=typeof logo==='string'&&/^https?:\/\//i.test(logo)?logo:'';
-  cur={kind:'team',prev:cur,id,code,name:clean,raw:clean,tsdb:tsdb||'',af:af||'',logo:fallbackLogo,season:Number(season)||currentTeamSeason(),seasons:[],tab:'ozet',comp:0,data:null,err:'',roster:null,rerr:'',st:null,sterr:'',stByCode:{},stComp:'',teamStatsMode:'team',teamStatsCode:'all',teamPlayerSort:'goals',pitchTeamStats:null,pitchTeamStatsLoading:false,pitchTeamStatsError:'',pitchTeamStatsReq:0,tmTeamData:null,tmTeamStats:null,teamDataLoaded:false,teamStatsCode:'all'};
+  cur={kind:'team',prev:cur,id,code,name:clean,raw:clean,tsdb:tsdb||'',af:af||'',logo:fallbackLogo,season:Number(season)||currentTeamSeason(),seasons:[],tab:'ozet',comp:0,data:null,err:'',roster:null,rerr:'',st:null,sterr:'',stByCode:{},stComp:'',teamStatsMode:'team',teamStatsCode:'all',teamPlayerSort:'goals',pitchTeamStats:null,pitchTeamStatsLoading:false,pitchTeamStatsError:'',pitchTeamStatsReq:0,tmTeamData:null,tmTeamStats:null,teamDataLoaded:false};
   $('#sheet').scrollTop=0;
   renderTeam();
   loadTeamData(cur);
@@ -4456,9 +4455,10 @@ async function loadPitchTeamStats(my){
   const primary=String(my.code||my.data&&my.data.code||teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||'').trim();
   const selected=requested==='all'?null:allOptions.find(item=>String(item.code)===requested);
   const canonicalOptions=allOptions.map(item=>({...item,code:teamCompetitionCodeFromName(item.name)||item.code}));
+  const fallbackCode=teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||primary;
   const codes=requested==='all'
-    ?[...new Set([...canonicalOptions.map(item=>String(item.code).trim()),teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||primary].filter(Boolean))]
-    :[String(selected&& (teamCompetitionCodeFromName(selected.name)||selected.code)||requested||primary).trim()].filter(Boolean);
+    ?[...new Set((canonicalOptions.length?canonicalOptions.map(item=>String(item.code).trim()):[fallbackCode]).filter(Boolean))]
+    :[String(selected&&(teamCompetitionCodeFromName(selected.name)||selected.code)||requested||primary).trim()].filter(Boolean);
   if(!codes.length){my.pitchTeamStatsError='Bu takım için PitchAPI lig kodu eşleştirilemedi.';renderTeam();return;}
   my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar · PitchAPI':(selected&&selected.name||requested)+' · PitchAPI';
   my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
