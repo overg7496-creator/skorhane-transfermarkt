@@ -10467,12 +10467,26 @@ export default {
             try { afFixtures = await apiFootballTeamFixtures(env, afTeamId, year); }
             catch (e) { err = err || (e.message || String(e)); }
           }
-          const merged = mergeFixtureRows([espnBody && espnBody.groups ? espnBody.groups.flatMap(g => g.matches || []) : [], afFixtures.rows])
+          let merged = mergeFixtureRows([espnBody && espnBody.groups ? espnBody.groups.flatMap(g => g.matches || []) : [], afFixtures.rows])
             .filter(match => {
               const apiSeason = Number(match && match.league && match.league.season);
               if (String(match && match.fixture && match.fixture.id || "").startsWith("a:") && apiSeason) return apiSeason === year;
               return isInTeamSeason(match, (match && match.league && match.league.code) || code || "tur.1", year);
             });
+          // ESPN team schedules can be empty or return only a partial season for some clubs.
+          // Backfill from the already cached league fixture feed so the team overview still
+          // has its upcoming match and latest completed results.
+          if (cleanNm && code && META[code] && merged.length < 12) {
+            try {
+              const leagueMatches=await leagueFixtures(env,code,year);
+              const fallback=leagueMatches.filter(match=>{
+                const home=match&&match.teams&&match.teams.home&&match.teams.home.name||"";
+                const away=match&&match.teams&&match.teams.away&&match.teams.away.name||"";
+                return [home,away].some(name=>teamSearchKey(name)===teamSearchKey(cleanNm)||nameLike(name,cleanNm)||nameLike(cleanNm,name));
+              });
+              if(fallback.length)merged=mergeFixtureRows([merged,fallback]);
+            }catch(_){}
+          }
           let team = espnBody && espnBody.team || null;
           if (!team || !team.name) team = { id: id2 || afTeamId || tsId || "", name: (afTeam && afTeam.name) || cleanNm, logo: "" };
           if (afTeam) {
