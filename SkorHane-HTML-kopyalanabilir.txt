@@ -5395,8 +5395,14 @@ function renderTeam(){
   if(cur.tab==='basarilar'){
     const achievements=Array.isArray(d.team&&d.team.achievements)?d.team.achievements.filter(item=>item&&item.title):[];
     const championshipCount=d.team?(d.team.championships??d.team.titles??d.team.trophies_count??d.team.league_titles):null;
-    h+='<section class="team-summary-achievements"><div class="team-summary-section-head"><b>Kulüp Başarıları</b><small>Doğrulanmış kulüp kayıtları</small></div>';
-    if(achievements.length)h+='<div class="team-summary-achievements-list">'+achievements.map(item=>'<div><b>'+esc(item.count==null?'—':item.count)+'</b><small>'+esc(item.title)+(item.season?' · '+esc(item.season):'')+'</small></div>').join('')+'</div>';
+    h+='<section class="team-summary-achievements"><div class="team-summary-section-head"><b>Kulüp Başarıları</b><small>Doğrulanmış kulüp kayıtları · '+esc(d.team&&d.team.achievementSource||'Transfermarkt')+'</small></div>';
+    if(achievements.length)h+='<div class="team-summary-achievements-list">'+achievements.map(item=>{
+      const details=Array.isArray(item.details)?item.details.slice(0,6).map(entry=>{
+        const entity=value=>value&&typeof value==='object'?(value.name||value.value||''):value||'';
+        return [entity(entry&&entry.season),entity(entry&&entry.club),entity(entry&&entry.competition)].filter(Boolean).join(' · ');
+      }).filter(Boolean):[];
+      return '<div><b>'+esc(item.count==null?'—':item.count)+'</b><small>'+esc(item.title)+(details.length?' · '+esc(details.join(' / ')):'')+'</small></div>';
+    }).join('')+'</div>';
     else if(championshipCount!=null&&championshipCount!=='')h+='<div class="team-summary-achievements-list"><div><b>'+esc(championshipCount)+'</b><small>Şampiyonluk</small></div></div>';
     else h+='<div class="team-summary-achievements-empty">'+esc(d.team&&d.team.achievementMessage||'Transfermarkt kulüp başarı kayıtları henüz senkronize edilmedi. Eksik bilgiler tahmin edilmez.')+'</div>';
     h+='</section>';
@@ -7041,7 +7047,12 @@ function playerHTML(it,j,loadingStats,tab,f){
     if(achievements.length)h+='<div class="player-honours-list">'+achievements.map(item=>{
       const title=item.title||item.name||item.award||item.competition||item.achievement||'Başarı';
       const detail=[item.season||item.year||'',item.country||'',item.team||item.club||'',item.type||item.category||item.place||''].filter(Boolean).join(' · ');
-      return '<article class="player-history-row player-honour-row"><span class="player-history-mark honour-mark">★</span><div><b>'+esc(title)+'</b><small>'+esc(detail||'Kariyer başarısı')+'</small></div><strong>'+esc(item.count==null?'':item.count)+'</strong></article>';
+      const entity=value=>value&&typeof value==='object'?(value.name||value.value||''):value||'';
+      const detailRows=Array.isArray(item.details)?item.details.slice(0,12).map(entry=>{
+        const label=[entity(entry&&entry.season),entity(entry&&entry.club),entity(entry&&entry.competition)].filter(Boolean).join(' · ');
+        return label?'<small class="player-honour-detail">'+esc(label)+'</small>':'';
+      }).join(''):'';
+      return '<article class="player-history-row player-honour-row"><span class="player-history-mark honour-mark">★</span><div><b>'+esc(title)+'</b><small>'+esc(detail||'Kariyer başarısı')+'</small>'+detailRows+'</div><strong>'+esc(item.count==null?'':item.count)+'</strong></article>';
     }).join('')+'</div>';
     else if(cur.playerAchievementsLoading)h+='<div class="empty">Oyuncunun kupa ve turnuva geçmişi yükleniyor…</div>';
     else if(cur.playerAchievementsError)h+='<div class="empty">'+esc(cur.playerAchievementsError)+'<br><button type="button" class="data-lab-secondary" data-player-achievement-retry>Tekrar dene</button></div>';
@@ -7210,13 +7221,14 @@ async function loadPlayerAchievements(view,force=false){
       const sourceData=view.stats||view.info||{},name=String(view.it&&view.it.name||sourceData.player&&sourceData.player.name||'').trim();
       const team=String(sourceData.currentTeamName||view.it&&view.it.team||view.it&&view.it.teamName||'').trim();
       const position=String(view.it&&(view.it.pos||view.it.position)||sourceData.position||'').trim();
+      const tm=String(view.it&&(view.it.tm||view.it.tmId)||sourceData.tmId||sourceData.tm&&sourceData.tm.tm||'').replace(/\D/g,'').slice(0,16);
       const af=String(view.it&&(view.it.af||view.it.afId||view.it.afPlayerId)||sourceData.afId||'').replace(/\D/g,'').slice(0,16);
-      const params=new URLSearchParams({name,team,position});if(af)params.set('af',af);
+      const params=new URLSearchParams({name,team,position});if(tm)params.set('tm',tm);if(af)params.set('af',af);
       const raw=await api('/tm-player-achievements?'+params.toString(),45000);
       if(cur!==view)return null;
       const payload=raw&&raw.data&&typeof raw.data==='object'?raw.data:raw||{};
-      view.playerAchievements=Array.isArray(payload.trophies)?payload.trophies:[];
-      view.playerAchievementsSource=String(payload.source||'API-Football');
+      view.playerAchievements=Array.isArray(payload.trophies)?payload.trophies:Array.isArray(payload.achievements)?payload.achievements:[];
+      view.playerAchievementsSource=String(payload.source||'Transfermarkt');
       view.playerAchievementsMessage=String(payload.message||'');
       view.playerAchievementsLoaded=true;view.playerAchievementsError='';
       return view.playerAchievements;
