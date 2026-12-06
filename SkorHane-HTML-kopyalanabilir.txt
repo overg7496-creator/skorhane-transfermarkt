@@ -6583,7 +6583,9 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
   const rawPitchId=String(item.pitchId||item.pitchPlayerId||'').trim(),pitchId=/^p_[A-Za-z0-9]+$/.test(rawPitchId)?rawPitchId:'';
   let matches=Array.isArray(existingMatches)?existingMatches:(Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
   let summary=Array.isArray(existingSummary)?existingSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:[]);
-  const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));\n  const hasIdentity=!!tmId||!!(code&&team&&item.name)||!!(pitchId&&code);\n  if(hasIdentity&&(!matches.length||!summary.length||!hasSkorHaneScore)){
+  const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));
+  const hasIdentity=!!tmId||!!(code&&team&&item.name)||!!(pitchId&&code);
+  if(hasIdentity&&(!matches.length||!summary.length||!hasSkorHaneScore)){
     try{
       const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36'});
       const result=await api('/pitch-player-recent?'+params.toString());
