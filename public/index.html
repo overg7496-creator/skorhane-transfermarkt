@@ -1039,7 +1039,7 @@ const adjacentPrefetchStarted=new Set();
 function prefetchAdjacentFixtureDays(day){
   const base=new Date(day+'T12:00:00');if(Number.isNaN(base.getTime())||adjacentPrefetchStarted.has(day))return;
   const run=async()=>{
-    if(document.hidden||sheetOpen||state.requesting)return;
+    if(document.hidden||sheetOpen||state.requesting||adjacentPrefetchStarted.has(day))return;
     adjacentPrefetchStarted.add(day);
     for(const offset of [1,-1]){
       if(document.hidden||sheetOpen)return;
