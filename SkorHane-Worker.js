@@ -8525,7 +8525,8 @@ function pitchEventToApp(event, teams) {
     if(!value||typeof value!=="object")return null;
     const item=value.player&&typeof value.player==="object"?value.player:value.person&&typeof value.person==="object"?value.person:value;
     const name=String(item.name||item.full_name||item.short_name||item.player_name||"").trim(),id=String(item.id||item.player_id||"");
-    return name||id?{id,name}:null;
+    const teamId=String(item.team_id||item.teamId||item.team&&item.team.id||"");
+    return name||id?{id,name,team_id:teamId}:null;
   };
   const firstPerson=values=>{for(const value of values){const parsed=person(value);if(parsed&&(parsed.name||parsed.id))return parsed;}return null;};
   let type="other",detail=String(source.detail||source.description||raw);
@@ -8543,7 +8544,7 @@ function pitchEventToApp(event, teams) {
   return {
     eventId:String(source.id||source.event_id||source.uuid||""),eventSourceType:raw,type,detail,is_own_goal:ownGoal,
     team:team?{id:team.id,name:team.name}:(source.team&&typeof source.team==="object"?{id:String(source.team.id||teamId),name:source.team.name||source.team_name||""}:{id:teamId,name:source.team_name||""}),
-    player:playerName?{id:String(playerId||""),name:String(playerName),team_id:String(p&&p.team_id||source.player_team_id||source.scorer_team_id||p&&p.team&&p.team.id||"")}:null,
+    player:playerName?{id:String(playerId||""),name:String(playerName),team_id:String(p&&p.team_id||source.player_team_id||source.scorer_team_id||source.player&&source.player.team_id||source.player&&source.player.team&&source.player.team.id||"")}:null,
     player_id:String(playerId||""),player_name:String(playerName||""),
     assist:assist?{id:String(assist.id||""),name:String(assist.name||"")}:null,
     sub_in_player:incoming?{id:String(incoming.id||""),name:String(incoming.name||"")}:null,
