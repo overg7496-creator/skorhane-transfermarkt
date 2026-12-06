@@ -6013,7 +6013,7 @@ async function loadScoutingBatch(view,reset){
   if(reset){
     view.scanToken=Number(view.scanToken||0)+1;
     view.map=new Map();view.rows=[];view.offset=0;view.total=0;view.scannedMatches=0;
-    view.done=false;view.error='';view.failedMatches=0;view.unavailableMatches=0;view.completedLeagues=0;view.totalLeagues=0;
+    view.done=false;view.error='';view.failedMatches=0;view.unavailableMatches=0;view.completedLeagues=0;view.totalLeagues=0;view.unavailableLeagues=0;
     view.rowsFromCache=false;view.cacheUpdatedAt=0;view.currentLeagueName='';
   }
   const token=Number(view.scanToken||0),code=view.code,season=Number(view.season)||currentTeamSeason(),metric=view.metric;
@@ -6038,20 +6038,24 @@ async function loadScoutingBatch(view,reset){
   const catalogue=Array.isArray(view.scoutLeagues)?view.scoutLeagues:[];
   const scanAll=code==='__all_leagues__';
   if(!catalogue.length){view.loading=false;view.done=true;view.error='PitchAPI lig kataloğu alınamadı; oyuncu taraması başlatılmadı.';renderScouting();return;}
-  const allLeagues=catalogue.slice(),totalLeagues=scanAll?allLeagues.length:1;
-  let leagueQueue=scanAll?allLeagues:[allLeagues.find(item=>String(item.code)===String(code))||{code,name:code}];
+  const allLeagues=catalogue.slice(),availableLeagues=allLeagues.filter(item=>item.available!==false);
+  const totalLeagues=scanAll?allLeagues.length:1;
+  const selectedLeague=allLeagues.find(item=>String(item.code)===String(code));
+  view.unavailableLeagues=scanAll?allLeagues.length-availableLeagues.length:(selectedLeague&&selectedLeague.available===false?1:0);
+  let leagueQueue=scanAll?availableLeagues:(selectedLeague&&selectedLeague.available!==false?[selectedLeague]:[]);
   view.totalLeagues=totalLeagues;view.loading=true;view.done=false;view.currentLeagueName='';
 
   // Reuse fully-completed per-league snapshots when building Tümü; only scan the missing leagues.
   let completedBefore=0;
   const perLeagueRecords=[];
   if(scanAll){
+    completedBefore=Number(view.unavailableLeagues)||0;
     try{
-      const records=await readScoutingSnapshots(allLeagues.map(item=>scoutingSnapshotKey(item.code,season,metric)));
+      const records=await readScoutingSnapshots(availableLeagues.map(item=>scoutingSnapshotKey(item.code,season,metric)));
       if(!valid())return;
       const remaining=[];
-      for(let i=0;i<allLeagues.length;i++){
-        const league=allLeagues[i],record=records[i],savedAt=Number(record&&record.savedAt)||0;
+      for(let i=0;i<availableLeagues.length;i++){
+        const league=availableLeagues[i],record=records[i],savedAt=Number(record&&record.savedAt)||0;
         if(record&&record.complete===true&&Array.isArray(record.rows)&&savedAt&&Date.now()-savedAt<SCOUT_SNAPSHOT_TTL){
           mergePitchMetricBatch(view.map,record.rows,metric,league.code,league.name||league.code);
           view.total+=Number(record.totalMatches)||0;
@@ -6097,9 +6101,14 @@ async function loadScoutingBatch(view,reset){
     return next;
   };
   if(!leagueQueue.length){
-    view.rows=pitchMetricRowsFromMap(view.map,metric);view.completedLeagues=totalLeagues;view.done=true;view.loading=false;view.error='';
-    const savedAt=Date.now();view.cacheUpdatedAt=savedAt;
-    try{await writeScoutingSnapshots([{key:cacheKey,complete:true,code,season,metric,rows:view.rows,totalMatches:view.total,scannedMatches:view.scannedMatches,totalLeagues,completedLeagues:totalLeagues,savedAt}]);}catch(_){}
+    view.rows=pitchMetricRowsFromMap(view.map,metric);view.completedLeagues=totalLeagues;view.done=true;view.loading=false;
+    view.error=view.unavailableLeagues
+      ?view.unavailableLeagues+' lig için PitchAPI eşleşmesi hazır değil. Bu liglerin maç verisi gelmedi; gerçek dışı oyuncu istatistiği üretilmedi.'
+      :'';
+    if(!view.unavailableLeagues){
+      const savedAt=Date.now();view.cacheUpdatedAt=savedAt;
+      try{await writeScoutingSnapshots([{key:cacheKey,complete:true,code,season,metric,rows:view.rows,totalMatches:view.total,scannedMatches:view.scannedMatches,totalLeagues,completedLeagues:totalLeagues,savedAt}]);}catch(_){}
+    }
     renderScouting();return;
   }
   let cursor=0,completedDuringScan=0;
@@ -6162,7 +6171,7 @@ async function loadScoutingBatch(view,reset){
     await Promise.all(Array.from({length:scanAll?2:1},()=>scanLeague()));
     if(valid()){
       view.rows=pitchMetricRowsFromMap(view.map,metric);
-      const complete=view.failedMatches===0&&view.completedLeagues===totalLeagues&&view.scannedMatches>=view.total;
+      const complete=view.failedMatches===0&&view.unavailableLeagues===0&&view.completedLeagues===totalLeagues&&view.scannedMatches>=view.total;
       view.done=true;
       if(complete){
         view.rowsFromCache=false;view.error='';
@@ -6170,7 +6179,8 @@ async function loadScoutingBatch(view,reset){
         const snapshots=[{key:cacheKey,complete:true,code,season,metric,rows:view.rows,totalMatches:view.total,scannedMatches:view.scannedMatches,totalLeagues,completedLeagues:view.completedLeagues,savedAt},...completedLeagueSnapshots];
         try{await writeScoutingSnapshots(snapshots);}catch(_){view.cacheWriteUnavailable=true;}
       }else{
-        view.error=(view.failedMatches||'Bazı')+' maç için veri isteği tamamlanamadı. Görünen oyuncu toplamları '+view.scannedMatches+'/'+view.total+' maçtan oluşuyor; eksik maçlar tamamlanmadan tam sezon sonucu sayılmaz.';
+        const unavailable=view.unavailableLeagues?view.unavailableLeagues+' ligde PitchAPI eşleşmesi yok. ':'';
+        view.error=unavailable+(view.failedMatches||'Bazı')+' maç isteği tamamlanamadı. Görünen oyuncu toplamları '+view.scannedMatches+'/'+view.total+' maçtan oluşuyor; eksik veriler tamamlanmadan tam sezon sonucu sayılmaz.';
       }
     }
   }catch(error){if(valid())view.error=error&&error.message||'Oyuncu verileri alınamadı.'}
