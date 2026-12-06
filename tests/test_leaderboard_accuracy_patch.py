@@ -85,7 +85,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm-league-achievements:v2:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v5:", self.worker)
-        self.assertIn("player-recent:v14:", self.worker)
+        self.assertIn("player-recent:v15:", self.worker)
         self.assertIn("lineIsArray:Array.isArray(sample)", self.worker)
         self.assertIn("diagnostics.playerLines+=rows.length", self.worker)
         self.assertIn('metricSummary:pitchPlayerMetricSummary(pitchRows)', self.worker)
@@ -158,7 +158,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("tm-league-data:v7:", self.worker)
         self.assertIn("tm-team-data:v9:", self.worker)
-        self.assertIn("player-recent:v14:", self.worker)
+        self.assertIn("player-recent:v15:", self.worker)
         self.assertIn("async function pitchAllSettledLimit(items, concurrency, mapper)", self.worker)
         self.assertIn("pitchAllSettledLimit(relevant, 6", self.worker)
         self.assertIn("match-h2h:transfermarkt:v5:", self.worker)
@@ -328,7 +328,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         recent_query = self.worker.split("async function tmPlayerRecentMatches", 1)[1].split("function pitchPlayerStatsGroupsFromLine", 1)[0]
         self.assertIn("select=tm_id,game_id,played_at,competition_name", recent_query)
         self.assertNotIn("competition_id,competition_name", recent_query)
-        self.assertIn("player-recent:v14:", self.worker)
+        self.assertIn("player-recent:v15:", self.worker)
         self.assertIn("yellows:0,reds:0", self.html)
         self.assertIn("g.yellows+=Number", self.html)
 
