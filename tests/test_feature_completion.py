@@ -85,7 +85,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_match_statistics_use_known_api_football_fixture_id_first(self):
         self.assertIn("apiFootballMatchStatsById(env,apiFixtureId,home,away", WORKER)
         self.assertIn("fixture:String(source&&source.fixture&&source.fixture.id||'')", HTML)
-        self.assertIn('pitch:match-statistics:v5:', WORKER)
+        self.assertIn('pitch:match-statistics:v6:', WORKER)
 
     def test_live_advanced_analytics_are_lazy_and_refresh_the_active_panel(self):
         self.assertIn("my.pitchAnalyticsAt=Date.now()", HTML)
@@ -153,7 +153,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("pitchExpectedMissingAnalytics(error)", WORKER)
 
     def test_player_recent_cache_version_refreshes_new_skorhane_rating_fields(self):
-        self.assertIn('"player-recent:v15:"', WORKER)
+        self.assertIn('"player-recent:v16:"', WORKER)
         self.assertIn("pitchCalculatedPlayerRating({raw:row},false)", WORKER)
         self.assertIn("ratingSource:rating!=null?\"PitchAPI\":null", WORKER)
         self.assertIn("skorHaneRatingSource:skorHaneRating!=null?\"SkorHane\":null", WORKER)
@@ -185,6 +185,69 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("const delivered=notifyFavoriteMatchEvent(id,kind,match)", HTML)
         self.assertIn("Tarayıcı kapalıyken bildirim için ayrıca Web Push sunucu aboneliği gerekir.", HTML)
         self.assertNotIn("state.favs.add(id);requestFavoriteNotificationPermission()", HTML)
+
+
+    def test_match_identity_is_league_scoped_and_age_group_safe(self):
+        self.assertIn("return a.some(left => b.some(right => left === right))", WORKER)
+        self.assertIn("function pitchFixtureBelongsToLeague(fixture,league)", WORKER)
+        self.assertIn(".filter(match=>pitchFixtureBelongsToLeague(match,league))", WORKER)
+        self.assertIn("Never merge a similar-looking youth/reserve fixture into the senior match", HTML)
+        self.assertIn("pitchHomeTarget===pitchAwayTarget)return false", HTML)
+        self.assertIn('const PITCH_MATCH_CACHE_VERSION = "v67-league-fixture-side-assist-stat-coverage"', WORKER)
+
+    def test_goal_score_orientation_is_preserved_when_provider_home_away_is_reversed(self):
+        self.assertIn("const reversed=pitchHomeTarget===currentSides[1]", HTML)
+        self.assertIn("home:score.away", HTML)
+        self.assertIn("current.goals=reversed?{home:pm.goals.away??null,away:pm.goals.home??null}", HTML)
+        self.assertIn("scoreHome", HTML)
+        self.assertIn("is_own_goal:ownGoal", WORKER)
+
+    def test_assist_fields_support_nested_provider_shapes(self):
+        for field in ("source.assist_player", "source.assisted_by", "source.goalAssist",
+                      "details.assist_player", "details.assisted_by", "metadata.assist_player",
+                      "goalObject.assist_player", "goalObject.assists"):
+            self.assertIn(field, WORKER)
+        self.assertIn("display_name", WORKER)
+        self.assertIn("ev.goal&&[ev.goal.assist,ev.goal.assist_player", WORKER)
+        self.assertIn("flat().find(Boolean)", HTML)
+
+    def test_finished_match_stats_support_provider_variants_and_new_cache(self):
+        for field in ("teamStatistics", "team_statistics", "match_stats", "matchStats", "statistics_by_team"):
+            self.assertIn(field, WORKER)
+        self.assertIn('cached("pitch:match-statistics:v6:"+PITCH_MATCH_CACHE_VERSION+', WORKER)
+        self.assertIn('"/v1/matches/"+encodeURIComponent(id)+"/stats"', WORKER)
+        self.assertIn("apiFootballMatchStatsById(env,apiFixtureId,home,away", WORKER)
+
+    def test_player_metric_match_count_uses_total_appearances_and_shows_metric_coverage(self):
+        self.assertIn("matches:appearanceCount,availableMatches:values.length", WORKER)
+        self.assertIn("matches:(Array.isArray(matches)?matches.length:0),availableMatches:metric.values.length", HTML)
+        self.assertIn("normalizePlayerMetricSummaryForAppearances", HTML)
+        self.assertIn("veri '+row.availableMatches+' maçta", HTML)
+        self.assertIn("renderPlayerMetricDetailsHTML(cur.pitchRecentMetricSummary||playerMetricSummaryFromMatches(recent),recent.length)", HTML)
+
+    def test_scouting_turkish_league_aliases_and_fast_partial_scan(self):
+        for alias in ("Trendyol Süper Lig", "Turkish Super Lig", "Turkey Super Lig"):
+            self.assertIn(alias, WORKER)
+        self.assertIn("requestPage(league,0,2)", HTML)
+        self.assertIn("limit=8", HTML)
+        self.assertIn("offset+slot*8", HTML)
+        self.assertIn("view.failedPageRequests", HTML)
+        self.assertIn("Maç listesi isteği doğrulanamadı", HTML)
+        self.assertIn("Tüm '+rows.length+' oyuncuyu göster", HTML)
+        self.assertIn("rows.slice(0,15)", HTML)
+        self.assertIn("const complete=view.failedMatches===0&&view.failedPageRequests===0", HTML)
+
+    def test_coach_photos_are_normalized_from_pitchapi_photo_variants(self):
+        self.assertIn("coach.photo_url", WORKER)
+        self.assertIn("coach.imageUrl", WORKER)
+        self.assertIn("coach.profile_image", WORKER)
+        self.assertIn("photo:String(coachPhoto||\"\")", WORKER)
+
+    def test_player_comparison_table_fits_mobile_and_marks_best_values(self):
+        self.assertIn(".sk-ai-compare-table{border-collapse:separate;border-spacing:0;width:100%;max-width:100%;min-width:0;table-layout:fixed", HTML)
+        self.assertIn(".sk-ai-compare-value.is-best", HTML)
+        self.assertIn("lowerIsBetter.has(key)?Math.min(...numeric):Math.max(...numeric)", HTML)
+        self.assertIn("overflow-x:hidden", HTML)
 
 
 if __name__ == "__main__":
