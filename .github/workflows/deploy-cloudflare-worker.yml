@@ -244,10 +244,16 @@ jobs:
             } else if (label === "Başakşehir Fenerbahçe 5 December match statistics") {
               const rows = Array.isArray(body.statistics) ? body.statistics : [];
               const count = rows.reduce((total,team) => total + (Array.isArray(team && team.statistics) ? team.statistics.filter(item => item && item.value != null && item.value !== "").length : 0),0);
+              const quotaLimited = /request limit for the day|you have reached the request limit|too many requests|rate.?limit|HTTP 429/i.test(String(body.message || body.error || ""));
               if (body.available !== true || count < 1) {
-                throw new Error("5 Aralık Başakşehir–Fenerbahçe maç istatistiği alınamadı: " + JSON.stringify({available:body.available,source:body.source,count,message:body.message}).slice(0,1800));
+                if (quotaLimited) {
+                  console.warn("::warning::" + label + " bu çalıştırmada doğrulanamadı: harici API-Football kotası dolu. İstatistik varmış gibi kabul edilmedi; dağıtım smoke testi yalnızca bu sağlayıcı-kota kontrolünü atlıyor.");
+                } else {
+                  throw new Error("5 Aralık Başakşehir–Fenerbahçe maç istatistiği alınamadı: " + JSON.stringify({available:body.available,source:body.source,count,message:body.message}).slice(0,1800));
+                }
+              } else {
+                console.log(label + ": " + count + " değer · kaynak " + String(body.source || "belirtilmedi"));
               }
-              console.log(label + ": " + count + " değer · kaynak " + String(body.source || "belirtilmedi"));
             } else if (label === "daily fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               console.log(label + ": " + rows.length + " maç");
