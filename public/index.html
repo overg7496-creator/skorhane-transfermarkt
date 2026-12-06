@@ -2010,7 +2010,7 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
   const cleanTeam=value=>norm(value).split(' ').filter(Boolean).filter(token=>!['fc','cf','sc','afc','club','football','calcio'].includes(token)).join(' ');
   const playerInfo=(player,event)=>{
     const p=player&&typeof player==='object'?player:{};
-    const rawName=String(p.name||event&&event.player_name||event&&event.player&&event.player.name||'').trim();
+    const rawName=String(p.name||p.full_name||p.short_name||p.player_name||event&&event.player_name||event&&event.player&&event.player.name||'').trim();
     const full=norm(rawName);
     const parts=full.split(/\s+/).filter(Boolean);
     const id=String(p.id||event&&event.player_id||event&&event.playerId||'').trim();
@@ -2028,17 +2028,17 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
   };
   const identity=e=>{
     const tm=e&&e.team&&typeof e.team==='object'?e.team:{};
-    const rawType=String(e&&(e.type||e.event_type||e.kind)||'').toLowerCase();
-    const type=/goal|penalty/.test(rawType)?'goal':/card|yellow|red/.test(rawType)?'card':/sub/.test(rawType)?'substitution':/var/.test(rawType)?'var':rawType;
+    const canonical=matchEventCanonicalType(e);
+    const type=canonical==='goal'?'goal':canonical==='card'?'card':canonical==='subst'?'substitution':canonical==='var'?'var':'other';
     const detail=String(e&&(e.detail||e.description||e.subtype||e.goal_type||e.goalType||e.goal_type_name)||'').toLowerCase();
     let kind='';
     if(type==='goal')kind=matchEventIsOwnGoal(e)?'own':(e&&(e.is_missed_penalty||e.missed_penalty)||/missed|disallow|cancel|no goal/.test(detail))?'missed':'';
     else if(type==='card')kind=/second.?yellow/.test(detail)?'second-yellow':/red/.test(detail)?'red':'yellow';
     const player=playerInfo(e&&e.player,e);
-    const incoming=e&&(e.sub_in_player||e.player_in||e.assist)||{};
+    const incoming=e&&(e.sub_in_player||e.player_in||e.substitute||e.in_player)||{};
     const secondary=type==='substitution'?playerInfo(incoming,{}):{id:'',name:''};
     const teamName=tm.name||tm.short_name||e&&e.team_name||'';
-    const teamId=String(tm.id||e&&e.team_id||'');
+    const teamId=String(tm.id||tm.team_id||e&&e.team_id||e&&e.teamId||'');
     const score=e&&e.score||{};
     const scoreHome=score.home ?? (e&&e.score_home) ?? null,scoreAway=score.away ?? (e&&e.score_away) ?? null;
     return {
@@ -2069,10 +2069,10 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
     if(!old)return e;
     const merged={...old,...e};
     const asPerson=value=>!value?null:typeof value==='string'?{name:value}:value&&typeof value==='object'?value:null;
-    for(const key of ['team','player','assist','sub_in_player','player_in']){
+    for(const key of ['team','player','assist','sub_in_player','sub_out_player','player_in','player_out']){
       if(key==='team'){if(old[key]||e[key])merged[key]={...(old[key]||{}),...(e[key]||{})};continue;}
       const oldPerson=asPerson(old[key]),newPerson=asPerson(e[key]);
-      if(oldPerson||newPerson)merged[key]={...(oldPerson||{}),...(newPerson||{})};
+      if(oldPerson||newPerson){const cleanNew=newPerson?Object.fromEntries(Object.entries(newPerson).filter(([,value])=>value!=null&&value!=='')):{};merged[key]={...(oldPerson||{}),...cleanNew};}
     }
     const oldTime=old.time&&typeof old.time==='object'?old.time:{};
     const nextTime=e.time&&typeof e.time==='object'?e.time:{};
@@ -2093,8 +2093,8 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
     const parsedPlayer=asPerson(e.player||e.scorer||e.actor||e.person||e.player_name||e.scorer_name);
     if(parsedPlayer&&!e.player)e.player=parsedPlayer;
     else if(typeof e.player==='string')e.player={name:e.player};
-    const eventText=[e.type,e.event_type,e.detail,e.description,e.comments,e.goal_type,e.goalType,e.goal_type_name].filter(Boolean).join(' ').toLowerCase();
-    if(/goal|penalty/.test(eventText)){
+    const canonicalType=matchEventCanonicalType(e);
+    if(canonicalType==='goal'){
       const detailBag=e.details&&typeof e.details==='object'?e.details:{},metaBag=e.metadata&&typeof e.metadata==='object'?e.metadata:{};
       const rawAssist=e.assist||e.assist_player||e.assisted_by||e.assistPlayer||e.assisting_player||e.assist_person||e.goal_assist||e.assist_name||e.assist_player_name||e.assisted_by_name||detailBag.assist||detailBag.assist_player||metaBag.assist||metaBag.assist_player;
       const parsedAssist=asPerson(rawAssist);if(parsedAssist)e.assist=parsedAssist;
@@ -2107,7 +2107,8 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
     for(let i=0;i<meta.length;i++){
       const prior=meta[i];
       if(id.eventId&&prior.eventId&&id.eventId===prior.eventId&&id.type===prior.type){candidates.push(i);continue;}
-      if(prior.type!==id.type||prior.kind!==id.kind||!sameTeam(prior,id)||Math.abs(prior.minute-id.minute)>1)continue;
+      const crossTeamOwnGoal=id.type==='goal'&&id.kind==='own'&&prior.kind==='own'&&prior.player.name&&id.player.name&&samePlayer(prior.player,id.player);
+      if(prior.type!==id.type||prior.kind!==id.kind||(!sameTeam(prior,id)&&!crossTeamOwnGoal)||Math.abs(prior.minute-id.minute)>1)continue;
       if(id.type==='substitution'){
         if(prior.secondary.name&&id.secondary.name&&!samePlayer(prior.secondary,id.secondary))continue;
         const priorActor=prior.player.id||prior.player.name||prior.secondary.id||prior.secondary.name;
@@ -2342,20 +2343,20 @@ function matchPressureGraphHTML(m,events){
 }
 
 
-function evHTML(m){
+function evHTML(m,view){
   const E=mergeMatchEventHistory([],m.events||[]),home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
   const eventMinute=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const n=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(n)?Math.max(0,Math.min(120,n)):null};
   const eventMinuteLabel=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute)??null,extra=Number(t.extra??(e&&e.minute_added)??(e&&e.added_time)??0)||0;if(typeof raw==='string'&&/^\s*\d+\s*\+\s*\d+\s*$/.test(raw))return String(raw).replace(/\s/g,'');const base=eventMinute(e);return base==null?'—':String(base)+(extra>0?'+'+extra:'')};
-  const eventType=e=>{const t=[e&&e.type,e&&e.event_type,e&&e.detail,e&&e.description,e&&e.comments].filter(Boolean).join(' ').toLowerCase();return /substitution|subst/.test(t)?'subst':/yellow|red|card/.test(t)?'card':/goal|penalty/.test(t)?'goal':/var/.test(t)?'var':t};
+  const eventType=e=>matchEventCanonicalType(e);
   const eventSide=e=>matchEventGoalSides(m,e).displaySide||matchEventTeamSide(m,e)||'home';
   const photoMap=new Map();
   for(const row of matchPlayerSource(m)){const p=row&& (row.player||row.person)||row||{},name=p.name||p.full_name||row&&row.player_name||'',photo=p.image_url||p.photo||p.logo||row&&row.image_url||'';if(name&&/^https?:\/\//i.test(String(photo)))photoMap.set(playerNameKey(name),photo)}
   for(const side of (m.lineups||[]))for(const item of [...(side.startXI||[]),...(side.substitutes||[])]){const p=item&& (item.player||item)||{},name=p.name||p.full_name||'',photo=p.image_url||p.photo||p.logo||'';if(name&&/^https?:\/\//i.test(String(photo))&&!photoMap.has(playerNameKey(name)))photoMap.set(playerNameKey(name),photo)}
   const actor=(value)=>value&&typeof value==='object'?value:{name:typeof value==='string'?value:''};
   const actorName=p=>p&&(p.name||p.full_name||p.short_name||p.player_name)||'';
-  const actorPhoto=p=>{const own=p&&(p.image_url||p.photo||p.logo)||'';return /^https?:\/\//i.test(String(own))?own:photoMap.get(playerNameKey(actorName(p)))||''};
+  const actorPhoto=p=>{const own=p&&(p.image_url||p.photo||p.logo)||'';return /^https?:\/\//i.test(String(own))?own:(view&&view.eventPhotoMap&&view.eventPhotoMap.get(playerNameKey(actorName(p))))||photoMap.get(playerNameKey(actorName(p)))||''};
   const pitchCode=matchLeagueCode(m);
-  const eventDetailTR=value=>{const raw=String(value||'').trim(),key=raw.toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ');if(!key)return '';if(/second yellow|2nd yellow/.test(key))return 'İkinci Sarı Kart';if(/red card|straight red|kirmizi kart/.test(key))return 'Kırmızı Kart';if(/yellow card|sarı kart|yellow/.test(key))return 'Sarı Kart';if(/substitution|substitute/.test(key))return 'Oyuncu Değişikliği';if(/own goal/.test(key))return 'Kendi Kalesine Gol';if(/penalty/.test(key))return 'Penaltı Golü';if(/normal goal|regular goal|goal/.test(key))return 'Gol';if(/var/.test(key))return 'VAR İncelemesi';return raw};
+  const eventDetailTR=value=>{const raw=String(value||'').trim(),key=raw.toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ');if(!key)return '';if(/second yellow|2nd yellow/.test(key))return 'İkinci Sarı Kart';if(/red card|straight red|kirmizi kart/.test(key))return 'Kırmızı Kart';if(/yellow card|sarı kart|yellow/.test(key))return 'Sarı Kart';if(/substitution|substitute/.test(key))return 'Oyuncu Değişikliği';if(/own goal/.test(key))return 'Kendi Kalesine Gol';if(/penalty/.test(key))return 'Penaltı Golü';if(/normal goal|regular goal|goal/.test(key))return 'Gol';if(/var/.test(key))return 'VAR İncelemesi';return /^assist( by)?\\b/i.test(raw)?'':raw};
   const marker=(e)=>{const minute=eventMinute(e);if(minute==null)return '';const t=eventType(e),side=eventSide(e),icon=evIcon(e);return `<span class="match-time-marker ${t==='goal'?'goal':t==='card'?'card':t==='subst'?'sub':'other'}" style="left:${Math.min(100,minute/90*100)}%" title="${eventMinuteLabel(e)}' · ${esc(actorName(actor(e.player))||'Maç olayı')}">${icon}</span>`};
   const ticks=Array.from({length:10},(_,i)=>`<span class="match-flow-tick" style="left:${i*10}%"><i></i><b>${i*10}</b></span>`).join('');
   const homeMarkers=E.filter(e=>eventSide(e)==='home').map(marker).join(''),awayMarkers=E.filter(e=>eventSide(e)==='away').map(marker).join('');
@@ -2420,7 +2421,7 @@ function evHTML(m){
   const rows=ordered.map(item=>{
     const e=item.e,t=eventType(e),ownGoal=matchEventIsOwnGoal(e),timelineItem=goalTimeline&&goalTimeline.events.get(e);
     const eventSides=matchEventGoalSides(m,e),actorSide=matchEventActorSide(m,e);
-    const side=timelineItem?timelineItem.displaySide:(ownGoal?(actorSide||(item.providerCreditSide?(item.providerCreditSide==='home'?'away':'home'):eventSides.displaySide)||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
+    const side=timelineItem?timelineItem.displaySide:(ownGoal?(eventSides.creditSide||item.providerCreditSide||eventSides.displaySide||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
     const team=side==='away'?away.name:home.name;
     const minute=item.minuteLabel||'—';
     const p=actor(e.player||e.scorer),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player);
@@ -3797,6 +3798,17 @@ function matchEventIsOwnGoal(event){
   const isOwn=flag(event.is_own_goal)||flag(event.own_goal)||flag(event.isOwnGoal)||flag(event.ownGoal)||flag(details.is_own_goal)||flag(details.own_goal)||flag(details.isOwnGoal)||flag(details.ownGoal)||flag(metadata.is_own_goal)||flag(metadata.own_goal)||flag(metadata.isOwnGoal)||flag(metadata.ownGoal);
   return isOwn||/own goal|own-goal|own_goal|kendi kalesine gol|\bog\b/.test(detail);
 }
+function matchEventCanonicalType(event){
+  if(!event||typeof event!=='object')return 'other';
+  const sources=[event.type,event.event_type,event.eventSourceType,event.kind].map(value=>String(value||'').trim().toLowerCase()).filter(value=>value&&value!=='other'&&value!=='unknown');
+  const raw=sources[0]||'';
+  if(/substitution|substitute|\\bsubst\\b|player in|player out/.test(raw))return 'subst';
+  if(/\\bcard\\b|yellow|red/.test(raw))return 'card';
+  if(/goal|penalty/.test(raw)||matchEventIsOwnGoal(event))return 'goal';
+  if(/\\bvar\\b/.test(raw))return 'var';
+  if(!raw){const detail=String([event.detail,event.description,event.comments,event.goal_type,event.goalType].filter(Boolean).join(' ')).toLowerCase();if(/substitution|substitute/.test(detail))return 'subst';if(/yellow card|red card|second yellow/.test(detail))return 'card';if(/goal|penalty/.test(detail)||matchEventIsOwnGoal(event))return 'goal';if(/\\bvar\\b/.test(detail))return 'var';}
+  return 'other';
+}
 function matchTeamSideFromRef(match,reference){
   const home=match&&match.teams&&match.teams.home||{},away=match&&match.teams&&match.teams.away||{};
   const ref=reference&&typeof reference==='object'?reference:{id:reference};
@@ -3845,8 +3857,8 @@ function matchEventActorSide(match,event){
 function matchEventGoalSides(match,event){
   const own=matchEventIsOwnGoal(event),feedSide=matchEventTeamSide(match,event),actorSide=matchEventActorSide(match,event);
   if(own){
-    if(actorSide)return {displaySide:actorSide,creditSide:actorSide==='home'?'away':'home'};
-    if(feedSide)return {displaySide:feedSide==='home'?'away':'home',creditSide:feedSide};
+    if(actorSide){const creditSide=actorSide==='home'?'away':'home';return {displaySide:creditSide,creditSide};}
+    if(feedSide)return {displaySide:feedSide,creditSide:feedSide};
   }
   const side=actorSide||feedSide;return {displaySide:side,creditSide:side};
 }
@@ -3877,7 +3889,7 @@ function matchGoalScoreTimeline(match,events){
       if(creditSide!=='home'&&creditSide!=='away')return null;
       score[creditSide]++;
       const actorSide=matchEventActorSide(match,event);
-      const displaySide=own?(actorSide||sides.displaySide||(creditSide==='home'?'away':'home')):(actorSide||sides.displaySide||creditSide);
+      const displaySide=own?(creditSide||sides.displaySide):(actorSide||sides.displaySide||creditSide);
       eventsMap.set(event,{creditSide,displaySide,home:score.home,away:score.away});
     }
     if(eventScore){previousProviderScore.home=eventScore.home;previousProviderScore.away=eventScore.away;}
@@ -3900,11 +3912,11 @@ function matchGoalScorerSide(m,side){
     const homeDelta=hasScore?scoreHome-previousScore.home:0,awayDelta=hasScore?scoreAway-previousScore.away:0;
     const scoreSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
     if(hasScore)previousScore={home:scoreHome,away:scoreAway};
-    if(!/goal|penalty/i.test(String(e.type||e.event_type||'')))return;
+    if(matchEventCanonicalType(e)!=='goal')return;
     const detail=String(e.detail||e.description||e.comments||'').toLowerCase();
     if(/missed|disallow|cancel|no goal/.test(detail))return;
     const own=matchEventIsOwnGoal(e),actorSide=matchEventActorSide(m,e),sides=matchEventGoalSides(m,e);
-    const displaySide=own?(actorSide||(scoreSide?scoreSide==='home'?'away':'home':sides.displaySide)):(actorSide||scoreSide||sides.displaySide);
+    const displaySide=own?(sides.creditSide||scoreSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
     if(displaySide!==side)return;
     const player=e.player||e.scorer||{},name=String(player.name||player.full_name||player.short_name||player.player_name||'').trim();if(!name)return;
     const key=playerNameKey(name).split(/\s+/).filter(Boolean).sort().join(' ');
@@ -4328,7 +4340,7 @@ function renderMatch(){
   if(!cur||cur.kind!=='match')return;
   const bodyEl=$('#shBody');
   const m=cur.data||cur.base;
-  if(m&&cur.data&&m.fixture)writeMatchDetailCache(cur.id,m);
+  if(m&&cur.data&&m.fixture){const now=Date.now();if(!cur.matchCacheWriteAt||now-cur.matchCacheWriteAt>=5000){cur.matchCacheWriteAt=now;writeMatchDetailCache(cur.id,m);}}
   if(!m){$('#shBody').innerHTML='<div class="empty">'+(cur.err?nice(cur.err):'Yükleniyor…')+'</div>';return}
   if(cur.matchPlayerId){$('#shBody').innerHTML=matchPlayerPanel(m);return}
   const s=m.fixture.status||{},g=matchGoalsFromEvents(m)||m.goals||{},statusConfirmed=!!cur.data,lv=statusConfirmed&&liveS(s.short);
@@ -4345,7 +4357,7 @@ function renderMatch(){
   let body;
   if(!cur.data)body='<div class="empty">'+(cur.err?nice(cur.err):'Detaylar yükleniyor…')+'</div>';
   else if(cur.goalOrgOpen)body=matchGoalOrganizationHTML(m,cur);
-  else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=matchPreMatchAvailabilityHTML(m,cur)+(hasEvents?evHTML(m):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika arka planda alınıyor.</p></div>':evHTML(m)))+matchRefereeStatsHTML(m,cur);}
+  else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=matchPreMatchAvailabilityHTML(m,cur)+(hasEvents?evHTML(m,cur):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika arka planda alınıyor.</p></div>':evHTML(m,cur)))+matchRefereeStatsHTML(m,cur);}
   else if(cur.tab==='kadro')body=luHTML(m);
   else if(cur.tab==='stat'){
     if(!matchHasPublishedStatistics(m)&&!cur.matchStatsAttempted&&!cur.matchStatsLoading)loadMatchStatistics(cur,true);
