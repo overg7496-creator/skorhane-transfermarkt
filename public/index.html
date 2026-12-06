@@ -3990,6 +3990,7 @@ async function loadMatchLineupPhotos(view){
 }
 
 const matchEventPhotoRequestCache=new Map();
+const matchEventTeamPhotoRequestCache=new Map();
 async function loadMatchEventPhotos(view){
   if(!view||view!==cur||view.kind!=="match"||view.eventPhotosLoading)return;
   const match=view.data||view.base,events=Array.isArray(match&&match.events)?match.events:[];
@@ -4020,30 +4021,73 @@ async function loadMatchEventPhotos(view){
   }
   if(!targets.size)return;
   view.eventPhotosLoading=true;
-  let changed=false,cursor=0;
+  let changed=false;
   const queue=[...targets.entries()];
-  const worker=async()=>{
-    while(cursor<queue.length){
-      const [key,item]=queue[cursor++];
-      try{
-        let request=matchEventPhotoRequestCache.get(key);
-        if(!request){
-          const query=new URLSearchParams({name:item.name,team:item.team,code,season:String(season),player:String(item.player.id||item.player.player_id||'')});
-          request=api('/pitch-player-photo?'+query.toString()).then(result=>String(result&&result.photo||'')).catch(()=>'');
-          matchEventPhotoRequestCache.set(key,request);
-        }
-        const photo=await request;
-        if(/^https?:\/\//i.test(photo)){
-          view.eventPhotoMap.set(playerNameKey(item.name),photo);
-          if(item.player&&typeof item.player==='object'){item.player.photo=photo;item.player.image_url=photo;item.player.logo=photo;item.player.photoSource='Worker photo resolver';}
+  const teamBuckets=new Map();
+  for(const [key,item] of queue){
+    const teamKey=playerNameKey(item.team);
+    if(!teamBuckets.has(teamKey))teamBuckets.set(teamKey,{team:item.team,items:[]});
+    teamBuckets.get(teamKey).items.push(item);
+  }
+  try{
+    // First ask for one cached photo map per team; this usually resolves all event
+    // actors with two requests rather than one slow profile search per player.
+    if(code&&teamBuckets.size){
+      const teamResults=await Promise.all([...teamBuckets.entries()].map(async([teamKey,bucket])=>{
+        try{
+          let promise=matchEventTeamPhotoRequestCache.get(teamKey+'|'+code+'|'+season);
+          if(!promise){
+            const query=new URLSearchParams({team:bucket.team,code,season:String(season)});
+            promise=api('/pitch-team-player-photos?'+query.toString()).then(result=>result&&result.photos&&typeof result.photos==='object'?result.photos:{}).catch(()=>({}));
+            matchEventTeamPhotoRequestCache.set(teamKey+'|'+code+'|'+season,promise);
+          }
+          return {bucket,photos:await promise};
+        }catch(_){return {bucket,photos:{}};}
+      }));
+      for(const result of teamResults){
+        const entries=Object.entries(result.photos||{});
+        const normalise=value=>playerNameKey(value);
+        for(const item of result.bucket.items){
+          const wanted=normalise(item.name);
+          const photo=String(result.photos[wanted]||entries.find(([key])=>normalise(key)===wanted)?.[1]||'');
+          if(!/^https?:\/\//i.test(photo))continue;
+          view.eventPhotoMap.set(wanted,photo);
+          if(item.player&&typeof item.player==='object'){item.player.photo=photo;item.player.image_url=photo;item.player.logo=photo;}
           changed=true;
         }
-      }catch(_){}
+      }
     }
-  };
-  try{await Promise.all(Array.from({length:Math.min(5,queue.length)},()=>worker()));}
-  finally{if(cur===view){view.eventPhotosLoading=false;if(changed)renderMatch();}}
+    // For actors missing from the team map, resolve one player at a time through
+    // Transfermarkt, PitchAPI profile data and the ESPN lineup fallback.
+    let cursor=0;
+    const worker=async()=>{
+      while(cursor<queue.length){
+        const [key,item]=queue[cursor++];
+        if(view.eventPhotoMap.has(playerNameKey(item.name)))continue;
+        try{
+          let cached=matchEventPhotoRequestCache.get(key);
+          if(cached&&Date.now()-cached.at>6*60*60*1000){matchEventPhotoRequestCache.delete(key);cached=null;}
+          if(!cached){
+            const query=new URLSearchParams({name:item.name,team:item.team,code:String(code||''),season:String(season),player:String(item.player.id||item.player.player_id||'')});
+            const promise=api('/pitch-player-photo?'+query.toString()).then(result=>String(result&&result.photo||'')).catch(()=>'');
+            cached={at:Date.now(),promise};
+            matchEventPhotoRequestCache.set(key,cached);
+          }
+          const photo=await cached.promise;
+          if(/^https?:\/\//i.test(photo)){
+            view.eventPhotoMap.set(playerNameKey(item.name),photo);
+            if(item.player&&typeof item.player==='object'){item.player.photo=photo;item.player.image_url=photo;item.player.logo=photo;item.player.photoSource='Worker photo resolver';}
+            changed=true;
+          }
+        }catch(_){}
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(5,queue.length)},()=>worker()));
+  }finally{
+    if(cur===view){view.eventPhotosLoading=false;if(changed)renderMatch();}
+  }
 }
+
 
 document.addEventListener('load',e=>{
   const img=e.target;
