@@ -3006,6 +3006,26 @@ async function apiFootballMatchStatsForMatch(env,homeName,awayName,date,ttl=2160
   }
   return output;
 }
+async function apiFootballMatchStatsById(env,fixtureId,homeName,awayName,ttl=21600) {
+  const id=String(fixtureId||"").replace(/^(?:a|af):/i,"");
+  if(!apiFootballKey(env)||!/^\d+$/.test(id)||!homeName||!awayName)return [];
+  const cachedResult=await cached("af:match-team-statistics-by-id:v1:"+id,async()=>{
+    const body=await apiFootballJSON(env,"/fixtures/statistics",{fixture:id});
+    const hasData=(body&&body.response||[]).some(row=>(row.statistics||[]).some(item=>item&&item.value!=null&&item.value!==""));
+    return {body,ttl:hasData?ttl:Math.min(ttl,60)};
+  });
+  const sourceRows=cachedResult.body&&cachedResult.body.response||[];
+  const output=[{team:{id:"h",name:homeName},statistics:[]},{team:{id:"a",name:awayName},statistics:[]}];
+  for(const row of sourceRows){
+    const name=String(row&&row.team&&row.team.name||"");
+    const index=pitchRatingTeamMatches(name,homeName)?0:pitchRatingTeamMatches(name,awayName)?1:-1;
+    if(index<0)continue;
+    for(const item of row.statistics||[]){
+      if(item&&item.type&&item.value!=null&&item.value!=="")output[index].statistics.push({type:String(item.type),value:item.value});
+    }
+  }
+  return output;
+}
 async function improveMatchStats(match) {
   if (!match || statRowsQuality(match.statistics) >= 12) return match;
   const h = match.teams && match.teams.home, a = match.teams && match.teams.away;
@@ -3054,7 +3074,7 @@ function footballDataMatchEvents(x) {
     return nameLike(name, home.name) ? home.id || "h" : away.id || "a";
   };
   for (const g of x.goals || []) if (g.scorer && g.scorer.name) events.push({ time: { elapsed: g.minute == null ? null : Number(g.minute), extra: g.injuryTime == null ? null : Number(g.injuryTime) }, team: { id: g.team && g.team.id || teamId(g.team && g.team.name) }, type: "Goal", detail: ({ OWN:"Own Goal", PENALTY:"Penalty", REGULAR:"Normal Goal" })[String(g.type || "").toUpperCase()] || "Normal Goal", player: { name: g.scorer.name }, assist: { name: g.assist && g.assist.name || "" } });
-  for (const b of x.bookings || []) if (b.player && b.player.name) events.push({ time: { elapsed: b.minute == null ? null : Number(b.minute), extra: b.injuryTime == null ? null : Number(b.injuryTime) }, team: { id: b.team && b.team.id || teamId(b.team && b.team.name) }, type: "Card", detail: /RED/.test(String(b.card || "").toUpperCase()) ? "Red Card" : "Yellow Card", player: { name: b.player.name } });
+  for (const b of x.bookings || []) if (b.player && b.player.name) { const card=String(b.card||"").toUpperCase(); const detail=/RED/.test(card)?"Red Card":/YELLOW/.test(card)?"Yellow Card":"Card"; events.push({ time: { elapsed: b.minute == null ? null : Number(b.minute), extra: b.injuryTime == null ? null : Number(b.injuryTime) }, team: { id: b.team && b.team.id || teamId(b.team && b.team.name) }, type: "Card", detail, player: { name: b.player.name } }); }
   for (const s of x.substitutions || []) if (s.playerIn || s.playerOut) events.push({ time: { elapsed: s.minute == null ? null : Number(s.minute), extra: s.injuryTime == null ? null : Number(s.injuryTime) }, team: { id: s.team && s.team.id || teamId(s.team && s.team.name) }, type: "subst", detail: "Substitution", player: { name: s.playerOut && s.playerOut.name || "" }, sub_in_player: { name: s.playerIn && s.playerIn.name || "" } });
   return events.sort((a, b) => Number(a.time.elapsed || 0) - Number(b.time.elapsed || 0));
 }
@@ -3099,7 +3119,7 @@ function tsdbTimelineEvent(x) {
   const raw=String(x.strTimeline||x.strEvent||x.strTimelineDetail||"").toLowerCase(),name=x.strPlayer||"",assist=x.strAssist||"";
   const time={elapsed:x.intTime==null?null:Number(x.intTime),extra:x.intExtra==null?null:Number(x.intExtra)},base={time,team:{id:x.idTeam||null}};
   if(/goal|penalty/.test(raw))return{...base,type:"Goal",detail:/own/.test(raw)?"Own Goal":/penalty/.test(raw)?"Penalty":"Normal Goal",player:{name},assist:{name:assist}};
-  if(/card/.test(raw))return{...base,type:"Card",detail:/red/.test(raw)?"Red Card":"Yellow Card",player:{name}};
+  if(/card/.test(raw))return{...base,type:"Card",detail:/red/.test(raw)?"Red Card":/yellow/.test(raw)?"Yellow Card":"Card",player:{name}};
   if(/subst/.test(raw))return{...base,type:"subst",detail:"Substitution",player:{name},sub_in_player:{name:assist}};
   return null;
 }
@@ -11795,14 +11815,15 @@ export default {
         });
       } else if (p === "/pitch-match-statistics") {
         const id=String(q.get("id")||"").trim(),validPitchId=/^m_[A-Za-z0-9]{6}$/.test(id);
+        const rawFixture=String(q.get("fixture")||"").trim(),apiFixtureId=rawFixture.replace(/^(?:a|af):/i,""),validApiFixture=/^\d+$/.test(apiFixtureId);
         const home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100);
         const homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40);
         const date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
         if(!home||!away||!/^\d{4}-\d{2}-\d{2}/.test(date))return json({error:"İstatistik isteği için ev/deplasman takımı ve geçerli maç tarihi gerekli."},400);
         const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status);
         const refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
-        const matchKey=validPitchId?id:"lookup:"+date.slice(0,10)+":"+pitchNorm(home)+":"+pitchNorm(away);
-        res=await cached("pitch:match-statistics:v4:"+matchKey+refreshToken,async()=>{
+        const matchKey=validPitchId?id:validApiFixture?"af:"+apiFixtureId:"lookup:"+date.slice(0,10)+":"+pitchNorm(home)+":"+pitchNorm(away);
+        res=await cached("pitch:match-statistics:v5:"+matchKey+refreshToken,async()=>{
           const teams=[{id:homeId||"h",name:home},{id:awayId||"a",name:away}];
           let statistics=[],source="PitchAPI",errorText="";
           if(validPitchId&&live){
@@ -11818,6 +11839,10 @@ export default {
               const next=pitchStatsToApp(raw&&raw.stats||raw,teams);
               if(statRowsQuality(next)>statRowsQuality(statistics)){statistics=next;source="PitchAPI";}
             }catch(error){errorText=error&&error.message||String(error);}
+          }
+          if(statRowsQuality(statistics)<12&&validApiFixture&&apiFootballKey(env)){
+            const direct=await apiFootballMatchStatsById(env,apiFixtureId,home,away,live?45:21600).catch(error=>{errorText=error&&error.message||String(error);return [];});
+            if(statRowsQuality(direct)>statRowsQuality(statistics)){statistics=direct;source="API-Football (doğrudan maç kimliği)";}
           }
           if(statRowsQuality(statistics)<12&&apiFootballKey(env)){
             const fallback=await apiFootballMatchStatsForMatch(env,home,away,date,live?45:21600).catch(error=>{errorText=error&&error.message||String(error);return [];});
@@ -11929,7 +11954,7 @@ export default {
         const cacheKey = "team-player-photos:v5:" + [pitchNorm(teamName), code || "tm-all", year].join(":");
         res = await cached(cacheKey, async () => {
           const photos = await tmTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
-          if(pitchApiKey(env)&&Object.keys(photos).length===0){
+          if(pitchApiKey(env)){
             const pitchPhotos=await pitchTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
             for(const [name,url] of Object.entries(pitchPhotos||{}))if(!photos[name])photos[name]=url;
           }
