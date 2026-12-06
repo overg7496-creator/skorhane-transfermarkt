@@ -2100,7 +2100,7 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
       const parsedAssist=asPerson(rawAssist);if(parsedAssist)e.assist=parsedAssist;
     }else if(typeof e.assist==='string')e.assist={name:e.assist};
     const truthy=value=>value===true||value===1||String(value||'').toLowerCase()==='true';
-    const own=truthy(e.is_own_goal)||truthy(e.own_goal)||truthy(e.isOwnGoal)||truthy(e.ownGoal)||/own goal|own-goal|own_goal|kendi kalesine gol|(^|\s)og($|\s)/.test(eventText);
+    const own=matchEventIsOwnGoal(e);
     if(own){e.is_own_goal=true;if(!/own goal|own-goal|own_goal|kendi kalesine gol/i.test(String(e.detail||'')))e.detail='Own Goal';}
     const id=identity(e);
     let candidates=[];
@@ -3794,7 +3794,7 @@ function matchEventIsOwnGoal(event){
   const flag=value=>value===true||value===1||String(value||'').toLowerCase()==='true';
   const details=event.details&&typeof event.details==='object'?event.details:{},metadata=event.metadata&&typeof event.metadata==='object'?event.metadata:{};
   const detail=[event.detail,event.description,event.comments,event.type,event.event_type,event.goal_type,event.goalType,event.goal_type_name,details.goal_type,details.goalType,metadata.goal_type,metadata.goalType].filter(Boolean).join(' ').toLowerCase();
-  const isOwn=flag(event.is_own_goal)||flag(event.own_goal)||flag(event.isOwnGoal)||flag(event.ownGoal)||flag(details.is_own_goal)||flag(details.isOwnGoal)||flag(metadata.is_own_goal)||flag(metadata.isOwnGoal);
+  const isOwn=flag(event.is_own_goal)||flag(event.own_goal)||flag(event.isOwnGoal)||flag(event.ownGoal)||flag(details.is_own_goal)||flag(details.own_goal)||flag(details.isOwnGoal)||flag(details.ownGoal)||flag(metadata.is_own_goal)||flag(metadata.own_goal)||flag(metadata.isOwnGoal)||flag(metadata.ownGoal);
   return isOwn||/own goal|own-goal|own_goal|kendi kalesine gol|\bog\b/.test(detail);
 }
 function matchTeamSideFromRef(match,reference){
