@@ -6133,23 +6133,27 @@ async function loadScoutingBatch(view,reset){
   if(scanAll){
     completedBefore=0;
     try{
-      const records=await readScoutingSnapshots(availableLeagues.map(item=>scoutingSnapshotKey(item.code,season,metric)));
+      // Read all 77 league snapshots, including leagues whose PitchAPI mapping is
+      // temporarily unavailable. A catalog outage must not hide already saved players.
+      const records=await readScoutingSnapshots(allLeagues.map(item=>scoutingSnapshotKey(item.code,season,metric)));
       if(!valid())return;
       const remaining=[];
-      for(let i=0;i<availableLeagues.length;i++){
-        const league=availableLeagues[i],record=records[i],savedAt=Number(record&&record.savedAt)||0;
-        if(record&&record.complete===true&&Array.isArray(record.rows)&&savedAt&&Date.now()-savedAt<SCOUT_SNAPSHOT_TTL){
+      for(let i=0;i<allLeagues.length;i++){
+        const league=allLeagues[i],record=records[i],savedAt=Number(record&&record.savedAt)||0;
+        const hasSnapshot=!!(record&&record.complete===true&&Array.isArray(record.rows));
+        const fresh=hasSnapshot&&savedAt&&Date.now()-savedAt<SCOUT_SNAPSHOT_TTL;
+        if(hasSnapshot&&(fresh||league.available===false)){
           mergePitchMetricBatch(view.map,record.rows,metric,league.code,league.name||league.code);
           view.total+=Number(record.totalMatches)||0;
           view.scannedMatches+=Number(record.scannedMatches)||Number(record.totalMatches)||0;
           completedBefore++;
           perLeagueRecords.push(record);
-        }else remaining.push(league);
+        }else if(league.available!==false)remaining.push(league);
       }
       leagueQueue=remaining;
       view.completedLeagues=completedBefore;
       view.rows=pitchMetricRowsFromMap(view.map,metric);
-      view.rowsFromCache=completedBefore>0;
+      view.rowsFromCache=completedBefore>0||view.rowsFromCache;
       if(completedBefore)renderScouting();
     }catch(_){/* local cache is optional; the live scan remains authoritative */}
   }
@@ -6183,7 +6187,8 @@ async function loadScoutingBatch(view,reset){
     return next;
   };
   if(!leagueQueue.length){
-    view.rows=pitchMetricRowsFromMap(view.map,metric);
+    const mappedRows=pitchMetricRowsFromMap(view.map,metric);
+    if(mappedRows.length||!Array.isArray(view.rows)||!view.rows.length)view.rows=mappedRows;
     view.completedLeagues=scanAll?completedBefore:(selectedLeague&&selectedLeague.available!==false?1:0);
     view.done=true;view.loading=false;
     view.error=view.unavailableLeagues
