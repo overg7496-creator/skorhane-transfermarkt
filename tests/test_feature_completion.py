@@ -119,5 +119,48 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("tm-team-data:v9:", WORKER)
 
 
+    def test_player_comparison_uses_same_season_pitch_metrics_and_reports_coverage(self):
+        self.assertIn("const PLAYER_COMPARE_METRICS=", HTML)
+        self.assertIn("async function fetchComparisonPlayerMetrics", HTML)
+        self.assertIn("pitch-player-recent?'+params.toString()", HTML)
+        self.assertIn("selectedRow=seasonText?rows.find", HTML)
+        self.assertIn("metricCoverage", HTML)
+        self.assertIn("maçta mevcut", HTML)
+        self.assertIn("tüm oyuncularda ortak en az üç doğrulanmış metrik", HTML)
+        self.assertIn("fetchComparisonPlayerMetrics(data,item,season", HTML)
+
+    def test_player_profile_exposes_sk or_hane_rating_and_strengths_in_overview_and_analysis_tab(self):
+        self.assertIn("['analiz','Analiz']", HTML)
+        self.assertIn("function playerTraitAnalysis(matches,position)", HTML)
+        self.assertIn("function renderPlayerAnalysisHTML(matches,position)", HTML)
+        self.assertIn("h+=renderPlayerAnalysisHTML(recent,bio['Mevki']||it.pos)", HTML)
+        self.assertIn("h+=renderPlayerMetricDetailsHTML", HTML)
+        self.assertIn("SKORHANE OYUNCU PUANI", HTML)
+        self.assertIn("skorHaneRating", WORKER)
+        self.assertIn("skorHaneRatingSource", WORKER)
+
+    def test_scouting_exposes_advanced_metrics_and_market_value_floor_without_zero_filling(self):
+        for metric in ("xg", "xa", "shotsOnTarget", "dribbles", "interceptions", "clearances", "recoveries", "aerials", "saves"):
+            self.assertIn(metric, HTML)
+        for metric in ("xg", "xa", "shotsOnTarget", "dribbles", "interceptions", "clearances", "recoveries", "aerials", "saves"):
+            self.assertIn(metric+":", WORKER)
+        self.assertIn('data-scout-filter="minMarketValue"', HTML)
+        self.assertIn("if(value==null||!Number.isFinite(value)||value<=0)return null;", WORKER)
+        self.assertIn("tarama sonucu kısmi olarak işaretlendi", HTML)
+        self.assertIn("pitchExpectedMissingAnalytics(error)", WORKER)
+
+    def test_player_recent_cache_version_refreshes_new_skorhane_rating_fields(self):
+        self.assertIn('"player-recent:v15:"', WORKER)
+        self.assertIn("pitchCalculatedPlayerRating({raw:row},false)", WORKER)
+        self.assertIn("ratingSource:rating!=null?\"PitchAPI\":null", WORKER)
+        self.assertIn("skorHaneRatingSource:skorHaneRating!=null?\"SkorHane\":null", WORKER)
+
+    def test_copyable_sources_stay_identical_to_deploy_sources(self):
+        self.assertEqual(HTML, (ROOT / "SkorHane-HTML-kopyalanabilir.txt").read_text(encoding="utf-8"))
+        self.assertEqual(HTML, (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8"))
+        self.assertEqual(WORKER, (ROOT / "SkorHane-Worker-kopyalanabilir.txt").read_text(encoding="utf-8"))
+        self.assertEqual(WORKER, (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
