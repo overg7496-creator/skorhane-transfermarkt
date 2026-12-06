@@ -5820,7 +5820,7 @@ async function loadPitchLeagueCatalog(){
     if(!rows.length)throw new Error(result&&result.error||'PitchAPI lig kataloğu boş yanıt verdi.');
     pitchLeagueCatalogMeta={
       count:rows.length,expected:Number(result&&result.expectedCount)||77,
-      availableCount:Number(result&&result.availableCount??rows.filter(row=>row.available!==false).length),
+      availableCount:Number(result&&result.availableCount!=null?result.availableCount:rows.filter(row=>row.available!==false).length),
       missingCount:Number(result&&result.missingCount)||rows.filter(row=>row.available===false).length,
       missing:Array.isArray(result&&result.missing)?result.missing:[],
       upstreamError:String(result&&result.upstreamError||'')
