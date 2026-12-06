@@ -4370,8 +4370,15 @@ async function loadMatchGoalShots(view){
   const match=view.data||view.base;if(!match)return;
   const unwrap=value=>value&&typeof value==='object'&&value.data&&typeof value.data==='object'?value.data:value;
   const data=unwrap(match.pitch&&match.pitch.shots);
-  const hasShots=Array.isArray(data)?data.length>0:!!(data&&(Array.isArray(data.shots)&&data.shots.length||Array.isArray(data.periods)&&data.periods.some(period=>Array.isArray(period.shots)&&period.shots.length)));
-  if(hasShots){view.goalShotsLoaded=true;return;}
+  const hasCoordinates=(value,depth=0)=>{
+    if(!value||depth>6)return false;
+    if(Array.isArray(value))return value.some(item=>hasCoordinates(item,depth+1));
+    if(typeof value!=='object')return false;
+    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation;
+    if((value.x!=null&&value.y!=null)||(coords&&typeof coords==='object'&&(coords.x!=null&&coords.y!=null||coords[0]!=null&&coords[1]!=null)))return true;
+    return Object.entries(value).some(([key,child])=>['periods','shots','items','data','events','results'].includes(key)&&hasCoordinates(child,depth+1));
+  };
+  if(hasCoordinates(data)){view.goalShotsLoaded=true;return;}
   const pitchId=String(match.pitch&&(match.pitch.id||match.pitch.matchId)||'');
   if(!/^m_[A-Za-z0-9]{6}$/.test(pitchId)){view.goalShotsLoaded=true;view.goalShotsMessage='Bu maçın veri kaynağında PitchAPI şut kimliği bulunmuyor.';return;}
   view.goalShotsLoading=true;view.goalShotsError='';
