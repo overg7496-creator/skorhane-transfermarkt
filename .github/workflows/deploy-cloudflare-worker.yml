@@ -102,7 +102,9 @@ jobs:
             ["Turkish derby H2H lookup", "/match-h2h?home=Fenerbahce&away=Galatasaray&code=tur.1&season=2026"],
             ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"],
             ["Player career achievements", "/tm-player-achievements?tm=132098&name=Harry%20Kane&team=Bayern%20Munich"],
-            ["Scouting player metadata", "/pitch-stat-leaders?code=tur.2&season=2026&metric=goals&offset=0&limit=1"]
+            ["Scouting player metadata", "/pitch-stat-leaders?code=tur.2&season=2026&metric=goals&offset=0&limit=1"],
+            ["PitchAPI scouting 77 league catalogue", "/pitch-league-catalog"],
+            ["Başakşehir Fenerbahçe 5 December match statistics", "/pitch-match-statistics?home=Istanbul%20Basaksehir&away=Fenerbahce&date=2026-12-05T16%3A00%3A00Z&status=FT&refresh=1"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
             const started = performance.now();
@@ -231,6 +233,21 @@ jobs:
               }
               const enriched = body.rows.filter(row => row && (row.age != null || row.position || row.marketValueEur != null)).length;
               console.log(label + ": " + body.rows.length + " lider · " + enriched + " Transfermarkt eşleşmesi");
+            } else if (label === "PitchAPI scouting 77 league catalogue") {
+              const leagues = Array.isArray(body.leagues) ? body.leagues : [];
+              const available = leagues.filter(row => row && row.available === true).length;
+              if (Number(body.expectedCount) !== 77 || Number(body.count) !== 77 || leagues.length !== 77) {
+                throw new Error("Oyuncu keşif kataloğu 77 ligi döndürmedi: " + JSON.stringify({count:body.count,expectedCount:body.expectedCount,rows:leagues.length,available}));
+              }
+              if (!available) throw new Error("77 lig listelendi ancak taranabilir eşleşme yok: " + JSON.stringify(body.missing || []).slice(0,1800));
+              console.log(label + ": " + leagues.length + " lig · " + available + " taranabilir");
+            } else if (label === "Başakşehir Fenerbahçe 5 December match statistics") {
+              const rows = Array.isArray(body.statistics) ? body.statistics : [];
+              const count = rows.reduce((total,team) => total + (Array.isArray(team && team.statistics) ? team.statistics.filter(item => item && item.value != null && item.value !== "").length : 0),0);
+              if (body.available !== true || count < 1) {
+                throw new Error("5 Aralık Başakşehir–Fenerbahçe maç istatistiği alınamadı: " + JSON.stringify({available:body.available,source:body.source,count,message:body.message}).slice(0,1800));
+              }
+              console.log(label + ": " + count + " değer · kaynak " + String(body.source || "belirtilmedi"));
             } else if (label === "daily fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               console.log(label + ": " + rows.length + " maç");
