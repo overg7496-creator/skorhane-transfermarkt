@@ -1,0 +1,66 @@
+name: Verify SkorHane player comparison and scouting changes
+
+on:
+  pull_request:
+    branches:
+      - fix/match-event-integrity-photos-stats-performance-20261206
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run SkorHane regression tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Check Worker syntax
+        shell: bash
+        run: |
+          cp SkorHane-Worker.js /tmp/skorhane-worker.mjs
+          node --check /tmp/skorhane-worker.mjs
+
+      - name: Check inline browser scripts
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          html = Path("public/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b([^>]*)>([\\s\\S]*?)</script\\s*>", html, re.IGNORECASE)
+          checked = 0
+          with tempfile.TemporaryDirectory(prefix="skorhane-js-") as temp:
+              for index, (attributes, source) in enumerate(scripts):
+                  source = source.strip()
+                  if not source:
+                      continue
+                  match = re.search(r"""\\btype\\s*=\\s*["']([^"']+)["']""", attributes, re.IGNORECASE)
+                  script_type = (match.group(1).lower() if match else "text/javascript")
+                  if script_type not in ("text/javascript", "application/javascript", "module"):
+                      continue
+                  suffix = ".mjs" if script_type == "module" else ".js"
+                  path = Path(temp) / f"inline-{index}{suffix}"
+                  path.write_text(source, encoding="utf-8")
+                  subprocess.run(["node", "--check", str(path)], check=True)
+                  checked += 1
+          if checked == 0:
+              raise SystemExit("No inline JavaScript blocks were found.")
+          print(f"Validated {checked} inline JavaScript block(s).")
+          PY
