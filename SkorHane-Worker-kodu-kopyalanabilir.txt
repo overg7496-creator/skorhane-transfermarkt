@@ -11586,7 +11586,10 @@ export default {
         const rawOffset = Number(q.get("offset") || 0), offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : -1;
         const rawLimit = Number(q.get("limit") || 10), limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 10 ? rawLimit : -1;
         if (!code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear()+1 || offset < 0 || limit < 0 || !PITCH_STAT_METRICS[metric]) return json({error:"Geçersiz lig istatistiği, sezon, sayfa veya sayfa boyutu."},400);
-        res = await cached("pitch:stat-leaders:v4:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit, async () => ({body:await pitchStatLeaderBatch(env,code,year,metric,offset,limit),ttl:1800}));
+        res = await cached("pitch:stat-leaders:v5:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit, async () => {
+          const body=await pitchStatLeaderBatch(env,code,year,metric,offset,limit);
+          return {body,ttl:Number(body&&body.failedMatches)>0?1:1800};
+        });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
