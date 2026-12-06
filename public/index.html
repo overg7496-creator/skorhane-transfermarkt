@@ -1942,7 +1942,7 @@ async function loadMatchStatistics(view,forceRefresh=true){
     if(NS.includes(stat(match)))await loadMatchPreviewStats(view);
     else {
       const inFlight=view.pitchLookupPromise;
-      if(inFlight)await inFlight;
+      if(inFlight)await inFlight.catch(()=>null);
       if(cur===view)await loadPitchMatchEnrichment(view,true);
     }
   }catch(error){if(cur===view)view.matchStatsError=error&&error.message||String(error)}
@@ -7460,7 +7460,9 @@ document.addEventListener('input',e=>{
     const normalize=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
     const q=normalize(cur.leagueQuery),rows=Array.isArray(cur.scoutLeagues)?cur.scoutLeagues:[];
     const matches=rows.filter(item=>normalize(item.name)===q||normalize((item.name||'')+' '+(item.country||''))===q);
-    if(q&&matches.length===1&&cur.code!==matches[0].code){cur.code=matches[0].code;cur.leagueQuery=matches[0].name||cur.leagueQuery;loadScoutingBatch(cur,true);return;}
+    const candidates=rows.filter(item=>normalize(item.name).startsWith(q)||normalize((item.name||'')+' '+(item.country||'')).includes(q));
+    const chosen=matches.length===1?matches[0]:matches.length===0&&candidates.length===1?candidates[0]:null;
+    if(q&&chosen&&cur.code!==chosen.code){cur.code=chosen.code;cur.leagueQuery=chosen.name||cur.leagueQuery;loadScoutingBatch(cur,true);return;}
     const input=e.target,pos=input.selectionStart;renderScouting();const next=document.querySelector('[data-scout-league-query]');if(next){next.focus();try{next.setSelectionRange(pos,pos)}catch(_){}}return;
   }
   if(e.target.matches('[data-scout-query]')&&cur&&cur.kind==='scout'){cur.query=e.target.value||'';const input=e.target,pos=input.selectionStart;renderScouting();const next=document.querySelector('[data-scout-query]');if(next){next.focus();try{next.setSelectionRange(pos,pos)}catch(_){}}}
