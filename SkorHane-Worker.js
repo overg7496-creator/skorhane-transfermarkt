@@ -2984,18 +2984,19 @@ async function apiFootballMatchStatsForMatch(env,homeName,awayName,date,ttl=2160
     if(delta>18*3600e3)return null;
     return {item,direct,delta};
   }).filter(Boolean).sort((a,b)=>a.delta-b.delta||Number(b.direct)-Number(a.direct));
-  const fixture=candidates[0]&&candidates[0].item;
+  const selected=candidates[0]||null,fixture=selected&&selected.item;
   const fixtureId=String(fixture&&fixture.fixture&&fixture.fixture.id||"");
   if(!/^\d+$/.test(fixtureId))return [];
   const response=await cached("af:match-team-statistics:v1:"+fixtureId,async()=>({body:await apiFootballJSON(env,"/fixtures/statistics",{fixture:fixtureId}),ttl}));
   const sourceRows=response.body&&response.body.response||[];
-  const homeId=String(fixture.teams&&fixture.teams.home&&fixture.teams.home.id||"");
-  const awayId=String(fixture.teams&&fixture.teams.away&&fixture.teams.away.id||"");
+  const apiHomeId=String(fixture.teams&&fixture.teams.home&&fixture.teams.home.id||"");
+  const apiAwayId=String(fixture.teams&&fixture.teams.away&&fixture.teams.away.id||"");
+  const requestedHomeIsApiHome=!!selected.direct;
   const output=[{team:{id:"h",name:homeName},statistics:[]},{team:{id:"a",name:awayName},statistics:[]}];
   for(const row of sourceRows){
     const team=row&&row.team||{};
     const id=String(team.id||"");
-    let index=id&&id===homeId?0:id&&id===awayId?1:-1;
+    let index=id&&id===apiHomeId?(requestedHomeIsApiHome?0:1):id&&id===apiAwayId?(requestedHomeIsApiHome?1:0):-1;
     if(index<0)index=pitchRatingTeamMatches(team.name,homeName)?0:pitchRatingTeamMatches(team.name,awayName)?1:-1;
     if(index<0)continue;
     for(const item of row.statistics||[]){
@@ -11793,36 +11794,41 @@ export default {
           return {body,ttl:quota?21600:body&&body.error?60:body&&body.available?86400:300};
         });
       } else if (p === "/pitch-match-statistics") {
-        const id=String(q.get("id")||"").trim(),home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100),homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40),date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
-        if(!/^m_[A-Za-z0-9]{6}$/.test(id)||!home||!away)return json({error:"Geçersiz maç kimliği veya takım bilgisi."},400);
-        const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status),refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
-        res=await cached("pitch:match-statistics:v3:"+id+refreshToken,async()=>{
+        const id=String(q.get("id")||"").trim(),validPitchId=/^m_[A-Za-z0-9]{6}$/.test(id);
+        const home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100);
+        const homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40);
+        const date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
+        if(!home||!away||!/^\\d{4}-\\d{2}-\\d{2}/.test(date))return json({error:"İstatistik isteği için ev/deplasman takımı ve geçerli maç tarihi gerekli."},400);
+        const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status);
+        const refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
+        const matchKey=validPitchId?id:"lookup:"+date.slice(0,10)+":"+pitchNorm(home)+":"+pitchNorm(away);
+        res=await cached("pitch:match-statistics:v4:"+matchKey+refreshToken,async()=>{
           const teams=[{id:homeId||"h",name:home},{id:awayId||"a",name:away}];
           let statistics=[],source="PitchAPI",errorText="";
-          if(live){
+          if(validPitchId&&live){
             try{
               const liveBody=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/live"),root=liveBody&&liveBody.data||liveBody||{};
               const raw=root.stats||root.team_stats||root.teamStats||root.statistics||root;
               statistics=pitchStatsToApp(raw,teams);
             }catch(error){errorText=error&&error.message||String(error);}
           }
-          if(statRowsQuality(statistics)<8){
+          if(validPitchId&&statRowsQuality(statistics)<12){
             try{
               const raw=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/stats");
               const next=pitchStatsToApp(raw&&raw.stats||raw,teams);
               if(statRowsQuality(next)>statRowsQuality(statistics)){statistics=next;source="PitchAPI";}
             }catch(error){errorText=error&&error.message||String(error);}
           }
-          if(statRowsQuality(statistics)<8&&apiFootballKey(env)){
-            const fallback=await apiFootballMatchStatsForMatch(env,home,away,date,live?45:21600).catch(()=>[]);
+          if(statRowsQuality(statistics)<12&&apiFootballKey(env)){
+            const fallback=await apiFootballMatchStatsForMatch(env,home,away,date,live?45:21600).catch(error=>{errorText=error&&error.message||String(error);return [];});
             if(statRowsQuality(fallback)>statRowsQuality(statistics)){statistics=fallback;source="API-Football";}
           }
-          if(statRowsQuality(statistics)<8){
+          if(statRowsQuality(statistics)<12){
             const fallback=await tsdbMatchStats(home,away,date,true,live?15:21600).catch(()=>[]);
             if(statRowsQuality(fallback)>statRowsQuality(statistics)){statistics=fallback;source="TheSportsDB";}
           }
           const available=statRowsQuality(statistics)>0;
-          return {body:{id,statistics,available,source,message:available?"":errorText||"Bu karşılaşma için sağlayıcı henüz takım istatistiği yayımlamadı."},ttl:force?10:available?(live?45:21600):(live?5:60)};
+          return {body:{id:id||null,matchKey,statistics,available,source,message:available?"":errorText||"Bu karşılaşma için sağlayıcı henüz takım istatistiği yayımlamadı."},ttl:force?10:available?(live?45:21600):(live?5:60)};
         });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
