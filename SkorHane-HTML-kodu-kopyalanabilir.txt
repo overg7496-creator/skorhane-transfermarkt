@@ -7884,7 +7884,10 @@ document.addEventListener('click',e=>{
     if(cur.tab==='h2h'&&!hasMatchH2HData(((cur.data||cur.base||{}).pitch||{}).h2h)&&!hasMatchH2HData(cur.h2h)&&!cur.h2hLoaded)loadMatchH2H(cur);
     if(cur.tab==='puan'&&cur.matchStErr){cur.matchStErr='';cur.matchStLoadedKey='';}
     renderMatch();
-    if(cur.tab==='stat'&&(cur.data||cur.base)&&!matchHasPublishedStatistics(cur.data||cur.base))loadMatchStatistics(cur,true);
+    if(cur.tab==='stat'&&(cur.data||cur.base)){
+      const statMatch=cur.data||cur.base;
+      if((NS.includes(stat(statMatch))&&!cur.matchPreviewLoaded)||!matchHasPublishedStatistics(statMatch))loadMatchStatistics(cur,true);
+    }
     return;
   }
   const leagueTab=e.target.closest('[data-ltab]');if(leagueTab&&cur&&cur.kind==='league'){cur.tab=leagueTab.dataset.ltab;renderLeague();if(cur.tab==='hafta'&&cur.pitchFixturesLoaded){const fs=cur.pitchFixtures||cur.data&&cur.data.fixtures||[],key=leagueSelectedWeek(fs);if(key&&cur.pitchWeekTeamKey!==key)loadPitchWeekTeam(cur,key)}return}
