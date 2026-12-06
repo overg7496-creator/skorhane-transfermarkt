@@ -3100,7 +3100,7 @@ function tsdbTimelineEvent(x) {
   const time={elapsed:x.intTime==null?null:Number(x.intTime),extra:x.intExtra==null?null:Number(x.intExtra)},base={time,team:{id:x.idTeam||null}};
   if(/goal|penalty/.test(raw))return{...base,type:"Goal",detail:/own/.test(raw)?"Own Goal":/penalty/.test(raw)?"Penalty":"Normal Goal",player:{name},assist:{name:assist}};
   if(/card/.test(raw))return{...base,type:"Card",detail:/red/.test(raw)?"Red Card":"Yellow Card",player:{name}};
-  if(/subst/.test(raw))return{...base,type:"subst",detail:"Substitution",player:{name},assist:{name:assist}};
+  if(/subst/.test(raw))return{...base,type:"subst",detail:"Substitution",player:{name},sub_in_player:{name:assist}};
   return null;
 }
 async function tsdbMatchDetail(id) {
@@ -11798,7 +11798,7 @@ export default {
         const home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100);
         const homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40);
         const date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
-        if(!home||!away||!/^\\d{4}-\\d{2}-\\d{2}/.test(date))return json({error:"İstatistik isteği için ev/deplasman takımı ve geçerli maç tarihi gerekli."},400);
+        if(!home||!away||!/^\d{4}-\d{2}-\d{2}/.test(date))return json({error:"İstatistik isteği için ev/deplasman takımı ve geçerli maç tarihi gerekli."},400);
         const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status);
         const refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
         const matchKey=validPitchId?id:"lookup:"+date.slice(0,10)+":"+pitchNorm(home)+":"+pitchNorm(away);
