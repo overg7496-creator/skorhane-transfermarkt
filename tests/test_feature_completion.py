@@ -241,7 +241,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("coach.photo_url", WORKER)
         self.assertIn("coach.imageUrl", WORKER)
         self.assertIn("coach.profile_image", WORKER)
-        self.assertIn("photo: coach.image_url || coach.photo", WORKER)
+        self.assertIn("photo:String(coachPhoto||\"\")", WORKER)
 
     def test_player_comparison_table_fits_mobile_and_marks_best_values(self):
         self.assertIn(".sk-ai-compare-table{border-collapse:separate;border-spacing:0;width:100%;max-width:100%;min-width:0;table-layout:fixed", HTML)
