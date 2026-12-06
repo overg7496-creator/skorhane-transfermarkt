@@ -3024,7 +3024,7 @@ function apiFootballEvent(x) {
   const time={elapsed:x.time&&x.time.elapsed!=null?Number(x.time.elapsed):null,extra:x.time&&x.time.extra!=null?Number(x.time.extra):null};
   const base={time,team:{id:x.team&&x.team.id}};
   if(kind==="goal")return{...base,type:"Goal",detail:/penalty/i.test(detail)?"Penalty":/own/i.test(detail)?"Own Goal":"Normal Goal",player:{name:x.player&&x.player.name||""},assist:{name:x.assist&&x.assist.name||""}};
-  if(kind==="card")return{...base,type:"Card",detail:/red/i.test(detail)?"Red Card":"Yellow Card",player:{name:x.player&&x.player.name||""}};
+  if(kind==="card")return{...base,type:"Card",detail:/second yellow/i.test(detail)?"Second Yellow":/red/i.test(detail)?"Red Card":/yellow/i.test(detail)?"Yellow Card":"Card",player:{name:x.player&&x.player.name||""}};
   if(kind==="subst"||kind==="substitution")return{...base,type:"subst",detail:"Substitution",player:{name:x.player&&x.player.name||""},sub_in_player:{name:x.assist&&x.assist.name||""}};
   if(kind==="var")return{...base,type:"Var",detail:detail||"VAR",player:{name:x.player&&x.player.name||""}};
   return null;
@@ -8603,7 +8603,7 @@ function pitchEventToApp(event, teams) {
   let type="other",detail=String(source.detail||source.description||raw);
   if(isGoal){type="Goal";detail=ownGoal?"Own Goal":flag(source.is_penalty)||/penalty/.test(typeKey)?"Penalty":detail||raw;}
   else if(isSub){type="subst";detail="Substitution";}
-  else if(isCard){type="Card";detail=/second yellow/.test(detailText)?"Second Yellow":/red/.test(typeKey+" "+detailText)?"Red Card":"Yellow Card";}
+  else if(isCard){type="Card";detail=/second yellow/.test(detailText)?"Second Yellow":/red/.test(typeKey+" "+detailText)?"Red Card":/yellow/.test(typeKey+" "+detailText)?"Yellow Card":"Card";}
   else if(isVar){type="var";detail=detail||"VAR";}
   const playerTeamId=String(p&&p.team_id||source.player_team_id||source.scorer_team_id||source.player&&source.player.team_id||source.player&&source.player.team&&source.player.team.id||"");
   const eventTime=source.time&&typeof source.time==="object"?source.time:{};
