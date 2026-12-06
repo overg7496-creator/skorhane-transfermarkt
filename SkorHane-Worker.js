@@ -8594,11 +8594,14 @@ function pitchLineupSide(side, team) {
   };
   const starters = Array.isArray(side.starters) ? side.starters : Array.isArray(side.startXI) ? side.startXI : Array.isArray(side.starting_xi) ? side.starting_xi : Array.isArray(side.startingXI) ? side.startingXI : Array.isArray(side.starting_players) ? side.starting_players : [];
   const substitutes = Array.isArray(side.subs) ? side.subs : Array.isArray(side.substitutes) ? side.substitutes : Array.isArray(side.bench) ? side.bench : [];
-  const coach = side.coach && typeof side.coach === "object" ? side.coach : null;
+  const coachCandidates=[side.coach,side.manager,side.technical_director,side.coach_info,side.manager_info].filter(value=>value&&typeof value==="object");
+  const coach=coachCandidates[0]||null;
+  const coachName=coach&&(coach.name||coach.full_name||coach.display_name||coach.short_name)||side.coach_name||side.manager_name||"";
+  const coachPhoto=coach&&(coach.image_url||coach.photo||coach.photo_url||coach.image||coach.imageUrl||coach.picture||coach.avatar||coach.profile_image||coach.profileImage)||side.coach_image_url||side.coach_photo||side.manager_image_url||"";
   return {
     team: { id: String(team && team.id || side.team_id || ""), name: team && team.name || side.team && side.team.name || "", logo: team && (team.image_url || team.logo) || side.team && (side.team.image_url || side.team.logo) || "" },
     formation: side.formation || side.formation_name || "",
-    coach: coach && (coach.name || coach.full_name) ? { name: coach.name || coach.full_name, id: coach.id || coach.coach_id || null, photo: coach.image_url || coach.photo || coach.photo_url || coach.image || coach.image_url || coach.imageUrl || coach.picture || coach.avatar || coach.profile_image || coach.profileImage || "" } : null,
+    coach: coachName ? { name:String(coachName), id:coach&&(coach.id||coach.coach_id||null)||side.coach_id||null, photo:String(coachPhoto||"") } : null,
     confirmed: side.confirmed === true,
     lineupType: side.lineup_type || "",
     startXI: starters.map((p, i) => convert(p, i, false)),
@@ -8695,9 +8698,9 @@ function pitchStatsToApp(stats, teams) {
   };
   const sideIndex=team=>{
     if(!team)return -1;
-    const id=String(team.id||team.team_id||team.teamId||"");
+    const id=typeof team==="string"&&/^t_[A-Za-z0-9]{6}$/.test(team)?team:String(team.id||team.team_id||team.teamId||team.team&&team.team.id||"");
     if(id){const found=result.findIndex(row=>row.team.id&&row.team.id===id);if(found>=0)return found;}
-    const name=typeof team==="string"?team:String(team.name||team.displayName||team.short_name||"");
+    const name=typeof team==="string"?team:String(team.name||team.displayName||team.display_name||team.short_name||team.team&&team.team.name||"");
     if(name){const found=result.findIndex(row=>pitchRatingTeamMatches(row.team.name,name));if(found>=0)return found;}
     return -1;
   };
@@ -8776,13 +8779,21 @@ function pitchStatsToApp(stats, teams) {
       }
     }else if(teamsRoot&&typeof teamsRoot==="object"){
       for(let i=0;i<2;i++){
-        const side=teamsRoot[i===0?"home":"away"]||teamsRoot[i===0?"home_team":"away_team"];
-        if(side)addTeamCollection(i,side.statistics||side.stats||side.items||side);
+        const side=teamsRoot[i===0?"home":"away"]||teamsRoot[i===0?"home_team":"away_team"]||teamsRoot[i===0?"homeTeam":"awayTeam"];
+        if(side){
+          const identity=side.team||side.team_id||side.teamId||side.team_name||side.teamName||side;
+          const matched=sideIndex(identity),targetIndex=matched>=0?matched:i;
+          addTeamCollection(targetIndex,side.statistics||side.stats||side.items||side);
+        }
       }
     }
     for(let i=0;i<2;i++){
       const side=root[i===0?"home":"away"]||root[i===0?"home_team":"away_team"]||root[i===0?"homeTeam":"awayTeam"];
-      if(side)addTeamCollection(i,side.statistics||side.stats||side.items||side);
+      if(side){
+        const identity=side.team||side.team_id||side.teamId||side.team_name||side.teamName||side;
+        const matched=sideIndex(identity),targetIndex=matched>=0?matched:i;
+        addTeamCollection(targetIndex,side.statistics||side.stats||side.items||side);
+      }
     }
     if(Array.isArray(root.response)){
       for(const row of root.response){
