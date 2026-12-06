@@ -2109,6 +2109,7 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
       if(id.eventId&&prior.eventId&&id.eventId===prior.eventId&&id.type===prior.type){candidates.push(i);continue;}
       const crossTeamOwnGoal=id.type==='goal'&&id.kind==='own'&&prior.kind==='own'&&prior.player.name&&id.player.name&&samePlayer(prior.player,id.player);
       if(prior.type!==id.type||prior.kind!==id.kind||(!sameTeam(prior,id)&&!crossTeamOwnGoal)||Math.abs(prior.minute-id.minute)>1)continue;
+      if(id.type==='goal'&&prior.scoreHome!=null&&prior.scoreAway!=null&&id.scoreHome!=null&&id.scoreAway!=null&&(prior.scoreHome!==id.scoreHome||prior.scoreAway!==id.scoreAway))continue;
       if(id.type==='substitution'){
         if(prior.secondary.name&&id.secondary.name&&!samePlayer(prior.secondary,id.secondary))continue;
         const priorActor=prior.player.id||prior.player.name||prior.secondary.id||prior.secondary.name;
@@ -2131,10 +2132,17 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
       // different snapshot score for the same historical goal.
       candidates.push(i);
     }
-    if(candidates.length===1){
-      const index=candidates[0];
+    if(candidates.length){
+      const exact=candidates.find(index=>id.eventId&&meta[index].eventId===id.eventId);
+      const index=exact==null?candidates[0]:exact;
       rows[index]=mergeOne(rows[index],e);
       meta[index]=identity(rows[index]);
+      // Old live snapshots could already contain several copies of the same event.
+      // Collapse every matching duplicate instead of creating a ninth row on the next frame.
+      for(const duplicate of candidates.slice().sort((a,b)=>b-a)){
+        if(duplicate===index)continue;
+        rows.splice(duplicate,1);meta.splice(duplicate,1);
+      }
     }else{
       rows.push(e);meta.push(id);
     }
@@ -2421,7 +2429,7 @@ function evHTML(m,view){
   const rows=ordered.map(item=>{
     const e=item.e,t=eventType(e),ownGoal=matchEventIsOwnGoal(e),timelineItem=goalTimeline&&goalTimeline.events.get(e);
     const eventSides=matchEventGoalSides(m,e),actorSide=matchEventActorSide(m,e);
-    const side=timelineItem?timelineItem.displaySide:(ownGoal?(eventSides.creditSide||item.providerCreditSide||eventSides.displaySide||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
+    const side=timelineItem?timelineItem.displaySide:(ownGoal?(item.providerCreditSide||eventSides.creditSide||eventSides.displaySide||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
     const team=side==='away'?away.name:home.name;
     const minute=item.minuteLabel||'—';
     const p=actor(e.player||e.scorer),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player);
@@ -3868,7 +3876,7 @@ function matchGoalScoreTimeline(match,events){
   if(current.home==null||current.away==null||!Number.isInteger(finalHome)||!Number.isInteger(finalAway)||finalHome<0||finalAway<0)return null;
   const minuteOf=e=>{const time=e&&e.time||{},raw=time.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const value=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(value)?value:999;};
   const failed=e=>/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty saved|goal ruled out|ruled out|overturned/i.test(String([e&&e.detail,e&&e.comments,e&&e.description,e&&e.type,e&&e.event_type].filter(Boolean).join(' ')));
-  const isGoal=e=>/goal|penalty/i.test(String([e&&e.type,e&&e.event_type,e&&e.detail,e&&e.description,e&&e.goal_type,e&&e.goalType].filter(Boolean).join(' ')))&&!failed(e);
+  const isGoal=e=>matchEventCanonicalType(e)==='goal'&&!failed(e);
   const goals=list.filter(isGoal);
   if(!goals.length||goals.length!==finalHome+finalAway)return null;
   const ordered=list.map((event,index)=>({event,index,minute:minuteOf(event)})).sort((a,b)=>a.minute-b.minute||a.index-b.index);
@@ -3885,7 +3893,7 @@ function matchGoalScoreTimeline(match,events){
       const sides=matchEventGoalSides(match,event),own=matchEventIsOwnGoal(event);
       const homeDelta=eventScore?eventScore.home-previousProviderScore.home:0,awayDelta=eventScore?eventScore.away-previousProviderScore.away:0;
       const scoreSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
-      const creditSide=sides.creditSide||scoreSide;
+      const creditSide=own?(scoreSide||sides.creditSide):(sides.creditSide||scoreSide);
       if(creditSide!=='home'&&creditSide!=='away')return null;
       score[creditSide]++;
       const actorSide=matchEventActorSide(match,event);
@@ -3916,7 +3924,7 @@ function matchGoalScorerSide(m,side){
     const detail=String(e.detail||e.description||e.comments||'').toLowerCase();
     if(/missed|disallow|cancel|no goal/.test(detail))return;
     const own=matchEventIsOwnGoal(e),actorSide=matchEventActorSide(m,e),sides=matchEventGoalSides(m,e);
-    const displaySide=own?(sides.creditSide||scoreSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
+    const displaySide=own?(scoreSide||sides.creditSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
     if(displaySide!==side)return;
     const player=e.player||e.scorer||{},name=String(player.name||player.full_name||player.short_name||player.player_name||'').trim();if(!name)return;
     const key=playerNameKey(name).split(/\s+/).filter(Boolean).sort().join(' ');
@@ -3989,7 +3997,6 @@ async function loadMatchEventPhotos(view){
   view.eventPhotoMap=view.eventPhotoMap||new Map();
   view.eventPhotoAttempted=view.eventPhotoAttempted||new Set();
   const code=matchLeagueCode(match),season=matchSeasonYear(match);
-  if(!code)return;
   const targets=new Map();
   const getName=p=>typeof p==='string'?p:String(p&&(p.name||p.full_name||p.short_name||p.player_name)||'');
   const photoOf=p=>String(p&&(p.image_url||p.photo||p.logo)||'');
@@ -4005,7 +4012,7 @@ async function loadMatchEventPhotos(view){
         (actorSide&&match.teams&&match.teams[actorSide]&&match.teams[actorSide].name)||
         event.team&&event.team.name||'').trim();
       if(!team)continue;
-      const key=playerNameKey(name)+'|'+playerNameKey(team);
+      const key=playerNameKey(name)+'|'+playerNameKey(team)+'|'+String(code||'');
       if(view.eventPhotoAttempted.has(key))continue;
       view.eventPhotoAttempted.add(key);
       if(!targets.has(key))targets.set(key,{name,team,player});
@@ -4403,7 +4410,8 @@ function matchGoalOrganizationHTML(m,view){
   const sequenceHTML=sequence.length?'<div class="goal-organization-chain">'+sequence.map((row,index)=>'<div class="goal-chain-step"><span>'+(index+1)+'</span><b>'+esc(seqName(row))+'</b><small>'+esc(row&&(row.action||row.type)||'Pas')+esc(seqDetail(row))+'</small></div>').join('')+'</div>':'<div class="goal-organization-note">Veri kaynağı bu gol için sıralı gol öncesi pas zinciri sağlamıyor. Pas ağı, sıralı pas zinciri yerine geçmediği için burada gerçek dışı bir sıra üretilmedi.</div>';
   const shotHTML=hasShotCoords?'<div class="goal-shot-pitch"><span class="goal-shot-marker" style="left:'+(Math.max(0,Math.min(68,y))/68*100)+'%;top:'+(Math.max(0,Math.min(105,x))/105*100)+'%"></span><small>Şut noktası · sağlayıcı koordinatı</small></div>':'<div class="goal-organization-note">Bu gol için sağlayıcıdan eşleştirilebilir, doğrulanmış şut koordinatı alınamadı.</div>';
   const metric=(label,value)=>value==null||value===''?'':'<div><small>'+label+'</small><b>'+esc(Number.isFinite(Number(value))?Number(value).toFixed(2):value)+'</b></div>';
-  const creditedSide=matchEventGoalSides(m,event).creditSide||'';
+  const eventTimeline=matchGoalScoreTimeline(m,events),timelineGoal=eventTimeline&&eventTimeline.events.get(event);
+  const creditedSide=timelineGoal&&timelineGoal.creditSide||matchEventGoalSides(m,event).creditSide||'';
   const creditedTeam=creditedSide&&m.teams&&m.teams[creditedSide]?m.teams[creditedSide].name:event.team&&event.team.name||'';
   return '<section class="goal-organization">'+(view&&view.goalOrgOpen?'<button type="button" class="goal-organization-back" data-goal-analysis-back>← Maç olaylarına dön</button>':'')+'<div class="goal-organization-head"><div><span>MAÇ ANALİZİ</span><b>Gol Organizasyonu</b></div><small>'+goals.length+' gol</small></div><div class="goal-organization-picks">'+goals.map((row,index)=>'<button type="button" data-goal-index="'+index+'" class="'+(index===selected?'on':'')+'"><b>'+esc(minute(row))+'’</b><span>'+esc(name(row.player||row.scorer)||'Gol')+'</span></button>').join('')+'</div><div class="goal-organization-detail"><div class="goal-organization-scorer"><b>'+esc(scorer||'Golü atan oyuncu bilgisi yok')+(ownGoal?'<span class="own-goal-tag">(K.K)</span>':'')+'</b><small>'+esc(creditedTeam)+' · '+esc(minute(event))+'’</small></div><div class="goal-organization-facts">'+(assist?'<div><small>Asist</small><b>'+esc(assist)+'</b></div>':'<div><small>Asist</small><b>Sağlayıcıda kayıtlı değil</b></div>')+metric('xG',xg)+metric('xGOT',xgot)+'</div>'+shotHTML+'<div class="goal-organization-subhead">Gol öncesi pas zinciri</div>'+sequenceHTML+'</div></section>';
 }
