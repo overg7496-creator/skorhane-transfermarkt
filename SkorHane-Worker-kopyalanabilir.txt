@@ -9739,7 +9739,23 @@ function pitchAdvancedMetricNumber(row, metric) {
     if(value&&typeof value==="object")value=value.value??value.total??value.count;
     if(value!=null&&value!==""&&Number.isFinite(Number(value)))return Number(value);
   }
-  return null;
+  const aliases={
+    keypasses:["key_passes","keypasses","key passes"],
+    xg:["expected_goals","expected goals","xg"],
+    xa:["expected_assists","expected assists","xa","xA"],
+    shots:["total_shots","total shots","shots"],
+    shotsOnTarget:["shots_on_target","shots on target","on_target"],
+    dribbles:["successful_dribbles","successful dribbles","dribbles_won"],
+    tackles:["tackles","total_tackles"],
+    interceptions:["interceptions","interception"],
+    clearances:["clearances","total_clearances"],
+    recoveries:["recoveries","ball_recoveries"],
+    duels:["duels_won","ground_duels_won"],
+    aerials:["aerial_duels_won","aerials_won"],
+    saves:["saves","goalkeeper_saves"]
+  }[metric]||[];
+  const fallback=aliases.length?pitchMetricValue(row,aliases):null;
+  return fallback!=null&&Number.isFinite(Number(fallback))?Number(fallback):null;
 }
 function pitchExpectedMissingAnalytics(error) {
   const code=String(error&&error.code||"").toUpperCase();
@@ -12009,7 +12025,7 @@ export default {
         const requestedLimit=Number(q.get("limit")||36),scanLimit=36;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
-        const cacheKey = "player-recent:v14:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
+        const cacheKey = "player-recent:v15:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
