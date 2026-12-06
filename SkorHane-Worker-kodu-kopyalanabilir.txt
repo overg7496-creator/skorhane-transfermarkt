@@ -8556,9 +8556,12 @@ function pitchEventToApp(event, teams) {
   };
 }
 function pitchStatsToApp(stats, teams) {
-  const periods = Array.isArray(stats && stats.periods) ? stats.periods : [];
-  const all = periods.find(p => pitchNorm(p.period) === "all") || periods[0];
-  const groups = Array.isArray(all && all.groups) ? all.groups : [];
+  const root=stats&&typeof stats==="object"?(stats.data||stats.result||stats.payload||stats):{};
+  const candidates=[root,root&&root.stats,root&&root.statistics,root&&root.data,root&&root.data&&root.data.stats].filter(Boolean);
+  const periodSource=candidates.find(value=>Array.isArray(value.periods))||{};
+  const periods=Array.isArray(periodSource.periods)?periodSource.periods:[];
+  const all=periods.find(p=>pitchNorm(p.period)==="all")||periods[0];
+  const groups=Array.isArray(all&&all.groups)?all.groups:Array.isArray(all&&all.statistics)?all.statistics:[];
   const values = [];
   for (const group of groups) for (const item of (Array.isArray(group.items) ? group.items : [])) {
     if (!item || !item.title) continue;
