@@ -104,7 +104,7 @@ jobs:
             ["Player career achievements", "/tm-player-achievements?tm=132098&name=Harry%20Kane&team=Bayern%20Munich"],
             ["Scouting player metadata", "/pitch-stat-leaders?code=tur.2&season=2026&metric=goals&offset=0&limit=1"],
             ["PitchAPI scouting 77 league catalogue", "/pitch-league-catalog"],
-            ["Başakşehir Fenerbahçe 5 December match statistics", "/pitch-match-statistics?home=Istanbul%20Basaksehir&away=Fenerbahce&date=2026-12-05T16%3A00%3A00Z&status=FT&refresh=1"]
+            ["Başakşehir Fenerbahçe 5 December match statistics", "/pitch-match-statistics?code=tur.1&home=Istanbul%20Basaksehir&away=Fenerbahce&date=2026-12-05T16%3A00%3A00Z&status=FT&refresh=1"]
           ];
           await Promise.all(checks.map(async ([label, path]) => {
             const started = performance.now();
