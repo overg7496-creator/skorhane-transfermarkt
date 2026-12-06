@@ -5620,7 +5620,17 @@ function scoutMarketValueLabel(value){
 }
 function scoutPositionCode(value){
   const raw=String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
-  if(/goalkeeper|keeper|kaleci/.test(raw))return 'GK';
+  if(/^(gk|g)$/.test(raw)||/goalkeeper|keeper|kaleci/.test(raw))return 'GK';
+  if(/^(cb|lcb|rcb|dc)$/.test(raw))return 'CB';
+  if(/^(lb|rb)$/.test(raw))return raw.toUpperCase();
+  if(/^(lwb|rwb|wb)$/.test(raw))return raw==='wb'?'LWB':raw.toUpperCase();
+  if(/^(dm|cdm|ldm|rdm|dmc|mdc)$/.test(raw))return 'DM';
+  if(/^(cm|m|mc|lcm|rcm)$/.test(raw))return 'CM';
+  if(/^(am|cam|lam|ram|amc|moc)$/.test(raw))return 'AM';
+  if(/^(lm|ml|lw|aml)$/.test(raw))return raw==='lm'||raw==='ml'?'LM':'LW';
+  if(/^(rm|mr|rw|amr)$/.test(raw))return raw==='rm'||raw==='mr'?'RM':'RW';
+  if(/^(cf|st|fw|fwd|att)$/.test(raw))return 'CF';
+  if(/^(ss|second striker)$/.test(raw))return 'SS';
   if(/left wing back|left wingback|sol kanat bek/.test(raw))return 'LWB';
   if(/right wing back|right wingback|sag kanat bek/.test(raw))return 'RWB';
   if(/centre back|center back|stoper|central defender/.test(raw))return 'CB';
@@ -5709,6 +5719,7 @@ async function loadScoutingBatch(view,reset){
       if(!valid())return;
       const leagueTotal=Math.max(0,Number(first.totalMatches)||0);view.total+=leagueTotal;acceptPage(league,first,0);
       let offset=Math.max(0,Number(first.nextOffset)||0);
+      const failedPageOffsets=[];
       while(offset<leagueTotal){
         if(!valid())return;
         const starts=[];for(let slot=0;slot<3&&offset+slot*8<leagueTotal;slot++)starts.push(offset+slot*8);
@@ -5717,12 +5728,25 @@ async function loadScoutingBatch(view,reset){
         let advanced=offset;
         for(let index=0;index<settled.length;index++){
           const start=starts[index];let outcome=settled[index];
-          if(outcome.status==='rejected'){try{outcome={status:'fulfilled',value:await requestPage(league,start)}}catch(_){view.failedMatches++;continue;}}
+          if(outcome.status==='rejected'){
+            try{outcome={status:'fulfilled',value:await requestPage(league,start)}}
+            catch(_){failedPageOffsets.push(start);continue;}
+          }
           const page=outcome.value||{},next=Math.max(start,Math.min(leagueTotal,Number(page.nextOffset)||start+(page.rows||[]).length));
           acceptPage(league,page,start);advanced=Math.max(advanced,next);
         }
-        if(advanced<=offset){view.failedMatches++;break;}
+        if(advanced<=offset)break;
         offset=advanced;renderScouting();
+      }
+      // Retry pages that failed twice after the rest of the league has finished.
+      for(const missingOffset of failedPageOffsets){
+        if(!valid())return;
+        let recovered=null;
+        for(let attempt=0;attempt<3&&!recovered;attempt++){
+          try{recovered=await requestPage(league,missingOffset)}catch(_){}
+        }
+        if(recovered){acceptPage(league,recovered,missingOffset);renderScouting();}
+        else view.failedMatches++;
       }
       view.completedLeagues=leagueIndex+1;renderScouting();
     }
