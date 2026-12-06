@@ -5714,7 +5714,7 @@ function scoutPositionLabel(value){
 }
 function renderScouting(){
   if(!cur||cur.kind!=='scout')return;
-  const view=cur,leagues=Array.isArray(view.scoutLeagues)&&view.scoutLeagues.length?view.scoutLeagues:STL.map(x=>({code:x[0],name:x[1],country:''}));
+  const view=cur,leagues=Array.isArray(view.scoutLeagues)?view.scoutLeagues:[];
   $('#shTitle').textContent='Oyuncu Keşif Merkezi';
   const leagueQuery=String(view.leagueQuery||'').trim().toLocaleLowerCase('tr-TR');
   const visibleLeagues=leagues.filter(item=>!leagueQuery||(String(item.name||'')+' '+String(item.country||'')).toLocaleLowerCase('tr-TR').includes(leagueQuery));
