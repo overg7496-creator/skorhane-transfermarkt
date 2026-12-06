@@ -11130,7 +11130,9 @@ export default {
           const listing=await cached("pitch:league-list:v4",async()=>({body:await pitchApiJSON(env,"/v1/leagues"),ttl:21600}));
           raw=Array.isArray(listing.body)?listing.body:(listing.body&&(listing.body.leagues||listing.body.data&&listing.body.data.leagues))||[];
         }catch(error){listingError=String(error&&error.message||error).slice(0,220);}
-        const candidates=await Promise.all(PITCH_CATALOG_CODES.map(async code=>{\n          const meta=META[code];\n          if(!meta)return {id:\"\",code,name:code,country:\"\",available:false,error:\"Lig kodu metadata listesinde bulunamadı.\"};
+        const candidates=await Promise.all(PITCH_CATALOG_CODES.map(async code=>{
+          const meta=META[code];
+          if(!meta)return {id:"",code,name:code,country:"",available:false,error:"Lig kodu metadata listesinde bulunamadı."};
           if(!raw.length)return {id:"",code,name:String(meta&&meta[2]||code),country:String(meta&&meta[3]||""),available:false,error:listingError||"PitchAPI lig kataloğu şu anda yanıt vermiyor."};
           try{
             const info=await pitchLeagueInfoForCode(env,code,"",raw);
