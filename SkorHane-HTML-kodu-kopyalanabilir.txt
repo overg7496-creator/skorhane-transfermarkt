@@ -7240,6 +7240,95 @@ function playerMetricSummaryFromMatches(matches){
     })).filter(metric=>metric.matches>0)
   })).filter(group=>group.metrics.length);
 }
+function playerAnalysisNormalize(value){
+  return String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function playerTraitAnalysis(matches,position){
+  const rows=(Array.isArray(matches)?matches:[]).slice(0,13);
+  if(!rows.length)return {role:'other',sample:0,strong:[],weak:[],available:0};
+  const pos=playerAnalysisNormalize(position);
+  const role=/goalkeeper|keeper|kaleci/.test(pos)?'goalkeeper':/defender|defence|defense|bek|stoper|defans/.test(pos)?'defender':/midfield|orta saha|midfielder|on numara|onlibero/.test(pos)?'midfielder':/forward|striker|winger|forvet|santrafor|kanat/.test(pos)?'forward':'general';
+  const defs={
+    forward:[
+      ['goals',['goals','goal'],'Gol üretimi',0.25],['xg',['expected goals','expected_goals','xg'],'Beklenen gol',0.28],
+      ['assists',['assists','assist'],'Asist katkısı',0.15],['xa',['expected assists','expected_assists','xa'],'Beklenen asist',0.15],
+      ['shots_on_target',['shots on target','shots_on_target','on target'],'İsabetli şut',0.8],
+      ['successful_dribbles',['successful dribbles','successful_dribbles','dribbles won'],'Başarılı dripling',1.0],
+      ['key_passes',['key passes','key_passes','keypasses'],'Kilit pas',0.8]
+    ],
+    midfielder:[
+      ['key_passes',['key passes','key_passes','keypasses'],'Kilit pas',1.1],['xa',['expected assists','expected_assists','xa'],'Beklenen asist',0.15],
+      ['tackles',['tackles','total tackles'],'Müdahale',1.3],['interceptions',['interceptions','interception'],'Araya girme',0.8],
+      ['recoveries',['recoveries','ball recoveries'],'Top kazanma',4],['passes_into_final_third',['passes into final third','passes_into_final_third'],'Son bölge pası',2.5],
+      ['successful_dribbles',['successful dribbles','successful_dribbles','dribbles won'],'Başarılı dripling',0.8]
+    ],
+    defender:[
+      ['tackles',['tackles','total tackles'],'Müdahale',1.4],['interceptions',['interceptions','interception'],'Araya girme',0.9],
+      ['clearances',['clearances','total clearances'],'Uzaklaştırma',3],['blocks',['blocks','blocked shots'],'Blok',0.5],
+      ['aerial_duels_won',['aerial duels won','aerial_duels_won','aerials won'],'Kazanılan hava topu',2],
+      ['recoveries',['recoveries','ball recoveries'],'Top kazanma',4]
+    ],
+    goalkeeper:[
+      ['saves',['saves','goalkeeper saves'],'Kurtarış',2.5],
+      ['save_percentage',['save percentage','save_percentage','saves percentage'],'Kurtarış yüzdesi',70,{percent:true}],
+      ['goals_conceded',['goals conceded','goals_conceded','goals against'],'Yenilen gol',1.0,{lower:true}]
+    ],
+    general:[
+      ['goals',['goals','goal'],'Gol üretimi',0.25],['assists',['assists','assist'],'Asist katkısı',0.15],
+      ['key_passes',['key passes','key_passes','keypasses'],'Kilit pas',0.9],['tackles',['tackles','total tackles'],'Müdahale',1.2],
+      ['interceptions',['interceptions','interception'],'Araya girme',0.8],['recoveries',['recoveries','ball recoveries'],'Top kazanma',4]
+    ]
+  };
+  const candidates=defs[role]||defs.general,lookup=new Map();
+  for(const [key,aliases,label,threshold,options] of candidates)for(const alias of aliases)lookup.set(playerAnalysisNormalize(alias),{key,aliases,label,threshold,options:options||{}});
+  const totals=new Map();let totalMinutes=0;
+  for(const match of rows){
+    let matchMinutes=Number(match&&match.minutes);
+    if(!Number.isFinite(matchMinutes)||matchMinutes<=0){
+      for(const group of Array.isArray(match&&match.statGroups)?match.statGroups:[])for(const metric of Array.isArray(group&&group.metrics)?group.metrics:[]){
+        if(['minutes','minutes played'].includes(playerAnalysisNormalize(metric&&metric.key||metric&&metric.label))){const n=Number(metric.value);if(Number.isFinite(n)&&n>0)matchMinutes=n;}
+      }
+    }
+    if(Number.isFinite(matchMinutes)&&matchMinutes>0)totalMinutes+=matchMinutes;
+    for(const group of Array.isArray(match&&match.statGroups)?match.statGroups:[])for(const metric of Array.isArray(group&&group.metrics)?group.metrics:[]){
+      const descriptor=lookup.get(playerAnalysisNormalize(metric&&metric.key||metric&&metric.label));
+      if(!descriptor)continue;
+      const raw=metric&& (metric.value??metric.average??metric.total),value=raw==null||raw===''?NaN:Number(raw);
+      if(!Number.isFinite(value))continue;
+      const old=totals.get(descriptor.key)||{sum:0,count:0,type:String(metric.type||'number'),label:descriptor.label,threshold:descriptor.threshold,options:descriptor.options};
+      old.sum+=value;old.count++;if(/percent|percentage|%/.test(String(metric.type||'')))old.type='percentage';
+      totals.set(descriptor.key,old);
+    }
+  }
+  const minimumCoverage=Math.min(3,Math.max(1,Math.ceil(rows.length*.4)));
+  const available=[...totals.entries()].filter(([,item])=>item.count>=minimumCoverage).map(([key,item])=>{
+    const percent=item.options.percent||/percent|percentage|%/.test(item.type),value=percent?item.sum/item.count:(totalMinutes>0?item.sum/totalMinutes*90:item.sum/item.count);
+    return {...item,key,value,shown:percent?value.toFixed(1)+'%':value.toFixed(2),coverage:item.count,lower:!!item.options.lower};
+  });
+  const strong=available.filter(item=>item.lower?item.value<=item.threshold*.75:item.value>=item.threshold*1.15).sort((a,b)=>a.lower?(a.value-b.value):(b.value/b.threshold-a.value/a.threshold)).slice(0,3);
+  const weak=available.filter(item=>item.lower?item.value>item.threshold*1.35:item.value<item.threshold*.65).sort((a,b)=>a.lower?(b.value-a.value):(a.value/a.threshold-b.value/b.threshold)).slice(0,3);
+  return {role,sample:rows.length,strong,weak,available:available.length,minimumCoverage};
+}
+function renderPlayerAnalysisHTML(matches,position){
+  const recent=Array.isArray(matches)?matches.slice(0,13):[],analysis=playerTraitAnalysis(recent,position);
+  const scored=recent.filter(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));
+  const score=scored.length?scored.reduce((sum,row)=>sum+Number(row.skorHaneRating),0)/scored.length:null;
+  const card=(title,items,empty)=>'<div class="player-analysis-trait"><b>'+title+'</b>'+(items.length?'<ul>'+items.map(item=>'<li><span>'+esc(item.label)+'</span><strong>'+esc(item.shown)+'</strong><small>'+item.coverage+' maç · '+(item.options&&item.options.percent?'maç ortalaması':'90 dakika başına')+'</small></li>').join('')+'</ul>':'<p>'+empty+'</p>')+'</div>';
+  const scoreHTML='<div class="player-analysis-score"><div><small>SKORHANE OYUNCU PUANI</small><strong>'+(score==null?'—':score.toFixed(1)+'/10')+'</strong></div><span>'+(score==null?(cur.pitchRecentLoading?'Puan hesaplanıyor…':'Yeterli doğrulanmış oyuncu verisi yok'):scored.length+' maçta hesaplandı · gözlenen maç istatistikleri')+'</span></div>';
+  const sourceNote=analysis.sample?'Son '+analysis.sample+' maç · pozisyona göre seçilen ve verisi bulunan metrikler · eksik alanlar değerlendirmeye katılmaz':'Oyuncu maç verisi henüz gelmedi.';
+  return '<section class="player-analysis-card"><div class="player-overview-section-head"><div><b>Güçlü ve Gelişime Açık Yönler</b><small>'+esc(sourceNote)+'</small></div><span class="player-overview-section-icon">✦</span></div>'+scoreHTML+'<div class="player-analysis-traits-grid">'+card('Güçlü yönler',analysis.strong,'Bu örneklemde eşik üstünde yeterli veri bulunamadı.')+card('Gelişime açık alanlar',analysis.weak,'Yeterli veri bulunan alanlarda belirgin bir düşük değer saptanmadı.')+'</div><div class="player-analysis-disclaimer">Bu bölüm son maçlarda yayımlanan istatistiklerden üretilen SkorHane değerlendirmesidir; oyuncunun tüm sezonu veya kariyerine ilişkin kesin hüküm değildir.</div></section>';
+}
+function renderPlayerMetricDetailsHTML(groups){
+  const rows=[];
+  for(const group of Array.isArray(groups)?groups:[])for(const metric of Array.isArray(group&&group.metrics)?group.metrics:[]){
+    if(metric.average==null||!Number.isFinite(Number(metric.average))||!(Number(metric.matches)>0))continue;
+    let value=Number(metric.average),shown=/percent|percentage|%/i.test(String(metric.type||''))?(Math.abs(value)<=1?(value*100).toFixed(1):value.toFixed(1))+'%':value.toFixed(2);
+    rows.push({group:String(group.label||group.key||'Diğer'),label:pitchMetricLabelTR(metric.key,metric.label||metric.key),shown,matches:Number(metric.matches)});
+  }
+  if(!rows.length)return '<section class="player-analysis-card"><b>Detaylı istatistikler</b><p>Bu oyuncu için sağlayıcıda ek maç istatistiği bulunamadı. Eksik veriler sıfır olarak gösterilmez.</p></section>';
+  return '<section class="player-analysis-card"><div class="player-overview-section-head"><div><b>Detaylı Performans Verileri</b><small>Her metrik yalnızca yayımlandığı maç sayısıyla gösterilir</small></div></div><div class="player-analysis-metric-list">'+rows.map(row=>'<div><small>'+esc(row.group)+'</small><span>'+esc(row.label)+'</span><strong>'+esc(row.shown)+'</strong><em>'+row.matches+' maç</em></div>').join('')+'</div></section>';
+}
+
 function loadPitchPlayerRecent(my){
   if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return false;
   if(my.pitchRecentRequestPending)return false;
@@ -7726,7 +7815,7 @@ function playerHTML(it,j,loadingStats,tab,f){
   }else{
     h+='<div class="player-reference-head">'+avatar(photoSource,pl.name||it.name)+'<div class="player-reference-meta"><h2>'+esc(playerName)+'</h2><small>'+esc(sub||bio['Mevki']||'Futbolcu profili')+'</small><small>'+esc([bio['Uyruk'],bio['Yaş']?bio['Yaş']+' yaş':'',bio['Boy']].filter(Boolean).join(' · '))+'</small></div><div class="player-reference-rating">'+(()=>{const rr=(cur.pitchRecentMatches||[]).map(x=>Number(x.rating)).filter(Number.isFinite);return rr.length?(rr.reduce((a,b)=>a+b,0)/rr.length).toFixed(1):'—'})()+'<small>Son maç ort.</small></div><div class="player-reference-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></div></div>';
   }
-  const playerTabs=coach?[['profil','Profil'],['kariyer','Kariyer']]:[['ozet','Özet'],['maclar','Maçlar'],['kariyer','Kariyer'],['piyasa','Piyasa Değeri'],['basarilar','Başarılar'],['sakatliklar','Sakatlıklar'],['transferler','Transferler']];
+  const playerTabs=coach?[['profil','Profil'],['kariyer','Kariyer']]:[['ozet','Özet'],['analiz','Analiz'],['maclar','Maçlar'],['kariyer','Kariyer'],['piyasa','Piyasa Değeri'],['basarilar','Başarılar'],['sakatliklar','Sakatlıklar'],['transferler','Transferler']];
   h+='<div class="stabs player-reference-tabs">'+playerTabs.map(([key,label])=>'<div class="'+(tab===key?'on':'')+'" data-pt="'+key+'">'+label+'</div>').join('')+'</div>';
   if(tab==='ozet'&&!coach){
     const recent=Array.isArray(cur.pitchRecentMatches)?cur.pitchRecentMatches:[],rated=recent.filter(x=>x.rating!=null&&Number.isFinite(Number(x.rating)));
@@ -7762,6 +7851,8 @@ function playerHTML(it,j,loadingStats,tab,f){
       h+='<section class="player-overview-traits-card"><div class="player-overview-section-head"><div><b>Oyuncu Özellikleri</b><small>Gerçek maç verileri</small></div><span class="player-overview-section-icon">◎</span></div><div class="player-overview-no-data">Bu oyuncu için henüz yeterli gelişmiş maç istatistiği yayınlanmadı. Veri olmayan alanlar puanla doldurulmaz.</div></section>';
     }
 
+    h+=renderPlayerAnalysisHTML(recent,bio['Mevki']||it.pos);
+
     const marketRows=(Array.isArray(j.marketValueHistory)?j.marketValueHistory:[]).map(row=>{
       const raw=row.value_eur??row.display_value??row.displayValue??row.market_value??row.marketValue??row.value;
       const value=raw&&typeof raw==='object'?(raw.displayValue||raw.value||raw.amount||raw.text):raw;
@@ -7786,6 +7877,11 @@ function playerHTML(it,j,loadingStats,tab,f){
       h+='<div class="player-overview-last-teams"><div>'+avatarT(home.logo,home.name||'Ev sahibi')+'<b>'+esc(home.name||'Ev sahibi')+'</b></div><strong>'+(known?esc(lastMatch.scoreHome+' - '+lastMatch.scoreAway):'— : —')+'</strong><div>'+avatarT(away.logo,away.name||'Deplasman')+'<b>'+esc(away.name||'Deplasman')+'</b></div></div><div class="player-overview-last-stats"><span>Gol <b>'+(lastMatch.goals==null?'—':esc(lastMatch.goals))+'</b></span><span>Asist <b>'+(lastMatch.assists==null?'—':esc(lastMatch.assists))+'</b></span><span>Dakika <b>'+(lastMatch.minutes==null?'—':esc(lastMatch.minutes)+"'")+'</b></span></div>';
     }else if(cur.pitchRecentLoading||!cur.pitchRecentLoaded)h+='<div class="player-overview-no-data">Son maç verileri yükleniyor…</div>';else h+='<div class="player-overview-no-data">Gösterilebilecek doğrulanmış son maç verisi bulunamadı.</div>';
     h+='</section>';
+    }else if(tab==='analiz'&&!coach){
+    const recent=Array.isArray(cur.pitchRecentMatches)?cur.pitchRecentMatches:[];
+    h+=renderPlayerAnalysisHTML(recent,bio['Mevki']||it.pos);
+    h+=renderPlayerMetricDetailsHTML(cur.pitchRecentMetricSummary||playerMetricSummaryFromMatches(recent));
+    if(cur.pitchRecentLoading)h+='<div class="player-analysis-disclaimer">Gelişmiş maç verileri güncelleniyor; tamamlandığında bölüm otomatik yenilenir.</div>';
     }else if(tab==='maclar'&&!coach){
     const recent=Array.isArray(cur.pitchRecentMatches)?cur.pitchRecentMatches:[];
     const competitions=[...new Map(recent.map(match=>[String(match.leagueCode||match.league||'other'),{code:String(match.leagueCode||match.league||'other'),name:String(match.league||'Diğer') }])).values()].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
