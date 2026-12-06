@@ -1940,7 +1940,11 @@ async function loadMatchStatistics(view,forceRefresh=true){
   try{
     const match=view.data||view.base;
     if(NS.includes(stat(match)))await loadMatchPreviewStats(view);
-    else await loadPitchMatchEnrichment(view,forceRefresh);
+    else {
+      const inFlight=view.pitchLookupPromise;
+      if(inFlight)await inFlight;
+      if(cur===view)await loadPitchMatchEnrichment(view,true);
+    }
   }catch(error){if(cur===view)view.matchStatsError=error&&error.message||String(error)}
   finally{if(cur===view){view.matchStatsLoading=false;renderMatch()}}
 }
@@ -2289,8 +2293,8 @@ function matchPressureGraphHTML(m,events){
   const max=Math.max(1,...points.map(point=>Math.abs(Number(point.value)||0))),scale=43/max;
   const coords=points.sort((a,b)=>a.minute-b.minute).map(point=>[4+Math.max(0,Math.min(120,Number(point.minute)||0))/120*92,Math.max(5,Math.min(95,50-(Number(point.value)||0)*scale))]);
   const line=coords.map(point=>point.map(value=>value.toFixed(2)).join(",")).join(" "),area="4,50 "+line+" 96,50";
-  const ticks=[0,15,30,45,60,75,90,105,120].map(minute=>"<text x=\\""+(minute===0?5:minute===120?95:4+minute/120*92).toFixed(1)+"\\" y=\\"106\\" text-anchor=\\"middle\\">"+minute+"</text>").join('');
-  return "<section class=\\"match-pressure\\"><div class=\\"match-pressure-head\\"><b>Dakika Dakika Maç Baskısı</b><div><span class=\\"match-pressure-key home\\">Ev sahibi</span><span class=\\"match-pressure-key away\\">Deplasman</span></div></div><svg class=\\"match-pressure-svg\\" viewBox=\\"0 0 100 110\\" preserveAspectRatio=\\"none\\" role=\\"img\\" aria-label=\\"Dakika bazlı ev sahibi ve deplasman baskı grafiği\\"><defs><linearGradient id=\\"pressureLineGradient\\" x1=\\"0\\" y1=\\"5\\" x2=\\"0\\" y2=\\"95\\" gradientUnits=\\"userSpaceOnUse\\"><stop offset=\\"0%\\" stop-color=\\"#4fd38c\\"/><stop offset=\\"50%\\" stop-color=\\"#4fd38c\\"/><stop offset=\\"50.1%\\" stop-color=\\"#ef646b\\"/><stop offset=\\"100%\\" stop-color=\\"#ef646b\\"/></linearGradient><linearGradient id=\\"pressureAreaGradient\\" x1=\\"0\\" y1=\\"0\\" x2=\\"0\\" y2=\\"100\\" gradientUnits=\\"userSpaceOnUse\\"><stop offset=\\"0%\\" stop-color=\\"#4fd38c\\" stop-opacity=\\".20\\"/><stop offset=\\"50%\\" stop-color=\\"#4fd38c\\" stop-opacity=\\".12\\"/><stop offset=\\"50.1%\\" stop-color=\\"#ef646b\\" stop-opacity=\\".12\\"/><stop offset=\\"100%\\" stop-color=\\"#ef646b\\" stop-opacity=\\".20\\"/></linearGradient></defs><line x1=\\"4\\" y1=\\"50\\" x2=\\"96\\" y2=\\"50\\" class=\\"pressure-zero\\"/><line x1=\\"4\\" y1=\\"28\\" x2=\\"96\\" y2=\\"28\\" class=\\"pressure-guide\\"/><line x1=\\"4\\" y1=\\"72\\" x2=\\"96\\" y2=\\"72\\" class=\\"pressure-guide\\"/><polygon points=\\""+area+"\\" class=\\"pressure-area\\" fill=\\"url(#pressureAreaGradient)\\"/><polyline points=\\""+line+"\\" class=\\"pressure-line\\" stroke=\\"url(#pressureLineGradient)\\"/>"+ticks+"</svg><div class=\\"match-pressure-foot\\">"+(derived?"Maç olaylarından dakika bazında türetilmiştir.":"Kaynağın yayımladığı momentum verisi.")+" · Sıfır çizgisinin üstü ev sahibi, altı deplasman</div></section>";
+  const ticks=[0,15,30,45,60,75,90,105,120].map(minute=>'<text x="'+(minute===0?5:minute===120?95:4+minute/120*92).toFixed(1)+'" y="106" text-anchor="middle">'+minute+'</text>').join('');
+  return `<section class="match-pressure"><div class="match-pressure-head"><b>Dakika Dakika Maç Baskısı</b><div><span class="match-pressure-key home">Ev sahibi</span><span class="match-pressure-key away">Deplasman</span></div></div><svg class="match-pressure-svg" viewBox="0 0 100 110" preserveAspectRatio="none" role="img" aria-label="Dakika bazlı ev sahibi ve deplasman baskı grafiği"><defs><linearGradient id="pressureLineGradient" x1="0" y1="5" x2="0" y2="95" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4fd38c"/><stop offset="50%" stop-color="#4fd38c"/><stop offset="50.1%" stop-color="#ef646b"/><stop offset="100%" stop-color="#ef646b"/></linearGradient><linearGradient id="pressureAreaGradient" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4fd38c" stop-opacity=".20"/><stop offset="50%" stop-color="#4fd38c" stop-opacity=".12"/><stop offset="50.1%" stop-color="#ef646b" stop-opacity=".12"/><stop offset="100%" stop-color="#ef646b" stop-opacity=".20"/></linearGradient></defs><line x1="4" y1="50" x2="96" y2="50" class="pressure-zero"/><line x1="4" y1="28" x2="96" y2="28" class="pressure-guide"/><line x1="4" y1="72" x2="96" y2="72" class="pressure-guide"/><polygon points="${area}" class="pressure-area" fill="url(#pressureAreaGradient)"/><polyline points="${line}" class="pressure-line" stroke="url(#pressureLineGradient)"/>${ticks}</svg><div class="match-pressure-foot">${derived?"Maç olaylarından dakika bazında türetilmiştir.":"Kaynağın yayımladığı momentum verisi."} · Sıfır çizgisinin üstü ev sahibi, altı deplasman</div></section>`;
 }
 
 function evHTML(m){
@@ -3716,7 +3720,7 @@ function matchEventIsOwnGoal(event){
   if(!event||typeof event!=='object')return false;
   const flag=value=>value===true||value===1||String(value||'').toLowerCase()==='true';
   const detail=[event.detail,event.description,event.comments,event.type,event.event_type,event.goal_type,event.goalType].filter(Boolean).join(' ').toLowerCase();
-  return flag(event.is_own_goal)||flag(event.own_goal)||flag(event.isOwnGoal)||flag(event.ownGoal)||/own goal|own-goal|own_goal|kendi kalesine gol|\\bog\\b/.test(detail);
+  return flag(event.is_own_goal)||flag(event.own_goal)||flag(event.isOwnGoal)||flag(event.ownGoal)||/own goal|own-goal|own_goal|kendi kalesine gol|\bog\b/.test(detail);
 }
 function matchTeamSideFromRef(match,reference){
   const home=match&&match.teams&&match.teams.home||{},away=match&&match.teams&&match.teams.away||{};
@@ -3740,7 +3744,7 @@ function matchEventActorSide(match,event){
   const player=event.player&&typeof event.player==='object'?event.player:event.scorer&&typeof event.scorer==='object'?event.scorer:{};
   const playerId=String(player.id||player.player_id||event.player_id||event.playerId||event.scorer_id||'');
   const playerName=String(player.name||player.full_name||player.short_name||player.player_name||event.player_name||event.scorer_name||'').trim();
-  const nameKey=value=>playerNameKey(value).split(/\\s+/).filter(Boolean).sort().join(' ');
+  const nameKey=value=>playerNameKey(value).split(/\s+/).filter(Boolean).sort().join(' ');
   const wantedName=nameKey(playerName);
   const directTeam=player.team&&typeof player.team==='object'?player.team:{id:player.team_id||player.teamId||event.player_team_id||event.scorer_team_id||''};
   const directSide=matchTeamSideFromRef(match,directTeam);if(directSide)return directSide;
@@ -3780,7 +3784,7 @@ function matchGoalScorerSide(m,side){
     if(/missed|disallow|cancel|no goal/.test(detail))return;
     const sides=matchEventGoalSides(m,e);if(sides.displaySide!==side)return;
     const player=e.player||e.scorer||{},name=String(player.name||player.full_name||player.short_name||player.player_name||'').trim();if(!name)return;
-    const key=playerNameKey(name).split(/\\s+/).filter(Boolean).sort().join(' ');
+    const key=playerNameKey(name).split(/\s+/).filter(Boolean).sort().join(' ');
     const time=e.time||{},minute=time.elapsed==null?'':String(time.elapsed)+(time.extra?'+'+time.extra:'')+"'";
     if(!byPlayer.has(key))byPlayer.set(key,{name,minutes:[],ownGoal:false});
     if(matchEventIsOwnGoal(e))byPlayer.get(key).ownGoal=true;
