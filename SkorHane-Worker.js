@@ -3054,7 +3054,7 @@ function footballDataMatchEvents(x) {
   };
   for (const g of x.goals || []) if (g.scorer && g.scorer.name) events.push({ time: { elapsed: g.minute == null ? null : Number(g.minute), extra: g.injuryTime == null ? null : Number(g.injuryTime) }, team: { id: g.team && g.team.id || teamId(g.team && g.team.name) }, type: "Goal", detail: ({ OWN:"Own Goal", PENALTY:"Penalty", REGULAR:"Normal Goal" })[String(g.type || "").toUpperCase()] || "Normal Goal", player: { name: g.scorer.name }, assist: { name: g.assist && g.assist.name || "" } });
   for (const b of x.bookings || []) if (b.player && b.player.name) events.push({ time: { elapsed: b.minute == null ? null : Number(b.minute), extra: b.injuryTime == null ? null : Number(b.injuryTime) }, team: { id: b.team && b.team.id || teamId(b.team && b.team.name) }, type: "Card", detail: /RED/.test(String(b.card || "").toUpperCase()) ? "Red Card" : "Yellow Card", player: { name: b.player.name } });
-  for (const s of x.substitutions || []) if (s.playerIn || s.playerOut) events.push({ time: { elapsed: s.minute == null ? null : Number(s.minute), extra: s.injuryTime == null ? null : Number(s.injuryTime) }, team: { id: s.team && s.team.id || teamId(s.team && s.team.name) }, type: "subst", detail: "Substitution", player: { name: s.playerOut && s.playerOut.name || "" }, assist: { name: s.playerIn && s.playerIn.name || "" } });
+  for (const s of x.substitutions || []) if (s.playerIn || s.playerOut) events.push({ time: { elapsed: s.minute == null ? null : Number(s.minute), extra: s.injuryTime == null ? null : Number(s.injuryTime) }, team: { id: s.team && s.team.id || teamId(s.team && s.team.name) }, type: "subst", detail: "Substitution", player: { name: s.playerOut && s.playerOut.name || "" }, sub_in_player: { name: s.playerIn && s.playerIn.name || "" } });
   return events.sort((a, b) => Number(a.time.elapsed || 0) - Number(b.time.elapsed || 0));
 }
 async function footballDataMatchDetail(env, id) {
@@ -8577,7 +8577,7 @@ function pitchEventToApp(event, teams) {
     ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||
     ownKind(details.goal_type)||ownKind(details.goalType)||ownKind(metadata.goal_type)||ownKind(metadata.goalType)||
     /own goal|own-goal|own_goal|kendi kalesine/.test(detailText)||/(^| )og($| )/.test(detailText);
-  const isSub=/substitution|substitute|\\bsubst\\b|(^| )sub($| )|sub in|sub out/.test(typeKey);
+  const isSub=/substitution|substitute|\bsubst\b|(^| )sub($| )|sub in|sub out/.test(typeKey);
   const isGoal=/goal|penalty/.test(typeKey)||ownGoal||(!typeKey&&/goal|penalty/.test(detailText));
   const isCard=!isGoal&&!isSub&&(/card|yellow|red/.test(typeKey)||(!typeKey&&/yellow card|red card|second yellow/.test(detailText)));
   const isVar=!isGoal&&!isSub&&!isCard&&/var/.test(typeKey);
@@ -8707,6 +8707,13 @@ function pitchStatsToApp(stats, teams) {
     if(node.statistics&&typeof node.statistics==="object")periodArrays.push(node.statistics);
   };
   inspect(root);
+  if(Array.isArray(root)){
+    for(const row of root){
+      const index=sideIndex(row&&(row.team||row));
+      if(index>=0)addTeamCollection(index,row.statistics||row.stats||row.items||row.data);
+      if(row&&row.home!=null&&row.away!=null)pairRows.push({name:label(row),home:row.home,away:row.away,key:row.key||row.id});
+    }
+  }
   if(root&&typeof root==="object"){
     inspect(root.stats);inspect(root.statistics);inspect(root.data);
     const teamsRoot=root.teams||root.team_stats||root.teamStats;
@@ -11812,7 +11819,7 @@ export default {
             if(statRowsQuality(fallback)>statRowsQuality(statistics)){statistics=fallback;source="TheSportsDB";}
           }
           const available=statRowsQuality(statistics)>0;
-          return {body:{id,statistics,available,source,message:available?"":errorText||"Bu karşılaşma için sağlayıcı henüz takım istatistiği yayımlamadı."},ttl:force?10:live?12:21600};
+          return {body:{id,statistics,available,source,message:available?"":errorText||"Bu karşılaşma için sağlayıcı henüz takım istatistiği yayımlamadı."},ttl:force?10:available?(live?45:21600):(live?5:60)};
         });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
