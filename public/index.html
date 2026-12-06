@@ -1044,11 +1044,13 @@ function prefetchAdjacentFixtureDays(day){
     for(const offset of [1,-1]){
       if(document.hidden||sheetOpen)return;
       const target=new Date(base);target.setDate(target.getDate()+offset);
-      await prefetchFixtureDay(ymd(target));
+      const key=ymd(target);
+      await prefetchFixtureDay(key);
     }
   };
   if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(()=>run(),{timeout:5000});
-  else setTimeout(()=>run(),1800);
+  else if(typeof window.queueMicrotask==='function')window.queueMicrotask(()=>run());
+  else Promise.resolve().then(run);
 }
 
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
