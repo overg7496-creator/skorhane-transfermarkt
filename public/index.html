@@ -2038,7 +2038,7 @@ function matchInPredictedLineupWindow(m){
 
 function matchStatsQualityClient(rows){return Array.isArray(rows)?rows.reduce((n,row)=>n+((row.statistics||[]).filter(x=>x&&x.value!=null&&x.value!=='').length),0):0}
 function cleanMatchAssistName(value){
-  return String(value||'').replace(/^\\s*(?:assist(?:ed)?\\s+by)\\s*[:：-]?\\s*/i,'').trim();
+  return String(value||'').replace(/^\s*(?:assist(?:ed)?\s+by)\s*[:：-]?\s*/i,'').trim();
 }
 function mergeMatchEventHistory(previousEvents,nextEvents){
   const oldRows=Array.isArray(previousEvents)?previousEvents:[];
