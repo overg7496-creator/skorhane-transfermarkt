@@ -549,7 +549,7 @@ body.drawer-open{overflow:hidden}
 </style>
 <style id="skorhane-match-scout-progress-20261206">
 .scout-position-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
-.scout-position-chip{appearance:none;border:1px solid rgba(142,169,150,.26);background:rgba(255,255,255,.035);color:var(--text,#edf5ef);border-radius:999px;padding:8px 11px;font:600 11px/1.15 inherit;cursor:pointer;white-space:nowrap}
+.scout-position-chip{appearance:none;border:1px solid rgba(142,169,150,.26);background:rgba(255,255,255,.035);color:var(--text,#edf5ef);border-radius:999px;padding:8px 11px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.15;cursor:pointer;white-space:nowrap}
 .scout-position-chip.on{background:rgba(58,172,103,.18);border-color:rgba(76,205,126,.75);color:#a8f0be}
 .scout-position-chip:focus-visible{outline:2px solid #5ed38c;outline-offset:2px}
 .scout-position-field{min-width:0}
@@ -3852,7 +3852,7 @@ function matchGoalScoreTimeline(match,events){
   const list=Array.isArray(events)?events:mergeMatchEventHistory([],match&&match.events||[]);
   const current=match&&match.goals||{},finalHome=Number(current.home),finalAway=Number(current.away);
   if(current.home==null||current.away==null||!Number.isInteger(finalHome)||!Number.isInteger(finalAway)||finalHome<0||finalAway<0)return null;
-  const minuteOf=e=>{const time=e&&e.time||{},raw=time.elapsed??e&&e.elapsed??e&&e.minute??null;const value=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(value)?value:999;};
+  const minuteOf=e=>{const time=e&&e.time||{},raw=time.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const value=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(value)?value:999;};
   const failed=e=>/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty saved|goal ruled out|ruled out|overturned/i.test(String([e&&e.detail,e&&e.comments,e&&e.description,e&&e.type,e&&e.event_type].filter(Boolean).join(' ')));
   const isGoal=e=>/goal|penalty/i.test(String([e&&e.type,e&&e.event_type,e&&e.detail,e&&e.description,e&&e.goal_type,e&&e.goalType].filter(Boolean).join(' ')))&&!failed(e);
   const goals=list.filter(isGoal);
