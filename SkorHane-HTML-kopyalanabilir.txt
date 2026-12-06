@@ -9936,32 +9936,51 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     $('#skAiShareContext',body).addEventListener('click',()=>shareTextCard(ctx.label||'SkorHane Futbol Raporu',JSON.stringify(ctx,null,2).slice(0,1200)));
   };
 
-  const metricDefs=(type)=>type==='player'?[['matches','Maç'],['goals','Gol'],['assists','Asist'],['minutes','Dakika'],['rating','Puan'],['marketValue','Piyasa değeri']]:[['matches','Maç'],['wins','Galibiyet'],['draws','Beraberlik'],['losses','Mağlubiyet'],['goalsFor','Atılan gol'],['goalsAgainst','Yenilen gol'],['points','Puan']];
+  const metricDefs=(type)=>type==='player'?[['matches','Maç'],['goals','Gol'],['assists','Asist'],['minutes','Dakika'],['rating','Sağlayıcı puanı'],['skorHaneRating','SkorHane puanı'],['marketValue','Piyasa değeri'],...PLAYER_COMPARE_METRICS.map(([key,aliases,label])=>['metric_'+key,label])]:[['matches','Maç'],['wins','Galibiyet'],['draws','Beraberlik'],['losses','Mağlubiyet'],['goalsFor','Atılan gol'],['goalsAgainst','Yenilen gol'],['points','Puan']];
+  const compareValue=(item,key)=>String(key).startsWith('metric_')?(item&&item.metrics&&item.metrics[String(key).slice(7)]):(item&&item[key]);
+  const compareCoverage=(item,key)=>{
+    if(String(key).startsWith('metric_'))return item&&item.metricCoverage&&item.metricCoverage[String(key).slice(7)]||0;
+    if(key==='rating')return Number(item&&item.ratingMatches)||0;
+    if(key==='skorHaneRating')return Number(item&&item.skorHaneMatches)||0;
+    return 0;
+  };
   const formatMetric=(key,value)=>{
     if(value===null||value===undefined||value==='')return '—';
     if(key==='marketValue'){const n=Number(value);return Number.isFinite(n)&&n>0?new Intl.NumberFormat('tr-TR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n):String(value)}
-    if(key==='rating'){const n=Number(value);return Number.isFinite(n)?n.toFixed(2):'—'}
+    if(key==='rating'||key==='skorHaneRating'||String(key).startsWith('metric_')){const n=Number(value);return Number.isFinite(n)?n.toFixed(2):'—'}
     return Number.isFinite(Number(value))?new Intl.NumberFormat('tr-TR').format(Number(value)):String(value);
   };
-  const metricValue=(item,key)=>Number(item&&item[key]);
   const radar=(items,type)=>{
-    const keys=type==='player'?['goals','assists','matches','minutes','rating']:['wins','points','goalsFor','matches','goalsAgainst'];
-    const labels=type==='player'?['Gol','Asist','Maç','Dakika','Puan']:['Galibiyet','Puan','Atılan gol','Maç','Yenilen gol'];
-    const width=400,height=320,cx=200,cy=155,r=105;
-    const maxes=keys.map(key=>Math.max(1,...items.map(it=>Number(it[key])||0)));
-    const point=(index,val)=>{const angle=-Math.PI/2+index*Math.PI*2/keys.length,scale=Math.max(0,Math.min(1,(Number(val)||0)/maxes[index]));return [cx+Math.cos(angle)*r*scale,cy+Math.sin(angle)*r*scale]};
+    let candidates,labelsByKey;
+    if(type==='player'){
+      candidates=['goals','assists','skorHaneRating','metric_expected_goals','metric_expected_assists','metric_key_passes','metric_successful_dribbles','metric_tackles','metric_interceptions'];
+      labelsByKey={goals:'Gol',assists:'Asist',skorHaneRating:'SkorHane puanı',metric_expected_goals:'xG',metric_expected_assists:'xA',metric_key_passes:'Kilit pas',metric_successful_dribbles:'Dripling',metric_tackles:'Müdahale',metric_interceptions:'Araya girme'};
+    }else{
+      candidates=['wins','points','goalsFor','matches','goalsAgainst'];
+      labelsByKey={wins:'Galibiyet',points:'Puan',goalsFor:'Atılan gol',matches:'Maç',goalsAgainst:'Yenilen gol'};
+    }
+    const keys=candidates.filter(key=>items.every(item=>{const value=compareValue(item,key);return value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));}));
+    if(keys.length<3)return '<div class="sk-ai-hint">Radar grafiği için tüm oyuncularda ortak en az üç doğrulanmış metrik gerekli. Karşılaştırma tablosundaki mevcut alanlar yine gösterilir.</div>';
+    const labels=keys.map(key=>labelsByKey[key]||key);
+    const width=440,height=340,cx=220,cy=165,r=105;
+    const maxes=keys.map(key=>Math.max(1,...items.map(item=>Math.abs(Number(compareValue(item,key))||0))));
+    const point=(index,val)=>{const angle=-Math.PI/2+index*Math.PI*2/keys.length,scale=Math.max(0,Math.min(1,Math.abs(Number(val)||0)/maxes[index]));return [cx+Math.cos(angle)*r*scale,cy+Math.sin(angle)*r*scale]};
     const rings=[.25,.5,.75,1].map(scale=>'<polygon points="'+keys.map((_,i)=>{const [x,y]=point(i,maxes[i]*scale);return x+','+y}).join(' ')+'" fill="none" stroke="#82968b" stroke-opacity=".35"/>').join('');
     const colors=['#20c784','#69a5ff','#f2bc55','#e87983','#b38af5'];
-    const shapes=items.map((it,itemIndex)=>'<polygon points="'+keys.map((key,i)=>point(i,it[key]).join(',')).join(' ')+'" fill="'+colors[itemIndex]+'" fill-opacity=".13" stroke="'+colors[itemIndex]+'" stroke-width="2"/>').join('');
-    const text=labels.map((label,i)=>{const angle=-Math.PI/2+i*Math.PI*2/keys.length,x=cx+Math.cos(angle)*(r+25),y=cy+Math.sin(angle)*(r+25);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="currentColor" font-size="11">'+label+'</text>'}).join('');
-    return '<svg class="sk-ai-radar" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Karşılaştırma radar grafiği">'+rings+shapes+text+'</svg><div class="sk-ai-hint">'+items.map((it,i)=>'<span style="margin-right:12px;color:'+colors[i]+'">● '+esc(it.name)+'</span>').join('')+'</div>';
+    const shapes=items.map((item,itemIndex)=>'<polygon points="'+keys.map((key,i)=>point(i,compareValue(item,key)).join(',')).join(' ')+'" fill="'+colors[itemIndex]+'" fill-opacity=".13" stroke="'+colors[itemIndex]+'" stroke-width="2"/>').join('');
+    const text=labels.map((label,i)=>{const angle=-Math.PI/2+i*Math.PI*2/keys.length,x=cx+Math.cos(angle)*(r+27),y=cy+Math.sin(angle)*(r+27);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="currentColor" font-size="11">'+label+'</text>'}).join('');
+    return '<svg class="sk-ai-radar" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Yalnızca ortak ve doğrulanmış metriklerle karşılaştırma radar grafiği">'+rings+shapes+text+'</svg><div class="sk-ai-hint">'+items.map((item,i)=>'<span style="margin-right:12px;color:'+colors[i]+'">● '+esc(item.name)+'</span>').join('')+'</div>';
   };
   let multiComparison=null;
   const fetchCompareItem=async(type,item,season,code)=>{
     if(type==='player'){
-      const params=new URLSearchParams({part:'all',name:item.name||'',team:item.team||'',slug:item.slug||'',tm:item.tm||'',tsdb:item.tsdb||'',af:item.af||'',espn:item.espn||'',wiki:item.wiki||''});
-      const data=await api('/player?'+params.toString());
-      return comparePlayerMetrics(data,data,item);
+      const isCurrent=!!(cur&&item===cur.it);
+      let data=isCurrent?(cur.info||cur.stats):null;
+      if(!data){
+        const params=new URLSearchParams({part:'all',name:item.name||'',team:item.team||'',slug:item.slug||'',tm:playerTmValue(item)||'',tsdb:item.tsdb||'',af:item.af||'',espn:item.espn||'',wiki:item.wiki||''});
+        data=await api('/player?'+params.toString());
+      }
+      return await fetchComparisonPlayerMetrics(data,item,season,isCurrent?cur.pitchRecentMatches:null,isCurrent?cur.pitchRecentMetricSummary:null);
     }
     const data=await api('/tm-team-data?'+new URLSearchParams({code:item.code||code||'tur.1',name:item.name||'',season:String(season||currentTeamSeason())}));
     let statistics=data;
@@ -9973,10 +9992,16 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   };
   const renderMultiComparison=body=>{
     const st=multiComparison;if(!st)return;
-    const items=[st.primary,...st.extra],defs=metricDefs(st.type);
-    const table='<div class="sk-ai-compare-scroll"><table class="sk-ai-compare-table"><thead><tr><th>İstatistik</th>'+items.map(x=>'<th>'+esc(x.name)+'</th>').join('')+'</tr></thead><tbody>'+defs.map(([key,label])=>'<tr><td>'+label+'</td>'+items.map(x=>'<td>'+esc(key==='form'?(x.form||'—'):formatMetric(key,x[key]))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+    const items=[st.primary,...st.extra];
+    const defs=metricDefs(st.type).filter(([key])=>items.some(item=>{const value=compareValue(item,key);return value!==null&&value!==undefined&&value!==''}));
+    const cell=(item,key)=>{
+      const value=compareValue(item,key),coverage=compareCoverage(item,key);
+      return esc(key==='form'?(item.form||'—'):formatMetric(key,value))+(coverage?'<small>'+coverage+' maçta mevcut</small>':'');
+    };
+    const table='<div class="sk-ai-compare-scroll"><table class="sk-ai-compare-table"><thead><tr><th>İstatistik</th>'+items.map(x=>'<th>'+esc(x.name)+'</th>').join('')+'</tr></thead><tbody>'+defs.map(([key,label])=>'<tr><td>'+label+'</td>'+items.map(x=>'<td>'+cell(x,key)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+    const scope=st.type==='player'?'<div class="sk-ai-hint">Oyuncu verileri seçili sezonda karşılaştırılır. Gelişmiş ölçümlerin yanında kaç maçtan veri geldiği gösterilir; ortak olmayan alanlar boş bırakılır.</div>':'';
     body.querySelector('#skAiCompareSelected').innerHTML=items.map((item,index)=>'<button class="sk-ai-compare-chip" type="button" data-sk-compare-remove="'+index+'">'+esc(item.name)+(index?' ×':' · Ana')+'</button>').join('');
-    body.querySelector('#skAiCompareOutput').innerHTML=table+radar(items,st.type)+'<div class="sk-ai-module-actions"><button class="sk-ai-primary" type="button" id="skAiCompareAsk">AI ile detaylı yorumla</button></div>';
+    body.querySelector('#skAiCompareOutput').innerHTML=scope+table+radar(items,st.type)+'<div class="sk-ai-module-actions"><button class="sk-ai-primary" type="button" id="skAiCompareAsk">AI ile detaylı yorumla</button></div>';
     $('#skAiCompareAsk',body).addEventListener('click',()=>launchChat('Aşağıdaki '+(st.type==='player'?'futbolcuları':'takımları')+' aynı sezon/kapsam uyarılarıyla karşılaştır. İstatistiklerde eksik olanı sıfır kabul etme; veri yok de. Güçlü yön, zayıf yön, rol/taktik uyumu ve hangi ölçütte kimin öne çıktığını açıkla. Veriler: '+JSON.stringify(items)));
   };
   const openMultiComparison=async(type)=>{
