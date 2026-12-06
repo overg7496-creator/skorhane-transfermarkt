@@ -2477,7 +2477,7 @@ function evHTML(m,view){
   const rows=ordered.map(item=>{
     const e=item.e,t=eventType(e),ownGoal=matchEventIsOwnGoal(e),timelineItem=goalTimeline&&goalTimeline.events.get(e);
     const eventSides=matchEventGoalSides(m,e),actorSide=matchEventActorSide(m,e);
-    const side=timelineItem?timelineItem.displaySide:(ownGoal?(item.providerCreditSide||eventSides.creditSide||eventSides.displaySide||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
+    const side=timelineItem?timelineItem.displaySide:(ownGoal?(eventSides.creditSide||item.providerCreditSide||eventSides.displaySide||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
     const team=side==='away'?away.name:home.name;
     const minute=item.minuteLabel||'—';
     const p=actor(e.player||e.scorer),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player);
@@ -3944,7 +3944,7 @@ function matchGoalScoreTimeline(match,events){
       const sides=matchEventGoalSides(match,event),own=matchEventIsOwnGoal(event);
       const homeDelta=eventScore?eventScore.home-previousProviderScore.home:0,awayDelta=eventScore?eventScore.away-previousProviderScore.away:0;
       const scoreSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
-      const creditSide=own?(scoreSide||sides.creditSide):(sides.creditSide||scoreSide);
+      const creditSide=own?(sides.creditSide||scoreSide):(sides.creditSide||scoreSide);
       if(creditSide!=='home'&&creditSide!=='away')return null;
       score[creditSide]++;
       const actorSide=matchEventActorSide(match,event);
@@ -3975,7 +3975,7 @@ function matchGoalScorerSide(m,side){
     const detail=String(e.detail||e.description||e.comments||'').toLowerCase();
     if(/missed|disallow|cancel|no goal/.test(detail))return;
     const own=matchEventIsOwnGoal(e),actorSide=matchEventActorSide(m,e),sides=matchEventGoalSides(m,e);
-    const displaySide=own?(scoreSide||sides.creditSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
+    const displaySide=own?(sides.creditSide||scoreSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
     if(displaySide!==side)return;
     const player=e.player||e.scorer||{},name=String(player.name||player.full_name||player.short_name||player.player_name||'').trim();if(!name)return;
     const key=playerNameKey(name).split(/\s+/).filter(Boolean).sort().join(' ');
