@@ -11115,24 +11115,34 @@ export default {
     try {
       let res;
       if (p === "/pitch-league-catalog") {
-        const listing=await cached("pitch:league-list:v3",async()=>({body:await pitchApiJSON(env,"/v1/leagues"),ttl:21600}));
-        const raw=Array.isArray(listing.body)?listing.body:(listing.body&&(listing.body.leagues||listing.body.data&&listing.body.data.leagues))||[];
+        let listingError="";
+        let raw=[];
+        try{
+          const listing=await cached("pitch:league-list:v4",async()=>({body:await pitchApiJSON(env,"/v1/leagues"),ttl:21600}));
+          raw=Array.isArray(listing.body)?listing.body:(listing.body&&(listing.body.leagues||listing.body.data&&listing.body.data.leagues))||[];
+        }catch(error){listingError=String(error&&error.message||error).slice(0,220);}
         const candidates=await Promise.all(Object.entries(META).map(async([code,meta])=>{
+          if(!raw.length)return {id:"",code,name:String(meta&&meta[2]||code),country:String(meta&&meta[3]||""),available:false,error:listingError||"PitchAPI lig kataloğu şu anda yanıt vermiyor."};
           try{
             const info=await pitchLeagueInfoForCode(env,code,"",raw);
-            return {id:String(info.id),code,name:String(meta&&meta[2]||info.name||code),country:String(meta&&meta[3]||""),error:""};
+            return {id:String(info.id),code,name:String(meta&&meta[2]||info.name||code),country:String(meta&&meta[3]||""),available:true,error:""};
           }catch(error){
-            return {id:"",code,name:String(meta&&meta[2]||code),country:String(meta&&meta[3]||""),error:String(error&&error.message||error).slice(0,180)};
+            return {id:"",code,name:String(meta&&meta[2]||code),country:String(meta&&meta[3]||""),available:false,error:String(error&&error.message||error).slice(0,180)};
           }
         }));
-        const seen=new Set(),leagues=[],missing=[];
+        const usedIds=new Set(),leagues=[],missing=[];
         for(const item of candidates){
-          if(!item.id){missing.push({code:item.code,name:item.name,reason:item.error||"PitchAPI kataloğunda eşleşme bulunamadı."});continue;}
-          if(seen.has(item.id)){missing.push({code:item.code,name:item.name,reason:"Aynı PitchAPI lig kimliği başka bir ligle eşleşti."});continue;}
-          seen.add(item.id);const {id,error,...row}=item;leagues.push(row);
+          let row={code:item.code,name:item.name,country:item.country,available:item.available===true,providerId:item.id||""};
+          if(row.available&&usedIds.has(row.providerId)){
+            row.available=false;row.providerId="";item.error="Aynı PitchAPI lig kimliği başka bir ligle eşleşti.";
+          }
+          if(row.available)usedIds.add(row.providerId);
+          else missing.push({code:item.code,name:item.name,reason:item.error||"PitchAPI lig eşleşmesi bulunamadı."});
+          leagues.push(row);
         }
         leagues.sort((a,b)=>a.country.localeCompare(b.country,"tr")||a.name.localeCompare(b.name,"tr"));
-        return json({source:"PitchAPI",count:leagues.length,providerCount:raw.length,expectedCount:77,complete:leagues.length===77,missingCount:missing.length,missing,leagues});
+        const availableCount=leagues.filter(item=>item.available).length;
+        return json({source:"PitchAPI",count:leagues.length,availableCount,providerCount:raw.length,expectedCount:Object.keys(META).length,complete:availableCount===Object.keys(META).length,missingCount:missing.length,upstreamError:listingError,missing,leagues});
       }
       if (p === "/fixtures") {
         const date = q.get("date") || todayTR;
