@@ -51,7 +51,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("teamParts.length?(teamMatches.length===1?teamMatches[0]:null):(candidates.length===1?candidates[0]:null)", WORKER)
         self.assertIn('marketRaw==null||marketRaw===""', WORKER)
         self.assertIn("await tmEnrichScoutingRows(env, rows)", WORKER)
-        self.assertIn("Math.min(8, Number(requestedLimit) || 8)", WORKER)
+        self.assertIn("Math.min(10, Number(requestedLimit) || 10)", WORKER)
         self.assertIn("offset+=60", WORKER)
 
     def test_scouting_filters_are_client_side_and_keep_player_identity(self):
@@ -61,8 +61,32 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn('data-scout-filter="maxMarketValue"', HTML)
         self.assertIn("row.tmId||''", HTML)
         self.assertIn("playerLink.dataset.playerTmId||''", HTML)
-        self.assertIn("if(key==='position')cur.position=value", HTML)
+        self.assertIn("if(key==='position'){const selected=Array.from(scoutFilter.selectedOptions||[]).map(option=>option.value).filter(Boolean);cur.positions=selected.includes('all')?[]:selected.filter(item=>item!=='all');}", HTML)
+        self.assertIn("selectedPositions.includes(scoutPositionCode(row.position))", HTML)
         self.assertIn("else if(key==='maxMarketValue')cur.maxMarketValue=value", HTML)
+
+    def test_scouting_waits_for_complete_season_and_77_league_totals(self):
+        self.assertIn("skorhane-scouting-v2", HTML)
+        self.assertIn("const complete=view.failedMatches===0", HTML)
+        self.assertIn("view.rows=pitchMetricRowsFromMap(view.map,metric)", HTML)
+        self.assertIn("result&&result.complete!==true", HTML)
+        self.assertIn("rows.length!==77", HTML)
+        self.assertIn('cur.code=value', HTML)
+        self.assertIn("scanAll?catalogue.slice()", HTML)
+        self.assertIn("scoutLeagueSearchTimer=setTimeout", HTML)
+        self.assertIn("loadScoutingBatch(view,true)", HTML)
+        self.assertIn("Math.min(10, Number(requestedLimit) || 10)", WORKER)
+
+    def test_match_own_goal_running_score_and_stats_tab_loading_are_explicit(self):
+        self.assertIn("const runningScoreOf=event=>", HTML)
+        self.assertIn("item.providerCreditSide", HTML)
+        self.assertIn("matchEventActorSide(m,e)", HTML)
+        self.assertIn("source.score.home??source.score.home_score", WORKER)
+        self.assertIn("loadMatchStatistics(cur,true)", HTML)
+        self.assertIn("await loadPitchMatchEnrichment(view,true)", HTML)
+        self.assertIn("match-pressure-axis", HTML)
+        self.assertIn('stop-color="#4fd38c"', HTML)
+        self.assertIn('stop-color="#ef646b"', HTML)
 
     def test_live_advanced_analytics_are_lazy_and_refresh_the_active_panel(self):
         self.assertIn("my.pitchAnalyticsAt=Date.now()", HTML)
