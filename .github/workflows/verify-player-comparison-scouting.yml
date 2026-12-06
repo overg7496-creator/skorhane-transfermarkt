@@ -1,6 +1,9 @@
 name: Verify SkorHane player comparison and scouting changes
 
 on:
+  push:
+    branches:
+      - feature/player-compare-scouting-upgrades-20261206
   pull_request:
     branches:
       - fix/match-event-integrity-photos-stats-performance-20261206
