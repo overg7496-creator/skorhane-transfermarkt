@@ -2370,6 +2370,7 @@ function evHTML(m){
   const validFinal=finalHomeRaw!=null&&finalAwayRaw!=null&&finalHomeRaw!==''&&finalAwayRaw!==''&&Number.isFinite(finalHome)&&Number.isFinite(finalAway)&&finalHome>=0&&finalAway>=0;
   const isFailedGoalEvent=e=>/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty saved|goal ruled out|ruled out|overturned/i.test(String([e&&e.detail,e&&e.comments,e&&e.description,e&&e.type,e&&e.event_type].filter(Boolean).join(' ')));
   const goalItems=ordered.filter(item=>eventType(item.e)==='goal'&&!isFailedGoalEvent(item.e));
+  const goalTimeline=matchGoalScoreTimeline(m,E);
   const resolvedSides=new Map();let knownHome=0,knownAway=0;
   const runningScoreOf=event=>{
     const score=event&&event.score&&typeof event.score==='object'?event.score:{};
@@ -2379,7 +2380,8 @@ function evHTML(m){
     return home!=null&&away!=null&&Number.isInteger(h)&&Number.isInteger(a)&&h>=0&&a>=0?{home:h,away:a}:null;
   };
   for(const item of goalItems){
-    const side=matchEventGoalSides(m,item.e).creditSide;
+    const timelineItem=goalTimeline&&goalTimeline.events.get(item.e);
+    const side=timelineItem?timelineItem.creditSide:matchEventGoalSides(m,item.e).creditSide;
     if(side){resolvedSides.set(item,side);if(side==='home')knownHome++;else knownAway++;}
   }
   let remainingHome=validFinal?Math.max(0,finalHome-knownHome):0,remainingAway=validFinal?Math.max(0,finalAway-knownAway):0;
@@ -2387,31 +2389,38 @@ function evHTML(m){
   for(const item of ordered){
     const eventScore=runningScoreOf(item.e),isGoal=eventType(item.e)==='goal'&&!isFailedGoalEvent(item.e);
     if(isGoal){
-      const homeDelta=eventScore?eventScore.home-previousEventScore.home:0;
-      const awayDelta=eventScore?eventScore.away-previousEventScore.away:0;
-      let side=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':resolvedSides.get(item)||'';
-      if(!side&&validFinal){
-        if(remainingHome>0&&(remainingHome>=remainingAway||remainingAway===0)){side='home';remainingHome--;}
-        else if(remainingAway>0){side='away';remainingAway--;}
-      }
-      if(!side)side=item.side==='away'?'away':'home';
-      item.resolvedSide=side;
-      if(eventScore){
-        runningScore={home:eventScore.home,away:eventScore.away};
-        item.scoreText=eventScore.home+'–'+eventScore.away;
-        item.providerCreditSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
+      const timelineItem=goalTimeline&&goalTimeline.events.get(item.e);
+      if(timelineItem){
+        item.resolvedSide=timelineItem.creditSide;item.providerCreditSide=timelineItem.creditSide;
+        runningScore={home:timelineItem.home,away:timelineItem.away};
+        item.scoreText=timelineItem.home+'–'+timelineItem.away;
       }else{
-        runningScore[side]++;
-        item.scoreText=runningScore.home+'–'+runningScore.away;
+        const homeDelta=eventScore?eventScore.home-previousEventScore.home:0;
+        const awayDelta=eventScore?eventScore.away-previousEventScore.away:0;
+        let side=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':resolvedSides.get(item)||'';
+        if(!side&&validFinal){
+          if(remainingHome>0&&(remainingHome>=remainingAway||remainingAway===0)){side='home';remainingHome--;}
+          else if(remainingAway>0){side='away';remainingAway--;}
+        }
+        if(!side)side=item.side==='away'?'away':'home';
+        item.resolvedSide=side;
+        if(eventScore){
+          runningScore={home:eventScore.home,away:eventScore.away};
+          item.scoreText=eventScore.home+'–'+eventScore.away;
+          item.providerCreditSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
+        }else{
+          runningScore[side]++;
+          item.scoreText=runningScore.home+'–'+runningScore.away;
+        }
       }
     }
     if(eventScore)previousEventScore=eventScore;
   }
   let currentHalf='';
   const rows=ordered.map(item=>{
-    const e=item.e,t=eventType(e),ownGoal=!!(e.is_own_goal===true||e.own_goal===true||e.is_own_goal===1||e.own_goal===1)||/own goal|own-goal|own_goal|kendi kalesine gol/i.test([e.detail,e.description,e.comments,e.type,e.event_type].filter(Boolean).join(' '));
+    const e=item.e,t=eventType(e),ownGoal=matchEventIsOwnGoal(e),timelineItem=goalTimeline&&goalTimeline.events.get(e);
     const eventSides=matchEventGoalSides(m,e),actorSide=matchEventActorSide(m,e);
-    const side=ownGoal?(actorSide||(item.providerCreditSide?(item.providerCreditSide==='home'?'away':'home'):eventSides.displaySide)||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e));
+    const side=timelineItem?timelineItem.displaySide:(ownGoal?(actorSide||(item.providerCreditSide?(item.providerCreditSide==='home'?'away':'home'):eventSides.displaySide)||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
     const team=side==='away'?away.name:home.name;
     const minute=item.minuteLabel||'—';
     const p=actor(e.player||e.scorer),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player);
@@ -3838,6 +3847,45 @@ function matchEventGoalSides(match,event){
     if(feedSide)return {displaySide:feedSide==='home'?'away':'home',creditSide:feedSide};
   }
   const side=actorSide||feedSide;return {displaySide:side,creditSide:side};
+}
+function matchGoalScoreTimeline(match,events){
+  const list=Array.isArray(events)?events:mergeMatchEventHistory([],match&&match.events||[]);
+  const current=match&&match.goals||{},finalHome=Number(current.home),finalAway=Number(current.away);
+  if(current.home==null||current.away==null||!Number.isInteger(finalHome)||!Number.isInteger(finalAway)||finalHome<0||finalAway<0)return null;
+  const minuteOf=e=>{const time=e&&e.time||{},raw=time.elapsed??e&&e.elapsed??e&&e.minute??null;const value=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(value)?value:999;};
+  const failed=e=>/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty saved|goal ruled out|ruled out|overturned/i.test(String([e&&e.detail,e&&e.comments,e&&e.description,e&&e.type,e&&e.event_type].filter(Boolean).join(' ')));
+  const isGoal=e=>/goal|penalty/i.test(String([e&&e.type,e&&e.event_type,e&&e.detail,e&&e.description,e&&e.goal_type,e&&e.goalType].filter(Boolean).join(' ')))&&!failed(e);
+  const goals=list.filter(isGoal);
+  if(!goals.length||goals.length!==finalHome+finalAway)return null;
+  const ordered=list.map((event,index)=>({event,index,minute:minuteOf(event)})).sort((a,b)=>a.minute-b.minute||a.index-b.index);
+  const previousProviderScore={home:0,away:0},score={home:0,away:0},eventsMap=new Map();
+  const readScore=e=>{
+    const nested=e&&e.score&&typeof e.score==='object'?e.score:{};
+    const rawHome=e&&(e.scoreHome??e.score_home??nested.home??nested.home_score??nested.homeScore),rawAway=e&&(e.scoreAway??e.score_away??nested.away??nested.away_score??nested.awayScore);
+    const home=Number(rawHome),away=Number(rawAway);
+    return rawHome!=null&&rawAway!=null&&Number.isInteger(home)&&Number.isInteger(away)&&home>=0&&away>=0?{home,away}:null;
+  };
+  for(const row of ordered){
+    const event=row.event,eventScore=readScore(event);
+    if(isGoal(event)){
+      const sides=matchEventGoalSides(match,event),own=matchEventIsOwnGoal(event);
+      const homeDelta=eventScore?eventScore.home-previousProviderScore.home:0,awayDelta=eventScore?eventScore.away-previousProviderScore.away:0;
+      const scoreSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
+      const creditSide=sides.creditSide||scoreSide;
+      if(creditSide!=='home'&&creditSide!=='away')return null;
+      score[creditSide]++;
+      const actorSide=matchEventActorSide(match,event);
+      const displaySide=own?(actorSide||sides.displaySide||(creditSide==='home'?'away':'home')):(actorSide||sides.displaySide||creditSide);
+      eventsMap.set(event,{creditSide,displaySide,home:score.home,away:score.away});
+    }
+    if(eventScore){previousProviderScore.home=eventScore.home;previousProviderScore.away=eventScore.away;}
+  }
+  if(score.home+score.away!==finalHome+finalAway)return null;
+  return {home:score.home,away:score.away,events:eventsMap};
+}
+function matchGoalsFromEvents(match){
+  const timeline=matchGoalScoreTimeline(match);
+  return timeline?{home:timeline.home,away:timeline.away}:null;
 }
 function matchGoalScorerSide(m,side){
   const team=m.teams&&m.teams[side];if(!team)return [];
