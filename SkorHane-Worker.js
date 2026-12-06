@@ -2969,7 +2969,7 @@ async function tsdbMatchStats(home, away, date, exhaustive = true, ttl = 21600) 
 async function apiFootballMatchStatsForMatch(env,homeName,awayName,date,ttl=21600) {
   if(!apiFootballKey(env)||!homeName||!awayName)return [];
   const day=String(date||"").slice(0,10);
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return [];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return [];
   const listed=await cached("af:match-stat-fixtures:v1:"+day,async()=>({body:await apiFootballPaged(env,"/fixtures",{date:day,timezone:"UTC"},8),ttl:3600}));
   const rows=listed.body&&listed.body.response||[];
   const target=Date.parse(date);
@@ -2985,7 +2985,7 @@ async function apiFootballMatchStatsForMatch(env,homeName,awayName,date,ttl=2160
   }).filter(Boolean).sort((a,b)=>a.delta-b.delta||Number(b.direct)-Number(a.direct));
   const fixture=candidates[0]&&candidates[0].item;
   const fixtureId=String(fixture&&fixture.fixture&&fixture.fixture.id||"");
-  if(!/^\\d+$/.test(fixtureId))return [];
+  if(!/^\d+$/.test(fixtureId))return [];
   const response=await cached("af:match-team-statistics:v1:"+fixtureId,async()=>({body:await apiFootballJSON(env,"/fixtures/statistics",{fixture:fixtureId}),ttl}));
   const sourceRows=response.body&&response.body.response||[];
   const homeId=String(fixture.teams&&fixture.teams.home&&fixture.teams.home.id||"");
@@ -8576,7 +8576,7 @@ function pitchEventToApp(event, teams) {
     ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||
     ownKind(details.goal_type)||ownKind(details.goalType)||ownKind(metadata.goal_type)||ownKind(metadata.goalType)||
     /own goal|own-goal|own_goal|kendi kalesine/.test(detailText)||/(^| )og($| )/.test(detailText);
-  const isSub=/substitution|substitute|(^| )sub($| )|sub in|sub out/.test(typeKey);
+  const isSub=/substitution|substitute|\\bsubst\\b|(^| )sub($| )|sub in|sub out/.test(typeKey);
   const isGoal=/goal|penalty/.test(typeKey)||ownGoal||(!typeKey&&/goal|penalty/.test(detailText));
   const isCard=!isGoal&&!isSub&&(/card|yellow|red/.test(typeKey)||(!typeKey&&/yellow card|red card|second yellow/.test(detailText)));
   const isVar=!isGoal&&!isSub&&!isCard&&/var/.test(typeKey);
