@@ -9515,8 +9515,10 @@ function pitchExpectedMissingAnalytics(error) {
 function pitchEventPlayerMetricRows(events, metric) {
   const rows=[],seen=new Set();
   for(const ev of pitchUnwrapList(events,["events"])){
-    const type=pitchNorm([ev&&ev.event_type,ev&&ev.type,ev&&ev.detail,ev&&ev.description,ev&&ev.comment].filter(Boolean).join(" "));
-    const ownGoal=!!(ev&&(ev.is_own_goal===true||ev.is_own_goal===1||String(ev.is_own_goal).toLowerCase()==="true"))||/own goal|own-goal|own_goal|kendi kalesine/.test(type);
+    const details=ev&&ev.details&&typeof ev.details==="object"?ev.details:{},metadata=ev&&ev.metadata&&typeof ev.metadata==="object"?ev.metadata:{};
+    const type=pitchNorm([ev&&ev.event_type,ev&&ev.type,ev&&ev.detail,ev&&ev.description,ev&&ev.comment,ev&&ev.goal_type,ev&&ev.goalType,ev&&ev.goal_type_name,details.goal_type,details.goalType,metadata.goal_type,metadata.goalType].filter(Boolean).join(" "));
+    const truth=value=>value===true||value===1||String(value||"").toLowerCase()==="true";
+    const ownGoal=!!(ev&&(truth(ev.is_own_goal)||truth(ev.own_goal)||truth(ev.isOwnGoal)||truth(ev.ownGoal)||truth(details.is_own_goal)||truth(details.isOwnGoal)||truth(metadata.is_own_goal)||truth(metadata.isOwnGoal)))||/own goal|own-goal|own_goal|kendi kalesine|(^| )og($| )/.test(type);
     const failedGoal=/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty missed|penalty saved|saved penalty|goal ruled out|ruled out|overturned|committed|conceded|won|goal kick|goalkeeper/.test(type);
     const explicitGoal=!!(ev&&(ev.is_goal===true||ev.is_goal===1||String(ev.is_goal).toLowerCase()==="true"));
     // Do not count text such as "goal kick", "goalkeeper save" or "penalty awarded" as a goal.
@@ -9525,10 +9527,10 @@ function pitchEventPlayerMetricRows(events, metric) {
     const goal=!ownGoal&&!failedGoal&&(explicitGoal||namedScoredGoal||(penaltyFlag&&type.includes("penalty")));
     if(metric==="goals"||metric==="assists"){
       if(!goal)continue;
-      const actorRaw=metric==="goals"?(ev&&(ev.player||ev.scorer||ev.actor||ev.goal_scorer)||{}):(ev&&(ev.assist_player||ev.assist||ev.assisted_by||ev.assistPlayer)||{});
+      const actorRaw=metric==="goals"?(ev&&(ev.player||ev.scorer||ev.actor||ev.goal_scorer)||{}):(ev&&(ev.assist_player||ev.assist||ev.assisted_by||ev.assistPlayer||ev.assisting_player||ev.assist_person||ev.goal_assist||ev.assist_player_name||ev.assist_name||details.assist||details.assist_player||metadata.assist||metadata.assist_player)||{});
       const actor=typeof actorRaw==="string"?{name:actorRaw}:actorRaw||{};
       const id=String(actor.id||actor.player_id||(metric==="goals"?(ev&& (ev.player_id||ev.scorer_id||ev.actor_id)):(ev&&(ev.assist_player_id||ev.assist_id)))||"");
-      const name=String(actor.name||actor.full_name||actor.short_name||(metric==="goals"?(ev&&(ev.player_name||ev.scorer_name)):(ev&&(ev.assist_player_name||ev.assist_name)))||"");
+      const name=String(actor.name||actor.full_name||actor.short_name||(metric==="goals"?(ev&&(ev.player_name||ev.scorer_name)):(ev&&(ev.assist_player_name||ev.assist_name||ev.assisted_by_name)))||"");
       if(!id&&!name)continue;
       const teamId=String(ev&& (ev.team_id||ev.team&&ev.team.id||ev.teamId)||"");
       const minuteValue=ev&&(ev.minute!=null?ev.minute:ev.time&&ev.time.elapsed!=null?ev.time.elapsed:ev.time);const minute=String(minuteValue==null?"":minuteValue);
