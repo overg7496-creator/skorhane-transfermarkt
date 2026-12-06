@@ -2010,6 +2010,7 @@ async function loadMatchStatistics(view,forceRefresh=true){
       const queryFor=(source,refresh)=>new URLSearchParams({
         id:source&&source.pitch&&/^m_[A-Za-z0-9]{6}$/.test(String(source.pitch.id||source.pitch.matchId||''))?String(source.pitch.id||source.pitch.matchId):'',
         fixture:String(source&&source.fixture&&source.fixture.id||''),
+        code:matchLeagueCode(source)||'',
         home:source&&source.teams&&source.teams.home&&source.teams.home.name||'Ev Sahibi',
         away:source&&source.teams&&source.teams.away&&source.teams.away.name||'Deplasman',
         homeId:String(source&&source.teams&&source.teams.home&&source.teams.home.id||''),
