@@ -1647,7 +1647,7 @@ async function leagueFixtures(env, code, year) {
   return [];
 }
 function fixtureTeamKey(value) {
-  const ignored = new Set(["fc","cf","sc","ac","afc","club","football","calcio","sociedad","deportivo"]);
+  const ignored = new Set(["fc","cf","sc","ac","afc","club","football","calcio"]);
   const tokens = nkp(value).split(" ").filter(Boolean).filter(token => !ignored.has(token));
   const aliases = {"elche cf":"elche","elche fc":"elche","athletic bilbao":"athletic club"};
   const key=tokens.join(" ");
@@ -11785,7 +11785,7 @@ export default {
         const id=String(q.get("id")||"").trim(),home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100),homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40),date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
         if(!/^m_[A-Za-z0-9]{6}$/.test(id)||!home||!away)return json({error:"Geçersiz maç kimliği veya takım bilgisi."},400);
         const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status),refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
-        res=await cached("pitch:match-statistics:v2:"+id+refreshToken,async()=>{
+        res=await cached("pitch:match-statistics:v3:"+id+refreshToken,async()=>{
           const teams=[{id:homeId||"h",name:home},{id:awayId||"a",name:away}];
           let statistics=[],source="PitchAPI",errorText="";
           if(live){
