@@ -1035,9 +1035,20 @@ async function prefetchFixtureDay(day){
     if(parts.some(part=>part!==null))writeFixtureDayCache(day,dedupe(parts.filter(Boolean).flat()));
   }finally{fixturePrefetching.delete(day);}
 }
+const adjacentPrefetchStarted=new Set();
 function prefetchAdjacentFixtureDays(day){
-  const base=new Date(day+'T12:00:00');if(Number.isNaN(base.getTime()))return;
-  [-1,1].forEach(offset=>{const target=new Date(base);target.setDate(target.getDate()+offset);const key=ymd(target);if(!document.hidden)prefetchFixtureDay(key);});
+  const base=new Date(day+'T12:00:00');if(Number.isNaN(base.getTime())||adjacentPrefetchStarted.has(day))return;
+  const run=async()=>{
+    if(document.hidden||sheetOpen||state.requesting)return;
+    adjacentPrefetchStarted.add(day);
+    for(const offset of [1,-1]){
+      if(document.hidden||sheetOpen)return;
+      const target=new Date(base);target.setDate(target.getDate()+offset);
+      await prefetchFixtureDay(ymd(target));
+    }
+  };
+  if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(()=>run(),{timeout:5000});
+  else setTimeout(()=>run(),1800);
 }
 
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1301,7 +1312,7 @@ const trVal=(k,v)=>{
 };
 
 /* ---------- Maç listesi ---------- */
-let loadSeq=0,refreshQueued=false,homeRefreshTimer=null;
+let loadSeq=0,refreshQueued=false,refreshQueuedDay='',homeRefreshTimer=null;
 const PARTS=4;                                  // sunucudaki ESPN lig grubu sayısı (worker.js ile aynı); 's' = SportScore
 /* Aynı maç iki kaynaktan gelirse ESPN'inkini tut (lig adı/ülke/sıralama daha iyi); eşleştirme: takım adları + başlama saati */
 const teamAliasKey=value=>{
@@ -1336,7 +1347,7 @@ function dedupe(list){
   }
   const out=[];
   const sameTeam=(a,b)=>{
-    const x=pitchClientTeamKey(a),y=pitchClientTeamKey(b);
+    const x=teamAliasKey(a),y=teamAliasKey(b);
     return !!x&&!!y&&(x===y||(Math.min(x.length,y.length)>=6&&(x.includes(y)||y.includes(x))));
   };
   for(const m of unique.values()){
@@ -1368,9 +1379,10 @@ function dedupe(list){
   return out.sort((a,b)=>{const d=Date.parse(a.fixture.date)-Date.parse(b.fixture.date);if(d)return d;const l=String(a.league&&a.league.name||'').localeCompare(String(b.league&&b.league.name||''),'tr');if(l)return l;const home=String(a.teams.home.name||'').localeCompare(String(b.teams.home.name||''),'tr');return home||String(a.fixture.id).localeCompare(String(b.fixture.id));});
 }
 async function load(silent){
-  if(silent&&state.requesting){refreshQueued=true;return;}
-  const my=++loadSeq, day=ymd(state.date);
-  state.requesting=true;state.cacheFallback=false;
+  const day=ymd(state.date);
+  if(state.requesting&&state.requestingDay===day){refreshQueued=true;refreshQueuedDay=day;return;}
+  const my=++loadSeq;
+  state.requesting=true;state.requestingDay=day;state.cacheFallback=false;
   const immediateCache=!silent?readFixtureDayCache(day):[];
   if(!silent&&hasFixtureDayCache(day)){
     state.data=dedupe(immediateCache);state.partial=0;state.loading=true;state.cacheFallback=true;
@@ -1421,7 +1433,13 @@ async function load(silent){
     render();dismissSplash();
     prefetchAdjacentFixtureDays(day);
   }finally{
-    if(my===loadSeq){state.requesting=false;if(refreshQueued){refreshQueued=false;setTimeout(()=>{if(!document.hidden&&isToday()&&!sheetOpen)load(true)},250);}}
+    if(my===loadSeq){
+      state.requesting=false;state.requestingDay='';
+      if(refreshQueued){
+        const queuedDay=refreshQueuedDay||day;refreshQueued=false;refreshQueuedDay='';
+        setTimeout(()=>{if(!document.hidden&&!sheetOpen&&queuedDay===ymd(state.date))load(true)},250);
+      }
+    }
   }
 }
 function filtered(){
