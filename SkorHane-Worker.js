@@ -8518,9 +8518,12 @@ function pitchLineupSide(side, team) {
 }
 function pitchEventToApp(event, teams) {
   const source=event&&typeof event==="object"?event:{};
-  const raw=String(source.event_type||source.type||""),n=pitchNorm([raw,source.detail,source.description,source.comments].filter(Boolean).join(" "));
+  const detailBag=source.details&&typeof source.details==="object"?source.details:{},metaBag=source.metadata&&typeof source.metadata==="object"?source.metadata:{};
+  const raw=String(source.event_type||source.type||""),ownDescriptor=[raw,source.detail,source.description,source.comments,source.goal_type,source.goalType,source.goal_type_name,source.type_detail,detailBag.goal_type,detailBag.goalType,metaBag.goal_type,metaBag.goalType].filter(Boolean).join(" ");
+  const n=pitchNorm(ownDescriptor);
   const flag=value=>value===true||value===1||String(value||"").toLowerCase()==="true";
-  const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||/own goal|own-goal|own_goal|kendi kalesine/.test(n);
+  const ownKind=value=>/^(?:og|own|own goal|own-goal|own_goal|own goal scored)$/.test(pitchNorm(value));
+  const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||flag(source.isOwnGoal)||flag(source.ownGoal)||flag(detailBag.is_own_goal)||flag(detailBag.own_goal)||flag(detailBag.isOwnGoal)||flag(detailBag.ownGoal)||flag(metaBag.is_own_goal)||flag(metaBag.own_goal)||flag(metaBag.isOwnGoal)||flag(metaBag.ownGoal)||ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||ownKind(detailBag.goal_type)||ownKind(detailBag.goalType)||ownKind(metaBag.goal_type)||ownKind(metaBag.goalType)||/own goal|own-goal|own_goal|kendi kalesine/.test(n)||/(^| )og($| )/.test(n);
   const person=value=>{
     if(typeof value==="string")return {name:value.trim()};
     if(!value||typeof value!=="object")return null;
@@ -8531,7 +8534,7 @@ function pitchEventToApp(event, teams) {
   };
   const firstPerson=values=>{for(const value of values){const parsed=person(value);if(parsed&&(parsed.name||parsed.id))return parsed;}return null;};
   let type="other",detail=String(source.detail||source.description||raw);
-  if(/goal|penalty/.test(n)){type="Goal";detail=ownGoal?"Own Goal":flag(source.is_penalty)?"Penalty":detail||raw;}
+  if(/goal|penalty/.test(n)||ownGoal){type="Goal";detail=ownGoal?"Own Goal":flag(source.is_penalty)?"Penalty":detail||raw;}
   else if(n.includes("yellow")||n.includes("red")||n.includes("card")){type="Card";detail=/second/.test(n)?"Second Yellow":n.includes("red")?"Red Card":"Yellow Card";}
   else if(n.includes("substitution")||/\bsub\b/.test(n)){type="subst";detail="Substitution";}
   else if(n.includes("var")){type="var";}
@@ -8539,8 +8542,7 @@ function pitchEventToApp(event, teams) {
   const team=Array.isArray(teams)?teams.find(t=>String(t.id)===teamId)||null:null;
   const p=firstPerson([source.player,source.scorer,source.actor,source.person,source.player_name,source.scorer_name]);
   const playerName=p&&p.name||String(source.player_name||source.scorer_name||"").trim(),playerId=p&&p.id||source.player_id||source.scorer_id||"";
-  const detailBag=source.details&&typeof source.details==="object"?source.details:{},metaBag=source.metadata&&typeof source.metadata==="object"?source.metadata:{};
-  const assist=/goal|penalty/.test(n)?firstPerson([source.assist_player,source.assist,source.assisted_by,source.assistPlayer,source.assisting_player,source.assist_person,source.goal_assist,source.assist_player_name,source.assist_name,source.assisted_by_name,detailBag.assist,detailBag.assist_player,metaBag.assist,metaBag.assist_player]):null;
+  const assist=/goal|penalty/.test(n)||ownGoal?firstPerson([source.assist_player,source.assist,source.assisted_by,source.assistPlayer,source.assisting_player,source.assist_person,source.goal_assist,source.assist_player_name,source.assist_name,source.assisted_by_name,detailBag.assist,detailBag.assist_player,metaBag.assist,metaBag.assist_player]):null;
   const incoming=firstPerson([source.sub_in_player,source.player_in,source.substitute,source.in_player]);
   return {
     eventId:String(source.id||source.event_id||source.uuid||""),eventSourceType:raw,type,detail,is_own_goal:ownGoal,
@@ -8554,9 +8556,12 @@ function pitchEventToApp(event, teams) {
   };
 }
 function pitchStatsToApp(stats, teams) {
-  const periods = Array.isArray(stats && stats.periods) ? stats.periods : [];
-  const all = periods.find(p => pitchNorm(p.period) === "all") || periods[0];
-  const groups = Array.isArray(all && all.groups) ? all.groups : [];
+  const root=stats&&typeof stats==="object"?(stats.data||stats.result||stats.payload||stats):{};
+  const candidates=[root,root&&root.stats,root&&root.statistics,root&&root.data,root&&root.data&&root.data.stats].filter(Boolean);
+  const periodSource=candidates.find(value=>Array.isArray(value.periods))||{};
+  const periods=Array.isArray(periodSource.periods)?periodSource.periods:[];
+  const all=periods.find(p=>pitchNorm(p.period)==="all")||periods[0];
+  const groups=Array.isArray(all&&all.groups)?all.groups:Array.isArray(all&&all.statistics)?all.statistics:[];
   const values = [];
   for (const group of groups) for (const item of (Array.isArray(group.items) ? group.items : [])) {
     if (!item || !item.title) continue;
@@ -9513,8 +9518,10 @@ function pitchExpectedMissingAnalytics(error) {
 function pitchEventPlayerMetricRows(events, metric) {
   const rows=[],seen=new Set();
   for(const ev of pitchUnwrapList(events,["events"])){
-    const type=pitchNorm([ev&&ev.event_type,ev&&ev.type,ev&&ev.detail,ev&&ev.description,ev&&ev.comment].filter(Boolean).join(" "));
-    const ownGoal=!!(ev&&(ev.is_own_goal===true||ev.is_own_goal===1||String(ev.is_own_goal).toLowerCase()==="true"))||/own goal|own-goal|own_goal|kendi kalesine/.test(type);
+    const details=ev&&ev.details&&typeof ev.details==="object"?ev.details:{},metadata=ev&&ev.metadata&&typeof ev.metadata==="object"?ev.metadata:{};
+    const type=pitchNorm([ev&&ev.event_type,ev&&ev.type,ev&&ev.detail,ev&&ev.description,ev&&ev.comment,ev&&ev.goal_type,ev&&ev.goalType,ev&&ev.goal_type_name,details.goal_type,details.goalType,metadata.goal_type,metadata.goalType].filter(Boolean).join(" "));
+    const truth=value=>value===true||value===1||String(value||"").toLowerCase()==="true";
+    const ownGoal=!!(ev&&(truth(ev.is_own_goal)||truth(ev.own_goal)||truth(ev.isOwnGoal)||truth(ev.ownGoal)||truth(details.is_own_goal)||truth(details.own_goal)||truth(details.isOwnGoal)||truth(details.ownGoal)||truth(metadata.is_own_goal)||truth(metadata.own_goal)||truth(metadata.isOwnGoal)||truth(metadata.ownGoal)))||/own goal|own-goal|own_goal|kendi kalesine|(^| )og($| )/.test(type);
     const failedGoal=/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty missed|penalty saved|saved penalty|goal ruled out|ruled out|overturned|committed|conceded|won|goal kick|goalkeeper/.test(type);
     const explicitGoal=!!(ev&&(ev.is_goal===true||ev.is_goal===1||String(ev.is_goal).toLowerCase()==="true"));
     // Do not count text such as "goal kick", "goalkeeper save" or "penalty awarded" as a goal.
@@ -9523,10 +9530,10 @@ function pitchEventPlayerMetricRows(events, metric) {
     const goal=!ownGoal&&!failedGoal&&(explicitGoal||namedScoredGoal||(penaltyFlag&&type.includes("penalty")));
     if(metric==="goals"||metric==="assists"){
       if(!goal)continue;
-      const actorRaw=metric==="goals"?(ev&&(ev.player||ev.scorer||ev.actor||ev.goal_scorer)||{}):(ev&&(ev.assist_player||ev.assist||ev.assisted_by||ev.assistPlayer)||{});
+      const actorRaw=metric==="goals"?(ev&&(ev.player||ev.scorer||ev.actor||ev.goal_scorer)||{}):(ev&&(ev.assist_player||ev.assist||ev.assisted_by||ev.assistPlayer||ev.assisting_player||ev.assist_person||ev.goal_assist||ev.assist_player_name||ev.assist_name||details.assist||details.assist_player||metadata.assist||metadata.assist_player)||{});
       const actor=typeof actorRaw==="string"?{name:actorRaw}:actorRaw||{};
       const id=String(actor.id||actor.player_id||(metric==="goals"?(ev&& (ev.player_id||ev.scorer_id||ev.actor_id)):(ev&&(ev.assist_player_id||ev.assist_id)))||"");
-      const name=String(actor.name||actor.full_name||actor.short_name||(metric==="goals"?(ev&&(ev.player_name||ev.scorer_name)):(ev&&(ev.assist_player_name||ev.assist_name)))||"");
+      const name=String(actor.name||actor.full_name||actor.short_name||(metric==="goals"?(ev&&(ev.player_name||ev.scorer_name)):(ev&&(ev.assist_player_name||ev.assist_name||ev.assisted_by_name)))||"");
       if(!id&&!name)continue;
       const teamId=String(ev&& (ev.team_id||ev.team&&ev.team.id||ev.teamId)||"");
       const minuteValue=ev&&(ev.minute!=null?ev.minute:ev.time&&ev.time.elapsed!=null?ev.time.elapsed:ev.time);const minute=String(minuteValue==null?"":minuteValue);
@@ -9632,7 +9639,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   const matches = await pitchLeagueMatches(env, league.id, league.season, "played");
   // Keep each Worker invocation below Cloudflare's subrequest ceiling.
   const size = Math.max(1, Math.min(10, Number(requestedLimit) || 10)), batch = matches.slice(offset, offset + size);
-  const map = new Map(); let failedMatches = 0;
+  const map = new Map(); let failedMatches = 0, unavailableMatches = 0;
   const settled = await Promise.allSettled(batch.map(async match => {
     const id = String(match && match.id || ""); if (!id) return [];
     let rows = [];
@@ -9643,7 +9650,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
         body=result.body;
       } catch(error) {
         // Missing advanced data is not a zero: do not mark a season scan complete when this fixture has no published values.
-        if(pitchExpectedMissingAnalytics(error))throw new Error("Bu maç için gelişmiş oyuncu istatistiği yayımlanmamış.");
+        if(pitchExpectedMissingAnalytics(error))return {__metricUnavailable:true};
         throw error;
       }
       // Scouting needs complete season totals, not portraits. Fetch one statistics
@@ -9697,7 +9704,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
         if (config.outfield && pitchIsGoalkeeper(row)) return null;
         if (metric === "saves" && !pitchIsGoalkeeper(row)) return null;
         const minutes = pitchMetricValue(row, ["minutes","minutes_played"]);
-        let rating = pitchMetricValue(row, ["rating","rating_title","average_rating"]);
+        let rating = pitchMetricValue(row, ["rating","rating_title","average_rating"]), ratingEstimated=false;
         if(metric==="rating"&&(rating==null||!Number.isFinite(Number(rating))||Number(rating)<=0)){
           const rid=String(player.id||player.player_id||row.player_id||row.playerId||""),rname=pitchNorm(player.name||player.full_name||player.short_name||row.player_name||"");
           rating=ratingById.get(rid)??ratingByName.get(rname)??null;
@@ -9718,9 +9725,13 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
         const hadActivity=activityMetrics.some(key=>{const value=pitchMetricValue(row,[key]);return value!=null&&Number(value)>0});
         const appeared = started || hadActivity || [minutes,rating,goals,assists,yellow,red,appearances].some(v=>v!=null&&Number(v)>0);
         if(config.appearanceCount&&!appeared)return null;
+        if(metric==="rating"&&(rating==null||!Number.isFinite(Number(rating))||Number(rating)<=0)&&appeared){
+          const estimated=pitchCalculatedPlayerRating({raw:row},false);
+          if(estimated!=null){rating=estimated;ratingEstimated=true;}
+        }
         const value = config.appearanceCount ? 1 : metric==="rating" ? rating : pitchMetricValue(row, config.keys);
         if (value == null || !Number.isFinite(value) || value <= 0) return null;
-        return { id:String(playerId), name:playerName, logo:player.image_url || player.photo || player.photo_url || row.image_url || row.photo || "", teamId:String(row.team_id || row.team && row.team.id || ""), value };
+        return { id:String(playerId), name:playerName, logo:player.image_url || player.photo || player.photo_url || row.image_url || row.photo || "", teamId:String(row.team_id || row.team && row.team.id || ""), value, ratingEstimated };
       }).filter(Boolean);
     } else if (config.source === "lineups") {
       const result = await cached("pitch:stat-lineups:v2:" + id, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/lineups"), ttl: 2592000 }));
@@ -9773,9 +9784,8 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
       const id=String(row.id||"");if(!id)continue;
       const previous=oneRowPerPlayer.get(id);
       if(!previous){oneRowPerPlayer.set(id,{...row});continue;}
-      // If the provider repeats a player line, use the highest same-match metric once;
-      // never count duplicate appearances or double a goal/assist tally.
-      if(Number(row.value)>Number(previous.value))previous.value=row.value;
+      if(metric==="rating"&&previous.ratingEstimated&&!row.ratingEstimated){previous.value=row.value;previous.ratingEstimated=false;}
+      else if((metric!=="rating"||previous.ratingEstimated===!!row.ratingEstimated)&&Number(row.value)>Number(previous.value))previous.value=row.value;
       if(!previous.logo&&row.logo)previous.logo=row.logo;
       if(!previous.teamId&&row.teamId)previous.teamId=row.teamId;
     }
@@ -9786,20 +9796,22 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   }));
   for (const result of settled) {
     if (result.status !== "fulfilled") { failedMatches++; continue; }
-    for (const p of result.value) {
+    if (result.value && !Array.isArray(result.value) && result.value.__metricUnavailable) { unavailableMatches++; continue; }
+    for (const p of Array.isArray(result.value)?result.value:[]) {
       let row = map.get(p.id),rowKey=p.id;
       if (!row) {
         const nameKey=pitchNorm(p.name||""),sameName=nameKey?[...map.entries()].filter(([,candidate])=>pitchNorm(candidate.player||"")===nameKey):[];
         if(sameName.length===1){rowKey=sameName[0][0];row=sameName[0][1];}
       }
-      if (!row) { row = { playerId:p.id, player:p.name, logo:p.logo, value:0, appearances:0, teams:new Set() }; map.set(p.id,row); }
+      if (!row) { row = { playerId:p.id, player:p.name, logo:p.logo, value:0, appearances:0, estimatedMatches:0, officialMatches:0, teams:new Set() }; map.set(p.id,row); }
       else if(rowKey!==p.id&&!map.has(p.id))row.playerId=row.playerId||p.id;
       row.value += p.value; row.appearances++;
+      if(metric==="rating"){if(p.ratingEstimated)row.estimatedMatches++;else row.officialMatches++;}
       if (!row.logo && p.logo) row.logo = p.logo;
       if (p.team) row.teams.add(p.team);
     }
   }
-  const rows = [...map.values()].map(r => ({...r, shownValue:config.average && r.appearances ? r.value/r.appearances : r.value})).sort((a,b)=>b.shownValue-a.shownValue || a.player.localeCompare(b.player,"tr")).map((r,i)=>({ rank:i+1, playerId:r.playerId, player:r.player, logo:r.logo, team:[...r.teams].join(" / "), value:Number(r.shownValue.toFixed(config.average ? 2 : 0)), appearances:r.appearances, source:"PitchAPI" }));
+  const rows = [...map.values()].map(r => ({...r, shownValue:config.average && r.appearances ? r.value/r.appearances : r.value})).sort((a,b)=>b.shownValue-a.shownValue || a.player.localeCompare(b.player,"tr")).map((r,i)=>({ rank:i+1, playerId:r.playerId, player:r.player, logo:r.logo, team:[...r.teams].join(" / "), value:Number(r.shownValue.toFixed(config.average ? 2 : 0)), appearances:r.appearances, estimatedMatches:Number(r.estimatedMatches||0), officialMatches:Number(r.officialMatches||0), source:Number(r.estimatedMatches||0)>0?"PitchAPI + SkorHane tahmini":"PitchAPI" }));
   {
     const needsPhoto=rows.filter(row=>!row.logo&&row.playerId).slice(0,10);
     const photoResults=await Promise.allSettled(needsPhoto.map(async row=>cached("pitch:stat-player-profile-photo:v2:"+row.playerId,async()=>({body:await pitchApiJSON(env,"/v1/players/"+encodeURIComponent(row.playerId)),ttl:2592000}))));
@@ -9824,7 +9836,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   }
   await tmEnrichScoutingRows(env, rows);
   const nextOffset = offset + batch.length;
-  return { code, league:league.name, season:league.season, metric, label:config.label, rows, offset, nextOffset, totalMatches:matches.length, done:nextOffset>=matches.length, failedMatches };
+  return { code, league:league.name, season:league.season, metric, label:config.label, rows, offset, nextOffset, totalMatches:matches.length, done:nextOffset>=matches.length, failedMatches, unavailableMatches };
 }
 
 
@@ -11572,13 +11584,41 @@ export default {
           const quota=/request limit for the day|too many requests|rate limit|HTTP 429/i.test(errorText);
           return {body,ttl:quota?21600:body&&body.error?60:body&&body.available?86400:300};
         });
+      } else if (p === "/pitch-match-statistics") {
+        const id=String(q.get("id")||"").trim(),home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100),homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40),date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
+        if(!/^m_[A-Za-z0-9]{6}$/.test(id)||!home||!away)return json({error:"Geçersiz maç kimliği veya takım bilgisi."},400);
+        const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status),refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
+        res=await cached("pitch:match-statistics:v2:"+id+refreshToken,async()=>{
+          const teams=[{id:homeId||"h",name:home},{id:awayId||"a",name:away}];
+          let statistics=[],source="PitchAPI",errorText="";
+          if(live){
+            try{
+              const liveBody=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/live"),root=liveBody&&liveBody.data||liveBody||{};
+              const raw=root.stats||root.team_stats||root.teamStats||root.statistics||root;
+              statistics=pitchStatsToApp(raw,teams);
+            }catch(error){errorText=error&&error.message||String(error);}
+          }
+          if(statRowsQuality(statistics)<8){
+            try{
+              const raw=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/stats");
+              const next=pitchStatsToApp(raw&&raw.stats||raw,teams);
+              if(statRowsQuality(next)>statRowsQuality(statistics)){statistics=next;source="PitchAPI";}
+            }catch(error){errorText=error&&error.message||String(error);}
+          }
+          if(statRowsQuality(statistics)<8){
+            const fallback=await tsdbMatchStats(home,away,date,true,live?15:21600).catch(()=>[]);
+            if(statRowsQuality(fallback)>statRowsQuality(statistics)){statistics=fallback;source="TheSportsDB";}
+          }
+          const available=statRowsQuality(statistics)>0;
+          return {body:{id,statistics,available,source,message:available?"":errorText||"Bu karşılaşma için sağlayıcı henüz takım istatistiği yayımlamadı."},ttl:force?10:live?12:21600};
+        });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
         const metric = (q.get("metric") || "goals").trim();
         const rawOffset = Number(q.get("offset") || 0), offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : -1;
         const rawLimit = Number(q.get("limit") || 10), limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 10 ? rawLimit : -1;
         if (!code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear()+1 || offset < 0 || limit < 0 || !PITCH_STAT_METRICS[metric]) return json({error:"Geçersiz lig istatistiği, sezon, sayfa veya sayfa boyutu."},400);
-        res = await cached("pitch:stat-leaders:v6:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit, async () => {
+        res = await cached("pitch:stat-leaders:v7:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit, async () => {
           const body=await pitchStatLeaderBatch(env,code,year,metric,offset,limit);
           return {body,ttl:Number(body&&body.failedMatches)>0?1:1800};
         });
