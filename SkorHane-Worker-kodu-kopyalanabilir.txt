@@ -9832,7 +9832,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   const league = await pitchLeagueForCode(env, code, year);
   const matches = await pitchLeagueMatches(env, league.id, league.season, "played");
   // Keep each Worker invocation below Cloudflare's subrequest ceiling.
-  const size = Math.max(1, Math.min(10, Number(requestedLimit) || 10)), batch = matches.slice(offset, offset + size);
+  const size = Math.max(1, Math.min(8, Number(requestedLimit) || 8)), batch = matches.slice(offset, offset + size);
   const map = new Map(); let failedMatches = 0, unavailableMatches = 0;
   const settled = await Promise.allSettled(batch.map(async match => {
     const id = String(match && match.id || ""); if (!id) return [];
