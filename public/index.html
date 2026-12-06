@@ -5701,7 +5701,17 @@ async function loadScoutingBatch(view,reset){
   if(!leagueQueue.length){view.loading=false;view.error='77 liglik katalog alınamadı.';renderScouting();return;}
   view.loading=true;view.totalLeagues=leagueQueue.length;view.currentLeagueName='';renderScouting();
   const valid=()=>cur===view&&Number(view.scanToken)===token&&Number(view.season)===season&&view.metric===metric&&view.code===code;
-  const requestPage=(league,offset)=>api('/pitch-stat-leaders?code='+encodeURIComponent(league.code)+'&season='+encodeURIComponent(season)+'&metric='+encodeURIComponent(metric)+'&offset='+offset+'&limit=8',60000);
+  const requestPage=async(league,offset)=>{
+    const url='/pitch-stat-leaders?code='+encodeURIComponent(league.code)+'&season='+encodeURIComponent(season)+'&metric='+encodeURIComponent(metric)+'&offset='+offset+'&limit=8';
+    let result=await api(url,60000);
+    // A page with failed per-match subrequests is only partially complete. Worker
+    // caches those pages for one second, so retry twice after that short expiry.
+    for(let attempt=0;attempt<2&&Number(result&&result.failedMatches)>0;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,1100));
+      result=await api(url,60000);
+    }
+    return result;
+  };
   const acceptPage=(league,result,offset)=>{
     mergePitchMetricBatch(view.map,result.rows||[],metric,league.code,league.name||league.code);
     const next=Math.max(offset,Math.min(Number(result.totalMatches)||offset+8,Number(result.nextOffset)||offset+(result.rows||[]).length));
