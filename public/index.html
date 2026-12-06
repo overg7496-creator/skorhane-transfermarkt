@@ -999,25 +999,40 @@ const isToday=()=>ymd(state.date)===ymd(new Date());
 const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v3';
 const FIXTURE_DAY_CACHE_TTL=7*24*3600000;
 const fixturePrefetching=new Set();
-const readFixtureDayEntry=day=>{
+let fixtureDayCacheMemory=null;
+function fixtureDayCache(){
+  if(fixtureDayCacheMemory)return fixtureDayCacheMemory;
   try{
-    const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}');
-    const entry=cache&&cache[day];
-    return entry&&Array.isArray(entry.rows)&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL?entry:null;
-  }catch(_){return null}
+    const parsed=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}');
+    fixtureDayCacheMemory=parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};
+  }catch(_){fixtureDayCacheMemory={};}
+  return fixtureDayCacheMemory;
+}
+window.addEventListener('storage',event=>{
+  if(event&&event.key===FIXTURE_DAY_CACHE_KEY)fixtureDayCacheMemory=null;
+});
+const readFixtureDayEntry=day=>{
+  const entry=fixtureDayCache()[day];
+  return entry&&Array.isArray(entry.rows)&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL?entry:null;
 };
 const hasFixtureDayCache=day=>!!readFixtureDayEntry(day);
 const readFixtureDayCache=day=>{const entry=readFixtureDayEntry(day);return entry?entry.rows:[]};
 const writeFixtureDayCache=(day,rows)=>{
   if(!day||!Array.isArray(rows))return;
   try{
-    const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}')||{};
-    cache[day]={savedAt:Date.now(),rows};
+    const now=Date.now(),cache=fixtureDayCache(),previous=cache[day];
+    // Polls that finish within 15 seconds of the last cache commit should not
+    // serialize and synchronously write the same multi-day fixture bundle again.
+    if(previous&&now-Number(previous.savedAt||0)<15000)return;
+    cache[day]={savedAt:now,rows};
     let entries=Object.entries(cache).filter(([,entry])=>entry&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL)
       .sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,21);
     let payload=JSON.stringify(Object.fromEntries(entries));
     while(payload.length>1800000&&entries.length>1){entries.pop();payload=JSON.stringify(Object.fromEntries(entries));}
-    if(payload.length<=1800000)localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+    if(payload.length<=1800000){
+      localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+      fixtureDayCacheMemory=Object.fromEntries(entries);
+    }
   }catch(_){}
 };
 const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -1385,8 +1400,9 @@ async function load(silent){
   if(state.requesting&&state.requestingDay===day){refreshQueued=true;refreshQueuedDay=day;return;}
   const my=++loadSeq;
   state.requesting=true;state.requestingDay=day;state.cacheFallback=false;
-  const immediateCache=!silent?readFixtureDayCache(day):[];
-  if(!silent&&hasFixtureDayCache(day)){
+  const cachedEntry=!silent?readFixtureDayEntry(day):null;
+  const immediateCache=cachedEntry&&Array.isArray(cachedEntry.rows)?cachedEntry.rows:[];
+  if(cachedEntry){
     state.data=dedupe(immediateCache);state.partial=0;state.loading=true;state.cacheFallback=true;
     state.loadedAt=Date.now();syncLiveMinutes(state.data);render();
   }else if(!silent){
