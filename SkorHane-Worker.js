@@ -2165,6 +2165,7 @@ const PITCH_EXTRA_LEAGUE_ALIASES = {
 for (const [code, aliases] of Object.entries(PITCH_EXTRA_LEAGUE_ALIASES)) {
   PITCH_LEAGUE_ALIASES[code] = [...new Set([...(PITCH_LEAGUE_ALIASES[code] || []), ...aliases])];
 }
+const PITCH_CATALOG_CODES = Object.keys(PITCH_EXTRA_LEAGUE_ALIASES);
 
 function canonicalPitchLeagueCode(code) {
   const raw = String(code || "").trim();
@@ -11121,7 +11122,7 @@ export default {
           const listing=await cached("pitch:league-list:v4",async()=>({body:await pitchApiJSON(env,"/v1/leagues"),ttl:21600}));
           raw=Array.isArray(listing.body)?listing.body:(listing.body&&(listing.body.leagues||listing.body.data&&listing.body.data.leagues))||[];
         }catch(error){listingError=String(error&&error.message||error).slice(0,220);}
-        const candidates=await Promise.all(Object.entries(META).map(async([code,meta])=>{
+        const candidates=await Promise.all(PITCH_CATALOG_CODES.map(async code=>{\n          const meta=META[code];\n          if(!meta)return {id:\"\",code,name:code,country:\"\",available:false,error:\"Lig kodu metadata listesinde bulunamadı.\"};
           if(!raw.length)return {id:"",code,name:String(meta&&meta[2]||code),country:String(meta&&meta[3]||""),available:false,error:listingError||"PitchAPI lig kataloğu şu anda yanıt vermiyor."};
           try{
             const info=await pitchLeagueInfoForCode(env,code,"",raw);
@@ -11142,7 +11143,7 @@ export default {
         }
         leagues.sort((a,b)=>a.country.localeCompare(b.country,"tr")||a.name.localeCompare(b.name,"tr"));
         const availableCount=leagues.filter(item=>item.available).length;
-        return json({source:"PitchAPI",count:leagues.length,availableCount,providerCount:raw.length,expectedCount:Object.keys(META).length,complete:availableCount===Object.keys(META).length,missingCount:missing.length,upstreamError:listingError,missing,leagues});
+        return json({source:"PitchAPI",count:leagues.length,availableCount,providerCount:raw.length,expectedCount:PITCH_CATALOG_CODES.length,complete:availableCount===PITCH_CATALOG_CODES.length,missingCount:missing.length,upstreamError:listingError,missing,leagues});
       }
       if (p === "/fixtures") {
         const date = q.get("date") || todayTR;
