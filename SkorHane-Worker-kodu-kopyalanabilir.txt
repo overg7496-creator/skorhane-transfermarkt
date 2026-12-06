@@ -8523,7 +8523,7 @@ function pitchEventToApp(event, teams) {
   const n=pitchNorm(ownDescriptor);
   const flag=value=>value===true||value===1||String(value||"").toLowerCase()==="true";
   const ownKind=value=>/^(?:og|own|own goal|own-goal|own_goal|own goal scored)$/.test(pitchNorm(value));
-  const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||flag(source.isOwnGoal)||flag(source.ownGoal)||flag(detailBag.is_own_goal)||flag(detailBag.isOwnGoal)||flag(metaBag.is_own_goal)||flag(metaBag.isOwnGoal)||ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||ownKind(detailBag.goal_type)||ownKind(detailBag.goalType)||ownKind(metaBag.goal_type)||ownKind(metaBag.goalType)||/own goal|own-goal|own_goal|kendi kalesine/.test(n)||/(^| )og($| )/.test(n);
+  const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||flag(source.isOwnGoal)||flag(source.ownGoal)||flag(detailBag.is_own_goal)||flag(detailBag.own_goal)||flag(detailBag.isOwnGoal)||flag(detailBag.ownGoal)||flag(metaBag.is_own_goal)||flag(metaBag.own_goal)||flag(metaBag.isOwnGoal)||flag(metaBag.ownGoal)||ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||ownKind(detailBag.goal_type)||ownKind(detailBag.goalType)||ownKind(metaBag.goal_type)||ownKind(metaBag.goalType)||/own goal|own-goal|own_goal|kendi kalesine/.test(n)||/(^| )og($| )/.test(n);
   const person=value=>{
     if(typeof value==="string")return {name:value.trim()};
     if(!value||typeof value!=="object")return null;
@@ -9521,7 +9521,7 @@ function pitchEventPlayerMetricRows(events, metric) {
     const details=ev&&ev.details&&typeof ev.details==="object"?ev.details:{},metadata=ev&&ev.metadata&&typeof ev.metadata==="object"?ev.metadata:{};
     const type=pitchNorm([ev&&ev.event_type,ev&&ev.type,ev&&ev.detail,ev&&ev.description,ev&&ev.comment,ev&&ev.goal_type,ev&&ev.goalType,ev&&ev.goal_type_name,details.goal_type,details.goalType,metadata.goal_type,metadata.goalType].filter(Boolean).join(" "));
     const truth=value=>value===true||value===1||String(value||"").toLowerCase()==="true";
-    const ownGoal=!!(ev&&(truth(ev.is_own_goal)||truth(ev.own_goal)||truth(ev.isOwnGoal)||truth(ev.ownGoal)||truth(details.is_own_goal)||truth(details.isOwnGoal)||truth(metadata.is_own_goal)||truth(metadata.isOwnGoal)))||/own goal|own-goal|own_goal|kendi kalesine|(^| )og($| )/.test(type);
+    const ownGoal=!!(ev&&(truth(ev.is_own_goal)||truth(ev.own_goal)||truth(ev.isOwnGoal)||truth(ev.ownGoal)||truth(details.is_own_goal)||truth(details.own_goal)||truth(details.isOwnGoal)||truth(details.ownGoal)||truth(metadata.is_own_goal)||truth(metadata.own_goal)||truth(metadata.isOwnGoal)||truth(metadata.ownGoal)))||/own goal|own-goal|own_goal|kendi kalesine|(^| )og($| )/.test(type);
     const failedGoal=/miss|saved|save|failed|disallow|cancel|void|no goal|penalty awarded|awarded penalty|penalty not scored|missed penalty|penalty missed|penalty saved|saved penalty|goal ruled out|ruled out|overturned|committed|conceded|won|goal kick|goalkeeper/.test(type);
     const explicitGoal=!!(ev&&(ev.is_goal===true||ev.is_goal===1||String(ev.is_goal).toLowerCase()==="true"));
     // Do not count text such as "goal kick", "goalkeeper save" or "penalty awarded" as a goal.
