@@ -2213,14 +2213,15 @@ function normalizedSeasons(league) {
   }
   return [...new Set(values)];
 }
-async function pitchLeagueInfoForCode(env, code, requestedYear = "") {
+async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOverride = null) {
   code = canonicalPitchLeagueCode(code);
   const meta = META[code];
   if (!meta) throw new Error("Bu lig için PitchAPI eşlemesi bulunamadı.");
-  const listing = await cached("pitch:league-list:v2", async () => ({
+  const listing = Array.isArray(catalogueOverride) ? null : await cached("pitch:league-list:v2", async () => ({
     body: await pitchApiJSON(env, "/v1/leagues"), ttl: 43200,
   }));
-  const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
+  const body = Array.isArray(catalogueOverride) ? catalogueOverride : listing.body;
+  const all = Array.isArray(body) ? body : (body && (body.leagues || body.data && body.data.leagues)) || [];
   const wanted = String(requestedYear || "");
   const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
   const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)));
@@ -10918,9 +10919,21 @@ export default {
     try {
       let res;
       if (p === "/pitch-league-catalog") {
-        const leagues = Object.entries(META).map(([code, meta]) => ({ code, name: String(meta && meta[2] || code), country: String(meta && meta[3] || "") }))
-          .sort((a,b) => a.country.localeCompare(b.country,"tr") || a.name.localeCompare(b.name,"tr"));
-        return json({ source: "PitchAPI", count: leagues.length, leagues });
+        const listing=await cached("pitch:league-list:v2",async()=>({body:await pitchApiJSON(env,"/v1/leagues"),ttl:43200}));
+        const raw=Array.isArray(listing.body)?listing.body:(listing.body&&(listing.body.leagues||listing.body.data&&listing.body.data.leagues))||[];
+        const candidates=await Promise.all(Object.entries(META).map(async([code,meta])=>{
+          try{
+            const info=await pitchLeagueInfoForCode(env,code,"",raw);
+            return {id:String(info.id),code,name:String(meta&&meta[2]||info.name||code),country:String(meta&&meta[3]||"")};
+          }catch(_){return null;}
+        }));
+        const seen=new Set(),leagues=[];
+        for(const item of candidates){
+          if(!item||!item.id||seen.has(item.id))continue;
+          seen.add(item.id);const {id,...row}=item;leagues.push(row);
+        }
+        leagues.sort((a,b)=>a.country.localeCompare(b.country,"tr")||a.name.localeCompare(b.name,"tr"));
+        return json({source:"PitchAPI",count:leagues.length,expectedCount:77,complete:leagues.length===77,leagues});
       }
       if (p === "/fixtures") {
         const date = q.get("date") || todayTR;
