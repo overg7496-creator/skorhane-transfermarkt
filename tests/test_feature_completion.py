@@ -64,6 +64,29 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("if(key==='position')cur.position=value", HTML)
         self.assertIn("else if(key==='maxMarketValue')cur.maxMarketValue=value", HTML)
 
+    def test_unclassified_provider_cards_are_not_defaulted_to_yellow(self):
+        self.assertIn('detail=/RED/.test(card)?"Red Card":/YELLOW/.test(card)?"Yellow Card":"Card"', WORKER)
+        self.assertIn('detail:/red/.test(raw)?"Red Card":/yellow/.test(raw)?"Yellow Card":"Card"', WORKER)
+        self.assertIn("yellow?'yellow':'unknown'", HTML)
+        self.assertIn("yellow?'Sarı kart':'Kart'", HTML)
+
+    def test_goal_shot_coordinates_accept_provider_aliases_and_shot_pass_sequences(self):
+        self.assertIn("value.shot_x", HTML)
+        self.assertIn("value.coord_x", HTML)
+        self.assertIn("shot.shot_y", HTML)
+        self.assertIn("shotDetails.pass_sequence", HTML)
+        self.assertIn("eventDetails.pass_sequence", HTML)
+
+    def test_event_photos_merge_partial_team_rosters_from_all_sources(self):
+        self.assertIn('if(pitchApiKey(env)){', WORKER)
+        self.assertIn("for(const [name,url] of Object.entries(pitchPhotos||{}))if(!photos[name])photos[name]=url", WORKER)
+        self.assertIn("loadMatchEventPhotos(cur)", HTML)
+
+    def test_match_statistics_use_known_api_football_fixture_id_first(self):
+        self.assertIn("apiFootballMatchStatsById(env,apiFixtureId,home,away", WORKER)
+        self.assertIn("fixture:String(source&&source.fixture&&source.fixture.id||'')", HTML)
+        self.assertIn('pitch:match-statistics:v5:', WORKER)
+
     def test_live_advanced_analytics_are_lazy_and_refresh_the_active_panel(self):
         self.assertIn("my.pitchAnalyticsAt=Date.now()", HTML)
         self.assertIn("if(kv&&cur&&cur.kind==='match')", HTML)
