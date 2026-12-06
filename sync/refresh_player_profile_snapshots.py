@@ -43,6 +43,8 @@ def refresh_batch() -> dict:
             return result
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:600]
+            if "SKORHANE_STORAGE_BUDGET_EXCEEDED" in detail:
+                return {"storage_blocked": True, "detail": detail}
             if exc.code == 404 and (
                 "tm_refresh_player_profile_snapshots" in detail
                 or "Could not find the function" in detail
@@ -126,6 +128,21 @@ def main() -> int:
     idle_batches = 0
     while time.monotonic() - started < MAX_RUNTIME:
         result = refresh_batch()
+        if result.get("storage_blocked"):
+            player_count = count_exact_rows("tm_players")
+            snapshot_count = count_exact_rows("tm_player_profile_snapshots")
+            print(
+                f"::warning::Profile snapshot refresh deferred by the Supabase storage guard. "
+                f"Existing coverage is {snapshot_count}/{player_count}; no rows were deleted or overwritten. "
+                "The pending queue item will be retried after storage is available.",
+                flush=True,
+            )
+            if snapshot_count < player_count:
+                raise RuntimeError(
+                    f"Storage guard blocked profile refresh while {player_count - snapshot_count} "
+                    "players still lack prepared snapshots."
+                )
+            return 0
         if result.get("migration_missing"):
             print(
                 "Profile snapshot migration is not installed yet; no data was changed. "
