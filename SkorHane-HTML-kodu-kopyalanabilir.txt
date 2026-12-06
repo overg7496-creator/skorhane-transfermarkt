@@ -2074,7 +2074,7 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
     if(type==='goal')kind=matchEventIsOwnGoal(e)?'own':(e&&(e.is_missed_penalty||e.missed_penalty)||/missed|disallow|cancel|no goal/.test(detail))?'missed':'';
     else if(type==='card')kind=/second.?yellow/.test(detail)?'second-yellow':/red/.test(detail)?'red':'yellow';
     const player=playerInfo(e&&e.player,e);
-    const incoming=e&&(e.sub_in_player||e.player_in||e.substitute||e.in_player)||{};
+    const incoming=e&&(e.sub_in_player||e.player_in||e.substitute||e.in_player||(type==='substitution'?e.assist:null))||{};
     const secondary=type==='substitution'?playerInfo(incoming,{}):{id:'',name:''};
     const teamName=tm.name||tm.short_name||e&&e.team_name||'';
     const teamId=String(tm.id||tm.team_id||e&&e.team_id||e&&e.teamId||'');
@@ -2414,7 +2414,7 @@ function evHTML(m,view){
   const actorName=p=>p&&(p.name||p.full_name||p.short_name||p.player_name)||'';
   const actorPhoto=p=>{const own=p&&(p.image_url||p.photo||p.logo)||'';return /^https?:\/\//i.test(String(own))?own:(view&&view.eventPhotoMap&&view.eventPhotoMap.get(playerNameKey(actorName(p))))||photoMap.get(playerNameKey(actorName(p)))||''};
   const pitchCode=matchLeagueCode(m);
-  const eventDetailTR=value=>{const raw=String(value||'').trim(),key=raw.toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ');if(!key)return '';if(/second yellow|2nd yellow/.test(key))return 'İkinci Sarı Kart';if(/red card|straight red|kirmizi kart/.test(key))return 'Kırmızı Kart';if(/yellow card|sarı kart|yellow/.test(key))return 'Sarı Kart';if(/substitution|substitute/.test(key))return 'Oyuncu Değişikliği';if(/own goal/.test(key))return 'Kendi Kalesine Gol';if(/penalty/.test(key))return 'Penaltı Golü';if(/normal goal|regular goal|goal/.test(key))return 'Gol';if(/var/.test(key))return 'VAR İncelemesi';return /^assist( by)?\b/i.test(raw)?'':raw};
+  const eventDetailTR=value=>{const raw=String(value||'').trim(),key=raw.toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ');if(!key)return '';if(/second yellow|2nd yellow/.test(key))return 'İkinci Sarı Kart';if(/red card|straight red|kirmizi kart/.test(key))return 'Kırmızı Kart';if(/yellow card|sarı kart|yellow/.test(key))return 'Sarı Kart';if(/^(card|kart)$/.test(key))return 'Kart';if(/substitution|substitute/.test(key))return 'Oyuncu Değişikliği';if(/own goal/.test(key))return 'Kendi Kalesine Gol';if(/penalty/.test(key))return 'Penaltı Golü';if(/normal goal|regular goal|goal/.test(key))return 'Gol';if(/var/.test(key))return 'VAR İncelemesi';return /^assist( by)?\b/i.test(raw)?'':raw};
   const marker=(e)=>{const minute=eventMinute(e);if(minute==null)return '';const t=eventType(e),side=eventSide(e),icon=evIcon(e);return `<span class="match-time-marker ${t==='goal'?'goal':t==='card'?'card':t==='subst'?'sub':'other'}" style="left:${Math.min(100,minute/90*100)}%" title="${eventMinuteLabel(e)}' · ${esc(actorName(actor(e.player))||'Maç olayı')}">${icon}</span>`};
   const ticks=Array.from({length:10},(_,i)=>`<span class="match-flow-tick" style="left:${i*10}%"><i></i><b>${i*10}</b></span>`).join('');
   const homeMarkers=E.filter(e=>eventSide(e)==='home').map(marker).join(''),awayMarkers=E.filter(e=>eventSide(e)==='away').map(marker).join('');
@@ -3918,8 +3918,15 @@ function matchEventActorSide(match,event){
 function matchEventGoalSides(match,event){
   const own=matchEventIsOwnGoal(event),feedSide=matchEventTeamSide(match,event),actorSide=matchEventActorSide(match,event);
   if(own){
-    if(actorSide){const creditSide=actorSide==='home'?'away':'home';return {displaySide:creditSide,creditSide};}
-    if(feedSide)return {displaySide:feedSide,creditSide:feedSide};
+    const explicit=event&&(event.credit_team||event.credited_team||event.goal_team||event.scoring_team||event.creditTeam||event.creditedTeam);
+    const explicitSide=explicit?matchTeamSideFromRef(match,explicit):'';
+    if(explicitSide)return {displaySide:explicitSide,creditSide:explicitSide};
+    const explicitSideText=String(event&&(event.credit_side||event.credited_side||event.scoring_side)||'').toLowerCase();
+    if(explicitSideText==='home'||explicitSideText==='away')return {displaySide:explicitSideText,creditSide:explicitSideText};
+    // Most feeds attach an own goal to the team of the player who put the ball
+    // into their own net. Credit the opposing side when no explicit credit team exists.
+    const actor=actorSide||feedSide;
+    if(actor){const creditSide=actor==='home'?'away':'home';return {displaySide:creditSide,creditSide};}
   }
   const side=actorSide||feedSide;return {displaySide:side,creditSide:side};
 }
@@ -3946,7 +3953,7 @@ function matchGoalScoreTimeline(match,events){
       const sides=matchEventGoalSides(match,event),own=matchEventIsOwnGoal(event);
       const homeDelta=eventScore?eventScore.home-previousProviderScore.home:0,awayDelta=eventScore?eventScore.away-previousProviderScore.away:0;
       const scoreSide=homeDelta>0&&awayDelta<=0?'home':awayDelta>0&&homeDelta<=0?'away':'';
-      const creditSide=own?(sides.creditSide||scoreSide):(sides.creditSide||scoreSide);
+      const creditSide=scoreSide||sides.creditSide;
       if(creditSide!=='home'&&creditSide!=='away')return null;
       score[creditSide]++;
       const actorSide=matchEventActorSide(match,event);
@@ -3977,7 +3984,7 @@ function matchGoalScorerSide(m,side){
     const detail=String(e.detail||e.description||e.comments||'').toLowerCase();
     if(/missed|disallow|cancel|no goal/.test(detail))return;
     const own=matchEventIsOwnGoal(e),actorSide=matchEventActorSide(m,e),sides=matchEventGoalSides(m,e);
-    const displaySide=own?(sides.creditSide||scoreSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
+    const displaySide=own?(scoreSide||sides.creditSide||sides.displaySide):(actorSide||scoreSide||sides.displaySide);
     if(displaySide!==side)return;
     const player=e.player||e.scorer||{},name=String(player.name||player.full_name||player.short_name||player.player_name||'').trim();if(!name)return;
     const key=playerNameKey(name).split(/\s+/).filter(Boolean).sort().join(' ');
