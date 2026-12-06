@@ -1960,11 +1960,31 @@ async function loadMatchStatistics(view,forceRefresh=true){
       await loadMatchPreviewStats(view);
       if(cur===view&&!view.matchPreview)view.matchStatsError=view.matchPreviewError||'Bu maçın maç önü takım istatistikleri alınamadı.';
     }else{
-      const inFlight=view.pitchLookupPromise;
-      if(inFlight)await inFlight.catch(()=>null);
-      if(cur===view){
-        await loadPitchMatchEnrichment(view,true);
-        if(cur===view&&!matchHasPublishedStatistics(view.data||view.base||{}))view.matchStatsError=view.pitchErr||'Bu maç için takım istatistikleri kaynağından alınamadı. Tekrar deneyebilirsin.';
+      const pitchId=String(match.pitch&&(match.pitch.id||match.pitch.matchId)||'').trim();
+      if(/^m_[A-Za-z0-9]{6}$/.test(pitchId)){
+        const home=match.teams&&match.teams.home||{},away=match.teams&&match.teams.away||{},status=match.fixture&&match.fixture.status&&match.fixture.status.short||'';
+        const params=new URLSearchParams({
+          id:pitchId,home:home.name||'Ev Sahibi',away:away.name||'Deplasman',
+          homeId:String(home.id||''),awayId:String(away.id||''),
+          date:String(match.fixture&&match.fixture.date||''),status,refresh:forceRefresh?'1':'0'
+        });
+        const result=await api('/pitch-match-statistics?'+params.toString(),35000);
+        if(cur===view){
+          const rows=Array.isArray(result&&result.statistics)?result.statistics:[];
+          const hasValues=rows.some(team=>Array.isArray(team&&team.statistics)&&team.statistics.some(item=>item&&item.value!=null&&item.value!==''));
+          if(hasValues){
+            view.data={...(view.data||view.base),statistics:rows,statisticsSource:result.source||'PitchAPI',statisticsAvailable:true};
+            if(view.base)view.base={...view.base,statistics:rows,statisticsSource:result.source||'PitchAPI',statisticsAvailable:true};
+            view.matchStatsError='';
+          }else view.matchStatsError=result&&result.message||'Bu maç için henüz takım istatistiği yayımlanmadı. Biraz sonra yeniden deneyebilirsin.';
+        }
+      }else{
+        const inFlight=view.pitchLookupPromise;
+        if(inFlight)await inFlight.catch(()=>null);
+        if(cur===view){
+          await loadPitchMatchEnrichment(view,true);
+          if(cur===view&&!matchHasPublishedStatistics(view.data||view.base||{}))view.matchStatsError=view.pitchErr||'Bu maç için takım istatistikleri kaynağından alınamadı. Tekrar deneyebilirsin.';
+        }
       }
     }
   }catch(error){if(cur===view)view.matchStatsError=error&&error.message||String(error)}
@@ -2300,8 +2320,8 @@ function matchPressureGraphHTML(m,events){
       return "";
     };
     for(const event of events||[]){
-      const minute=eventMinute(event),side=eventSide(event);if(minute==null||!side)continue;
-      const detail=[event&&event.type,event&&event.event_type,event&&event.detail,event&&event.description,event&&event.comments].filter(Boolean).join(" ").toLowerCase();
+      const minute=eventMinute(event),detail=[event&&event.type,event&&event.event_type,event&&event.detail,event&&event.description,event&&event.comments,event&&event.goal_type,event&&event.goalType].filter(Boolean).join(" ").toLowerCase();
+      const side=/goal|penalty/.test(detail)?(matchEventGoalSides(m,event).creditSide||eventSide(event)):eventSide(event);if(minute==null||!side)continue;
       let weight=0;
       if(/red card|straight red|second yellow|2nd yellow/.test(detail))weight=side==="home"?-1.4:1.4;
       else if(/yellow card|yellow/.test(detail))weight=side==="home"?-.3:.3;
@@ -4261,7 +4281,7 @@ function renderMatch(){
   if(m&&cur.data&&m.fixture)writeMatchDetailCache(cur.id,m);
   if(!m){$('#shBody').innerHTML='<div class="empty">'+(cur.err?nice(cur.err):'Yükleniyor…')+'</div>';return}
   if(cur.matchPlayerId){$('#shBody').innerHTML=matchPlayerPanel(m);return}
-  const s=m.fixture.status||{},g=m.goals||{},statusConfirmed=!!cur.data,lv=statusConfirmed&&liveS(s.short);
+  const s=m.fixture.status||{},g=matchGoalsFromEvents(m)||m.goals||{},statusConfirmed=!!cur.data,lv=statusConfirmed&&liveS(s.short);
   const started=statusConfirmed&&(lv||HT.includes(s.short)||DONE.includes(s.short)||['SUSP','ABD'].includes(s.short));
   const when=new Date(m.fixture.date).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   const venue=m.fixture.venue&&m.fixture.venue.name?' · '+esc(m.fixture.venue.name):'';
@@ -4278,6 +4298,7 @@ function renderMatch(){
   else if(cur.tab==='ozet'){const hasEvents=Array.isArray(m.events)&&m.events.length>0;body=matchPreMatchAvailabilityHTML(m,cur)+(hasEvents?evHTML(m):(cur.detailLoading?'<div class="empty"><b>Maç bilgisi hazır.</b><p>Skor ve dakika arka planda alınıyor.</p></div>':evHTML(m)))+matchRefereeStatsHTML(m,cur);}
   else if(cur.tab==='kadro')body=luHTML(m);
   else if(cur.tab==='stat'){
+    if(!matchHasPublishedStatistics(m)&&!cur.matchStatsAttempted&&!cur.matchStatsLoading)loadMatchStatistics(cur,true);
     body=cur.matchStatsLoading?'<div class="empty">Maç istatistikleri yükleniyor…</div>':statHTML(m);
     if(cur.matchStatsError)body='<div class="empty">'+esc(cur.matchStatsError)+'<button type="button" data-match-statistics-retry>İstatistikleri yeniden yükle</button></div>';
   }
