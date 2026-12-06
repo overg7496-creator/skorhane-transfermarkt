@@ -6522,17 +6522,20 @@ const PLAYER_COMPARE_METRICS=[
   ['pass_accuracy',['pass_accuracy','passes_accuracy'],'Pas isabeti'],
   ['saves',['saves','goalkeeper_saves'],'Kurtarış']
 ];
-function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverride){
+function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverride,selectedSeason){
   const source=stats||info||{},profile=info||{},rows=Array.isArray(source.seasons)?source.seasons:Array.isArray(profile.seasons)?profile.seasons:[];
   const totals=source.totals||profile.totals||source.currentSeasonStats||profile.currentSeasonStats||{};
   const latest=rows.slice().sort((a,b)=>String(b.s||b.season||'').localeCompare(String(a.s||a.season||'')))[0]||{};
+  const seasonText=String(selectedSeason||'');
+  const selectedRow=seasonText?rows.find(row=>String(row.s||row.season||'').includes(seasonText)):null;
+  const seasonRow=selectedRow||latest;
   const recent=Array.isArray(recentOverride)?recentOverride:(Array.isArray(source.recentMatches)?source.recentMatches:Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
   const summary=Array.isArray(metricSummaryOverride)&&metricSummaryOverride.length?metricSummaryOverride:(Array.isArray(source.pitchRecentMetricSummary)?source.pitchRecentMetricSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:playerMetricSummaryFromMatches(recent)));
   const ratings=recent.map(row=>Number(row&&row.rating)).filter(Number.isFinite);
   const skorRatings=recent.map(row=>Number(row&&row.skorHaneRating)).filter(Number.isFinite);
   const history=Array.isArray(source.marketValueHistory)?source.marketValueHistory:Array.isArray(profile.marketValueHistory)?profile.marketValueHistory:[];
   const price=source.currentMarketValueEur||source.current_market_value_eur||profile.currentMarketValueEur||profile.current_market_value_eur||history[0]&&(history[0].valueEur||history[0].value_eur||history[0].marketValue)||null;
-  const get=keys=>{for(const key of keys){const value=totals[key]??latest[key]??source[key]??profile[key];if(value!=null&&value!=='')return value;}return null;};
+  const get=keys=>{for(const key of keys){const value=seasonRow[key]??totals[key]??source[key]??profile[key];if(value!=null&&value!=='')return value;}return null;};
   const norm=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
   const metricMap=new Map();
   for(const group of summary)for(const metric of Array.isArray(group&&group.metrics)?group.metrics:[]){
@@ -6568,7 +6571,7 @@ function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverri
     marketValue:price,
     metrics,metricCoverage,metricTypes,
     recentMatchCount:recent.length,
-    season:source.pitchYear||profile.pitchYear||source.season||profile.season||latest.s||latest.season||null,
+    season:seasonText||source.pitchYear||profile.pitchYear||source.season||profile.season||seasonRow.s||seasonRow.season||null,
     metricSummary:summary
   };
 }
@@ -6580,7 +6583,7 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
   const rawPitchId=String(item.pitchId||item.pitchPlayerId||'').trim(),pitchId=/^p_[A-Za-z0-9]+$/.test(rawPitchId)?rawPitchId:'';
   let matches=Array.isArray(existingMatches)?existingMatches:(Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
   let summary=Array.isArray(existingSummary)?existingSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:[]);
-  if((tmId||pitchId&&code)&&(!matches.length||!summary.length)){
+  const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));\n  if((tmId||pitchId&&code)&&(!matches.length||!summary.length||!hasSkorHaneScore)){
     try{
       const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36'});
       const result=await api('/pitch-player-recent?'+params.toString());
@@ -6588,7 +6591,7 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
       if(Array.isArray(result&&result.metricSummary)&&result.metricSummary.length)summary=result.metricSummary;
     }catch(_){}
   }
-  return comparePlayerMetrics(profile,profile,item,matches,summary);
+  return comparePlayerMetrics(profile,profile,item,matches,summary,season);
 }
 function compareTeamMetrics(data,item){
   const team=data&&data.team||{},stats=data&&data.teamStats||{};
@@ -6622,7 +6625,7 @@ function closeComparisonPicker(){const node=document.getElementById("skCompareOv
 function openComparisonPicker(type){
   if(!cur||!["player","team"].includes(type))return;
   const primary=type==="player"?{
-    ...comparePlayerMetrics(cur.info,cur.stats,cur.it,cur.pitchRecentMatches,cur.pitchRecentMetricSummary),
+    ...comparePlayerMetrics(cur.info,cur.stats,cur.it,cur.pitchRecentMatches,cur.pitchRecentMetricSummary,cur.pitchRecentSeason||currentTeamSeason()),
     rawInfo:cur.info,rawStats:cur.stats,item:cur.it
   }:{
     ...compareTeamMetrics(cur.pitchTeamStats||cur.data&&cur.data.tmTeamData||cur.data||{},{name:cur.name,logo:cur.logo}),
