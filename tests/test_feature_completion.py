@@ -166,7 +166,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
 
     def test_notification_center_reuses_favorite_match_updates_and_persists_preferences_history(self):
         self.assertIn('id="notificationBtn"', HTML)
-        self.assertIn('data-drawer-action="notifications"', HTML)
+        self.assertIn("drawerRow('🔔','Bildirim Merkezi','Bildirim tercihlerini ve geçmişini yönet','notifications')", HTML)
         self.assertIn("skorhane.notificationPreferences.v1", HTML)
         self.assertIn("skorhane.notificationHistory.v1", HTML)
         self.assertIn("function getNotificationPreferences()", HTML)
