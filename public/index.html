@@ -4424,7 +4424,12 @@ function matchGoalOrganizationHTML(m,view){
   const shotMinute=item=>{const time=item&&item.time||{};const raw=item.minute??item.elapsed??time.elapsed??time.minute??null;return Number(String(raw==null?'':raw).split('+')[0]);};
   const shotPlayer=item=>name(item.player||item.person||item.scorer||item.actor||item.shooter||item.athlete);
   const sameMinute=item=>Number.isFinite(shotMinute(item))&&Math.abs(shotMinute(item)-targetMinute)<=2;
-  const shot=shotRows.find(item=>scorer&&sortedName(shotPlayer(item))===sortedName(scorer)&&sameMinute(item))||shotRows.find(item=>sameMinute(item));
+  const goalOutcome=item=>/goal|scored/i.test(String(item.event_type||item.eventType||item.outcome||item.result||''));
+  const sameName=shotRows.filter(item=>scorer&&sortedName(shotPlayer(item))===sortedName(scorer)&&sameMinute(item));
+  const ownGoalShots=shotRows.filter(item=>item.is_own_goal===true&&sameMinute(item));
+  const goalOutcomeShots=shotRows.filter(item=>goalOutcome(item)&&sameMinute(item));
+  const minuteShots=shotRows.filter(sameMinute);
+  const shot=sameName.length===1?sameName[0]:ownGoal&&ownGoalShots.length===1?ownGoalShots[0]:goalOutcomeShots.length===1?goalOutcomeShots[0]:minuteShots.length===1?minuteShots[0]:null;
   const xg=shot&&(shot.expected_goals??shot.xg??shot.xG??shot.expectedGoals),xgot=shot&&(shot.expected_goals_on_target??shot.xgot??shot.xGOT??shot.expectedGoalsOnTarget);
   const coordinates=shot&&[shot.coordinates,shot.location,shot.position,shot.shot_location,shot.shotLocation,shot.point,shot.end,shot.start].find(value=>value&&typeof value==='object')||{};
   const xRaw=shot&&(shot.x??shot.x_coordinate??shot.xCoordinate??coordinates.x??coordinates[0]??coordinates.longitudinal);
