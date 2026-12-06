@@ -2009,6 +2009,7 @@ async function loadMatchStatistics(view,forceRefresh=true){
       const current=view.data||view.base||match;
       const queryFor=(source,refresh)=>new URLSearchParams({
         id:source&&source.pitch&&/^m_[A-Za-z0-9]{6}$/.test(String(source.pitch.id||source.pitch.matchId||''))?String(source.pitch.id||source.pitch.matchId):'',
+        fixture:String(source&&source.fixture&&source.fixture.id||''),
         home:source&&source.teams&&source.teams.home&&source.teams.home.name||'Ev Sahibi',
         away:source&&source.teams&&source.teams.away&&source.teams.away.name||'Deplasman',
         homeId:String(source&&source.teams&&source.teams.home&&source.teams.home.id||''),
@@ -2362,7 +2363,7 @@ function evIcon(e){
   const type=/goal|penalty/.test(rawType+' '+detail)?'goal':/substitution|subst/.test(rawType)?'subst':/yellow|red|card/.test(rawType+' '+detail)?'card':rawType;
   if(type==='goal'&&own)return `<svg class="sh-event-svg sh-event-ball sh-event-ball-own" viewBox="0 0 24 24" aria-label="Kendi kalesine gol"><circle cx="12" cy="12" r="9" fill="#e53935" stroke="#ffb4b4" stroke-width="1.2"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3zM12 7l-2-2M15.2 9.3l3.8-1M14 13.1l2.4 3.1M10 13.1l-2.4 3.1M8.8 9.3 5 8.3" fill="none" stroke="#7d1111" stroke-width="1.25" stroke-linejoin="round"/></svg>`;
   if(type==='goal')return `<svg class="sh-event-svg sh-event-ball" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#fff" stroke="#d9e3dc" stroke-width="1.2"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3zM12 7l-2-2M15.2 9.3l3.8-1M14 13.1l2.4 3.1M10 13.1l-2.4 3.1M8.8 9.3 5 8.3" fill="#263b2c" stroke="#263b2c" stroke-width="1.1" stroke-linejoin="round"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3z" fill="#263b2c"/></svg>`;
-  if(type==='card')return `<span class="sh-event-card ${/red|second/.test(rawType+' '+detail)?'red':'yellow'}" aria-label="${/red|second/.test(rawType+' '+detail)?'Kırmızı kart':'Sarı kart'}"></span>`;
+  if(type==='card'){const red=/red|second/.test(rawType+' '+detail),yellow=/yellow/.test(rawType+' '+detail);return `<span class="sh-event-card ${red?'red':yellow?'yellow':'unknown'}" aria-label="${red?'Kırmızı kart':yellow?'Sarı kart':'Kart'}"></span>`;}
   if(type==='subst')return `<svg class="sh-event-svg sh-event-sub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14l-3-3m3 3-3 3M20 17H6l3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   if(type==='var')return `<svg class="sh-event-svg sh-event-var" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8m-4-3v3M10 9l5 2.5-5 2.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
   return '<span class="sh-event-dot"></span>';
@@ -4399,8 +4400,12 @@ async function loadMatchGoalShots(view){
     if(!value||depth>6)return false;
     if(Array.isArray(value))return value.some(item=>hasCoordinates(item,depth+1));
     if(typeof value!=='object')return false;
-    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation;
-    if((value.x!=null&&value.y!=null)||(coords&&typeof coords==='object'&&(coords.x!=null&&coords.y!=null||coords[0]!=null&&coords[1]!=null)))return true;
+    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation||value.point||value.end||value.start;
+    const directX=value.x??value.x_coordinate??value.xCoordinate??value.shot_x??value.shotX??value.coord_x??value.coordX??value.pos_x??value.posX;
+    const directY=value.y??value.y_coordinate??value.yCoordinate??value.shot_y??value.shotY??value.coord_y??value.coordY??value.pos_y??value.posY;
+    const nestedX=coords&&typeof coords==='object'?(coords.x??coords.x_coordinate??coords.xCoordinate??coords[0]??coords.longitudinal):null;
+    const nestedY=coords&&typeof coords==='object'?(coords.y??coords.y_coordinate??coords.yCoordinate??coords[1]??coords.lateral):null;
+    if((directX!=null&&directY!=null)||(nestedX!=null&&nestedY!=null))return true;
     return Object.entries(value).some(([key,child])=>['periods','shots','items','data','events','results'].includes(key)&&hasCoordinates(child,depth+1));
   };
   try{
@@ -4466,7 +4471,10 @@ function matchGoalOrganizationHTML(m,view){
     if(!value||depth>6)return;
     if(Array.isArray(value)){for(const item of value)collectShots(item,depth+1);return;}
     if(typeof value!=='object')return;
-    const hasCoords=value.x!=null||value.y!=null||value.coordinates||value.location||value.position||value.shot_location||value.shotLocation||value.point||value.end;
+    const directX=value.x??value.x_coordinate??value.xCoordinate??value.shot_x??value.shotX??value.coord_x??value.coordX??value.pos_x??value.posX;
+    const directY=value.y??value.y_coordinate??value.yCoordinate??value.shot_y??value.shotY??value.coord_y??value.coordY??value.pos_y??value.posY;
+    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation||value.point||value.end||value.start;
+    const hasCoords=(directX!=null&&directY!=null)||(coords&&typeof coords==='object'&&(coords.x!=null&&coords.y!=null||coords[0]!=null&&coords[1]!=null||coords.x_coordinate!=null&&coords.y_coordinate!=null));
     const hasMinute=value.minute!=null||value.elapsed!=null||value.time&&value.time.elapsed!=null;
     if(hasCoords&&hasMinute)shotRows.push(value);
     for(const key of ['periods','shots','items','data','events','results'])if(Array.isArray(value[key]))collectShots(value[key],depth+1);
@@ -4486,10 +4494,11 @@ function matchGoalOrganizationHTML(m,view){
   const shot=sameName.length===1?sameName[0]:ownGoal&&ownGoalShots.length===1?ownGoalShots[0]:goalOutcomeShots.length===1?goalOutcomeShots[0]:minuteShots.length===1?minuteShots[0]:null;
   const xg=shot&&(shot.expected_goals??shot.xg??shot.xG??shot.expectedGoals),xgot=shot&&(shot.expected_goals_on_target??shot.xgot??shot.xGOT??shot.expectedGoalsOnTarget);
   const coordinates=shot&&[shot.coordinates,shot.location,shot.position,shot.shot_location,shot.shotLocation,shot.point,shot.end,shot.start].find(value=>value&&typeof value==='object')||{};
-  const xRaw=shot&&(shot.x??shot.x_coordinate??shot.xCoordinate??coordinates.x??coordinates[0]??coordinates.longitudinal);
-  const yRaw=shot&&(shot.y??shot.y_coordinate??shot.yCoordinate??coordinates.y??coordinates[1]??coordinates.lateral);
+  const xRaw=shot&&(shot.x??shot.x_coordinate??shot.xCoordinate??shot.shot_x??shot.shotX??shot.coord_x??shot.coordX??shot.pos_x??shot.posX??coordinates.x??coordinates.x_coordinate??coordinates.xCoordinate??coordinates[0]??coordinates.longitudinal);
+  const yRaw=shot&&(shot.y??shot.y_coordinate??shot.yCoordinate??shot.shot_y??shot.shotY??shot.coord_y??shot.coordY??shot.pos_y??shot.posY??coordinates.y??coordinates.y_coordinate??coordinates.yCoordinate??coordinates[1]??coordinates.lateral);
   const x=Number(xRaw),y=Number(yRaw),hasShotCoords=!!shot&&Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=105&&y>=0&&y<=68;
-  const sequenceRaw=event.passes||event.pass_sequence||event.passSequence||event.build_up||event.buildUp||event.sequence||event.goal_sequence||event.goalSequence||event.pre_goal_passes||event.preGoalPasses;
+  const eventDetails=event.details&&typeof event.details==='object'?event.details:{},eventMetadata=event.metadata&&typeof event.metadata==='object'?event.metadata:{},shotDetails=shot&&shot.details&&typeof shot.details==='object'?shot.details:{};
+  const sequenceRaw=event.passes||event.pass_sequence||event.passSequence||event.build_up||event.buildUp||event.sequence||event.goal_sequence||event.goalSequence||event.pre_goal_passes||event.preGoalPasses||eventDetails.pass_sequence||eventDetails.passes||eventMetadata.pass_sequence||eventMetadata.passes||shot&&(shot.passes||shot.pass_sequence||shot.passSequence||shot.build_up||shot.buildUp||shot.sequence||shot.goal_sequence||shot.goalSequence||shot.pre_goal_passes||shot.preGoalPasses)||shotDetails.pass_sequence||shotDetails.passes;
   const sequence=Array.isArray(sequenceRaw)?sequenceRaw:[];
   const seqName=row=>name(row&&(row.player||row.actor||row.from_player||row.passer||row))||(row&&(row.name||row.player_name))||'Pas';
   const seqDetail=row=>{const start=row&&(row.start||row.from_coordinates||row.from_location||row.from)||null,end=row&&(row.end||row.to_coordinates||row.to_location||row.to)||null;const point=value=>value&&typeof value==='object'?[value.x??value[0],value.y??value[1]].filter(v=>v!=null).join(', '):'';const from=point(start),to=point(end);return from&&to?' · '+from+' → '+to:from?' · '+from:''};
