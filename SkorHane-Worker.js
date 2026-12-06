@@ -3008,7 +3008,7 @@ async function apiFootballMatchStatsForMatch(env,homeName,awayName,date,ttl=2160
 }
 async function apiFootballMatchStatsById(env,fixtureId,homeName,awayName,ttl=21600) {
   const id=String(fixtureId||"").replace(/^(?:a|af):/i,"");
-  if(!apiFootballKey(env)||!/^\\d+$/.test(id)||!homeName||!awayName)return [];
+  if(!apiFootballKey(env)||!/^\d+$/.test(id)||!homeName||!awayName)return [];
   const cachedResult=await cached("af:match-team-statistics-by-id:v1:"+id,async()=>{
     const body=await apiFootballJSON(env,"/fixtures/statistics",{fixture:id});
     const hasData=(body&&body.response||[]).some(row=>(row.statistics||[]).some(item=>item&&item.value!=null&&item.value!==""));
@@ -11815,7 +11815,7 @@ export default {
         });
       } else if (p === "/pitch-match-statistics") {
         const id=String(q.get("id")||"").trim(),validPitchId=/^m_[A-Za-z0-9]{6}$/.test(id);
-        const rawFixture=String(q.get("fixture")||"").trim(),apiFixtureId=rawFixture.replace(/^(?:a|af):/i,""),validApiFixture=/^\\d+$/.test(apiFixtureId);
+        const rawFixture=String(q.get("fixture")||"").trim(),apiFixtureId=rawFixture.replace(/^(?:a|af):/i,""),validApiFixture=/^\d+$/.test(apiFixtureId);
         const home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100);
         const homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40);
         const date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
