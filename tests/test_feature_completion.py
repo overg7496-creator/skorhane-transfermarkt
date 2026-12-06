@@ -173,7 +173,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("function isNotificationQuietHours", HTML)
         self.assertIn("function addNotificationHistory", HTML)
         self.assertIn("function openNotificationCenter()", HTML)
-        self.assertIn('data-notif-toggle="'+key+'"', HTML)
+        self.assertIn("data-notif-toggle=\"'+key+'\"", HTML)
         self.assertIn("eventRow('goal','Gol bildirimi'", HTML)
         self.assertIn("eventRow('kickoff','Maç başlangıcı'", HTML)
         self.assertIn("eventRow('halftime','Devre arası'", HTML)
