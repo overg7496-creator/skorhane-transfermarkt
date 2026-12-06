@@ -227,6 +227,33 @@ details.raw{margin:14px 8px;color:var(--mut);font-size:12px}details.raw pre{whit
 .drawer-item:active{background:var(--card)}
 .drawer-item .ico{width:25px;height:25px;display:grid;place-items:center;border-radius:8px;background:var(--card);font-size:15px;flex:none}
 .drawer-item small{display:block;color:var(--mut);font-size:10px;font-weight:400;margin-top:2px}
+.notification-bell{position:relative;min-width:36px;padding:6px 7px}
+.notification-badge{position:absolute;right:1px;top:0;min-width:16px;height:16px;display:grid;place-items:center;padding:0 4px;border-radius:10px;background:var(--live);color:#fff;font-size:9px;font-weight:800;border:2px solid var(--bg)}
+.notification-page{padding-bottom:24px}
+.notif-status{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 11px;border:1px solid var(--line);border-radius:11px;background:var(--card);margin:10px 0 14px}
+.notif-status b{display:block;font-size:12px}
+.notif-status small{display:block;color:var(--mut);font-size:10px;margin-top:3px;line-height:1.35}
+.notif-status button,.notif-clear,.notif-test{border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--tx);padding:8px 10px;font:600 11px system-ui;cursor:pointer;white-space:nowrap}
+.notif-section-title{font-size:11px;color:var(--mut);font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin:15px 0 5px}
+.notif-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.notif-row>span{min-width:0;display:block}
+.notif-row b{display:block;font-size:12px}
+.notif-row small{display:block;color:var(--mut);font-size:10px;line-height:1.35;margin-top:2px}
+.notif-toggle{width:42px;height:24px;flex:none;border:0;border-radius:15px;background:#596270;padding:3px;cursor:pointer;transition:background .15s}
+.notif-toggle i{display:block;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.notif-toggle[aria-pressed="true"]{background:var(--acc)}
+.notif-toggle[aria-pressed="true"] i{transform:translateX(18px)}
+.notif-time-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}
+.notif-time-grid label{font-size:10px;color:var(--mut)}
+.notif-time-grid input{display:block;width:100%;margin-top:4px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px system-ui}
+.notif-note{color:var(--mut);font-size:10px;line-height:1.45;margin:9px 0}
+.notif-history{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:8px}
+.notif-history-item{padding:9px 10px;border-bottom:1px solid var(--line)}
+.notif-history-item:last-child{border-bottom:0}
+.notif-history-item b{display:block;font-size:11px}
+.notif-history-item span{display:block;font-size:10px;color:var(--mut);margin-top:2px;line-height:1.35}
+.notif-history-item time{display:block;color:var(--mut);font-size:9px;margin-top:4px}
+.notif-empty{padding:16px 10px;text-align:center;color:var(--mut);font-size:11px}
 .drawer-sep{height:1px;background:var(--line);margin:8px 12px}
 .drawer-page{padding:10px 13px}
 .drawer-page h3{font-size:16px;margin:4px 0 12px}
@@ -905,6 +932,7 @@ body.drawer-open{overflow:hidden}
     <button class="ibtn top-search" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
     <button class="ibtn home-feature-btn" id="scoutBtn" title="Oyuncu keşif ve scouting" aria-label="Oyuncu keşif merkezi"><svg class="scout-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14.8 14.8 5 5M7.3 10h5.4M10 7.3v5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg></button>
     <button class="ibtn home-feature-btn home-ai-shortcut" id="skAiHomeOpen" title="SkorHane AI" aria-label="SkorHane AI">✦</button>
+    <button class="ibtn notification-bell" id="notificationBtn" type="button" aria-label="Bildirim Merkezi" title="Bildirim Merkezi">🔔<span class="notification-badge" id="notificationBadge" hidden></span></button>
     <button class="ibtn" id="refresh" title="Yenile">⟳</button>
   </div>
   <input class="search" id="q" type="search" placeholder="Maç, takım, lig veya ülke ara…" aria-label="Ana sayfada maç ara" autocomplete="off">
@@ -1108,6 +1136,93 @@ const isLive=m=>liveS(stat(m));
 
 /* ---------- Ses efektleri (yalnızca yıldızlı maç bildirimleri) ---------- */
 const soundsEnabled=()=>localStorage.getItem('canliskor.soundEffects')!=='off';
+const NOTIFICATION_PREFS_KEY='skorhane.notificationPreferences.v1';
+const NOTIFICATION_HISTORY_KEY='skorhane.notificationHistory.v1';
+const DEFAULT_NOTIFICATION_PREFS={enabled:true,browser:true,sound:true,quietEnabled:false,quietStart:'23:00',quietEnd:'08:00',events:{goal:true,kickoff:false,halftime:false,fulltime:false}};
+function getNotificationPreferences(){
+  const defaults=DEFAULT_NOTIFICATION_PREFS;
+  try{
+    const saved=JSON.parse(localStorage.getItem(NOTIFICATION_PREFS_KEY)||'{}');
+    return {...defaults,...(saved&&typeof saved==='object'?saved:{}),events:{...defaults.events,...(saved&&saved.events&&typeof saved.events==='object'?saved.events:{})}};
+  }catch(_){return {...defaults,events:{...defaults.events}}}
+}
+function saveNotificationPreferences(prefs){
+  const safe={...DEFAULT_NOTIFICATION_PREFS,...prefs,events:{...DEFAULT_NOTIFICATION_PREFS.events,...(prefs&&prefs.events||{})}};
+  try{localStorage.setItem(NOTIFICATION_PREFS_KEY,JSON.stringify(safe))}catch(_){}
+  return safe;
+}
+function loadNotificationHistory(){
+  try{const rows=JSON.parse(localStorage.getItem(NOTIFICATION_HISTORY_KEY)||'[]');return Array.isArray(rows)?rows.slice(0,100):[]}catch(_){return []}
+}
+function saveNotificationHistory(rows){
+  try{localStorage.setItem(NOTIFICATION_HISTORY_KEY,JSON.stringify((Array.isArray(rows)?rows:[]).slice(0,100)))}catch(_){}
+  updateNotificationBadge();
+}
+function addNotificationHistory(entry){
+  const rows=loadNotificationHistory();
+  if(rows.some(row=>row&&row.key===entry.key))return false;
+  rows.unshift({...entry,read:false});
+  saveNotificationHistory(rows);
+  return true;
+}
+function markNotificationHistoryRead(){
+  const rows=loadNotificationHistory();let changed=false;
+  rows.forEach(row=>{if(row&&!row.read){row.read=true;changed=true}});
+  if(changed)saveNotificationHistory(rows);else updateNotificationBadge();
+}
+function unreadNotificationCount(){return loadNotificationHistory().filter(row=>row&&!row.read).length}
+function updateNotificationBadge(){
+  const badge=document.getElementById('notificationBadge'),button=document.getElementById('notificationBtn');
+  if(!badge)return;
+  const count=unreadNotificationCount();badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);
+  if(button)button.setAttribute('aria-label',count?'Bildirim Merkezi, '+count+' okunmamış':'Bildirim Merkezi');
+}
+function notificationPermissionInfo(){
+  try{
+    if(!('Notification'in window))return {label:'Bu tarayıcı desteklemiyor',canRequest:false,denied:false};
+    if(Notification.permission==='granted')return {label:'Tarayıcı bildirimi izni verildi',canRequest:false,denied:false};
+    if(Notification.permission==='denied')return {label:'Bildirim izni tarayıcı ayarlarından kapatılmış',canRequest:false,denied:true};
+    return {label:'Tarayıcı bildirimi için izin bekleniyor',canRequest:true,denied:false};
+  }catch(_){return {label:'Bildirim durumu okunamadı',canRequest:false,denied:false}}
+}
+async function requestNotificationPermissionFromCenter(){
+  try{
+    if(!('Notification'in window)){showFavoriteToast('Bildirimler','Bu tarayıcı sistem bildirimlerini desteklemiyor.');return}
+    await Notification.requestPermission();
+  }catch(_){}
+  updateNotificationBadge();
+  if(drawerOpen&&drawerView==='notifications')renderDrawer();
+}
+function notificationEventEnabled(kind){
+  const prefs=getNotificationPreferences();
+  return !!(prefs.enabled&&prefs.events&&prefs.events[kind]);
+}
+function isNotificationQuietHours(now=new Date()){
+  const prefs=getNotificationPreferences();if(!prefs.quietEnabled)return false;
+  const minutes=value=>{const match=/^(\d{2}):(\d{2})$/.exec(String(value||''));return match?Number(match[1])*60+Number(match[2]):null};
+  const start=minutes(prefs.quietStart),end=minutes(prefs.quietEnd);if(start==null||end==null||start===end)return false;
+  const current=now.getHours()*60+now.getMinutes();
+  return start<end?(current>=start&&current<end):(current>=start||current<end);
+}
+function notificationEventLabel(kind){
+  return ({goal:'GOL!',kickoff:'MAÇ BAŞLADI',halftime:'DEVRE ARASI',fulltime:'MAÇ SONU'})[kind]||'MAÇ BİLDİRİMİ';
+}
+function notificationEventBody(match){
+  const home=match&&match.teams&&match.teams.home&&match.teams.home.name||'Ev sahibi';
+  const away=match&&match.teams&&match.teams.away&&match.teams.away.name||'Deplasman';
+  const goals=match&&match.goals||{};
+  const score=goals.home!=null&&goals.away!=null?' · '+goals.home+'-'+goals.away:'';
+  return home+' - '+away+score;
+}
+function openNotificationCenter(){
+  if(!drawerOpen){
+    drawerOpen=true;
+    $('#drawerBackdrop').hidden=false;
+    document.body.classList.add('drawer-open');
+    requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));
+  }
+  drawerView='notifications';markNotificationHistoryRead();renderDrawer();
+}
 let soundContext=null,soundTimeline=0;
 const favoriteSoundSnapshots=new Map();
 const favoriteNotificationKeys=new Set();
@@ -1121,24 +1236,31 @@ function requestFavoriteNotificationPermission(){
   try{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(_){}
 }
 function notifyFavoriteMatchEvent(id,kind,match){
-  // Push/toast notifications are strictly for goals in starred matches.
-  if(kind!=='goal'||!state.favs.has(String(id)))return;
-  const title='GOL!';
-  const home=match&&match.teams&&match.teams.home&&match.teams.home.name||'Ev sahibi';
-  const away=match&&match.teams&&match.teams.away&&match.teams.away.name||'Deplasman';
-  const g=match&&match.goals||{},score=g.home!=null&&g.away!=null?` · ${g.home}-${g.away}`:'';
-  const body=home+' - '+away+score;
-  const eventKey=String(id)+'|'+kind+'|'+String(g.home??'')+'-'+String(g.away??'')+'|'+String(match&&match.fixture&&match.fixture.status&&match.fixture.status.short||'');
-  if(favoriteNotificationKeys.has(eventKey))return;
-  favoriteNotificationKeys.add(eventKey);if(favoriteNotificationKeys.size>600)favoriteNotificationKeys.delete(favoriteNotificationKeys.values().next().value);
+  if(!state.favs.has(String(id))||!notificationEventEnabled(kind))return false;
+  const title=notificationEventLabel(kind),body=notificationEventBody(match);
+  const goals=match&&match.goals||{};
+  const score=String(goals.home??'')+'-'+String(goals.away??'');
+  const status=String(match&&match.fixture&&match.fixture.status&&match.fixture.status.short||'');
+  const eventKey=String(id)+'|'+kind+'|'+score+'|'+status;
+  if(favoriteNotificationKeys.has(eventKey))return false;
+  favoriteNotificationKeys.add(eventKey);
+  if(favoriteNotificationKeys.size>600)favoriteNotificationKeys.delete(favoriteNotificationKeys.values().next().value);
+  const added=addNotificationHistory({key:eventKey,fixtureId:String(id),kind,title,body,at:new Date().toISOString()});
+  if(!added)return false;
   showFavoriteToast(title,body);
+  const prefs=getNotificationPreferences(),quiet=isNotificationQuietHours();
   try{
-    if('Notification'in window&&Notification.permission==='granted'){
-      const options={body,tag:'skorhane-'+String(id)+'-'+kind,renotify:false,icon:'/favicon.ico'};
-      if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){navigator.serviceWorker.getRegistration().then(reg=>{if(reg&&reg.showNotification)return reg.showNotification('SkorHane · '+title,options);try{new Notification('SkorHane · '+title,options)}catch(_){}}).catch(()=>{try{new Notification('SkorHane · '+title,options)}catch(_){}})}
-      else new Notification('SkorHane · '+title,options);
+    if(prefs.browser&&'Notification'in window&&Notification.permission==='granted'){
+      const options={body,tag:'skorhane-'+String(id)+'-'+kind+'-'+score,renotify:false,icon:'/favicon.ico',silent:quiet||!prefs.sound||!soundsEnabled()};
+      if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
+        navigator.serviceWorker.getRegistration().then(reg=>{
+          if(reg&&reg.showNotification)return reg.showNotification('SkorHane · '+title,options);
+          try{new Notification('SkorHane · '+title,options)}catch(_){}
+        }).catch(()=>{try{new Notification('SkorHane · '+title,options)}catch(_){}});
+      }else new Notification('SkorHane · '+title,options);
     }
   }catch(_){}
+  return true;
 }
 function getSoundContext(){
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
@@ -1189,9 +1311,11 @@ function playGoalToneFallback(){
   [523.25,659.25,783.99,1046.5].forEach((f,i)=>scheduleTone(ctx,f,start+i*0.135,0.19,0.045,'triangle'));
 }
 function queueMatchSound(kind,matchId,match){
-  const id=String(matchId||'');if(!id||kind!=='goal'||!state.favs.has(id))return;
-  notifyFavoriteMatchEvent(id,kind,match);
-  if(!soundsEnabled())return;
+  const id=String(matchId||'');if(!id||!state.favs.has(id))return;
+  const delivered=notifyFavoriteMatchEvent(id,kind,match);
+  if(!delivered||!notificationEventEnabled(kind))return;
+  const prefs=getNotificationPreferences();
+  if(!prefs.sound||!soundsEnabled()||isNotificationQuietHours())return;
   if(kind==='goal'){
     playGoalCrowdSound();
     const goalCtx=getSoundContext();if(goalCtx)soundTimeline=Math.max(goalCtx.currentTime,soundTimeline)+5.86;
@@ -1200,7 +1324,8 @@ function queueMatchSound(kind,matchId,match){
   const ctx=getSoundContext();if(!ctx)return;
   const start=Math.max(ctx.currentTime+0.035,soundTimeline);
   const patterns={kickoff:[[0,0.62]],halftime:[[0,0.27],[0.4,0.27]],fulltime:[[0,0.43],[0.58,0.7]]};
-  const pattern=patterns[kind]||patterns.kickoff,duration=Math.max(...pattern.map(x=>x[0]+x[1]));
+  const pattern=patterns[kind];if(!pattern)return;
+  const duration=Math.max(...pattern.map(x=>x[0]+x[1]));
   pattern.forEach(([offset,length])=>scheduleWhistle(ctx,start+offset,length));
   soundTimeline=start+duration+0.16;
 }
@@ -5338,12 +5463,41 @@ function renderDrawer(){
   const content=$('#drawerContent');
   if(drawerView==='settings'){
     content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Ayarlar</h3><label class="drawer-field" for="themeSelect">Görünüm</label><select class="drawer-select" id="themeSelect"><option value="dark" ${currentTheme()==='dark'?'selected':''}>Koyu Tema</option><option value="light" ${currentTheme()==='light'?'selected':''}>Açık Tema</option></select><label class="drawer-field" for="languageSelect">Dil</label><select class="drawer-select" id="languageSelect"><option value="tr" ${currentLang()==='tr'?'selected':''}>Türkçe</option><option value="en" ${currentLang()==='en'?'selected':''}>İngilizce</option></select><label class="drawer-field" for="soundSelect">Ses Efektleri</label><select class="drawer-select" id="soundSelect"><option value="on" ${currentSoundSetting()==='on'?'selected':''}>Açık</option><option value="off" ${currentSoundSetting()==='off'?'selected':''}>Kapalı</option></select><p class="drawer-note" style="margin-top:12px">Dil, tema ve ses seçimi bu cihazda saklanır. Gol, düdük ve buton seslerini buradan kapatabilirsin.</p></div>`;
+  }else if(drawerView==='notifications'){
+    const prefs=getNotificationPreferences(),history=loadNotificationHistory(),permission=notificationPermissionInfo();
+    const toggle=(key,checked)=>'<button type="button" class="notif-toggle" data-notif-toggle="'+key+'" aria-pressed="'+(checked?'true':'false')+'" aria-label="Ayarı değiştir"><i></i></button>';
+    const eventRow=(key,label,description)=>'<div class="notif-row"><span><b>'+label+'</b><small>'+description+'</small></span>'+toggle('event-'+key,!!prefs.events[key])+'</div>';
+    const historyRows=history.slice(0,30).map(row=>{
+      const stamp=Date.parse(row.at||'');
+      const time=Number.isFinite(stamp)?new Date(stamp).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+      return '<div class="notif-history-item"><b>'+esc(row.title||'Maç bildirimi')+'</b><span>'+esc(row.body||'')+'</span><time>'+esc(time)+'</time></div>';
+    }).join('');
+    content.innerHTML='<div class="drawer-page notification-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Bildirim Merkezi</h3><p class="drawer-note">Bildirimler bu tarayıcıda ve cihazda saklanır. Yalnızca maç listesinden yıldızladığın karşılaşmalar izlenir.</p>'
+      +'<div class="notif-status"><span><b>'+esc(permission.label)+'</b><small>Tarayıcı kapalıyken bildirim için ayrıca Web Push sunucu aboneliği gerekir.</small></span>'
+      +(permission.canRequest?'<button type="button" data-notif-permission>İzin ver</button>':permission.denied?'<small>Tarayıcı ayarlarını kontrol et</small>':'<span>✓</span>')+'</div>'
+      +'<div class="notif-section-title">Genel bildirimler</div>'
+      +'<div class="notif-row"><span><b>Bildirimleri etkinleştir</b><small>Tüm maç bildirimlerini aç veya kapat</small></span>'+toggle('enabled',!!prefs.enabled)+'</div>'
+      +'<div class="notif-row"><span><b>Tarayıcı bildirimi</b><small>İzin verildiyse sistem bildirimi göster</small></span>'+toggle('browser',!!prefs.browser)+'</div>'
+      +'<div class="notif-row"><span><b>Sesli bildirimler</b><small>Gol sesi ve maç başlangıç/devre/son düdükleri</small></span>'+toggle('sound',!!prefs.sound)+'</div>'
+      +'<div class="notif-section-title">Maç olayları</div>'
+      +eventRow('goal','Gol bildirimi','Yıldızlı maçta skor değiştiğinde')
+      +eventRow('kickoff','Maç başlangıcı','Maç başladığında kısa düdük')
+      +eventRow('halftime','Devre arası','İlk yarı sona erdiğinde')
+      +eventRow('fulltime','Maç sonu','Karşılaşma tamamlandığında')
+      +'<div class="notif-section-title">Sessiz saatler</div>'
+      +'<div class="notif-row"><span><b>Sessiz saatleri etkinleştir</b><small>Bu saatlerde bildirim sesi kapatılır</small></span>'+toggle('quiet',!!prefs.quietEnabled)+'</div>'
+      +'<div class="notif-time-grid"><label>Başlangıç<input type="time" data-notif-time="quietStart" value="'+esc(prefs.quietStart||'23:00')+'"></label><label>Bitiş<input type="time" data-notif-time="quietEnd" value="'+esc(prefs.quietEnd||'08:00')+'"></label></div>'
+      +'<p class="notif-note">Sessiz saatler yerel cihaz saatini kullanır. Bildirim geçmişi ve tercihler bu tarayıcıda tutulur.</p>'
+      +'<div class="notif-section-title">Son bildirimler</div>'
+      +'<div class="notif-history">'+(historyRows||'<div class="notif-empty">Henüz bildirim yok. Yıldızladığın bir maçta seçtiğin olay gerçekleştiğinde burada görünecek.</div>')+'</div>'
+      +'<button class="notif-clear" type="button" data-notif-clear style="width:100%;margin-top:9px">Bildirim geçmişini temizle</button>'
+      +'<button class="notif-test" type="button" data-notif-test-sound style="width:100%;margin-top:8px">Test sesi çal</button></div>';
   }else if(drawerView==='simulate'){
     const teams=[...FAV_TEAMS.map(x=>x[0]),'Liverpool','Manchester City','Inter','Barcelona','Paris Saint-Germain'];
     content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Maç Simülatörü</h3><label class="drawer-field" for="simHome">Ev Sahibi</label><select class="drawer-select" id="simHome">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===0?'selected':''}>${esc(name)}</option>`).join('')}</select><label class="drawer-field" for="simAway">Deplasman</label><select class="drawer-select" id="simAway">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===1?'selected':''}>${esc(name)}</option>`).join('')}</select><button class="drawer-primary" id="simRun">Simüle Et</button><div id="simResult" class="drawer-result">— : —<small>Bir maç simülasyonu başlat.</small></div><p class="drawer-note" style="margin-top:10px">Simülasyon sadece eğlence amaçlı rastgele skor üretir. Gerçek maç verisi veya tahmini değildir.</p></div>`;
   }else{
     const tf=raw=>FAVS&&FAVS.teams.find(x=>x.raw===raw)||{},pf=nm=>FAVS&&FAVS.players.find(x=>x.name===nm)||{};
-    content.innerHTML=drawerRow('<svg class="scout-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14.8 14.8 5 5M7.3 10h5.4M10 7.3v5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>','Oyuncu Keşif Merkezi','77 ligde performans liderlerini keşfet','scouting')+drawerRow('✦','SkorHane AI','Futbolun akıllı analiz asistanı','skai')+drawerRow('⚙️','Ayarlar','Tema ve dil','settings')+drawerRow('⚽','Simüle','Maç simülatörü','simulate')+'<div class="drawer-sep"></div><div class="drawer-section">Takımlar</div>'
+    content.innerHTML=drawerRow('🔔','Bildirim Merkezi','Bildirim tercihlerini ve geçmişini yönet','notifications')+drawerRow('<svg class="scout-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14.8 14.8 5 5M7.3 10h5.4M10 7.3v5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>','Oyuncu Keşif Merkezi','77 ligde performans liderlerini keşfet','scouting')+drawerRow('✦','SkorHane AI','Futbolun akıllı analiz asistanı','skai')+drawerRow('⚙️','Ayarlar','Tema ve dil','settings')+drawerRow('⚽','Simüle','Maç simülatörü','simulate')+'<div class="drawer-sep"></div><div class="drawer-section">Takımlar</div>'
       +FAV_TEAMS.map(t=>{const f=tf(t[2]);return `<button class="drawer-item" data-team="${esc(JSON.stringify([f.id||'',t[1],t[2],t[0]]))}">${avatarT(f.logo,t[0])}<span>${esc(t[0])}<small>Fikstür, kadro ve puan durumu</small></span></button>`}).join('')
       +'<div class="drawer-section">Ligler</div>'+FAV_LEAGUES.map(l=>`<button class="drawer-item" data-league="${esc(JSON.stringify(l))}">${avatarT(LEAGUE_PNGS[l[1]]||LEAGUE_LOGOS[l[1]]||leagueLogo({code:l[1]}),l[0])}<span>${esc(l[0])}<small>Maçlar ve puan durumu</small></span></button>`).join('')
       +'<div class="drawer-section">Oyuncular</div>'+FAV_PL.map((p,i)=>`<button class="drawer-item" data-fp="${i}">${avatar(pf(p[1]).logo,p[0])}<span>${esc(p[0])}<small>Profil ve kariyer</small></span></button>`).join('');
@@ -8291,6 +8445,12 @@ document.addEventListener('change',e=>{
   const theme=e.target.closest('#themeSelect');if(theme){applyTheme(theme.value);return}
   const lang=e.target.closest('#languageSelect');if(lang){applyLanguage(lang.value);return}
   const sound=e.target.closest('#soundSelect');if(sound){localStorage.setItem('canliskor.soundEffects',sound.value==='off'?'off':'on');return}
+  const notifTime=e.target.closest('[data-notif-time]');
+  if(notifTime){
+    const prefs=getNotificationPreferences(),key=notifTime.dataset.notifTime;
+    if(key==='quietStart'||key==='quietEnd'){prefs[key]=notifTime.value|| (key==='quietStart'?'23:00':'08:00');saveNotificationPreferences(prefs);renderDrawer()}
+    return;
+  }
 });
 document.addEventListener('click',e=>{const target=e.target.closest('button,.d,.t,.chip,.stabs div,.pr,.lgh');if(target&&!target.disabled)playButtonClickSound()},true);
 // Maç kartına uzun basıldığında maç önü/canlı İddaa oran seçicisini aç.
@@ -8449,11 +8609,24 @@ document.addEventListener('click',e=>{
   const oddsPick=e.target.closest('[data-iddaa-pick]');if(oddsPick){try{saveIddaaPick(JSON.parse(oddsPick.dataset.iddaaPick||'{}'))}catch(_){}return}
   if(e.target.closest('#scoutBtn')){e.preventDefault();openScouting();return}
   if(e.target.closest('#skAiHomeOpen')){e.preventDefault();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click();return}
+  const notifToggle=e.target.closest('[data-notif-toggle]');
+  if(notifToggle){
+    const key=notifToggle.dataset.notifToggle,prefs=getNotificationPreferences();
+    if(key.startsWith('event-')){const event=key.slice(6);prefs.events[event]=!prefs.events[event]}
+    else if(key==='enabled')prefs.enabled=!prefs.enabled;
+    else if(key==='browser')prefs.browser=!prefs.browser;
+    else if(key==='sound')prefs.sound=!prefs.sound;
+    else if(key==='quiet')prefs.quietEnabled=!prefs.quietEnabled;
+    saveNotificationPreferences(prefs);renderDrawer();return;
+  }
+  if(e.target.closest('[data-notif-permission]')){requestNotificationPermissionFromCenter();return}
+  if(e.target.closest('[data-notif-clear]')){saveNotificationHistory([]);renderDrawer();return}
+  if(e.target.closest('[data-notif-test-sound]')){if(soundsEnabled())playGoalToneFallback();else showFavoriteToast('Ses kapalı','Genel ses efektleri ayarını aç.');return}
   const da=e.target.closest('[data-drawer-action]');
-  if(da){const action=da.dataset.drawerAction;if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='back'){drawerView='home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
+  if(da){const action=da.dataset.drawerAction;if(action==='notifications'){openNotificationCenter()}else if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='back'){drawerView='home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
   if(e.target.closest('#simRun')){runMatchSimulation();return}
   const f=e.target.closest('.fav');
-  if(f){const id=String(f.dataset.id);if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}else{state.favs.add(id);requestFavoriteNotificationPermission();const match=state.data.find(m=>String(m.fixture.id)===id);if(match)favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match))}localStorage.favs=JSON.stringify([...state.favs]);render();return}
+  if(f){const id=String(f.dataset.id);if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}else{state.favs.add(id);const match=state.data.find(m=>String(m.fixture.id)===id);if(match)favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match))}localStorage.favs=JSON.stringify([...state.favs]);render();return}
   const standingsRetry=e.target.closest('[data-match-standings-retry]');
   if(standingsRetry&&cur&&cur.kind==='match'){cur.matchStErr='';cur.matchStLoadedKey='';cur.matchStAttempts=0;loadMatchStandings();return}
   const playerBack=e.target.closest('[data-match-player-back]');
@@ -8566,6 +8739,7 @@ $('#q').addEventListener('input',e=>{state.q=e.target.value;render()});
 $('#q').addEventListener('keydown',e=>{if(e.key==='Escape'){e.target.value='';state.q='';render()}});
 $('#refresh').onclick=()=>load();
 $('#menuBtn').onclick=()=>openDrawer();
+$('#notificationBtn').onclick=()=>openNotificationCenter();
 $('#searchBtn').onclick=()=>openSearch();
 $('#drawerClose').onclick=()=>closeDrawer();
 $('#drawerBackdrop').addEventListener('click',e=>{if(e.target===$('#drawerBackdrop'))closeDrawer()});
@@ -8607,6 +8781,7 @@ const languageObserver=new MutationObserver(records=>{
 });
 languageObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
 translateTree();
+updateNotificationBadge();
 renderDates();renderTabs();load();loadLeagueLogos();
 window.__SKORHANE_READY__=true;
 
