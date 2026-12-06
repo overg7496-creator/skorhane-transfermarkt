@@ -7604,8 +7604,6 @@ document.addEventListener('click',e=>{
   if(goalOpenButton&&cur&&cur.kind==='match'){cur.goalOrgIndex=Number(goalOpenButton.dataset.goalOpenIndex);cur.goalOrgOpen=true;renderMatch();$('#sheet').scrollTop=0;return;}
   const goalBackButton=e.target.closest('[data-goal-analysis-back]');
   if(goalBackButton&&cur&&cur.kind==='match'){cur.goalOrgOpen=false;renderMatch();$('#sheet').scrollTop=0;return;}
-  const goalIndexButton=e.target.closest('[data-goal-index]');
-  if(goalIndexButton&&cur&&cur.kind==='match'){cur.goalOrgIndex=Number(goalIndexButton.dataset.goalIndex);renderMatch();return;}
   const retryMatchStats=e.target.closest('[data-match-statistics-retry]');
   if(retryMatchStats&&cur&&cur.kind==='match'){cur.matchStatsAttempted=true;cur.matchStatsLoading=true;const retryView=cur;renderMatch();Promise.resolve(loadPitchMatchEnrichment(retryView,true)).finally(()=>{if(cur===retryView){retryView.matchStatsLoading=false;renderMatch();}});return;}
   const mt=e.target.closest('[data-mt]');
