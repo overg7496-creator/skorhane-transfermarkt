@@ -85,6 +85,8 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_match_statistics_use_known_api_football_fixture_id_first(self):
         self.assertIn("apiFootballMatchStatsById(env,apiFixtureId,home,away", WORKER)
         self.assertIn("fixture:String(source&&source.fixture&&source.fixture.id||'')", HTML)
+        self.assertIn("code:matchLeagueCode(source)||''", HTML)
+        self.assertIn("pitchMatchIdForStatistics(env,code,date.slice(0,10),home,away)", WORKER)
         self.assertIn('pitch:match-statistics:v5:', WORKER)
 
     def test_live_advanced_analytics_are_lazy_and_refresh_the_active_panel(self):
