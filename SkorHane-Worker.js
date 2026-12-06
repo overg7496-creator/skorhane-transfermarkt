@@ -8605,6 +8605,7 @@ function pitchEventToApp(event, teams) {
   else if(isCard){type="Card";detail=/second yellow/.test(detailText)?"Second Yellow":/red/.test(typeKey+" "+detailText)?"Red Card":"Yellow Card";}
   else if(isVar){type="var";detail=detail||"VAR";}
   const playerTeamId=String(p&&p.team_id||source.player_team_id||source.scorer_team_id||source.player&&source.player.team_id||source.player&&source.player.team&&source.player.team.id||"");
+  const eventTime=source.time&&typeof source.time==="object"?source.time:{};
   return {
     eventId:String(source.id||source.event_id||source.uuid||""),
     eventSourceType:raw,type,detail,is_own_goal:ownGoal,
@@ -8614,7 +8615,7 @@ function pitchEventToApp(event, teams) {
     assist:assist?{id:String(assist.id||""),name:String(assist.name||"")}:null,
     sub_in_player:incoming?{id:String(incoming.id||""),name:String(incoming.name||"")}:null,
     sub_out_player:outgoing?{id:String(outgoing.id||""),name:String(outgoing.name||"")}:null,
-    time:{elapsed:source.minute==null?(source.elapsed==null?(source.time&&source.time.elapsed==null?null:source.time.elapsed):source.elapsed):source.minute,extra:source.minute_added||source.added_time||source.extra_minute||source.time&&source.time.extra||0},
+    time:{elapsed:source.minute==null?(source.elapsed==null?(eventTime.elapsed==null?null:eventTime.elapsed):source.elapsed):source.minute,extra:source.minute_added||source.added_time||source.extra_minute||eventTime.extra||0},
     score:{home:source.score_home??source.scoreHome??(source.score&&typeof source.score==="object"?(source.score.home??source.score.home_score??source.score.homeScore):null),away:source.score_away??source.scoreAway??(source.score&&typeof source.score==="object"?(source.score.away??source.score.away_score??source.score.awayScore):null)},
   };
 }
