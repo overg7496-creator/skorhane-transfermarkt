@@ -9641,7 +9641,8 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
         const result=await cached("pitch:stat-advanced-players:v10:"+id,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:21600}));
         body=result.body;
       } catch(error) {
-        if(pitchExpectedMissingAnalytics(error))return [];
+        // Missing advanced data is not a zero: do not mark a season scan complete when this fixture has no published values.
+        if(pitchExpectedMissingAnalytics(error))throw new Error("Bu maç için gelişmiş oyuncu istatistiği yayımlanmamış.");
         throw error;
       }
       // Scouting needs complete season totals, not portraits. Fetch one statistics
