@@ -7508,7 +7508,8 @@ document.addEventListener('change',e=>{
     const key=scoutFilter.dataset.scoutFilter,value=scoutFilter.value;
     if(key==='code'){cur.code=value;cur.leagueQuery=value==='__all_leagues__'?'':cur.leagueQuery;loadScoutingBatch(cur,true);return;}
     if(key==='season'||key==='metric'){if(key==='season')cur.season=Number(value);else cur.metric=value;loadScoutingBatch(cur,true);return;}
-    if(key==='position'){const selected=Array.from(scoutFilter.selectedOptions||[]).map(option=>option.value).filter(Boolean);cur.position=value;cur.positions=selected.includes('all')?[]:selected.filter(item=>item!=='all');}
+    if(key==='position')cur.position=value;
+    if(key==='position'){const selected=Array.from(scoutFilter.selectedOptions||[]).map(option=>option.value).filter(Boolean);cur.positions=selected.includes('all')?[]:selected.filter(item=>item!=='all');}
     else if(key==='ageMin'){cur.ageMin=Number(value);if(cur.ageMin>Number(cur.ageMax||40))cur.ageMax=cur.ageMin;}
     else if(key==='ageMax'){cur.ageMax=Number(value);if(cur.ageMax<Number(cur.ageMin||16))cur.ageMin=cur.ageMax;}
     else if(key==='maxMarketValue')cur.maxMarketValue=value;
