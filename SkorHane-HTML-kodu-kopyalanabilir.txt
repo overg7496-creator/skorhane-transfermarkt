@@ -6531,8 +6531,8 @@ function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverri
   const seasonRow=selectedRow||latest;
   const recent=Array.isArray(recentOverride)?recentOverride:(Array.isArray(source.recentMatches)?source.recentMatches:Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
   const summary=Array.isArray(metricSummaryOverride)&&metricSummaryOverride.length?metricSummaryOverride:(Array.isArray(source.pitchRecentMetricSummary)?source.pitchRecentMetricSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:playerMetricSummaryFromMatches(recent)));
-  const ratings=recent.map(row=>Number(row&&row.rating)).filter(Number.isFinite);
-  const skorRatings=recent.map(row=>Number(row&&row.skorHaneRating)).filter(Number.isFinite);
+  const ratings=recent.filter(row=>row&&row.rating!=null&&row.rating!==''&&Number.isFinite(Number(row.rating))).map(row=>Number(row.rating));
+  const skorRatings=recent.filter(row=>row&&row.skorHaneRating!=null&&row.skorHaneRating!==''&&Number.isFinite(Number(row.skorHaneRating))).map(row=>Number(row.skorHaneRating));
   const history=Array.isArray(source.marketValueHistory)?source.marketValueHistory:Array.isArray(profile.marketValueHistory)?profile.marketValueHistory:[];
   const price=source.currentMarketValueEur||source.current_market_value_eur||profile.currentMarketValueEur||profile.current_market_value_eur||history[0]&&(history[0].valueEur||history[0].value_eur||history[0].marketValue)||null;
   const get=keys=>{for(const key of keys){const value=seasonRow[key]??totals[key]??source[key]??profile[key];if(value!=null&&value!=='')return value;}return null;};
@@ -6583,7 +6583,7 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
   const rawPitchId=String(item.pitchId||item.pitchPlayerId||'').trim(),pitchId=/^p_[A-Za-z0-9]+$/.test(rawPitchId)?rawPitchId:'';
   let matches=Array.isArray(existingMatches)?existingMatches:(Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
   let summary=Array.isArray(existingSummary)?existingSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:[]);
-  const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));\n  if((tmId||pitchId&&code)&&(!matches.length||!summary.length||!hasSkorHaneScore)){
+  const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));\n  const hasIdentity=!!tmId||!!(code&&team&&item.name)||!!(pitchId&&code);\n  if(hasIdentity&&(!matches.length||!summary.length||!hasSkorHaneScore)){
     try{
       const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36'});
       const result=await api('/pitch-player-recent?'+params.toString());
