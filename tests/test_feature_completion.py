@@ -197,7 +197,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
 
     def test_goal_score_orientation_is_preserved_when_provider_home_away_is_reversed(self):
         self.assertIn("const reversed=pitchHomeTarget===currentSides[1]", HTML)
-        self.assertIn("score:score.away", HTML)
+        self.assertIn("home:score.away", HTML)
         self.assertIn("current.goals=reversed?{home:pm.goals.away??null,away:pm.goals.home??null}", HTML)
         self.assertIn("scoreHome", HTML)
         self.assertIn("is_own_goal:ownGoal", WORKER)
@@ -235,7 +235,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("Maç listesi isteği doğrulanamadı", HTML)
         self.assertIn("Tüm '+rows.length+' oyuncuyu göster", HTML)
         self.assertIn("rows.slice(0,15)", HTML)
-        self.assertIn("complete:view.failedMatches===0", HTML)
+        self.assertIn("const complete=view.failedMatches===0&&view.failedPageRequests===0", HTML)
 
     def test_coach_photos_are_normalized_from_pitchapi_photo_variants(self):
         self.assertIn("coach.photo_url", WORKER)
