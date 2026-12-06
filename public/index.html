@@ -1973,42 +1973,58 @@ async function loadMatchStatistics(view,forceRefresh=true){
   const match=view.data||view.base;if(!match)return;
   if(!forceRefresh&&matchHasPublishedStatistics(match))return;
   view.matchStatsLoading=true;view.matchStatsAttempted=true;view.matchStatsError='';renderMatch();
+  const applyResult=result=>{
+    const rows=Array.isArray(result&&result.statistics)?result.statistics:[];
+    const renderable=rows.some(team=>Array.isArray(team&&team.statistics)&&team.statistics.some(item=>item&&statLabelTR(item.type||item.title||item.name)&&item.value!=null&&item.value!==''));
+    if(renderable){
+      const merged={...(view.data||view.base),statistics:rows,statisticsSource:result.source||'Maç istatistik sağlayıcısı',statisticsAvailable:true};
+      view.data=merged;if(view.base)view.base={...view.base,statistics:rows,statisticsSource:merged.statisticsSource,statisticsAvailable:true};
+      view.matchStatsError='';return true;
+    }
+    return false;
+  };
   try{
     if(NS.includes(stat(match))){
       await loadMatchPreviewStats(view);
       if(cur===view&&!view.matchPreview)view.matchStatsError=view.matchPreviewError||'Bu maçın maç önü takım istatistikleri alınamadı.';
     }else{
-      const pitchId=String(match.pitch&&(match.pitch.id||match.pitch.matchId)||'').trim();
-      if(/^m_[A-Za-z0-9]{6}$/.test(pitchId)){
-        const home=match.teams&&match.teams.home||{},away=match.teams&&match.teams.away||{},status=match.fixture&&match.fixture.status&&match.fixture.status.short||'';
-        const params=new URLSearchParams({
-          id:pitchId,home:home.name||'Ev Sahibi',away:away.name||'Deplasman',
-          homeId:String(home.id||''),awayId:String(away.id||''),
-          date:String(match.fixture&&match.fixture.date||''),status,refresh:forceRefresh?'1':'0'
-        });
-        const result=await api('/pitch-match-statistics?'+params.toString(),35000);
-        if(cur===view){
-          const rows=Array.isArray(result&&result.statistics)?result.statistics:[];
-          const hasValues=rows.some(team=>Array.isArray(team&&team.statistics)&&team.statistics.some(item=>item&&item.value!=null&&item.value!==''));
-          if(hasValues){
-            view.data={...(view.data||view.base),statistics:rows,statisticsSource:result.source||'PitchAPI',statisticsAvailable:true};
-            if(view.base)view.base={...view.base,statistics:rows,statisticsSource:result.source||'PitchAPI',statisticsAvailable:true};
-            view.matchStatsError='';
-          }else view.matchStatsError=result&&result.message||'Bu maç için henüz takım istatistiği yayımlanmadı. Biraz sonra yeniden deneyebilirsin.';
-        }
-      }else{
+      const current=view.data||view.base||match;
+      const queryFor=(source,refresh)=>new URLSearchParams({
+        id:source&&source.pitch&&/^m_[A-Za-z0-9]{6}$/.test(String(source.pitch.id||source.pitch.matchId||''))?String(source.pitch.id||source.pitch.matchId):'',
+        home:source&&source.teams&&source.teams.home&&source.teams.home.name||'Ev Sahibi',
+        away:source&&source.teams&&source.teams.away&&source.teams.away.name||'Deplasman',
+        homeId:String(source&&source.teams&&source.teams.home&&source.teams.home.id||''),
+        awayId:String(source&&source.teams&&source.teams.away&&source.teams.away.id||''),
+        date:String(source&&source.fixture&&source.fixture.date||''),
+        status:String(source&&source.fixture&&source.fixture.status&&source.fixture.status.short||''),
+        refresh:refresh?'1':'0'
+      });
+      let result=await api('/pitch-match-statistics?'+queryFor(current,forceRefresh).toString(),35000);
+      if(cur!==view)return;
+      let found=applyResult(result);
+      if(!found){
+        // Wait for an existing PitchAPI lookup; if it attaches a match id, retry the direct endpoint once.
         const inFlight=view.pitchLookupPromise;
         if(inFlight)await inFlight.catch(()=>null);
-        if(cur===view){
+        const currentNow=view.data||view.base||current;
+        const hasPitchId=/^m_[A-Za-z0-9]{6}$/.test(String(currentNow.pitch&&(currentNow.pitch.id||currentNow.pitch.matchId)||''));
+        if(!hasPitchId&&!view.pitchLookupBusy){
           await loadPitchMatchEnrichment(view,true);
-          if(cur===view&&!matchHasPublishedStatistics(view.data||view.base||{}))view.matchStatsError=view.pitchErr||'Bu maç için takım istatistikleri kaynağından alınamadı. Tekrar deneyebilirsin.';
+          if(cur!==view)return;
+          const enriched=view.data||view.base||currentNow;
+          const enrichedId=String(enriched.pitch&&(enriched.pitch.id||enriched.pitch.matchId)||'');
+          if(/^m_[A-Za-z0-9]{6}$/.test(enrichedId)){
+            result=await api('/pitch-match-statistics?'+queryFor(enriched,true).toString(),35000);
+            if(cur!==view)return;
+            found=applyResult(result);
+          }
         }
       }
+      if(cur===view&&!found)view.matchStatsError=result&&result.message||'Bu maç için iki veri kaynağından da görüntülenebilir takım istatistiği alınamadı. Tekrar deneyebilirsin.';
     }
   }catch(error){if(cur===view)view.matchStatsError=error&&error.message||String(error)}
   finally{if(cur===view){view.matchStatsLoading=false;renderMatch()}}
 }
-
 
 function matchLineupsConfirmed(m){
   const sides=m&&Array.isArray(m.lineups)?m.lineups:[];
