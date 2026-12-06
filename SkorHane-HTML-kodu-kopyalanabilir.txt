@@ -999,25 +999,40 @@ const isToday=()=>ymd(state.date)===ymd(new Date());
 const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v3';
 const FIXTURE_DAY_CACHE_TTL=7*24*3600000;
 const fixturePrefetching=new Set();
-const readFixtureDayEntry=day=>{
+let fixtureDayCacheMemory=null;
+function fixtureDayCache(){
+  if(fixtureDayCacheMemory)return fixtureDayCacheMemory;
   try{
-    const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}');
-    const entry=cache&&cache[day];
-    return entry&&Array.isArray(entry.rows)&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL?entry:null;
-  }catch(_){return null}
+    const parsed=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}');
+    fixtureDayCacheMemory=parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};
+  }catch(_){fixtureDayCacheMemory={};}
+  return fixtureDayCacheMemory;
+}
+window.addEventListener('storage',event=>{
+  if(event&&event.key===FIXTURE_DAY_CACHE_KEY)fixtureDayCacheMemory=null;
+});
+const readFixtureDayEntry=day=>{
+  const entry=fixtureDayCache()[day];
+  return entry&&Array.isArray(entry.rows)&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL?entry:null;
 };
 const hasFixtureDayCache=day=>!!readFixtureDayEntry(day);
 const readFixtureDayCache=day=>{const entry=readFixtureDayEntry(day);return entry?entry.rows:[]};
 const writeFixtureDayCache=(day,rows)=>{
   if(!day||!Array.isArray(rows))return;
   try{
-    const cache=JSON.parse(localStorage.getItem(FIXTURE_DAY_CACHE_KEY)||'{}')||{};
-    cache[day]={savedAt:Date.now(),rows};
+    const now=Date.now(),cache=fixtureDayCache(),previous=cache[day];
+    // Polls that finish within 15 seconds of the last cache commit should not
+    // serialize and synchronously write the same multi-day fixture bundle again.
+    if(previous&&now-Number(previous.savedAt||0)<15000)return;
+    cache[day]={savedAt:now,rows};
     let entries=Object.entries(cache).filter(([,entry])=>entry&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL)
       .sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,21);
     let payload=JSON.stringify(Object.fromEntries(entries));
     while(payload.length>1800000&&entries.length>1){entries.pop();payload=JSON.stringify(Object.fromEntries(entries));}
-    if(payload.length<=1800000)localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+    if(payload.length<=1800000){
+      localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+      fixtureDayCacheMemory=Object.fromEntries(entries);
+    }
   }catch(_){}
 };
 const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -1385,8 +1400,9 @@ async function load(silent){
   if(state.requesting&&state.requestingDay===day){refreshQueued=true;refreshQueuedDay=day;return;}
   const my=++loadSeq;
   state.requesting=true;state.requestingDay=day;state.cacheFallback=false;
-  const immediateCache=!silent?readFixtureDayCache(day):[];
-  if(!silent&&hasFixtureDayCache(day)){
+  const cachedEntry=!silent?readFixtureDayEntry(day):null;
+  const immediateCache=cachedEntry&&Array.isArray(cachedEntry.rows)?cachedEntry.rows:[];
+  if(cachedEntry){
     state.data=dedupe(immediateCache);state.partial=0;state.loading=true;state.cacheFallback=true;
     state.loadedAt=Date.now();syncLiveMinutes(state.data);render();
   }else if(!silent){
@@ -1993,6 +2009,7 @@ async function loadMatchStatistics(view,forceRefresh=true){
       const current=view.data||view.base||match;
       const queryFor=(source,refresh)=>new URLSearchParams({
         id:source&&source.pitch&&/^m_[A-Za-z0-9]{6}$/.test(String(source.pitch.id||source.pitch.matchId||''))?String(source.pitch.id||source.pitch.matchId):'',
+        fixture:String(source&&source.fixture&&source.fixture.id||''),
         home:source&&source.teams&&source.teams.home&&source.teams.home.name||'Ev Sahibi',
         away:source&&source.teams&&source.teams.away&&source.teams.away.name||'Deplasman',
         homeId:String(source&&source.teams&&source.teams.home&&source.teams.home.id||''),
@@ -2346,7 +2363,7 @@ function evIcon(e){
   const type=/goal|penalty/.test(rawType+' '+detail)?'goal':/substitution|subst/.test(rawType)?'subst':/yellow|red|card/.test(rawType+' '+detail)?'card':rawType;
   if(type==='goal'&&own)return `<svg class="sh-event-svg sh-event-ball sh-event-ball-own" viewBox="0 0 24 24" aria-label="Kendi kalesine gol"><circle cx="12" cy="12" r="9" fill="#e53935" stroke="#ffb4b4" stroke-width="1.2"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3zM12 7l-2-2M15.2 9.3l3.8-1M14 13.1l2.4 3.1M10 13.1l-2.4 3.1M8.8 9.3 5 8.3" fill="none" stroke="#7d1111" stroke-width="1.25" stroke-linejoin="round"/></svg>`;
   if(type==='goal')return `<svg class="sh-event-svg sh-event-ball" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#fff" stroke="#d9e3dc" stroke-width="1.2"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3zM12 7l-2-2M15.2 9.3l3.8-1M14 13.1l2.4 3.1M10 13.1l-2.4 3.1M8.8 9.3 5 8.3" fill="#263b2c" stroke="#263b2c" stroke-width="1.1" stroke-linejoin="round"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3z" fill="#263b2c"/></svg>`;
-  if(type==='card')return `<span class="sh-event-card ${/red|second/.test(rawType+' '+detail)?'red':'yellow'}" aria-label="${/red|second/.test(rawType+' '+detail)?'Kırmızı kart':'Sarı kart'}"></span>`;
+  if(type==='card'){const red=/red|second/.test(rawType+' '+detail),yellow=/yellow/.test(rawType+' '+detail);return `<span class="sh-event-card ${red?'red':yellow?'yellow':'unknown'}" aria-label="${red?'Kırmızı kart':yellow?'Sarı kart':'Kart'}"></span>`;}
   if(type==='subst')return `<svg class="sh-event-svg sh-event-sub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14l-3-3m3 3-3 3M20 17H6l3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   if(type==='var')return `<svg class="sh-event-svg sh-event-var" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8m-4-3v3M10 9l5 2.5-5 2.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
   return '<span class="sh-event-dot"></span>';
@@ -4383,8 +4400,12 @@ async function loadMatchGoalShots(view){
     if(!value||depth>6)return false;
     if(Array.isArray(value))return value.some(item=>hasCoordinates(item,depth+1));
     if(typeof value!=='object')return false;
-    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation;
-    if((value.x!=null&&value.y!=null)||(coords&&typeof coords==='object'&&(coords.x!=null&&coords.y!=null||coords[0]!=null&&coords[1]!=null)))return true;
+    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation||value.point||value.end||value.start;
+    const directX=value.x??value.x_coordinate??value.xCoordinate??value.shot_x??value.shotX??value.coord_x??value.coordX??value.pos_x??value.posX;
+    const directY=value.y??value.y_coordinate??value.yCoordinate??value.shot_y??value.shotY??value.coord_y??value.coordY??value.pos_y??value.posY;
+    const nestedX=coords&&typeof coords==='object'?(coords.x??coords.x_coordinate??coords.xCoordinate??coords[0]??coords.longitudinal):null;
+    const nestedY=coords&&typeof coords==='object'?(coords.y??coords.y_coordinate??coords.yCoordinate??coords[1]??coords.lateral):null;
+    if((directX!=null&&directY!=null)||(nestedX!=null&&nestedY!=null))return true;
     return Object.entries(value).some(([key,child])=>['periods','shots','items','data','events','results'].includes(key)&&hasCoordinates(child,depth+1));
   };
   try{
@@ -4450,7 +4471,10 @@ function matchGoalOrganizationHTML(m,view){
     if(!value||depth>6)return;
     if(Array.isArray(value)){for(const item of value)collectShots(item,depth+1);return;}
     if(typeof value!=='object')return;
-    const hasCoords=value.x!=null||value.y!=null||value.coordinates||value.location||value.position||value.shot_location||value.shotLocation||value.point||value.end;
+    const directX=value.x??value.x_coordinate??value.xCoordinate??value.shot_x??value.shotX??value.coord_x??value.coordX??value.pos_x??value.posX;
+    const directY=value.y??value.y_coordinate??value.yCoordinate??value.shot_y??value.shotY??value.coord_y??value.coordY??value.pos_y??value.posY;
+    const coords=value.coordinates||value.location||value.position||value.shot_location||value.shotLocation||value.point||value.end||value.start;
+    const hasCoords=(directX!=null&&directY!=null)||(coords&&typeof coords==='object'&&(coords.x!=null&&coords.y!=null||coords[0]!=null&&coords[1]!=null||coords.x_coordinate!=null&&coords.y_coordinate!=null));
     const hasMinute=value.minute!=null||value.elapsed!=null||value.time&&value.time.elapsed!=null;
     if(hasCoords&&hasMinute)shotRows.push(value);
     for(const key of ['periods','shots','items','data','events','results'])if(Array.isArray(value[key]))collectShots(value[key],depth+1);
@@ -4470,10 +4494,11 @@ function matchGoalOrganizationHTML(m,view){
   const shot=sameName.length===1?sameName[0]:ownGoal&&ownGoalShots.length===1?ownGoalShots[0]:goalOutcomeShots.length===1?goalOutcomeShots[0]:minuteShots.length===1?minuteShots[0]:null;
   const xg=shot&&(shot.expected_goals??shot.xg??shot.xG??shot.expectedGoals),xgot=shot&&(shot.expected_goals_on_target??shot.xgot??shot.xGOT??shot.expectedGoalsOnTarget);
   const coordinates=shot&&[shot.coordinates,shot.location,shot.position,shot.shot_location,shot.shotLocation,shot.point,shot.end,shot.start].find(value=>value&&typeof value==='object')||{};
-  const xRaw=shot&&(shot.x??shot.x_coordinate??shot.xCoordinate??coordinates.x??coordinates[0]??coordinates.longitudinal);
-  const yRaw=shot&&(shot.y??shot.y_coordinate??shot.yCoordinate??coordinates.y??coordinates[1]??coordinates.lateral);
+  const xRaw=shot&&(shot.x??shot.x_coordinate??shot.xCoordinate??shot.shot_x??shot.shotX??shot.coord_x??shot.coordX??shot.pos_x??shot.posX??coordinates.x??coordinates.x_coordinate??coordinates.xCoordinate??coordinates[0]??coordinates.longitudinal);
+  const yRaw=shot&&(shot.y??shot.y_coordinate??shot.yCoordinate??shot.shot_y??shot.shotY??shot.coord_y??shot.coordY??shot.pos_y??shot.posY??coordinates.y??coordinates.y_coordinate??coordinates.yCoordinate??coordinates[1]??coordinates.lateral);
   const x=Number(xRaw),y=Number(yRaw),hasShotCoords=!!shot&&Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=105&&y>=0&&y<=68;
-  const sequenceRaw=event.passes||event.pass_sequence||event.passSequence||event.build_up||event.buildUp||event.sequence||event.goal_sequence||event.goalSequence||event.pre_goal_passes||event.preGoalPasses;
+  const eventDetails=event.details&&typeof event.details==='object'?event.details:{},eventMetadata=event.metadata&&typeof event.metadata==='object'?event.metadata:{},shotDetails=shot&&shot.details&&typeof shot.details==='object'?shot.details:{};
+  const sequenceRaw=event.passes||event.pass_sequence||event.passSequence||event.build_up||event.buildUp||event.sequence||event.goal_sequence||event.goalSequence||event.pre_goal_passes||event.preGoalPasses||eventDetails.pass_sequence||eventDetails.passes||eventMetadata.pass_sequence||eventMetadata.passes||shot&&(shot.passes||shot.pass_sequence||shot.passSequence||shot.build_up||shot.buildUp||shot.sequence||shot.goal_sequence||shot.goalSequence||shot.pre_goal_passes||shot.preGoalPasses)||shotDetails.pass_sequence||shotDetails.passes;
   const sequence=Array.isArray(sequenceRaw)?sequenceRaw:[];
   const seqName=row=>name(row&&(row.player||row.actor||row.from_player||row.passer||row))||(row&&(row.name||row.player_name))||'Pas';
   const seqDetail=row=>{const start=row&&(row.start||row.from_coordinates||row.from_location||row.from)||null,end=row&&(row.end||row.to_coordinates||row.to_location||row.to)||null;const point=value=>value&&typeof value==='object'?[value.x??value[0],value.y??value[1]].filter(v=>v!=null).join(', '):'';const from=point(start),to=point(end);return from&&to?' · '+from+' → '+to:from?' · '+from:''};
@@ -8473,7 +8498,7 @@ document.addEventListener('click',e=>{
 .player-recent-score{font-size:17px!important;font-weight:950!important;color:#fff!important;background:#202c23;border:1px solid #3a5541;border-radius:8px;padding:5px 9px;min-width:66px;text-align:center}.player-recent-stats{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap}.player-recent-stat-tile{display:flex;flex-direction:column;gap:2px;min-width:52px;padding:5px 7px;border-radius:8px;background:#17231b;border:1px solid #2b3c30}.player-recent-stat-tile small{font-size:9px;color:#91a096}.player-recent-stat-tile b{font-size:12px;color:#f4faf4}
 .player-history-section{margin-top:12px;background:#111814;border:1px solid #29372e;border-radius:15px;padding:12px}.player-history-row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #26332a}.player-history-mark{flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;font-weight:900}.injury-mark{background:#452529;color:#ff969c}.transfer-mark{background:#1c4d2b;color:#83e99b}.player-history-row>div{min-width:0}.player-history-row b{font-size:12px}.player-history-row small{display:block;color:#9ba99e;font-size:10px;margin-top:4px}.player-transfer-route{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.player-transfer-route small{flex-basis:100%}
 /* Realistic event symbols, no emoji glyph rendering differences. */
-.match-time-marker{display:flex;align-items:center;justify-content:center;width:15px;height:15px;top:-7px;filter:drop-shadow(0 1px 2px #000)}.match-time-marker.card{top:20px}.match-time-marker.sub{top:1px}.sh-event-svg{display:block;width:16px;height:16px;color:#e9f1eb}.sh-event-ball{width:15px;height:15px}.sh-event-card{display:inline-block;width:9px;height:13px;border-radius:2px;border:1px solid #fff;transform:rotate(8deg);box-shadow:0 1px 2px #0008}.sh-event-card.yellow{background:#f4ce36}.sh-event-card.red{background:#e04445}.sh-event-sub{color:#43db70;width:18px;height:18px}.sh-event-var{color:#8bc5ff}.sh-event-dot{width:6px;height:6px;background:#9daea2;border-radius:50%;display:inline-block}.match-event-icon{display:flex;align-items:center;justify-content:center;width:22px;flex:0 0 22px}.match-goal-score{display:inline-flex;align-items:center;justify-content:center;margin-left:7px;padding:4px 7px;border-radius:6px;background:#18743a;color:#fff;font-size:11px;font-weight:900;white-space:nowrap;vertical-align:middle}.match-flow-key{align-items:center}.match-flow-key span{display:flex;align-items:center;gap:5px}.key-ball{width:10px;height:10px;border:1.5px solid #dcebe0;border-radius:50%;background:#fff;display:inline-block}.key-card{width:7px;height:11px;background:#f2d03d;border:1px solid #fff;border-radius:2px;display:inline-block;transform:rotate(8deg)}.key-sub{font-size:14px;color:#4cde78;font-weight:900}
+.match-time-marker{display:flex;align-items:center;justify-content:center;width:15px;height:15px;top:-7px;filter:drop-shadow(0 1px 2px #000)}.match-time-marker.card{top:20px}.match-time-marker.sub{top:1px}.sh-event-svg{display:block;width:16px;height:16px;color:#e9f1eb}.sh-event-ball{width:15px;height:15px}.sh-event-card{display:inline-block;width:9px;height:13px;border-radius:2px;border:1px solid #fff;transform:rotate(8deg);box-shadow:0 1px 2px #0008}.sh-event-card.yellow{background:#f4ce36}.sh-event-card.red{background:#e04445}.sh-event-card.unknown{background:#8b9790}.sh-event-sub{color:#43db70;width:18px;height:18px}.sh-event-var{color:#8bc5ff}.sh-event-dot{width:6px;height:6px;background:#9daea2;border-radius:50%;display:inline-block}.match-event-icon{display:flex;align-items:center;justify-content:center;width:22px;flex:0 0 22px}.match-goal-score{display:inline-flex;align-items:center;justify-content:center;margin-left:7px;padding:4px 7px;border-radius:6px;background:#18743a;color:#fff;font-size:11px;font-weight:900;white-space:nowrap;vertical-align:middle}.match-flow-key{align-items:center}.match-flow-key span{display:flex;align-items:center;gap:5px}.key-ball{width:10px;height:10px;border:1.5px solid #dcebe0;border-radius:50%;background:#fff;display:inline-block}.key-card{width:7px;height:11px;background:#f2d03d;border:1px solid #fff;border-radius:2px;display:inline-block;transform:rotate(8deg)}.key-sub{font-size:14px;color:#4cde78;font-weight:900}
 @media(max-width:420px){.league-week-xi{gap:6px}.league-week-player .avw{width:43px;height:43px}.team-summary-player{grid-template-columns:13px 28px minmax(0,1fr) auto}.team-summary-player .avw{width:27px;height:27px}.player-recent-stat-tile{min-width:45px}.player-recent-score{font-size:15px!important;padding:4px 6px}}
 </style>
 
