@@ -8537,7 +8537,8 @@ function pitchEventToApp(event, teams) {
   const team=Array.isArray(teams)?teams.find(t=>String(t.id)===teamId)||null:null;
   const p=firstPerson([source.player,source.scorer,source.actor,source.person,source.player_name,source.scorer_name]);
   const playerName=p&&p.name||String(source.player_name||source.scorer_name||"").trim(),playerId=p&&p.id||source.player_id||source.scorer_id||"";
-  const assist=/goal|penalty/.test(n)?firstPerson([source.assist_player,source.assist,source.assisted_by,source.assistPlayer,source.assisting_player,source.assist_person,source.goal_assist,source.assist_player_name,source.assist_name,source.assisted_by_name]):null;
+  const detailBag=source.details&&typeof source.details==="object"?source.details:{},metaBag=source.metadata&&typeof source.metadata==="object"?source.metadata:{};
+  const assist=/goal|penalty/.test(n)?firstPerson([source.assist_player,source.assist,source.assisted_by,source.assistPlayer,source.assisting_player,source.assist_person,source.goal_assist,source.assist_player_name,source.assist_name,source.assisted_by_name,detailBag.assist,detailBag.assist_player,metaBag.assist,metaBag.assist_player]):null;
   const incoming=firstPerson([source.sub_in_player,source.player_in,source.substitute,source.in_player]);
   return {
     eventId:String(source.id||source.event_id||source.uuid||""),eventSourceType:raw,type,detail,is_own_goal:ownGoal,
