@@ -8516,28 +8516,39 @@ function pitchLineupSide(side, team) {
   };
 }
 function pitchEventToApp(event, teams) {
-  const raw = String(event && (event.event_type || event.type) || ""), n = pitchNorm(raw);
-  let type = "other", detail = raw;
-  if (n.includes("goal") || n.includes("penalty") && n.includes("miss")) { type = "Goal"; detail = event.is_own_goal ? "Own Goal" : event.is_penalty ? "Penalty" : raw; }
-  else if (n.includes("yellow") || n.includes("red") || n.includes("card")) { type = "Card"; detail = /second/.test(n) ? "Second Yellow" : n.includes("red") ? "Red Card" : "Yellow Card"; }
-  else if (n.includes("substitution") || n.includes("sub")) { type = "subst"; detail = "Substitution"; }
-  else if (n.includes("var")) { type = "var"; }
-  const teamId = String(event && (event.team_id || event.team && event.team.id) || "");
-  const team = teams.find(t => String(t.id) === teamId) || null;
-  const p = event && (event.player || event.scorer || event.person) || {};
-  const playerName = p && (p.name || p.full_name || p.short_name) || event && (event.player_name || event.scorer_name) || "";
-  const playerId = p && (p.id || p.player_id) || event && (event.player_id || event.scorer_id) || "";
-  const sub = event && (event.sub_in_player || event.player_in || event.assist_player) || {};
-  const incomingName = sub && (sub.name || sub.full_name) || event && (event.sub_in_player_name || event.player_in_name || event.assist_name) || "";
+  const source=event&&typeof event==="object"?event:{};
+  const raw=String(source.event_type||source.type||""),n=pitchNorm([raw,source.detail,source.description,source.comments].filter(Boolean).join(" "));
+  const flag=value=>value===true||value===1||String(value||"").toLowerCase()==="true";
+  const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||/own goal|own-goal|own_goal|kendi kalesine/.test(n);
+  const person=value=>{
+    if(typeof value==="string")return {name:value.trim()};
+    if(!value||typeof value!=="object")return null;
+    const item=value.player&&typeof value.player==="object"?value.player:value.person&&typeof value.person==="object"?value.person:value;
+    const name=String(item.name||item.full_name||item.short_name||item.player_name||"").trim(),id=String(item.id||item.player_id||"");
+    return name||id?{id,name}:null;
+  };
+  const firstPerson=values=>{for(const value of values){const parsed=person(value);if(parsed&&(parsed.name||parsed.id))return parsed;}return null;};
+  let type="other",detail=String(source.detail||source.description||raw);
+  if(/goal|penalty/.test(n)){type="Goal";detail=ownGoal?"Own Goal":flag(source.is_penalty)?"Penalty":detail||raw;}
+  else if(n.includes("yellow")||n.includes("red")||n.includes("card")){type="Card";detail=/second/.test(n)?"Second Yellow":n.includes("red")?"Red Card":"Yellow Card";}
+  else if(n.includes("substitution")||/\bsub\b/.test(n)){type="subst";detail="Substitution";}
+  else if(n.includes("var")){type="var";}
+  const teamId=String(source.team_id||source.team&&source.team.id||"");
+  const team=Array.isArray(teams)?teams.find(t=>String(t.id)===teamId)||null:null;
+  const p=firstPerson([source.player,source.scorer,source.actor,source.person,source.player_name,source.scorer_name]);
+  const playerName=p&&p.name||String(source.player_name||source.scorer_name||"").trim(),playerId=p&&p.id||source.player_id||source.scorer_id||"";
+  const detailBag=source.details&&typeof source.details==="object"?source.details:{},metaBag=source.metadata&&typeof source.metadata==="object"?source.metadata:{};
+  const assist=/goal|penalty/.test(n)?firstPerson([source.assist_player,source.assist,source.assisted_by,source.assistPlayer,source.assisting_player,source.assist_person,source.goal_assist,source.assist_player_name,source.assist_name,source.assisted_by_name,detailBag.assist,detailBag.assist_player,metaBag.assist,metaBag.assist_player]):null;
+  const incoming=firstPerson([source.sub_in_player,source.player_in,source.substitute,source.in_player]);
   return {
-    eventId: String(event && (event.id || event.event_id || event.uuid) || ""),
-    eventSourceType: raw,
-    type, detail, team: team ? { id: team.id, name: team.name } : (event && event.team && typeof event.team === "object" ? { id: String(event.team.id || teamId), name: event.team.name || event.team_name || "" } : { id: teamId, name: event && event.team_name || "" }),
-    player: playerName ? { id: playerId, name: String(playerName) } : null,
-    player_id: String(playerId || ""), player_name: String(playerName || ""),
-    assist: incomingName ? { id: sub && (sub.id || sub.player_id) || "", name: String(incomingName) } : event && event.assist && event.assist.name ? event.assist : null,
-    time: { elapsed: event.minute == null ? (event.elapsed == null ? null : event.elapsed) : event.minute, extra: event.minute_added || event.added_time || 0 },
-    score: { home: event.score_home == null ? null : event.score_home, away: event.score_away == null ? null : event.score_away },
+    eventId:String(source.id||source.event_id||source.uuid||""),eventSourceType:raw,type,detail,is_own_goal:ownGoal,
+    team:team?{id:team.id,name:team.name}:(source.team&&typeof source.team==="object"?{id:String(source.team.id||teamId),name:source.team.name||source.team_name||""}:{id:teamId,name:source.team_name||""}),
+    player:playerName?{id:String(playerId||""),name:String(playerName)}:null,
+    player_id:String(playerId||""),player_name:String(playerName||""),
+    assist:assist?{id:String(assist.id||""),name:String(assist.name||"")}:null,
+    sub_in_player:incoming?{id:String(incoming.id||""),name:String(incoming.name||"")}:null,
+    time:{elapsed:source.minute==null?(source.elapsed==null?null:source.elapsed):source.minute,extra:source.minute_added||source.added_time||source.extra_minute||0},
+    score:{home:source.score_home==null?null:source.score_home,away:source.score_away==null?null:source.score_away},
   };
 }
 function pitchStatsToApp(stats, teams) {
