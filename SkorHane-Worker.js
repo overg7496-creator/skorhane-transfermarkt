@@ -760,7 +760,7 @@ async function playerAchievementsWithFallback(env, playerName, tmId="", afId="",
     ...(fallback||{}),available:false,trophies:fallbackRows,achievements:fallbackRows,
     source:fallback&&fallback.source||"Transfermarkt",
     message:messages.filter(Boolean).join(" ")||"Doğrulanmış kupa kaydı bulunamadı.",
-    error:quotaLimited?(errorText||transfermarktError):transfermarktError||errorText||undefined
+    error:quotaLimited?(errorText||transfermarktError):errorText||undefined
   };
 }
 
