@@ -129,7 +129,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("tüm oyuncularda ortak en az üç doğrulanmış metrik", HTML)
         self.assertIn("fetchComparisonPlayerMetrics(data,item,season", HTML)
 
-    def test_player_profile_exposes_sk or_hane_rating_and_strengths_in_overview_and_analysis_tab(self):
+    def test_player_profile_exposes_skorhane_rating_and_strengths_in_overview_and_analysis_tab(self):
         self.assertIn("['analiz','Analiz']", HTML)
         self.assertIn("function playerTraitAnalysis(matches,position)", HTML)
         self.assertIn("function renderPlayerAnalysisHTML(matches,position)", HTML)
