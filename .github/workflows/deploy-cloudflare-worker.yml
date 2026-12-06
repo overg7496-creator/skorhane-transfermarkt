@@ -117,7 +117,10 @@ jobs:
             catch { throw new Error(label + ": HTTP " + response.status + ", JSON olmayan cevap: " + raw.slice(0, 350)); }
             const providerQuotaError = label === "Player career achievements" &&
               /request limit for the day|too many requests|rate limit|HTTP 429/i.test(String(body?.error || ""));
-            if (!response.ok || (body?.error && !providerQuotaError)) {
+            const optionalAchievementUnavailable = label === "Player career achievements" &&
+              body?.available === false && Array.isArray(body?.trophies) &&
+              Array.isArray(body?.achievements) && !!String(body?.message || "").trim();
+            if (!response.ok || (body?.error && !providerQuotaError && !optionalAchievementUnavailable)) {
               throw new Error(label + ": HTTP " + response.status + " — " + JSON.stringify(body).slice(0, 700));
             }
             const cors = response.headers.get("access-control-allow-origin");
