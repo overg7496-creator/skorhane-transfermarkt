@@ -7998,6 +7998,31 @@ function pitchFixtureScore(fixture, date, home, away) {
   if (diff > 1) return -1;
   return (direct ? 100 : 80) - diff * 20;
 }
+async function pitchMatchIdForStatistics(env,code,date,home,away) {
+  if(!pitchApiKey(env)||!code||!date||!home||!away)return "";
+  const key="pitch:match-stats-id:v1:"+code+":"+date+":"+pitchNorm(home)+":"+pitchNorm(away);
+  const found=await cached(key,async()=>{
+    let dayMatches=[];
+    try{
+      const result=await cached("pitch:stats-date-index:v1:"+date,async()=>({
+        body:await pitchApiJSON(env,"/v1/date/"+encodeURIComponent(date)+"?status=all"),ttl:300
+      }));
+      dayMatches=pitchUnwrapList(result.body,["matches"]);
+    }catch(_){}
+    let picked=dayMatches.map(match=>({match,score:pitchFixtureScore(match,date,home,away)}))
+      .filter(item=>item.score>=0&&(item.match.id||item.match.match_id))
+      .sort((a,b)=>b.score-a.score)[0];
+    if(picked)return {body:{id:String(picked.match.id||picked.match.match_id)},ttl:21600};
+    const year=Number(String(date).slice(0,4));
+    const league=await pitchLeagueForCode(env,code,year);
+    const matches=await pitchLeagueMatches(env,league.id,league.season,"all");
+    picked=matches.map(match=>({match,score:pitchFixtureScore(match,date,home,away)}))
+      .filter(item=>item.score>=0&&(item.match.id||item.match.match_id))
+      .sort((a,b)=>b.score-a.score)[0];
+    return {body:{id:picked?String(picked.match.id||picked.match.match_id):""},ttl:picked?21600:60};
+  });
+  return String(found&&found.body&&found.body.id||"");
+}
 async function pitchLeagueMatches(env, leagueId, season, status="all") {
   const seasonYear=Number(String(season||"").match(/^(?:19|20)\d{2}/)?.[0]||0);
   const liveFixtureFeed=status==="all"&&seasonYear===seasonStartYear();
@@ -11818,24 +11843,29 @@ export default {
         const rawFixture=String(q.get("fixture")||"").trim(),apiFixtureId=rawFixture.replace(/^(?:a|af):/i,""),validApiFixture=/^\d+$/.test(apiFixtureId);
         const home=String(q.get("home")||"").trim().slice(0,100),away=String(q.get("away")||"").trim().slice(0,100);
         const homeId=String(q.get("homeId")||"").slice(0,40),awayId=String(q.get("awayId")||"").slice(0,40);
-        const date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1";
+        const date=String(q.get("date")||"").slice(0,40),status=String(q.get("status")||"").toUpperCase(),force=q.get("refresh")==="1",code=canonicalPitchLeagueCode(q.get("code")||"");
         if(!home||!away||!/^\d{4}-\d{2}-\d{2}/.test(date))return json({error:"İstatistik isteği için ev/deplasman takımı ve geçerli maç tarihi gerekli."},400);
         const live=["1H","HT","2H","ET","BT","P","SUSP","INT","LIVE"].includes(status);
         const refreshToken=force?":refresh:"+Math.floor(Date.now()/30000):"";
-        const matchKey=validPitchId?id:validApiFixture?"af:"+apiFixtureId:"lookup:"+date.slice(0,10)+":"+pitchNorm(home)+":"+pitchNorm(away);
+        const matchKey=validPitchId?id:validApiFixture?"af:"+apiFixtureId:"lookup:"+code+":"+date.slice(0,10)+":"+pitchNorm(home)+":"+pitchNorm(away);
         res=await cached("pitch:match-statistics:v5:"+matchKey+refreshToken,async()=>{
           const teams=[{id:homeId||"h",name:home},{id:awayId||"a",name:away}];
           let statistics=[],source="PitchAPI",errorText="";
-          if(validPitchId&&live){
+          let resolvedPitchId=validPitchId?id:"";
+          if(!resolvedPitchId&&code){
+            try{resolvedPitchId=await pitchMatchIdForStatistics(env,code,date.slice(0,10),home,away);}
+            catch(error){errorText=error&&error.message||String(error);}
+          }
+          if(resolvedPitchId&&live){
             try{
               const liveBody=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/live"),root=liveBody&&liveBody.data||liveBody||{};
               const raw=root.stats||root.team_stats||root.teamStats||root.statistics||root;
               statistics=pitchStatsToApp(raw,teams);
             }catch(error){errorText=error&&error.message||String(error);}
           }
-          if(validPitchId&&statRowsQuality(statistics)<12){
+          if(resolvedPitchId&&statRowsQuality(statistics)<12){
             try{
-              const raw=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)+"/stats");
+              const raw=await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(resolvedPitchId)+"/stats");
               const next=pitchStatsToApp(raw&&raw.stats||raw,teams);
               if(statRowsQuality(next)>statRowsQuality(statistics)){statistics=next;source="PitchAPI";}
             }catch(error){errorText=error&&error.message||String(error);}
