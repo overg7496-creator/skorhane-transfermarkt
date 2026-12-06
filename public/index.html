@@ -5634,8 +5634,9 @@ async function loadPitchLeagueCatalog(){
   if(Array.isArray(pitchLeagueCatalogCache))return pitchLeagueCatalogCache;
   if(pitchLeagueCatalogPromise)return pitchLeagueCatalogPromise;
   pitchLeagueCatalogPromise=api('/pitch-league-catalog').then(result=>{
-    const rows=Array.isArray(result&&result.leagues)?result.leagues:[];
-    pitchLeagueCatalogCache=rows.filter(row=>row&&row.code&&row.name);return pitchLeagueCatalogCache;
+    const rows=Array.isArray(result&&result.leagues)?result.leagues.filter(row=>row&&row.code&&row.name):[];
+    if(result&&result.complete!==true||Number(result&&result.count)!==77||rows.length!==77)throw new Error('PitchAPI lig kataloğu 77 doğrulanmış lig içermiyor ('+rows.length+' lig alındı).');
+    pitchLeagueCatalogCache=rows;return pitchLeagueCatalogCache;
   }).finally(()=>{pitchLeagueCatalogPromise=null});
   return pitchLeagueCatalogPromise;
 }
@@ -5658,13 +5659,13 @@ function openScouting(){
   cur={kind:'scout',prev:cur&&cur.kind!=='menu'?cur:null,scoutLeagues:[],code:'tur.1',season:currentTeamSeason(),metric:'rating',rows:[],map:new Map(),offset:0,total:0,done:false,loading:true,error:'77 liglik lig kataloğu yükleniyor…',query:'',leagueQuery:'',ageMin:16,ageMax:40,positions:[],maxMarketValue:'all',scanToken:0,scannedMatches:0,completedLeagues:0,totalLeagues:77};
   $('#shTitle').textContent='Oyuncu Keşif Merkezi';renderScouting();$('#sheet').scrollTop=0;$('#shBody').scrollTop=0;
   const view=cur;
-  if(!Array.isArray(pitchLeagueCatalogCache)||pitchLeagueCatalogCache.length<77){pitchLeagueCatalogCache=null;pitchLeagueCatalogPromise=null;}
+  if(!Array.isArray(pitchLeagueCatalogCache)||pitchLeagueCatalogCache.length!==77){pitchLeagueCatalogCache=null;pitchLeagueCatalogPromise=null;}
   const catalogPromise=Array.isArray(pitchLeagueCatalogCache)&&pitchLeagueCatalogCache.length>=77?Promise.resolve(pitchLeagueCatalogCache):loadPitchLeagueCatalog();
   catalogPromise.then(rows=>{
     if(cur!==view)return;
     view.scoutLeagues=Array.isArray(rows)?rows:[];
     view.loading=false;view.error='';
-    if(view.scoutLeagues.length<77){view.error='77 ligden yalnızca '+view.scoutLeagues.length+' lig alındı. Bütün ligler gelmeden Tümü taraması başlatılmadı.';renderScouting();return;}
+    if(view.scoutLeagues.length!==77){view.error='PitchAPI kataloğunda 77 yerine '+view.scoutLeagues.length+' doğrulanmış lig var. Bütün 77 lig doğrulanmadan Tümü taraması başlatılmadı.';renderScouting();return;}
     renderScouting();loadScoutingBatch(view,true);
   }).catch(error=>{if(cur===view){view.loading=false;view.error=error&&error.message||'77 liglik katalog alınamadı.';renderScouting()}});
 }
