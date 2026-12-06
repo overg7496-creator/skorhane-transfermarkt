@@ -4088,7 +4088,7 @@ async function loadMatchEventPhotos(my){
   if(!my||my!==cur||my.kind!=='match'||my.eventPhotoLoading)return;
   const m=my.data||my.base;if(!m||!Array.isArray(m.events)||!m.events.length)return;
   const code=matchLeagueCode(m)||'';
-  const fields=['player','assist','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'];
+  const fields=['player','scorer','assist','assist_player','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'];
   const known=new Map();
   const addPhoto=(p)=>{
     if(!p||typeof p!=='object')return;
@@ -4105,7 +4105,7 @@ async function loadMatchEventPhotos(my){
       if(typeof actor!=='object'){actor={name:String(actor)};event[field]=actor;}
       const name=actor.name||actor.full_name||actor.short_name||actor.player_name||event[field+'_name']||'';
       if(!name)continue;
-      const key=playerNameKey(name),team=event.team&&event.team.name||event.team_name||'';
+      const key=playerNameKey(name),team=actor.team&&actor.team.name||actor.team_name||actor.teamName||event.player_team_name||event.playerTeamName||eventSideNameForPhoto(m,name,actor.id||actor.player_id||event.player_id||'')||event.team&&event.team.name||event.team_name||'';
       const jobKey=key+'|'+playerNameKey(team);
       if(!key||seen.has(jobKey))continue;seen.add(jobKey);
       if(known.has(key)){actor.image_url=known.get(key);actor.photo=known.get(key);continue;}
@@ -4434,7 +4434,9 @@ function matchGoalOrganizationHTML(m,view){
   const sequence=Array.isArray(sequenceRaw)?sequenceRaw:[];
   const seqName=row=>name(row&&(row.player||row.actor||row.from_player||row.passer||row))||(row&&(row.name||row.player_name))||'Pas';
   const seqDetail=row=>{const start=row&&(row.start||row.from_coordinates||row.from_location||row.from)||null,end=row&&(row.end||row.to_coordinates||row.to_location||row.to)||null;const point=value=>value&&typeof value==='object'?[value.x??value[0],value.y??value[1]].filter(v=>v!=null).join(', '):'';const from=point(start),to=point(end);return from&&to?' · '+from+' → '+to:from?' · '+from:''};
-  const sequenceHTML=sequence.length?'<div class="goal-organization-chain">'+sequence.map((row,index)=>'<div class="goal-chain-step"><span>'+(index+1)+'</span><b>'+esc(seqName(row))+'</b><small>'+esc(row&&(row.action||row.type)||'Pas')+esc(seqDetail(row))+'</small></div>').join('')+'</div>':'<div class="goal-organization-note">Veri kaynağı bu gol için sıralı gol öncesi pas zinciri sağlamıyor. Pas ağı, sıralı pas zinciri yerine geçmediği için burada gerçek dışı bir sıra üretilmedi.</div>';
+  const rawNetwork=pitchUnwrapClient(m&&m.pitch&&m.pitch.network)||{},networkRows=rawNetwork.networks||rawNetwork.pass_networks||rawNetwork.teams||(rawNetwork.home||rawNetwork.away?[rawNetwork.home,rawNetwork.away].filter(Boolean):[]),networkList=Array.isArray(networkRows)?networkRows:Object.values(networkRows||{}),networkAvailable=networkList.some(row=>Array.isArray(row&&row.nodes)&&row.nodes.length>0);
+  const sequenceFallback='<div class="goal-organization-note">Veri kaynağı bu gol için sıralı gol öncesi pas zinciri sağlamıyor. Maçın toplu pas bağlantı ağı varsa aşağıda ayrıca gösteriliyor; bu ağ kronolojik gol pasları değildir.</div>'+(networkAvailable?'<div class="goal-organization-subhead">Maçtaki pas bağlantı ağı · sıralı gol zinciri değildir</div>'+pitchNetworkHTML(m):'');
+  const sequenceHTML=sequence.length?'<div class="goal-organization-chain">'+sequence.map((row,index)=>'<div class="goal-chain-step"><span>'+(index+1)+'</span><b>'+esc(seqName(row))+'</b><small>'+esc(row&&(row.action||row.type)||'Pas')+esc(seqDetail(row))+'</small></div>').join('')+'</div>':sequenceFallback;
   const shotHTML=hasShotCoords?'<div class="goal-shot-pitch"><span class="goal-shot-marker" style="left:'+(Math.max(0,Math.min(68,y))/68*100)+'%;top:'+(Math.max(0,Math.min(105,x))/105*100)+'%"></span><small>Şut noktası · sağlayıcı koordinatı</small></div>':'<div class="goal-organization-note">Bu gol için sağlayıcıdan eşleştirilebilir, doğrulanmış şut koordinatı alınamadı.</div>';
   const metric=(label,value)=>value==null||value===''?'':'<div><small>'+label+'</small><b>'+esc(Number.isFinite(Number(value))?Number(value).toFixed(2):value)+'</b></div>';
   const eventTimeline=matchGoalScoreTimeline(m,events),timelineGoal=eventTimeline&&eventTimeline.events.get(event);
