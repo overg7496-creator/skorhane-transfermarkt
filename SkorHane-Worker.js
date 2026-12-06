@@ -9679,7 +9679,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
         return {id:pid,name,logo:photo,teamId:String(row.team_id||row.team&&row.team.id||""),value};
       }).filter(Boolean);
     } else if (config.source === "players") {
-      const result = await cached("pitch:stat-players:v9:" + id, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/players"), ttl: 300 }));
+      const result = await cached("pitch:stat-players:v9:" + id, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/players"), ttl: 21600 }));
       const standardStatRows=pitchUnwrapList(result.body,["players"]);
       let metricSourceRows=standardStatRows;
       const startingIds=new Set(),startingNames=new Set();
@@ -9752,7 +9752,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
         if (player.id && player.name) rows.push({ id:String(player.id), name:player.name, logo:player.image_url || "", teamId:String(side.team_id || side.team && side.team.id || sideTeam && sideTeam.id || ""), value:1 });
       }
     } else {
-      const result = await cached("pitch:stat-events:v7:" + id, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/events"), ttl: 300 }));
+      const result = await cached("pitch:stat-events:v7:" + id, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/events"), ttl: 21600 }));
       rows = pitchEventPlayerMetricRows(result.body,metric).map(item=>({...item,logo:""}));
       if(metric==="goals"||metric==="assists"||metric==="yellow"||metric==="red"){
         try{
