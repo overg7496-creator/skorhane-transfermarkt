@@ -4227,13 +4227,22 @@ function matchGoalOrganizationHTML(m,view){
 }
 
 function matchHasPublishedStatistics(m){
+  const hasValue=value=>value!=null&&value!=='';
   const rows=Array.isArray(m&&m.statistics)?m.statistics:[];
-  if(rows.some(row=>Array.isArray(row&&row.statistics)&&row.statistics.some(item=>item&&item.value!=null&&item.value!=='')))return true;
+  if(rows.some(row=>Array.isArray(row&&row.statistics)&&row.statistics.some(item=>{
+    const label=statLabelTR(item&&(item.type||item.title||item.name||item.key));
+    const value=item&&(item.value??item.displayValue??item.total);
+    return !!label&&hasValue(value);
+  })))return true;
   const pitch=m&&m.pitch||{},live=pitchUnwrapClient(pitch.live)||{},raw=pitch.stats||live.stats||live.team_stats||live.statistics||{};
   const periods=Array.isArray(raw.periods)?raw.periods:[];
-  if(periods.some(period=>(period.groups||[]).some(group=>(group.items||[]).some(item=>item&&(item.home!=null||item.away!=null)))))return true;
+  if(periods.some(period=>(period.groups||[]).some(group=>(group.items||[]).some(item=>{
+    const label=statLabelTR(item&&(item.title||item.name||item.key));
+    return !!label&&(hasValue(item.home)||hasValue(item.away));
+  }))))return true;
   const roots=[live.teams,live.home_team,live.away_team,live.home,live.away].filter(Boolean);
-  return roots.some(root=>['possession','total_shots','shots','total_passes','corners'].some(key=>pitchDeepMetricValue(root,[key])!=null));
+  const visibleMetrics=['possession','total_shots','shots','shots_on_target','shots_off_target','blocked_shots','corner_kicks','corners','fouls','offsides','yellow_cards','red_cards','saves','total_passes','passes','accurate_passes','pass_accuracy','total_tackles','tackles','interceptions','clearances','expected_goals','xg'];
+  return roots.some(root=>visibleMetrics.some(key=>pitchDeepMetricValue(root,[key])!=null));
 }
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
