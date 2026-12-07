@@ -5416,8 +5416,20 @@ async function loadPitchWeekTeam(my,weekKey){
   const requestWeek=key.startsWith('round:')&&dateKeys.length?key+'|dates:'+dateKeys.join(','):key;
   my.pitchWeekTeamRequest=(my.pitchWeekTeamRequest||0)+1;const request=my.pitchWeekTeamRequest;
   my.pitchWeekTeamLoading=true;my.pitchWeekTeamError='';my.pitchWeekTeamKey=key;renderLeague();
-  try{const j=await api('/pitch-week-team?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&week='+encodeURIComponent(requestWeek));if(cur!==my||my.pitchWeekTeamRequest!==request||Number(my.season)!==season)return;my.pitchWeekTeam=j;}
-  catch(error){if(cur===my&&my.pitchWeekTeamRequest===request)my.pitchWeekTeamError=error&&error.message||String(error)}
+  try{
+    let result=null,lastError=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const refresh=my.pitchStatsRefresh?'&refresh='+encodeURIComponent(my.pitchStatsRefresh):'';
+        result=await api('/pitch-week-team?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&week='+encodeURIComponent(requestWeek)+refresh,60000);
+        if(Number(result&&result.failedMatches)>0){lastError=new Error(Number(result.failedMatches)+' maçın haftalık oyuncu verisi alınamadı.');if(attempt<2){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}}
+        else break;
+      }catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));}
+    }
+    if(cur!==my||my.pitchWeekTeamRequest!==request||Number(my.season)!==season)return;
+    if(!result||Number(result.failedMatches)>0)throw lastError||new Error('Haftanın takımı eksik maç verisiyle tamamlanamadı.');
+    my.pitchWeekTeam=result;
+  }catch(error){if(cur===my&&my.pitchWeekTeamRequest===request)my.pitchWeekTeamError=error&&error.message||String(error)}
   finally{if(cur===my&&my.pitchWeekTeamRequest===request){my.pitchWeekTeamLoading=false;renderLeague()}}
 }
 function leaguePlayerCard(r,i,metric,year,code){const v=metric==='rating'?Number(r.value||0).toFixed(2):Number(r.value||0);return `<div class="league-feature-row league-player-rank-row" data-player-profile="${esc(r.player)}" data-player-team="${esc(r.team||'')}" data-pitch-id="${esc(r.playerId||'')}" data-pitch-code="${esc(code||'')}" data-pitch-year="${esc(year||'')}"><span class="rank">${r.rank||i+1}</span>${avatar(r.logo,r.player)}<span><b>${esc(trPlayerName(r.player))}</b>${r.team?`<small>${esc(trTeam(r.team))}</small>`:''}</span><strong>${esc(v)}</strong></div>`}
