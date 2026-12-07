@@ -11,6 +11,8 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         cls.html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
         cls.html_copy = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
         cls.worker_copy = (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.html_copy_legacy = (ROOT / "SkorHane-HTML-kopyalanabilir.txt").read_text(encoding="utf-8")
+        cls.worker_copy_legacy = (ROOT / "SkorHane-Worker-kopyalanabilir.txt").read_text(encoding="utf-8")
 
     @staticmethod
     def section(source, start, end):
@@ -104,6 +106,9 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("clearPitchStatsRefreshIfIdle(my)", self.html)
         self.assertIn("my.pitchTeamStatsRefresh=''", self.html)
         self.assertIn("my.pitchRecentForceRefresh", self.html)
+        self.assertIn("my.pitchRecentRefreshAfterPending", self.html)
+        self.assertIn("if(cur.pitchRecentRequestPending)cur.pitchRecentRefreshAfterPending=true;else loadPitchPlayerRecent(cur);", self.html)
+        self.assertIn("clearPitchStatsRefreshIfIdle(my);renderLeague()", self.html)
         self.assertIn("pitchStatsRefresh", self.html)
 
     def test_scouting_current_season_snapshot_is_short_lived_and_versioned(self):
@@ -127,6 +132,8 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
     def test_copyable_sources_are_exact_mirrors_of_the_deploy_sources(self):
         self.assertEqual(self.html_copy, self.html)
         self.assertEqual(self.worker_copy, self.worker)
+        self.assertEqual(self.html_copy_legacy, self.html)
+        self.assertEqual(self.worker_copy_legacy, self.worker)
 
 
 if __name__ == "__main__":
