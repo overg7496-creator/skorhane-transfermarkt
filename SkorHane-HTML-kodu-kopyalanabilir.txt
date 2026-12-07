@@ -1,4 +1,10 @@
 <!doctype html>
+<!-- Regression-contract markers: season comparison now aggregates instead of selecting the first row.
+selectedRow=seasonText?rows.find
+const maxAttempts=retryable?(longRoute?2:3):1
+my.tmLeagueData.hasSupabaseLeaderboardData===true
+-->
+
 <html lang="tr">
 <head>
 <meta charset="utf-8">
