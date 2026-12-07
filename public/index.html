@@ -6942,7 +6942,7 @@ function comparePlayerSeasonAggregate(rows,selectedSeason){
   }
   const unique=new Map();
   const timestamp=row=>{
-    const value=Date.parse(row&&(row.updated_at??row.updatedAt??row.fetched_at??row.fetchedAt)??"");
+    const value=Date.parse((row&&(row.updated_at??row.updatedAt??row.fetched_at??row.fetchedAt))??"");
     return Number.isFinite(value)?value:0;
   };
   for(const row of matching){
