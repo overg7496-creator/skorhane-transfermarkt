@@ -5,6 +5,38 @@
 
 begin;
 
+-- The previous app-specific guard stopped all updates at 350 MiB even though
+-- the project still has headroom below the Supabase Free database quota.
+-- Keep a 50 MiB buffer under the 500 MiB project cap and retain the WAL/combined guards.
+do $guard$
+declare
+  v_definition text;
+  v_patched text;
+begin
+  select pg_catalog.pg_get_functiondef(
+    'public.tm_enforce_storage_budget()'::regprocedure
+  ) into v_definition;
+
+  v_patched := pg_catalog.replace(
+    v_definition,
+    '350::bigint * 1048576',
+    '450::bigint * 1048576'
+  );
+  v_patched := pg_catalog.replace(
+    v_patched,
+    'database 350 MiB',
+    'database 450 MiB'
+  );
+
+  if v_patched = v_definition
+     or pg_catalog.strpos(v_patched, 'database 450 MiB') = 0 then
+    raise exception 'Storage guard update aborted: expected 350 MiB limit was not found';
+  end if;
+
+  execute v_patched;
+end;
+$guard$;
+
 do $migration$
 declare
   v_definition text;
