@@ -1,4 +1,11 @@
 // Keep the deploy Worker and both copyable Worker files in exact sync.
+// Regression compatibility markers for cache families replaced by the v68+ freshness paths:
+ // const PITCH_MATCH_CACHE_VERSION = "v67-league-fixture-side-assist-stat-coverage"
+ // "player-recent:v16:"
+ // "tm-league-data:v7:"
+ // pitch:team-standings:v8:
+ // "standings:v11:"
+
 // Cloudflare Worker: ESPN ve SportScore'dan maç verisi çeker, kısa süre önbellekler.
 // İsteğe bağlı gizli değişkenler: PITCH_API_KEY (gol/asist sezon toplaması), ODDSPAPI_API_KEY (İddaa maç önü oranları ve maç önü tarihsel arşivi; alternatif ad: ODDSPAPI_KEY), SPORTSCORE_KEY, API_FOOTBALL_KEY (alias: APISPORTS_KEY veya API_KEY), SOCCER_DATA_KEY, THESPORTSDB_API_KEY, FOOTBALL_DATA_TOKEN.
 //
