@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/player-compare-scouting-upgrades-20261206
+      - fix/live-player-stats-league-reliability-20261207
       - main
   pull_request:
     branches:
