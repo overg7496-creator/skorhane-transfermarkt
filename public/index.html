@@ -5295,14 +5295,14 @@ function leagueTeamRateRows(fixtures){
 
 function changeLeagueSeason(year){
   if(!cur||cur.kind!=='league')return;
-  const my=cur;my.tab='ozet';my.season=Number(year)||currentTeamSeason();my.week='all';my.data=null;my.pitchRetryCount=0;my.pitchMetricBatchActive='';my.pitchMetricQueue=[];my.pitchMetricRetryCounts={};my.leagueHistory=null;my.leagueHistoryLoaded=false;my.leagueHistoryLoading=false;my.leagueHistoryError='';my.leagueHistoryRequest=(my.leagueHistoryRequest||0)+1;my.tmLeagueAchievements=null;my.tmLeagueAchievementsLoaded=false;my.tmLeagueAchievementsLoading=false;my.tmLeagueAchievementsError='';my.tmLeagueAchievementsRequest=(my.tmLeagueAchievementsRequest||0)+1;my.tmLeagueData=null;my.err='';my.pitchLoading=false;my.pitchLoaded=false;my.pitchError='';my.pitchProgress='';my.pitchGoals=null;my.pitchAssists=null;my.pitchFixtures=null;my.pitchFixturesLoaded=false;my.pitchMetricLoaded='';my.pitchMetricRows=[];my.pitchMetricError='';my.pitchMetricLoading=false;my.pitchMetricLoadedByKey={};my.pitchMetricLoadingByKey={};my.pitchMetricRowsByKey={};my.pitchMetricErrorsByKey={};my.pitchMetricTokens={};my.pitchFixtureRequest=(my.pitchFixtureRequest||0)+1;my.pitchFixtureLoading=false;my.pitchFixturesLoading=false;my.pitchMetricRequest=(my.pitchMetricRequest||0)+1;
+  const my=cur;my.tab='ozet';my.season=Number(year)||currentTeamSeason();my.week='all';my.data=null;my.pitchStandingsRequest=(my.pitchStandingsRequest||0)+1;my.pitchStandingsLoading=false;my.pitchStandingsLoaded=false;my.pitchStandingsError='';my.pitchStandingsRounds=[];my.pitchStandingsRetryCount=0;my.pitchRetryCount=0;my.pitchMetricBatchActive='';my.pitchMetricQueue=[];my.pitchMetricRetryCounts={};my.leagueHistory=null;my.leagueHistoryLoaded=false;my.leagueHistoryLoading=false;my.leagueHistoryError='';my.leagueHistoryRequest=(my.leagueHistoryRequest||0)+1;my.tmLeagueAchievements=null;my.tmLeagueAchievementsLoaded=false;my.tmLeagueAchievementsLoading=false;my.tmLeagueAchievementsError='';my.tmLeagueAchievementsRequest=(my.tmLeagueAchievementsRequest||0)+1;my.tmLeagueData=null;my.err='';my.pitchLoading=false;my.pitchLoaded=false;my.pitchError='';my.pitchProgress='';my.pitchGoals=null;my.pitchAssists=null;my.pitchFixtures=null;my.pitchFixturesLoaded=false;my.pitchMetricLoaded='';my.pitchMetricRows=[];my.pitchMetricError='';my.pitchMetricLoading=false;my.pitchMetricLoadedByKey={};my.pitchMetricLoadingByKey={};my.pitchMetricRowsByKey={};my.pitchMetricErrorsByKey={};my.pitchMetricTokens={};my.pitchFixtureRequest=(my.pitchFixtureRequest||0)+1;my.pitchFixtureLoading=false;my.pitchFixturesLoading=false;my.pitchMetricRequest=(my.pitchMetricRequest||0)+1;
   renderLeague();loadLeagueData(my);
 }
 function openLeague(name,code,meta=null){
   if(!code)return;
   stopPitchLiveStream(cur);
   showSheet();
-  cur={kind:'league',prev:cur,name,code,logo:meta&&meta.logo||'',country:meta&&meta.team||'',af:meta&&meta.af||'',tab:'ozet',week:'all',season:Number(meta&&meta.season)||currentTeamSeason(),seasons:[],data:null,err:'',pitchFixtures:null,pitchFixturesLoaded:false,pitchMetric:'goals',pitchMetricRows:[],leagueStatsMode:'team',leagueExpanded:{},pitchWeekTeam:null,pitchWeekTeamLoading:false,pitchWeekTeamRequest:0,pitchMetricLoadedByKey:{},pitchMetricLoadingByKey:{},pitchMetricRowsByKey:{},pitchMetricErrorsByKey:{},pitchMetricTokens:{},pitchMetricBatchActive:'',pitchMetricQueue:[],pitchMetricRetryCounts:{},pitchRetryCount:0,pitchStandingsLoading:false,pitchStandingsLoaded:false,pitchStandingsError:'',pitchStandingsRequest:0,leagueHistory:null,leagueHistoryLoaded:false,leagueHistoryLoading:false,leagueHistoryError:'',leagueHistoryRequest:0,tmLeagueAchievements:null,tmLeagueAchievementsLoaded:false,tmLeagueAchievementsLoading:false,tmLeagueAchievementsError:'',tmLeagueAchievementsRequest:0};
+  cur={kind:'league',prev:cur,name,code,logo:meta&&meta.logo||'',country:meta&&meta.team||'',af:meta&&meta.af||'',tab:'ozet',week:'all',season:Number(meta&&meta.season)||currentTeamSeason(),seasons:[],data:null,err:'',pitchFixtures:null,pitchFixturesLoaded:false,pitchMetric:'goals',pitchMetricRows:[],leagueStatsMode:'team',leagueExpanded:{},pitchWeekTeam:null,pitchWeekTeamLoading:false,pitchWeekTeamRequest:0,pitchMetricLoadedByKey:{},pitchMetricLoadingByKey:{},pitchMetricRowsByKey:{},pitchMetricErrorsByKey:{},pitchMetricTokens:{},pitchMetricBatchActive:'',pitchMetricQueue:[],pitchMetricRetryCounts:{},pitchRetryCount:0,pitchStandingsLoading:false,pitchStandingsLoaded:false,pitchStandingsError:'',pitchStandingsRequest:0,pitchStandingsRounds:[],pitchStandingsRetryCount:0,leagueHistory:null,leagueHistoryLoaded:false,leagueHistoryLoading:false,leagueHistoryError:'',leagueHistoryRequest:0,tmLeagueAchievements:null,tmLeagueAchievementsLoaded:false,tmLeagueAchievementsLoading:false,tmLeagueAchievementsError:'',tmLeagueAchievementsRequest:0};
   renderLeague();
   loadLeagueLogos();
   loadLeagueData(cur);
@@ -5481,6 +5481,26 @@ async function loadPitchLeagueHistory(my) {
     if(cur===my&&my.leagueHistoryRequest===request){my.leagueHistoryLoading=false;renderLeague();}
   }
 }
+async function loadPitchLeagueStandings(my){
+  if(!my||my!==cur||my.kind!=='league'||my.pitchStandingsLoading||my.pitchStandingsLoaded)return;
+  const season=Number(my.season)||currentTeamSeason(),request=(my.pitchStandingsRequest||0)+1;
+  my.pitchStandingsRequest=request;my.pitchStandingsLoading=true;my.pitchStandingsError='';renderLeague();
+  try{
+    const data=await api('/pitch-team-standings?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season),60000);
+    if(cur!==my||my.pitchStandingsRequest!==request||Number(my.season)!==season)return;
+    const tables=Array.isArray(data&&data.tables)?data.tables:[];
+    const rounds=Array.isArray(data&&data.rounds)?data.rounds:[];
+    my.pitchStandingsLoaded=true;my.pitchStandingsRounds=rounds;my.pitchStandingsSource=data&&data.source||'PitchAPI';
+    my.pitchStandingsError=tables.length||rounds.length?'':data&&data.message||'Bu lig/sezon için sağlayıcı puan tablosu veya tur sonucu yayımlamadı.';
+    if(tables.length||rounds.length)my.data={...(my.data||{}),tables,rounds,tableType:data.tableType||'',tableMessage:data.message||'',standingsSource:'PitchAPI'};
+  }catch(error){
+    if(cur===my&&my.pitchStandingsRequest===request){
+      my.pitchStandingsError=error&&error.message||String(error);
+      my.pitchStandingsRetryCount=(Number(my.pitchStandingsRetryCount)||0)+1;
+      if(my.pitchStandingsRetryCount<=3)setTimeout(()=>{if(cur===my&&!my.pitchStandingsLoaded&&!my.pitchStandingsLoading)loadPitchLeagueStandings(my)},Math.min(20000,4000*my.pitchStandingsRetryCount));
+    }
+  }finally{if(cur===my&&my.pitchStandingsRequest===request){my.pitchStandingsLoading=false;renderLeague()}}
+}
 function renderLeagueOverview(my,d,name,fixtures) {
   const tables=Array.isArray(d.tables)?d.tables:[],allRows=tables.flatMap(table=>Array.isArray(table&&table.rows)?table.rows:[]);
   const teamMap=new Map();
@@ -5529,6 +5549,7 @@ function renderLeague(){
     const selectedWeek=leagueSelectedWeek(fixtures);
     if(cur.tab==='ozet'){
       body=renderLeagueOverview(cur,d,name,fixtures);
+      if(!cur.pitchStandingsLoaded&&!cur.pitchStandingsLoading&&!(Array.isArray(d.tables)&&d.tables.length))loadPitchLeagueStandings(cur);
       if(!cur.leagueHistoryLoaded&&!cur.leagueHistoryLoading)loadPitchLeagueHistory(cur);
       if(!cur.tmLeagueAchievementsLoaded&&!cur.tmLeagueAchievementsLoading)loadTransfermarktLeagueAchievements(cur);
       if(!fixtures.length&&!cur.pitchFixturesLoaded&&!cur.pitchFixturesLoading)loadPitchFixtures(cur);
@@ -5556,7 +5577,9 @@ function renderLeague(){
       if(!cur.pitchFixturesLoaded&&!cur.pitchFixturesLoading)loadPitchFixtures(cur);
     }else if(cur.tab==='puan'){
       const tables=Array.isArray(d.tables)?d.tables:[];
-      body=tables.length?tables.map(table=>'<div class="league-standings-title">'+esc(lgT({id:'x',name:table.name||name}).name)+'</div>'+stTables([table],cur.code,null)).join(''):'<div class="empty">Bu lig/sezon için puan durumu bulunamadı.</div>';
+      const rounds=Array.isArray(d.rounds)?d.rounds:(Array.isArray(cur.pitchStandingsRounds)?cur.pitchStandingsRounds:[]);
+      body=tables.length?tables.map(table=>'<div class="league-standings-title">'+esc(lgT({id:'x',name:table.name||name}).name)+'</div>'+stTables([table],cur.code,null)).join(''):rounds.length?competitionRoundsHTML(rounds):cur.pitchStandingsLoading?'<div class="empty">Puan durumu ve turnuva aşamaları yükleniyor…</div>':'<div class="empty">'+esc(cur.pitchStandingsError||'Bu lig/sezon için puan durumu bulunamadı.')+'</div>';
+      if(!cur.pitchStandingsLoaded&&!cur.pitchStandingsLoading)loadPitchLeagueStandings(cur);
     }else if(cur.tab==='istat'){
       const mode=cur.leagueStatsMode||'team';
       const controls=`<div class="league-reference-controls"><div class="reference-segment"><button type="button" class="${mode==='team'?'on':''}" data-lstat="team">Takım</button><button type="button" class="${mode==='player'?'on':''}" data-lstat="player">Oyuncu</button></div></div>`;
@@ -5998,7 +6021,7 @@ function teamTab(t){
       }
     }
   }
-  if(d&&(t==='istat'||t==='liderler')&&!my.pitchTeamStats&&!my.pitchTeamStatsLoading)loadPitchTeamStats(my);
+  if(d&&(t==='ozet'||t==='istat'||t==='liderler')&&!my.pitchTeamStats&&!my.pitchTeamStatsLoading)loadPitchTeamStats(my);
   if(t==='liderler')my.teamStatsMode='player';
   renderTeam();
 }
@@ -6873,7 +6896,7 @@ const PLAYER_COMPARE_METRICS=[
   ['saves',['saves','goalkeeper_saves'],'Kurtarış']
 ];
 function compareSeasonYear(value){
-  const match=String(value??"").match(/(?:19|20)\\d{2}/);
+  const match=String(value??"").match(/(?:19|20)\d{2}/);
   return match?Number(match[0]):null;
 }
 function comparePlayerSeasonAggregate(rows,selectedSeason){
@@ -7885,7 +7908,7 @@ function loadPitchPlayerRecent(my){
   renderPlayer();
 
   const season=Number(profile.pitchYear||my.it.pitchYear)||currentTeamSeason();
-  const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(season),player:pitchId,tm:tmId,limit:'36'});
+  const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(season),player:pitchId,tm:tmId,limit:'60'});
   api('/pitch-player-recent?'+params.toString()).then(result=>{
     if(cur!==my)return;
     const incoming=Array.isArray(result&&result.matches)?result.matches:[];
@@ -8087,8 +8110,18 @@ function careerRows(se,nat,f){
   valid.forEach(r=>{
     const category=careerClientCategory(r),cats=r.cats||{},leagueBucket=cats.lig||null,cupBucket=cats.kupa||null,intlBucket=cats.intl||null,pitchCats=r.pitchApiByCategory||{};
     let m=null,g=null,a=null,s11=null,y=null,red=null;
+    const live=cur&&cur.kind==='player'?cur.pitchRecentSummary:null;
+    const liveSeason=live&&Number(live.seasonStartYear||careerSeasonYear(live.season));
+    const liveTeam=String(cur&&cur.info&&cur.info.currentTeamName||cur&&cur.info&&cur.info.bio&&cur.info.bio['Şu Anki Takım']||cur&&cur.it&&(cur.it.teamName||cur.it.team)||'');
+    const liveMatches=!!(live&&Number.isFinite(liveSeason)&&careerSeasonYear(r['Sezon'])===liveSeason&&liveTeam&&pitchClientTeamKey(r['Takım'])===pitchClientTeamKey(liveTeam));
     if(f==='toplam'){
       m=statNum(r['Maç']);g=statNum(r['Gol']);a=statNum(r['Asist']);s11=statNum(r['İlk 11']);y=statNum(r['Sarı Kart']);red=statNum(r['Kırmızı Kart']);
+      if(liveMatches&&Number(live.failedMatches||0)===0){
+        const oldLeague=r.cats&&r.cats.lig||{};
+        if(oldLeague.m!=null&&live.matches!=null)m=Math.max(0,(Number(m)||0)-Number(oldLeague.m||0)+Number(live.matches||0));
+        if(oldLeague.g!=null&&live.goals!=null)g=Math.max(0,(Number(g)||0)-Number(oldLeague.g||0)+Number(live.goals||0));
+        if(oldLeague.a!=null&&live.assists!=null)a=Math.max(0,(Number(a)||0)-Number(oldLeague.a||0)+Number(live.assists||0));
+      }
     }else if(f==='lig'){
       const hasLegacySplit=hasMatchesGoals(leagueBucket)||hasMatchesGoals(cupBucket);
       const pitch=pitchCats.lig||null;
@@ -8096,9 +8129,13 @@ function careerRows(se,nat,f){
       if(!hasLegacySplit&&!pitchHas&&category!=='lig')return;
       // Eski kaynak lig ve yerel kupa maçlarını ayrı verdiyse birleştir; kategori kırılımı yoksa
       // eski satırın maç/gol toplamını koru. PitchAPI maç/gol rakamları ana kaynağın yerine geçmez.
-      if(hasLegacySplit){m=addKnown(n(leagueBucket,'m'),n(cupBucket,'m'));g=addKnown(n(leagueBucket,'g'),n(cupBucket,'g'));}
-      else if(category==='lig'){m=statNum(r['Maç']);g=statNum(r['Gol']);}
-      a=addKnown(categoryField(r,'lig','a'),categoryField(r,'kupa','a'));
+      if(liveMatches&&Number(live.failedMatches||0)===0){
+        m=live.matches==null?null:Number(live.matches);g=live.goals==null?null:Number(live.goals);a=live.assists==null?null:Number(live.assists);
+      }else{
+        if(hasLegacySplit){m=addKnown(n(leagueBucket,'m'),n(cupBucket,'m'));g=addKnown(n(leagueBucket,'g'),n(cupBucket,'g'));}
+        else if(category==='lig'){m=statNum(r['Maç']);g=statNum(r['Gol']);}
+        a=addKnown(categoryField(r,'lig','a'),categoryField(r,'kupa','a'));
+      }
       s11=addKnown(categoryField(r,'lig','s'),categoryField(r,'kupa','s'));
       y=addKnown(categoryField(r,'lig','y'),categoryField(r,'kupa','y'));
       red=addKnown(categoryField(r,'lig','r'),categoryField(r,'kupa','r'));
@@ -8355,7 +8392,8 @@ function playerHTML(it,j,loadingStats,tab,f){
     const teamName=overviewTeamName,teamLogo=overviewTeamLogo;
     const seasonLabel=String(cur.pitchRecentSeason||currentTeamSeason()).replace('/','-');
     const averageRating=fullSeasonRating!=null?fullSeasonRating.toFixed(1):(seasonStats.averageRating!=null?Number(seasonStats.averageRating).toFixed(1):(rated.length?(rated.reduce((a,x)=>a+Number(x.rating),0)/rated.length).toFixed(1):'—'));
-    const counts=[['Maç',fallbackTotals.m??seasonStats.matches,'⚽'],['Gol',fallbackTotals.g??seasonStats.goals,'◎'],['Asist',fallbackTotals.a??seasonStats.assists,'↗'],['Maç Puanı',averageRating,'★']];
+    const liveSeasonReady=!!(seasonStats&&Number(seasonStats.failedMatches||0)===0&&Number(seasonStats.coverageMatches)>=Number(seasonStats.matches));
+    const counts=[['Maç',liveSeasonReady?seasonStats.matches:(fallbackTotals.m??seasonStats.matches),'⚽'],['Gol',liveSeasonReady?seasonStats.goals:(fallbackTotals.g??seasonStats.goals),'◎'],['Asist',liveSeasonReady?seasonStats.assists:(fallbackTotals.a??seasonStats.assists),'↗'],['Maç Puanı',averageRating,'★']];
     h+='<section class="player-overview-season-card"><div class="player-overview-section-head"><div><b>'+esc(seasonLabel)+' Sezon Performansı</b><small>'+esc(trTeam(teamName||'Güncel takım'))+'</small></div><span class="player-overview-section-icon">▥</span></div><div class="player-overview-stat-grid">'+counts.map(([label,value,icon])=>'<div class="player-overview-stat"><span>'+icon+'</span><b>'+(value==null?'—':esc(value))+'</b><small>'+label+'</small></div>').join('')+'</div></section>';
 
     const metricLabels={rating:'Maç puanı',goals:'Gol',assists:'Asist',shots:'Şut',shots_on_target:'İsabetli şut',expected_goals:'Beklenen gol (xG)',expected_assists:'Beklenen asist (xA)',touches:'Topla buluşma',successful_dribbles:'Başarılı dripling',dribbles:'Dripling',key_passes:'Kilit pas',passes_into_final_third:'Son bölge pası',accurate_passes:'İsabetli pas',passes:'Pas',clearances:'Uzaklaştırma',interceptions:'Araya girme',recoveries:'Top kazanma',tackles:'Müdahale',blocks:'Blok',duels_won:'Kazanılan ikili mücadele',aerial_duels:'Hava topu mücadelesi',ground_duels:'Yerde ikili mücadele',fouls_committed:'Yapılan faul',fouls_won:'Kazanılan faul',saves:'Kurtarış',yellow_cards:'Sarı kart',red_cards:'Kırmızı kart',crosses:'Orta',accurate_crosses:'İsabetli orta',long_balls:'Uzun top',offsides:'Ofsayt',minutes:'Dakika',big_chances_created:'Yaratılan büyük fırsat',big_chances_missed:'Kaçırılan büyük fırsat',ground_duels_won:'Kazanılan yer mücadelesi',aerial_duels_won:'Kazanılan hava topu',tackles_won:'Başarılı müdahale',total_passes:'Toplam pas',accurate_long_balls:'İsabetli uzun top',passes_accuracy:'Pas isabeti',saves_percentage:'Kurtarış yüzdesi',goals_conceded:'Yenilen gol',clean_sheets:'Gol yemeden tamamlanan maç',penalties_saved:'Kurtarılan penaltı',penalties_missed:'Kaçırılan penaltı'};
