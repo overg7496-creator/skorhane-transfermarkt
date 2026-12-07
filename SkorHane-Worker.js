@@ -12001,7 +12001,7 @@ export default {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        res=await cached("pitch:week-team:v17:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>({body:await pitchWeekTeamBatch(env,code,year,week,refreshToken),ttl:year===seasonStartYear()?15:900}));
+        res=await cached("pitch:week-team:v17:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:900}});
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
@@ -12041,7 +12041,7 @@ export default {
         const rawOffset=Number(q.get("offset")||0),offset=Number.isInteger(rawOffset)&&rawOffset>=0?rawOffset:-1,rawLimit=Number(q.get("limit")||20),limit=Number.isInteger(rawLimit)&&rawLimit>=1&&rawLimit<=20?rawLimit:-1;
         if(!code||!team||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||offset<0||limit<0)return json({error:"Geçersiz takım istatistiği isteği."},400);
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>({body:await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken),ttl:year===seasonStartYear()?15:300}));
+        res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>{const body=await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:300}});
       } else if (p === "/pitch-player-photo") {
         const name=(q.get("name")||"").trim().slice(0,100),team=(q.get("team")||"").trim().slice(0,100),player=(q.get("player")||"").trim(),pos=(q.get("pos")||"").trim().slice(0,40),code=canonicalPitchLeagueCode(q.get("code")||""),season=Number(q.get("season")||seasonStartYear());
         if(!name||!team)return json({photo:"",message:"Fotoğraf eşleştirmesi için oyuncu ve takım gerekli."},400);
@@ -12196,7 +12196,7 @@ export default {
         const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : -1;
         if (!META[code] || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1 || offset < 0) return json({ error: "Geçersiz lig, sezon veya parça numarası." }, 400);
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        res = await cached("pitch-leaders:v6:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + offset + ":" + refreshToken, async () => ({ body: await pitchLeaderBatch(env, code, year, offset, refreshToken), ttl: year===seasonStartYear()?15:900 }));
+        res = await cached("pitch-leaders:v6:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + offset + ":" + refreshToken, async () => {const body=await pitchLeaderBatch(env, code, year, offset, refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:900};});
       } else if (p === "/tm-league-data") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]+$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt ligi veya sezon" }, 400);
@@ -12217,7 +12217,7 @@ export default {
         res = await cached("tm-team-data:v9:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async () => {
           const body=await tmTeamData(env, code, year, name, statsScope, statsCompetitionCode);
           const hasAchievements=!!(body&&body.team&&Array.isArray(body.team.achievements)&&body.team.achievements.length);
-          return {body,ttl:hasAchievements?3600:300};
+          return {body,ttl:hasAchievements?3600:year===seasonStartYear()?20:300};
         });
       } else if (p === "/league") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
