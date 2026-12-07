@@ -68,8 +68,13 @@ BEGIN
 
   -- Live appearance rollups write only their own metadata; after this one-time
   -- cleanup their merge path cannot reintroduce the removed duplicate metrics.
+  -- Suppress per-row snapshot-enqueue/storage-budget triggers during this bulk
+  -- payload-only rewrite. The canonical stat columns are untouched; the queue
+  -- does not need refreshing because the profile bundle reads those columns.
+  ALTER TABLE public.tm_player_season_stats DISABLE TRIGGER USER;
   UPDATE public.tm_player_season_stats
   SET payload = payload - v_keys
   WHERE payload ?| v_keys;
+  ALTER TABLE public.tm_player_season_stats ENABLE TRIGGER USER;
 END
 $migration$;
