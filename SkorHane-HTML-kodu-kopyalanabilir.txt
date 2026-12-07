@@ -1393,7 +1393,7 @@ function refreshOpenEntityStatsAfterGoal(match){
   const sides=[home,away].filter(Boolean);
   if(cur.kind==="player"){
     const bio=cur.info&&cur.info.bio||{},playerTeam=String(cur.info&&cur.info.currentTeamName||bio["Şu Anki Takım"]||bio["Takım"]||cur.it&&(cur.it.teamName||cur.it.team)||"").trim();
-    if(playerTeam&&sides.some(name=>pitchClientTeamKey(name)===pitchClientTeamKey(playerTeam))&&!cur.pitchRecentRequestPending){
+    if(playerTeam&&sides.some(name=>pitchClientTeamKey(name)===pitchClientTeamKey(playerTeam))){
       cur.pitchRecentEnrichmentAttempted=false;cur.pitchRecentEnrichmentAttempts=0;cur.pitchRecentRetryAt=0;cur.pitchRecentForceRefresh=String(Date.now());
       if(cur.pitchRecentRequestPending)cur.pitchRecentRefreshAfterPending=true;else loadPitchPlayerRecent(cur);
     }
@@ -5430,7 +5430,7 @@ async function loadPitchWeekTeam(my,weekKey){
     if(!result||Number(result.failedMatches)>0)throw lastError||new Error('Haftanın takımı eksik maç verisiyle tamamlanamadı.');
     my.pitchWeekTeam=result;
   }catch(error){if(cur===my&&my.pitchWeekTeamRequest===request)my.pitchWeekTeamError=error&&error.message||String(error)}
-  finally{if(cur===my&&my.pitchWeekTeamRequest===request){my.pitchWeekTeamLoading=false;renderLeague()}}
+  finally{if(cur===my&&my.pitchWeekTeamRequest===request){my.pitchWeekTeamLoading=false;clearPitchStatsRefreshIfIdle(my);renderLeague()}}
 }
 function leaguePlayerCard(r,i,metric,year,code){const v=metric==='rating'?Number(r.value||0).toFixed(2):Number(r.value||0);return `<div class="league-feature-row league-player-rank-row" data-player-profile="${esc(r.player)}" data-player-team="${esc(r.team||'')}" data-pitch-id="${esc(r.playerId||'')}" data-pitch-code="${esc(code||'')}" data-pitch-year="${esc(year||'')}"><span class="rank">${r.rank||i+1}</span>${avatar(r.logo,r.player)}<span><b>${esc(trPlayerName(r.player))}</b>${r.team?`<small>${esc(trTeam(r.team))}</small>`:''}</span><strong>${esc(v)}</strong></div>`}
 
