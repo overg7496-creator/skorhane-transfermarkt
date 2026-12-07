@@ -2108,7 +2108,7 @@ function pitchLeagueCountryCodes(item) {
 }
 
 const PITCH_LEAGUE_ALIASES = {
-  "tur.1":["Super Lig","Süper Lig","Trendyol Süper Lig","Trendyol Super Lig","Turkish Super Lig","Turkey Super Lig","Turkiye Super Lig"], "tur.2":["1. Lig","First League","TFF 1. Lig","Trendyol 1. Lig","Trendyol First League"],
+  "tur.1":["Super Lig","Süper Lig","Trendyol Süper Lig","Trendyol Super Lig","Turkish Super Lig","Turkish Super League","Turkey Super Lig","Turkey Super League","Super League Turkey","Super Lig Turkey","Turkiye Super Lig","Süper Lig Türkiye"], "tur.2":["1. Lig","First League","TFF 1. Lig","Trendyol 1. Lig","Trendyol First League"],
   "tur.cup":["Turkish Cup","Turkey Cup","Turkish Cup Competition","Türkiye Kupası"],
   "eng.1":["Premier League"], "eng.2":["Championship"], "eng.3":["League One","EFL League One"], "eng.4":["League Two"],
   "esp.1":["La Liga","Primera Division"], "esp.2":["La Liga 2","Segunda Division"],
@@ -2155,7 +2155,7 @@ const PITCH_EXTRA_LEAGUE_ALIASES = {
   "pol.1":["Ekstraklasa"],"por.1":["Liga Portugal"],"rou.1":["Liga I","Liga 1","SuperLiga","Romanian SuperLiga"],
   "rus.1":["Premier League"],"sco.1":["Premiership"],"srb.1":["Super Liga"],"svk.1":["1. liga"],
   "esp.1":["LaLiga","La Liga"],"esp.2":["LaLiga2","La Liga 2"],"swe.1":["Allsvenskan"],
-  "sui.1":["Super League"],"sui.2":["Challenge League"],"tur.1":["Super Lig","Süper Lig","Trendyol Süper Lig","Trendyol Super Lig","Turkish Super Lig","Turkey Super Lig","Turkiye Super Lig"],"tur.2":["1. Lig","Trendyol 1. Lig"],
+  "sui.1":["Super League"],"sui.2":["Challenge League"],"tur.1":["Super Lig","Süper Lig","Trendyol Süper Lig","Trendyol Super Lig","Turkish Super Lig","Turkish Super League","Turkey Super Lig","Turkey Super League","Super League Turkey","Super Lig Turkey","Turkiye Super Lig","Süper Lig Türkiye"],"tur.2":["1. Lig","Trendyol 1. Lig"],
   "arg.1":["Liga Profesional"],"bol.1":["Primera Division"],"bra.1":["Serie A"],"bra.2":["Serie B"],
   "chi.1":["Liga de Primera"],"col.1":["Primera A"],"ecu.1":["Serie A"],"par.1":["Division Profesional"],
   "per.1":["Liga 1"],"ven.1":["Primera Division"],"bra.paulista":["Paulista A1"],
@@ -7826,7 +7826,7 @@ async function pitchLeagueChampionsForCode(env,code,year) {
         }
       }
       const standings=await pitchTeamStandingsForCode(env,code,seasonYear);
-      if(standings.tableType==="league"&&allMatches.length>0&&completedMatches.length===allMatches.length){
+      if(standings.tableType==="league"&&allMatches.length>0&&(seasonYear<seasonStartYear()||completedMatches.length===allMatches.length)){
         await enrichStandingsTeamLogos(env,standings.tables||[],META[code]&&META[code][3]||"");
         const rows=(standings.tables||[]).flatMap(table=>Array.isArray(table&&table.rows)?table.rows:[])
           .sort((a,b)=>Number(a.rank||999)-Number(b.rank||999));
