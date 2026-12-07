@@ -2339,10 +2339,7 @@ function pitchAggregateRows(map) {
 async function pitchLeaderBatch(env, code, year, offset) {
   if (!pitchApiKey(env)) throw new Error("PitchAPI entegrasyonu için Skor3 Worker ayarlarına PITCH_API_KEY gizli değişkeni eklenmeli.");
   const league = await pitchLeagueForCode(env, code, year);
-  const matchResult = await cached("pitch:matches:v3:" + league.id + ":" + league.season, async () => ({
-    body: await pitchApiJSON(env, "/v1/leagues/" + encodeURIComponent(league.id) + "/matches?" + new URLSearchParams({ season: league.season, status: "played" })), ttl: 900,
-  }));
-  const matches = pitchUnwrapList(matchResult.body, ["matches"]);
+  const matches = (await pitchLeagueMatches(env,league.id,league.season,"all")).filter(pitchIsCompletedMatch);
   const totalMatches = matches.length;
   const batch = matches.slice(offset, offset + PITCH_LEADER_PAGE_SIZE);
   const goalsMap = new Map(), assistsMap = new Map();
@@ -2351,7 +2348,7 @@ async function pitchLeaderBatch(env, code, year, offset) {
     if (!match || !match.id) return [];
     const matchId=String(match.id),[playersResult,eventsResult]=await Promise.allSettled([
       pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId) + "/players"),
-      cached("pitch:leader-events:v3:"+matchId,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(matchId)+"/events"),ttl:900})).then(x=>x.body),
+      cached("pitch:leader-events:v4:"+matchId,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(matchId)+"/events"),ttl:pitchMatchStatsCacheTtl(match,900)})).then(x=>x.body),
     ]);
     if(playersResult.status!=="fulfilled"&&eventsResult.status!=="fulfilled")throw playersResult.reason||eventsResult.reason||new Error("Maç oyuncu ve olay verisi alınamadı.");
     const playerRows=playersResult.status==="fulfilled"?pitchUnwrapList(playersResult.value,["players"]):[],eventsRaw=eventsResult.status==="fulfilled"?eventsResult.value:{events:[]},teams=new Map();
@@ -7805,10 +7802,7 @@ async function pitchLeagueChampionsForCode(env,code,year) {
   const settled=await pitchAllSettledLimit(years,2,async seasonYear=>{
     try{
       const league=await pitchLeagueForCode(env,code,seasonYear);
-      const [allMatches,playedMatches]=await Promise.all([
-        pitchLeagueMatches(env,league.id,league.season,"all"),
-        pitchLeagueMatches(env,league.id,league.season,"played")
-      ]);
+      const allMatches=await pitchLeagueMatches(env,league.id,league.season,"all");
       const completedMatches=allMatches.filter(pitchIsCompletedMatch);
       const finalMatches=completedMatches.filter(match=>/\bfinal\b|finals|finali|finale/i.test(pitchLeagueRoundLabel(match))&&!/semi|quarter|son 16|round of 16/i.test(pitchLeagueRoundLabel(match)))
         .sort((a,b)=>String(pitchDateString(a)||"").localeCompare(String(pitchDateString(b)||"")));
@@ -8065,7 +8059,7 @@ async function pitchAllSettledLimit(items, concurrency, mapper) {
 // Keep recent-player lookup bounded: the overview needs the last 13 appearances, not a full-season scan.
 async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code, year, requestedLimit=36) {
   const league = await pitchLeagueForCode(env, code, year);
-  const all = await pitchLeagueMatches(env, league.id, league.season, "played");
+  const all = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
   const relevant = all.filter(match => {
     if (!teamName) return true;
     const home = match && match.home_team || {}, away = match && match.away_team || {};
@@ -8077,7 +8071,7 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     const matchId = String(match && (match.id || match.match_id) || "");
     if (!matchId) return null;
     const result = await cached("pitch:player-recent-lines:v4:" + matchId, async () => ({
-      body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId) + "/players"), ttl: 900,
+      body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId) + "/players"), ttl: pitchMatchStatsCacheTtl(match,21600),
     }));
     const rows = pitchUnwrapList(result.body, ["players"]);
     diagnostics.scannedFixtures++;diagnostics.playerLines+=rows.length;
@@ -8187,6 +8181,8 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     totalMinutes: allPlayerMatches.some(item => item.minutes == null) ? null : allPlayerMatches.reduce((sum, item) => sum + (Number(item.minutes) || 0), 0),
     averageRating: rated.length ? Number((rated.reduce((sum, item) => sum + Number(item.rating), 0) / rated.length).toFixed(2)) : null,
     ratingMatches: rated.length,
+    competitionName:league.name,competitionCode:code,season:league.season,seasonStartYear:year,
+    coverageMatches:diagnostics.scannedFixtures,failedMatches:diagnostics.failedMatches,
   };
   const current = allPlayerMatches[0] || null;
   diagnostics.failedMatches=settled.filter(item=>item.status==="rejected").length;
@@ -9973,7 +9969,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   const config = PITCH_STAT_METRICS[metric];
   if (!config) throw new Error("Desteklenmeyen lig istatistiği.");
   const league = await pitchLeagueForCode(env, code, year);
-  const matches = await pitchLeagueMatches(env, league.id, league.season, "played");
+  const matches = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
   // Keep each Worker invocation below Cloudflare's subrequest ceiling.
   const size = Math.max(1, Math.min(8, Number(requestedLimit) || 8)), batch = matches.slice(offset, offset + size);
   const map = new Map(); let failedMatches = 0, unavailableMatches = 0;
@@ -12099,10 +12095,10 @@ export default {
             if(exact.length)tmId=String(exact[0].tm_id||"").replace(/\D/g,"");
           }catch(_){}
         }
-        const requestedLimit=Number(q.get("limit")||36),scanLimit=36;
+        const requestedLimit=Number(q.get("limit")||36),scanLimit=60;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
-        const cacheKey = "player-recent:v17:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
+        const cacheKey = "player-recent:v18:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cached(cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
@@ -12183,7 +12179,7 @@ export default {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear(), rawOffset = Number(q.get("offset") || 0);
         const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : -1;
         if (!META[code] || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1 || offset < 0) return json({ error: "Geçersiz lig, sezon veya parça numarası." }, 400);
-        res = await cached("pitch-leaders:v4:" + code + ":" + year + ":" + offset, async () => ({ body: await pitchLeaderBatch(env, code, year, offset), ttl: 900 }));
+        res = await cached("pitch-leaders:v5:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + offset, async () => ({ body: await pitchLeaderBatch(env, code, year, offset), ttl: year===seasonStartYear()?90:900 }));
       } else if (p === "/tm-league-data") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]+$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt ligi veya sezon" }, 400);
