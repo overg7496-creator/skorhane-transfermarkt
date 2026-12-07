@@ -1393,7 +1393,7 @@ function refreshOpenEntityStatsAfterGoal(match){
   const sides=[home,away].filter(Boolean);
   if(cur.kind==="player"){
     const bio=cur.info&&cur.info.bio||{},playerTeam=String(cur.info&&cur.info.currentTeamName||bio["Şu Anki Takım"]||bio["Takım"]||cur.it&&(cur.it.teamName||cur.it.team)||"").trim();
-    if(playerTeam&&sides.some(name=>pitchClientTeamKey(name)===pitchClientTeamKey(playerTeam))&&!cur.pitchRecentRequestPending){
+    if(playerTeam&&sides.some(name=>pitchClientTeamKey(name)===pitchClientTeamKey(playerTeam))){
       cur.pitchRecentEnrichmentAttempted=false;cur.pitchRecentEnrichmentAttempts=0;cur.pitchRecentRetryAt=0;cur.pitchRecentForceRefresh=String(Date.now());
       if(cur.pitchRecentRequestPending)cur.pitchRecentRefreshAfterPending=true;else loadPitchPlayerRecent(cur);
     }
@@ -5127,6 +5127,12 @@ function mergePitchLeaderRows(map,rows){
   });
 }
 function pitchLeaderRows(map){return [...map.values()].map(r=>({playerId:r.playerId,player:r.player,logo:r.logo,team:[...r.teams].join(' / '),value:r.value,source:'PitchAPI'})).sort((a,b)=>b.value-a.value||String(a.player).localeCompare(String(b.player),'tr')).map((r,i)=>({...r,rank:i+1}))}
+function clearPitchStatsRefreshIfIdle(my){
+  if(!my||my.pitchLoading)return;
+  if(Object.values(my.pitchMetricLoadingByKey||{}).some(Boolean))return;
+  if((my.pitchMetricQueue||[]).length||my.pitchMetricBatchActive)return;
+  my.pitchStatsRefresh='';
+}
 async function loadPitchLeaders(my){
   if(!my||!my.data||my.pitchLoading||my.pitchLoaded)return;
   if(my.tmLeagueDataLoaded!==true)return;
@@ -5179,7 +5185,7 @@ async function loadPitchLeaders(my){
     my.pitchError=error&&error.message||String(error);my.pitchLoaded=false;
     my.pitchRetryCount=(Number(my.pitchRetryCount)||0)+1;
     if(my.pitchRetryCount<=3)setTimeout(()=>{if(cur===my&&!my.pitchLoading&&!my.pitchLoaded)loadPitchLeaders(my)},Math.min(20000,5000*my.pitchRetryCount));
-  }finally{my.pitchLoading=false;my.pitchProgress='';renderLeague()}
+  }finally{my.pitchLoading=false;my.pitchProgress='';clearPitchStatsRefreshIfIdle(my);renderLeague()}
 }
 const PITCH_LEAGUE_METRICS=[['goals','Gol'],['assists','Asist'],['rating','Ortalama puan'],['starts','İlk 11'],['minutes','Dakika'],['yellow','Sarı kart'],['red','Kırmızı kart'],['xg','xG'],['xa','xA'],['shots','Şut'],['keypasses','Kilit pas'],['tackles','Top kapma'],['interceptions','Top kesme'],['saves','Kurtarış']];
 function mergePitchMetricBatch(map,rows,metric,leagueCode='',leagueName=''){
@@ -5282,6 +5288,7 @@ async function loadPitchStatLeaders(my,metric){
       renderLeague();
       const nextMetric=(my.pitchMetricQueue||[]).shift();
       if(nextMetric)setTimeout(()=>{if(cur===my)loadPitchStatLeaders(my,nextMetric)},100);
+      else clearPitchStatsRefreshIfIdle(my);
     }
   }
 }
@@ -5409,9 +5416,21 @@ async function loadPitchWeekTeam(my,weekKey){
   const requestWeek=key.startsWith('round:')&&dateKeys.length?key+'|dates:'+dateKeys.join(','):key;
   my.pitchWeekTeamRequest=(my.pitchWeekTeamRequest||0)+1;const request=my.pitchWeekTeamRequest;
   my.pitchWeekTeamLoading=true;my.pitchWeekTeamError='';my.pitchWeekTeamKey=key;renderLeague();
-  try{const j=await api('/pitch-week-team?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&week='+encodeURIComponent(requestWeek));if(cur!==my||my.pitchWeekTeamRequest!==request||Number(my.season)!==season)return;my.pitchWeekTeam=j;}
-  catch(error){if(cur===my&&my.pitchWeekTeamRequest===request)my.pitchWeekTeamError=error&&error.message||String(error)}
-  finally{if(cur===my&&my.pitchWeekTeamRequest===request){my.pitchWeekTeamLoading=false;renderLeague()}}
+  try{
+    let result=null,lastError=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const refresh=my.pitchStatsRefresh?'&refresh='+encodeURIComponent(my.pitchStatsRefresh):'';
+        result=await api('/pitch-week-team?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&week='+encodeURIComponent(requestWeek)+refresh,60000);
+        if(Number(result&&result.failedMatches)>0){lastError=new Error(Number(result.failedMatches)+' maçın haftalık oyuncu verisi alınamadı.');if(attempt<2){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}}
+        else break;
+      }catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));}
+    }
+    if(cur!==my||my.pitchWeekTeamRequest!==request||Number(my.season)!==season)return;
+    if(!result||Number(result.failedMatches)>0)throw lastError||new Error('Haftanın takımı eksik maç verisiyle tamamlanamadı.');
+    my.pitchWeekTeam=result;
+  }catch(error){if(cur===my&&my.pitchWeekTeamRequest===request)my.pitchWeekTeamError=error&&error.message||String(error)}
+  finally{if(cur===my&&my.pitchWeekTeamRequest===request){my.pitchWeekTeamLoading=false;clearPitchStatsRefreshIfIdle(my);renderLeague()}}
 }
 function leaguePlayerCard(r,i,metric,year,code){const v=metric==='rating'?Number(r.value||0).toFixed(2):Number(r.value||0);return `<div class="league-feature-row league-player-rank-row" data-player-profile="${esc(r.player)}" data-player-team="${esc(r.team||'')}" data-pitch-id="${esc(r.playerId||'')}" data-pitch-code="${esc(code||'')}" data-pitch-year="${esc(year||'')}"><span class="rank">${r.rank||i+1}</span>${avatar(r.logo,r.player)}<span><b>${esc(trPlayerName(r.player))}</b>${r.team?`<small>${esc(trTeam(r.team))}</small>`:''}</span><strong>${esc(v)}</strong></div>`}
 
@@ -5991,7 +6010,7 @@ async function loadPitchTeamStats(my){
     totals.penaltyEventsAllKnown=totals.matches>0&&totals.penaltyEventsKnownMatches>=totals.matches;
     my.pitchTeamStats={team:totals,players:playerMap,done:true,totalMatches:Object.values(totalMatchesByCode).reduce((sum,value)=>sum+value,0),
       failedMatches:failedMatchCount,source:'PitchAPI',competitions:successful,totalMatchesByCode,ratingSource:'PitchAPI'};
-    my.pitchTeamStatsRetryCount=0;
+    my.pitchTeamStatsRetryCount=0;my.pitchTeamStatsRefresh='';
     my.pitchTeamStatsFailedCompetitions=failed;my.pitchTeamStatsError='';
     my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar · PitchAPI':(selected&&selected.name||requested)+' · PitchAPI';
   }catch(error){
@@ -7992,7 +8011,10 @@ function loadPitchPlayerRecent(my){
     my.pitchRecentEnrichmentAttempted=false;
     my.pitchRecentRetryAt=Date.now()+Math.min(12000,1800*Number(my.pitchRecentEnrichmentAttempts||1));
     renderPlayer();
-    if(my.pitchRecentEnrichmentAttempts<3)setTimeout(()=>{
+    if(my.pitchRecentRefreshAfterPending){
+      my.pitchRecentRefreshAfterPending=false;my.pitchRecentEnrichmentAttempts=0;
+      my.pitchRecentForceRefresh=String(Date.now());setTimeout(()=>{if(cur===my)loadPitchPlayerRecent(my)},120);
+    }else if(my.pitchRecentEnrichmentAttempts<3)setTimeout(()=>{
       if(cur===my&&(my.tab==='ozet'||my.tab==='maclar'))loadPitchPlayerRecent(my);
     },Math.max(100,my.pitchRecentRetryAt-Date.now()));
   });
