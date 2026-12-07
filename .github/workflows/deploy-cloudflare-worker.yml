@@ -244,10 +244,10 @@ jobs:
             } else if (label === "Başakşehir Fenerbahçe 5 December match statistics") {
               const rows = Array.isArray(body.statistics) ? body.statistics : [];
               const count = rows.reduce((total,team) => total + (Array.isArray(team && team.statistics) ? team.statistics.filter(item => item && item.value != null && item.value !== "").length : 0),0);
-              const quotaLimited = /request limit for the day|you have reached the request limit|too many requests|rate.?limit|istek sınırı doldu|dakikalık istek sınırı|HTTP 429/i.test(String(body.message || body.error || ""));
+              const providerLimited = /request limit for the day|you have reached the request limit|too many requests|rate.?limit|istek sınırı doldu|dakikalık istek sınırı|HTTP 429|free plans? do not have access to this date/i.test(String(body.message || body.error || ""));
               if (body.available !== true || count < 1) {
-                if (quotaLimited) {
-                  console.warn("::warning::" + label + " bu çalıştırmada doğrulanamadı: harici API-Football kotası dolu. İstatistik varmış gibi kabul edilmedi; dağıtım smoke testi yalnızca bu sağlayıcı-kota kontrolünü atlıyor.");
+                if (providerLimited) {
+                  console.warn("::warning::" + label + " bu çalıştırmada doğrulanamadı: harici API-Football planı veya kotası bu tarih için erişim vermiyor. İstatistik varmış gibi kabul edilmedi; yalnızca bu sağlayıcı kısıtı smoke testini engellemiyor.");
                 } else {
                   throw new Error("5 Aralık Başakşehir–Fenerbahçe maç istatistiği alınamadı: " + JSON.stringify({available:body.available,source:body.source,count,message:body.message}).slice(0,1800));
                 }
