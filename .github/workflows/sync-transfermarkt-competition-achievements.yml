@@ -3,6 +3,12 @@ name: Sync Transfermarkt Competition Champions
 on:
   schedule:
     - cron: "20 3 * * 0"
+  # Boş yarışma listesi hatası düzeltildiğinde şampiyon verisi ilk kez otomatik yüklensin.
+  push:
+    branches:
+      - main
+    paths:
+      - sync/sync_competition_achievements.py
   workflow_dispatch:
     inputs:
       competitions:

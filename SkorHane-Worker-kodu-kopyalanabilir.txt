@@ -149,6 +149,42 @@ async function cached(key, producer) {
     throw error;
   }
 }
+// ---------- Kalıcı önbellek (Supabase sk_response_cache) ----------
+// MEM yalnızca tek bir Cloudflare isolate'ında yaşar ve isolate yeniden başlayınca
+// silinir. Bu yüzden istatistikler "bir görünüp sonra kayboluyordu". Yavaş/ağır
+// yanıtlar burada Supabase'e de yazılır; kaynak hata verirse son iyi yanıt döner.
+const PERSIST_MIN_TTL = 120;
+async function persistGet(env, key) {
+  const row = await profileDbRpc(env, "sk_cache_get", { p_key: String(key).slice(0, 300) });
+  if (!row || typeof row !== "object" || row.body == null) return null;
+  const expiresAt = Date.parse(row.expires_at || "");
+  return { body: row.body, remainingMs: Number.isFinite(expiresAt) ? expiresAt - Date.now() : 0 };
+}
+async function persistPut(env, key, body, ttlSeconds) {
+  await profileDbRpc(env, "sk_cache_put", { p_key: String(key).slice(0, 300), p_body: body, p_ttl_seconds: Math.round(ttlSeconds) });
+}
+async function cachedPersist(env, key, producer) {
+  const hit = MEM.get(key);
+  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
+  let stored = null;
+  try { stored = await persistGet(env, key); } catch (_) { stored = null; }
+  if (stored && stored.remainingMs > 0) {
+    MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
+    return { body: stored.body, state: "DB-HIT" };
+  }
+  try {
+    const out = await producer(); // { body, ttl (saniye) }
+    const ttl = Math.max(1, Number(out.ttl) || 1);
+    MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
+    if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
+    if (ttl >= PERSIST_MIN_TTL) { try { await persistPut(env, key, out.body, ttl); } catch (_) {} }
+    return { body: out.body, state: "MISS" };
+  } catch (error) {
+    if (stored) return { body: stored.body, state: "DB-STALE" };
+    if (hit) return { body: hit.body, state: "STALE" };
+    throw error;
+  }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJSON(url, tries = 2) {
   // Geçici hatalarda (429 / 5xx) kısa beklemeyle tekrar dener.
@@ -5132,6 +5168,28 @@ async function tmLeagueData(env, code, year) {
     metricAvailability:{}, errors:{goals:"Transfermarkt lig eşleştirmesi bulunamadı.",assists:"Transfermarkt lig eşleştirmesi bulunamadı."}
   };
   const seasonCandidates=tmSeasonStatCandidates(season);
+  // Hızlı yol: toplulaştırma Postgres'te yapılır (tek alt istek, küçük yanıt). Ücretsiz plan
+  // Worker'ı binlerce satırı sayfalayıp işleyemediği için eski yol "Failed to fetch" üretiyordu.
+  try {
+    const rpc = await profileDbRpc(env, "sk_league_leaders", { p_competition_id: competitionId, p_season_ids: seasonCandidates, p_top: 50 });
+    if (rpc && typeof rpc === "object" && rpc.leaders && typeof rpc.leaders === "object") {
+      const all = rpc.leaders, goals = Array.isArray(all.goals) ? all.goals : [], assists = Array.isArray(all.assists) ? all.assists : [];
+      const metricKeys = ["appearances","starts","minutes","yellow","red","goalsConceded","cleanSheets"];
+      const leaders = Object.fromEntries(metricKeys.map(key => [key, Array.isArray(all[key]) ? all[key] : []]));
+      const hasStats = rpc.hasStats === true;
+      const expectedPlayers = Number(rpc.expectedPlayers) || 0, completedPlayers = Number(rpc.completedPlayers) || 0;
+      return {
+        found:hasStats || expectedPlayers>0, source:"Transfermarkt", hasSupabaseLeaderboardData:hasStats,
+        goalLeadersAvailable:goals.length>0, assistLeadersAvailable:assists.length>0,
+        metricAvailability:Object.fromEntries(metricKeys.map(key => [key,hasStats])),
+        leaderboardCoverage:{complete:expectedPlayers>0 && completedPlayers===expectedPlayers,expectedPlayers,completedPlayers,missingPlayers:Math.max(0,expectedPlayers-completedPlayers),version:5},
+        code:competitionId, requestedCode:code, season:Number(season), seasons:[Number(season)],
+        goals, assists, leaders, standings:[],
+        syncState:{source:"sk_league_leaders",season:Number(season),competitionId},
+        errors:{goals:"",assists:"",roster:"",coverage:"",totals:""}
+      };
+    }
+  } catch (_) { /* RPC henüz yoksa/erişilemiyorsa eski sayfalı yola düşülür */ }
   const seasonInFilter="&season_id=in.("+seasonCandidates.map(value=>encodeURIComponent(value)).join(",")+")";
   const membershipFilter = "&competition_id=eq." + encodeURIComponent(competitionId) + seasonInFilter;
   const statsFilter = "&competition_id=eq." + encodeURIComponent(competitionId);
@@ -7808,9 +7866,25 @@ function pitchLeagueFinalWinner(match) {
   if(Number.isFinite(homeScore)&&Number.isFinite(awayScore)&&homeScore!==awayScore)return homeScore>awayScore?{name:home.name,logo:home.logo||home.image_url||"",id:String(home.id||"")}:{name:away.name,logo:away.logo||away.image_url||"",id:String(away.id||"")};
   return null;
 }
-async function pitchLeagueChampionsForCode(env,code,year) {
-  const years=Array.from({length:5},(_,index)=>year-index-1);
-  const settled=await pitchAllSettledLimit(years,2,async seasonYear=>{
+async function tmChampionsFromDb(env,code,years) {
+  // Transfermarkt sezon şampiyonları (tm_competition_achievements) PitchAPI'den çok daha ucuzdur:
+  // tek alt istek. PitchAPI taraması sezon başına onlarca alt istek harcayıp 50 sınırına çarpıyordu.
+  const found=new Map();
+  try{
+    const canonical=canonicalPitchLeagueCode(code)||String(code||"");
+    const rows=await profileDbRows(env,"tm_competition_achievements?select=season_id,club_id,club_name,logo_url&competition_code=eq."+encodeURIComponent(canonical)+"&position=eq.1&order=season_id.desc&limit=200");
+    for(const row of rows){
+      const seasonYear=Number(String(row&&row.season_id||"").slice(0,4));
+      if(years.includes(seasonYear)&&!found.has(seasonYear)&&row.club_name)found.set(seasonYear,row);
+    }
+  }catch(_){}
+  return found;
+}
+async function pitchLeagueChampionsForCode(env,code,year,onlyYear=0) {
+  const allYears=onlyYear?[Number(onlyYear)]:Array.from({length:5},(_,index)=>year-index-1);
+  const dbChampions=await tmChampionsFromDb(env,code,allYears);
+  const years=allYears.filter(seasonYear=>!dbChampions.has(seasonYear));
+  const settled=await pitchAllSettledLimit(years,1,async seasonYear=>{
     try{
       const league=await pitchLeagueForCode(env,code,seasonYear);
       const allMatches=await pitchLeagueMatches(env,league.id,league.season,"all");
@@ -7838,9 +7912,14 @@ async function pitchLeagueChampionsForCode(env,code,year) {
       return {year:seasonYear,season:String(seasonYear),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,message:String(error&&error.message||error||"Sezon verisi bulunamadı.").slice(0,180)};
     }
   });
-  const champions=settled.map((item,index)=>item.status==="fulfilled"?item.value:{
+  const pitchChampions=settled.map((item,index)=>item.status==="fulfilled"?item.value:{
     year:years[index],season:String(years[index]),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,
     message:String(item.reason&&item.reason.message||item.reason||"Sezon verisi bulunamadı.").slice(0,180)
+  });
+  const champions=allYears.map(seasonYear=>{
+    const row=dbChampions.get(seasonYear);
+    if(row)return {year:seasonYear,season:String(row.season_id||seasonYear),champion:String(row.club_name),logo:String(row.logo_url||transfermarktClubLogoUrl(row.club_id)||""),teamId:String(row.club_id||""),source:"Transfermarkt",available:true};
+    return pitchChampions.find(item=>Number(item.year)===seasonYear)||{year:seasonYear,season:String(seasonYear),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false};
   });
   const counts=new Map();
   for(const item of champions)if(item.available&&item.champion){const key=pitchNorm(item.champion);const old=counts.get(key)||{team:item.champion,logo:item.logo||"",count:0};old.count++;if(!old.logo&&item.logo)old.logo=item.logo;counts.set(key,old);}
@@ -9904,6 +9983,10 @@ const PITCH_STAT_METRICS = {
   saves:        { source: "advancedPlayers", goalkeeperOnly: true, label: "Kaleci kurtarışları" },
   appearances:  { source: "players", keys: ["appearances", "matches_played", "games_played"], appearanceCount: true, label: "Oynanan maç" },
   minutes:      { source: "players", keys: ["minutes", "minutes_played"], label: "Dakika" },
+  // Maç taramasıyla hesaplanamayan, Transfermarkt/Supabase'den gelen toplamlar.
+  starts:        { source: "db", label: "İlk 11" },
+  goalsConceded: { source: "db", label: "Yenen gol (kaleci)" },
+  cleanSheets:   { source: "db", label: "Gol yemeden biten maç (kaleci)" },
 };
 
 
@@ -11993,10 +12076,19 @@ export default {
         const rawLimit = Number(q.get("limit") || 10), limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 10 ? rawLimit : -1;
         if (!code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear()+1 || offset < 0 || limit < 0 || !PITCH_STAT_METRICS[metric]) return json({error:"Geçersiz lig istatistiği, sezon, sayfa veya sayfa boyutu."},400);
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        res = await cached("pitch:stat-leaders:v9:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit + ":" + refreshToken, async () => {
+        if (PITCH_STAT_METRICS[metric].source === "db") {
+          // Maç taraması gerekmez: tek sayfada, veritabanından gelen sıralama.
+          res = await cachedPersist(env, "pitch:stat-leaders-db:v1:" + code + ":" + year + ":" + metric, async () => {
+            const data = await tmLeagueData(env, code, year);
+            const rows = data && data.leaders && Array.isArray(data.leaders[metric]) ? data.leaders[metric] : [];
+            return { body: { source: "Transfermarkt", code, season: year, metric, rows, totalMatches: 0, nextOffset: 0, done: true, failedMatches: 0, unavailableMatches: 0, available: rows.length > 0 }, ttl: rows.length ? (year===seasonStartYear()?600:21600) : 120 };
+          });
+        } else {
+        res = await cachedPersist(env, "pitch:stat-leaders:v9:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit + ":" + refreshToken, async () => {
           const body=await pitchStatLeaderBatch(env,code,year,metric,offset,limit,refreshToken);
-          return {body,ttl:Number(body&&body.failedMatches)>0?1:(year===seasonStartYear()?90:1800)};
+          return {body,ttl:Number(body&&body.failedMatches)>0?1:(year===seasonStartYear()?90:21600)};
         });
+        }
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
@@ -12013,9 +12105,14 @@ export default {
       } else if (p === "/pitch-league-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig sezon geçmişi isteği."},400);
-        res=await cached("pitch:league-history:v3:"+code+":"+year,async()=>({
-          body:await pitchLeagueChampionsForCode(env,code,year),ttl:3600
-        }));
+        // target: tek bir sezonun şampiyonu. İstemci 5 sezonu ayrı ayrı ister; tek istekte 5 sezon
+        // taramak Cloudflare'in 50 alt istek sınırını aşıp "Veri bulunamadı" üretiyordu.
+        const rawTarget=Number(q.get("target")||0),onlyYear=Number.isInteger(rawTarget)&&rawTarget>=1900&&rawTarget<=seasonStartYear()?rawTarget:0;
+        res=await cachedPersist(env,"pitch:league-history:v4:"+code+":"+year+":"+onlyYear,async()=>{
+          const body=await pitchLeagueChampionsForCode(env,code,year,onlyYear);
+          const complete=Array.isArray(body.champions)&&body.champions.length>0&&body.champions.every(item=>item.available);
+          return {body,ttl:complete?604800:60};
+        });
       } else if (p === "/pitch-team-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),team=(q.get("team")||"").trim().slice(0,100);
         if(!code||!team||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz takım sezon geçmişi isteği."},400);
@@ -12200,15 +12297,17 @@ export default {
       } else if (p === "/tm-league-data") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]+$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt ligi veya sezon" }, 400);
-        res = await cached("tm-league-data:v8:" + code + ":" + year, async () => ({
-          body: await tmLeagueData(env, code, year), ttl: year===seasonStartYear()?20:300
-        }));
+        res = await cachedPersist(env, "tm-league-data:v9:" + code + ":" + year, async () => {
+          const body = await tmLeagueData(env, code, year);
+          return { body, ttl: body && body.found ? (year===seasonStartYear()?600:21600) : 30 };
+        });
       } else if (p === "/tm-league-achievements") {
         const code=q.get("code")||"";
         if(!/^[a-z0-9._-]+$/i.test(code))return json({error:"Geçersiz Transfermarkt lig kodu."},400);
-        res=await cached("tm-league-achievements:v2:"+code,async()=>({
-          body:await tmLeagueAchievements(env,code),ttl:21600
-        }));
+        res=await cachedPersist(env,"tm-league-achievements:v2:"+code,async()=>{
+          const body=await tmLeagueAchievements(env,code);
+          return {body,ttl:body&&body.available?86400:300};
+        });
       } else if (p === "/tm-team-data") {
         const code = q.get("code") || "", name = (q.get("name") || "").slice(0, 100), year = Number(q.get("season")) || seasonStartYear();
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
