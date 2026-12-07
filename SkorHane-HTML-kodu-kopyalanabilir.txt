@@ -8986,9 +8986,13 @@ document.addEventListener('click',e=>{
 
 <style id="skorhane-green-black-unified-skin">
 :root{--acc:#12b94d!important;--ref-green:#12b94d!important;--ref-green-dim:#123d22!important}
-#sheet,#shBody{background:linear-gradient(180deg,#08752d 0%,#124323 150px,#101712 390px,#0b0f0c 760px)!important}
+body:not(.light){--bg:#0a140e!important}
+#sheet,#shBody{background:
+radial-gradient(115% 36% at 50% 0%,rgba(15,124,78,.16) 0%,rgba(8,52,35,.08) 40%,transparent 78%),
+radial-gradient(70% 28% at 100% 12%,rgba(17,91,66,.10) 0%,transparent 78%),
+linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!important}
 #shBody{min-height:100%;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
-#shBody .sb,#shBody .team-reference-head,#shBody .player-reference-head,#shBody .pinfo.league,#shBody .player-current-season-card{background:linear-gradient(180deg,#08752d 0%,#124323 42%,#101712 100%)!important;border-color:#236b39!important}
+#shBody .sb{background:linear-gradient(180deg,#08752d 0%,#124323 42%,#101712 100%)!important;border-color:#236b39!important}
 #shBody .avw,#shBody .avt,#shBody .bench-avatar,#shBody .bench-player img{background:#fff!important}
 #shBody .avw{overflow:hidden}
 #shBody .avw .avi,#shBody .bench-player img{object-fit:contain!important;object-position:center center!important;background:#fff!important}
