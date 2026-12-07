@@ -921,6 +921,34 @@ body.drawer-open{overflow:hidden}
  #shBody .team-summary-leader-cols h4{font-size:8px}
 }
 </style>
+
+<style id="skorhane-modern-entity-header-20261207">
+/* Modernize only the entity-name headers and the page's green atmosphere. */
+#sheet,
+#shBody {
+  background:
+    radial-gradient(115% 36% at 50% 0%, rgba(15,124,78,.19) 0%, rgba(8,52,35,.12) 40%, transparent 78%),
+    radial-gradient(70% 28% at 100% 12%, rgba(17,91,66,.17) 0%, transparent 78%),
+    linear-gradient(180deg, #071811 0%, #09140f 28%, #080f0b 64%, #070c09 100%) !important;
+}
+#shBody .player-reference-head,
+#shBody .team-reference-head,
+#shBody .pinfo.league {
+  background:
+    radial-gradient(ellipse at 16% 42%, rgba(12,203,109,.25) 0%, rgba(9,117,71,.12) 32%, transparent 59%),
+    radial-gradient(ellipse at 88% 10%, rgba(34,120,88,.24) 0%, transparent 47%),
+    linear-gradient(115deg, #061b13 0%, #0a2d1d 45%, #06130e 100%) !important;
+  border-color: rgba(65,203,139,.35) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(195,255,224,.08),
+    0 10px 30px rgba(0,0,0,.23);
+}
+/* Keep the season summary card in its original panel treatment. */
+#shBody .player-current-season-card {
+  background: #151e18 !important;
+  border-color: #2b3b2e !important;
+}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
