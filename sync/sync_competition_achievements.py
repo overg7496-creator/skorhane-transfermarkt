@@ -147,6 +147,20 @@ MANUAL_CHAMPIONS = {
         "1946": [("380", "US Salernitana 1919"), ("1253", "AS Lucchese Libertas"), ("4146", "Aurora Pro Patria")],
         "1947": [("458", "US Palermo"), ("3037", "Calcio Padova"), ("6692", "Novara FC")],
         "1986": [("4172", "AC Pisa 1909"), ("2921", "Delfino Pescara 1936")],
+    },,
+    "FR2": {
+        "1970": ("583", "Paris Saint-Germain"), "1971": ("1423", "US Valenciennes-Anzin"),
+        "1972": ("826", "RC Lens"), "1973": ("1082", "LOSC Lille"),
+        "1974": ("1159", "AS Nancy-Lorraine"), "1975": ("1420", "Angers SCO"),
+        "1976": ("667", "RC Strasbourg Alsace"), "1977": ("1082", "LOSC Lille"),
+        "1978": ("1397", "FC Gueugnon"), "1979": ("290", "AJ Auxerre"),
+        "1980": ("3911", "Stade brestois"), "1981": ("415", "FC Toulouse"),
+        "1982": ("273", "Stade Rennais FC"), "1983": ("3161", "FC Tours"),
+        "1984": ("738", "Le Havre AC"), "1985": ("3318", "Racing Club Paris"),
+        "1986": ("969", "Montpellier HSC"), "1987": ("667", "RC Strasbourg Alsace"),
+        "1988": ("1041", "Olympique Lyon"), "1989": ("1159", "AS Nancy-Lorraine"),
+        "1990": ("738", "Le Havre AC"), "1991": ("40", "FC Girondins Bordeaux"),
+        "1992": ("1165", "FC Martigues"),
     },
 }
 MANUAL_CHAMPION_SOURCES = {
@@ -161,6 +175,7 @@ MANUAL_CHAMPION_SOURCES = {
     "SA1": "https://en.wikipedia.org/wiki/Football_in_Saudi_Arabia",
     "FR1": "https://www.transfermarkt.com/olympique-lillois/startseite/verein/60836/saison_id/1932",
     "IT2": "https://www.transfermarkt.com/serie-b/erfolge/wettbewerb/IT2",
+    "FR2": "https://www.transfermarkt.co.uk/ligue-2/erfolge/wettbewerb/FR2",
 }
 
 def _unwrap(payload):
@@ -392,7 +407,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
