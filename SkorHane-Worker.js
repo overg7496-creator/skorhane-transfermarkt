@@ -8743,10 +8743,34 @@ function profileHttpResponse(body, cacheState = "MISS") {
   if (body && body.snapshotAt) headers.set("X-Profile-Snapshot-At", String(body.snapshotAt));
   return new Response(JSON.stringify(body), { status: 200, headers });
 }
+async function readCorePlayerSnapshotRows(env, tmIds) {
+  const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))].slice(0, 8);
+  if (!ids.length) return [];
+  const filter = ids.length === 1
+    ? "eq." + encodeURIComponent(ids[0])
+    : "in.(" + ids.join(",") + ")";
+  return await tmDbRows(
+    env,
+    "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=" + filter + "&limit=" + ids.length,
+    "core"
+  );
+}
 async function readPlayerSnapshotRow(env, tmId) {
-  // The profile-store RPC enforces the verified legacy-ID allowlist.
-  const row = await tmDbRpc(env, "tm_player_profile_snapshot_read", { p_tm_id: String(tmId || "") }, "profile");
-  return row && typeof row === "object" && !Array.isArray(row) ? row : null;
+  const id = String(tmId || "").replace(/\D/g, "");
+  if (!id) return null;
+
+  // Prefer the dedicated profile project for the seven prepared leagues.
+  try {
+    const row = await tmDbRpc(env, "tm_player_profile_snapshot_read", { p_tm_id: id }, "profile");
+    if (row && typeof row === "object" && !Array.isArray(row)) return row;
+  } catch (error) {
+    console.warn("Dedicated player profile read failed; trying core snapshot:", String(error && error.message || error));
+  }
+
+  // Older leagues already have prepared snapshots in the original/core database.
+  // This is a read-only REST SELECT: never call the legacy get/refresh RPC here.
+  const rows = await readCorePlayerSnapshotRows(env, [id]);
+  return rows[0] && typeof rows[0] === "object" ? rows[0] : null;
 }
 async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") {
   const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))];
@@ -8813,8 +8837,11 @@ async function profileBodyFromSnapshot(env, tmId, snapshotRow, executionCtx = nu
 }
 async function pendingPlayerProfile(env, tmId) {
   let summary = { name: "", photo: "", bio: {}, tmId };
-  try { summary = await tmPlayerSummary(env, tmId); } catch (_) {}
-  const name = summary.name || "Oyuncu", photo = summary.photo || "";
+  try { summary = await tmPlayerSummary(env, tmId, {}, "profile"); } catch (_) {}
+  if (!summary || summary.err) {
+    try { summary = await tmPlayerSummary(env, tmId, {}, "core"); } catch (_) {}
+  }
+  const name = summary && summary.name || "Oyuncu", photo = summary && summary.photo || "";
   return {
     part: "all", role: "player", tmId, profileReady: false, snapshotPending: true,
     profileSource: "Transfermarkt/Supabase",
@@ -8885,10 +8912,26 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
 async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
   const uniqueIds = [...new Set((ids || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))].slice(0, 8);
   if (!uniqueIds.length) return { profiles: [], pending: [] };
-  // One scoped RPC returns only snapshots whose IDs were verified against legacy Supabase.
-  const rows = await tmDbRpc(env, "tm_player_profile_snapshot_read_batch", { p_tm_ids: uniqueIds }, "profile");
-  const safeRows = Array.isArray(rows) ? rows : [];
-  const byId = new Map(safeRows.filter(row => row && row.tm_id).map(row => [String(row.tm_id), row]));
+
+  // First use the verified dedicated-profile snapshots when available.
+  const byId = new Map();
+  try {
+    const rows = await tmDbRpc(env, "tm_player_profile_snapshot_read_batch", { p_tm_ids: uniqueIds }, "profile");
+    const safeRows = Array.isArray(rows) ? rows : [];
+    for (const row of safeRows) if (row && row.tm_id) byId.set(String(row.tm_id), row);
+  } catch (error) {
+    console.warn("Dedicated player profile batch read failed; trying core snapshots:", String(error && error.message || error));
+  }
+
+  // Fill only the misses from the original database using read-only SELECTs.
+  const missingDedicated = uniqueIds.filter(id => !byId.has(id));
+  if (missingDedicated.length) {
+    const coreRows = await readCorePlayerSnapshotRows(env, missingDedicated);
+    for (const row of coreRows) {
+      if (row && row.tm_id && missingDedicated.includes(String(row.tm_id))) byId.set(String(row.tm_id), row);
+    }
+  }
+
   const missing = uniqueIds.filter(id => !byId.has(id));
   if (missing.length) await enqueuePlayerSnapshots(env, missing, "visible_roster_prefetch");
   const profiles = [];
