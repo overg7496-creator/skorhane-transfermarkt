@@ -176,6 +176,9 @@ MANUAL_CHAMPIONS = {
         "1964": ("417", "OGC Nice"), "1965": ("1421", "Stade Reims"),
         "1966": ("1147", "AC Ajaccio"), "1967": ("595", "SC Bastia"),
     },
+    "TR1": {
+        "1958": ("36", "Fenerbahçe"), "1962": ("141", "Galatasaray"),
+    },
     "ES2": {
         "1928": ("368", "Sevilla FC"), "1934": ("7971", "Hércules CF"),
         "1935": ("940", "Celta de Vigo"),
@@ -218,6 +221,7 @@ MANUAL_CHAMPION_SOURCES = {
     "IT2": "https://www.transfermarkt.com/serie-b/erfolge/wettbewerb/IT2",
     "FR2": "https://www.transfermarkt.co.uk/ligue-2/erfolge/wettbewerb/FR2",
     "ES2": "https://www.transfermarkt.us/laliga2/erfolge/pokalwettbewerb/ES2",
+    "TR1": "https://www.tff.org/default.aspx?pageID=545",
 }
 
 def _unwrap(payload):
@@ -449,7 +453,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2", "TR1"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
