@@ -138,6 +138,16 @@ MANUAL_CHAMPIONS = {
     "FR1": {
         "1932": ("60836", "Olympique lillois (- 1944)"),
     },
+    "IT2": {
+        "1933": ("42865", "SG Sampierdarenese"),
+        "1934": ("252", "Genova 1893 CdC"),
+        "1935": [("1253", "AS Lucchese Libertas"), ("6692", "Novara FC")],
+        "1937": [("6692", "Novara FC"), ("1385", "Modena Calcio")],
+        "1945": ("2721", "Alessandria US"),
+        "1946": [("380", "US Salernitana 1919"), ("1253", "AS Lucchese Libertas"), ("4146", "Aurora Pro Patria")],
+        "1947": [("458", "US Palermo"), ("3037", "Calcio Padova"), ("6692", "Novara FC")],
+        "1986": [("4172", "AC Pisa 1909"), ("2921", "Delfino Pescara 1936")],
+    },
 }
 MANUAL_CHAMPION_SOURCES = {
     "AUS1": "https://footballaustralia.com.au/aleague-men-honours-board",
@@ -150,6 +160,7 @@ MANUAL_CHAMPION_SOURCES = {
     "KR1": "https://www.footylogos.com/competition/croatian-football-league/winners",
     "SA1": "https://en.wikipedia.org/wiki/Football_in_Saudi_Arabia",
     "FR1": "https://www.transfermarkt.com/olympique-lillois/startseite/verein/60836/saison_id/1932",
+    "IT2": "https://www.transfermarkt.com/serie-b/erfolge/wettbewerb/IT2",
 }
 
 def _unwrap(payload):
@@ -354,29 +365,34 @@ def sync_competition_achievements():
                 continue
             manual_champion = MANUAL_CHAMPIONS.get(competition_id, {}).get(season_id)
             if manual_champion:
-                manual_club_id, manual_club_name = manual_champion
-                season_items.append({
-                    "competition_id": competition_id,
-                    "competition_code": code,
-                    "competition_name": fallback_name,
-                    "season_id": season_id,
-                    "season_name": season_name,
-                    "club_id": manual_club_id,
-                    "club_name": manual_club_name,
-                    "position": 1,
-                    "matches": None,
-                    "points": None,
-                    "source": "Verified competition champion override",
-                    "source_url": MANUAL_CHAMPION_SOURCES[competition_id],
-                    "fetched_at": now,
-                    "updated_at": now,
-                })
-                completed += 1
+                manual_champions = (
+                    [manual_champion]
+                    if isinstance(manual_champion[0], str)
+                    else manual_champion
+                )
+                for manual_club_id, manual_club_name in manual_champions:
+                    season_items.append({
+                        "competition_id": competition_id,
+                        "competition_code": code,
+                        "competition_name": fallback_name,
+                        "season_id": season_id,
+                        "season_name": season_name,
+                        "club_id": manual_club_id,
+                        "club_name": manual_club_name,
+                        "position": 1,
+                        "matches": None,
+                        "points": None,
+                        "source": "Verified competition champion override",
+                        "source_url": MANUAL_CHAMPION_SOURCES[competition_id],
+                        "fetched_at": now,
+                        "updated_at": now,
+                    })
+                completed += len(manual_champions)
                 continue
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
