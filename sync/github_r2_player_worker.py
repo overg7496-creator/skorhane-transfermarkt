@@ -4,7 +4,7 @@
 Each league is split by stable player-index parity (worker 0/1). A player is
 owned by exactly one worker. Existing R2 objects are validated and reused.
 """
-import json, os, sys, time, random
+import json, os, sys, time, random, math
 from urllib.parse import quote
 import requests
 
@@ -13,6 +13,8 @@ BUCKET = os.environ.get("R2_BUCKET", "skorhane-test")
 TOKEN = os.environ["CLOUDFLARE_API_TOKEN"]
 LEAGUE = os.environ["LEAGUE_CODE"]
 WORKER = int(os.environ["WORKER_PART"])
+LEAGUE_SLOT = int(os.environ["LEAGUE_SLOT"])
+RATE_LIMIT_BASE_EPOCH = float(os.environ["RATE_LIMIT_BASE_EPOCH"])
 API = os.environ.get("TRANSFERMARKT_API_BASE", "https://transfermarkt-api.fly.dev").rstrip("/")
 ROOT = f"transfermarkt-full/v2/{LEAGUE}/"
 CF = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}/objects/"
@@ -41,11 +43,29 @@ def get_json(key):
     raw = r2_get(key)
     return None if raw is None else json.loads(raw.decode("utf-8"))
 
+def wait_for_api_slot():
+    # Ten league pairs share the provider's 2-requests-per-3-seconds IP limit.
+    # Both workers in one league may use the same slot (max 2 requests).
+    # Each league gets another slot every 10 * 3.35 seconds.
+    interval = 3.35
+    cycle = 10 * interval
+    first_slot = RATE_LIMIT_BASE_EPOCH + LEAGUE_SLOT * interval
+    now = time.time()
+    if now <= first_slot:
+        target = first_slot
+    else:
+        cycles = math.ceil((now - first_slot) / cycle)
+        target = first_slot + cycles * cycle
+    delay = target - time.time()
+    if delay > 0:
+        time.sleep(delay)
+
 def api_get(path):
     url = API + path
     last = None
     for attempt in range(8):
         try:
+            wait_for_api_slot()
             r = session.get(url, headers=API_HEADERS, timeout=60)
             if r.status_code == 429:
                 wait = r.headers.get("Retry-After")
@@ -59,9 +79,7 @@ def api_get(path):
                 last = RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
                 continue
             r.raise_for_status()
-            obj = r.json()
-            time.sleep(3.35)
-            return obj
+            return r.json()
         except (requests.RequestException, ValueError) as e:
             last = e
             time.sleep(min(30, 2 ** attempt) + random.uniform(0.1, 0.7))
