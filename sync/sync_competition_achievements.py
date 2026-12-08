@@ -360,7 +360,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
