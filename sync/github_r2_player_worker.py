@@ -224,25 +224,41 @@ def main():
             "failed": failed, "stage": stage, "currentPlayerId": current_pid,
             "startedAt": started, "updatedAt": now
         }))
-    write_progress("starting")
+    core_failed_ids = set()
+    write_progress("starting_core")
+    # Phase 1: finish the profile/stat/value/transfer/injury data for every
+    # assigned player before spending API calls on long match-history pages.
     for i, player in owned:
         pid = str(player["id"])
         try:
             added = player_core_endpoints(pid)
             core_completed += 1
-            # Publish visible progress as soon as core player information is in R2.
-            write_progress("fetching_match_history", pid)
-            print(f"{LEAGUE} worker {WORKER}: core data saved {core_completed}/{len(owned)}; player={pid}; index={i}; objects_added={added}", flush=True)
+            write_progress("core_complete", pid)
+            print(f"{LEAGUE} worker {WORKER}: core {core_completed}/{len(owned)}; player={pid}; index={i}; objects_added={added}", flush=True)
+        except Exception as e:
+            failed += 1
+            core_failed_ids.add(pid)
+            r2_put(ROOT + f"players/{pid}/github-worker-error-{WORKER}.json",
+                   json.dumps({"league": LEAGUE, "playerId": pid, "stage": "core", "error": str(e), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+            write_progress("core_error", pid)
+            print(f"::warning::{LEAGUE} worker {WORKER} core player {pid}: {e}", flush=True)
+
+    # Phase 2: collect full paginated career match history after all players'
+    # core records have been saved, so one player's long history cannot hide
+    # progress for the rest of the squad.
+    for i, player in owned:
+        pid = str(player["id"])
+        try:
             match_added = player_match_endpoints(pid)
             completed += 1
-            write_progress("player_complete", pid)
-            print(f"{LEAGUE} worker {WORKER}: full player data saved {completed}/{len(owned)}; player={pid}; match_objects_added={match_added}", flush=True)
+            write_progress("match_history_complete", pid)
+            print(f"{LEAGUE} worker {WORKER}: match history {completed}/{len(owned)}; player={pid}; match_objects_added={match_added}", flush=True)
         except Exception as e:
             failed += 1
             r2_put(ROOT + f"players/{pid}/github-worker-error-{WORKER}.json",
-                   json.dumps({"league": LEAGUE, "playerId": pid, "error": str(e), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
-            write_progress("error", pid)
-            print(f"::warning::{LEAGUE} worker {WORKER} player {pid}: {e}", flush=True)
+                   json.dumps({"league": LEAGUE, "playerId": pid, "stage": "matches", "error": str(e), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+            write_progress("match_history_error", pid)
+            print(f"::warning::{LEAGUE} worker {WORKER} match history player {pid}: {e}", flush=True)
     status = "completed" if failed == 0 else "completed_with_errors"
     r2_put(progress_key, json.dumps({
         "league": LEAGUE, "worker": WORKER, "status": status,
