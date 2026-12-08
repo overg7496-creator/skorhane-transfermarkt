@@ -161,6 +161,33 @@ MANUAL_CHAMPIONS = {
         "1988": ("1041", "Olympique Lyon"), "1989": ("1159", "AS Nancy-Lorraine"),
         "1990": ("738", "Le Havre AC"), "1991": ("40", "FC Girondins Bordeaux"),
         "1992": ("1165", "FC Martigues"),
+    },,
+    "ES2": {
+        "1928": ("368", "Sevilla FC"), "1934": ("7971", "Hércules CF"),
+        "1935": ("940", "Celta de Vigo"),
+        "1939": [("171", "Real Murcia CF"), ("681", "Donostia FC"), ("2687", "Cádiz FC")],
+        "1940": [("16795", "Granada CF"), ("681", "Real Sociedad")],
+        "1941": ("150", "Real Betis Balompié"),
+        "1942": [("11422", "CE Sabadell FC"), ("681", "Real Sociedad")],
+        "1949": [("630", "Real Santander"), ("11259", "CD Alcoyano")],
+        "1950": [("42848", "Club Atlético de Tetuán"), ("2448", "Real Gijón")],
+        "1951": ("118067", "CD Málaga"),
+        "1952": [("331", "CA Osasuna"), ("666", "Real Jaén CF")],
+        "1953": [("1108", "Deportivo Alavés"), ("472", "UD Las Palmas")],
+        "1954": [("4542", "Cultural Leonesa"), ("171", "Real Murcia CF")],
+        "1955": [("331", "CA Osasuna"), ("666", "Real Jaén CF")],
+        "1956": [("2448", "Real Gijón"), ("16795", "Granada CF")],
+        "1957": [("2497", "Real Oviedo"), ("150", "Real Betis Balompié")],
+        "1958": [("366", "Real Valladolid Deportivo"), ("1531", "Elche CF")],
+        "1959": [("630", "Real Santander"), ("237", "RCD Mallorca")],
+        "1960": [("331", "CA Osasuna"), ("648", "CD Tenerife")],
+        "1961": [("897", "Deportivo A Coruña"), ("993", "Córdoba CF")],
+        "1962": [("171", "Real Murcia CF"), ("5650", "Pontevedra CF")],
+        "1963": [("472", "UD Las Palmas"), ("897", "Deportivo A Coruña")],
+        "1964": [("237", "RCD Mallorca"), ("5650", "Pontevedra CF")],
+        "1965": [("7971", "Hércules CF"), ("897", "Deportivo A Coruña")],
+        "1966": [("681", "Real Sociedad"), ("118067", "CD Málaga")],
+        "1967": [("16795", "Granada CF"), ("897", "Deportivo A Coruña")],
     },
 }
 MANUAL_CHAMPION_SOURCES = {
@@ -176,6 +203,7 @@ MANUAL_CHAMPION_SOURCES = {
     "FR1": "https://www.transfermarkt.com/olympique-lillois/startseite/verein/60836/saison_id/1932",
     "IT2": "https://www.transfermarkt.com/serie-b/erfolge/wettbewerb/IT2",
     "FR2": "https://www.transfermarkt.co.uk/ligue-2/erfolge/wettbewerb/FR2",
+    "ES2": "https://www.transfermarkt.us/laliga2/erfolge/pokalwettbewerb/ES2",
 }
 
 def _unwrap(payload):
@@ -407,7 +435,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
