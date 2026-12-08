@@ -1,0 +1,22 @@
+name: Cancel superseded Transfermarkt importer run
+
+on:
+  push:
+    paths:
+      - '.github/workflows/cancel-pending-transfermarkt-run.yml'
+
+permissions:
+  actions: write
+
+jobs:
+  cancel-pending:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel redundant queued importer run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_RUN_ID: "48090091081"
+        run: |
+          set -euo pipefail
+          gh run cancel "$TARGET_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          echo "Cancelled redundant queued run $TARGET_RUN_ID"
