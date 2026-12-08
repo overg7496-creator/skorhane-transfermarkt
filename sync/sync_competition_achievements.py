@@ -161,7 +161,7 @@ MANUAL_CHAMPIONS = {
         "1988": ("1041", "Olympique Lyon"), "1989": ("1159", "AS Nancy-Lorraine"),
         "1990": ("738", "Le Havre AC"), "1991": ("40", "FC Girondins Bordeaux"),
         "1992": ("1165", "FC Martigues"),
-    },,
+    },
     "ES2": {
         "1928": ("368", "Sevilla FC"), "1934": ("7971", "Hércules CF"),
         "1935": ("940", "Celta de Vigo"),
