@@ -1103,7 +1103,17 @@ const rank=L=>{
   const aliases={'turkiye|super lig':203,'turkiye|süper lig':203,'turkiye|tff 1 lig':204,
     'ingiltere|premier league':39,'ingiltere|premier lig':39,'ispanya|la liga':140,'ispanya|laliga':140,
     'almanya|bundesliga':78,'italya|serie a':135,'fransa|ligue 1':61};
-  const i=PRIORITY.indexOf(aliases[c+'|'+name]);return i<0?1000:i+11;
+  const i=PRIORITY.indexOf(aliases[c+'|'+name]);if(i>=0)return i+11;
+  // Avrupa/dünya turnuvaları ve bilinen futbol ülkeleri, bilinmeyen liglerin ÜSTÜNDE görünür.
+  const hay=code+' '+name+' '+country;
+  const tour=[[/uefa\.champions|champions league|sampiyonlar ligi/,31],[/uefa\.europa\.conf|conference|konferans/,33],[/uefa\.europa|europa league|avrupa ligi/,32],
+    [/nations league|uluslar ligi/,34],[/fifa\.world|world cup|dunya kupasi/,35],[/uefa\.euro\b|european championship|avrupa sampiyonasi/,36],
+    [/libertadores/,37],[/sudamericana/,38],[/club world cup|kulupler dunya/,39],[/turkiye kupasi|turkish cup|ziraat/,40],
+    [/fa cup|copa del rey|dfb pokal|coppa italia|coupe de france/,41]];
+  for(const [re,r] of tour)if(re.test(hay))return r;
+  const tier=['brazil','brezilya','argentina','arjantin','usa','united states','abd','portugal','portekiz','netherlands','hollanda','belgium','belcika','scotland','iskocya','saudi','suudi','russia','rusya','ukraine','ukrayna','greece','yunanistan','switzerland','isvicre','austria','avusturya','denmark','danimarka','croatia','hirvatistan','serbia','sirbistan','czech','cekya','poland','polonya','romania','romanya','mexico','meksika','japan','japonya','korea','guney kore','colombia','kolombiya','uruguay','uruguay','chile','sili'];
+  const ti=tier.findIndex(x=>country.includes(x));
+  return ti>=0?1000+ti:2000;
 };
 
 function loadSavedFavorites(){try{const saved=JSON.parse(localStorage.getItem('favs')||'[]');return Array.isArray(saved)?saved.map(String):[]}catch(_){return []}}
@@ -1741,7 +1751,7 @@ async function load(silent){
     state.data=[];state.partial=0;state.loading=true;
     $('#list').innerHTML='<div class="empty">Dünyadaki maçlar yükleniyor…</div>';renderTabs();$('#cnt').textContent='';
   }
-  const fails=[];
+  const fails=[],progressive=[];
   try{
     const res=await Promise.all([...Array(PARTS).keys(),'s'].map(async i=>{
       try{
@@ -1749,6 +1759,12 @@ async function load(silent){
         if(my!==loadSeq)return null;
         const out=Array.isArray(j&&j.response)?j.response:[];
         if(j&&j.capped)out.capped=true;
+        // Aşamalı gösterim: ilk gelen kaynak hemen çizilir, yavaş kaynaklar beklenmez.
+        if(!cachedEntry&&!silent&&out.length){
+          progressive.push(...out);
+          state.data=dedupe(progressive);state.loadedAt=Date.now();state.partial=0;
+          syncLiveMinutes(state.data);render();dismissSplash();
+        }
         return out;
       }catch(error){fails.push({i,m:error&&error.message||String(error)});return null}
     }));

@@ -11447,14 +11447,14 @@ export default {
             ttl:900
           }));
         }else if (q.get("part") === "s") {
-          res = await cached("ss:" + date, async () => {
+          res = await cachedPersist(env, "ss:" + date, async () => {
             const r = await ssDay(env, date, todayTR);
             return { body: { source: "SportScore", parts: PARTS, capped: r.capped, response: r.list }, ttl };
           });
         } else {
           const part = Number(q.get("part") || 0);
           if (!Number.isInteger(part) || part < 0 || part >= PARTS) return json({ source: "ESPN", parts: PARTS, response: [] });
-          res = await cached("f:v2:" + date + ":" + part, async () => ({
+          res = await cachedPersist(env, "f:v2:" + date + ":" + part, async () => ({
             body: { source: "ESPN + API-Football", parts: PARTS, response: await dayList(env, date, part) },
             ttl,
           }));
