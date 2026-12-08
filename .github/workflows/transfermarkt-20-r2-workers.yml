@@ -26,7 +26,7 @@ jobs:
         id: rate_limit
         run: |
           NOW="$(date +%s)"
-          echo "base_epoch=$((NOW + 180))" >> "$GITHUB_OUTPUT"
+          echo "base_epoch=$((NOW + 45))" >> "$GITHUB_OUTPUT"
           echo "r2_base_epoch=$((NOW + 30))" >> "$GITHUB_OUTPUT"
       - name: Check Cloudflare R2 read and write permissions
         env:
