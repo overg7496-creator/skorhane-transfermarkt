@@ -123,6 +123,10 @@ def main():
     owned = [(i, p) for i, p in enumerate(players) if i % 2 == WORKER]
     print(f"{LEAGUE} worker {WORKER}: {len(owned)} / {len(players)} unique players (parity partition)")
     completed = 0
+    failed = 0
+    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    progress_key = ROOT + f"github-progress/worker-{WORKER}.json"
+    r2_put(progress_key, json.dumps({"league": LEAGUE, "worker": WORKER, "status": "running", "assigned": len(owned), "completed": 0, "failed": 0, "startedAt": started}))
     for i, p in owned:
         pid = str(p["id"])
         try:
@@ -132,10 +136,17 @@ def main():
                 print(f"{LEAGUE} worker {WORKER}: processed {completed}/{len(owned)}; latest index={i}; objects_added={count}")
         except Exception as e:
             # Record error, continue with next player; failed/missing data can be resumed.
+            failed += 1
             r2_put(ROOT + f"players/{pid}/github-worker-error-{WORKER}.json",
                    json.dumps({"league": LEAGUE, "playerId": pid, "error": str(e), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
             print(f"::warning::{LEAGUE} worker {WORKER} player {pid}: {e}")
-    print(f"{LEAGUE} worker {WORKER} complete: {completed}/{len(owned)} assigned players")
+        if completed % 5 == 0 or failed:
+            r2_put(progress_key, json.dumps({"league": LEAGUE, "worker": WORKER, "status": "running", "assigned": len(owned), "completed": completed, "failed": failed, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+    status = "completed" if failed == 0 else "completed_with_errors"
+    r2_put(progress_key, json.dumps({"league": LEAGUE, "worker": WORKER, "status": status, "assigned": len(owned), "completed": completed, "failed": failed, "startedAt": started, "finishedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+    print(f"{LEAGUE} worker {WORKER} complete: {completed}/{len(owned)} assigned players; failed={failed}")
+    if failed:
+        raise SystemExit(1)
 
 if __name__ == "__main__":
     main()
