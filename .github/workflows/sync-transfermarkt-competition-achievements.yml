@@ -43,7 +43,7 @@ jobs:
       REQUEST_DELAY_MAX_SECONDS: "0.75"
       TM_ACHIEVEMENTS_COMPETITIONS: ${{ github.event.inputs.competitions }}
       TM_ACHIEVEMENTS_FORCE: ${{ github.event.inputs.force }}
-      TM_ACHIEVEMENTS_MAX_SEASONS: "80"
+      TM_ACHIEVEMENTS_MAX_SEASONS: "100"
       TM_ACHIEVEMENTS_REFRESH_RECENT: "3"
     steps:
       - name: Checkout
