@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rebuild league goal/assist aggregates from already archived R2 stats."""
-import json, os, time
+import json, os, time, random, threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import quote
 import requests
@@ -12,17 +12,52 @@ BASE=f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKE
 HEAD={"Authorization":f"Bearer {TOKEN}"}
 LEAGUES=["AUS1","TS1","DK1","KR1","ISR1","MEXA","PL1","RO1","SER1","GR1"]
 S=requests.Session()
+_rate_lock=threading.Lock()
+_next_slot=time.time()
+def wait_for_r2_slot():
+    global _next_slot
+    with _rate_lock:
+        slot=max(_next_slot,time.time())
+        _next_slot=slot+0.4  # max 2.5 Cloudflare API requests per second
+    delay=slot-time.time()
+    if delay>0:time.sleep(delay)
+
+def request(method,key,data=None,headers=None):
+    url=BASE+quote(key,safe="")
+    last=None
+    for attempt in range(12):
+        wait_for_r2_slot()
+        try:
+            r=S.request(method,url,headers=headers or HEAD,data=data,timeout=60)
+        except requests.RequestException as e:
+            last=e
+            time.sleep(min(60,2**attempt)+random.uniform(0.5,2.0))
+            continue
+        if r.status_code==404 and method=="GET":return None
+        if r.status_code==429 or r.status_code in (408,500,502,503,504):
+            retry_after=r.headers.get("Retry-After")
+            try:server_wait=float(retry_after) if retry_after else 0.0
+            except (TypeError,ValueError):server_wait=0.0
+            delay=max(server_wait,min(60,2**min(attempt,6)) if r.status_code!=429 else 5.0)
+            delay+=random.uniform(0.5,2.0)
+            last=RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+            print(f"R2 {method} throttled for {key}; retry {attempt+1}/12 in {delay:.1f}s",flush=True)
+            time.sleep(delay)
+            continue
+        r.raise_for_status()
+        return r
+
+    raise RuntimeError(f"R2 {method} {key} failed after retries: {last}")
 
 def get(key):
-    r=S.get(BASE+quote(key,safe=""),headers=HEAD,timeout=60)
-    if r.status_code==404:return None
-    r.raise_for_status()
+    r=request("GET",key)
+    if r is None:return None
     return json.loads(r.content.decode("utf-8"))
 
 def put(key,obj):
-    r=S.put(BASE+quote(key,safe=""),headers={**HEAD,"Content-Type":"application/json"},
-            data=json.dumps(obj,ensure_ascii=False,separators=(",",":")).encode(),timeout=60)
-    r.raise_for_status()
+    request("PUT",key,
+            data=json.dumps(obj,ensure_ascii=False,separators=(",",":")).encode(),
+            headers={**HEAD,"Content-Type":"application/json"})
 
 def one(args):
     league,p,season_id=args
