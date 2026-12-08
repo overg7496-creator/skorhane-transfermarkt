@@ -88,9 +88,10 @@ MANUAL_CHAMPIONS = {
         "2025": ("118373", "Auckland FC"),
     },
     "BE1": {
-        "2021": ("2282", "Club Brugge KV"), "2022": ("1096", "Royal Antwerp FC"),
-        "2023": ("2282", "Club Brugge KV"), "2024": ("3948", "Union Saint-Gilloise"),
-        "2025": ("2282", "Club Brugge KV"),
+        "2010": ("1184", "KRC Genk"), "2013": ("58", "RSC Anderlecht"),
+        "2014": ("157", "KAA Gent"), "2021": ("2282", "Club Brugge KV"),
+        "2022": ("1096", "Royal Antwerp FC"), "2023": ("2282", "Club Brugge KV"),
+        "2024": ("3948", "Union Saint-Gilloise"), "2025": ("2282", "Club Brugge KV"),
     },
     "MEXA": {
         "2009": ("2407", "CF Monterrey"), "2011": ("7055", "Tigres UANL"),
