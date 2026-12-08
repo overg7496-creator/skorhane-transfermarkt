@@ -99,8 +99,8 @@ MANUAL_CHAMPIONS = {
         "2025": ("2282", "Club Brugge KV"),
     },
     "MEXA": {
-        "2009": ("2407", "CF Monterrey"), "2011": ("7055", "Tigres UANL"),
-        "2012": ("13353", "Club Tijuana"), "2013": ("4941", "Club León FC"),
+        "2009": ("2407", "CF Monterrey"), "2010": ("2407", "CF Monterrey"),
+        "2011": ("7055", "Tigres UANL"), "2012": ("13353", "Club Tijuana"), "2013": ("4941", "Club León FC"),
         "2014": ("3631", "CF América"), "2015": ("7055", "Tigres UANL"),
         "2016": ("7055", "Tigres UANL"), "2017": ("7055", "Tigres UANL"),
         "2018": ("3631", "CF América"), "2019": ("2407", "CF Monterrey"),
