@@ -83,6 +83,26 @@ def _season_rows(payload):
     rows = data.get("seasons") or []
     return [row for row in rows if isinstance(row, dict) and row.get("id")]
 
+def _is_active_season_name(season_name, now=None):
+    """Return True for a season spanning the current date's year and not yet ended.
+
+    Transfermarkt labels football seasons as YY/YY (or YYYY/YY). A season
+    starting in the current year is active; one ending in the current year is
+    treated as active through July. Single-year competitions are left alone
+    because their completion dates vary by country.
+    """
+    now = now or datetime.now(timezone.utc)
+    match = re.fullmatch(r"\s*(\d{2}|\d{4})\s*/\s*(\d{2}|\d{4})\s*", str(season_name or ""))
+    if not match:
+        return False
+
+    start_token, end_token = match.groups()
+    current_year = str(now.year)
+    current_short_year = f"{now.year % 100:02d}"
+    starts_this_year = start_token in {current_year, current_short_year}
+    ends_this_year = end_token in {current_year, current_short_year}
+    return starts_this_year or (ends_this_year and now.month <= 7)
+
 def _table_rows(payload):
     data = _unwrap(payload)
     tables = data.get("tables") or []
@@ -215,11 +235,16 @@ def sync_competition_achievements():
             season_id = str(season.get("id") or "").strip()
             if not season_id:
                 continue
+            season_name = str(season.get("name") or season_id)
+            # A live table's current leader is not a champion. Never persist
+            # season rows for a season that is still in progress.
+            if _is_active_season_name(season_name):
+                LOG.info("%s/%s is an active season; skipping champion write.", code, season_name)
+                continue
             # Refresh the most recent seasons each run so late table corrections
             # are picked up; older completed seasons are fetched once.
             if not force and season_id in existing and index >= refresh_recent:
                 continue
-            season_name = str(season.get("name") or season_id)
             table_url = (
                 f"{FELIPE_API_BASE}/competitions/{quote(competition_id, safe='')}/table"
                 f"?season_id={quote(season_id, safe='')}"
