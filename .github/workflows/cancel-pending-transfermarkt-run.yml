@@ -3,7 +3,7 @@ name: Cancel superseded Transfermarkt importer run
 on:
   push:
     paths:
-      - '.github/workflows/cancel-pending-transfermarkt-run.yml'
+      - '.github/workflows/cancel-run-target.txt'
 
 permissions:
   actions: write
