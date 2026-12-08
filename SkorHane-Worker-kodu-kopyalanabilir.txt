@@ -10381,9 +10381,9 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="") {
     const id = String(match.id || match.match_id || match.matchId || ""); if (!id) return [];
     // PitchAPI player ratings and lineup roles are read from the same match ID.
     const [result, lineupResult, advancedResult] = await Promise.all([
-      cached("pitch:week-team-lines:v9:" + id + (refreshToken?":refresh:"+String(refreshToken):""), async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/players"),ttl:pitchMatchStatsCacheTtl(match,900)})),
-      cached("pitch:week-team-lineups:v9:" + id + (refreshToken?":refresh:"+String(refreshToken):""), async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/lineups"),ttl:pitchMatchStatsCacheTtl(match,900)})).catch(()=>({body:{}})),
-      cached("pitch:week-team-advanced:v6:" + id + (refreshToken?":refresh:"+String(refreshToken):""), async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:pitchMatchStatsCacheTtl(match,900)})).catch(()=>({body:{}})),
+      cachedPersist(env,"pitch:week-team-lines:v9:" + id + (refreshToken?":refresh:"+String(refreshToken):""), async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/players"),ttl:pitchMatchStatsCacheTtl(match,900)})),
+      cachedPersist(env,"pitch:week-team-lineups:v9:" + id + (refreshToken?":refresh:"+String(refreshToken):""), async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/lineups"),ttl:pitchMatchStatsCacheTtl(match,900)})).catch(()=>({body:{}})),
+      cachedPersist(env,"pitch:week-team-advanced:v6:" + id + (refreshToken?":refresh:"+String(refreshToken):""), async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:pitchMatchStatsCacheTtl(match,900)})).catch(()=>({body:{}})),
     ]);
     const home = match.home_team || {}, away = match.away_team || {};
     const root = lineupResult.body && (lineupResult.body.data || lineupResult.body) || {};
@@ -12124,7 +12124,7 @@ export default {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        res=await cached("pitch:week-team:v17:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:900}});
+        res=await cachedPersist(env,"pitch:week-team:v17:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:900}});
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
