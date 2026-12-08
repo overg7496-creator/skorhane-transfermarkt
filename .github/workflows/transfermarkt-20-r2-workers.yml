@@ -13,9 +13,14 @@ concurrency:
 jobs:
   preflight:
     name: Verify R2 access before starting workers
+    outputs:
+      rate_limit_base_epoch: ${{ steps.rate_limit.outputs.base_epoch }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Set shared API rate-limit start time
+        id: rate_limit
+        run: echo "base_epoch=$(($(date +%s) + 180))" >> "$GITHUB_OUTPUT"
       - name: Check Cloudflare R2 read and write permissions
         env:
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -49,35 +54,37 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 20
       matrix:
         include:
-          - { league: AUS1, part: 0 }
-          - { league: AUS1, part: 1 }
-          - { league: TS1, part: 0 }
-          - { league: TS1, part: 1 }
-          - { league: DK1, part: 0 }
-          - { league: DK1, part: 1 }
-          - { league: KR1, part: 0 }
-          - { league: KR1, part: 1 }
-          - { league: ISR1, part: 0 }
-          - { league: ISR1, part: 1 }
-          - { league: MEXA, part: 0 }
-          - { league: MEXA, part: 1 }
-          - { league: PL1, part: 0 }
-          - { league: PL1, part: 1 }
-          - { league: RO1, part: 0 }
-          - { league: RO1, part: 1 }
-          - { league: SER1, part: 0 }
-          - { league: SER1, part: 1 }
-          - { league: GR1, part: 0 }
-          - { league: GR1, part: 1 }
+          - { league: AUS1, part: 0, slot: 0 }
+          - { league: AUS1, part: 1, slot: 0 }
+          - { league: TS1, part: 0, slot: 1 }
+          - { league: TS1, part: 1, slot: 1 }
+          - { league: DK1, part: 0, slot: 2 }
+          - { league: DK1, part: 1, slot: 2 }
+          - { league: KR1, part: 0, slot: 3 }
+          - { league: KR1, part: 1, slot: 3 }
+          - { league: ISR1, part: 0, slot: 4 }
+          - { league: ISR1, part: 1, slot: 4 }
+          - { league: MEXA, part: 0, slot: 5 }
+          - { league: MEXA, part: 1, slot: 5 }
+          - { league: PL1, part: 0, slot: 6 }
+          - { league: PL1, part: 1, slot: 6 }
+          - { league: RO1, part: 0, slot: 7 }
+          - { league: RO1, part: 1, slot: 7 }
+          - { league: SER1, part: 0, slot: 8 }
+          - { league: SER1, part: 1, slot: 8 }
+          - { league: GR1, part: 0, slot: 9 }
+          - { league: GR1, part: 1, slot: 9 }
     env:
       CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       R2_BUCKET: skorhane-test
       LEAGUE_CODE: ${{ matrix.league }}
       WORKER_PART: ${{ matrix.part }}
+      LEAGUE_SLOT: ${{ matrix.slot }}
+      RATE_LIMIT_BASE_EPOCH: ${{ needs.preflight.outputs.rate_limit_base_epoch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
