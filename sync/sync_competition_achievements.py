@@ -88,10 +88,15 @@ MANUAL_CHAMPIONS = {
         "2025": ("118373", "Auckland FC"),
     },
     "BE1": {
-        "2010": ("1184", "KRC Genk"), "2013": ("58", "RSC Anderlecht"),
-        "2014": ("157", "KAA Gent"), "2021": ("2282", "Club Brugge KV"),
-        "2022": ("1096", "Royal Antwerp FC"), "2023": ("2282", "Club Brugge KV"),
-        "2024": ("3948", "Union Saint-Gilloise"), "2025": ("2282", "Club Brugge KV"),
+        "2009": ("58", "RSC Anderlecht"), "2010": ("1184", "KRC Genk"),
+        "2011": ("58", "RSC Anderlecht"), "2012": ("58", "RSC Anderlecht"),
+        "2013": ("58", "RSC Anderlecht"), "2014": ("157", "KAA Gent"),
+        "2015": ("2282", "Club Brugge KV"), "2016": ("58", "RSC Anderlecht"),
+        "2017": ("2282", "Club Brugge KV"), "2018": ("1184", "KRC Genk"),
+        "2019": ("2282", "Club Brugge KV"), "2020": ("2282", "Club Brugge KV"),
+        "2021": ("2282", "Club Brugge KV"), "2022": ("1096", "Royal Antwerp FC"),
+        "2023": ("2282", "Club Brugge KV"), "2024": ("3948", "Union Saint-Gilloise"),
+        "2025": ("2282", "Club Brugge KV"),
     },
     "MEXA": {
         "2009": ("2407", "CF Monterrey"), "2011": ("7055", "Tigres UANL"),
@@ -111,12 +116,24 @@ MANUAL_CHAMPIONS = {
         "2023": ("209", "CA River Plate"), "2024": ("1029", "CA Vélez Sarsfield"),
         "2025": ("928", "Club Atlético Platense"),
     },
+    "PL1": {
+        "2013": ("255", "Legia Warszawa"), "2014": ("238", "Lech Poznań"),
+        "2015": ("255", "Legia Warszawa"), "2016": ("255", "Legia Warszawa"),
+        "2017": ("255", "Legia Warszawa"), "2018": ("6112", "Piast Gliwice"),
+        "2019": ("255", "Legia Warszawa"),
+    },
+    "SER1": {
+        "2015": ("159", "Red Star Belgrade"), "2016": ("669", "FK Partizan Belgrade"),
+        "2017": ("159", "Red Star Belgrade"), "2018": ("159", "Red Star Belgrade"),
+    },
 }
 MANUAL_CHAMPION_SOURCES = {
     "AUS1": "https://footballaustralia.com.au/aleague-men-honours-board",
     "BE1": "https://fbref.com/en/comps/37/history/",
     "MEXA": "https://www.record.com.mx/historia/los-reyes-del-futbol-mexicano-todos-los-campeones-de-la-liga-mx-2026052502320569451",
     "ARG1": "https://www.afa.com.ar/6402/pages/campeones-de-primera-division",
+    "PL1": "https://www.transfermarkt.us/pko-bp-ekstraklasa/erfolge/pokalwettbewerb/PL1",
+    "SER1": "https://www.prediction-game.com/en/football-serbian-superliga/former-winners/",
 }
 
 def _unwrap(payload):
