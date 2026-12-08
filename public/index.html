@@ -5868,7 +5868,7 @@ function loadTeamData(my){
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season||!db||!db.found)return;
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
-    my.rosterNote='';my.rerr='';
+    my.rosterNote='';my.rerr='';my.err='';
     // Legacy stat-source shape for regression checks: team:db.teamStats||db.team||{}; actual season totals are isolated in my.tmTeamStats.
     my.tmTeamStats=db.teamStats||{};
     
@@ -5879,7 +5879,7 @@ function loadTeamData(my){
   const qs='id='+encodeURIComponent(my.id||'')+'&code='+encodeURIComponent(my.code||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&af='+encodeURIComponent(my.af||'')+'&season='+encodeURIComponent(season)+'&logo='+encodeURIComponent(my.logo||'');
   api('/team?'+qs).then(j=>{
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season)return;
-    my.teamDataLoaded=true;my.teamLoadRetryCount=0;
+    my.teamDataLoaded=true;my.teamLoadRetryCount=0;my.err='';
     const db=my.tmTeamData;
     const apiTeam=j.team||{},tmTeam=db&&db.team||{};my.data=db?{...j,team:{...apiTeam,...tmTeam,founded:tmTeam.founded??apiTeam.founded??apiTeam.foundation_year??null,championships:tmTeam.championships??apiTeam.championships??apiTeam.titles??apiTeam.trophies_count??null,logo:tmTeam.logo||apiTeam.logo||"",country:tmTeam.country||apiTeam.country||""},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons,players:db.players||j.players||{},roster:db.roster||j.roster||[]}:j;
     if(my.data.team&&!my.data.team.logo&&my.logo)my.data.team.logo=my.logo;my.seasons=my.data.seasons||my.seasons||[];if(j.afTeamId)my.af=j.afTeamId;my.st=Array.isArray(j.tables)&&j.tables.length?j.tables:null;my.sterr='';
@@ -5888,11 +5888,16 @@ function loadTeamData(my){
     if(my.tab==='ozet'||my.tab==='kadro'||my.tab==='puan'||my.tab==='istat'||my.tab==='liderler'){teamTab(my.tab);return}renderTeam();
   }).catch(e=>{if(cur===my&&my.teamReqToken===token&&Number(my.season)===season){
     my.teamDataLoaded=true;my.teamLoadRetryCount=(Number(my.teamLoadRetryCount)||0)+1;
+    // Maç/fikstür sağlayıcısı (/team) geçici hata verse bile Supabase'den gelen kadro, istatistik ve kulüp
+    // bilgisi varsa sayfa engellenmez; eksik kısım arka planda yeniden denenir.
+    const hasData=!!(my.tmTeamData||my.data);
     if(my.teamLoadRetryCount<=3){
-      my.err='Takım verisi geçici olarak alınamadı; bağlantı yeniden deneniyor…';renderTeam();
+      if(!hasData)my.err='Takım verisi yükleniyor; bağlantı yeniden deneniyor…';
+      renderTeam();
       setTimeout(()=>{if(cur===my&&Number(my.season)===season)loadTeamData(my)},Math.min(15000,3000*my.teamLoadRetryCount));return;
     }
-    if(!my.tmTeamData){my.err=e.message||String(e)}else{teamTab(my.tab||'ozet');return}renderTeam()
+    if(!hasData){my.err=e.message||String(e);renderTeam();return}
+    my.err='';teamTab(my.tab||'ozet');
   }});
 }
 const TEAM_FAV_KEY='skorhane.teamFavorites.v1';

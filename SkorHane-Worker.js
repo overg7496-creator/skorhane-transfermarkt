@@ -5757,8 +5757,29 @@ async function tmPlayerRecentMatches(env,tmId,year=2026,limit=13){
     const yellow=safeCount(row.yellow_cards,payload.yellow_cards,payload.yellowCards,payload.yellowCard);
     const secondYellow=safeCount(row.second_yellow_cards,payload.second_yellow_cards,payload.secondYellowCards,payload.secondYellowCard);
     const red=safeCount(row.red_cards,payload.red_cards,payload.redCards,payload.redCard);
+    const num=(...vals)=>{for(const v of vals){if(v==null||v===""||typeof v==="boolean")continue;const n=Number(v);if(Number.isFinite(n))return n;}return null;};
+    const tmShots=num(payload.shots),tmOnTarget=num(payload.shotsOnTarget),tmPasses=num(payload.passes),tmAccPasses=num(payload.accuratePasses);
+    const tmTackles=num(payload.tackles),tmTacklesWon=num(payload.tacklesWon),tmFoulsC=num(payload.foulsCommitted),tmFoulsS=num(payload.foulsSuffered);
+    const tmOffsides=num(payload.offsides),tmPenSaved=num(payload.penaltiesSaved),tmOwn=num(payload.ownGoals);
+    const isGK=/goalkeeper|kaleci/i.test(String(payload.position||""));
+    const conceded=isGK&&scoreKnown&&(minutesValue>0)?opponentGoals:null;
+    const metric=(key,label,value)=>value==null?null:{key,label,type:"number",value,displayValue:String(value)};
+    const tmGroups=[
+      {key:"top_stats",label:"Genel",metrics:[metric("goals","Goller",Number.isFinite(goalsValue)?goalsValue:null),metric("assists","Asistler",Number.isFinite(assistsValue)?assistsValue:null),metric("minutes_played","Süre",Number.isFinite(minutesValue)?minutesValue:null)]},
+      {key:"attacking",label:"Hücum",metrics:[metric("total_shots","Şut",tmShots),metric("shots_on_target","İsabetli şut",tmOnTarget),metric("offsides","Ofsayt",tmOffsides)]},
+      {key:"passing",label:"Pas",metrics:[metric("total_passes","Pas",tmPasses),metric("accurate_passes","İsabetli pas",tmAccPasses)]},
+      {key:"defending",label:"Savunma",metrics:[metric("tackles","Müdahale",tmTackles),metric("tackles_won","Kazanılan müdahale",tmTacklesWon),metric("fouls","Yapılan faul",tmFoulsC),metric("fouls_suffered","Kazanılan faul",tmFoulsS)]},
+      ...(isGK?[{key:"goalkeeping",label:"Kalecilik",metrics:[metric("goals_conceded","Yenilen gol",conceded),metric("penalties_saved","Kurtarılan penaltı",tmPenSaved)]}]:[])
+    ].map(g=>({...g,metrics:g.metrics.filter(Boolean)})).filter(g=>g.metrics.length);
+    let tmRating=null;
+    if(Number.isFinite(minutesValue)&&minutesValue>=10){
+      tmRating=pitchCalculatedPlayerRating({minutes:minutesValue,goals:Number.isFinite(goalsValue)?goalsValue:0,assists:Number.isFinite(assistsValue)?assistsValue:0,
+        total_shots:tmShots,shots_on_target:tmOnTarget,tackles:tmTackles,fouls:tmFoulsC,accurate_passes:tmAccPasses,total_passes:tmPasses,
+        goals_conceded:conceded,yellow_cards:yellow+secondYellow,red_cards:red,own_goals:tmOwn,saves:null},true);
+    }
     matches.push({
       gameId,date:String(row.played_at||payload.date||"").slice(0,10),
+      statGroups:tmGroups,pitchStatsAvailable:false,position:String(payload.position||""),isStarting:payload.isStarting===true,
       home:isHome?{id:clubId,name:clubName,logo:clubLogo}:{id:opponentId,name:opponentName,logo:opponentLogo},
       away:isHome?{id:opponentId,name:opponentName,logo:opponentLogo}:{id:clubId,name:clubName,logo:clubLogo},
       scoreHome:scoreKnown?(isHome?clubGoals:opponentGoals):null,
@@ -5767,7 +5788,7 @@ async function tmPlayerRecentMatches(env,tmId,year=2026,limit=13){
       goals:Number.isFinite(goalsValue)?goalsValue:0,assists:Number.isFinite(assistsValue)?assistsValue:0,
       minutes:Number.isFinite(minutesValue)?minutesValue:null,
       yellowCards:yellow+secondYellow,secondYellowCards:secondYellow,redCards:red,
-      rating:null,ratingSource:"Transfermarkt maç puanı yayımlanmıyor",source:"Transfermarkt"
+      rating:tmRating,ratingSource:tmRating==null?"Transfermarkt maç puanı yayımlanmıyor":"SkorHane hesaplaması (Transfermarkt maç verisi)",source:"Transfermarkt"
     });
   }
   return {matches:matches.slice(0,take),source:"Transfermarkt",available:matches.length>0,season:Number(season)};
@@ -11311,7 +11332,17 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
       }
     }
   }
-  const body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+  let body;
+  try {
+    const pk = "player-profile:v1:" + String(tmId).replace(/\D/g, "");
+    const got = await cachedPersist(env, pk, async () => {
+      const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+      return { body: fresh, ttl: fresh && fresh.profileReady ? 1800 : 5 };
+    });
+    body = got.body;
+  } catch (_) {
+    body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+  }
   if (edgeCache && body && body.profileReady) {
     await edgeCache.put(key, new Response(JSON.stringify(body), {
       status: 200,
@@ -11595,7 +11626,7 @@ export default {
         }
         const afTeamId = afTeam && afTeam.id || "";
         const seasonsPromise = afTeamId ? apiFootballTeamSeasons(env, afTeamId).catch(() => []) : code ? apiFootballLeagueSeasons(env, code).catch(() => []) : Promise.resolve([]);
-        res = await cached("team:v16:" + [code,id2,afTeamId,tsId,cleanNm.toLowerCase(),year,fallbackLogo].join(":"), async () => {
+        res = await cachedPersist(env, "team:v16:" + [code,id2,afTeamId,tsId,cleanNm.toLowerCase(),year,fallbackLogo].join(":"), async () => {
           let espnBody = null, err = "";
           if (code && META[code] && id2) { try { espnBody = await teamEspn(code, id2, year); } catch (e) { err = e.message || String(e); } }
           let afFixtures = { rows: [], limited: false };
@@ -11612,7 +11643,7 @@ export default {
           // ESPN team schedules can be empty or return only a partial season for some clubs.
           // Backfill from the already cached league fixture feed so the team overview still
           // has its upcoming match and latest completed results.
-          if (cleanNm && code && META[code]) {
+          if (cleanNm && code && META[code] && merged.length < 8) {
             try {
               const leagueMatches=await leagueFixtures(env,code,year);
               const targetKey=teamSearchKey(cleanNm);
@@ -11662,7 +11693,7 @@ export default {
           if (!tables.length && primaryCode && META[primaryCode]) {
             try { tables = parseStandings(await getJSON(SITE_V2 + primaryCode + "/standings?season=" + encodeURIComponent(String(year)))); } catch (_) {}
           }
-          return { body: { team: { ...team, id: team.id || id2 || afTeamId || "" }, code: primaryCode, afTeamId: afTeamId || "", groups, tables, seasons, season: year, source: afFixtures.rows.length && espnBody ? "ESPN + API-Football" : afFixtures.rows.length ? "API-Football" : espnBody ? "ESPN" : "ESPN / TheSportsDB", limited: !!afFixtures.limited || merged.some(m => m.league && m.league.fixturesLimited), warning: err }, ttl: year === seasonStartYear() ? 900 : 21600 };
+          return { body: { team: { ...team, id: team.id || id2 || afTeamId || "" }, code: primaryCode, afTeamId: afTeamId || "", groups, tables, seasons, season: year, source: afFixtures.rows.length && espnBody ? "ESPN + API-Football" : afFixtures.rows.length ? "API-Football" : espnBody ? "ESPN" : "ESPN / TheSportsDB", limited: !!afFixtures.limited || merged.some(m => m.league && m.league.fixturesLimited), warning: err }, ttl: err || !groups.length ? 45 : (year === seasonStartYear() ? 900 : 21600) };
         });
       } else if (p === "/favs") {
         res = await cached("favs", async () => { const r = await favs(); const ok = r.teams.filter((t) => t.logo).length + r.players.filter((x) => x.logo).length; return { body: r, ttl: ok >= 12 ? 86400 : 120 }; });
@@ -12211,7 +12242,7 @@ export default {
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
         const cacheKey = "player-recent:v19:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
-        res = await cached(cacheKey, async () => {
+        res = await cachedPersist(env, cacheKey, async () => {
           let pitchResult=null,pitchError="";
           if(pitchApiKey(env)&&code){
             try { pitchResult=await pitchPlayerRecentBatch(env,playerId,playerName,teamName,code,year,scanLimit,refreshToken); }
@@ -12231,7 +12262,7 @@ export default {
             source:crossRows.some(row=>row.pitchMatchId)?"PitchAPI + Transfermarkt":tmRows.length?"Transfermarkt":"",
             available:crossRows.length>0,message:crossRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError,
             seasonStats:pitchResult&&pitchResult.seasonStats||null,
-            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,tmMatches:tmRows.length,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:year===seasonStartYear()?45:tmRows.length?600:120};
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,tmMatches:tmRows.length,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:year===seasonStartYear()?(tmRows.length&&!pitchError?300:45):tmRows.length?600:120};
           // Legacy regression marker: metricSummary:pitchPlayerMetricSummary(pitchRows); actual 36-match profile history summary uses only the newest 13 rows.
           if(!tmRows.length)return {body:{...pitchResult,metricSummary:pitchPlayerMetricSummary(pitchRows.slice(0,13)),source:"PitchAPI",available:true,
             ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics}}:{})},ttl:300};
