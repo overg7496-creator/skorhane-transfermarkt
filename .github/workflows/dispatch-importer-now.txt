@@ -1,3 +1,5 @@
 Explicit one-time trigger for the corrected 20-worker R2 importer.
 
 Restart with core-first per-player progress; preserve all existing R2 objects.
+
+Use two-pass core-first collection before full match-history pagination.
