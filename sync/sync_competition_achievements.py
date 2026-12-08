@@ -126,6 +126,18 @@ MANUAL_CHAMPIONS = {
         "2015": ("159", "Red Star Belgrade"), "2016": ("669", "FK Partizan Belgrade"),
         "2017": ("159", "Red Star Belgrade"), "2018": ("159", "Red Star Belgrade"),
     },
+    "A1": {
+        "2018": ("409", "Red Bull Salzburg"),
+    },
+    "KR1": {
+        "2004": ("447", "HNK Hajduk Split"), "2005": ("419", "GNK Dinamo Zagreb"),
+    },
+    "SA1": {
+        "1974": ("18544", "Al-Nassr FC"), "1981": ("8023", "Al-Ittihad Club"),
+    },
+    "FR1": {
+        "1932": ("60836", "Olympique lillois (- 1944)"),
+    },
 }
 MANUAL_CHAMPION_SOURCES = {
     "AUS1": "https://footballaustralia.com.au/aleague-men-honours-board",
@@ -134,6 +146,10 @@ MANUAL_CHAMPION_SOURCES = {
     "ARG1": "https://www.afa.com.ar/6402/pages/campeones-de-primera-division",
     "PL1": "https://www.transfermarkt.us/pko-bp-ekstraklasa/erfolge/pokalwettbewerb/PL1",
     "SER1": "https://www.prediction-game.com/en/football-serbian-superliga/former-winners/",
+    "A1": "https://www.bundesliga.at/de/titel-uebersicht",
+    "KR1": "https://hnl.com.hr/sezona/2005-06/",
+    "SA1": "https://en.wikipedia.org/wiki/Football_in_Saudi_Arabia",
+    "FR1": "https://www.transfermarkt.com/olympique-lillois/startseite/verein/60836/saison_id/1932",
 }
 
 def _unwrap(payload):
@@ -360,7 +376,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
