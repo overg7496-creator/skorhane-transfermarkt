@@ -92,7 +92,7 @@ def wait_for_api_slot():
     # Ten league pairs share the provider's 2-requests-per-3-seconds IP limit.
     # Both workers in one league may use the same slot (max 2 requests).
     # Each league gets another slot every 10 * 3.35 seconds.
-    interval = 3.35
+    interval = 3.15
     cycle = 10 * interval
     first_slot = RATE_LIMIT_BASE_EPOCH + LEAGUE_SLOT * interval
     now = time.time()
