@@ -111,8 +111,9 @@ def _champion_row(payload):
     position, row = min(ranked, key=lambda item: item[0])
     if position != 1:
         return None
-    club_id = str(row.get("club_id") or "").strip()
-    club_name = str(row.get("club_name") or "").strip()
+    # felipeall API v5 returns camelCase keys (clubId/clubName); older shapes use snake_case.
+    club_id = str(row.get("clubId") or row.get("club_id") or "").strip()
+    club_name = str(row.get("clubName") or row.get("club_name") or "").strip()
     if not club_id or not club_name:
         return None
     return {
