@@ -147,7 +147,7 @@ MANUAL_CHAMPION_SOURCES = {
     "PL1": "https://www.transfermarkt.us/pko-bp-ekstraklasa/erfolge/pokalwettbewerb/PL1",
     "SER1": "https://www.prediction-game.com/en/football-serbian-superliga/former-winners/",
     "A1": "https://www.bundesliga.at/de/titel-uebersicht",
-    "KR1": "https://hnl.com.hr/sezona/2005-06/",
+    "KR1": "https://www.footylogos.com/competition/croatian-football-league/winners",
     "SA1": "https://en.wikipedia.org/wiki/Football_in_Saudi_Arabia",
     "FR1": "https://www.transfermarkt.com/olympique-lillois/startseite/verein/60836/saison_id/1932",
 }
