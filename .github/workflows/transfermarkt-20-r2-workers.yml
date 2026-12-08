@@ -3,7 +3,8 @@ name: Transfermarkt 10 Leagues - 20 R2 Workers
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    paths:
+      - '.github/workflows/dispatch-importer-now.txt'
 
 permissions:
   contents: read
