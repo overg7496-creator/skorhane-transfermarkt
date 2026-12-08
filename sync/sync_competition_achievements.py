@@ -103,14 +103,26 @@ def _is_active_season_name(season_name, now=None):
     ends_this_year = end_token in {current_year, current_short_year}
     return starts_this_year or (ends_this_year and now.month <= 7)
 
-def _table_rows(payload):
+def _table_rows(payload, competition_id=None):
     data = _unwrap(payload)
     tables = data.get("tables") or []
-    if not isinstance(tables, list) or len(tables) != 1:
-        # Multi-group tables do not identify one overall champion. Do not count
-        # every group winner as the competition champion. Log group metadata so
-        # missing seasons are visible instead of silently appearing complete.
-        if isinstance(tables, list) and tables:
+    if not isinstance(tables, list) or not tables:
+        return []
+    if len(tables) == 1:
+        table = tables[0] if isinstance(tables[0], dict) else {}
+    else:
+        # Select only competition-specific, explicitly named championship
+        # groups. Never guess between generic Group 1 / Group 2 tables.
+        preferred_groups = {
+            "A1": {"meistergruppe"},
+            "C1": {"championship group"},
+        }.get(str(competition_id or ""), set())
+        matches = [
+            table for table in tables
+            if isinstance(table, dict)
+            and str(table.get("name") or "").strip().casefold() in preferred_groups
+        ]
+        if len(matches) != 1:
             details = [
                 {
                     "name": (table.get("name") if isinstance(table, dict) else None),
@@ -118,14 +130,17 @@ def _table_rows(payload):
                 }
                 for table in tables
             ]
-            LOG.warning("Çok gruplu puan tablosu; otomatik şampiyon seçilmedi: %s", details)
-        return []
-    table = tables[0] if isinstance(tables[0], dict) else {}
+            LOG.warning(
+                "Çok gruplu puan tablosunda güvenli şampiyon grubu seçilemedi (%s): %s",
+                competition_id, details,
+            )
+            return []
+        table = matches[0]
     rows = table.get("rows") or []
     return [row for row in rows if isinstance(row, dict)]
 
-def _champion_row(payload):
-    rows = _table_rows(payload)
+def _champion_row(payload, competition_id=None):
+    rows = _table_rows(payload, competition_id)
     if not rows:
         return None
     ranked = []
@@ -264,7 +279,7 @@ def sync_competition_achievements():
                     table_url, source=f"Transfermarkt {competition_id}/{season_id} puan tablosu",
                     retries=2, delay_range=(0.35, 0.75),
                 )
-                champion = _champion_row(table_payload)
+                champion = _champion_row(table_payload, competition_id)
                 if champion:
                     season_items.append({
                         "competition_id": competition_id,
