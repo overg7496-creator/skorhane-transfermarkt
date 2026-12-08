@@ -179,6 +179,12 @@ MANUAL_CHAMPIONS = {
     "TR1": {
         "1958": ("36", "Fenerbahçe"), "1962": ("141", "Galatasaray"),
     },
+    "ISR1": {
+        "2000": ("1064", "Maccabi Haifa"), "1991": ("119", "Maccabi Tel Aviv"),
+        "1990": ("1064", "Maccabi Haifa"), "1989": ("9095", "Bnei Yehuda Tel Aviv"),
+        "1988": ("1064", "Maccabi Haifa"), "1987": ("1017", "Hapoel Tel Aviv"),
+        "1941": ("119", "Maccabi Tel Aviv"),
+    },
     "TR2": {
         "1963": ("5743", "Sekerspor"), "1964": ("39974", "Vefaspor"),
         "1965": [("825", "Eskisehirspor"), ("12374", "Altinordu FK")],
@@ -258,6 +264,7 @@ MANUAL_CHAMPION_SOURCES = {
     "ES2": "https://www.transfermarkt.us/laliga2/erfolge/pokalwettbewerb/ES2",
     "TR1": "https://www.tff.org/default.aspx?pageID=545",
     "TR2": "https://www.transfermarkt.com/1-lig/erfolge/wettbewerb/TR2",
+    "ISR1": "https://www.transfermarkt.com/ligat-haal/erfolge/wettbewerb/ISR1",
 }
 
 def _unwrap(payload):
@@ -489,7 +496,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2", "TR1", "TR2"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2", "TR1", "TR2", "ISR1"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
