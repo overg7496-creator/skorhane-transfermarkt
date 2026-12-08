@@ -1,0 +1,116 @@
+name: Transfermarkt 10 Leagues - 20 R2 Workers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/transfermarkt-20-r2-workers.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: transfermarkt-r2-20-workers
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify R2 access before starting workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Cloudflare R2 read and write permissions
+        env:
+          CF_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID secret is missing"; exit 1; }
+          test -n "$CF_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN secret is missing"; exit 1; }
+          BASE="https://api.cloudflare.com/client/v4/accounts/\${CF_ACCOUNT_ID}/r2/buckets/skorhane-test/objects"
+          PROBE="transfermarkt-full/v2/_control/github-preflight.json"
+          ENCODED="$(python -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$PROBE")"
+          CODE="$(curl -sS -o /tmp/r2-read.json -w '%{http_code}' -H "Authorization: Bearer \${CF_TOKEN}" "\${BASE}/\${ENCODED}")"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::R2 read check failed (HTTP \${CODE}). No worker jobs were started."
+            head -c 1000 /tmp/r2-read.json || true
+            exit 1
+          fi
+          printf '{"check":"github-actions-r2-write","at":"%s"}' "$(date -u +%FT%TZ)" > /tmp/r2-probe.json
+          CODE="$(curl -sS -o /tmp/r2-write.json -w '%{http_code}' -X PUT -H "Authorization: Bearer \${CF_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/r2-probe.json "\${BASE}/$(python -c 'import urllib.parse; print(urllib.parse.quote("transfermarkt-full/v2/_control/github-write-test.json", safe=""))')")"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::R2 write check failed (HTTP \${CODE}). No worker jobs were started."
+            head -c 1000 /tmp/r2-write.json || true
+            exit 1
+          fi
+          echo "R2 read/write preflight passed. Player workers may start."
+
+  players:
+    name: \${{ matrix.league }} / worker \${{ matrix.part }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        include:
+          - { league: AUS1, part: 0 }
+          - { league: AUS1, part: 1 }
+          - { league: TS1, part: 0 }
+          - { league: TS1, part: 1 }
+          - { league: DK1, part: 0 }
+          - { league: DK1, part: 1 }
+          - { league: KR1, part: 0 }
+          - { league: KR1, part: 1 }
+          - { league: ISR1, part: 0 }
+          - { league: ISR1, part: 1 }
+          - { league: MEXA, part: 0 }
+          - { league: MEXA, part: 1 }
+          - { league: PL1, part: 0 }
+          - { league: PL1, part: 1 }
+          - { league: RO1, part: 0 }
+          - { league: RO1, part: 1 }
+          - { league: SER1, part: 0 }
+          - { league: SER1, part: 1 }
+          - { league: GR1, part: 0 }
+          - { league: GR1, part: 1 }
+    env:
+      CF_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      R2_BUCKET: skorhane-test
+      LEAGUE_CODE: \${{ matrix.league }}
+      WORKER_PART: \${{ matrix.part }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker dependency
+        run: python -m pip install --disable-pip-version-check requests==2.32.3
+      - name: Process assigned half of league players
+        run: python sync/github_r2_player_worker.py
+
+  finalize:
+    name: Rebuild league goal and assist leaders
+    needs: players
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker dependency
+        run: python -m pip install --disable-pip-version-check requests==2.32.3
+      - name: Rebuild aggregates from saved R2 player stats
+        env:
+          CF_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          R2_BUCKET: skorhane-test
+        run: python sync/github_r2_finalize.py
