@@ -108,7 +108,17 @@ def _table_rows(payload):
     tables = data.get("tables") or []
     if not isinstance(tables, list) or len(tables) != 1:
         # Multi-group tables do not identify one overall champion. Do not count
-        # every group winner as the competition champion.
+        # every group winner as the competition champion. Log group metadata so
+        # missing seasons are visible instead of silently appearing complete.
+        if isinstance(tables, list) and tables:
+            details = [
+                {
+                    "name": (table.get("name") if isinstance(table, dict) else None),
+                    "rows": len((table.get("rows") or [])) if isinstance(table, dict) else 0,
+                }
+                for table in tables
+            ]
+            LOG.warning("Çok gruplu puan tablosu; otomatik şampiyon seçilmedi: %s", details)
         return []
     table = tables[0] if isinstance(tables[0], dict) else {}
     rows = table.get("rows") or []
