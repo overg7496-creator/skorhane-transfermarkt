@@ -2,13 +2,15 @@ name: Transfermarkt 10 Leagues - 20 R2 Workers
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: transfermarkt-r2-20-workers
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   preflight:
