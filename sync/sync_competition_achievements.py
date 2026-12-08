@@ -179,6 +179,41 @@ MANUAL_CHAMPIONS = {
     "TR1": {
         "1958": ("36", "Fenerbahçe"), "1962": ("141", "Galatasaray"),
     },
+    "TR2": {
+        "1963": ("5743", "Sekerspor"), "1964": ("39974", "Vefaspor"),
+        "1965": [("825", "Eskisehirspor"), ("12374", "Altinordu FK")],
+        "1966": [("20", "Bursaspor"), ("3216", "Mersin Idmanyurdu")],
+        "1967": [("924", "Istanbulspor"), ("3842", "Izmirspor")],
+        "1968": [("152", "Samsunspor"), ("868", "MKE Ankaragücü")],
+        "1969": [("2330", "Karsiyaka"), ("3207", "Boluspor")],
+        "1970": [("6", "Adanaspor"), ("11688", "Giresunspor")],
+        "1971": [("5743", "Sekerspor"), ("1518", "Türk Telekomspor (1954-2011)")],
+        "1972": [("3840", "Adana Demirspor"), ("3205", "Kayseri Emniyetspor")],
+        "1973": [("449", "Trabzonspor"), ("45132", "Zonguldakspor")],
+        "1974": [("2323", "Orduspor"), ("20698", "Balikesirspor")],
+        "1975": [("152", "Samsunspor"), ("3216", "Mersin Idmanyurdu")],
+        "1976": [("868", "MKE Ankaragücü"), ("845", "Diyarbakirspor")],
+        "1977": [("12390", "MKE Kirikkalespor"), ("1467", "Göztepe")],
+        "1978": [("126", "Caykur Rizespor"), ("524", "Gaziantepspor (1969-2020)")],
+        "1979": [("3216", "Mersin Idmanyurdu"), ("120", "Kocaelispor")],
+        "1980": [("1467", "Göztepe"), ("2463", "Sakaryaspor"), ("845", "Diyarbakirspor")],
+        "1981": [("152", "Samsunspor"), ("518", "Sariyer"), ("589", "Antalyaspor"), ("3216", "Mersin Idmanyurdu")],
+        "1982": [("820", "Genclerbirligi Ankara"), ("6646", "Fatih Karagümrük"), ("833", "Denizlispor"), ("2323", "Orduspor")],
+        "1983": [("825", "Eskisehirspor"), ("2375", "Altay SK"), ("1264", "Malatyaspor")],
+        "1984": [("152", "Samsunspor"), ("126", "Caykur Rizespor"), ("3205", "Kayseri Emniyetspor")],
+        "1985": [("3207", "Boluspor"), ("589", "Antalyaspor"), ("845", "Diyarbakirspor")],
+        "1986": [("2330", "Karsiyaka"), ("3840", "Adana Demirspor"), ("2463", "Sakaryaspor")],
+        "1987": [("2293", "Konyaspor"), ("6", "Adanaspor"), ("12452", "Kahramanmarasspor")],
+        "1988": [("820", "Genclerbirligi Ankara"), ("5745", "Zeytinburnuspor"), ("72518", "Bursaspor II (- 1989)")],
+        "1989": [("45468", "Aydinspor"), ("524", "Gaziantepspor (1969-2020)"), ("3202", "Bakirköyspor")],
+        "1990": [("152", "Samsunspor"), ("3840", "Adana Demirspor"), ("2375", "Altay SK")],
+        "1991": [("2330", "Karsiyaka"), ("120", "Kocaelispor"), ("6894", "Kayseri Erciyesspor (1966-2018)")],
+        "1992": ("152", "Samsunspor"), "1993": ("23766", "Petrolofisi (1954-2010)"),
+        "1994": ("2330", "Karsiyaka"), "1995": ("1507", "Canakkale Dardanel SK"),
+        "1996": ("1506", "Kardemir DC Karabükspor"), "1997": ("1766", "Erzurumspor (1968-2015)"),
+        "1998": ("40181", "Vanspor (1974-2003)"), "1999": ("50350", "Sefaatli Belediye"),
+        "2000": ("1467", "Göztepe"), "2001": ("2375", "Altay SK"),
+    },
     "ES2": {
         "1928": ("368", "Sevilla FC"), "1934": ("7971", "Hércules CF"),
         "1935": ("940", "Celta de Vigo"),
@@ -222,6 +257,7 @@ MANUAL_CHAMPION_SOURCES = {
     "FR2": "https://www.transfermarkt.co.uk/ligue-2/erfolge/wettbewerb/FR2",
     "ES2": "https://www.transfermarkt.us/laliga2/erfolge/pokalwettbewerb/ES2",
     "TR1": "https://www.tff.org/default.aspx?pageID=545",
+    "TR2": "https://www.transfermarkt.com/1-lig/erfolge/wettbewerb/TR2",
 }
 
 def _unwrap(payload):
@@ -453,7 +489,7 @@ def sync_competition_achievements():
 
             # For these playoff competitions, an unmapped historical season
             # must not fall back to the regular-season table leader.
-            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2", "TR1"}:
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1", "PL1", "SER1", "A1", "KR1", "SA1", "FR1", "IT2", "FR2", "ES2", "TR1", "TR2"}:
                 LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
                 continue
 
