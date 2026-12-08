@@ -29,7 +29,7 @@ jobs:
           test -n "$CF_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID secret is missing"; exit 1; }
           test -n "$CF_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN secret is missing"; exit 1; }
           BASE="https://api.cloudflare.com/client/v4/accounts/\${CF_ACCOUNT_ID}/r2/buckets/skorhane-test/objects"
-          PROBE="transfermarkt-full/v2/_control/github-preflight.json"
+          PROBE="transfermarkt-full/v2/AUS1/state.json"
           ENCODED="$(python -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$PROBE")"
           CODE="$(curl -sS -o /tmp/r2-read.json -w '%{http_code}' -H "Authorization: Bearer \${CF_TOKEN}" "\${BASE}/\${ENCODED}")"
           if [ "$CODE" != "200" ]; then
