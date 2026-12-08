@@ -397,7 +397,9 @@ def sync_competition_achievements():
 
         logos = _club_logos([row["club_id"] for row in season_items])
         for row in season_items:
-            row["logo_url"] = logos.get(row["club_id"]) or None
+            logo_url = logos.get(row["club_id"])
+            if logo_url:
+                row["logo_url"] = logo_url
         for offset in range(0, len(season_items), 100):
             _upsert_rows(season_items[offset:offset + 100])
         total_written += len(season_items)
