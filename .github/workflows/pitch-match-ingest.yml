@@ -1,0 +1,43 @@
+name: Pitch maç deposunu güncelle
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      leagues:
+        description: "Virgülle ayrılmış lig kodları (boşsa öncelikli ligler)"
+        required: false
+        default: ""
+
+concurrency:
+  group: pitch-match-ingest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Biten maçları depoya işle
+        env:
+          BASE: https://skor3.overg7496.workers.dev
+          INPUT_LEAGUES: ${{ github.event.inputs.leagues }}
+        run: |
+          DEFAULT="tur.1,tur.2,eng.1,esp.1,ita.1,ger.1,fra.1,por.1,ned.1,uefa.champions,uefa.europa,uefa.europa.conf,eng.2,bel.1,sco.1,usa.1,bra.1,arg.1,sau.1,gre.1,rus.1,aut.1,sui.1,den.1,swe.1,nor.1"
+          LEAGUES="${INPUT_LEAGUES:-$DEFAULT}"
+          YEAR=$(date -u +%Y); MONTH=$(date -u +%m)
+          if [ "$MONTH" -lt 7 ]; then YEAR=$((YEAR-1)); fi
+          for code in ${LEAGUES//,/ }; do
+            for i in $(seq 1 12); do
+              out=$(curl -sS --max-time 90 "$BASE/pitch-ingest?code=$code&season=$YEAR&max=8" || echo '{"error":"curl"}')
+              echo "$code #$i: $(echo "$out" | head -c 300)"
+              rem=$(echo "$out" | sed -n 's/.*"remaining":\([0-9]*\).*/\1/p')
+              ing=$(echo "$out" | sed -n 's/.*"ingested":\([0-9]*\).*/\1/p')
+              if [ -z "$rem" ] || [ "$rem" = "0" ] || [ "${ing:-0}" = "0" ]; then break; fi
+              sleep 1
+            done
+          done
