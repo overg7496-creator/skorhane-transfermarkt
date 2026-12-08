@@ -142,7 +142,8 @@ def fetch_if_missing(key, path):
     r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     return True
 
-def player_endpoints(pid):
+def player_core_endpoints(pid):
+    """Fetch the player's identity, profile, stats, value, transfers and non-match history first."""
     p = quote(str(pid), safe="")
     fixed = [
         ("profile", f"/players/{p}/profile"),
@@ -156,25 +157,49 @@ def player_endpoints(pid):
     for name, path in fixed:
         key = ROOT + f"players/{pid}/{name}.json"
         if fetch_if_missing(key, path): changed += 1
-    for name in ("injuries", "matches"):
-        page = 1
-        while True:
-            key = ROOT + f"players/{pid}/{name}/page-{page}.json"
-            existing = r2_get(key)
-            if existing is not None:
-                try: payload = json.loads(existing.decode("utf-8"))
-                except Exception: payload = None
-            else:
-                payload = None
-            if payload is None:
-                payload = api_get(f"/players/{quote(str(pid), safe='')}/{name}?page_number={page}")
-                r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-                changed += 1
-            last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
-            try: last = max(1, int(last))
-            except (TypeError, ValueError): last = 1
-            if page >= last: break
-            page += 1
+
+    page = 1
+    while True:
+        key = ROOT + f"players/{pid}/injuries/page-{page}.json"
+        existing = r2_get(key)
+        if existing is not None:
+            try: payload = json.loads(existing.decode("utf-8"))
+            except Exception: payload = None
+        else:
+            payload = None
+        if payload is None:
+            payload = api_get(f"/players/{p}/injuries?page_number={page}")
+            r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+            changed += 1
+        last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
+        try: last = max(1, int(last))
+        except (TypeError, ValueError): last = 1
+        if page >= last: break
+        page += 1
+    return changed
+
+def player_match_endpoints(pid):
+    """Fetch full paginated career match history after core profile data is saved."""
+    p = quote(str(pid), safe="")
+    changed = 0
+    page = 1
+    while True:
+        key = ROOT + f"players/{pid}/matches/page-{page}.json"
+        existing = r2_get(key)
+        if existing is not None:
+            try: payload = json.loads(existing.decode("utf-8"))
+            except Exception: payload = None
+        else:
+            payload = None
+        if payload is None:
+            payload = api_get(f"/players/{p}/matches?page_number={page}")
+            r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+            changed += 1
+        last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
+        try: last = max(1, int(last))
+        except (TypeError, ValueError): last = 1
+        if page >= last: break
+        page += 1
     return changed
 
 def main():
@@ -185,29 +210,48 @@ def main():
     players = index["players"]
     owned = [(i, p) for i, p in enumerate(players) if i % 2 == WORKER]
     print(f"{LEAGUE} worker {WORKER}: {len(owned)} / {len(players)} unique players (parity partition)")
+    core_completed = 0
     completed = 0
     failed = 0
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     progress_key = ROOT + f"github-progress/worker-{WORKER}.json"
-    r2_put(progress_key, json.dumps({"league": LEAGUE, "worker": WORKER, "status": "running", "assigned": len(owned), "completed": 0, "failed": 0, "startedAt": started}))
-    for i, p in owned:
-        pid = str(p["id"])
+    def write_progress(stage, current_pid=None):
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        r2_put(progress_key, json.dumps({
+            "league": LEAGUE, "worker": WORKER, "status": "running",
+            "assigned": len(owned), "completed": core_completed,
+            "coreCompleted": core_completed, "fullCompleted": completed,
+            "failed": failed, "stage": stage, "currentPlayerId": current_pid,
+            "startedAt": started, "updatedAt": now
+        }))
+    write_progress("starting")
+    for i, player in owned:
+        pid = str(player["id"])
         try:
-            count = player_endpoints(pid)
+            added = player_core_endpoints(pid)
+            core_completed += 1
+            # Publish visible progress as soon as core player information is in R2.
+            write_progress("fetching_match_history", pid)
+            print(f"{LEAGUE} worker {WORKER}: core data saved {core_completed}/{len(owned)}; player={pid}; index={i}; objects_added={added}", flush=True)
+            match_added = player_match_endpoints(pid)
             completed += 1
-            if completed % 5 == 0:
-                print(f"{LEAGUE} worker {WORKER}: processed {completed}/{len(owned)}; latest index={i}; objects_added={count}")
+            write_progress("player_complete", pid)
+            print(f"{LEAGUE} worker {WORKER}: full player data saved {completed}/{len(owned)}; player={pid}; match_objects_added={match_added}", flush=True)
         except Exception as e:
-            # Record error, continue with next player; failed/missing data can be resumed.
             failed += 1
             r2_put(ROOT + f"players/{pid}/github-worker-error-{WORKER}.json",
                    json.dumps({"league": LEAGUE, "playerId": pid, "error": str(e), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
-            print(f"::warning::{LEAGUE} worker {WORKER} player {pid}: {e}")
-        if completed % 5 == 0 or failed:
-            r2_put(progress_key, json.dumps({"league": LEAGUE, "worker": WORKER, "status": "running", "assigned": len(owned), "completed": completed, "failed": failed, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
+            write_progress("error", pid)
+            print(f"::warning::{LEAGUE} worker {WORKER} player {pid}: {e}", flush=True)
     status = "completed" if failed == 0 else "completed_with_errors"
-    r2_put(progress_key, json.dumps({"league": LEAGUE, "worker": WORKER, "status": status, "assigned": len(owned), "completed": completed, "failed": failed, "startedAt": started, "finishedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
-    print(f"{LEAGUE} worker {WORKER} complete: {completed}/{len(owned)} assigned players; failed={failed}")
+    r2_put(progress_key, json.dumps({
+        "league": LEAGUE, "worker": WORKER, "status": status,
+        "assigned": len(owned), "completed": core_completed,
+        "coreCompleted": core_completed, "fullCompleted": completed,
+        "failed": failed, "stage": "finished", "startedAt": started,
+        "finishedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    }))
+    print(f"{LEAGUE} worker {WORKER} complete: core={core_completed}/{len(owned)}; full={completed}/{len(owned)}; failed={failed}", flush=True)
     if failed:
         raise SystemExit(1)
 
