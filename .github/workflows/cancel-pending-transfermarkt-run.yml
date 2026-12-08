@@ -15,7 +15,7 @@ jobs:
       - name: Cancel redundant queued importer run
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_RUN_ID: "48090091081"
+          TARGET_RUN_ID: "48090667952"
         run: |
           set -euo pipefail
           gh run cancel "$TARGET_RUN_ID" --repo "$GITHUB_REPOSITORY"
