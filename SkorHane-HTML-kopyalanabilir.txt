@@ -5605,37 +5605,80 @@ async function loadPitchLeagueHistory(my) {
   if(!my||my!==cur||my.kind!=="league"||my.leagueHistoryLoading||my.leagueHistoryLoaded)return;
   const year=Number(my.season)||currentTeamSeason(),request=(my.leagueHistoryRequest||0)+1;
   my.leagueHistoryRequest=request;my.leagueHistoryLoading=true;my.leagueHistoryError="";
+  const seasons=Array.from({length:5},(_,i)=>year-i-1),slots=new Array(seasons.length).fill(null);
+  const base="/pitch-league-history?code="+encodeURIComponent(my.code)+"&season="+encodeURIComponent(year);
+  const isCurrent=()=>cur===my&&my.leagueHistoryRequest===request&&Number(my.season)===year;
+  const publish=()=>{
+    my.leagueHistory={source:"Transfermarkt / PitchAPI",code:my.code,season:year,
+      champions:slots.map((item,index)=>item||{year:seasons[index],season:String(seasons[index]),champion:"",logo:"",available:false}),
+      available:slots.some(item=>item&&item.available)};
+    renderLeague();
+  };
   try{
-    // Her sezon ayrı istek: tek istekte 5 sezon, Cloudflare'in alt istek sınırını aşıp "Veri bulunamadı" üretiyordu.
-    const seasons=Array.from({length:5},(_,i)=>year-i-1),slots=new Array(seasons.length).fill(null);
-    let next=0,failures=0;
+    // First ask Transfermarkt for all five season winners in one DB read.
+    // Only missing years are sent to PitchAPI, each as a separate bounded request.
+    let dbResult=null,dbError=null;
+    try{dbResult=await api(base+"&mode=db",45000);}
+    catch(error){dbError=error;}
+    if(!isCurrent())return;
+    const dbRows=Array.isArray(dbResult&&dbResult.champions)?dbResult.champions:[];
+    for(let index=0;index<seasons.length;index++){
+      const found=dbRows.find(item=>Number(item&&item.year)===seasons[index]);
+      if(found&&found.available&&found.champion)slots[index]=found;
+    }
+    publish();
+
+    const missingIndexes=seasons.map((season,index)=>slots[index]? -1:index).filter(index=>index>=0);
+    let next=0;
     const worker=async()=>{
-      while(next<seasons.length){
-        const index=next++,target=seasons[index];
-        let item=null;
-        for(let attempt=0;attempt<3&&!item;attempt++){
+      while(true){
+        const slotIndex=next++;
+        if(slotIndex>=missingIndexes.length)return;
+        const index=missingIndexes[slotIndex],target=seasons[index];
+        let item=null,lastError=null;
+        // apiNetwork already retries transport/HTTP failures. Only a Worker response
+        // explicitly marked retryable gets one additional request after its short cache expires.
+        for(let attempt=0;attempt<2;attempt++){
           try{
-            const part=await api("/pitch-league-history?code="+encodeURIComponent(my.code)+"&season="+encodeURIComponent(year)+"&target="+target);
-            const found=part&&Array.isArray(part.champions)?part.champions.find(c=>Number(c.year)===target):null;
-            if(found&&found.available)item=found;
-            else if(found&&attempt===2)item=found;
-          }catch(_){if(attempt===2)failures++;}
-          if(!item&&attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+            const part=await api(base+"&target="+target+"&mode=pitch",45000);
+            const found=part&&Array.isArray(part.champions)?part.champions.find(row=>Number(row&&row.year)===target):null;
+            if(found){
+              item=found;
+              if(found.retryable===true&&attempt===0){
+                item=null;
+                await new Promise(resolve=>setTimeout(resolve,1200));
+                continue;
+              }
+              break;
+            }
+            item={year:target,season:String(target),champion:"",logo:"",available:false,
+              message:"Worker bu sezon için şampiyon kaydı döndürmedi.",retryable:false};
+            break;
+          }catch(error){
+            lastError=error;
+            item={year:target,season:String(target),champion:"",logo:"",available:false,
+              message:error&&error.message||String(error),retryable:false};
+            break;
+          }
         }
-        slots[index]=item||{year:target,season:String(target),champion:"",logo:"",available:false};
-        if(cur!==my||my.leagueHistoryRequest!==request||Number(my.season)!==year)return;
-        my.leagueHistory={source:"Transfermarkt / PitchAPI",code:my.code,season:year,champions:slots.map((s,i)=>s||{year:seasons[i],season:String(seasons[i]),champion:"",logo:"",available:false}),available:slots.some(s=>s&&s.available)};
-        renderLeague();
+        slots[index]=item||{year:target,season:String(target),champion:"",logo:"",available:false,
+          message:lastError&& (lastError.message||String(lastError))||"Şampiyon kaydı alınamadı.",retryable:false};
+        if(!isCurrent())return;
+        publish();
       }
     };
-    await Promise.all([worker(),worker()]);
-    if(cur!==my||my.leagueHistoryRequest!==request||Number(my.season)!==year)return;
+    const workerCount=Math.min(3,missingIndexes.length);
+    await Promise.all(Array.from({length:workerCount},()=>worker()));
+    if(!isCurrent())return;
     my.leagueHistoryLoaded=true;
-    if(!slots.some(s=>s&&s.available))my.leagueHistoryError="Geçmiş şampiyon kayıtları şu anda alınamadı.";
+    const availableCount=slots.filter(item=>item&&item.available&&item.champion).length;
+    if(!availableCount)my.leagueHistoryError="Geçmiş şampiyon kayıtları şu anda doğrulanamadı.";
+    else if(availableCount<seasons.length)my.leagueHistoryError="Bazı sezonlar için sağlayıcıda doğrulanmış şampiyon kaydı bulunamadı.";
+    if(dbError&&!availableCount)my.leagueHistoryError=dbError&&dbError.message||String(dbError);
   }catch(error){
-    if(cur===my&&my.leagueHistoryRequest===request){my.leagueHistoryLoaded=true;my.leagueHistoryError=error&&error.message||String(error);}
+    if(isCurrent()){my.leagueHistoryLoaded=true;my.leagueHistoryError=error&&error.message||String(error);}
   }finally{
-    if(cur===my&&my.leagueHistoryRequest===request){my.leagueHistoryLoading=false;renderLeague();}
+    if(isCurrent()){my.leagueHistoryLoading=false;renderLeague();}
   }
 }
 async function loadPitchLeagueStandings(my){

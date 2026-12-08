@@ -123,6 +123,24 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("my.pitchRetryCount", self.html)
         self.assertIn("my.pitchMetricRetryCounts", self.html)
 
+    def test_league_champions_fetch_transfermarkt_once_then_only_missing_pitch_seasons(self):
+        loader = self.section(self.html, "async function loadPitchLeagueHistory(my)", "async function loadPitchLeagueStandings(my)")
+        self.assertIn("&mode=db", loader)
+        self.assertIn("&mode=pitch", loader)
+        self.assertIn("const missingIndexes", loader)
+        self.assertIn("const workerCount=Math.min(3,missingIndexes.length)", loader)
+        self.assertIn("found.retryable===true", loader)
+        self.assertNotIn("await Promise.all([worker(),worker()])", loader)
+
+        history = self.section(self.worker, "async function pitchLeagueChampionsForCode(", "async function pitchTeamHistoryForCode(")
+        self.assertIn('mode==="pitch"?new Map():await tmChampionsFromDb', history)
+        self.assertIn('mode==="db"?[]:allYears.filter', history)
+        self.assertIn("retryable", history)
+        route = self.worker[self.worker.index('p === "/pitch-league-history"'):]
+        self.assertIn('["all","db","pitch"]', route)
+        self.assertIn('pitch:league-history:v5:', route)
+        self.assertIn("body.champions&&body.champions.some(item=>item.retryable)?1:60", route)
+
     def test_live_standings_have_a_pitchapi_fallback_and_retain_knockout_rounds(self):
         self.assertIn("async function loadPitchLeagueStandings(my)", self.html)
         self.assertIn("/pitch-team-standings?code=", self.html)

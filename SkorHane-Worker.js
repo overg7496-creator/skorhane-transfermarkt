@@ -7914,10 +7914,13 @@ async function tmChampionsFromDb(env,code,years) {
   }catch(_){}
   return found;
 }
-async function pitchLeagueChampionsForCode(env,code,year,onlyYear=0) {
+async function pitchLeagueChampionsForCode(env,code,year,onlyYear=0,mode="all") {
   const allYears=onlyYear?[Number(onlyYear)]:Array.from({length:5},(_,index)=>year-index-1);
-  const dbChampions=await tmChampionsFromDb(env,code,allYears);
-  const years=allYears.filter(seasonYear=>!dbChampions.has(seasonYear));
+  // The overview first requests all five Transfermarkt records in one DB read.
+  // Only missing seasons are then requested individually from PitchAPI. "pitch"
+  // mode deliberately skips the repeated DB lookup; "db" mode never scans PitchAPI.
+  const dbChampions=mode==="pitch"?new Map():await tmChampionsFromDb(env,code,allYears);
+  const years=mode==="db"?[]:allYears.filter(seasonYear=>!dbChampions.has(seasonYear));
   const settled=await pitchAllSettledLimit(years,1,async seasonYear=>{
     try{
       const league=await pitchLeagueForCode(env,code,seasonYear);
@@ -7941,14 +7944,18 @@ async function pitchLeagueChampionsForCode(env,code,year,onlyYear=0) {
         const first=rows[0],team=first&&first.team||{};
         if(team.name)return {year:seasonYear,season:league.season,champion:team.name,logo:team.logo||"",teamId:String(team.id||""),source:"PitchAPI table",available:true};
       }
-      return {year:seasonYear,season:league.season,champion:"",logo:"",teamId:"",source:"PitchAPI",available:false};
+      return {year:seasonYear,season:league.season,champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,retryable:false,message:"Bu sezon için doğrulanmış şampiyon kaydı bulunamadı."};
     }catch(error){
-      return {year:seasonYear,season:String(seasonYear),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,message:String(error&&error.message||error||"Sezon verisi bulunamadı.").slice(0,180)};
+      const message=String(error&&error.message||error||"Sezon verisi bulunamadı.").slice(0,180);
+      // Only temporary network/server failures deserve another browser request.
+      // Provider quota errors and genuinely absent season data are not retried.
+      const retryable=/HTTP 5\d\d|timeout|timed out|zaman aşımı|too many subrequests|failed to fetch|network|socket|connection|temporarily unavailable/i.test(message);
+      return {year:seasonYear,season:String(seasonYear),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,message,retryable};
     }
   });
   const pitchChampions=settled.map((item,index)=>item.status==="fulfilled"?item.value:{
     year:years[index],season:String(years[index]),champion:"",logo:"",teamId:"",source:"PitchAPI",available:false,
-    message:String(item.reason&&item.reason.message||item.reason||"Sezon verisi bulunamadı.").slice(0,180)
+    message:String(item.reason&&item.reason.message||item.reason||"Sezon verisi bulunamadı.").slice(0,180),retryable:true
   });
   const champions=allYears.map(seasonYear=>{
     const row=dbChampions.get(seasonYear);
@@ -7958,7 +7965,7 @@ async function pitchLeagueChampionsForCode(env,code,year,onlyYear=0) {
   const counts=new Map();
   for(const item of champions)if(item.available&&item.champion){const key=pitchNorm(item.champion);const old=counts.get(key)||{team:item.champion,logo:item.logo||"",count:0};old.count++;if(!old.logo&&item.logo)old.logo=item.logo;counts.set(key,old);}
   const topChampions=[...counts.values()].sort((a,b)=>b.count-a.count||a.team.localeCompare(b.team,"tr")).slice(0,3).map((item,index)=>({...item,rank:index+1}));
-  return {source:"PitchAPI",code,season:Number(year),champions,topChampions,available:champions.some(item=>item.available),completedCount:champions.filter(item=>item.available).length};
+  return {source:mode==="db"?"Transfermarkt":"PitchAPI",code,season:Number(year),champions,topChampions,available:champions.some(item=>item.available),completedCount:champions.filter(item=>item.available).length};
 }
 
 async function pitchTeamHistoryForCode(env,code,year,teamName) {
@@ -12389,14 +12396,18 @@ export default {
         });
       } else if (p === "/pitch-league-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
-        if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig sezon geçmişi isteği."},400);
-        // target: tek bir sezonun şampiyonu. İstemci 5 sezonu ayrı ayrı ister; tek istekte 5 sezon
-        // taramak Cloudflare'in 50 alt istek sınırını aşıp "Veri bulunamadı" üretiyordu.
+        const mode=String(q.get("mode")||"all").trim().toLowerCase();
+        if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!["all","db","pitch"].includes(mode))return json({error:"Geçersiz lig sezon geçmişi isteği."},400);
+        // "db" checks all five seasons with one Transfermarkt query. "pitch" then
+        // resolves only missing seasons and avoids repeating that same DB query.
         const rawTarget=Number(q.get("target")||0),onlyYear=Number.isInteger(rawTarget)&&rawTarget>=1900&&rawTarget<=seasonStartYear()?rawTarget:0;
-        res=await cachedPersist(env,"pitch:league-history:v4:"+code+":"+year+":"+onlyYear,async()=>{
-          const body=await pitchLeagueChampionsForCode(env,code,year,onlyYear);
+        if(mode==="db"&&onlyYear)return json({error:"Toplu veritabanı kontrolünde target gönderilmemeli."},400);
+        if(mode==="pitch"&&!onlyYear)return json({error:"PitchAPI yedek sorgusu için target yılı gerekli."},400);
+        res=await cachedPersist(env,"pitch:league-history:v5:"+code+":"+year+":"+onlyYear+":"+mode,async()=>{
+          const body=await pitchLeagueChampionsForCode(env,code,year,onlyYear,mode);
           const complete=Array.isArray(body.champions)&&body.champions.length>0&&body.champions.every(item=>item.available);
-          return {body,ttl:complete?604800:60};
+          // Retryable failures get only a one-second isolate cache, never a persistent cache.
+          return {body,ttl:complete?604800:body.champions&&body.champions.some(item=>item.retryable)?1:60};
         });
       } else if (p === "/pitch-team-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),team=(q.get("team")||"").trim().slice(0,100);
