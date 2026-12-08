@@ -15,6 +15,8 @@ LEAGUE = os.environ["LEAGUE_CODE"]
 WORKER = int(os.environ["WORKER_PART"])
 LEAGUE_SLOT = int(os.environ["LEAGUE_SLOT"])
 RATE_LIMIT_BASE_EPOCH = float(os.environ["RATE_LIMIT_BASE_EPOCH"])
+R2_WORKER_ID = int(os.environ["R2_WORKER_ID"])
+R2_BASE_EPOCH = float(os.environ["R2_BASE_EPOCH"])
 API = os.environ.get("TRANSFERMARKT_API_BASE", "https://transfermarkt-api.fly.dev").rstrip("/")
 ROOT = f"transfermarkt-full/v2/{LEAGUE}/"
 CF = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}/objects/"
@@ -22,22 +24,65 @@ HEADERS = {"Authorization": f"Bearer {TOKEN}"}
 API_HEADERS = {"Accept": "application/json", "User-Agent": "SkorHane-GitHub-Worker/1.0"}
 session = requests.Session()
 
+def wait_for_r2_slot():
+    # The Cloudflare API object endpoint also rate-limits. Give each of the
+    # 20 workers a permanent slot, 0.4s apart: max 2.5 R2 requests/second
+    # across this run, with each worker reusing its slot every 8 seconds.
+    interval = 0.4
+    cycle = 20 * interval
+    first_slot = R2_BASE_EPOCH + R2_WORKER_ID * interval
+    now = time.time()
+    if now <= first_slot:
+        target = first_slot
+    else:
+        cycles = math.ceil((now - first_slot) / cycle)
+        target = first_slot + cycles * cycle
+    delay = target - time.time()
+    if delay > 0:
+        time.sleep(delay)
+
+def r2_request(method, key, data=None, headers=None, timeout=60):
+    url = CF + quote(key, safe="")
+    last = None
+    for attempt in range(12):
+        wait_for_r2_slot()
+        try:
+            r = session.request(method, url, headers=headers or HEADERS,
+                                data=data, timeout=timeout)
+        except requests.RequestException as e:
+            last = e
+            time.sleep(min(60, 2 ** attempt) + random.uniform(0.5, 2.0))
+            continue
+        if r.status_code == 404 and method == "GET":
+            return None
+        if r.status_code == 429 or r.status_code in (408, 500, 502, 503, 504):
+            retry_after = r.headers.get("Retry-After")
+            try:
+                server_wait = float(retry_after) if retry_after else 0.0
+            except (TypeError, ValueError):
+                server_wait = 0.0
+            backoff = min(60, 2 ** min(attempt, 6))
+            delay = max(server_wait, backoff if r.status_code != 429 else 5.0)
+            delay += random.uniform(0.5, 2.0)
+            last = RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+            print(f"::warning::Cloudflare R2 {method} rate/server limit for {key}; retry {attempt + 1}/12 in {delay:.1f}s")
+            time.sleep(delay)
+            continue
+        if r.status_code >= 400:
+            raise RuntimeError(f"R2 {method} {key}: HTTP {r.status_code} {r.text[:300]}")
+        return r if method != "GET" else r.content
+    raise RuntimeError(f"R2 {method} {key} failed after retries: {last}")
+
 def r2_get(key):
-    r = session.get(CF + quote(key, safe=""), headers=HEADERS, timeout=45)
-    if r.status_code == 404:
-        return None
-    if r.status_code >= 400:
-        raise RuntimeError(f"R2 GET {key}: HTTP {r.status_code} {r.text[:300]}")
-    return r.content
+    result = r2_request("GET", key, timeout=45)
+    return result
 
 def r2_put(key, data):
     if not isinstance(data, bytes):
         data = data.encode("utf-8")
     h = dict(HEADERS)
     h["Content-Type"] = "application/json"
-    r = session.put(CF + quote(key, safe=""), headers=h, data=data, timeout=60)
-    if r.status_code >= 400:
-        raise RuntimeError(f"R2 PUT {key}: HTTP {r.status_code} {r.text[:300]}")
+    r2_request("PUT", key, data=data, headers=h, timeout=60)
 
 def get_json(key):
     raw = r2_get(key)
