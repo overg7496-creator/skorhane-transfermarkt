@@ -1474,7 +1474,7 @@ setTimeout(dismissSplash,15000);
 
 /* ---------- Kalıcı istemci önbelleği (açılışta anında göster, arkada yenile) ---------- */
 const SK_CACHE_PREFIX='skapi:v1:';
-const SK_CACHE_ROUTES=/^\/(?:tm-league-data|tm-league-achievements|pitch-league-history|pitch-team-standings|pitch-stat-leaders|pitch-team-history|tm-team-data|tm-player-achievements|league)(?:\?|$)/;
+const SK_CACHE_ROUTES=/^\/(?:tm-league-data|tm-league-achievements|pitch-league-history|pitch-team-standings|pitch-stat-leaders|pitch-team-history|tm-team-data|tm-player-achievements|league|pitch-fixtures|pitch-week-team|pitch-player-recent|player-profile)(?:\?|$)/;
 const SK_CACHE_LONG_FRESH=/^\/(?:tm-league-achievements|pitch-league-history)(?:\?|$)/;
 const SK_CACHE_MAX_AGE=7*24*3600e3;
 function skCacheRead(path){
@@ -1492,6 +1492,10 @@ function skCacheGood(path,data){
   if(/^\/tm-league-data/.test(path))return data.found===true;
   if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
   if(/^\/tm-team-data/.test(path))return data.found===true;
+  if(/^\/pitch-fixtures/.test(path))return Array.isArray(data.fixtures)&&data.fixtures.length>0;
+  if(/^\/pitch-week-team/.test(path))return Number(data.failedMatches||0)===0&&Array.isArray(data.bestEleven)&&data.bestEleven.length>0;
+  if(/^\/pitch-player-recent/.test(path))return Array.isArray(data.matches)&&data.matches.length>0;
+  if(/^\/player-profile/.test(path))return data.profileReady===true||!!(data.profile&&data.profile.name);
   if(/^\/pitch-team-standings/.test(path))return (Array.isArray(data.tables)&&data.tables.length>0)||(Array.isArray(data.rounds)&&data.rounds.length>0);
   return true;
 }
