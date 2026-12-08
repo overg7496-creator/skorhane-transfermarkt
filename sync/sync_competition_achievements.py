@@ -70,6 +70,54 @@ DEFAULT_COMPETITIONS = {
     "mex.1": ("MEXA", "Liga MX"),
 }
 
+# Competitions whose title is decided by playoffs/finals rather than the
+# regular-season table. These verified winners must take precedence over
+# Transfermarkt's group/regular table leader.
+MANUAL_CHAMPIONS = {
+    "AUS1": {
+        "2005": ("8054", "Sydney FC"), "2006": ("7006", "Melbourne Victory"),
+        "2007": ("5551", "Newcastle United Jets"), "2008": ("7006", "Melbourne Victory"),
+        "2009": ("8054", "Sydney FC"), "2010": ("7831", "Brisbane Roar"),
+        "2011": ("7831", "Brisbane Roar"), "2012": ("6954", "Central Coast Mariners"),
+        "2013": ("7831", "Brisbane Roar"), "2014": ("7006", "Melbourne Victory"),
+        "2015": ("875", "Adelaide United"), "2016": ("8054", "Sydney FC"),
+        "2017": ("7006", "Melbourne Victory"), "2018": ("8054", "Sydney FC"),
+        "2019": ("8054", "Sydney FC"), "2020": ("25580", "Melbourne City FC"),
+        "2021": ("71084", "Western United FC"), "2022": ("6954", "Central Coast Mariners"),
+        "2023": ("6954", "Central Coast Mariners"), "2024": ("25580", "Melbourne City FC"),
+        "2025": ("118373", "Auckland FC"),
+    },
+    "BE1": {
+        "2021": ("2282", "Club Brugge KV"), "2022": ("1096", "Royal Antwerp FC"),
+        "2023": ("2282", "Club Brugge KV"), "2024": ("3948", "Union Saint-Gilloise"),
+        "2025": ("2282", "Club Brugge KV"),
+    },
+    "MEXA": {
+        "2009": ("2407", "CF Monterrey"), "2011": ("7055", "Tigres UANL"),
+        "2012": ("13353", "Club Tijuana"), "2013": ("4941", "Club León FC"),
+        "2014": ("3631", "CF América"), "2015": ("7055", "Tigres UANL"),
+        "2016": ("7055", "Tigres UANL"), "2017": ("7055", "Tigres UANL"),
+        "2018": ("3631", "CF América"), "2019": ("2407", "CF Monterrey"),
+        "2020": ("4941", "Club León FC"), "2021": ("8590", "Atlas Guadalajara"),
+        "2022": ("4035", "CF Pachuca"), "2023": ("3631", "CF América"),
+        "2024": ("3631", "CF América"), "2025": ("1804", "Deportivo Toluca"),
+    },
+    "ARG1": {
+        "2015": ("189", "CA Boca Juniors"), "2016": ("333", "CA Lanús"),
+        "2017": ("189", "CA Boca Juniors"), "2018": ("189", "CA Boca Juniors"),
+        "2019": ("1444", "Racing Club"), "2020": ("189", "CA Boca Juniors"),
+        "2021": ("209", "CA River Plate"), "2022": ("189", "CA Boca Juniors"),
+        "2023": ("209", "CA River Plate"), "2024": ("1029", "CA Vélez Sarsfield"),
+        "2025": ("928", "Club Atlético Platense"),
+    },
+}
+MANUAL_CHAMPION_SOURCES = {
+    "AUS1": "https://footballaustralia.com.au/aleague-men-honours-board",
+    "BE1": "https://fbref.com/en/comps/37/history/",
+    "MEXA": "https://www.record.com.mx/historia/los-reyes-del-futbol-mexicano-todos-los-campeones-de-la-liga-mx-2026052502320569451",
+    "ARG1": "https://www.afa.com.ar/6402/pages/campeones-de-primera-division",
+}
+
 def _unwrap(payload):
     if isinstance(payload, dict):
         for key in ("data", "result"):
@@ -270,6 +318,34 @@ def sync_competition_achievements():
             # are picked up; older completed seasons are fetched once.
             if not force and season_id in existing and index >= refresh_recent:
                 continue
+            manual_champion = MANUAL_CHAMPIONS.get(competition_id, {}).get(season_id)
+            if manual_champion:
+                manual_club_id, manual_club_name = manual_champion
+                season_items.append({
+                    "competition_id": competition_id,
+                    "competition_code": code,
+                    "competition_name": fallback_name,
+                    "season_id": season_id,
+                    "season_name": season_name,
+                    "club_id": manual_club_id,
+                    "club_name": manual_club_name,
+                    "position": 1,
+                    "matches": None,
+                    "points": None,
+                    "source": "Verified competition champion override",
+                    "source_url": MANUAL_CHAMPION_SOURCES[competition_id],
+                    "fetched_at": now,
+                    "updated_at": now,
+                })
+                completed += 1
+                continue
+
+            # For these playoff competitions, an unmapped historical season
+            # must not fall back to the regular-season table leader.
+            if competition_id in {"AUS1", "BE1", "MEXA", "ARG1"}:
+                LOG.warning("%s/%s için doğrulanmış şampiyon eşlemesi yok; tablo lideri şampiyon yazılmadı.", competition_id, season_id)
+                continue
+
             table_url = (
                 f"{FELIPE_API_BASE}/competitions/{quote(competition_id, safe='')}/table"
                 f"?season_id={quote(season_id, safe='')}"
