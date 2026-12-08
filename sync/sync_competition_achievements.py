@@ -147,7 +147,7 @@ MANUAL_CHAMPIONS = {
         "1946": [("380", "US Salernitana 1919"), ("1253", "AS Lucchese Libertas"), ("4146", "Aurora Pro Patria")],
         "1947": [("458", "US Palermo"), ("3037", "Calcio Padova"), ("6692", "Novara FC")],
         "1986": [("4172", "AC Pisa 1909"), ("2921", "Delfino Pescara 1936")],
-    },,
+    },
     "FR2": {
         "1970": ("583", "Paris Saint-Germain"), "1971": ("1423", "US Valenciennes-Anzin"),
         "1972": ("826", "RC Lens"), "1973": ("1082", "LOSC Lille"),
