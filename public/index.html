@@ -955,6 +955,31 @@ body.drawer-open{overflow:hidden}
   border-color: #2b3b2e !important;
 }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style id="skorhane-modern-ui-20261208">
+:root{--sk-font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--sk-radius:14px;--sk-glass:rgba(255,255,255,.04)}
+html{-webkit-text-size-adjust:100%}
+body,button,input,select,textarea{font-family:var(--sk-font)!important;-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+header{backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);background:rgba(14,17,22,.86)}
+.logo{font-weight:800;letter-spacing:-.04em}
+.lg{border-radius:var(--sk-radius);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.lgh{font-weight:700;letter-spacing:-.01em}
+.tabs{gap:4px;padding:4px;background:var(--sk-glass);border-radius:999px;border:1px solid var(--line)}
+.t{border-radius:999px;font-weight:600;font-size:13px;padding:8px 14px;transition:background .18s,color .18s}
+.t.on{background:var(--acc);color:#04130c;box-shadow:none}
+.stabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px;background:var(--sk-glass);border:1px solid var(--line);border-radius:999px}
+.stabs::-webkit-scrollbar{display:none}
+.stabs>div{flex:0 0 auto;border-radius:999px;padding:8px 14px;font-weight:600;font-size:13px;letter-spacing:-.01em;color:var(--mut);cursor:pointer;white-space:nowrap;transition:background .18s,color .18s;box-shadow:none!important;border:0!important}
+.stabs>div.on{background:var(--acc);color:#04130c}
+.stabs>div:not(.on):hover{color:var(--tx);background:rgba(255,255,255,.06)}
+.d{border-radius:12px;font-weight:600}
+.ibtn,input.search{border-radius:12px}
+.leader,.league-feature-row{border-radius:12px}
+.empty{color:var(--mut);text-align:center;padding:22px 14px;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -1447,8 +1472,62 @@ function observeSkorHaneMatchStatUpdates(matches){
 function dismissSplash(){const el=$('#splash');if(!el||el.classList.contains('out'))return;el.classList.add('out');setTimeout(()=>el.remove(),350)}
 setTimeout(dismissSplash,15000);
 
-/* ---------- Sunucu isteği ---------- */
+/* ---------- Kalıcı istemci önbelleği (açılışta anında göster, arkada yenile) ---------- */
+const SK_CACHE_PREFIX='skapi:v1:';
+const SK_CACHE_ROUTES=/^\/(?:tm-league-data|tm-league-achievements|pitch-league-history|pitch-team-standings|pitch-stat-leaders|pitch-team-history|tm-team-data|tm-player-achievements|league)(?:\?|$)/;
+const SK_CACHE_LONG_FRESH=/^\/(?:tm-league-achievements|pitch-league-history)(?:\?|$)/;
+const SK_CACHE_MAX_AGE=7*24*3600e3;
+function skCacheRead(path){
+  try{
+    const raw=localStorage.getItem(SK_CACHE_PREFIX+path);if(!raw)return null;
+    const item=JSON.parse(raw);
+    if(!item||typeof item.t!=='number'||item.d==null||Date.now()-item.t>SK_CACHE_MAX_AGE)return null;
+    return item;
+  }catch(_){return null}
+}
+function skCacheGood(path,data){
+  if(!data||typeof data!=='object'||data.error)return false;
+  if(/^\/pitch-league-history/.test(path))return Array.isArray(data.champions)&&data.champions.length>0&&data.champions.every(item=>item&&item.available);
+  if(/^\/tm-league-achievements/.test(path))return data.available===true;
+  if(/^\/tm-league-data/.test(path))return data.found===true;
+  if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
+  if(/^\/tm-team-data/.test(path))return data.found===true;
+  if(/^\/pitch-team-standings/.test(path))return (Array.isArray(data.tables)&&data.tables.length>0)||(Array.isArray(data.rounds)&&data.rounds.length>0);
+  return true;
+}
+function skCacheWrite(path,data){
+  try{
+    if(!skCacheGood(path,data))return;
+    const text=JSON.stringify({t:Date.now(),d:data});
+    if(text.length>400000)return;
+    try{localStorage.setItem(SK_CACHE_PREFIX+path,text);}
+    catch(_){
+      // Kota doldu: en eski önbellek kayıtlarını sil ve bir kez daha dene.
+      const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SK_CACHE_PREFIX))keys.push(k);}
+      const dated=keys.map(k=>{try{return [k,JSON.parse(localStorage.getItem(k)).t||0]}catch(_){return [k,0]}}).sort((a,b)=>a[1]-b[1]);
+      for(const [k] of dated.slice(0,Math.max(5,Math.ceil(dated.length/2))))localStorage.removeItem(k);
+      localStorage.setItem(SK_CACHE_PREFIX+path,text);
+    }
+  }catch(_){}
+}
+const skRevalidating=new Set();
 async function api(path,timeoutOverride){
+  const cacheable=SK_CACHE_ROUTES.test(path)&&!/[?&]refresh=/.test(path);
+  if(!cacheable)return apiNetwork(path,timeoutOverride);
+  const cached=skCacheRead(path),freshMs=SK_CACHE_LONG_FRESH.test(path)?24*3600e3:5*60e3;
+  if(cached){
+    const age=Date.now()-cached.t;
+    if(age>=freshMs&&!skRevalidating.has(path)){
+      skRevalidating.add(path);
+      apiNetwork(path,timeoutOverride).then(data=>skCacheWrite(path,data)).catch(()=>{}).finally(()=>skRevalidating.delete(path));
+    }
+    return cached.d;
+  }
+  const data=await apiNetwork(path,timeoutOverride);
+  skCacheWrite(path,data);
+  return data;
+}
+async function apiNetwork(path,timeoutOverride){
   const longRoute=/^\/(?:team|league|standings|tm-player-achievements|tm-team-data|tm-league-data|tm-league-achievements|match-absences|match-h2h|pitch-player-recent|pitch-team-standings|pitch-team-stats|pitch-team-history|pitch-week-team|pitch-stat-leaders|pitch-leaders|pitch-league-history)(?:\?|$)/.test(path);
   const ms=Number(timeoutOverride)>0?Number(timeoutOverride):(/^\/match\?/.test(path)?25000:(/^\/fixtures\?/.test(path)?12000:(longRoute?45000:30000)));
   const retryable=/^\/(?:team|league|standings|fixtures|match-absences|tm-player-achievements|tm-team-data|tm-league-data|tm-league-achievements|match-h2h|pitch-player-recent|pitch-team-standings|pitch-team-stats|pitch-team-history|pitch-week-team|pitch-stat-leaders|pitch-leaders|pitch-league-history)(?:\?|$)/.test(path);
@@ -5039,7 +5118,10 @@ function renderSt(){
 function tmLeagueMetricRows(my,metric){
   const db=my&&my.tmLeagueData;
   if(!db)return null;
-  if(Number(my.season)===currentTeamSeason())return null;
+  // Güncel sezonda gol/asist krallığı canlı maç taramasından gelir; diğer kategoriler (maç, süre,
+  // ilk 11, kartlar, kaleci istatistikleri) Supabase'den anında okunur. Canlı tarama yalnızca puan
+  // ve gelişmiş istatistikler için kullanılır; böylece liste hata verse bile boş kalmaz.
+  if(Number(my.season)===currentTeamSeason()&&(metric==='goals'||metric==='assists'))return null;
   // Supabase owns both krallık lists as soon as at least one Supabase row exists.
   if(db.hasSupabaseLeaderboardData===true){
     if(metric==='goals')return Array.isArray(db.goals)?db.goals:[];
@@ -5185,6 +5267,11 @@ async function loadPitchLeaders(my){
     my.pitchError=error&&error.message||String(error);my.pitchLoaded=false;
     my.pitchRetryCount=(Number(my.pitchRetryCount)||0)+1;
     if(my.pitchRetryCount<=3)setTimeout(()=>{if(cur===my&&!my.pitchLoading&&!my.pitchLoaded)loadPitchLeaders(my)},Math.min(20000,5000*my.pitchRetryCount));
+    else{
+      // Canlı tarama üç denemede de başarısız: son kayıtlı Supabase/Transfermarkt sıralamasını göster.
+      const dbGoals=my.tmLeagueData&&Array.isArray(my.tmLeagueData.goals)?my.tmLeagueData.goals:[],dbAssists=my.tmLeagueData&&Array.isArray(my.tmLeagueData.assists)?my.tmLeagueData.assists:[];
+      if((dbGoals.length||dbAssists.length)&&my.data){my.data.goals=dbGoals;my.data.assists=dbAssists;my.pitchLoaded=true;my.pitchError='';}
+    }
   }finally{my.pitchLoading=false;my.pitchProgress='';clearPitchStatsRefreshIfIdle(my);renderLeague()}
 }
 const PITCH_LEAGUE_METRICS=[['goals','Gol'],['assists','Asist'],['rating','Ortalama puan'],['starts','İlk 11'],['minutes','Dakika'],['yellow','Sarı kart'],['red','Kırmızı kart'],['xg','xG'],['xa','xA'],['shots','Şut'],['keypasses','Kilit pas'],['tackles','Top kapma'],['interceptions','Top kesme'],['saves','Kurtarış']];
@@ -5499,10 +5586,32 @@ async function loadPitchLeagueHistory(my) {
   const year=Number(my.season)||currentTeamSeason(),request=(my.leagueHistoryRequest||0)+1;
   my.leagueHistoryRequest=request;my.leagueHistoryLoading=true;my.leagueHistoryError="";
   try{
-    const data=await api("/pitch-league-history?code="+encodeURIComponent(my.code)+"&season="+encodeURIComponent(year));
+    // Her sezon ayrı istek: tek istekte 5 sezon, Cloudflare'in alt istek sınırını aşıp "Veri bulunamadı" üretiyordu.
+    const seasons=Array.from({length:5},(_,i)=>year-i-1),slots=new Array(seasons.length).fill(null);
+    let next=0,failures=0;
+    const worker=async()=>{
+      while(next<seasons.length){
+        const index=next++,target=seasons[index];
+        let item=null;
+        for(let attempt=0;attempt<3&&!item;attempt++){
+          try{
+            const part=await api("/pitch-league-history?code="+encodeURIComponent(my.code)+"&season="+encodeURIComponent(year)+"&target="+target);
+            const found=part&&Array.isArray(part.champions)?part.champions.find(c=>Number(c.year)===target):null;
+            if(found&&found.available)item=found;
+            else if(found&&attempt===2)item=found;
+          }catch(_){if(attempt===2)failures++;}
+          if(!item&&attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+        }
+        slots[index]=item||{year:target,season:String(target),champion:"",logo:"",available:false};
+        if(cur!==my||my.leagueHistoryRequest!==request||Number(my.season)!==year)return;
+        my.leagueHistory={source:"Transfermarkt / PitchAPI",code:my.code,season:year,champions:slots.map((s,i)=>s||{year:seasons[i],season:String(seasons[i]),champion:"",logo:"",available:false}),available:slots.some(s=>s&&s.available)};
+        renderLeague();
+      }
+    };
+    await Promise.all([worker(),worker()]);
     if(cur!==my||my.leagueHistoryRequest!==request||Number(my.season)!==year)return;
-    my.leagueHistory=data||null;my.leagueHistoryLoaded=true;
-    if(!data||!Array.isArray(data.champions))my.leagueHistoryError="Geçmiş şampiyon kayıtları alınamadı.";
+    my.leagueHistoryLoaded=true;
+    if(!slots.some(s=>s&&s.available))my.leagueHistoryError="Geçmiş şampiyon kayıtları şu anda alınamadı.";
   }catch(error){
     if(cur===my&&my.leagueHistoryRequest===request){my.leagueHistoryLoaded=true;my.leagueHistoryError=error&&error.message||String(error);}
   }finally{
@@ -5784,7 +5893,7 @@ function loadTeamData(my){
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season||!db||!db.found)return;
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
-    my.rosterNote='';my.rerr='';
+    my.rosterNote='';my.rerr='';my.err='';
     // Legacy stat-source shape for regression checks: team:db.teamStats||db.team||{}; actual season totals are isolated in my.tmTeamStats.
     my.tmTeamStats=db.teamStats||{};
     
@@ -5795,7 +5904,7 @@ function loadTeamData(my){
   const qs='id='+encodeURIComponent(my.id||'')+'&code='+encodeURIComponent(my.code||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&af='+encodeURIComponent(my.af||'')+'&season='+encodeURIComponent(season)+'&logo='+encodeURIComponent(my.logo||'');
   api('/team?'+qs).then(j=>{
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season)return;
-    my.teamDataLoaded=true;my.teamLoadRetryCount=0;
+    my.teamDataLoaded=true;my.teamLoadRetryCount=0;my.err='';
     const db=my.tmTeamData;
     const apiTeam=j.team||{},tmTeam=db&&db.team||{};my.data=db?{...j,team:{...apiTeam,...tmTeam,founded:tmTeam.founded??apiTeam.founded??apiTeam.foundation_year??null,championships:tmTeam.championships??apiTeam.championships??apiTeam.titles??apiTeam.trophies_count??null,logo:tmTeam.logo||apiTeam.logo||"",country:tmTeam.country||apiTeam.country||""},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons,players:db.players||j.players||{},roster:db.roster||j.roster||[]}:j;
     if(my.data.team&&!my.data.team.logo&&my.logo)my.data.team.logo=my.logo;my.seasons=my.data.seasons||my.seasons||[];if(j.afTeamId)my.af=j.afTeamId;my.st=Array.isArray(j.tables)&&j.tables.length?j.tables:null;my.sterr='';
@@ -5804,11 +5913,16 @@ function loadTeamData(my){
     if(my.tab==='ozet'||my.tab==='kadro'||my.tab==='puan'||my.tab==='istat'||my.tab==='liderler'){teamTab(my.tab);return}renderTeam();
   }).catch(e=>{if(cur===my&&my.teamReqToken===token&&Number(my.season)===season){
     my.teamDataLoaded=true;my.teamLoadRetryCount=(Number(my.teamLoadRetryCount)||0)+1;
+    // Maç/fikstür sağlayıcısı (/team) geçici hata verse bile Supabase'den gelen kadro, istatistik ve kulüp
+    // bilgisi varsa sayfa engellenmez; eksik kısım arka planda yeniden denenir.
+    const hasData=!!(my.tmTeamData||my.data);
     if(my.teamLoadRetryCount<=3){
-      my.err='Takım verisi geçici olarak alınamadı; bağlantı yeniden deneniyor…';renderTeam();
+      if(!hasData)my.err='Takım verisi yükleniyor; bağlantı yeniden deneniyor…';
+      renderTeam();
       setTimeout(()=>{if(cur===my&&Number(my.season)===season)loadTeamData(my)},Math.min(15000,3000*my.teamLoadRetryCount));return;
     }
-    if(!my.tmTeamData){my.err=e.message||String(e)}else{teamTab(my.tab||'ozet');return}renderTeam()
+    if(!hasData){my.err=e.message||String(e);renderTeam();return}
+    my.err='';teamTab(my.tab||'ozet');
   }});
 }
 const TEAM_FAV_KEY='skorhane.teamFavorites.v1';

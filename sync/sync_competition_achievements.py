@@ -160,12 +160,16 @@ def _club_logos(club_ids):
 def sync_competition_achievements():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise RuntimeError("SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY gerekli.")
-    codes = [
-        code.strip() for code in os.getenv(
-            "TM_ACHIEVEMENTS_COMPETITIONS",
-            ",".join(DEFAULT_COMPETITIONS.keys()),
-        ).split(",") if code.strip()
-    ]
+    # GitHub Actions passes an EMPTY string for scheduled runs (no workflow
+    # inputs), and os.getenv(default) only applies when the variable is unset.
+    # An empty value therefore produced zero competitions and a silent
+    # "0 kayıt" success. Treat empty/blank as "use every default competition".
+    raw_codes = (os.getenv("TM_ACHIEVEMENTS_COMPETITIONS") or "").strip()
+    if not raw_codes:
+        raw_codes = ",".join(DEFAULT_COMPETITIONS.keys())
+    codes = [code.strip() for code in raw_codes.split(",") if code.strip()]
+    if not codes:
+        raise RuntimeError("Senkronize edilecek yarışma bulunamadı.")
     max_seasons = max(5, min(100, int(os.getenv("TM_ACHIEVEMENTS_MAX_SEASONS", "80"))))
     refresh_recent = max(0, min(8, int(os.getenv("TM_ACHIEVEMENTS_REFRESH_RECENT", "3"))))
     force = os.getenv("TM_ACHIEVEMENTS_FORCE", "").lower() in {"1", "true", "yes"}
