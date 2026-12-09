@@ -11,33 +11,48 @@ on:
         default: ""
 
 concurrency:
-  group: pitch-match-ingest
+  group: pitch-match-ingest-${{ github.event_name }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  ingest:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    outputs:
+      leagues: ${{ steps.p.outputs.leagues }}
+    steps:
+      - id: p
+        env:
+          INPUT_LEAGUES: ${{ github.event.inputs.leagues }}
+        run: |
+          DEFAULT="tur.1,tur.2,eng.1,esp.1,ita.1,ger.1,fra.1,por.1,ned.1,uefa.champions,uefa.europa,uefa.europa.conf,eng.2,bel.1,sco.1,usa.1,bra.1,arg.1,sau.1,gre.1,rus.1,aut.1,sui.1,den.1,swe.1,nor.1,ger.2,esp.2,ita.2,fra.2"
+          L="${INPUT_LEAGUES:-$DEFAULT}"
+          echo "leagues=$(echo "$L" | tr ',' '\n' | sed '/^$/d' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+  ingest:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        code: ${{ fromJson(needs.plan.outputs.leagues) }}
     steps:
       - name: Biten maçları depoya işle
         env:
           BASE: https://skor3.overg7496.workers.dev
-          INPUT_LEAGUES: ${{ github.event.inputs.leagues }}
+          CODE: ${{ matrix.code }}
         run: |
-          DEFAULT="tur.1,tur.2,eng.1,esp.1,ita.1,ger.1,fra.1,por.1,ned.1,uefa.champions,uefa.europa,uefa.europa.conf,eng.2,bel.1,sco.1,usa.1,bra.1,arg.1,sau.1,gre.1,rus.1,aut.1,sui.1,den.1,swe.1,nor.1"
-          LEAGUES="${INPUT_LEAGUES:-$DEFAULT}"
           YEAR=$(date -u +%Y); MONTH=$(date -u +%m)
           if [ "$MONTH" -lt 7 ]; then YEAR=$((YEAR-1)); fi
-          for code in ${LEAGUES//,/ }; do
-            for i in $(seq 1 12); do
-              out=$(curl -sS --max-time 90 "$BASE/pitch-ingest?code=$code&season=$YEAR&max=8" || echo '{"error":"curl"}')
-              echo "$code #$i: $(echo "$out" | head -c 300)"
-              rem=$(echo "$out" | sed -n 's/.*"remaining":\([0-9]*\).*/\1/p')
-              ing=$(echo "$out" | sed -n 's/.*"ingested":\([0-9]*\).*/\1/p')
-              if [ -z "$rem" ] || [ "$rem" = "0" ] || [ "${ing:-0}" = "0" ]; then break; fi
-              sleep 1
-            done
+          for i in $(seq 1 40); do
+            out=$(curl -sS --max-time 90 "$BASE/pitch-ingest?code=$CODE&season=$YEAR&max=8" || echo '{"error":"curl"}')
+            echo "$CODE #$i: $(echo "$out" | head -c 300)"
+            rem=$(echo "$out" | sed -n 's/.*"remaining":\([0-9]*\).*/\1/p')
+            ing=$(echo "$out" | sed -n 's/.*"ingested":\([0-9]*\).*/\1/p')
+            if [ -z "$rem" ] || [ "$rem" = "0" ]; then break; fi
+            if [ "${ing:-0}" = "0" ]; then sleep 5; fi
+            sleep 1
           done
