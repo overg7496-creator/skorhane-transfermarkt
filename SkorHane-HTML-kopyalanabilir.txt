@@ -8213,7 +8213,7 @@ function renderPlayerMetricDetailsHTML(groups,appearanceCount){
     rows.push({group:String(group.label||group.key||'Diğer'),label:pitchMetricLabelTR(metric.key,metric.label||metric.key),shown,matches:Number(metric.matches),availableMatches:Number(metric.availableMatches)||0});
   }
   if(!rows.length)return '<section class="player-analysis-card"><b>Detaylı istatistikler</b><p>Bu oyuncu için sağlayıcıda ek maç istatistiği bulunamadı. Eksik veriler sıfır olarak gösterilmez.</p></section>';
-  return '<section class="player-analysis-card"><div class="player-overview-section-head"><div><b>Detaylı Performans Verileri</b><small>Maç sayısı oynanan maçlara eşitlenir; veri kapsamı ayrıca belirtilir</small></div></div><div class="player-analysis-metric-list">'+rows.map(row=>'<div><small>'+esc(row.group)+'</small><span>'+esc(row.label)+'</span><strong>'+esc(row.shown)+'</strong><em>'+(row.availableMatches||row.matches)+' / '+row.matches+' maçta veri</em></div>').join('')+'</div></section>';
+  return '<section class="player-analysis-card"><div class="player-overview-section-head"><div><b>Detaylı Performans Verileri</b><small>Maç sayısı oynanan maçlara eşitlenir; veri kapsamı ayrıca belirtilir</small></div></div><div class="player-analysis-metric-list">'+rows.map(row=>'<div><small>'+esc(row.group)+'</small><span>'+esc(row.label)+'</span><strong>'+esc(row.shown)+'</strong><em>'+row.matches+' maç · veri '+row.availableMatches+' maçta ('+row.availableMatches+' / '+row.matches+')</em></div>').join('')+'</div></section>';
 }
 
 function loadPitchPlayerRecent(my){
