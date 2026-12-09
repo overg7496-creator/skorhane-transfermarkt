@@ -9910,10 +9910,10 @@ function pitchAdvancedMetricNumber(row, metric) {
   const paths = {
     keypasses:[["passing","key_passes"],["passing","key_passes_completed"],["key_passes"],["key_passes_completed"],["chance_creation","key_passes"]],
     xg:[["attacking","expected_goals"],["attacking","xg"],["expected_goals"],["expectedGoals"],["xg"],["attack","xg"]],
-    xa:[["creation","expected_assists"],["creation","xA"],["expected_assists"],["expectedAssists"],["xa"],["xA"]],
+    xa:[["creation","xag"],["creation","expected_assists"],["creation","xA"],["expected_assists"],["expectedAssists"],["xa"],["xA"]],
     shots:[["attacking","total_shots"],["attacking","shots"],["total_shots"],["totalShots"],["shots","total"],["shots"]],
     shotsOnTarget:[["attacking","shots_on_target"],["shots_on_target"],["shotsOnTarget"],["shots","on_target"],["shots","on"]],
-    dribbles:[["carrying","successful_dribbles"],["carrying","dribbles_completed"],["successful_dribbles"],["successfulDribbles"],["dribbles_won"],["dribbling","successful"]],
+    dribbles:[["carrying","take_ons_won"],["carrying","successful_dribbles"],["carrying","dribbles_completed"],["successful_dribbles"],["successfulDribbles"],["dribbles_won"],["dribbling","successful"]],
     tackles:[["defending","tackles"],["defending","total_tackles"],["tackles"],["total_tackles"]],
     interceptions:[["defending","interceptions"],["interceptions"],["interception"]],
     clearances:[["defending","clearances"],["defending","total_clearances"],["clearances"],["total_clearances"]],
@@ -10190,7 +10190,15 @@ async function pitchCompactMatchLines(env, match) {
     const appeared = started || hadActivity || [minutes, official, goals, assists, yellow, red].some(v => v != null && Number(v) > 0);
     let estimated = null;
     if (official == null && appeared) { const est = pitchCalculatedPlayerRating({ raw: row }, false); estimated = validRating(est); }
-    const adv_ = metric => advRow ? num(pitchAdvancedMetricNumber(advRow, metric)) : null;
+    // Gelişmiş satırda yoksa standart oyuncu satırındaki (stats[].stats[].key) değerlere bakılır: şut, xG, kurtarış, top kazanma orada gelir.
+    const stdKeys = { xg: ["expected_goals", "xg"], xa: ["expected_assists", "xa", "xag"], shots: ["total_shots", "shots", "shots_total"], shotsOnTarget: ["shots_on_target", "on_target"],
+      dribbles: ["successful_dribbles", "dribbles_won", "take_ons_won"], recoveries: ["recoveries", "ball_recoveries"], saves: ["saves", "goalkeeper_saves"], keypasses: ["key_passes", "chances_created"],
+      tackles: ["tackles", "total_tackles"], interceptions: ["interceptions"], clearances: ["clearances"] };
+    const adv_ = metric => {
+      let v = advRow ? num(pitchAdvancedMetricNumber(advRow, metric)) : null;
+      if (v == null && stdKeys[metric]) v = num(pitchMetricValue(row, stdKeys[metric]));
+      return v;
+    };
     const rawPosition = row.position || row.position_name || row.positionName || (row.player && (row.player.position || row.player.position_name)) || "";
     const posText = rawPosition && typeof rawPosition === "object" ? (rawPosition.short_name || rawPosition.shortName || rawPosition.abbreviation || rawPosition.name || rawPosition.label || "") : String(rawPosition || "");
     const role = roleById.get(pid) || roleByName.get(pitchNorm(name)) || "";
