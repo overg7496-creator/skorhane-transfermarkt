@@ -246,6 +246,77 @@ def player_archive_complete(pid):
     return pages_complete("injuries") and pages_complete("matches")
 
 
+def r2_list_keys(prefix):
+    """List existing player objects once, instead of issuing a GET for every file."""
+    url = CF.rstrip("/")
+    keys = set()
+    cursor = None
+    while True:
+        params = {"prefix": prefix, "per_page": 1000}
+        if cursor:
+            params["cursor"] = cursor
+        response = None
+        last = None
+        for attempt in range(12):
+            wait_for_r2_slot()
+            try:
+                response = session.get(url, headers=HEADERS, params=params, timeout=90)
+            except requests.RequestException as e:
+                last = e
+                time.sleep(min(60, 2 ** attempt) + random.uniform(0.5, 2.0))
+                continue
+            if response.status_code == 429 or response.status_code in (408, 500, 502, 503, 504):
+                delay = min(60, 2 ** min(attempt, 6))
+                if response.status_code == 429:
+                    delay = max(5.0, delay)
+                last = RuntimeError(f"HTTP {response.status_code}: {response.text[:200]}")
+                time.sleep(delay + random.uniform(0.5, 2.0))
+                continue
+            if response.status_code >= 400:
+                raise RuntimeError(f"R2 LIST {prefix}: HTTP {response.status_code} {response.text[:300]}")
+            break
+        else:
+            raise RuntimeError(f"R2 LIST {prefix} failed after retries: {last}")
+        body = response.json()
+        if not body.get("success"):
+            raise RuntimeError(f"R2 LIST {prefix} failed: {body.get('errors')}")
+        for item in body.get("result", []):
+            key = item.get("key")
+            if key:
+                keys.add(key)
+        info = body.get("result_info") or {}
+        if not info.get("is_truncated"):
+            break
+        cursor = info.get("cursor")
+        if not cursor:
+            raise RuntimeError(f"R2 LIST {prefix}: truncated response has no cursor")
+    return keys
+
+
+def player_archive_complete_from_keys(pid, keys):
+    """Check required fixed keys and every injury/match page using one listing plus two page-1 reads."""
+    fixed = ("profile", "stats", "market_value", "transfers", "achievements", "national_career")
+    for name in fixed:
+        if ROOT + f"players/{pid}/{name}.json" not in keys:
+            return False
+
+    for kind in ("injuries", "matches"):
+        first_key = ROOT + f"players/{pid}/{kind}/page-1.json"
+        if first_key not in keys:
+            return False
+        payload = get_json(first_key)
+        if not isinstance(payload, dict):
+            return False
+        try:
+            last = max(1, int(payload.get("lastPageNumber", 1)))
+        except (TypeError, ValueError):
+            return False
+        for page in range(2, last + 1):
+            if ROOT + f"players/{pid}/{kind}/page-{page}.json" not in keys:
+                return False
+    return True
+
+
 def main():
     # Fail closed before any player work if R2 token lacks read access.
     index = get_json(ROOT + "players-index.json")
@@ -268,10 +339,14 @@ def main():
     run_id = os.environ["GITHUB_RUN_ID"]
     queue_key = ROOT + f"github-work-queue/run-{run_id}/missing-player-ids.json"
     if WORKER == 0:
+        # One paginated R2 listing discovers all present keys. Only the two
+        # first-page JSON files per player are fetched to learn pagination ends.
+        existing_keys = r2_list_keys(ROOT + "players/")
+        print(f"{LEAGUE}: R2 key audit found {len(existing_keys)} player objects", flush=True)
         missing_ids = []
         for i, player in enumerate(unique_players):
             pid = str(player["id"])
-            if player_archive_complete(pid):
+            if player_archive_complete_from_keys(pid, existing_keys):
                 print(f"{LEAGUE}: AUDIT complete; skip player={pid}; index={i}", flush=True)
             else:
                 missing_ids.append(pid)
@@ -287,7 +362,7 @@ def main():
         r2_put(queue_key, json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
         print(f"{LEAGUE}: audit finished; incomplete={len(missing_ids)}; split sizes={len(missing_ids[::2])}/{len(missing_ids[1::2])}", flush=True)
     else:
-        deadline = time.time() + 45 * 60
+        deadline = time.time() + 120 * 60
         manifest = None
         while time.time() < deadline:
             raw = r2_get(queue_key)
