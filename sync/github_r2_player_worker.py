@@ -296,7 +296,7 @@ def main():
     write_progress("starting_core")
     # Phase 1: finish the profile/stat/value/transfer/injury data for every
     # assigned player before spending API calls on long match-history pages.
-    for i, player in owned:
+    for i, player in pending:
         pid = str(player["id"])
         try:
             added = player_core_endpoints(pid)
@@ -314,7 +314,7 @@ def main():
     # Phase 2: collect full paginated career match history after all players'
     # core records have been saved, so one player's long history cannot hide
     # progress for the rest of the squad.
-    for i, player in owned:
+    for i, player in pending:
         pid = str(player["id"])
         try:
             match_added = player_match_endpoints(pid)
