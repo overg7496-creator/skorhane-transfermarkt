@@ -1453,7 +1453,7 @@ function refreshOpenEntityStatsAfterGoal(match){
       cur.pitchMetricLoadedByKey={};cur.pitchMetricLoadingByKey={};cur.pitchMetricRowsByKey={};cur.pitchMetricErrorsByKey={};cur.pitchMetricTokens={};
       cur.pitchFixturesLoaded=false;cur.pitchFixturesLoading=false;cur.pitchFixturesError="";
       cur.pitchWeekTeam=null;cur.pitchWeekTeamError="";cur.pitchWeekTeamLoading=false;
-      cur.pitchMetricBatchActive='';cur.pitchMetricQueue=[];cur.pitchStatsRefresh=String(Date.now());
+      cur.pitchMetricBatchActive='';cur.pitchMetricActiveKeys={};cur.pitchMetricQueue=[];cur.pitchStatsRefresh=String(Date.now());
       renderLeague();
       if(cur.tab==="istat"&&(cur.leagueStatsMode||"team")==="player"){
         loadPitchLeaders(cur);
@@ -5332,11 +5332,15 @@ async function loadPitchStatLeaders(my,metric){
   my.pitchMetricTokens=my.pitchMetricTokens||{};
   if(my.pitchMetricLoadedByKey[metric]||my.pitchMetricLoadingByKey[metric])return;
   my.pitchMetricQueue=my.pitchMetricQueue||[];
-  if(my.pitchMetricBatchActive&&my.pitchMetricBatchActive!==metric){
+  my.pitchMetricActiveKeys=my.pitchMetricActiveKeys||{};
+  const activeMetricCount=Object.values(my.pitchMetricActiveKeys).filter(Boolean).length;
+  if(activeMetricCount>=2){
     if(!my.pitchMetricQueue.includes(metric))my.pitchMetricQueue.push(metric);
+    my.pitchMetricBatchActive='active';
     return;
   }
-  my.pitchMetricBatchActive=metric;
+  my.pitchMetricActiveKeys[metric]=true;
+  my.pitchMetricBatchActive='active';
   const season=Number(my.season)||currentTeamSeason(),requestToken=(my.pitchMetricTokens[metric]||0)+1;
   my.pitchMetricTokens[metric]=requestToken;my.pitchMetricLoadingByKey[metric]=true;
   my.pitchMetricErrorsByKey[metric]='';my.pitchMetricRowsByKey[metric]=[];renderLeague();
@@ -5347,7 +5351,7 @@ async function loadPitchStatLeaders(my,metric){
     for(let attempt=0;attempt<3;attempt++){
       try{
         const refresh=my.pitchStatsRefresh?'&refresh='+encodeURIComponent(my.pitchStatsRefresh):'';
-        const page=await api('/pitch-stat-leaders?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&metric='+encodeURIComponent(metric)+'&offset='+off+'&limit=6'+refresh,60000);
+        const page=await api('/pitch-stat-leaders?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&metric='+encodeURIComponent(metric)+'&offset='+off+'&limit=8&v=2'+refresh,60000);
         if(Number(page&&page.failedMatches)>0){lastError=new Error(Number(page.failedMatches)+' maçın '+metric+' verisi alınamadı.');if(attempt<2){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}}
         else return page||{};
       }catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,650*(attempt+1)));}
@@ -5391,11 +5395,20 @@ async function loadPitchStatLeaders(my,metric){
   }finally{
     if(valid()){
       my.pitchMetricLoadingByKey[metric]=false;
-      if(my.pitchMetricBatchActive===metric)my.pitchMetricBatchActive='';
+      my.pitchMetricActiveKeys=my.pitchMetricActiveKeys||{};
+      delete my.pitchMetricActiveKeys[metric];
+      const queue=my.pitchMetricQueue||[];
+      const activeKeys=my.pitchMetricActiveKeys;
+      while(Object.values(activeKeys).filter(Boolean).length<2&&queue.length){
+        const nextMetric=queue.shift();
+        if(my.pitchMetricLoadedByKey&&my.pitchMetricLoadedByKey[nextMetric])continue;
+        if(my.pitchMetricLoadingByKey&&my.pitchMetricLoadingByKey[nextMetric])continue;
+        if(activeKeys[nextMetric])continue;
+        loadPitchStatLeaders(my,nextMetric);
+      }
+      my.pitchMetricBatchActive=(Object.values(activeKeys).some(Boolean)||queue.length)?'active':'';
       renderLeague();
-      const nextMetric=(my.pitchMetricQueue||[]).shift();
-      if(nextMetric)setTimeout(()=>{if(cur===my)loadPitchStatLeaders(my,nextMetric)},100);
-      else clearPitchStatsRefreshIfIdle(my);
+      if(!my.pitchMetricBatchActive)clearPitchStatsRefreshIfIdle(my);
     }
   }
 }
@@ -5418,14 +5431,14 @@ function leagueTeamRateRows(fixtures){
 
 function changeLeagueSeason(year){
   if(!cur||cur.kind!=='league')return;
-  const my=cur;my.tab='ozet';my.season=Number(year)||currentTeamSeason();my.week='all';my.data=null;my.pitchStandingsRequest=(my.pitchStandingsRequest||0)+1;my.pitchStandingsLoading=false;my.pitchStandingsLoaded=false;my.pitchStandingsError='';my.pitchStandingsRounds=[];my.pitchStandingsRetryCount=0;my.pitchRetryCount=0;my.pitchMetricBatchActive='';my.pitchMetricQueue=[];my.pitchMetricRetryCounts={};my.leagueHistory=null;my.leagueHistoryLoaded=false;my.leagueHistoryLoading=false;my.leagueHistoryError='';my.leagueHistoryRequest=(my.leagueHistoryRequest||0)+1;my.tmLeagueAchievements=null;my.tmLeagueAchievementsLoaded=false;my.tmLeagueAchievementsLoading=false;my.tmLeagueAchievementsError='';my.tmLeagueAchievementsRequest=(my.tmLeagueAchievementsRequest||0)+1;my.tmLeagueData=null;my.err='';my.pitchLoading=false;my.pitchLoaded=false;my.pitchError='';my.pitchProgress='';my.pitchGoals=null;my.pitchAssists=null;my.pitchFixtures=null;my.pitchFixturesLoaded=false;my.pitchMetricLoaded='';my.pitchMetricRows=[];my.pitchMetricError='';my.pitchMetricLoading=false;my.pitchMetricLoadedByKey={};my.pitchMetricLoadingByKey={};my.pitchMetricRowsByKey={};my.pitchMetricErrorsByKey={};my.pitchMetricTokens={};my.pitchFixtureRequest=(my.pitchFixtureRequest||0)+1;my.pitchFixtureLoading=false;my.pitchFixturesLoading=false;my.pitchMetricRequest=(my.pitchMetricRequest||0)+1;
+  const my=cur;my.tab='ozet';my.season=Number(year)||currentTeamSeason();my.week='all';my.data=null;my.pitchStandingsRequest=(my.pitchStandingsRequest||0)+1;my.pitchStandingsLoading=false;my.pitchStandingsLoaded=false;my.pitchStandingsError='';my.pitchStandingsRounds=[];my.pitchStandingsRetryCount=0;my.pitchRetryCount=0;my.pitchMetricBatchActive='';my.pitchMetricActiveKeys={};my.pitchMetricQueue=[];my.pitchMetricRetryCounts={};my.leagueHistory=null;my.leagueHistoryLoaded=false;my.leagueHistoryLoading=false;my.leagueHistoryError='';my.leagueHistoryRequest=(my.leagueHistoryRequest||0)+1;my.tmLeagueAchievements=null;my.tmLeagueAchievementsLoaded=false;my.tmLeagueAchievementsLoading=false;my.tmLeagueAchievementsError='';my.tmLeagueAchievementsRequest=(my.tmLeagueAchievementsRequest||0)+1;my.tmLeagueData=null;my.err='';my.pitchLoading=false;my.pitchLoaded=false;my.pitchError='';my.pitchProgress='';my.pitchGoals=null;my.pitchAssists=null;my.pitchFixtures=null;my.pitchFixturesLoaded=false;my.pitchMetricLoaded='';my.pitchMetricRows=[];my.pitchMetricError='';my.pitchMetricLoading=false;my.pitchMetricLoadedByKey={};my.pitchMetricLoadingByKey={};my.pitchMetricRowsByKey={};my.pitchMetricErrorsByKey={};my.pitchMetricTokens={};my.pitchFixtureRequest=(my.pitchFixtureRequest||0)+1;my.pitchFixtureLoading=false;my.pitchFixturesLoading=false;my.pitchMetricRequest=(my.pitchMetricRequest||0)+1;
   renderLeague();loadLeagueData(my);
 }
 function openLeague(name,code,meta=null){
   if(!code)return;
   stopPitchLiveStream(cur);
   showSheet();
-  cur={kind:'league',prev:cur,name,code,logo:meta&&meta.logo||'',country:meta&&meta.team||'',af:meta&&meta.af||'',tab:'ozet',week:'all',season:Number(meta&&meta.season)||currentTeamSeason(),seasons:[],data:null,err:'',pitchFixtures:null,pitchFixturesLoaded:false,pitchMetric:'goals',pitchMetricRows:[],leagueStatsMode:'team',leagueExpanded:{},pitchWeekTeam:null,pitchWeekTeamLoading:false,pitchWeekTeamRequest:0,pitchMetricLoadedByKey:{},pitchMetricLoadingByKey:{},pitchMetricRowsByKey:{},pitchMetricErrorsByKey:{},pitchMetricTokens:{},pitchMetricBatchActive:'',pitchMetricQueue:[],pitchMetricRetryCounts:{},pitchRetryCount:0,pitchStandingsLoading:false,pitchStandingsLoaded:false,pitchStandingsError:'',pitchStandingsRequest:0,pitchStandingsRounds:[],pitchStandingsRetryCount:0,leagueHistory:null,leagueHistoryLoaded:false,leagueHistoryLoading:false,leagueHistoryError:'',leagueHistoryRequest:0,tmLeagueAchievements:null,tmLeagueAchievementsLoaded:false,tmLeagueAchievementsLoading:false,tmLeagueAchievementsError:'',tmLeagueAchievementsRequest:0};
+  cur={kind:'league',prev:cur,name,code,logo:meta&&meta.logo||'',country:meta&&meta.team||'',af:meta&&meta.af||'',tab:'ozet',week:'all',season:Number(meta&&meta.season)||currentTeamSeason(),seasons:[],data:null,err:'',pitchFixtures:null,pitchFixturesLoaded:false,pitchMetric:'goals',pitchMetricRows:[],leagueStatsMode:'team',leagueExpanded:{},pitchWeekTeam:null,pitchWeekTeamLoading:false,pitchWeekTeamRequest:0,pitchMetricLoadedByKey:{},pitchMetricLoadingByKey:{},pitchMetricRowsByKey:{},pitchMetricErrorsByKey:{},pitchMetricTokens:{},pitchMetricBatchActive:'',pitchMetricActiveKeys:{},pitchMetricQueue:[],pitchMetricRetryCounts:{},pitchRetryCount:0,pitchStandingsLoading:false,pitchStandingsLoaded:false,pitchStandingsError:'',pitchStandingsRequest:0,pitchStandingsRounds:[],pitchStandingsRetryCount:0,leagueHistory:null,leagueHistoryLoaded:false,leagueHistoryLoading:false,leagueHistoryError:'',leagueHistoryRequest:0,tmLeagueAchievements:null,tmLeagueAchievementsLoaded:false,tmLeagueAchievementsLoading:false,tmLeagueAchievementsError:'',tmLeagueAchievementsRequest:0};
   renderLeague();
   loadLeagueLogos();
   loadLeagueData(cur);

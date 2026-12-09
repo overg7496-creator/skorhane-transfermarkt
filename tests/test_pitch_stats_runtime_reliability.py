@@ -123,6 +123,27 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("my.pitchRetryCount", self.html)
         self.assertIn("my.pitchMetricRetryCounts", self.html)
 
+
+    def test_stat_leader_store_is_used_only_when_every_completed_match_is_ingested(self):
+        route = self.section(self.worker, '} else if (p === "/pitch-stat-leaders")', '} else if (p === "/pitch-ingest")')
+        self.assertIn("pitch:stat-leaders-store:v2:", route)
+        self.assertIn("const expectedMatches = completedMatches.length", route)
+        self.assertIn("const storedMatches = Math.max(0, Number(st.matches) || 0)", route)
+        self.assertIn("storedMatches < expectedMatches", route)
+        self.assertIn("__incomplete: true", route)
+        self.assertIn("!storeRes.body.__incomplete", route)
+        self.assertIn("coverageComplete: true", route)
+        self.assertIn("pitch:stat-leaders:v10:", route)
+
+    def test_player_metric_loads_use_two_bounded_workers_and_bypass_old_browser_cache_keys(self):
+        loader = self.section(self.html, "async function loadPitchStatLeaders(my,metric)", "function leagueTeamRateRows(")
+        self.assertIn("activeMetricCount>=2", loader)
+        self.assertIn("pitchMetricActiveKeys[metric]=true", loader)
+        self.assertIn("'&limit=8&v=2'+refresh", loader)
+        self.assertIn("while(Object.values(activeKeys).filter(Boolean).length<2&&queue.length)", loader)
+        self.assertIn("delete my.pitchMetricActiveKeys[metric]", loader)
+        self.assertIn("my.pitchMetricActiveKeys={}", self.html)
+
     def test_league_champions_fetch_transfermarkt_once_then_only_missing_pitch_seasons(self):
         loader = self.section(self.html, "async function loadPitchLeagueHistory(my)", "async function loadPitchLeagueStandings(my)")
         self.assertIn("&mode=db", loader)

@@ -12347,18 +12347,26 @@ export default {
             return { body: { source: "Transfermarkt", code, season: year, metric, rows, totalMatches: 0, nextOffset: 0, done: true, failedMatches: 0, unavailableMatches: 0, available: rows.length > 0 }, ttl: rows.length ? (year===seasonStartYear()?600:21600) : 120 };
           });
         } else {
-        // Kalıcı maç deposu varsa tüm sezon tek sorguda, sabit ve anında gelir; yoksa eski maç taramasına düşülür.
+        // Kalıcı depo yalnızca sezonun bütün tamamlanmış maçları işlendiğinde tam sezon sonucu sayılır.
+        // Kısmi depo yanıtı done:true olarak sunulmaz; eksikse güvenilir maç taramasına düşülür.
         let storeRes = null;
         if (PITCH_STORE_METRICS.has(metric)) {
           const topN = Math.max(60, Math.min(800, Number(q.get("top") || 60) || 60));
-          storeRes = await cachedPersist(env, "pitch:stat-leaders-store:v1:" + code + ":" + year + ":" + metric + ":" + topN, async () => {
+          storeRes = await cachedPersist(env, "pitch:stat-leaders-store:v2:" + code + ":" + year + ":" + metric + ":" + topN, async () => {
             const st = await pitchStoreLeaders(env, code, year, metric, topN);
-            if (!st) return { body: { __none: true }, ttl: 20 };
+            if (!st) return { body: { __none: true }, ttl: 15 };
+            const league = await pitchLeagueForCode(env, code, year);
+            const completedMatches = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
+            const expectedMatches = completedMatches.length;
+            const storedMatches = Math.max(0, Number(st.matches) || 0);
+            if (!expectedMatches || storedMatches < expectedMatches) {
+              return { body: { __incomplete: true, storedMatches, expectedMatches }, ttl: 10 };
+            }
             const config = PITCH_STAT_METRICS[metric];
             const rows = (Array.isArray(st.rows) ? st.rows : []).map(r => ({ ...r, logo: "", source: Number(r.estimatedMatches || 0) > 0 ? "PitchAPI + SkorHane tahmini" : "PitchAPI" }));
             await tmEnrichScoutingRows(env, rows);
-            const body = { code, league: "", season: year, metric, label: config.label, rows, offset: 0, nextOffset: Number(st.matches) || 0, totalMatches: Number(st.matches) || 0,
-              done: true, failedMatches: 0, unavailableMatches: 0, store: true, updatedAt: st.updatedAt || null };
+            const body = { code, league: league.name || "", season: year, metric, label: config.label, rows, offset: 0, nextOffset: expectedMatches, totalMatches: expectedMatches,
+              done: true, failedMatches: 0, unavailableMatches: 0, store: true, coverageComplete: true, storedMatches, expectedMatches, updatedAt: st.updatedAt || null };
             return { body, ttl: year === seasonStartYear() ? 120 : 21600 };
           }).catch(() => null);
           if (year >= seasonStartYear() - 1) {
@@ -12366,9 +12374,9 @@ export default {
             executionCtx.waitUntil(cachedPersist(env, "pitch:ingest-trigger:" + code + ":" + year, async () => ({ body: await pitchIngestLeague(env, code, year, 6), ttl: 180 })).catch(() => {}));
           }
         }
-        if (storeRes && storeRes.body && !storeRes.body.__none) { res = storeRes; }
+        if (storeRes && storeRes.body && !storeRes.body.__none && !storeRes.body.__incomplete) { res = storeRes; }
         else {
-        res = await cachedPersist(env, "pitch:stat-leaders:v9:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit + ":" + refreshToken, async () => {
+        res = await cachedPersist(env, "pitch:stat-leaders:v10:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit + ":" + refreshToken, async () => {
           const body=await pitchStatLeaderBatch(env,code,year,metric,offset,limit,refreshToken);
           return {body,ttl:Number(body&&body.failedMatches)>0?1:(year===seasonStartYear()?300:21600)};
         });
