@@ -7185,13 +7185,13 @@ function compareSeasonYear(value){
 function comparePlayerSeasonAggregate(rows,selectedSeason){
   const source=Array.isArray(rows)?rows:[];
   if(!source.length)return null;
-  let targetYear=compareSeasonYear(selectedSeason);
-  let matching=targetYear==null?[]:source.filter(row=>compareSeasonYear(row&&(row.s??row.season??row.season_id??row.seasonId??row.year))===targetYear);
-  if(!matching.length){
-    const years=source.map(row=>compareSeasonYear(row&&(row.s??row.season??row.season_id??row.seasonId??row.year))).filter(Number.isFinite);
-    targetYear=years.length?Math.max(...years):null;
-    matching=targetYear==null?source:source.filter(row=>compareSeasonYear(row&&(row.s??row.season??row.season_id??row.seasonId??row.year))===targetYear);
-  }
+  const requestedYear=compareSeasonYear(selectedSeason);
+  const years=source.map(row=>compareSeasonYear(row&&(row.s??row.season??row.season_id??row.seasonId??row.year))).filter(Number.isFinite);
+  const targetYear=requestedYear==null?(years.length?Math.max(...years):null):requestedYear;
+  const matching=targetYear==null?source:source.filter(row=>compareSeasonYear(row&&(row.s??row.season??row.season_id??row.seasonId??row.year))===targetYear);
+  // A requested season with no matching rows is genuinely unavailable. Never substitute another season.
+  if(requestedYear!=null&&!matching.length)return null;
+  if(!matching.length)return null;
   const unique=new Map();
   const timestamp=row=>{
     const value=Date.parse((row&&(row.updated_at??row.updatedAt??row.fetched_at??row.fetchedAt))??"");
@@ -7200,8 +7200,7 @@ function comparePlayerSeasonAggregate(rows,selectedSeason){
   for(const row of matching){
     const competition=String(row.competition_id??row.competitionId??row.competition_name??row.competitionName??row.competition??"unknown").trim().toLocaleLowerCase("tr-TR");
     const club=String(row.club_id??row.clubId??row.club_name??row.clubName??row.club??"all").trim().toLocaleLowerCase("tr-TR");
-    const key=competition+"|"+club;
-    const previous=unique.get(key);
+    const key=competition+"|"+club,previous=unique.get(key);
     if(!previous||timestamp(row)>=timestamp(previous))unique.set(key,row);
   }
   const rowsToSum=[...unique.values()];
@@ -7229,31 +7228,40 @@ function comparePlayerSeasonAggregate(rows,selectedSeason){
   return aggregate;
 }
 function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverride,selectedSeason){
-  const source=stats||info||{},profile=info||{},rows=Array.isArray(source.seasons)?source.seasons:Array.isArray(profile.seasons)?profile.seasons:[];
-  const totals=source.totals||profile.totals||source.currentSeasonStats||profile.currentSeasonStats||{};
-  const latest=comparePlayerSeasonAggregate(rows,null)||{};
-  const seasonText=String(selectedSeason||'');
-  const seasonRow=comparePlayerSeasonAggregate(rows,seasonText)||latest;
+  const source=stats||info||{},profile=info||{};
+  const rows=Array.isArray(source.seasons)?source.seasons:Array.isArray(profile.seasons)?profile.seasons:[];
+  const totals=source.totals||profile.totals||{};
+  const seasonText=String(selectedSeason||''),requestedYear=compareSeasonYear(seasonText),seasonScoped=requestedYear!=null;
+  const latest=seasonScoped?null:comparePlayerSeasonAggregate(rows,null);
+  let seasonRow=seasonScoped?comparePlayerSeasonAggregate(rows,seasonText):latest;
+  const currentStats=source.currentSeasonStats||profile.currentSeasonStats||null;
+  const profileYear=compareSeasonYear(source.pitchYear||profile.pitchYear||source.season||profile.season);
+  const currentStatsYear=compareSeasonYear(currentStats&&(currentStats.s??currentStats.season??currentStats.season_id??currentStats.year));
+  if(seasonScoped&&!seasonRow&&currentStats&&((currentStatsYear===requestedYear)||(currentStatsYear==null&&profileYear===requestedYear)))seasonRow=currentStats;
+  const seasonAvailable=!seasonScoped||!!seasonRow;
   const recent=Array.isArray(recentOverride)?recentOverride:(Array.isArray(source.recentMatches)?source.recentMatches:Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
-  const summary=Array.isArray(metricSummaryOverride)&&metricSummaryOverride.length?metricSummaryOverride:(Array.isArray(source.pitchRecentMetricSummary)?source.pitchRecentMetricSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:playerMetricSummaryFromMatches(recent)));
+  const summary=Array.isArray(metricSummaryOverride)?metricSummaryOverride:(seasonScoped?[]:(Array.isArray(source.pitchRecentMetricSummary)?source.pitchRecentMetricSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:playerMetricSummaryFromMatches(recent))));
   const ratings=recent.filter(row=>row&&row.rating!=null&&row.rating!==''&&Number.isFinite(Number(row.rating))).map(row=>Number(row.rating));
   const skorRatings=recent.filter(row=>row&&row.skorHaneRating!=null&&row.skorHaneRating!==''&&Number.isFinite(Number(row.skorHaneRating))).map(row=>Number(row.skorHaneRating));
   const history=Array.isArray(source.marketValueHistory)?source.marketValueHistory:Array.isArray(profile.marketValueHistory)?profile.marketValueHistory:[];
   const price=source.currentMarketValueEur||source.current_market_value_eur||profile.currentMarketValueEur||profile.current_market_value_eur||history[0]&&(history[0].valueEur||history[0].value_eur||history[0].marketValue)||null;
-  const get=keys=>{for(const key of keys){const value=seasonRow[key]??totals[key]??source[key]??profile[key];if(value!=null&&value!=='')return value;}return null;};
+  const get=keys=>{
+    const sources=seasonScoped?[seasonRow]:[seasonRow,totals,source,profile];
+    if(seasonScoped&&!seasonAvailable)return null;
+    for(const candidate of sources)for(const key of keys){const value=candidate&&candidate[key];if(value!=null&&value!=='')return value;}
+    return null;
+  };
   const norm=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
   const metricMap=new Map();
   for(const group of summary)for(const metric of Array.isArray(group&&group.metrics)?group.metrics:[]){
-    const key=norm(metric&&metric.key||metric&&metric.label);
-    if(key)metricMap.set(key,metric);
+    const key=norm(metric&&metric.key||metric&&metric.label);if(key)metricMap.set(key,metric);
   }
   const metrics={},metricCoverage={},metricTypes={};
   for(const [key,aliases,label] of PLAYER_COMPARE_METRICS){
-    let found=null;
-    for(const alias of aliases){found=metricMap.get(norm(alias));if(found)break;}
+    let found=null;for(const alias of aliases){found=metricMap.get(norm(alias));if(found)break;}
     const raw=found&&(found.average??found.value??found.total),value=raw==null||raw===''?null:Number(raw);
     metrics[key]=value!=null&&Number.isFinite(value)?value:null;
-    metricCoverage[key]=found?Math.max(0,Number(found.matches)||0):0;
+    metricCoverage[key]=found?Math.max(0,Number(found.availableMatches??found.matches)||0):0;
     metricTypes[key]=String(found&&found.type||'number');
   }
   const recentGoals=recent.reduce((sum,row)=>sum+(Number(row&&row.goals)||0),0),recentAssists=recent.reduce((sum,row)=>sum+(Number(row&&row.assists)||0),0);
@@ -7263,12 +7271,12 @@ function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverri
   return {
     name:playerName,
     photo:profile.player&&profile.player.photos&&profile.player.photos[0]||profile.player&&profile.player.logo||item.photo||item.logo||'',
-    team:profile.currentTeamName||profile.bio&& (profile.bio['Şu Anki Takım']||profile.bio['Takım'])||item.team||'',
+    team:profile.currentTeamName||profile.bio&&(profile.bio['Şu Anki Takım']||profile.bio['Takım'])||item.team||'',
     position:profile.bio&&profile.bio['Mevki']||item.pos||item.position||'',
-    matches:appearances!=null?appearances:(recent.length||null),
-    goals:goals!=null?goals:(recent.length?recentGoals:null),
-    assists:assists!=null?assists:(recent.length?recentAssists:null),
-    minutes:minutes!=null?minutes:(recent.some(row=>row&&row.minutes!=null)?recent.reduce((sum,row)=>sum+(Number(row.minutes)||0),0):null),
+    matches:appearances!=null?appearances:(!seasonScoped&&recent.length?recent.length:null),
+    goals:goals!=null?goals:(!seasonScoped&&recent.length?recentGoals:null),
+    assists:assists!=null?assists:(!seasonScoped&&recent.length?recentAssists:null),
+    minutes:minutes!=null?minutes:(!seasonScoped&&recent.some(row=>row&&row.minutes!=null)?recent.reduce((sum,row)=>sum+(Number(row.minutes)||0),0):null),
     rating:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,
     ratingMatches:ratings.length,
     skorHaneRating:skorRatings.length?skorRatings.reduce((a,b)=>a+b,0)/skorRatings.length:null,
@@ -7276,7 +7284,8 @@ function comparePlayerMetrics(info,stats,item,recentOverride,metricSummaryOverri
     marketValue:price,
     metrics,metricCoverage,metricTypes,
     recentMatchCount:recent.length,
-    season:seasonText||source.pitchYear||profile.pitchYear||source.season||profile.season||seasonRow.s||seasonRow.season||null,
+    season:seasonText||source.pitchYear||profile.pitchYear||source.season||profile.season||seasonRow&&(seasonRow.s||seasonRow.season)||null,
+    seasonAvailable,
     metricSummary:summary
   };
 }
@@ -7286,17 +7295,21 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
   const team=String(profile.currentTeamName||bio['Şu Anki Takım']||bio['Takım']||item.team||item.teamName||'').trim();
   const code=String(profile.pitchCode||item.pitchCode||item.pitchLeagueCode||item.leagueCode||guessPitchCodeFromTeam(team)||'').trim();
   const rawPitchId=String(item.pitchId||item.pitchPlayerId||'').trim(),pitchId=/^p_[A-Za-z0-9]+$/.test(rawPitchId)?rawPitchId:'';
-  let matches=Array.isArray(existingMatches)?existingMatches:(Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
-  let summary=Array.isArray(existingSummary)?existingSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:[]);
-  const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));
+  const requestedYear=compareSeasonYear(season),profileYear=compareSeasonYear(profile.pitchYear||profile.season);
+  const canReuseProfileMatches=requestedYear==null||profileYear===requestedYear;
+  let matches=canReuseProfileMatches?(Array.isArray(existingMatches)?existingMatches:(Array.isArray(profile.recentMatches)?profile.recentMatches:[])):[];
+  let summary=canReuseProfileMatches?(Array.isArray(existingSummary)?existingSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:[])):[];
   const hasIdentity=!!tmId||!!(code&&team&&item.name)||!!(pitchId&&code);
   if(hasIdentity){
     try{
-      const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36'});
+      const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36',v:'4'});
       const result=await api('/pitch-player-recent?'+params.toString());
-      if(Array.isArray(result&&result.matches)&&result.matches.length)matches=result.matches;
-      if(Array.isArray(result&&result.metricSummary)&&result.metricSummary.length)summary=result.metricSummary;
-    }catch(_){}
+      const resultYear=compareSeasonYear(result&&(result.seasonStartYear??result.season));
+      if(requestedYear==null||resultYear===requestedYear){
+        matches=Array.isArray(result&&result.matches)?result.matches:[];
+        summary=Array.isArray(result&&result.metricSummary)?result.metricSummary:playerMetricSummaryFromMatches(matches);
+      }else{matches=[];summary=[];}
+    }catch(_){if(!canReuseProfileMatches){matches=[];summary=[];}}
   }
   return comparePlayerMetrics(profile,profile,item,matches,summary,season);
 }
@@ -7324,7 +7337,9 @@ function renderComparisonTable(type,first,second){
   };
   const photo=item=>item.photo?'<img src="'+esc(item.photo)+'" alt="" loading="eager">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
   const heading='<div class="compare-result-grid"><div class="compare-person-card">'+photo(first)+'<b>'+esc(first.name||"—")+'</b><small>'+esc(first.team||'')+'</small></div><div class="compare-person-card">'+photo(second)+'<b>'+esc(second.name||"—")+'</b><small>'+esc(second.team||'')+'</small></div></div>';
-  const notice=type==="player"?'<div class="compare-data-note">Her metrik kendi yayımlandığı maç sayısıyla hesaplanır. Eksik veri “—” olarak kalır; iki oyuncu aynı sezon ve aynı metrik kapsamıyla karşılaştırılır.</div>':'';
+  const missingSeason=type==="player"?[first,second].filter(item=>item.seasonAvailable===false).map(item=>item.name).filter(Boolean):[];
+  const notice=type==="player"?'+'<div class="compare-data-note">Her metrik kendi yayımlandığı maç sayısıyla hesaplanır. Eksik veri “—” olarak kalır; iki oyuncu aynı sezon ve aynı metrik kapsamıyla karşılaştırılır.'+(missingSeason.length?'<br>'+esc(missingSeason.join(', '))+' için seçilen sezonda doğrulanmış sezon toplamı yok; farklı sezondan değer kullanılmadı.':'')+'</div>':'';
+
   return heading+notice+'<div class="compare-metric-table">'+labels.map(([field,label])=>'<div class="compare-metric-row"><span>'+label+'</span><b>'+cell(first,field)+'</b><b>'+cell(second,field)+'</b></div>').join("")+'</div>';
 }
 let comparisonState=null;
