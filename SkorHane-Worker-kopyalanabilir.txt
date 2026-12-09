@@ -12562,7 +12562,7 @@ export default {
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        const cacheKey = "player-recent:v21:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
+        const cacheKey = "player-recent:v22:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cachedPersist(env, cacheKey, async () => {
           let pitchResult=null,pitchError="";
           try{
@@ -12596,20 +12596,21 @@ export default {
           if(tmId){try{tmResult=await tmPlayerRecentMatches(env,tmId,year,36);}catch(error){if(!pitchResult||!pitchResult.matches||!pitchResult.matches.length)throw error;}}
           const tmRows=Array.isArray(tmResult.matches)?tmResult.matches:[];
           const pitchRows=Array.isArray(pitchResult&&pitchResult.matches)?pitchResult.matches:[];
+          const pitchHistoryPartial=!!(pitchResult&&(pitchResult.historyPartial||Number(pitchResult.diagnostics&&pitchResult.diagnostics.failedMatches)>0));
           let crossRows=tmRows,crossMetricSummary=[];
           if(tmRows.length&&pitchApiKey(env)){
             try{const cross=await pitchEnrichRecentAppearances(env,tmRows,playerName,playerId,year);
               crossRows=cross.matches||tmRows;crossMetricSummary=cross.metricSummary||[];}
             catch(error){pitchError=pitchError||String(error&&error.message||error);}
           }
-          if(!pitchRows.length)return {body:{matches:crossRows.slice(0,outputLimit),metricSummary:crossMetricSummary,seasonStartYear:year,historyPartial:!!(pitchResult&&pitchResult.historyPartial),historyStoredMatches:Number(pitchResult&&pitchResult.historyStoredMatches)||0,
+          if(!pitchRows.length)return {body:{matches:crossRows.slice(0,outputLimit),metricSummary:crossMetricSummary,seasonStartYear:year,historyPartial:pitchHistoryPartial,historyStoredMatches:Number(pitchResult&&pitchResult.historyStoredMatches)||0,
             source:crossRows.some(row=>row.pitchMatchId)?"PitchAPI + Transfermarkt":tmRows.length?"Transfermarkt":"",
             available:crossRows.length>0,message:crossRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError,
             seasonStats:pitchResult&&pitchResult.seasonStats||null,
-            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,tmMatches:tmRows.length,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:year===seasonStartYear()?(tmRows.length&&!pitchError?300:45):tmRows.length?600:120};
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,tmMatches:tmRows.length,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:pitchHistoryPartial?15:(year===seasonStartYear()?(tmRows.length&&!pitchError?300:45):tmRows.length?600:120)};
           // Legacy regression marker: metricSummary:pitchPlayerMetricSummary(pitchRows); actual 36-match profile history summary uses only the newest 13 rows.
-          if(!tmRows.length)return {body:{...pitchResult,seasonStartYear:year,metricSummary:pitchPlayerMetricSummary(pitchRows.slice(0,13)),source:"PitchAPI",available:true,
-            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics}}:{})},ttl:300};
+          if(!tmRows.length)return {body:{...pitchResult,seasonStartYear:year,historyPartial:pitchHistoryPartial,metricSummary:pitchPlayerMetricSummary(pitchRows.slice(0,13)),source:"PitchAPI",available:true,
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics}}:{})},ttl:pitchHistoryPartial?15:300};
           const byKey=new Map(crossRows.map(row=>[String(row.date||"")+"|"+pitchNorm(row.opponent||""),row]));
           const merged=pitchRows.map(row=>{
             const key=String(row.date||"")+"|"+pitchNorm(row.opponent||""),tm=byKey.get(key);
@@ -12620,9 +12621,9 @@ export default {
           const used=new Set(merged.map(row=>String(row.date||"")+"|"+pitchNorm(row.opponent||"")));
           const combined=merged.concat(crossRows.filter(row=>!used.has(String(row.date||"")+"|"+pitchNorm(row.opponent||""))))
             .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,outputLimit);
-          return {body:{matches:combined,seasonStartYear:year,historyPartial:!!(pitchResult&&pitchResult.historyPartial),historyStoredMatches:Number(pitchResult&&pitchResult.historyStoredMatches)||0,metricSummary:pitchPlayerMetricSummary(combined.slice(0,13))||crossMetricSummary,
+          return {body:{matches:combined,seasonStartYear:year,historyPartial:pitchHistoryPartial,historyStoredMatches:Number(pitchResult&&pitchResult.historyStoredMatches)||0,metricSummary:pitchPlayerMetricSummary(combined.slice(0,13))||crossMetricSummary,
             seasonStats:pitchResult.seasonStats||null,source:"Transfermarkt + PitchAPI",available:combined.length>0,
-            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:year===seasonStartYear()?45:300};
+            ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:pitchHistoryPartial?15:(year===seasonStartYear()?45:300)};
         });
       } else if (p === "/pitch-player-resolve") {
         const name = (q.get("name") || "").trim().slice(0, 100);
