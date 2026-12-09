@@ -9897,7 +9897,7 @@ async function pitchMatchLookup(env, code, date, home, away, seasonYear, forceRe
 }
 function pitchAdvancedMetricNumber(row, metric) {
   const paths = {
-    keypasses:[["passing","key_passes"],["passing","key_passes_completed"],["key_passes"],["key_passes_completed"],["chance_creation","key_passes"]],
+    keypasses:[["passing","key_passes"],["creation","chances_created"],["passing","key_passes_completed"],["key_passes"],["key_passes_completed"],["chances_created"],["chancesCreated"],["chance_creation","key_passes"]],
     xg:[["attacking","expected_goals"],["attacking","xg"],["expected_goals"],["expectedGoals"],["xg"],["attack","xg"]],
     xa:[["creation","expected_assists"],["creation","xA"],["expected_assists"],["expectedAssists"],["xa"],["xA"]],
     shots:[["attacking","total_shots"],["attacking","shots"],["total_shots"],["totalShots"],["shots","total"],["shots"]],
@@ -9918,7 +9918,7 @@ function pitchAdvancedMetricNumber(row, metric) {
     if(value!=null&&value!==""&&Number.isFinite(Number(value)))return Number(value);
   }
   const aliases={
-    keypasses:["key_passes","keypasses","key passes"],
+    keypasses:["key_passes","keypasses","key passes","chances_created","chances created","chancesCreated","key_passes_completed","key passes completed"],
     xg:["expected_goals","expected goals","xg"],
     xa:["expected_assists","expected assists","xa","xA"],
     shots:["total_shots","total shots","shots"],
@@ -10281,7 +10281,8 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   const league = await pitchLeagueForCode(env, code, year);
   const matches = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
   // Keep each Worker invocation below Cloudflare's subrequest ceiling.
-  const size = Math.max(1, Math.min(8, Number(requestedLimit) || 8)), batch = matches.slice(offset, offset + size);
+  const requestedSize=Math.max(1,Math.min(8,Number(requestedLimit)||8));
+  const size=Math.min(metric==="rating"?4:8,requestedSize),batch=matches.slice(offset,offset+size);
   const map = new Map(); let failedMatches = 0, unavailableMatches = 0;
   const settled = await Promise.allSettled(batch.map(async match => {
     const id = String(match && match.id || ""); if (!id) return [];
@@ -10328,16 +10329,27 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
       }
       const ratingById=new Map(),ratingByName=new Map();let apiRatingRows=[];
       if(metric==="rating"){
-        try{
-          const advanced=await cached("pitch:stat-rating-advanced:v6:"+id+(refreshToken?":refresh:"+String(refreshToken):""),async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:pitchMatchStatsCacheTtl(match)}));
-          for(const a of pitchUnwrapList(advanced.body,["players","statistics"])){
-            const ap=a&&(a.player||a.person)||{},aid=String(ap.id||ap.player_id||a.player_id||a.playerId||""),an=pitchNorm(ap.name||ap.full_name||ap.short_name||a.player_name||""),ar=pitchMetricValue(a,["rating","rating_title","average_rating"]);
-            if(ar==null||!Number.isFinite(Number(ar))||Number(ar)<=0)continue;
-            const info=Number(ar);if(aid)ratingById.set(aid,info);if(an)ratingByName.set(an,info);
+        const validRating=value=>value!=null&&Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=10;
+        const standardNeedsFallback=standardStatRows.some(row=>!validRating(pitchMetricValue(row,["rating","rating_title","average_rating"])));
+        // Standard /players contains the official rating for most fixtures.
+        // Only fetch advanced analytics when those rows actually lack a usable rating.
+        if(standardNeedsFallback){
+          try{
+            const advanced=await cached("pitch:stat-rating-advanced:v7:"+id+(refreshToken?":refresh:"+String(refreshToken):""),async()=>({body:await pitchApiJSONRetry(env,"/v1/matches/"+encodeURIComponent(id)+"/advanced/players"),ttl:pitchMatchStatsCacheTtl(match)}));
+            for(const a of pitchUnwrapList(advanced.body,["players","statistics"])){
+              const ap=a&&(a.player||a.person)||{},aid=String(ap.id||ap.player_id||a.player_id||a.playerId||a.id||""),an=pitchNorm(ap.name||ap.full_name||ap.short_name||a.player_name||a.name||a.full_name||""),ar=pitchMetricValue(a,["rating","rating_title","average_rating"]);
+              if(!validRating(ar))continue;
+              const info=Number(ar);if(aid)ratingById.set(aid,info);if(an)ratingByName.set(an,info);
+            }
+          }catch(_){}
+          const stillMissing=standardStatRows.some(row=>{
+            const player=row&&(row.player||row.person)||{},rid=String(player.id||player.player_id||row.player_id||row.playerId||row.id||""),rname=pitchNorm(player.name||player.full_name||player.short_name||row.player_name||row.name||"");
+            const direct=pitchMetricValue(row,["rating","rating_title","average_rating"]);
+            return !validRating(direct)&&!validRating(ratingById.get(rid)??ratingByName.get(rname));
+          });
+          if(stillMissing&&apiFootballKey(env)){
+            apiRatingRows=await pitchApiFootballRatingsForMatch(env,{...match,status:"FT",time_utc:pitchDateString(match)},match).catch(()=>[]);
           }
-        }catch(_){}
-        if(standardStatRows.some(row=>{const v=pitchMetricValue(row,["rating","rating_title","average_rating"]);return v==null||!Number.isFinite(Number(v))||Number(v)<=0;})||!ratingById.size){
-          apiRatingRows=await pitchApiFootballRatingsForMatch(env,{...match,status:"FT",time_utc:pitchDateString(match)},match).catch(()=>[]);
         }
       }
       rows = metricSourceRows.map(row => {
@@ -12352,22 +12364,31 @@ export default {
         let storeRes = null;
         if (PITCH_STORE_METRICS.has(metric)) {
           const topN = Math.max(60, Math.min(800, Number(q.get("top") || 60) || 60));
-          storeRes = await cachedPersist(env, "pitch:stat-leaders-store:v2:" + code + ":" + year + ":" + metric + ":" + topN, async () => {
+          storeRes = await cachedPersist(env, "pitch:stat-leaders-store:v3:" + code + ":" + year + ":" + metric + ":" + topN + ":" + refreshToken, async () => {
             const st = await pitchStoreLeaders(env, code, year, metric, topN);
             if (!st) return { body: { __none: true }, ttl: 15 };
             const league = await pitchLeagueForCode(env, code, year);
             const completedMatches = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
             const expectedMatches = completedMatches.length;
             const storedMatches = Math.max(0, Number(st.matches) || 0);
-            if (!expectedMatches || storedMatches < expectedMatches) {
-              return { body: { __incomplete: true, storedMatches, expectedMatches }, ttl: 10 };
-            }
+            if (!expectedMatches) return {body:{__incomplete:true,storedMatches,expectedMatches},ttl:10};
             const config = PITCH_STAT_METRICS[metric];
             const rows = (Array.isArray(st.rows) ? st.rows : []).map(r => ({ ...r, logo: "", source: Number(r.estimatedMatches || 0) > 0 ? "PitchAPI + SkorHane tahmini" : "PitchAPI" }));
-            await tmEnrichScoutingRows(env, rows);
-            const body = { code, league: league.name || "", season: year, metric, label: config.label, rows, offset: 0, nextOffset: expectedMatches, totalMatches: expectedMatches,
-              done: true, failedMatches: 0, unavailableMatches: 0, store: true, coverageComplete: true, storedMatches, expectedMatches, updatedAt: st.updatedAt || null };
-            return { body, ttl: year === seasonStartYear() ? 120 : 21600 };
+            const coverageComplete=storedMatches>=expectedMatches;
+            if(!coverageComplete){
+              if(storedMatches>0&&year>=seasonStartYear()-1){
+                await tmEnrichScoutingRows(env,rows);
+                const body={code,league:league.name||"",season:year,metric,label:config.label,rows,offset:0,nextOffset:expectedMatches,totalMatches:expectedMatches,
+                  done:true,failedMatches:0,unavailableMatches:0,store:true,partial:true,coverageComplete:false,
+                  storedMatches,expectedMatches,pendingMatches:Math.max(0,expectedMatches-storedMatches),updatedAt:st.updatedAt||null};
+                return {body,ttl:20};
+              }
+              return {body:{__incomplete:true,storedMatches,expectedMatches},ttl:10};
+            }
+            await tmEnrichScoutingRows(env,rows);
+            const body={code,league:league.name||"",season:year,metric,label:config.label,rows,offset:0,nextOffset:expectedMatches,totalMatches:expectedMatches,
+              done:true,failedMatches:0,unavailableMatches:0,store:true,partial:false,coverageComplete:true,storedMatches,expectedMatches,updatedAt:st.updatedAt||null};
+            return {body,ttl:year===seasonStartYear()?120:21600};
           }).catch(() => null);
           if (year >= seasonStartYear() - 1) {
             // Her istekte (3 dk'da en fazla bir kez) yeni biten maçları arka planda depoya işle.
@@ -12376,7 +12397,7 @@ export default {
         }
         if (storeRes && storeRes.body && !storeRes.body.__none && !storeRes.body.__incomplete) { res = storeRes; }
         else {
-        res = await cachedPersist(env, "pitch:stat-leaders:v10:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit + ":" + refreshToken, async () => {
+        res = await cachedPersist(env, "pitch:stat-leaders:v11:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + metric + ":" + offset + ":" + limit + ":" + refreshToken, async () => {
           const body=await pitchStatLeaderBatch(env,code,year,metric,offset,limit,refreshToken);
           return {body,ttl:Number(body&&body.failedMatches)>0?1:(year===seasonStartYear()?300:21600)};
         });

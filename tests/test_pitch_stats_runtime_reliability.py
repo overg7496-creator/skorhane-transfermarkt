@@ -126,14 +126,43 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
 
     def test_stat_leader_store_is_used_only_when_every_completed_match_is_ingested(self):
         route = self.section(self.worker, '} else if (p === "/pitch-stat-leaders")', '} else if (p === "/pitch-ingest")')
-        self.assertIn("pitch:stat-leaders-store:v2:", route)
+        self.assertIn("pitch:stat-leaders-store:v3:", route)
         self.assertIn("const expectedMatches = completedMatches.length", route)
         self.assertIn("const storedMatches = Math.max(0, Number(st.matches) || 0)", route)
         self.assertIn("storedMatches < expectedMatches", route)
         self.assertIn("__incomplete: true", route)
         self.assertIn("!storeRes.body.__incomplete", route)
         self.assertIn("coverageComplete: true", route)
-        self.assertIn("pitch:stat-leaders:v10:", route)
+        self.assertIn("pitch:stat-leaders:v11:", route)
+
+    def test_rating_fallback_is_conditional_and_rating_pages_are_bounded(self):
+        batch = self.section(self.worker, "async function pitchStatLeaderBatch(", "// Haftanın takımı:")
+        self.assertIn("standardNeedsFallback", batch)
+        self.assertIn("if(standardNeedsFallback)", batch)
+        self.assertIn("if(stillMissing&&apiFootballKey(env))", batch)
+        self.assertIn('metric==="rating"?4:8', batch)
+        self.assertNotIn("||!ratingById.size", batch)
+
+    def test_partial_stat_pages_keep_valid_rows_and_refresh_after_ingestion(self):
+        loader = self.section(self.html, "function schedulePitchMetricPartialRefresh(", "function leagueTeamRateRows(")
+        self.assertIn("185000", loader)
+        self.assertIn("my.pitchMetricPartialByKey[metric]", loader)
+        self.assertIn("lastPartial", loader)
+        self.assertIn("partialScan:true", loader)
+        self.assertIn("failedMatchesTotal>0", loader)
+        self.assertIn("schedulePitchMetricPartialRefresh(my,metric,season)", loader)
+        self.assertIn("data.coverageComplete!==false", self.html)
+
+    def test_key_pass_reads_documented_pitchapi_fields_and_marks_old_rows_stale(self):
+        helper = self.section(self.worker, "function pitchAdvancedMetricNumber(", "function pitchExpectedMissingAnalytics(")
+        self.assertIn('["creation","chances_created"]', helper)
+        self.assertIn('["passing","key_passes"]', helper)
+        self.assertIn('"chances_created"', helper)
+        migration = (ROOT / "database" / "043_pitch_analytics_version.sql").read_text(encoding="utf-8")
+        self.assertIn("analytics_version >= 2", migration)
+        self.assertIn("analytics_version = 2", migration)
+        self.assertIn("m.analytics_version >= 2", migration)
+        self.assertIn("when 'keypasses'", migration)
 
     def test_player_metric_loads_use_two_bounded_workers_and_bypass_old_browser_cache_keys(self):
         loader = self.section(self.html, "async function loadPitchStatLeaders(my,metric)", "function leagueTeamRateRows(")
