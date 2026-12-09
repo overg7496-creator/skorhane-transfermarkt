@@ -1500,7 +1500,7 @@ function skCacheGood(path,data){
   if(/^\/pitch-league-history/.test(path))return Array.isArray(data.champions)&&data.champions.length>0&&data.champions.every(item=>item&&item.available);
   if(/^\/tm-league-achievements/.test(path))return data.available===true;
   if(/^\/tm-league-data/.test(path))return data.found===true;
-  if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&data.partial!==true&&data.coverageComplete!==false&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
+  if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&data.rows.length>0&&data.partial!==true&&data.coverageComplete!==false&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
   if(/^\/tm-team-data/.test(path))return data.found===true;
   if(/^\/pitch-fixtures/.test(path))return Array.isArray(data.fixtures)&&data.fixtures.length>0;
   if(/^\/pitch-week-team/.test(path))return Number(data.failedMatches||0)===0&&Array.isArray(data.bestEleven)&&data.bestEleven.length>0;
@@ -5364,7 +5364,7 @@ async function loadPitchStatLeaders(my,metric){
     for(let attempt=0;attempt<3;attempt++){
       try{
         const refresh=my.pitchStatsRefresh?'&refresh='+encodeURIComponent(my.pitchStatsRefresh):'';
-        const page=await api('/pitch-stat-leaders?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&metric='+encodeURIComponent(metric)+'&offset='+off+'&limit=8&v=2'+refresh,60000);
+        const page=await api('/pitch-stat-leaders?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&metric='+encodeURIComponent(metric)+'&offset='+off+'&limit=8&v=3'+refresh,60000);
         if(Number(page&&page.failedMatches)>0){
           lastPartial=page;lastError=new Error(Number(page.failedMatches)+' maçın '+metric+' verisi alınamadı.');
           if(attempt<2){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}

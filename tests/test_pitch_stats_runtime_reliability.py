@@ -61,7 +61,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
     def test_live_stat_routes_bypass_route_cache_and_do_not_cache_incomplete_batches(self):
         for token in (
             "pitch-leaders:v6:",
-            "pitch:stat-leaders:v10:",
+            "pitch:stat-leaders:v11:",
             "pitch:week-team:v17:",
             "pitch:team-stats:v17:",
             "Number(body&&body.failedMatches)>0?1:",
@@ -168,7 +168,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         loader = self.section(self.html, "async function loadPitchStatLeaders(my,metric)", "function leagueTeamRateRows(")
         self.assertIn("activeMetricCount>=2", loader)
         self.assertIn("pitchMetricActiveKeys[metric]=true", loader)
-        self.assertIn("'&limit=8&v=2'+refresh", loader)
+        self.assertIn("'&limit=8&v=3'+refresh", loader)
         self.assertIn("while(Object.values(activeKeys).filter(Boolean).length<2&&queue.length)", loader)
         self.assertIn("delete my.pitchMetricActiveKeys[metric]", loader)
         self.assertIn("my.pitchMetricActiveKeys={}", self.html)
