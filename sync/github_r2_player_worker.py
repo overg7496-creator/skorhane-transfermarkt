@@ -270,7 +270,7 @@ def main():
     # fetch-if-missing logic, which only downloads missing/corrupt objects.
     pending = []
     skipped_completed = 0
-    for i, player in pending:
+    for i, player in owned:
         pid = str(player["id"])
         if player_archive_complete(pid):
             skipped_completed += 1
