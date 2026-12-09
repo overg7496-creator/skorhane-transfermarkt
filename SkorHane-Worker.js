@@ -10308,7 +10308,7 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
   const league = await pitchLeagueForCode(env, code, year);
   const matches = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
   // Keep each Worker invocation below Cloudflare's subrequest ceiling.
-  const requestedSize=Math.max(1,Math.min(8,Number(requestedLimit)||8));
+  const requestedSize = Math.max(1, Math.min(8, Number(requestedLimit) || 8));
   const size=Math.min(metric==="rating"?4:8,requestedSize),batch=matches.slice(offset,offset+size);
   const map = new Map(); let failedMatches = 0, unavailableMatches = 0;
   const settled = await Promise.allSettled(batch.map(async match => {
@@ -12406,7 +12406,7 @@ export default {
               if(storedMatches>0&&year>=seasonStartYear()-1){
                 await tmEnrichScoutingRows(env,rows);
                 const body={code,league:league.name||"",season:year,metric,label:config.label,rows,offset:0,nextOffset:expectedMatches,totalMatches:expectedMatches,
-                  done:true,failedMatches:0,unavailableMatches:0,store:true,partial:true,coverageComplete:false,
+                  done:true,failedMatches:0,unavailableMatches:0,store:true,partial:true,coverageComplete: false,
                   storedMatches,expectedMatches,pendingMatches:Math.max(0,expectedMatches-storedMatches),updatedAt:st.updatedAt||null};
                 return {body,ttl:20};
               }
@@ -12414,7 +12414,7 @@ export default {
             }
             await tmEnrichScoutingRows(env,rows);
             const body={code,league:league.name||"",season:year,metric,label:config.label,rows,offset:0,nextOffset:expectedMatches,totalMatches:expectedMatches,
-              done:true,failedMatches:0,unavailableMatches:0,store:true,partial:false,coverageComplete:true,storedMatches,expectedMatches,updatedAt:st.updatedAt||null};
+              done:true,failedMatches:0,unavailableMatches:0,store:true,partial:false,coverageComplete: true,storedMatches,expectedMatches,updatedAt:st.updatedAt||null};
             return {body,ttl:year===seasonStartYear()?120:21600};
           }).catch(() => null);
           if (year >= seasonStartYear() - 1) {
