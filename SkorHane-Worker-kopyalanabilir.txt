@@ -12439,8 +12439,11 @@ export default {
         // Tanılama: bir maçın gelişmiş oyuncu satırlarındaki alan adlarını gösterir (xG/xA hangi anahtarla geliyor?).
         const id = (q.get("id") || "").trim();
         if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return json({ error: "Geçersiz maç kimliği." }, 400);
-        const body = await pitchApiJSONRetry(env, "/v1/matches/" + encodeURIComponent(id) + "/advanced/players");
-        const rows = pitchUnwrapList(body, ["players", "player_stats", "statistics"]);
+        const kind = q.get("kind") === "players" ? "/players" : "/advanced/players";
+        const body = await pitchApiJSONRetry(env, "/v1/matches/" + encodeURIComponent(id) + kind);
+        let rows = pitchUnwrapList(body, ["players", "player_stats", "statistics"]);
+        if (q.get("gk") === "1") rows = rows.filter(r => r && r.goalkeeping && typeof r.goalkeeping === "object" && Object.keys(r.goalkeeping).length);
+        if (q.get("attacker") === "1") rows = rows.filter(r => r && r.carrying && Number(r.carrying.take_ons) > 0);
         const flat = (o, pre = "", out = []) => { for (const [k, v] of Object.entries(o || {})) { if (v && typeof v === "object" && !Array.isArray(v)) flat(v, pre + k + ".", out); else out.push(pre + k); } return out; };
         return json({ rows: rows.length, keys: rows[0] ? flat(rows[0]).slice(0, 120) : [], sample: rows[0] || null }, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-week-team") {
