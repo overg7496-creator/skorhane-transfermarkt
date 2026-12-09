@@ -12427,6 +12427,7 @@ export default {
         if (year >= seasonStartYear() - 1) {
           executionCtx.waitUntil(cachedPersist(env, "pitch:ingest-trigger:" + code + ":" + year, async () => ({ body: await pitchIngestLeague(env, code, year, 6), ttl: 180 })).catch(() => {}));
         }
+        }
       } else if (p === "/pitch-ingest") {
         // GitHub Actions (her 10 dk) ve arka plan tetikleyicileri tarafından çağrılır: biten maçları kalıcı depoya işler.
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
