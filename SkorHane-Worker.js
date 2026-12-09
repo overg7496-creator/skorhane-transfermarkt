@@ -8274,13 +8274,7 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
     const rating=val(["rating","rating_title","average_rating"]);
     const skorHaneRating=pitchCalculatedPlayerRating({raw:row},false);
     let statGroups=pitchPlayerStatsGroupsFromLine(row);
-    const normalMetricCount=statGroups.reduce((sum,group)=>sum+(group.metrics||[]).length,0);
-    if(normalMetricCount<5){
-      try{
-        const advancedLine=await pitchAdvancedPlayerLine(env,matchId,player.id||row.player_id||"",playerName,teamName);
-        if(advancedLine)statGroups=pitchMergePlayerStatGroups(statGroups,pitchAdvancedPlayerStatsGroupsFromLine(advancedLine));
-      }catch(_){}
-    }
+
     if(rating!=null)diagnostics.ratedLines++;
     if(statGroups.length)diagnostics.linesWithStats++;
     return {
@@ -8304,6 +8298,17 @@ async function pitchPlayerRecentBatch(env, playerId, playerName, teamName, code,
   const allPlayerMatches = settled.filter(item => item.status === "fulfilled" && item.value).map(item => item.value)
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   const matches = allPlayerMatches.slice(0, 13);
+  // Advanced payloads are expensive: enrich only the 13 appearances actually shown
+  // in the profile, not every matching fixture from the 60-match discovery window.
+  const advancedCandidates=matches.filter(appearance=>(appearance.statGroups||[]).reduce((sum,group)=>sum+(group.metrics||[]).length,0)<5&&appearance.id&&appearance.player);
+  const advancedSettled=await pitchAllSettledLimit(advancedCandidates,3,async appearance=>{
+    const advancedLine=await pitchAdvancedPlayerLine(env,appearance.id,appearance.player.id,appearance.player.name,appearance.team);
+    if(!advancedLine)return false;
+    appearance.statGroups=pitchMergePlayerStatGroups(appearance.statGroups,pitchAdvancedPlayerStatsGroupsFromLine(advancedLine));
+    return true;
+  });
+  diagnostics.advancedLookups=advancedCandidates.length;
+  diagnostics.advancedEnrichedMatches=advancedSettled.filter(item=>item.status==="fulfilled"&&item.value===true).length;
   diagnostics.failedMatches=settled.filter(item=>item.status==="rejected").length;
   diagnostics.matchedFixtures=allPlayerMatches.length;
   const rated = allPlayerMatches.filter(item => item.rating != null && Number.isFinite(Number(item.rating)));
@@ -10221,6 +10226,28 @@ async function pitchIngestLeague(env, code, year, maxMatches = 8) {
   return { code, year: Number(year), league: league.name, season: league.season, completed: completed.length, stored: known.size + rows.length, ingested: rows.length, failed, remaining: Math.max(0, missing.length - rows.length), errors };
 }
 // Depodaki (sk_pitch_matches) satırlardan oyuncunun son maçlarını mevcut maç biçiminde üretir; takım adı eşleşmesine bağlı değildir.
+function pitchMergeRecentPlayerRows(primary,secondary,limit=13){
+  const byKey=new Map();
+  const keyOf=(row,index)=>{
+    const id=String(row&&row.id||row&&row.matchId||"");if(id)return "id:"+id;
+    const date=String(row&&row.date||"").slice(0,10);
+    const sides=[row&&row.home&&row.home.name,row&&row.away&&row.away.name].filter(Boolean).map(pitchNorm).sort().join("|");
+    const fallback=sides||pitchNorm(row&&row.opponent||"");
+    return date&&fallback?date+"|"+fallback+"|"+String(row&&row.scoreHome)+"-"+String(row&&row.scoreAway):"anonymous:"+index;
+  };
+  let index=0;
+  for(const row of [...(Array.isArray(primary)?primary:[]),...(Array.isArray(secondary)?secondary:[])]){
+    if(!row||typeof row!=="object")continue;
+    const key=keyOf(row,index++),old=byKey.get(key);
+    if(!old){byKey.set(key,{...row,statGroups:Array.isArray(row.statGroups)?row.statGroups:[]});continue;}
+    byKey.set(key,{...old,...row,id:old.id||row.id,
+      rating:row.rating??old.rating??null,skorHaneRating:row.skorHaneRating??old.skorHaneRating??null,
+      minutes:row.minutes??old.minutes??null,goals:row.goals??old.goals??null,assists:row.assists??old.assists??null,
+      statGroups:pitchMergePlayerStatGroups(row.statGroups,old.statGroups),source:"PitchAPI + kalıcı maç deposu"});
+  }
+  return [...byKey.values()].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,Math.max(1,Math.min(36,Number(limit)||13)));
+}
+
 async function pitchStorePlayerMatches(env, playerId, playerName, code, year, limit = 36) {
   if (!PITCH_STORE_CODE.test(String(code || ""))) return null;
   const rows = await profileDbRpc(env, "sk_pitch_player", { p_code: code, p_year: Number(year), p_pid: /^p_[A-Za-z0-9]+$/.test(String(playerId || "")) ? playerId : "", p_name: playerName || "", p_limit: Math.min(60, limit) });
@@ -10230,7 +10257,7 @@ async function pitchStorePlayerMatches(env, playerId, playerName, code, year, li
   const matches = rows.map(r => {
     const l = Array.isArray(r.line) ? r.line : [];
     const home = r.home || {}, away = r.away || {}, score = r.score || {};
-    const isHome = String(l[2] || "") !== "" && String(home.id || "") === String(l[2]);
+    const teamId=String(l[2]||""),homeMatch=!!(teamId&&home.id&&teamId===String(home.id)),awayMatch=!!(teamId&&away.id&&teamId===String(away.id)),isHome=homeMatch?true:awayMatch?false:null;
     const minutes = num(l[5]), official = num(l[6]), est = num(l[7]);
     const mk = (group, label, items) => ({ key: group, label, metrics: items.filter(Boolean) });
     const statGroups = [
@@ -10250,8 +10277,8 @@ async function pitchStorePlayerMatches(env, playerId, playerName, code, year, li
       home: { name: home.name || "", logo: home.logo || "" }, away: { name: away.name || "", logo: away.logo || "" },
       scoreHome: num(score.h), scoreAway: num(score.a),
       player: { id: String(l[0] || ""), name: String(l[1] || playerName || ""), photo: "" },
-      team: isHome ? home.name || "" : away.name || "", teamLogo: isHome ? home.logo || "" : away.logo || "",
-      opponent: isHome ? away.name || "" : home.name || "", isHome,
+      team: homeMatch?home.name||"":awayMatch?away.name||"":"", teamLogo:homeMatch?home.logo||"":awayMatch?away.logo||"":"",
+      opponent:homeMatch?away.name||"":awayMatch?home.name||"":"", isHome,
       rating: official, ratingSource: official != null ? "PitchAPI" : null,
       skorHaneRating: est, skorHaneRatingSource: est != null ? "SkorHane" : null,
       minutes, goals: num(l[8]), assists: num(l[9]), statGroups, source: "PitchAPI",
@@ -12535,12 +12562,31 @@ export default {
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        const cacheKey = "player-recent:v20:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
+        const cacheKey = "player-recent:v21:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cachedPersist(env, cacheKey, async () => {
           let pitchResult=null,pitchError="";
           try{
             const stored=await pitchStorePlayerMatches(env,playerId,playerName,code,year,scanLimit);
-            if(stored&&stored.matches.length)pitchResult={matches:stored.matches.slice(0,13),seasonStats:stored.seasonStats,diagnostics:{store:true,storedMatches:stored.matches.length}};
+            const storedMatches=Array.isArray(stored&&stored.matches)?stored.matches:[];
+            if(storedMatches.length){
+              pitchResult={matches:storedMatches.slice(0,13),seasonStats:stored.seasonStats,diagnostics:{store:true,storedMatches:storedMatches.length}};
+              // A handful of ingested rows is not proof that the recent-player window is complete.
+              // Supplement short store results from the provider, while preserving stored rows on failure.
+              if(storedMatches.length<13&&pitchApiKey(env)&&code){
+                try{
+                  const live=await pitchPlayerRecentBatch(env,playerId,playerName,teamName,code,year,scanLimit,refreshToken);
+                  const combined=pitchMergeRecentPlayerRows(storedMatches,live&&live.matches,13);
+                  const liveFailures=Math.max(0,Number(live&&live.diagnostics&&live.diagnostics.failedMatches)||0);
+                  pitchResult={...live,matches:combined,seasonStats:live&&live.seasonStats||stored.seasonStats,
+                    metricSummary:pitchPlayerMetricSummary(combined),
+                    diagnostics:{...(live&&live.diagnostics||{}),store:true,storedMatches:storedMatches.length,liveSupplemented:true},
+                    historyPartial:liveFailures>0,historyStoredMatches:storedMatches.length};
+                }catch(error){
+                  pitchError=String(error&&error.message||error);
+                  pitchResult.historyPartial=true;pitchResult.historyStoredMatches=storedMatches.length;
+                }
+              }
+            }
           }catch(error){ pitchError=String(error&&error.message||error); }
           if(!pitchResult&&pitchApiKey(env)&&code){
             try { pitchResult=await pitchPlayerRecentBatch(env,playerId,playerName,teamName,code,year,scanLimit,refreshToken); }
@@ -12556,13 +12602,13 @@ export default {
               crossRows=cross.matches||tmRows;crossMetricSummary=cross.metricSummary||[];}
             catch(error){pitchError=pitchError||String(error&&error.message||error);}
           }
-          if(!pitchRows.length)return {body:{matches:crossRows.slice(0,outputLimit),metricSummary:crossMetricSummary,
+          if(!pitchRows.length)return {body:{matches:crossRows.slice(0,outputLimit),metricSummary:crossMetricSummary,seasonStartYear:year,historyPartial:!!(pitchResult&&pitchResult.historyPartial),historyStoredMatches:Number(pitchResult&&pitchResult.historyStoredMatches)||0,
             source:crossRows.some(row=>row.pitchMatchId)?"PitchAPI + Transfermarkt":tmRows.length?"Transfermarkt":"",
             available:crossRows.length>0,message:crossRows.length?"":"Bu oyuncu için bu sezonda kayıtlı maç bulunamadı.",pitchError,
             seasonStats:pitchResult&&pitchResult.seasonStats||null,
             ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,tmMatches:tmRows.length,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:year===seasonStartYear()?(tmRows.length&&!pitchError?300:45):tmRows.length?600:120};
           // Legacy regression marker: metricSummary:pitchPlayerMetricSummary(pitchRows); actual 36-match profile history summary uses only the newest 13 rows.
-          if(!tmRows.length)return {body:{...pitchResult,metricSummary:pitchPlayerMetricSummary(pitchRows.slice(0,13)),source:"PitchAPI",available:true,
+          if(!tmRows.length)return {body:{...pitchResult,seasonStartYear:year,metricSummary:pitchPlayerMetricSummary(pitchRows.slice(0,13)),source:"PitchAPI",available:true,
             ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics}}:{})},ttl:300};
           const byKey=new Map(crossRows.map(row=>[String(row.date||"")+"|"+pitchNorm(row.opponent||""),row]));
           const merged=pitchRows.map(row=>{
@@ -12574,7 +12620,7 @@ export default {
           const used=new Set(merged.map(row=>String(row.date||"")+"|"+pitchNorm(row.opponent||"")));
           const combined=merged.concat(crossRows.filter(row=>!used.has(String(row.date||"")+"|"+pitchNorm(row.opponent||""))))
             .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,outputLimit);
-          return {body:{matches:combined,metricSummary:pitchPlayerMetricSummary(combined.slice(0,13))||crossMetricSummary,
+          return {body:{matches:combined,seasonStartYear:year,historyPartial:!!(pitchResult&&pitchResult.historyPartial),historyStoredMatches:Number(pitchResult&&pitchResult.historyStoredMatches)||0,metricSummary:pitchPlayerMetricSummary(combined.slice(0,13))||crossMetricSummary,
             seasonStats:pitchResult.seasonStats||null,source:"Transfermarkt + PitchAPI",available:combined.length>0,
             ...(q.get("debug")==="1"?{debug:{pitch:pitchResult&&pitchResult.diagnostics,pitchError,crossMetricGroups:crossMetricSummary.length}}:{})},ttl:year===seasonStartYear()?45:300};
         });
