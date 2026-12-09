@@ -1500,10 +1500,10 @@ function skCacheGood(path,data){
   if(/^\/pitch-league-history/.test(path))return Array.isArray(data.champions)&&data.champions.length>0&&data.champions.every(item=>item&&item.available);
   if(/^\/tm-league-achievements/.test(path))return data.available===true;
   if(/^\/tm-league-data/.test(path))return data.found===true;
-  if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
+  if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&data.rows.length>0&&!data.pending&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
   if(/^\/tm-team-data/.test(path))return data.found===true;
   if(/^\/pitch-fixtures/.test(path))return Array.isArray(data.fixtures)&&data.fixtures.length>0;
-  if(/^\/pitch-week-team/.test(path))return Number(data.failedMatches||0)===0&&Array.isArray(data.bestEleven)&&data.bestEleven.length>0;
+  if(/^\/pitch-week-team/.test(path))return Number(data.failedMatches||0)===0&&Number(data.pendingMatches||0)===0&&Array.isArray(data.bestEleven)&&data.bestEleven.length>0;
   if(/^\/pitch-player-recent/.test(path))return Array.isArray(data.matches)&&data.matches.length>0;
   if(/^\/player-profile/.test(path))return data.profileReady===true||!!(data.profile&&data.profile.name);
   if(/^\/pitch-team-standings/.test(path))return (Array.isArray(data.tables)&&data.tables.length>0)||(Array.isArray(data.rounds)&&data.rounds.length>0);
@@ -5357,6 +5357,15 @@ async function loadPitchStatLeaders(my,metric){
   try{
     let page=await requestPage(0);
     if(!valid())return;
+    if(page.pending){
+      my.pitchMetricErrorsByKey[metric]='Sezon verisi hazırlanıyor, birkaç saniye içinde otomatik yenilenecek…';
+      my.pitchMetricLoadedByKey[metric]=false;
+      my.pitchMetricRetryCounts=my.pitchMetricRetryCounts||{};
+      const tries=(Number(my.pitchMetricRetryCounts[metric])||0)+1;my.pitchMetricRetryCounts[metric]=tries;
+      if(tries<=12)setTimeout(()=>{if(cur===my&&!my.pitchMetricLoadingByKey[metric]&&!my.pitchMetricLoadedByKey[metric])loadPitchStatLeaders(my,metric);},6000);
+      else my.pitchMetricErrorsByKey[metric]='Bu lig için sağlayıcı henüz oyuncu verisi yayımlamadı.';
+      return;
+    }
     total=Number(page.totalMatches)||0;unavailable+=Number(page.unavailableMatches)||0;
     mergePitchMetricBatch(map,page.rows||[],metric);offset=Number(page.nextOffset)||0;done=!!page.done;
     my.pitchMetricRowsByKey[metric]=pitchMetricRowsFromMap(map,metric);renderLeague();
@@ -5536,6 +5545,10 @@ async function loadPitchWeekTeam(my,weekKey){
     if(cur!==my||my.pitchWeekTeamRequest!==request||Number(my.season)!==season)return;
     if(!result||Number(result.failedMatches)>0)throw lastError||new Error('Haftanın takımı eksik maç verisiyle tamamlanamadı.');
     my.pitchWeekTeam=result;
+    if(Number(result.pendingMatches)>0){
+      my.pitchWeekPendingTries=(Number(my.pitchWeekPendingTries)||0)+1;
+      if(my.pitchWeekPendingTries<=6)setTimeout(()=>{if(cur===my&&!my.pitchWeekTeamLoading){my.pitchWeekTeamKey="";loadPitchWeekTeam(my,weekKey);}},7000);
+    }else my.pitchWeekPendingTries=0;
   }catch(error){if(cur===my&&my.pitchWeekTeamRequest===request)my.pitchWeekTeamError=error&&error.message||String(error)}
   finally{if(cur===my&&my.pitchWeekTeamRequest===request){my.pitchWeekTeamLoading=false;clearPitchStatsRefreshIfIdle(my);renderLeague()}}
 }
@@ -5609,9 +5622,20 @@ async function loadPitchLeagueHistory(my) {
     // Her sezon ayrı istek: tek istekte 5 sezon, Cloudflare'in alt istek sınırını aşıp "Veri bulunamadı" üretiyordu.
     const seasons=Array.from({length:5},(_,i)=>year-i-1),slots=new Array(seasons.length).fill(null);
     let next=0,failures=0;
+    // Şampiyonlar Supabase'de hazır: tek hızlı istekle anında göster; yalnızca eksik sezonlar PitchAPI'ye gider.
+    try{
+      const tm=await api("/tm-league-achievements?code="+encodeURIComponent(my.code),30000);
+      const recent=tm&&Array.isArray(tm.recentChampions)?tm.recentChampions:[];
+      seasons.forEach((target,i)=>{const f=recent.find(c=>Number(c.year)===target);if(f&&f.available)slots[i]=f;});
+      if(slots.some(Boolean)&&cur===my&&my.leagueHistoryRequest===request){
+        my.leagueHistory={source:"Transfermarkt",code:my.code,season:year,champions:slots.map((s,i)=>s||{year:seasons[i],season:String(seasons[i]),champion:"",logo:"",available:false}),available:true};
+        renderLeague();
+      }
+    }catch(_){}
     const worker=async()=>{
       while(next<seasons.length){
         const index=next++,target=seasons[index];
+        if(slots[index])continue;
         let item=null;
         for(let attempt=0;attempt<3&&!item;attempt++){
           try{
@@ -5723,6 +5747,7 @@ function renderLeague(){
         xiRoles.forEach(([role,label])=>{const group=result.bestEleven.filter(p=>String(p.role||'').toUpperCase()===role);if(!group.length)return;body+='<div class="league-week-pitch-line '+role.toLowerCase()+'" aria-label="'+label+'">'+group.map(p=>{const i=result.bestEleven.indexOf(p);return `<button type="button" class="league-week-player" data-player-profile="${esc(p.name)}" data-player-team="${esc(p.team||'')}" data-pitch-id="${esc(p.id||'')}" data-pitch-code="${esc(cur.code)}" data-pitch-year="${esc(cur.season)}"><span class="league-week-player-rank">${i+1}</span>${avatar(p.photo,p.name)}<b>${esc(trPlayerName(p.name))}</b><small>${esc(p.team||'')}</small><strong title="${p.ratingSource==='SkorHane'?'SkorHane maç istatistiklerinden hesaplandı':p.ratingSource||'Maç puanı'}">${p.rating==null?'—':Number(p.rating).toFixed(2)}</strong>${p.ratingSource==='SkorHane'?'<small class="rating-source">Hesaplanan</small>':''}</button>`}).join('')+'</div>'});
         body+='</div>';
         if(result.bestEleven.length<11&&result.message)body+='<div class="pnote">'+esc(result.message)+'</div>';
+        if(Number(result.pendingMatches)>0)body+='<div class="pnote">'+result.pendingMatches+' maçın oyuncu verisi hazırlanıyor; hazır oldukça otomatik güncellenecek.</div>';
         if(result.failedMatches)body+='<div class="pnote">'+result.failedMatches+' maçın oyuncu verisi alınamadı; bulunan gerçek PitchAPI puanları gösteriliyor.</div>';
       }else body+='<div class="empty">'+esc(result&&result.message||'Bu hafta için oyuncu puanları henüz bulunamadı.')+'</div>';
       body+='</section>';
@@ -7190,7 +7215,7 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
   let matches=Array.isArray(existingMatches)?existingMatches:(Array.isArray(profile.recentMatches)?profile.recentMatches:[]);
   let summary=Array.isArray(existingSummary)?existingSummary:(Array.isArray(profile.pitchRecentMetricSummary)?profile.pitchRecentMetricSummary:[]);
   const hasSkorHaneScore=matches.some(row=>row&&row.skorHaneRating!=null&&Number.isFinite(Number(row.skorHaneRating)));
-  const hasIdentity=!!tmId||!!(code&&team&&item.name)||!!(pitchId&&code);
+  const hasIdentity=!!tmId||!!item.name||!!pitchId; // Pitch verisi artık adla (lig kodundan bağımsız) bulunur.
   if(hasIdentity){
     try{
       const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36'});
@@ -10679,7 +10704,8 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       let data=isCurrent?(cur.info||cur.stats):null;
       if(!data){
         const params=new URLSearchParams({part:'all',name:item.name||'',team:item.team||'',slug:item.slug||'',tm:playerTmValue(item)||'',tsdb:item.tsdb||'',af:item.af||'',espn:item.espn||'',wiki:item.wiki||''});
-        data=await api('/player?'+params.toString());
+        try{data=await api('/player?'+params.toString());}
+        catch(_){data={player:{name:item.name||''},currentTeamName:item.team||''};} // profil alınamasa da oyuncu karşılaştırmaya eklenir; Pitch verisi ad ile aranır.
       }
       return await fetchComparisonPlayerMetrics(data,item,season,isCurrent?cur.pitchRecentMatches:null,isCurrent?cur.pitchRecentMetricSummary:null);
     }
@@ -10741,7 +10767,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         if([st.primary,...st.extra].some(existing=>String(existing.name).toLocaleLowerCase('tr-TR')===String(candidate.name).toLocaleLowerCase('tr-TR'))){alert('Bu kayıt zaten seçili.');return}
         add.disabled=true;add.querySelector('b').textContent='…';
         try{const metrics=await fetchCompareItem(type,candidate,st.season,candidate.code||st.code);if(multiComparison!==st)return;st.extra.push(metrics);renderMultiComparison(body)}
-        catch(error){add.disabled=false;add.querySelector('b').textContent='+';alert(error.message||'Kayıt yüklenemedi.')}
+        catch(error){add.disabled=false;add.querySelector('b').textContent='+';const out=body.querySelector('#skAiCompareResults');if(out)out.insertAdjacentHTML('afterbegin','<div class="sk-ai-hint">'+esc((candidate.name||'Kayıt')+': '+(error.message||'yüklenemedi')+' — tekrar + ile deneyebilirsin.')+'</div>');}
         return;
       }
       const remove=event.target.closest('[data-sk-compare-remove]');

@@ -61,8 +61,8 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
     def test_live_stat_routes_bypass_route_cache_and_do_not_cache_incomplete_batches(self):
         for token in (
             "pitch-leaders:v6:",
-            "pitch:stat-leaders:v9:",
-            "pitch:week-team:v17:",
+            "pitch:stat-leaders-store:v2:",
+            "pitch:week-team:v18:",
             "pitch:team-stats:v17:",
             "Number(body&&body.failedMatches)>0?1:",
         ):
