@@ -130,7 +130,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("fetchComparisonPlayerMetrics(data,item,season", HTML)
         self.assertIn("row.rating!=null&&row.rating!==''", HTML)
         self.assertIn("row.skorHaneRating!=null&&row.skorHaneRating!==''", HTML)
-        self.assertIn("const hasIdentity=!!tmId||!!(code&&team&&item.name)", HTML)
+        self.assertIn("const hasIdentity=!!tmId||!!item.name||!!pitchId", HTML)
 
     def test_player_profile_exposes_skorhane_rating_and_strengths_in_overview_and_analysis_tab(self):
         self.assertIn("['analiz','Analiz']", HTML)

@@ -82,7 +82,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tm-league-data:v7:", self.worker)
         self.assertIn("tm-team-data:v9:", self.worker)
         self.assertIn("team:v16:", self.worker)
-        self.assertIn("tm-league-achievements:v2:", self.worker)
+        self.assertIn("tm-league-achievements:v3:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("match-h2h:transfermarkt:v5:", self.worker)
         self.assertIn("player-recent:v16:", self.worker)
