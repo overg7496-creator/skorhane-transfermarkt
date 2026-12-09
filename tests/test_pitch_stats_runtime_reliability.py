@@ -124,13 +124,13 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("my.pitchMetricRetryCounts", self.html)
 
 
-    def test_stat_leader_store_is_used_only_when_every_completed_match_is_ingested(self):
+    def test_stat_leader_store_serves_verified_partial_snapshots_and_tracks_coverage(self):
         route = self.section(self.worker, '} else if (p === "/pitch-stat-leaders")', '} else if (p === "/pitch-ingest")')
         self.assertIn("pitch:stat-leaders-store:v3:", route)
         self.assertIn("const expectedMatches = completedMatches.length", route)
         self.assertIn("const storedMatches = Math.max(0, Number(st.matches) || 0)", route)
-        self.assertIn("storedMatches < expectedMatches", route)
-        self.assertIn("__incomplete: true", route)
+        self.assertIn("coverageComplete=storedMatches>=expectedMatches", route)
+        self.assertIn("__incomplete:true", route)
         self.assertIn("!storeRes.body.__incomplete", route)
         self.assertIn("coverageComplete: true", route)
         self.assertIn("pitch:stat-leaders:v11:", route)
