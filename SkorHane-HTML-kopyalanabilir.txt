@@ -7397,7 +7397,7 @@ function renderComparisonTable(type,first,second){
   const photo=item=>item.photo?'<img src="'+esc(item.photo)+'" alt="" loading="eager">':'<span class="compare-avatar-placeholder">'+comparisonIconSvg()+'</span>';
   const heading='<div class="compare-result-grid"><div class="compare-person-card">'+photo(first)+'<b>'+esc(first.name||"—")+'</b><small>'+esc(first.team||'')+'</small></div><div class="compare-person-card">'+photo(second)+'<b>'+esc(second.name||"—")+'</b><small>'+esc(second.team||'')+'</small></div></div>';
   const missingSeason=type==="player"?[first,second].filter(item=>item.seasonAvailable===false).map(item=>item.name).filter(Boolean):[];
-  const notice=type==="player"?'+'<div class="compare-data-note">Her metrik kendi yayımlandığı maç sayısıyla hesaplanır. Eksik veri “—” olarak kalır; iki oyuncu aynı sezon ve aynı metrik kapsamıyla karşılaştırılır.'+(missingSeason.length?'<br>'+esc(missingSeason.join(', '))+' için seçilen sezonda doğrulanmış sezon toplamı yok; farklı sezondan değer kullanılmadı.':'')+'</div>':'';
+  const notice=type==="player"?'<div class="compare-data-note">Her metrik kendi yayımlandığı maç sayısıyla hesaplanır. Eksik veri “—” olarak kalır; iki oyuncu aynı sezon ve aynı metrik kapsamıyla karşılaştırılır.'+(missingSeason.length?'<br>'+esc(missingSeason.join(', '))+' için seçilen sezonda doğrulanmış sezon toplamı yok; farklı sezondan değer kullanılmadı.':'')+'</div>':'';
 
   return heading+notice+'<div class="compare-metric-table">'+labels.map(([field,label])=>'<div class="compare-metric-row"><span>'+label+'</span><b>'+cell(first,field)+'</b><b>'+cell(second,field)+'</b></div>').join("")+'</div>';
 }
