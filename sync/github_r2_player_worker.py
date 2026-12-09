@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Resume-safe Transfermarkt player archive worker for GitHub Actions.
 
-Each league is split by stable player-index parity (worker 0/1). A player is
-owned by exactly one worker. Existing R2 objects are validated and reused.
+Each league is split by whole club (worker 0/1). A club is owned by exactly
+one worker; completed player archives are excluded before assignment.
+Existing valid R2 objects are reused and only missing core archive data is fetched.
 """
 import json, os, sys, time, random, math
 from urllib.parse import quote
@@ -178,74 +179,6 @@ def player_core_endpoints(pid):
         page += 1
     return changed
 
-def player_match_endpoints(pid):
-    """Fetch full paginated career match history after core profile data is saved."""
-    p = quote(str(pid), safe="")
-    changed = 0
-    page = 1
-    while True:
-        key = ROOT + f"players/{pid}/matches/page-{page}.json"
-        existing = r2_get(key)
-        if existing is not None:
-            try: payload = json.loads(existing.decode("utf-8"))
-            except Exception: payload = None
-        else:
-            payload = None
-        if payload is None:
-            payload = api_get(f"/players/{p}/matches?page_number={page}")
-            r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-            changed += 1
-        last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
-        try: last = max(1, int(last))
-        except (TypeError, ValueError): last = 1
-        if page >= last: break
-        page += 1
-    return changed
-
-def player_archive_complete(pid):
-    """Return True only when every required core and paginated archive object exists and parses."""
-    fixed = ("profile", "stats", "market_value", "transfers", "achievements", "national_career")
-    for name in fixed:
-        raw = r2_get(ROOT + f"players/{pid}/{name}.json")
-        if raw is None:
-            return False
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return False
-        if payload is None:
-            return False
-
-    def pages_complete(kind):
-        first = r2_get(ROOT + f"players/{pid}/{kind}/page-1.json")
-        if first is None:
-            return False
-        try:
-            payload = json.loads(first.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return False
-        if payload is None:
-            return False
-        last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
-        try:
-            last = max(1, int(last))
-        except (TypeError, ValueError):
-            return False
-        for page in range(2, last + 1):
-            raw = r2_get(ROOT + f"players/{pid}/{kind}/page-{page}.json")
-            if raw is None:
-                return False
-            try:
-                page_payload = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return False
-            if page_payload is None:
-                return False
-        return True
-
-    return pages_complete("injuries") and pages_complete("matches")
-
-
 def r2_list_keys(prefix):
     """List existing player objects once, instead of issuing a GET for every file."""
     url = CF.rstrip("/")
@@ -294,13 +227,13 @@ def r2_list_keys(prefix):
 
 
 def player_archive_complete_from_keys(pid, keys):
-    """Check required fixed keys and every injury/match page using one listing plus two page-1 reads."""
+    """Check six fixed profile files and all injury pages; match history belongs to PitchAPI."""
     fixed = ("profile", "stats", "market_value", "transfers", "achievements", "national_career")
     for name in fixed:
         if ROOT + f"players/{pid}/{name}.json" not in keys:
             return False
 
-    for kind in ("injuries", "matches"):
+    for kind in ("injuries",): 
         first_key = ROOT + f"players/{pid}/{kind}/page-1.json"
         if first_key not in keys:
             return False
@@ -346,24 +279,55 @@ def main():
         # first-page JSON files per player are fetched to learn pagination ends.
         existing_keys = r2_list_keys(ROOT + "players/")
         print(f"{LEAGUE}: R2 key audit found {len(existing_keys)} player objects", flush=True)
-        missing_ids = []
+        missing_players = []
         for i, player in enumerate(unique_players):
             pid = str(player["id"])
             if player_archive_complete_from_keys(pid, existing_keys):
                 print(f"{LEAGUE}: AUDIT complete; skip player={pid}; index={i}", flush=True)
             else:
-                missing_ids.append(pid)
-                print(f"{LEAGUE}: AUDIT incomplete; queue player={pid}; index={i}", flush=True)
+                club_id = str(player.get("clubId") or "").strip()
+                club_name = str(player.get("clubName") or "").strip()
+                if not club_id:
+                    raise RuntimeError(f"{LEAGUE}: incomplete player {pid} has no clubId; refusing unsafe cross-team assignment")
+                missing_players.append({
+                    "id": pid, "clubId": club_id,
+                    "clubName": club_name or club_id, "index": i
+                })
+                print(f"{LEAGUE}: AUDIT incomplete; queue player={pid}; club={club_name or club_id}; index={i}", flush=True)
+
+        # Assign whole clubs, never individual alternating player rows.
+        # Greedy largest-team-first balancing keeps workloads close while
+        # guaranteeing that one club can never be processed by both workers.
+        clubs = {}
+        for item in missing_players:
+            cid = item["clubId"]
+            group = clubs.setdefault(cid, {"clubId": cid, "clubName": item["clubName"], "playerIds": []})
+            group["playerIds"].append(item["id"])
+        ordered_clubs = sorted(clubs.values(), key=lambda x: (-len(x["playerIds"]), x["clubId"]))
+        assignments = {"0": [], "1": []}
+        team_assignments = {}
+        team_counts = {"0": 0, "1": 0}
+        team_names = {"0": [], "1": []}
+        for club in ordered_clubs:
+            target = "0" if team_counts["0"] <= team_counts["1"] else "1"
+            assignments[target].extend(club["playerIds"])
+            team_assignments[club["clubId"]] = target
+            team_counts[target] += len(club["playerIds"])
+            team_names[target].append({"clubId": club["clubId"], "clubName": club["clubName"], "players": len(club["playerIds"])})
         manifest = {
             "league": LEAGUE,
             "runId": run_id,
             "totalPlayers": len(unique_players),
-            "completedSkipped": len(unique_players) - len(missing_ids),
-            "missingPlayerIds": missing_ids,
+            "completedSkipped": len(unique_players) - len(missing_players),
+            "missingPlayerIds": [item["id"] for item in missing_players],
+            "assignments": assignments,
+            "teamAssignments": team_assignments,
+            "workerTeams": team_names,
+            "workerPlayerCounts": team_counts,
             "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         }
         r2_put(queue_key, json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
-        print(f"{LEAGUE}: audit finished; incomplete={len(missing_ids)}; split sizes={len(missing_ids[::2])}/{len(missing_ids[1::2])}", flush=True)
+        print(f"{LEAGUE}: audit finished; incomplete={len(missing_players)}; whole-team split={team_counts['0']}/{team_counts['1']}; teams={len(ordered_clubs)}; worker0_teams={len(team_names['0'])}; worker1_teams={len(team_names['1'])}", flush=True)
     else:
         deadline = time.time() + 120 * 60
         manifest = None
@@ -392,10 +356,13 @@ def main():
 
     missing_ids = [str(pid) for pid in manifest["missingPlayerIds"]]
     player_by_id = {str(player["id"]): (i, player) for i, player in enumerate(unique_players)}
-    assigned_ids = missing_ids[WORKER::2]
+    assignments = manifest.get("assignments") or {}
+    assigned_ids = [str(pid) for pid in assignments.get(str(WORKER), [])]
     pending = [player_by_id[pid] for pid in assigned_ids if pid in player_by_id]
     skipped_completed = int(manifest.get("completedSkipped", len(unique_players) - len(missing_ids)))
-    print(f"{LEAGUE} worker {WORKER}: total_unique={len(unique_players)}; incomplete_total={len(missing_ids)}; assigned_incomplete={len(pending)}; completed_skipped={skipped_completed}", flush=True)
+    worker_teams = manifest.get("workerTeams", {}).get(str(WORKER), [])
+    print(f"{LEAGUE} worker {WORKER}: total_unique={len(unique_players)}; incomplete_total={len(missing_ids)}; assigned_incomplete={len(pending)}; assigned_teams={len(worker_teams)}; completed_skipped={skipped_completed}", flush=True)
+    print(f"{LEAGUE} worker {WORKER}: team assignment={json.dumps(worker_teams, ensure_ascii=False)}", flush=True)
     core_completed = 0
     completed = 0
     failed = 0
@@ -429,22 +396,8 @@ def main():
             write_progress("core_error", pid)
             print(f"::warning::{LEAGUE} worker {WORKER} core player {pid}: {e}", flush=True)
 
-    # Phase 2: collect full paginated career match history after all players'
-    # core records have been saved, so one player's long history cannot hide
-    # progress for the rest of the squad.
-    for i, player in pending:
-        pid = str(player["id"])
-        try:
-            match_added = player_match_endpoints(pid)
-            completed += 1
-            write_progress("match_history_complete", pid)
-            print(f"{LEAGUE} worker {WORKER}: match history {completed}/{len(pending)}; player={pid}; match_objects_added={match_added}", flush=True)
-        except Exception as e:
-            failed += 1
-            r2_put(ROOT + f"players/{pid}/github-worker-error-{WORKER}.json",
-                   json.dumps({"league": LEAGUE, "playerId": pid, "stage": "matches", "error": str(e), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))
-            write_progress("match_history_error", pid)
-            print(f"::warning::{LEAGUE} worker {WORKER} match history player {pid}: {e}", flush=True)
+    # Match history is intentionally not fetched here; SkorHane receives it from PitchAPI.
+    completed = core_completed
     status = "completed" if failed == 0 else "completed_with_errors"
     r2_put(progress_key, json.dumps({
         "league": LEAGUE, "worker": WORKER, "status": status,
