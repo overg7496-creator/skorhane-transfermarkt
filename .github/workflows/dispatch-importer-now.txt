@@ -4,4 +4,4 @@ Restart with core-first per-player progress; preserve all existing R2 objects.
 
 Use two-pass core-first collection before full match-history pagination.
 
-Use 45-second coordinated API start instead of 180-second idle wait.
+Run request: 2026-12-09T12:49:02Z
