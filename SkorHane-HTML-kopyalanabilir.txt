@@ -7361,7 +7361,7 @@ async function fetchComparisonPlayerMetrics(data,item,season,existingMatches,exi
   const hasIdentity=!!tmId||!!(code&&team&&item.name)||!!(pitchId&&code);
   if(hasIdentity){
     try{
-      const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36',v:'4'});
+      const params=new URLSearchParams({name:String(item.name||profile.player&&profile.player.name||''),team,code,season:String(Number(season)||currentTeamSeason()),player:pitchId,tm:tmId,limit:'36',v:'5'});
       const result=await api('/pitch-player-recent?'+params.toString());
       const resultYear=compareSeasonYear(result&&(result.seasonStartYear??result.season));
       if(requestedYear==null||resultYear===requestedYear){
@@ -8245,7 +8245,7 @@ function loadPitchPlayerRecent(my){
   renderPlayer();
 
   const season=Number(profile.pitchYear||my.it.pitchYear)||currentTeamSeason();
-  const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(season),player:pitchId,tm:tmId,limit:'60',v:'4'});
+  const params=new URLSearchParams({name:String(my.it.name||''),team,code,season:String(season),player:pitchId,tm:tmId,limit:'60',v:'5'});
   if(my.pitchRecentForceRefresh){params.set('refresh',String(my.pitchRecentForceRefresh));my.pitchRecentForceRefresh='';}
   api('/pitch-player-recent?'+params.toString()).then(result=>{
     if(cur!==my)return;
