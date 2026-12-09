@@ -5,4 +5,6 @@ Exclude complete player archives before assigning work.
 Split only incomplete player IDs evenly between worker 0 and worker 1.
 Reuse valid existing R2 objects; fetch only missing or malformed records.
 
-Run request: 2026-12-09T15:40:00Z
+Run request: 2026-12-10T00:00:00Z
+
+Execution requirements: 20 jobs total; 2 workers per league; assign whole clubs exclusively to one worker; skip complete core archives; do not fetch match history (PitchAPI supplies it).
