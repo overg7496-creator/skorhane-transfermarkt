@@ -202,14 +202,82 @@ def player_match_endpoints(pid):
         page += 1
     return changed
 
+def player_archive_complete(pid):
+    """Return True only when every required core and paginated archive object exists and parses."""
+    fixed = ("profile", "stats", "market_value", "transfers", "achievements", "national_career")
+    for name in fixed:
+        raw = r2_get(ROOT + f"players/{pid}/{name}.json")
+        if raw is None:
+            return False
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return False
+        if payload is None:
+            return False
+
+    def pages_complete(kind):
+        first = r2_get(ROOT + f"players/{pid}/{kind}/page-1.json")
+        if first is None:
+            return False
+        try:
+            payload = json.loads(first.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return False
+        if payload is None:
+            return False
+        last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
+        try:
+            last = max(1, int(last))
+        except (TypeError, ValueError):
+            return False
+        for page in range(2, last + 1):
+            raw = r2_get(ROOT + f"players/{pid}/{kind}/page-{page}.json")
+            if raw is None:
+                return False
+            try:
+                page_payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return False
+            if page_payload is None:
+                return False
+        return True
+
+    return pages_complete("injuries") and pages_complete("matches")
+
+
 def main():
     # Fail closed before any player work if R2 token lacks read access.
     index = get_json(ROOT + "players-index.json")
     if not isinstance(index, dict) or not isinstance(index.get("players"), list):
         raise RuntimeError(f"{LEAGUE}: players-index.json missing or invalid")
-    players = index["players"]
-    owned = [(i, p) for i, p in enumerate(players) if i % 2 == WORKER]
-    print(f"{LEAGUE} worker {WORKER}: {len(owned)} / {len(players)} unique players (parity partition)")
+    # Deduplicate by Transfermarkt ID before partitioning so duplicate index rows
+    # cannot send the same player to both workers.
+    unique_players = []
+    seen_ids = set()
+    for player in index["players"]:
+        if not isinstance(player, dict) or player.get("id") is None:
+            raise RuntimeError(f"{LEAGUE}: invalid player row in players-index.json: {player!r}")
+        pid = str(player["id"])
+        if pid not in seen_ids:
+            seen_ids.add(pid)
+            unique_players.append(player)
+    owned = [(i, p) for i, p in enumerate(unique_players) if i % 2 == WORKER]
+
+    # Crucial resume rule: completed players are removed from today's work queue.
+    # A player is complete only if every required endpoint and every page exists
+    # as valid JSON in R2. Partial players continue through the existing
+    # fetch-if-missing logic, which only downloads missing/corrupt objects.
+    pending = []
+    skipped_completed = 0
+    for i, player in pending:
+        pid = str(player["id"])
+        if player_archive_complete(pid):
+            skipped_completed += 1
+            print(f"{LEAGUE} worker {WORKER}: SKIP already complete player={pid}; index={i}", flush=True)
+        else:
+            pending.append((i, player))
+    print(f"{LEAGUE} worker {WORKER}: total_unique={len(unique_players)}; owned={len(owned)}; already_complete_skipped={skipped_completed}; remaining={len(pending)}")
     core_completed = 0
     completed = 0
     failed = 0
@@ -219,7 +287,7 @@ def main():
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         r2_put(progress_key, json.dumps({
             "league": LEAGUE, "worker": WORKER, "status": "running",
-            "assigned": len(owned), "completed": core_completed,
+            "assigned": len(pending), "totalPlayers": len(unique_players), "skippedCompleted": skipped_completed, "completed": core_completed,
             "coreCompleted": core_completed, "fullCompleted": completed,
             "failed": failed, "stage": stage, "currentPlayerId": current_pid,
             "startedAt": started, "updatedAt": now
@@ -234,7 +302,7 @@ def main():
             added = player_core_endpoints(pid)
             core_completed += 1
             write_progress("core_complete", pid)
-            print(f"{LEAGUE} worker {WORKER}: core {core_completed}/{len(owned)}; player={pid}; index={i}; objects_added={added}", flush=True)
+            print(f"{LEAGUE} worker {WORKER}: core {core_completed}/{len(pending)}; player={pid}; index={i}; objects_added={added}", flush=True)
         except Exception as e:
             failed += 1
             core_failed_ids.add(pid)
@@ -252,7 +320,7 @@ def main():
             match_added = player_match_endpoints(pid)
             completed += 1
             write_progress("match_history_complete", pid)
-            print(f"{LEAGUE} worker {WORKER}: match history {completed}/{len(owned)}; player={pid}; match_objects_added={match_added}", flush=True)
+            print(f"{LEAGUE} worker {WORKER}: match history {completed}/{len(pending)}; player={pid}; match_objects_added={match_added}", flush=True)
         except Exception as e:
             failed += 1
             r2_put(ROOT + f"players/{pid}/github-worker-error-{WORKER}.json",
@@ -262,12 +330,12 @@ def main():
     status = "completed" if failed == 0 else "completed_with_errors"
     r2_put(progress_key, json.dumps({
         "league": LEAGUE, "worker": WORKER, "status": status,
-        "assigned": len(owned), "completed": core_completed,
+        "assigned": len(pending), "totalPlayers": len(unique_players), "skippedCompleted": skipped_completed, "completed": core_completed,
         "coreCompleted": core_completed, "fullCompleted": completed,
         "failed": failed, "stage": "finished", "startedAt": started,
         "finishedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     }))
-    print(f"{LEAGUE} worker {WORKER} complete: core={core_completed}/{len(owned)}; full={completed}/{len(owned)}; failed={failed}", flush=True)
+    print(f"{LEAGUE} worker {WORKER} complete: core={core_completed}/{len(pending)}; full={completed}/{len(pending)}; skipped={skipped_completed}; failed={failed}", flush=True)
     if failed:
         raise SystemExit(1)
 
