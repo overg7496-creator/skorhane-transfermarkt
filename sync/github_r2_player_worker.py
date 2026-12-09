@@ -262,22 +262,62 @@ def main():
         if pid not in seen_ids:
             seen_ids.add(pid)
             unique_players.append(player)
-    owned = [(i, p) for i, p in enumerate(unique_players) if i % 2 == WORKER]
+    # Worker 0 audits every player exactly once and publishes a run-scoped
+    # missing-player queue. Worker 1 waits for that queue. Both workers then
+    # split ONLY the incomplete IDs, so completed players are never assigned.
+    run_id = os.environ["GITHUB_RUN_ID"]
+    queue_key = ROOT + f"github-work-queue/run-{run_id}/missing-player-ids.json"
+    if WORKER == 0:
+        missing_ids = []
+        for i, player in enumerate(unique_players):
+            pid = str(player["id"])
+            if player_archive_complete(pid):
+                print(f"{LEAGUE}: AUDIT complete; skip player={pid}; index={i}", flush=True)
+            else:
+                missing_ids.append(pid)
+                print(f"{LEAGUE}: AUDIT incomplete; queue player={pid}; index={i}", flush=True)
+        manifest = {
+            "league": LEAGUE,
+            "runId": run_id,
+            "totalPlayers": len(unique_players),
+            "completedSkipped": len(unique_players) - len(missing_ids),
+            "missingPlayerIds": missing_ids,
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        }
+        r2_put(queue_key, json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
+        print(f"{LEAGUE}: audit finished; incomplete={len(missing_ids)}; split sizes={len(missing_ids[::2])}/{len(missing_ids[1::2])}", flush=True)
+    else:
+        deadline = time.time() + 45 * 60
+        manifest = None
+        while time.time() < deadline:
+            raw = r2_get(queue_key)
+            if raw is not None:
+                try:
+                    candidate = json.loads(raw.decode("utf-8"))
+                    if candidate.get("league") == LEAGUE and str(candidate.get("runId")) == run_id and isinstance(candidate.get("missingPlayerIds"), list):
+                        manifest = candidate
+                        break
+                except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+                    pass
+            print(f"{LEAGUE} worker 1: waiting for worker 0 missing-player audit...", flush=True)
+            time.sleep(10)
+        if manifest is None:
+            raise RuntimeError(f"{LEAGUE}: timed out waiting for run-scoped missing-player queue from worker 0")
 
-    # Crucial resume rule: completed players are removed from today's work queue.
-    # A player is complete only if every required endpoint and every page exists
-    # as valid JSON in R2. Partial players continue through the existing
-    # fetch-if-missing logic, which only downloads missing/corrupt objects.
-    pending = []
-    skipped_completed = 0
-    for i, player in owned:
-        pid = str(player["id"])
-        if player_archive_complete(pid):
-            skipped_completed += 1
-            print(f"{LEAGUE} worker {WORKER}: SKIP already complete player={pid}; index={i}", flush=True)
-        else:
-            pending.append((i, player))
-    print(f"{LEAGUE} worker {WORKER}: total_unique={len(unique_players)}; owned={len(owned)}; already_complete_skipped={skipped_completed}; remaining={len(pending)}")
+    if WORKER == 0:
+        # Worker 0 has just created the manifest; read the exact same object
+        # back so both workers consume the identical serialized queue.
+        raw = r2_get(queue_key)
+        manifest = json.loads(raw.decode("utf-8")) if raw is not None else None
+    if not isinstance(manifest, dict) or manifest.get("league") != LEAGUE or str(manifest.get("runId")) != run_id:
+        raise RuntimeError(f"{LEAGUE}: missing-player queue is absent or belongs to another run")
+
+    missing_ids = [str(pid) for pid in manifest["missingPlayerIds"]]
+    player_by_id = {str(player["id"]): (i, player) for i, player in enumerate(unique_players)}
+    assigned_ids = missing_ids[WORKER::2]
+    pending = [player_by_id[pid] for pid in assigned_ids if pid in player_by_id]
+    skipped_completed = int(manifest.get("completedSkipped", len(unique_players) - len(missing_ids)))
+    print(f"{LEAGUE} worker {WORKER}: total_unique={len(unique_players)}; incomplete_total={len(missing_ids)}; assigned_incomplete={len(pending)}; completed_skipped={skipped_completed}", flush=True)
     core_completed = 0
     completed = 0
     failed = 0
