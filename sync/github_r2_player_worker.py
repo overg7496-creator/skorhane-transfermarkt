@@ -304,7 +304,10 @@ def player_archive_complete_from_keys(pid, keys):
         first_key = ROOT + f"players/{pid}/{kind}/page-1.json"
         if first_key not in keys:
             return False
-        payload = get_json(first_key)
+        try:
+            payload = get_json(first_key)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return False
         if not isinstance(payload, dict):
             return False
         try:
