@@ -1,5 +1,5 @@
 start=2026-12-10T17:42:00Z
-mode=20-workers-sequential-fields
+mode=20-workers-sequential-fields-progress-every-5
 workers=20
 leagues=AUS1,DK1,GR1,ISR1,KR1,L2,MEXA,PL1,RO1,SER1,TS1,TR3B,TR3K,TR4A,TR4B,TR4C,TR1,TR2,GB2,ES2
 fields=profile,photo,transfers,injuries,market_value,stats,achievements,national_career
