@@ -26,11 +26,9 @@ API_HEADERS = {"Accept": "application/json", "User-Agent": "SkorHane-GitHub-Work
 session = requests.Session()
 
 def wait_for_r2_slot():
-    # The Cloudflare API object endpoint also rate-limits. Give each of the
-    # 20 workers a permanent slot, 0.4s apart: max 2.5 R2 requests/second
-    # across this run, with each worker reusing its slot every 8 seconds.
+    # 32 workers share a fixed 0.4s slot: max 2.5 R2 requests/second.
     interval = 0.4
-    cycle = 20 * interval
+    cycle = 32 * interval
     first_slot = R2_BASE_EPOCH + R2_WORKER_ID * interval
     now = time.time()
     if now <= first_slot:
@@ -90,11 +88,10 @@ def get_json(key):
     return None if raw is None else json.loads(raw.decode("utf-8"))
 
 def wait_for_api_slot():
-    # Ten league pairs share the provider's 2-requests-per-3-seconds IP limit.
+    # Sixteen league pairs share the provider's 2-requests-per-3-seconds IP limit.
     # Both workers in one league may use the same slot (max 2 requests).
-    # Each league gets another slot every 10 * 3.35 seconds.
     interval = 3.15
-    cycle = 10 * interval
+    cycle = 16 * interval
     first_slot = RATE_LIMIT_BASE_EPOCH + LEAGUE_SLOT * interval
     now = time.time()
     if now <= first_slot:
@@ -287,11 +284,14 @@ def main():
             else:
                 club_id = str(player.get("clubId") or "").strip()
                 club_name = str(player.get("clubName") or "").strip()
+                # Some supplemental indexes have clubName but no clubId.
+                # Never infer a Transfermarkt club ID from a display name;
+                # queue the player and assign that player exclusively below.
                 if not club_id:
-                    raise RuntimeError(f"{LEAGUE}: incomplete player {pid} has no clubId; refusing unsafe cross-team assignment")
+                    print(f"{LEAGUE}: player {pid} has no clubId; using player-level assignment", flush=True)
                 missing_players.append({
                     "id": pid, "clubId": club_id,
-                    "clubName": club_name or club_id, "index": i
+                    "clubName": club_name or club_id or "unknown", "index": i
                 })
                 print(f"{LEAGUE}: AUDIT incomplete; queue player={pid}; club={club_name or club_id}; index={i}", flush=True)
 
@@ -299,10 +299,14 @@ def main():
         # Greedy largest-team-first balancing keeps workloads close while
         # guaranteeing that one club can never be processed by both workers.
         clubs = {}
+        individual_players = []
         for item in missing_players:
             cid = item["clubId"]
-            group = clubs.setdefault(cid, {"clubId": cid, "clubName": item["clubName"], "playerIds": []})
-            group["playerIds"].append(item["id"])
+            if cid:
+                group = clubs.setdefault(cid, {"clubId": cid, "clubName": item["clubName"], "playerIds": []})
+                group["playerIds"].append(item["id"])
+            else:
+                individual_players.append(item)
         ordered_clubs = sorted(clubs.values(), key=lambda x: (-len(x["playerIds"]), x["clubId"]))
         assignments = {"0": [], "1": []}
         team_assignments = {}
@@ -314,6 +318,14 @@ def main():
             team_assignments[club["clubId"]] = target
             team_counts[target] += len(club["playerIds"])
             team_names[target].append({"clubId": club["clubId"], "clubName": club["clubName"], "players": len(club["playerIds"])})
+        # Indexes without clubId are split deterministically by player ID.
+        # Every player belongs to exactly one worker; no guessed club mapping.
+        for item in individual_players:
+            target = "0" if team_counts["0"] <= team_counts["1"] else "1"
+            assignments[target].append(item["id"])
+            team_assignments["player:" + item["id"]] = target
+            team_counts[target] += 1
+            team_names[target].append({"clubId": None, "clubName": "player:" + item["id"], "players": 1})
         manifest = {
             "league": LEAGUE,
             "runId": run_id,
