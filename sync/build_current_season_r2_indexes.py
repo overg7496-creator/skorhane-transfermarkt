@@ -135,7 +135,7 @@ def fetch_league(league):
                 "competitionName": competition_name,
                 "seasonId": SEASON,
                 "currentSeason": True,
-                "source": {"provider": "Transfermarkt season-scoped club squad", "seasonId": SEASON},
+                "source": {"provider": "Transfermarkt season-scoped club squad", "seasonId": SEASON, "currentSeason": True},
             })
             rows.append(row)
     return {
