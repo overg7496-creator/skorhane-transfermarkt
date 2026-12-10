@@ -12242,10 +12242,17 @@ export default {
         const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now()/30000) : "";
         const key = "pitch:match-lookup:" + PITCH_MATCH_CACHE_VERSION + ":" + [code,date,pitchNorm(home),pitchNorm(away),year].join(":") + refreshToken;
         res = await cached(key, async () => {
-          const body=await pitchMatchLookup(env,code,date,home,away,year,forceRefresh);
-          const status=String(body&&body.match&&body.match.fixture&&body.match.fixture.status&&body.match.fixture.status.short||"");
-          const live=["1H","HT","2H","ET","P","SUSP","INT"].includes(status);
-          return { body, ttl:forceRefresh?10:live?12:300 };
+          const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
+          const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||"");
+          const make=async()=>{
+            const body=await pitchMatchLookup(env,code,date,home,away,year,forceRefresh);
+            const st=statusOf(body),live=LIVE.includes(st),finished=["FT","AET","PEN"].includes(st);
+            return { body, ttl:forceRefresh?10:live?12:finished?3600:300 };
+          };
+          // Biten/başlamamış maçlar Supabase'de kalıcı önbelleklenir: soğuk Worker'da bile 11+ istek tekrarlanmaz.
+          if(forceRefresh)return await make();
+          const out=await cachedPersist(env,"persist:"+key,make);
+          return { body:out.body, ttl:LIVE.includes(statusOf(out.body))?12:300 };
         });
       } else if (p === "/pitch-match-fast") {
         const id = (q.get("id") || "").trim(), code = canonicalPitchLeagueCode(q.get("code") || ""), forceRefresh = q.get("refresh") === "1";
@@ -12264,7 +12271,18 @@ export default {
         const id = (q.get("id") || "").trim(), code = canonicalPitchLeagueCode(q.get("code") || ""), forceRefresh = q.get("refresh") === "1";
         if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return json({error:"Geçersiz PitchAPI maç kimliği."},400);
         const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now()/30000) : "";
-        res = await cached("pitch:match-direct:" + PITCH_MATCH_CACHE_VERSION + ":" + id + refreshToken, async () => ({ body:await pitchMatchBundleById(env,id,code,null,forceRefresh), ttl:10 }));
+        res = await cached("pitch:match-direct:" + PITCH_MATCH_CACHE_VERSION + ":" + id + refreshToken, async () => {
+          const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
+          const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||b&&b.fixture&&b.fixture.status&&b.fixture.status.short||"");
+          const make=async()=>{
+            const body=await pitchMatchBundleById(env,id,code,null,forceRefresh);
+            const st=statusOf(body);
+            return { body, ttl:forceRefresh?10:LIVE.includes(st)?10:["FT","AET","PEN"].includes(st)?3600:60 };
+          };
+          if(forceRefresh)return await make();
+          const out=await cachedPersist(env,"persist:pitch:match-direct:"+PITCH_MATCH_CACHE_VERSION+":"+id,make);
+          return { body:out.body, ttl:LIVE.includes(statusOf(out.body))?10:120 };
+        });
        } else if (p === "/pitch-match-photos") {
         const id=(q.get("id")||"").trim();
         if(!/^m_[A-Za-z0-9]{6}$/.test(id))return json({error:"Geçersiz PitchAPI maç kimliği."},400);

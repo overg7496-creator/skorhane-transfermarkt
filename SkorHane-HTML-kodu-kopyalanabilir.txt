@@ -2055,6 +2055,50 @@ function matchStableKey(value){
   // Provider IDs can change when a fixture is re-matched. Keep the same match cache key across feeds.
   return day&&home&&away?'fixture|'+day+'|'+home+'|'+away:matchLegacyStableKey(value);
 }
+const MATCH_BEST=new Map();
+function matchPlayerShirt(p){const v=p&&(p.number??p.shirt_number??p.shirtNumber??p.jersey??p.jersey_number);return v==null||v===''?'':String(v).replace(/\D/g,'')}
+function matchDetailQuality(m){
+  if(!m||typeof m!=='object')return 0;
+  const sides=Array.isArray(m.lineups)?m.lineups:[];
+  let xi=0,bench=0,photos=0;
+  for(const side of sides){
+    const start=Array.isArray(side&&side.startXI)?side.startXI:[],subs=Array.isArray(side&&side.substitutes)?side.substitutes:[];
+    xi+=start.length;bench+=subs.length;
+    for(const row of start){const pl=row&&(row.player||row)||{};if(/^https?:\/\//i.test(String(pl.photo||pl.image_url||pl.logo||'')))photos++}
+  }
+  const pitchPlayers=m.pitch&&Array.isArray(m.pitch.players)?m.pitch.players:[];
+  const rated=pitchPlayers.filter(x=>x&&(x.rating!=null||x.stats)).length;
+  return (Array.isArray(m.events)?m.events.length:0)*3+xi*4+bench+photos+rated*2+pitchPlayers.length+matchStatsQualityClient(m.statistics);
+}
+function cloneMatchSnapshot(m){try{return structuredClone(m)}catch(_){try{return JSON.parse(JSON.stringify(m))}catch(__){return m}}}
+function rememberBestMatch(m){
+  if(!m||!m.fixture)return;
+  const key=matchStableKey(m),q=matchDetailQuality(m),prev=MATCH_BEST.get(key);
+  if(!prev||q>prev.q)MATCH_BEST.set(key,{q,at:Date.now(),data:cloneMatchSnapshot(m)});
+}
+function slimMatchForStorage(m){
+  if(!m||!m.pitch||typeof m.pitch!=='object')return m;
+  const pitch={...m.pitch};
+  for(const key of ['heatmaps','advanced','advancedPlayers','network','momentum','shots','live','raw'])delete pitch[key];
+  return {...m,pitch};
+}
+function readBestMatchCache(id,base){
+  const key=base&&base.fixture?matchStableKey(base):'';
+  const candidates=[];
+  const mem=key&&MATCH_BEST.get(key);if(mem)candidates.push(mem.data);
+  const byId=readMatchDetailCache(id);if(byId)candidates.push(byId);
+  try{
+    if(key){
+      const store=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}');
+      for(const entry of Object.values(store)){
+        if(entry&&entry.data&&entry.data.fixture&&Date.now()-Number(entry.savedAt||0)<7*24*3600000&&matchStableKey(entry.data)===key)candidates.push(entry.data);
+      }
+    }
+  }catch(_){}
+  let best=null,bestQ=-1;
+  for(const item of candidates){const q=matchDetailQuality(item);if(q>bestQ){best=item;bestQ=q}}
+  return best;
+}
 function readMatchDetailCache(id){
   try{const entry=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}')[String(id||'')];
     return entry&&entry.data&&Date.now()-Number(entry.savedAt||0)<7*24*3600000?entry.data:null;
@@ -2062,9 +2106,13 @@ function readMatchDetailCache(id){
 }
 function writeMatchDetailCache(id,data){
   if(!id||!data||!data.fixture)return;
-  const savedAt=Date.now(),stableKey=matchStableKey(data);
+  const savedAt=Date.now(),stableKey=matchStableKey(data),quality=matchDetailQuality(data);
   try{
-    const store=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}');store[String(id)]={savedAt,data};
+    const store=JSON.parse(localStorage.getItem(MATCH_DETAIL_CACHE_KEY)||'{}');
+    // Daha zengin kayıtlı maç verisi, daha zayıf (ör. liste satırından gelen) veriyle asla ezilmez.
+    const existing=store[String(id)];
+    if(existing&&existing.data&&Date.now()-Number(existing.savedAt||0)<7*24*3600000&&matchDetailQuality(existing.data)>quality)return;
+    store[String(id)]={savedAt,data:slimMatchForStorage(data)};
     const entries=Object.entries(store).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,10);
     let encoded=JSON.stringify(Object.fromEntries(entries));
     while(encoded.length>1100000&&entries.length>1){entries.pop();encoded=JSON.stringify(Object.fromEntries(entries));}
@@ -2097,7 +2145,7 @@ async function openMatch(id,b2,initialTab='ozet'){
   stopPitchLiveStream(cur);
   const prevT=cur&&(cur.kind==='team'||cur.kind==='league')?cur:null;
   const base=(prevT&&b2)||b2||state.data.find(m=>String(m.fixture.id)===String(id))||matchForLongPress(String(id),null);
-  const detailCache=readMatchDetailCache(id),initial=initialMatchSnapshot(base,id),fresh=initial||base||detailCache;
+  const detailCache=readBestMatchCache(id,base)||readMatchDetailCache(id),initial=initialMatchSnapshot(base,id),fresh=initial||base||detailCache;
   const restored=detailCache&&fresh?mergeMatchSnapshot(detailCache,fresh):fresh;
   if(restored&&restored.fixture)restored.fixture.id=id;
   showSheet();
@@ -2115,6 +2163,7 @@ async function openMatch(id,b2,initialTab='ozet'){
   renderMatch();
   // Restore larger durable snapshots after the instant localStorage paint. Section fetches wait for this.
   void hydrateMatchPersistence(cur);
+  { const hv=cur; setTimeout(()=>{ if(cur===hv&&hv.matchCacheHydrated===false){ hv.matchCacheHydrated=true; renderMatch(); } },1500); }
   // Immediately start PitchAPI enrichment for every match source, including native PitchAPI IDs.
   if(base&&String(id).startsWith('p:'))loadPitchMatchEvents(cur,false);
   if(base)loadPitchMatchEnrichment(cur,false);
@@ -2240,9 +2289,12 @@ function mergePitchMatchIntoCurrent(my, payload){
       if(!team)return false;
       const oldSide=oldSides.find(x=>pitchSameSide(x.team,team))||{};
       if(!(side.startXI||[]).length&&(oldSide.startXI||[]).length){mergedSides.push(oldSide);continue;}
+      // Resmî (doğrulanmış) ilk 11, sonradan gelen tahmini kadroyla değiştirilmez.
+      if(oldSide.confirmed===true&&side.confirmed===false&&(oldSide.startXI||[]).length>=9){mergedSides.push(oldSide);continue;}
       const keep=entry=>{
         const player=entry.player||entry,oldRows=[...(oldSide.startXI||[]),...(oldSide.substitutes||[])];
-        const prior=oldRows.map(x=>x.player||x).find(x=>matchPlayerIdentityEqual(x,player));
+        const shirt=matchPlayerShirt(player);
+        const prior=oldRows.map(x=>x.player||x).find(x=>matchPlayerIdentityEqual(x,player))||(shirt?oldRows.map(x=>x.player||x).find(x=>matchPlayerShirt(x)===shirt):null);
         return prior?{...entry,player:mergeMatchPlayerData(prior,player)}:entry;
       };
       mergedSides.push({...side,team,startXI:(side.startXI||[]).map(keep),substitutes:(side.substitutes||[]).map(keep)});
@@ -2654,14 +2706,30 @@ function mergeMatchSnapshot(previous,incoming){
   if(!sameMatch&&previous.pitchSource!=='PitchAPI'&&previous.lineupsSource!=='PitchAPI')return incoming;
   const oldSides=Array.isArray(previous.lineups)?previous.lineups:[],newSides=Array.isArray(incoming.lineups)?incoming.lineups:[];
   const mergeRows=(rows,oldRows)=> (rows||[]).map(entry=>{
-    const player=entry.player||entry,priorEntry=(oldRows||[]).find(x=>matchPlayerIdentityEqual(x.player||x,player));
+    const player=entry.player||entry,shirt=matchPlayerShirt(player);
+    const priorEntry=(oldRows||[]).find(x=>matchPlayerIdentityEqual(x.player||x,player))||(shirt?(oldRows||[]).find(x=>matchPlayerShirt(x.player||x)===shirt):null);
     if(!priorEntry)return entry;
     return {...entry,player:mergeMatchPlayerData(priorEntry.player||priorEntry,player)};
   });
+  // Başka bir kaynaktan gelen kadro, PitchAPI'nin doğrulanmış diziliş/mevkilerini bozamaz; yalnızca eksik foto/puan doldurulur.
+  const prevIsPitch=previous.lineupsSource==='PitchAPI',nextIsPitch=incoming.lineupsSource==='PitchAPI';
+  const fillMissing=(oldSide,nextSide)=>{
+    const nextRows=[...(nextSide.startXI||[]),...(nextSide.substitutes||[])];
+    const fill=entry=>{
+      const player=entry.player||entry,shirt=matchPlayerShirt(player);
+      const other=nextRows.find(x=>matchPlayerIdentityEqual(x.player||x,player))||(shirt?nextRows.find(x=>matchPlayerShirt(x.player||x)===shirt):null);
+      if(!other)return entry;
+      const o=other.player||other,merged={...player};
+      for(const key of ['photo','image_url','logo','rating'])if((merged[key]==null||merged[key]==='')&&o[key]!=null&&o[key]!=='')merged[key]=o[key];
+      return entry.player?{...entry,player:merged}:merged;
+    };
+    return {...oldSide,startXI:(oldSide.startXI||[]).map(fill),substitutes:(oldSide.substitutes||[]).map(fill)};
+  };
   const mergeSide=(nextSide,oldSide)=>{
     if(!nextSide)return oldSide;
     const nextCount=(nextSide.startXI||[]).length,oldCount=(oldSide&&oldSide.startXI||[]).length;
     if(!nextCount&&oldCount)return oldSide;
+    if(prevIsPitch&&!nextIsPitch&&oldCount>=9&&oldSide.confirmed!==false)return fillMissing(oldSide,nextSide);
     const oldRows=[...(oldSide&&oldSide.startXI||[]),...(oldSide&&oldSide.substitutes||[])];
     return {...(oldSide||{}),...nextSide,
       startXI:mergeRows(nextSide.startXI,oldRows),
@@ -4961,7 +5029,13 @@ function matchHasPublishedStatistics(m){
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
   const bodyEl=$('#shBody');
-  const m=cur.data||cur.base;
+  let m=cur.data||cur.base;
+  if(cur.data&&cur.data.fixture){
+    // Kendini onarma: herhangi bir yol maç verisini (olay/kadro/puan) zayıflatırsa en iyi bilinen veri geri yüklenir.
+    const best=MATCH_BEST.get(matchStableKey(cur.data));
+    if(best&&matchDetailQuality(cur.data)<best.q){cur.data=mergeMatchSnapshot(cloneMatchSnapshot(best.data),cur.data);m=cur.data;}
+    rememberBestMatch(cur.data);
+  }
   if(m&&cur.data&&m.fixture){const now=Date.now();if(!cur.matchCacheWriteAt||now-cur.matchCacheWriteAt>=5000){cur.matchCacheWriteAt=now;writeMatchDetailCache(cur.id,m);}}
   if(!m){$('#shBody').innerHTML='<div class="empty">'+(cur.err?nice(cur.err):'Yükleniyor…')+'</div>';return}
   if(cur.matchPlayerId){$('#shBody').innerHTML=matchPlayerPanel(m);return}
