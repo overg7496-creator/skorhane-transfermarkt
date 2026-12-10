@@ -156,24 +156,26 @@ def player_core_endpoints(pid):
         key = ROOT + f"players/{pid}/{name}.json"
         if fetch_if_missing(key, path): changed += 1
 
-    page = 1
-    while True:
-        key = ROOT + f"players/{pid}/injuries/page-{page}.json"
-        existing = r2_get(key)
-        if existing is not None:
-            try: payload = json.loads(existing.decode("utf-8"))
-            except Exception: payload = None
-        else:
-            payload = None
-        if payload is None:
-            payload = api_get(f"/players/{p}/injuries?page_number={page}")
-            r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-            changed += 1
-        last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
-        try: last = max(1, int(last))
-        except (TypeError, ValueError): last = 1
-        if page >= last: break
-        page += 1
+    # Both injuries and absences are paginated profile sections.
+    for kind in ("injuries", "absences"):
+        page = 1
+        while True:
+            key = ROOT + f"players/{pid}/{kind}/page-{page}.json"
+            existing = r2_get(key)
+            if existing is not None:
+                try: payload = json.loads(existing.decode("utf-8"))
+                except Exception: payload = None
+            else:
+                payload = None
+            if payload is None:
+                payload = api_get(f"/players/{p}/{kind}?page_number={page}")
+                r2_put(key, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+                changed += 1
+            last = payload.get("lastPageNumber", 1) if isinstance(payload, dict) else 1
+            try: last = max(1, int(last))
+            except (TypeError, ValueError): last = 1
+            if page >= last: break
+            page += 1
     return changed
 
 def r2_list_keys(prefix):
@@ -230,7 +232,7 @@ def player_archive_complete_from_keys(pid, keys):
         if ROOT + f"players/{pid}/{name}.json" not in keys:
             return False
 
-    for kind in ("injuries",): 
+    for kind in ("injuries", "absences"):
         first_key = ROOT + f"players/{pid}/{kind}/page-1.json"
         if first_key not in keys:
             return False
@@ -238,7 +240,7 @@ def player_archive_complete_from_keys(pid, keys):
             payload = get_json(first_key)
         except (UnicodeDecodeError, json.JSONDecodeError):
             return False
-        if not isinstance(payload, dict):
+        if not isinstance(payload, dict) or not isinstance(payload.get(kind), list):
             return False
         try:
             last = max(1, int(payload.get("lastPageNumber", 1)))
