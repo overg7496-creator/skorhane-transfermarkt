@@ -1,2 +1,3 @@
 Start the player-only 20-league missing-fields run. Run tag: run-20261210-1253. No team data.
 Restart with faster R2 slots after player-only audit.
+Safety pause trigger 2026-12-10T13:33Z
