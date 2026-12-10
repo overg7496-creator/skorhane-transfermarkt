@@ -28,7 +28,7 @@ session = requests.Session()
 def wait_for_r2_slot():
     # 32 workers share a fixed 0.4s slot: max 2.5 R2 requests/second.
     interval = 0.4
-    cycle = 32 * interval
+    cycle = max(1, int(os.environ.get("R2_SLOT_COUNT", "20"))) * interval
     first_slot = R2_BASE_EPOCH + R2_WORKER_ID * interval
     now = time.time()
     if now <= first_slot:
@@ -91,7 +91,7 @@ def wait_for_api_slot():
     # Sixteen league pairs share the provider's 2-requests-per-3-seconds IP limit.
     # Both workers in one league may use the same slot (max 2 requests).
     interval = 3.15
-    cycle = 16 * interval
+    cycle = max(1, int(os.environ.get("API_SLOT_COUNT", "10"))) * interval
     first_slot = RATE_LIMIT_BASE_EPOCH + LEAGUE_SLOT * interval
     now = time.time()
     if now <= first_slot:
