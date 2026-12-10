@@ -62,6 +62,18 @@ jobs:
         env:
           FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
 
+      - name: Set read-only key for the old Supabase project (optional)
+        env:
+          OLD_KEY: ${{ secrets.OLD_SUPABASE_SERVICE_ROLE_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$OLD_KEY" ]; then
+            printf %s "$OLD_KEY" | npx --yes wrangler@4 secret put OLD_PROFILE_SUPABASE_SERVICE_ROLE_KEY
+          else
+            echo "::warning::OLD_SUPABASE_SERVICE_ROLE_KEY tanımlı değil; eski Supabase oyuncuları uygulamada görünmez."
+          fi
+
       - name: Check optional Transfermarkt achievements proxy
         env:
           TRANSFERMARKT_API_BASE_PRESENT: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
