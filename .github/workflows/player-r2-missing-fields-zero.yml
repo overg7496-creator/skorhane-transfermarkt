@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-player-fields-20-run-20261210-v4
+  group: skorhane-player-fields-20-run-20261210-v3
   cancel-in-progress: true
 
 env:
