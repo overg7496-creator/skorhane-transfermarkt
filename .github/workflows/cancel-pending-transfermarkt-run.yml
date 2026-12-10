@@ -7,16 +7,18 @@ on:
 
 permissions:
   actions: write
+  contents: read
 
 jobs:
   cancel-pending:
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel redundant queued importer run
+      - name: Cancel the explicitly targeted run
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_RUN_ID: "48095098361"
         run: |
           set -euo pipefail
+          TARGET_RUN_ID="$(tr -d '[:space:]' < .github/workflows/cancel-run-target.txt)"
+          [[ "$TARGET_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid run ID"; exit 1; }
           gh run cancel "$TARGET_RUN_ID" --repo "$GITHUB_REPOSITORY"
-          echo "Cancelled redundant queued run $TARGET_RUN_ID"
+          echo "Cancellation requested for run $TARGET_RUN_ID"
