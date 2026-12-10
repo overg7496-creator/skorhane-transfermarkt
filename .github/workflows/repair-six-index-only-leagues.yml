@@ -132,7 +132,7 @@ jobs:
             exit 1
           fi
           NEXT=$((COUNT + 1))
-          BODY="$(python -c 'import json,os; print(json.dumps({"ref":"main","inputs":{"continue_count":os.environ["NEXT"]}}))' NEXT="$NEXT")"
+          BODY="$(NEXT="$NEXT" python -c 'import json,os; print(json.dumps({"ref":"main","inputs":{"continue_count":os.environ["NEXT"]}}))')"
           curl --fail-with-body --silent --show-error \
             -X POST \
             -H "Accept: application/vnd.github+json" \
