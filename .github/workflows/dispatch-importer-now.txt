@@ -1,10 +1,11 @@
 Explicit one-time trigger for the corrected missing-player-only R2 importer.
 
-Audit each league's R2 object keys and pagination metadata.
-Exclude complete player archives before assigning work.
-Split only incomplete player IDs evenly between worker 0 and worker 1.
-Reuse valid existing R2 objects; fetch only missing or malformed records.
+Audit all 10 league indexes against existing R2 objects and injury pagination.
+Skip every player whose required archive is already complete.
+Assign only incomplete player IDs, with each club exclusively owned by one worker.
+Use 20 matrix jobs (two per league); no completed player is refetched.
+Keep valid existing objects; fetch only absent or malformed required records.
+Do not fetch match history; PitchAPI supplies it.
+Target bucket: skorhane-test only.
 
-Run request: 2026-12-10T00:00:00Z
-
-Execution requirements: 20 jobs total; 2 workers per league; assign whole clubs exclusively to one worker; skip complete core archives; do not fetch match history (PitchAPI supplies it).
+Run request: 2026-12-10T08:38:00+03:00
