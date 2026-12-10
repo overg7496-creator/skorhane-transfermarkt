@@ -1,0 +1,169 @@
+name: Repair six indexed leagues without R2 player archives
+
+on:
+  workflow_dispatch:
+    inputs:
+      continue_count:
+        description: "Automatic resume counter; leave 0 for a new repair"
+        required: false
+        type: string
+        default: "0"
+  push:
+    paths:
+      - ".github/workflows/dispatch-six-leagues-repair.txt"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: skorhane-six-index-only-leagues-repair
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify R2 access before six-league repair
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rate_limit_base_epoch: ${{ steps.rate_limit.outputs.base_epoch }}
+      r2_base_epoch: ${{ steps.rate_limit.outputs.r2_base_epoch }}
+    steps:
+      - name: Set shared API and R2 rate-limit start times
+        id: rate_limit
+        run: |
+          NOW="$(date +%s)"
+          echo "base_epoch=$((NOW + 45))" >> "$GITHUB_OUTPUT"
+          echo "r2_base_epoch=$((NOW + 30))" >> "$GITHUB_OUTPUT"
+      - name: Check Cloudflare R2 read and write permissions
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_ACCOUNT_ID"
+          test -n "$CF_TOKEN"
+          BASE="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/r2/buckets/skorhane-test/objects"
+          PROBE="transfermarkt-full/v2/AUS1/state.json"
+          ENCODED="$(python -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$PROBE")"
+          CODE="$(curl -sS -o /tmp/r2-read.json -w '%{http_code}' -H "Authorization: Bearer ${CF_TOKEN}" "${BASE}/${ENCODED}")"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::R2 read check failed (HTTP ${CODE}); no player jobs started."
+            head -c 1000 /tmp/r2-read.json || true
+            exit 1
+          fi
+          printf '{"check":"six-league-repair","at":"%s"}' "$(date -u +%FT%TZ)" > /tmp/r2-probe.json
+          PROBE_KEY="$(python -c 'import urllib.parse; print(urllib.parse.quote("transfermarkt-full/v2/_control/six-league-worker-check.json", safe=""))')"
+          CODE="$(curl -sS -o /tmp/r2-write.json -w '%{http_code}' -X PUT -H "Authorization: Bearer ${CF_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/r2-probe.json "${BASE}/${PROBE_KEY}")"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::R2 write check failed (HTTP ${CODE}); no player jobs started."
+            head -c 1000 /tmp/r2-write.json || true
+            exit 1
+          fi
+          echo "R2 read/write preflight passed."
+
+  players:
+    name: ${{ matrix.league }} / worker ${{ matrix.part }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include:
+          - { league: L2, part: 0, slot: 0, worker_id: 0 }
+          - { league: L2, part: 1, slot: 0, worker_id: 1 }
+          - { league: TR3B, part: 0, slot: 1, worker_id: 2 }
+          - { league: TR3B, part: 1, slot: 1, worker_id: 3 }
+          - { league: TR3K, part: 0, slot: 2, worker_id: 4 }
+          - { league: TR3K, part: 1, slot: 2, worker_id: 5 }
+          - { league: TR4A, part: 0, slot: 3, worker_id: 6 }
+          - { league: TR4A, part: 1, slot: 3, worker_id: 7 }
+          - { league: TR4B, part: 0, slot: 4, worker_id: 8 }
+          - { league: TR4B, part: 1, slot: 4, worker_id: 9 }
+          - { league: TR4C, part: 0, slot: 5, worker_id: 10 }
+          - { league: TR4C, part: 1, slot: 5, worker_id: 11 }
+    env:
+      CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      R2_BUCKET: skorhane-test
+      LEAGUE_CODE: ${{ matrix.league }}
+      WORKER_PART: ${{ matrix.part }}
+      LEAGUE_SLOT: ${{ matrix.slot }}
+      RATE_LIMIT_BASE_EPOCH: ${{ needs.preflight.outputs.rate_limit_base_epoch }}
+      R2_WORKER_ID: ${{ matrix.worker_id }}
+      R2_BASE_EPOCH: ${{ needs.preflight.outputs.r2_base_epoch }}
+      API_SLOT_COUNT: "6"
+      R2_SLOT_COUNT: "12"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker dependency
+        run: python -m pip install --disable-pip-version-check requests==2.32.3
+      - name: Audit and repair only missing player archive objects
+        run: python sync/github_r2_player_worker.py
+
+  resume:
+    name: Resume incomplete league archives from R2 checkpoints
+    needs: [preflight, players]
+    if: always() && needs.preflight.result == 'success' && needs.players.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch the next bounded repair pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CONTINUE_COUNT: ${{ github.event.inputs.continue_count || '0' }}
+        run: |
+          set -euo pipefail
+          COUNT="$CONTINUE_COUNT"
+          if ! [[ "$COUNT" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid resume counter: $COUNT"
+            exit 1
+          fi
+          if [ "$COUNT" -ge 8 ]; then
+            echo "::error::Automatic resume limit reached after 8 continuations. Remaining IDs are preserved in R2 and can be resumed manually."
+            exit 1
+          fi
+          NEXT=$((COUNT + 1))
+          BODY="$(python -c 'import json,os; print(json.dumps({"ref":"main","inputs":{"continue_count":os.environ["NEXT"]}}))' NEXT="$NEXT")"
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data "$BODY" \
+            "https://api.github.com/repos/${REPOSITORY}/actions/workflows/repair-six-index-only-leagues.yml/dispatches"
+          echo "Queued resume pass $NEXT."
+
+  summary:
+    name: Report six-league repair status
+    needs: [preflight, players, resume]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write run summary
+        env:
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          PLAYER_RESULT: ${{ needs.players.result }}
+          RESUME_RESULT: ${{ needs.resume.result }}
+          CONTINUE_COUNT: ${{ github.event.inputs.continue_count || '0' }}
+        run: |
+          {
+            echo "## Six-league R2 player archive repair"
+            echo "- R2 preflight: ${PREFLIGHT_RESULT}"
+            echo "- Player workers: ${PLAYER_RESULT}"
+            echo "- Automatic resume job: ${RESUME_RESULT}"
+            echo "- Resume pass: ${CONTINUE_COUNT}"
+            echo "- Leagues: L2, TR3B, TR3K, TR4A, TR4B, TR4C"
+            echo "- 12 workers; API and R2 request pacing is shared across the pool."
+            echo "- Existing valid R2 objects are reused; only missing objects are fetched."
+            echo "- No Supabase writes are performed."
+          } >> "$GITHUB_STEP_SUMMARY"
