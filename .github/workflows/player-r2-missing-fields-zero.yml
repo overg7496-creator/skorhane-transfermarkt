@@ -1,4 +1,4 @@
-name: Player R2 Missing Fields Zero - 20 Workers x 20 Leagues
+name: Player R2 Missing Fields Zero - Independent League Pipelines
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-player-fields-20-run-20261210-v2
+  group: skorhane-player-fields-20-run-20261210-v3
   cancel-in-progress: true
 
 env:
@@ -21,8 +21,8 @@ env:
   API_BASE_EPOCH: "1796920000"
 
 jobs:
-  profile:
-    name: ${{ matrix.league }} / profile
+  league:
+    name: ${{ matrix.league }} / all player fields
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -53,292 +53,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
+        with:
+          python-version: "3.12"
       - run: python -m pip install --disable-pip-version-check requests==2.32.3
       - run: python -m py_compile sync/player_r2_zero_worker.py
-      - run: python sync/player_r2_zero_worker.py --field profile
         env:
           LEAGUE_CODE: ${{ matrix.league }}
           LEAGUE_SLOT: ${{ matrix.slot }}
-
-  photo:
-    if: ${{ always() && !cancelled() }}
-    needs: profile
-    name: ${{ matrix.league }} / photo
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - run: python sync/player_r2_zero_worker.py --field photo
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.slot }}
-
-  transfers:
-    if: ${{ always() && !cancelled() }}
-    needs: photo
-    name: ${{ matrix.league }} / transfers
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - run: python sync/player_r2_zero_worker.py --field transfers
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.slot }}
-
-  injuries:
-    if: ${{ always() && !cancelled() }}
-    needs: transfers
-    name: ${{ matrix.league }} / injuries
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python sync/player_r2_zero_worker.py --field injuries
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.slot }}
-
-  market_value:
-    if: ${{ always() && !cancelled() }}
-    needs: injuries
-    name: ${{ matrix.league }} / market value
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python sync/player_r2_zero_worker.py --field market_value
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.slot }}
-
-  stats:
-    if: ${{ always() && !cancelled() }}
-    needs: market_value
-    name: ${{ matrix.league }} / career stats
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python sync/player_r2_zero_worker.py --field stats
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.slot }}
-
-  achievements:
-    if: ${{ always() && !cancelled() }}
-    needs: stats
-    name: ${{ matrix.league }} / achievements
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python sync/player_r2_zero_worker.py --field achievements
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.slot }}
-
-  national_career:
-    if: ${{ always() && !cancelled() }}
-    needs: achievements
-    name: ${{ matrix.league }} / national career
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, slot: 0 }
-          - { league: DK1, slot: 1 }
-          - { league: GR1, slot: 2 }
-          - { league: ISR1, slot: 3 }
-          - { league: KR1, slot: 4 }
-          - { league: L2, slot: 5 }
-          - { league: MEXA, slot: 6 }
-          - { league: PL1, slot: 7 }
-          - { league: RO1, slot: 8 }
-          - { league: SER1, slot: 9 }
-          - { league: TS1, slot: 10 }
-          - { league: TR3B, slot: 11 }
-          - { league: TR3K, slot: 12 }
-          - { league: TR4A, slot: 13 }
-          - { league: TR4B, slot: 14 }
-          - { league: TR4C, slot: 15 }
-          - { league: TR1, slot: 16 }
-          - { league: TR2, slot: 17 }
-          - { league: GB2, slot: 18 }
-          - { league: ES2, slot: 19 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python sync/player_r2_zero_worker.py --field national_career
+      - name: profile
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field profile
+      - name: photo
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field photo
+      - name: transfers
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field transfers
+      - name: injuries
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field injuries
+      - name: market value
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field market_value
+      - name: career stats
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field stats
+      - name: achievements
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field achievements
+      - name: national career
+        continue-on-error: true
+        run: python sync/player_r2_zero_worker.py --field national_career
         env:
           LEAGUE_CODE: ${{ matrix.league }}
           LEAGUE_SLOT: ${{ matrix.slot }}
