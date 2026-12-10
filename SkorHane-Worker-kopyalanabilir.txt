@@ -3828,9 +3828,88 @@ async function profileDbRows(env, query) {
       throw error;
     }
     const rows = await response.json();
-    return Array.isArray(rows) ? rows : [];
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) return await oldProfileRows(env, query);
+    return list;
   }
   throw lastError || new Error("Profil Supabase REST isteği başarısız.");
+}
+// === Üç ayrı kaynak (hiçbiri diğerine kopyalanmaz) ===
+// 1) SkorHane-Free (ana), 2) eski Supabase projesi (yalnızca okunur), 3) R2 arşivi (yalnızca okunur).
+// Ana veritabanında kayıt yoksa sırayla eski Supabase ve R2'ye bakılır.
+const OLD_PROFILE_SUPABASE_URL = "https://cbsspqhjkpvzceokjdhp.supabase.co";
+const OLD_FALLBACK_TABLES = new Set(["tm_players","tm_player_profile_snapshots","tm_team_season_squads","tm_player_season_stats","tm_transfers","tm_market_values","tm_injuries","tm_appearances"]);
+function oldProfileConfig(env) {
+  const key = String(env && env.OLD_PROFILE_SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  return key ? { base: OLD_PROFILE_SUPABASE_URL, key } : null;
+}
+async function oldProfileRows(env, query) {
+  const table = String(query || "").split("?")[0];
+  const config = oldProfileConfig(env);
+  if (!config || !OLD_FALLBACK_TABLES.has(table)) return [];
+  try {
+    const response = await fetch(config.base + "/rest/v1/" + query, {
+      headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok) return [];
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows : [];
+  } catch (_) { return []; }
+}
+const R2_ARCHIVE_LEAGUES = { AUS1: "A-League Men", TS1: "Chance Liga", DK1: "Superliga", KR1: "SuperSport HNL", ISR1: "Ligat ha'Al", MEXA: "Liga MX", PL1: "Ekstraklasa", RO1: "SuperLiga", SER1: "Super liga", GR1: "Super League" };
+async function r2ArchiveJson(env, key) {
+  if (!env || !env.R2_ARCHIVE) return null;
+  try { const object = await env.R2_ARCHIVE.get(key); return object ? await object.json() : null; } catch (_) { return null; }
+}
+async function r2ArchivePlayerMap(env) {
+  if (!env || !env.R2_ARCHIVE) return {};
+  const got = await cachedPersist(env, "r2-archive-player-map:v1", async () => {
+    const map = {};
+    const lists = await Promise.all(Object.keys(R2_ARCHIVE_LEAGUES).map(async code => [code, await r2ArchiveJson(env, "transfermarkt-full/v2/" + code + "/players-index.json")]));
+    for (const [code, idx] of lists) for (const pl of (idx && idx.players) || []) if (pl && pl.id) map[String(pl.id)] = { l: code, n: pl.name || "", c: String(pl.clubId || ""), cn: pl.clubName || "" };
+    return { body: map, ttl: Object.keys(map).length ? 21600 : 120 };
+  });
+  return got.body || {};
+}
+async function r2ArchiveSnapshotRow(env, tmId) {
+  const id = String(tmId || "").replace(/\D/g, "");
+  if (!id || !env || !env.R2_ARCHIVE) return null;
+  const entry = (await r2ArchivePlayerMap(env))[id];
+  if (!entry) return null;
+  const base = "transfermarkt-full/v2/" + entry.l + "/players/" + id + "/";
+  const [profile, stats, market, transfers, national, matches, injuries, meta] = await Promise.all([
+    r2ArchiveJson(env, base + "profile.json"), r2ArchiveJson(env, base + "stats.json"), r2ArchiveJson(env, base + "market_value.json"),
+    r2ArchiveJson(env, base + "transfers.json"), r2ArchiveJson(env, base + "national_career.json"),
+    r2ArchiveJson(env, base + "matches/page-1.json"), r2ArchiveJson(env, base + "injuries/page-1.json"),
+    r2ArchiveJson(env, "transfermarkt-full/v2/" + entry.l + "/meta.json")
+  ]);
+  if (!profile && !stats) return null;
+  const position = profile && profile.position && typeof profile.position === "object" ? profile.position.main : (profile && profile.position) || "";
+  const club = profile && profile.club && typeof profile.club === "object" ? profile.club : {};
+  const player = {
+    tm_id: id, name: (profile && profile.name) || entry.n, team_name: club.name || entry.cn, position: position || "",
+    photo_url: (profile && profile.imageUrl) || "", is_active: true,
+    current_market_value_eur: typeof (market && market.marketValue) === "number" ? market.marketValue : (profile && profile.marketValue) || null,
+    profile_payload: profile || {}, stats_payload: { stats: (stats && stats.stats) || [] },
+    transfers_payload: { transfers: (transfers && transfers.transfers) || [] }, market_value_payload: market || {},
+    injuries_payload: { injuries: (injuries && injuries.injuries) || [] }, national_career_payload: national || {},
+    current_season_payload: { matches: (matches && matches.matches) || [] }
+  };
+  const season = String((meta && meta.season && meta.season.id) || "");
+  return {
+    tm_id: id, refreshed_at: (profile && profile.updatedAt) || "",
+    payload: { player, current_squad: { competition_id: entry.l, competition_name: R2_ARCHIVE_LEAGUES[entry.l] || entry.l, club_id: entry.c, club_name: entry.cn, season_id: season },
+      source_records: [], season_stats: [], transfers: [], market_values: [], injuries: [], absences: [], appearances: [], recent_appearances: [], club_directory: [], source: "r2-archive" }
+  };
+}
+// Ana veritabanı → eski Supabase → R2 sırasıyla hazır profil paketi.
+async function externalSnapshotRow(env, tmId) {
+  const id = String(tmId || "").replace(/\D/g, "");
+  if (!id) return null;
+  const old = (await oldProfileRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + id + "&limit=1"))[0];
+  if (old && old.payload && old.payload.player) return old;
+  return await r2ArchiveSnapshotRow(env, id);
 }
 async function profileDbRowsPaged(env, query, pageSize = 1000, maxRows = 20000) {
   const rows = [];
@@ -4091,7 +4170,7 @@ async function tmSearch(env, q) {
     limit: "50"
   });
   const rows = await profileDbRows(env, "tm_players?" + params.toString());
-  return rows.map(x => ({
+  const out = rows.map(x => ({
     name: x.name || "",
     tm: String(x.tm_id || ""),
     team: x.team_name || "",
@@ -4099,6 +4178,20 @@ async function tmSearch(env, q) {
     logo: x.photo_url || "",
     photos: x.photo_url ? [x.photo_url] : []
   })).filter(x => x.name && x.tm);
+  // Ana veritabanında az sonuç varsa eski Supabase ve R2 arşivi ayrı kaynak olarak taranır (kopyalama yok).
+  if (out.length < 15) {
+    const seen = new Set(out.map(x => x.tm));
+    const add = item => { if (item.name && item.tm && !seen.has(item.tm) && out.length < 15) { seen.add(item.tm); out.push(item); } };
+    try {
+      for (const x of await oldProfileRows(env, "tm_players?" + params.toString())) add({ name: x.name || "", tm: String(x.tm_id || ""), team: x.team_name || "", pos: x.position || "", logo: x.photo_url || "", photos: x.photo_url ? [x.photo_url] : [] });
+      const needle = pitchNorm(term);
+      if (needle && env && env.R2_ARCHIVE) {
+        const map = await r2ArchivePlayerMap(env);
+        for (const [id, e] of Object.entries(map)) { if (out.length >= 15) break; if (pitchNorm(e.n).includes(needle)) add({ name: e.n, tm: id, team: e.cn || "", pos: "", logo: "", photos: [] }); }
+      }
+    } catch (_) {}
+  }
+  return out;
 }
 
 // The click resolver searches the imported player set in the dedicated profile DB.
@@ -6347,7 +6440,8 @@ async function tmPlayer(env, id, preparedBundle = null) {
   if (!playerId) return { ...out, err: "geçersiz Transfermarkt oyuncu kimliği" };
   const bundle = preparedBundle || (await cached("tm-player-profile-bundle:v10:" + playerId, async () => {
     // Legacy route: this RPC now reads only a ready snapshot and queues a cache miss.
-    const value = await profileDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
+    let value = await profileDbRpc(env, "tm_player_profile_snapshot_get", { p_tm_id: playerId });
+    if (!(value && value.player)) { const ext = await externalSnapshotRow(env, playerId).catch(() => null); if (ext && ext.payload) value = ext.payload; }
     return { body: value, ttl: value && value.player ? 60 : 5 };
   })).body;
   const dbRow = bundle && bundle.player;
@@ -11576,7 +11670,8 @@ function profileHttpResponse(body, cacheState = "MISS") {
 }
 async function readPlayerSnapshotRow(env, tmId) {
   const rows = await profileDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1");
-  return rows[0] || null;
+  if (rows[0] && rows[0].payload && rows[0].payload.player) return rows[0];
+  return await externalSnapshotRow(env, tmId);
 }
 async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") {
   const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))];
@@ -11708,6 +11803,7 @@ async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
   if (!uniqueIds.length) return { profiles: [], pending: [] };
   const rows = await profileDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=in.(" + uniqueIds.join(",") + ")");
   const byId = new Map(rows.map(row => [String(row.tm_id), row]));
+  for (const id of uniqueIds) if (!byId.has(id)) { const ext = await externalSnapshotRow(env, id).catch(() => null); if (ext) byId.set(id, ext); }
   const missing = uniqueIds.filter(id => !byId.has(id));
   if (missing.length) await enqueuePlayerSnapshots(env, missing, "visible_roster_prefetch");
   const profiles = [];
