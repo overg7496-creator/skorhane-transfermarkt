@@ -3857,50 +3857,87 @@ async function oldProfileRows(env, query) {
     return Array.isArray(rows) ? rows : [];
   } catch (_) { return []; }
 }
-const R2_ARCHIVE_LEAGUES = { AUS1: "A-League Men", TS1: "Chance Liga", DK1: "Superliga", KR1: "SuperSport HNL", ISR1: "Ligat ha'Al", MEXA: "Liga MX", PL1: "Ekstraklasa", RO1: "SuperLiga", SER1: "Super liga", GR1: "Super League" };
+const R2_ARCHIVE_LEAGUES = { AUS1: "A-League Men", TS1: "Chance Liga", DK1: "Superliga", KR1: "SuperSport HNL", ISR1: "Ligat ha'Al", MEXA: "Liga MX", PL1: "Ekstraklasa", RO1: "SuperLiga", SER1: "Super liga", GR1: "Super League", L2: "2. Bundesliga", TR3B: "TR3B", TR3K: "TR3K", TR4A: "TR4A", TR4B: "TR4B", TR4C: "TR4C" };
 async function r2ArchiveJson(env, key) {
   if (!env || !env.R2_ARCHIVE) return null;
   try { const object = await env.R2_ARCHIVE.get(key); return object ? await object.json() : null; } catch (_) { return null; }
 }
 async function r2ArchivePlayerMap(env) {
   if (!env || !env.R2_ARCHIVE) return {};
-  const got = await cachedPersist(env, "r2-archive-player-map:v1", async () => {
+  const got = await cachedPersist(env, "r2-archive-player-map:v2", async () => {
     const map = {};
     const lists = await Promise.all(Object.keys(R2_ARCHIVE_LEAGUES).map(async code => [code, await r2ArchiveJson(env, "transfermarkt-full/v2/" + code + "/players-index.json")]));
-    for (const [code, idx] of lists) for (const pl of (idx && idx.players) || []) if (pl && pl.id) map[String(pl.id)] = { l: code, n: pl.name || "", c: String(pl.clubId || ""), cn: pl.clubName || "" };
+    for (const [code, idx] of lists) for (const pl of (idx && idx.players) || []) if (pl && pl.id) {
+      const id = String(pl.id);
+      if (!map[id]) map[id] = [];
+      map[id].push({ l: code, n: pl.name || "", c: String(pl.clubId || ""), cn: pl.clubName || "" });
+    }
     return { body: map, ttl: Object.keys(map).length ? 21600 : 120 };
   });
   return got.body || {};
 }
+function normalizeR2ArchiveClubName(value) {
+  return String(value || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
 async function r2ArchiveSnapshotRow(env, tmId) {
-  const id = String(tmId || "").replace(/\D/g, "");
+  const id = String(tmId || "").replace(/\\D/g, "");
   if (!id || !env || !env.R2_ARCHIVE) return null;
-  const entry = (await r2ArchivePlayerMap(env))[id];
-  if (!entry) return null;
-  const base = "transfermarkt-full/v2/" + entry.l + "/players/" + id + "/";
-  const [profile, stats, market, transfers, national, matches, injuries, meta] = await Promise.all([
-    r2ArchiveJson(env, base + "profile.json"), r2ArchiveJson(env, base + "stats.json"), r2ArchiveJson(env, base + "market_value.json"),
-    r2ArchiveJson(env, base + "transfers.json"), r2ArchiveJson(env, base + "national_career.json"),
-    r2ArchiveJson(env, base + "matches/page-1.json"), r2ArchiveJson(env, base + "injuries/page-1.json"),
-    r2ArchiveJson(env, "transfermarkt-full/v2/" + entry.l + "/meta.json")
-  ]);
-  if (!profile && !stats) return null;
+  const candidates = (await r2ArchivePlayerMap(env))[id];
+  if (!Array.isArray(candidates) || !candidates.length) return null;
+  const loaded = await Promise.all(candidates.map(async entry => {
+    const base = "transfermarkt-full/v2/" + entry.l + "/players/" + id + "/";
+    const [profile, stats, market, transfers, national, achievements, matches, injuries, absences, meta] = await Promise.all([
+      r2ArchiveJson(env, base + "profile.json"), r2ArchiveJson(env, base + "stats.json"), r2ArchiveJson(env, base + "market_value.json"),
+      r2ArchiveJson(env, base + "transfers.json"), r2ArchiveJson(env, base + "national_career.json"), r2ArchiveJson(env, base + "achievements.json"),
+      r2ArchiveJson(env, base + "matches/page-1.json"), r2ArchiveJson(env, base + "injuries/page-1.json"), r2ArchiveJson(env, base + "absences/page-1.json"),
+      r2ArchiveJson(env, "transfermarkt-full/v2/" + entry.l + "/meta.json")
+    ]);
+    const statRows = Array.isArray(stats && stats.stats) ? stats.stats : [];
+    const seasonFromMeta = String(meta && meta.season && meta.season.id || "");
+    const latestSeason = statRows.map(x => String(x && x.seasonId || "")).filter(Boolean).sort((a,b) => Number(b)-Number(a))[0] || "";
+    const season = seasonFromMeta || latestSeason;
+    const seasonRows = season ? statRows.filter(x => String(x && x.seasonId || "") === season) : statRows;
+    const leagueRows = seasonRows.filter(x => String(x && x.competitionId || "") === entry.l);
+    const profileClub = profile && profile.club && typeof profile.club === "object" ? profile.club : {};
+    const profileClubId = String(profileClub.id || "");
+    const profileClubName = normalizeR2ArchiveClubName(profileClub.name || "");
+    const indexClubName = normalizeR2ArchiveClubName(entry.cn || "");
+    const score = (profileClubId && entry.c && profileClubId === entry.c ? 100 : 0)
+      + (profileClubName && indexClubName && profileClubName === indexClubName ? 80 : 0)
+      + (leagueRows.length ? 40 : 0)
+      + (profile ? 10 : 0) + (stats ? 5 : 0);
+    const updatedAt = Date.parse((profile && profile.updatedAt) || (stats && stats.updatedAt) || "") || 0;
+    return { entry, profile, stats, market, transfers, national, achievements, matches, injuries, absences, meta, statRows, seasonRows, season, score, updatedAt };
+  }));
+  loaded.sort((a,b) => b.score - a.score || b.updatedAt - a.updatedAt);
+  const selected = loaded[0];
+  if (!selected || (!selected.profile && !selected.stats)) return null;
+  const { entry, profile, stats, market, transfers, national, achievements, matches, injuries, absences, seasonRows, statRows, season } = selected;
   const position = profile && profile.position && typeof profile.position === "object" ? profile.position.main : (profile && profile.position) || "";
-  const club = profile && profile.club && typeof profile.club === "object" ? profile.club : {};
+  const profileClub = profile && profile.club && typeof profile.club === "object" ? profile.club : {};
+  const currentStat = seasonRows.find(x => x && x.clubId) || {};
+  const clubId = String(profileClub.id || currentStat.clubId || entry.c || "");
+  const clubName = profileClub.name || currentStat.clubName || entry.cn || "";
+  const transferRows = Array.isArray(transfers && transfers.transfers) ? transfers.transfers : [];
+  const marketRows = Array.isArray(market && market.marketValueHistory) ? market.marketValueHistory : [];
+  const injuryRows = Array.isArray(injuries && injuries.injuries) ? injuries.injuries : [];
+  const absenceRows = Array.isArray(absences && absences.absences) ? absences.absences : [];
+  const appearanceRows = Array.isArray(matches && matches.matches) ? matches.matches : [];
   const player = {
-    tm_id: id, name: (profile && profile.name) || entry.n, team_name: club.name || entry.cn, position: position || "",
+    tm_id: id, name: (profile && profile.name) || entry.n, team_name: clubName, position: position || "",
     photo_url: (profile && profile.imageUrl) || "", is_active: true,
     current_market_value_eur: typeof (market && market.marketValue) === "number" ? market.marketValue : (profile && profile.marketValue) || null,
-    profile_payload: profile || {}, stats_payload: { stats: (stats && stats.stats) || [] },
-    transfers_payload: { transfers: (transfers && transfers.transfers) || [] }, market_value_payload: market || {},
-    injuries_payload: { injuries: (injuries && injuries.injuries) || [] }, national_career_payload: national || {},
-    current_season_payload: { matches: (matches && matches.matches) || [] }
+    profile_payload: profile || {}, stats_payload: { stats: statRows },
+    transfers_payload: { transfers: transferRows }, market_value_payload: market || {},
+    injuries_payload: { injuries: injuryRows }, absences_payload: { absences: absenceRows },
+    achievements_payload: achievements || {}, national_career_payload: national || {},
+    current_season_payload: { stats: seasonRows, matches: appearanceRows }
   };
-  const season = String((meta && meta.season && meta.season.id) || "");
   return {
-    tm_id: id, refreshed_at: (profile && profile.updatedAt) || "",
-    payload: { player, current_squad: { competition_id: entry.l, competition_name: R2_ARCHIVE_LEAGUES[entry.l] || entry.l, club_id: entry.c, club_name: entry.cn, season_id: season },
-      source_records: [], season_stats: [], transfers: [], market_values: [], injuries: [], absences: [], appearances: [], recent_appearances: [], club_directory: [], source: "r2-archive" }
+    tm_id: id, refreshed_at: (profile && profile.updatedAt) || (stats && stats.updatedAt) || "",
+    payload: { player, current_squad: { competition_id: entry.l, competition_name: R2_ARCHIVE_LEAGUES[entry.l] || entry.l, club_id: clubId, club_name: clubName, season_id: season },
+      source_records: [], season_stats: statRows, transfers: transferRows, market_values: marketRows, injuries: injuryRows,
+      absences: absenceRows, appearances: appearanceRows, recent_appearances: appearanceRows.slice(0, 5), club_directory: [], source: "r2-archive" }
   };
 }
 // Ana veritabanı → eski Supabase → R2 sırasıyla hazır profil paketi.
