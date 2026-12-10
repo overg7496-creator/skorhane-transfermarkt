@@ -50,7 +50,8 @@ jobs:
       LEAGUE_CODE: ${{ matrix.league }}
       WORKER_ID: ${{ matrix.worker_id }}
       RUN_TAG: run-20261210-1253
-      API_INTERVAL_SECONDS: "3.15"
+      API_INTERVAL_SECONDS: "1.55"
+      R2_BASE_EPOCH: "1796899980"
       R2_SLOT_COUNT: "20"
       R2_SLOT_INTERVAL_SECONDS: "0.4"
     steps:
@@ -62,5 +63,7 @@ jobs:
           python-version: "3.12"
       - name: Install pinned worker dependency
         run: python -m pip install --disable-pip-version-check requests==2.32.3
+      - name: Validate worker syntax
+        run: python -m py_compile sync/player_fields_20_worker.py
       - name: Process only missing player fields
         run: python sync/player_fields_20_worker.py
