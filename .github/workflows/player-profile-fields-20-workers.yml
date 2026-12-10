@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   players:
-    if: ${{ false }} # Temporary safety pause while field-level manifest checks are corrected
     name: ${{ matrix.league }} / player worker
     runs-on: ubuntu-latest
     timeout-minutes: 360
