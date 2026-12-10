@@ -17,10 +17,10 @@ HEADERS={"Authorization":f"Bearer {TOKEN}"}
 JSON_HEADERS={**HEADERS,"Content-Type":"application/json"}
 API_HEADERS={"Accept":"application/json","User-Agent":"SkorHane-Player-R2-Zero/1.0"}
 R2_SLOT_COUNT=20
-R2_SLOT_INTERVAL=0.1
+R2_SLOT_INTERVAL=0.01
 R2_BASE=float(os.getenv("R2_BASE_EPOCH",str(time.time()+3)))
 API_BASE=float(os.getenv("API_BASE_EPOCH",str(time.time()+3)))
-API_INTERVAL=1.55
+API_INTERVAL=float(os.getenv("API_INTERVAL","0.25"))
 session=requests.Session()
 api_calls=0
 
@@ -129,6 +129,7 @@ def main():
     done=existing=errors=unavailable=0
     for n,pid in enumerate(selected,1):
         base=ROOT+f"players/{pid}/"
+        print(f"{LEAGUE} field={field} player={n}/{len(selected)} id={pid} START",flush=True)
         if field=="injuries":
             first_key=base+"injuries/page-1.json"
             first=r2("GET",first_key)
@@ -164,8 +165,7 @@ def main():
                 payload=api(path)
                 if not valid(field,payload): raise RuntimeError(f"{pid}: invalid {field} response shape")
             r2("PUT",key,payload); done+=1
-        if n%5==0 or n==1 or n==len(selected):
-            print(f"{LEAGUE} field={field} progress={n}/{len(selected)} ({n*100//max(1,len(selected))}%) written={done} existing={existing} unavailable={unavailable} errors={errors} api={api_calls}",flush=True)
+        print(f"{LEAGUE} field={field} progress={n}/{len(selected)} ({n*100//max(1,len(selected))}%) written={done} existing={existing} unavailable={unavailable} errors={errors} api={api_calls}",flush=True)
     print(json.dumps({"league":LEAGUE,"field":field,"players":len(selected),"written":done,"existing_valid":existing,"unavailable_source":unavailable,"errors":errors,"api_calls":api_calls},ensure_ascii=False),flush=True)
 
 if __name__=="__main__": main()
