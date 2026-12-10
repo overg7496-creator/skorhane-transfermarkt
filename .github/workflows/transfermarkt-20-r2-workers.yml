@@ -1,4 +1,4 @@
-name: Transfermarkt 10 Leagues - 20 R2 Workers
+name: Transfermarkt 16 Leagues - 32 R2 Workers
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: transfermarkt-r2-20-workers
+  group: transfermarkt-r2-32-workers
   cancel-in-progress: false
 
 jobs:
@@ -61,7 +61,7 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 32
       matrix:
         include:
           - { league: AUS1, part: 0, slot: 0, worker_id: 0 }
@@ -84,6 +84,20 @@ jobs:
           - { league: SER1, part: 1, slot: 8, worker_id: 17 }
           - { league: GR1, part: 0, slot: 9, worker_id: 18 }
           - { league: GR1, part: 1, slot: 9, worker_id: 19 }
+          # Six indexed leagues that previously had no full R2 player archive.
+          # Their indexes omit clubId, so the worker uses exclusive player-level sharding.
+          - { league: L2, part: 0, slot: 10, worker_id: 20 }
+          - { league: L2, part: 1, slot: 10, worker_id: 21 }
+          - { league: TR3B, part: 0, slot: 11, worker_id: 22 }
+          - { league: TR3B, part: 1, slot: 11, worker_id: 23 }
+          - { league: TR3K, part: 0, slot: 12, worker_id: 24 }
+          - { league: TR3K, part: 1, slot: 12, worker_id: 25 }
+          - { league: TR4A, part: 0, slot: 13, worker_id: 26 }
+          - { league: TR4A, part: 1, slot: 13, worker_id: 27 }
+          - { league: TR4B, part: 0, slot: 14, worker_id: 28 }
+          - { league: TR4B, part: 1, slot: 14, worker_id: 29 }
+          - { league: TR4C, part: 0, slot: 15, worker_id: 30 }
+          - { league: TR4C, part: 1, slot: 15, worker_id: 31 }
     env:
       CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
