@@ -1,4 +1,4 @@
-name: Player R2 Missing Fields Zero - 8 x 20 Parallel Workers
+name: Player R2 Missing Fields Zero - 20 Workers Sequential Fields
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-player-fields-20-run-20261210-v3
+  group: skorhane-player-20-workers-sequential-fields-v4
   cancel-in-progress: true
 
 env:
@@ -21,12 +21,10 @@ env:
   API_BASE_EPOCH: "1796920000"
 
 jobs:
-  profile:
-    name: Profile / 20 leagues
+  player_fields:
+    name: ${{ matrix.league }} / one worker / all 8 fields in order
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    env:
-      FIELD: profile
     strategy:
       fail-fast: false
       max-parallel: 20
@@ -60,330 +58,15 @@ jobs:
       - run: python -m pip install --disable-pip-version-check requests==2.32.3
       - name: Validate worker syntax
         run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field profile
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  photo:
-    name: Photo / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: photo
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 20 }
-          - { league: DK1, league_slot: 1, worker_slot: 21 }
-          - { league: GR1, league_slot: 2, worker_slot: 22 }
-          - { league: ISR1, league_slot: 3, worker_slot: 23 }
-          - { league: KR1, league_slot: 4, worker_slot: 24 }
-          - { league: L2, league_slot: 5, worker_slot: 25 }
-          - { league: MEXA, league_slot: 6, worker_slot: 26 }
-          - { league: PL1, league_slot: 7, worker_slot: 27 }
-          - { league: RO1, league_slot: 8, worker_slot: 28 }
-          - { league: SER1, league_slot: 9, worker_slot: 29 }
-          - { league: TS1, league_slot: 10, worker_slot: 30 }
-          - { league: TR3B, league_slot: 11, worker_slot: 31 }
-          - { league: TR3K, league_slot: 12, worker_slot: 32 }
-          - { league: TR4A, league_slot: 13, worker_slot: 33 }
-          - { league: TR4B, league_slot: 14, worker_slot: 34 }
-          - { league: TR4C, league_slot: 15, worker_slot: 35 }
-          - { league: TR1, league_slot: 16, worker_slot: 36 }
-          - { league: TR2, league_slot: 17, worker_slot: 37 }
-          - { league: GB2, league_slot: 18, worker_slot: 38 }
-          - { league: ES2, league_slot: 19, worker_slot: 39 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field photo
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  transfers:
-    name: Transfers / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: transfers
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 40 }
-          - { league: DK1, league_slot: 1, worker_slot: 41 }
-          - { league: GR1, league_slot: 2, worker_slot: 42 }
-          - { league: ISR1, league_slot: 3, worker_slot: 43 }
-          - { league: KR1, league_slot: 4, worker_slot: 44 }
-          - { league: L2, league_slot: 5, worker_slot: 45 }
-          - { league: MEXA, league_slot: 6, worker_slot: 46 }
-          - { league: PL1, league_slot: 7, worker_slot: 47 }
-          - { league: RO1, league_slot: 8, worker_slot: 48 }
-          - { league: SER1, league_slot: 9, worker_slot: 49 }
-          - { league: TS1, league_slot: 10, worker_slot: 50 }
-          - { league: TR3B, league_slot: 11, worker_slot: 51 }
-          - { league: TR3K, league_slot: 12, worker_slot: 52 }
-          - { league: TR4A, league_slot: 13, worker_slot: 53 }
-          - { league: TR4B, league_slot: 14, worker_slot: 54 }
-          - { league: TR4C, league_slot: 15, worker_slot: 55 }
-          - { league: TR1, league_slot: 16, worker_slot: 56 }
-          - { league: TR2, league_slot: 17, worker_slot: 57 }
-          - { league: GB2, league_slot: 18, worker_slot: 58 }
-          - { league: ES2, league_slot: 19, worker_slot: 59 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field transfers
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  injuries:
-    name: Injuries / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: injuries
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 60 }
-          - { league: DK1, league_slot: 1, worker_slot: 61 }
-          - { league: GR1, league_slot: 2, worker_slot: 62 }
-          - { league: ISR1, league_slot: 3, worker_slot: 63 }
-          - { league: KR1, league_slot: 4, worker_slot: 64 }
-          - { league: L2, league_slot: 5, worker_slot: 65 }
-          - { league: MEXA, league_slot: 6, worker_slot: 66 }
-          - { league: PL1, league_slot: 7, worker_slot: 67 }
-          - { league: RO1, league_slot: 8, worker_slot: 68 }
-          - { league: SER1, league_slot: 9, worker_slot: 69 }
-          - { league: TS1, league_slot: 10, worker_slot: 70 }
-          - { league: TR3B, league_slot: 11, worker_slot: 71 }
-          - { league: TR3K, league_slot: 12, worker_slot: 72 }
-          - { league: TR4A, league_slot: 13, worker_slot: 73 }
-          - { league: TR4B, league_slot: 14, worker_slot: 74 }
-          - { league: TR4C, league_slot: 15, worker_slot: 75 }
-          - { league: TR1, league_slot: 16, worker_slot: 76 }
-          - { league: TR2, league_slot: 17, worker_slot: 77 }
-          - { league: GB2, league_slot: 18, worker_slot: 78 }
-          - { league: ES2, league_slot: 19, worker_slot: 79 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field injuries
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  market_value:
-    name: Market value / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: market_value
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 80 }
-          - { league: DK1, league_slot: 1, worker_slot: 81 }
-          - { league: GR1, league_slot: 2, worker_slot: 82 }
-          - { league: ISR1, league_slot: 3, worker_slot: 83 }
-          - { league: KR1, league_slot: 4, worker_slot: 84 }
-          - { league: L2, league_slot: 5, worker_slot: 85 }
-          - { league: MEXA, league_slot: 6, worker_slot: 86 }
-          - { league: PL1, league_slot: 7, worker_slot: 87 }
-          - { league: RO1, league_slot: 8, worker_slot: 88 }
-          - { league: SER1, league_slot: 9, worker_slot: 89 }
-          - { league: TS1, league_slot: 10, worker_slot: 90 }
-          - { league: TR3B, league_slot: 11, worker_slot: 91 }
-          - { league: TR3K, league_slot: 12, worker_slot: 92 }
-          - { league: TR4A, league_slot: 13, worker_slot: 93 }
-          - { league: TR4B, league_slot: 14, worker_slot: 94 }
-          - { league: TR4C, league_slot: 15, worker_slot: 95 }
-          - { league: TR1, league_slot: 16, worker_slot: 96 }
-          - { league: TR2, league_slot: 17, worker_slot: 97 }
-          - { league: GB2, league_slot: 18, worker_slot: 98 }
-          - { league: ES2, league_slot: 19, worker_slot: 99 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field market_value
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  stats:
-    name: Career stats / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: stats
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 100 }
-          - { league: DK1, league_slot: 1, worker_slot: 101 }
-          - { league: GR1, league_slot: 2, worker_slot: 102 }
-          - { league: ISR1, league_slot: 3, worker_slot: 103 }
-          - { league: KR1, league_slot: 4, worker_slot: 104 }
-          - { league: L2, league_slot: 5, worker_slot: 105 }
-          - { league: MEXA, league_slot: 6, worker_slot: 106 }
-          - { league: PL1, league_slot: 7, worker_slot: 107 }
-          - { league: RO1, league_slot: 8, worker_slot: 108 }
-          - { league: SER1, league_slot: 9, worker_slot: 109 }
-          - { league: TS1, league_slot: 10, worker_slot: 110 }
-          - { league: TR3B, league_slot: 11, worker_slot: 111 }
-          - { league: TR3K, league_slot: 12, worker_slot: 112 }
-          - { league: TR4A, league_slot: 13, worker_slot: 113 }
-          - { league: TR4B, league_slot: 14, worker_slot: 114 }
-          - { league: TR4C, league_slot: 15, worker_slot: 115 }
-          - { league: TR1, league_slot: 16, worker_slot: 116 }
-          - { league: TR2, league_slot: 17, worker_slot: 117 }
-          - { league: GB2, league_slot: 18, worker_slot: 118 }
-          - { league: ES2, league_slot: 19, worker_slot: 119 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field stats
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  achievements:
-    name: Achievements / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: achievements
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 120 }
-          - { league: DK1, league_slot: 1, worker_slot: 121 }
-          - { league: GR1, league_slot: 2, worker_slot: 122 }
-          - { league: ISR1, league_slot: 3, worker_slot: 123 }
-          - { league: KR1, league_slot: 4, worker_slot: 124 }
-          - { league: L2, league_slot: 5, worker_slot: 125 }
-          - { league: MEXA, league_slot: 6, worker_slot: 126 }
-          - { league: PL1, league_slot: 7, worker_slot: 127 }
-          - { league: RO1, league_slot: 8, worker_slot: 128 }
-          - { league: SER1, league_slot: 9, worker_slot: 129 }
-          - { league: TS1, league_slot: 10, worker_slot: 130 }
-          - { league: TR3B, league_slot: 11, worker_slot: 131 }
-          - { league: TR3K, league_slot: 12, worker_slot: 132 }
-          - { league: TR4A, league_slot: 13, worker_slot: 133 }
-          - { league: TR4B, league_slot: 14, worker_slot: 134 }
-          - { league: TR4C, league_slot: 15, worker_slot: 135 }
-          - { league: TR1, league_slot: 16, worker_slot: 136 }
-          - { league: TR2, league_slot: 17, worker_slot: 137 }
-          - { league: GB2, league_slot: 18, worker_slot: 138 }
-          - { league: ES2, league_slot: 19, worker_slot: 139 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field achievements
-        env:
-          LEAGUE_CODE: ${{ matrix.league }}
-          LEAGUE_SLOT: ${{ matrix.league_slot }}
-          WORKER_SLOT: ${{ matrix.worker_slot }}
-
-  national_career:
-    name: National career / 20 leagues
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      FIELD: national_career
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        include:
-          - { league: AUS1, league_slot: 0, worker_slot: 140 }
-          - { league: DK1, league_slot: 1, worker_slot: 141 }
-          - { league: GR1, league_slot: 2, worker_slot: 142 }
-          - { league: ISR1, league_slot: 3, worker_slot: 143 }
-          - { league: KR1, league_slot: 4, worker_slot: 144 }
-          - { league: L2, league_slot: 5, worker_slot: 145 }
-          - { league: MEXA, league_slot: 6, worker_slot: 146 }
-          - { league: PL1, league_slot: 7, worker_slot: 147 }
-          - { league: RO1, league_slot: 8, worker_slot: 148 }
-          - { league: SER1, league_slot: 9, worker_slot: 149 }
-          - { league: TS1, league_slot: 10, worker_slot: 150 }
-          - { league: TR3B, league_slot: 11, worker_slot: 151 }
-          - { league: TR3K, league_slot: 12, worker_slot: 152 }
-          - { league: TR4A, league_slot: 13, worker_slot: 153 }
-          - { league: TR4B, league_slot: 14, worker_slot: 154 }
-          - { league: TR4C, league_slot: 15, worker_slot: 155 }
-          - { league: TR1, league_slot: 16, worker_slot: 156 }
-          - { league: TR2, league_slot: 17, worker_slot: 157 }
-          - { league: GB2, league_slot: 18, worker_slot: 158 }
-          - { league: ES2, league_slot: 19, worker_slot: 159 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check requests==2.32.3
-      - name: Validate worker syntax
-        run: python -m py_compile sync/player_r2_zero_worker.py
-      - name: Process all players in league
-        run: python sync/player_r2_zero_worker.py --field national_career
+      - name: Complete all missing player fields in sequence
+        shell: bash
+        run: |
+          set -euo pipefail
+          for field in profile photo transfers injuries market_value stats achievements national_career; do
+            echo "===== ${{ matrix.league }}: START ${field} ====="
+            python sync/player_r2_zero_worker.py --field "${field}"
+            echo "===== ${{ matrix.league }}: FINISHED ${field} ====="
+          done
         env:
           LEAGUE_CODE: ${{ matrix.league }}
           LEAGUE_SLOT: ${{ matrix.league_slot }}
