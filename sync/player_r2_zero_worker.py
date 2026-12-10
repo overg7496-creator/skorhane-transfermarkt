@@ -164,8 +164,8 @@ def main():
                 payload=api(path)
                 if not valid(field,payload): raise RuntimeError(f"{pid}: invalid {field} response shape")
             r2("PUT",key,payload); done+=1
-        if n%25==0 or n==len(selected):
-            print(f"{LEAGUE} field={field} {n}/{len(selected)} written={done} existing={existing} unavailable={unavailable} errors={errors} api={api_calls}",flush=True)
+        if n%5==0 or n==1 or n==len(selected):
+            print(f"{LEAGUE} field={field} progress={n}/{len(selected)} ({n*100//max(1,len(selected))}%) written={done} existing={existing} unavailable={unavailable} errors={errors} api={api_calls}",flush=True)
     print(json.dumps({"league":LEAGUE,"field":field,"players":len(selected),"written":done,"existing_valid":existing,"unavailable_source":unavailable,"errors":errors,"api_calls":api_calls},ensure_ascii=False),flush=True)
 
 if __name__=="__main__": main()
