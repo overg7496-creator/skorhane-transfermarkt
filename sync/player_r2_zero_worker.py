@@ -16,7 +16,7 @@ CF=f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}
 HEADERS={"Authorization":f"Bearer {TOKEN}"}
 JSON_HEADERS={**HEADERS,"Content-Type":"application/json"}
 API_HEADERS={"Accept":"application/json","User-Agent":"SkorHane-Player-R2-Zero/1.0"}
-R2_SLOT_COUNT=160
+R2_SLOT_COUNT=20
 R2_SLOT_INTERVAL=0.1
 R2_BASE=float(os.getenv("R2_BASE_EPOCH",str(time.time()+3)))
 API_BASE=float(os.getenv("API_BASE_EPOCH",str(time.time()+3)))
@@ -53,7 +53,7 @@ def r2(method,key,payload=None):
 def api(path):
     global api_calls
     for attempt in range(8):
-        wait_slot(API_BASE,WORKER_SLOT,160,API_INTERVAL)
+        wait_slot(API_BASE,WORKER_SLOT,20,API_INTERVAL)
         try:
             resp=session.get(API+path,headers=API_HEADERS,timeout=60); api_calls+=1
             if resp.status_code==429:
