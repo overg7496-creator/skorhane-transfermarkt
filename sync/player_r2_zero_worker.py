@@ -9,13 +9,14 @@ TOKEN=os.environ["CLOUDFLARE_API_TOKEN"]
 BUCKET=os.getenv("R2_BUCKET","skorhane-test")
 LEAGUE=os.environ["LEAGUE_CODE"].upper()
 LEAGUE_SLOT=int(os.environ["LEAGUE_SLOT"])
+WORKER_SLOT=int(os.getenv("WORKER_SLOT",str(LEAGUE_SLOT)))
 API=os.getenv("TRANSFERMARKT_API_BASE","https://transfermarkt-api.fly.dev").rstrip("/")
 ROOT=f"transfermarkt-full/v2/{LEAGUE}/"
 CF=f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}/objects/"
 HEADERS={"Authorization":f"Bearer {TOKEN}"}
 JSON_HEADERS={**HEADERS,"Content-Type":"application/json"}
 API_HEADERS={"Accept":"application/json","User-Agent":"SkorHane-Player-R2-Zero/1.0"}
-R2_SLOT_COUNT=20
+R2_SLOT_COUNT=160
 R2_SLOT_INTERVAL=0.1
 R2_BASE=float(os.getenv("R2_BASE_EPOCH",str(time.time()+3)))
 API_BASE=float(os.getenv("API_BASE_EPOCH",str(time.time()+3)))
@@ -33,7 +34,7 @@ def wait_slot(base, slot, count, interval):
 def r2(method,key,payload=None):
     url=CF+quote(key,safe="/")
     for attempt in range(10):
-        wait_slot(R2_BASE,LEAGUE_SLOT,R2_SLOT_COUNT,R2_SLOT_INTERVAL)
+        wait_slot(R2_BASE,WORKER_SLOT,R2_SLOT_COUNT,R2_SLOT_INTERVAL)
         try:
             resp=session.request(method,url,headers=JSON_HEADERS if method=="PUT" else HEADERS,
                 data=(json.dumps(payload,ensure_ascii=False,separators=(",",":")).encode() if method=="PUT" else None),timeout=60)
@@ -52,7 +53,7 @@ def r2(method,key,payload=None):
 def api(path):
     global api_calls
     for attempt in range(8):
-        wait_slot(API_BASE,LEAGUE_SLOT,20,API_INTERVAL)
+        wait_slot(API_BASE,WORKER_SLOT,160,API_INTERVAL)
         try:
             resp=session.get(API+path,headers=API_HEADERS,timeout=60); api_calls+=1
             if resp.status_code==429:
