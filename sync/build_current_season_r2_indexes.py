@@ -22,7 +22,7 @@ API = os.getenv("TRANSFERMARKT_API_BASE", "https://transfermarkt-api.fly.dev").r
 SEASON = os.getenv("TM_SEASON_ID", "2026")
 LEAGUES = [x.strip().upper() for x in os.getenv("TM_LEAGUES", "L2,TR3B,TR3K,TR4A,TR4B,TR4C").split(",") if x.strip()]
 # TR3K is the project legacy alias for Transfermarkt official TR3A (2.Lig Kirmizi).
-API_LEAGUE_IDS = {"TR3K": "TR3A"}
+API_LEAGUE_IDS = {"TR3B": "TR3A", "TR3K": "TR3B"}
 ROOT = "transfermarkt-full/v2"
 R2 = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}/objects/"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/json"}
