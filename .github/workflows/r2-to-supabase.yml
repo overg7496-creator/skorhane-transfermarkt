@@ -1,0 +1,24 @@
+name: R2 → Supabase aktarım
+on:
+  workflow_dispatch:
+    inputs:
+      league: {description: "Lig kodu (AUS1,TS1,DK1,KR1,ISR1,MEXA,PL1,RO1,SER1,GR1) veya 'all'", default: "DK1"}
+      limit: {description: "Oyuncu sınırı (0 = hepsi)", default: "20"}
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install boto3 requests -q
+      - name: Aktar
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          L="${{ inputs.league }}"; N="${{ inputs.limit }}"
+          if [ "$L" = "all" ]; then L="AUS1 TS1 DK1 KR1 ISR1 MEXA PL1 RO1 SER1 GR1"; fi
+          for x in $L; do python3 sync/r2_to_supabase.py --league $x --limit $N; done
