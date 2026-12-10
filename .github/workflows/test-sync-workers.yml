@@ -12,6 +12,8 @@ on:
       - "SkorHane-HTML-kodu-kopyalanabilir.txt"
       - "SkorHane-HTML-kopyalanabilir.txt"
       - ".github/workflows/test-sync-workers.yml"
+      - ".github/workflows/transfermarkt-20-r2-workers.yml"
+      - ".github/workflows/repair-six-index-only-leagues.yml"
   push:
     branches: [main]
     paths:
