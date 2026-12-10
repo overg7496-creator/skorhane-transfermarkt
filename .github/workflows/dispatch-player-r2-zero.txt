@@ -1,1 +1,1 @@
-Restart player-only R2 completion with corrected past epoch. No team data.
+Restart player-only R2 completion with R2 inventory fallback for leagues without players-index.json. No team data.
