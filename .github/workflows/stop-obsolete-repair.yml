@@ -9,7 +9,7 @@ jobs:
   cancel:
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel obsolete run
+      - name: Force-cancel obsolete run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
