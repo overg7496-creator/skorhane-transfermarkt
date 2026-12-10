@@ -124,7 +124,7 @@ def main():
         players=list_player_ids()
         inventory_source="R2 player-object inventory fallback"
     print(f"{LEAGUE}: inventory={inventory_source} total_players={len(players)}",flush=True)
-    selected=players[LEAGUE_SLOT::20]
+    selected=players
     done=existing=errors=unavailable=0
     for n,pid in enumerate(selected,1):
         base=ROOT+f"players/{pid}/"
