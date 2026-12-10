@@ -110,6 +110,7 @@ def save(pid,label,path,key,validator,stats):
 
 def ensure_injuries(pid,sup_has,r2_has,stats):
     if sup_has: stats["kept_supabase_injuries"]+=1; return
+    if r2_has: stats["kept_r2_injuries"]+=1; return
     key=ROOT+f"players/{pid}/injuries/page-1.json"
     first=r2_json(key) if r2_has else None
     if not is_list(first,"injuries"):
