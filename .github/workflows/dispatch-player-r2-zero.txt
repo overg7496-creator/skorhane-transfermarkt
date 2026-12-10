@@ -1,1 +1,1 @@
-Start independent per-league player-only R2 completion. Each league processes all its players and advances through profile, photo, transfers, injuries, market value, career stats, achievements, and national career without waiting for other leagues. No team data.
+Start eight independent player data workflows simultaneously: profile, photo, transfers, injuries, market value, career stats, achievements, and national career. Each field has 20 league workers, all 160 jobs are independently scheduled. Each worker processes every player in its league. Player-only; no team data.
