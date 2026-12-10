@@ -68,6 +68,36 @@ def api(path):
             time.sleep(min(45,2**attempt)+random.random())
     raise RuntimeError(f"API retries exhausted: {path}")
 
+def list_player_ids():
+    """Derive the league player inventory from existing player objects when no index file exists."""
+    url=f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}/objects"
+    cursor=None
+    ids=set()
+    pages=0
+    while True:
+        params={"prefix":ROOT+"players/","per_page":1000}
+        if cursor: params["cursor"]=cursor
+        resp=session.get(url,headers=HEADERS,params=params,timeout=60)
+        resp.raise_for_status()
+        body=resp.json()
+        if not isinstance(body,dict) or body.get("success") is not True or not isinstance(body.get("result"),list):
+            raise RuntimeError(f"{LEAGUE}: R2 player inventory listing failed")
+        for obj in body["result"]:
+            key=obj.get("key") if isinstance(obj,dict) else None
+            if isinstance(key,str):
+                tail=key[len(ROOT):] if key.startswith(ROOT) else ""
+                parts=tail.split("/")
+                if len(parts)>=3 and parts[0]=="players" and parts[1].isdigit():
+                    ids.add(parts[1])
+        pages+=1
+        info=body.get("result_info") or {}
+        cursor=info.get("cursor") if info.get("is_truncated") else None
+        if not cursor: break
+        if pages>1000: raise RuntimeError(f"{LEAGUE}: R2 inventory pagination safety limit reached")
+    if not ids:
+        raise RuntimeError(f"{LEAGUE}: no player objects found under {ROOT}players/")
+    return sorted(ids,key=int)
+
 def valid(field,d):
     if not isinstance(d,dict): return False
     if field in ("profile","market_value"): return bool(d) and (field!="market_value" or any(k in d for k in ("marketValue","marketValueHistory","marketValueDetails")))
@@ -82,14 +112,18 @@ def main():
     parser.add_argument("--field",required=True,choices=["profile","photo","transfers","injuries","market_value","stats","achievements","national_career"])
     field=parser.parse_args().field
     index=r2("GET",ROOT+"players-index.json")
-    if not isinstance(index,dict) or not isinstance(index.get("players"),list):
-        raise RuntimeError(f"{LEAGUE}: players-index.json missing/invalid; fail closed")
-    players=[]; seen=set()
-    for item in index["players"]:
-        if not isinstance(item,dict) or item.get("id") is None: raise RuntimeError("Invalid player index row")
-        pid=str(item["id"])
-        if not pid.isdigit(): raise RuntimeError(f"Invalid player id {pid}")
-        if pid not in seen: seen.add(pid); players.append(pid)
+    if isinstance(index,dict) and isinstance(index.get("players"),list):
+        players=[]; seen=set()
+        for item in index["players"]:
+            if not isinstance(item,dict) or item.get("id") is None: raise RuntimeError("Invalid player index row")
+            pid=str(item["id"])
+            if not pid.isdigit(): raise RuntimeError(f"Invalid player id {pid}")
+            if pid not in seen: seen.add(pid); players.append(pid)
+        inventory_source="players-index.json"
+    else:
+        players=list_player_ids()
+        inventory_source="R2 player-object inventory fallback"
+    print(f"{LEAGUE}: inventory={inventory_source} total_players={len(players)}",flush=True)
     selected=players[LEAGUE_SLOT::20]
     done=existing=errors=unavailable=0
     for n,pid in enumerate(selected,1):
