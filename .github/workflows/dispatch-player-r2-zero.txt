@@ -1,0 +1,1 @@
+Start player-only R2 missing-field completion. 20 leagues, 20 parallel workers per field stage. No team or club data.
