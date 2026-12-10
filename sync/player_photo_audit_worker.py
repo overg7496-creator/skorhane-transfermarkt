@@ -50,17 +50,27 @@ def put(key,data):
 
 def get_photo_profile(pid):
     global last_api_start,api_calls
-    wait=API_INTERVAL-(time.monotonic()-last_api_start)
-    if last_api_start and wait>0:time.sleep(wait)
-    last_api_start=time.monotonic()
-    r=session.get(API+f"/players/{quote(pid,safe='')}/profile",headers=API_HEADERS,timeout=60);api_calls+=1
-    if r.status_code==429:
-        time.sleep(max(3.3,float(r.headers.get("Retry-After") or 0)))
-        return get_photo_profile(pid)
-    if r.status_code==404:return None
-    r.raise_for_status()
-    data=r.json()
-    return data if isinstance(data,dict) else None
+    last=None
+    for attempt in range(8):
+        wait=API_INTERVAL-(time.monotonic()-last_api_start)
+        if last_api_start and wait>0:time.sleep(wait)
+        last_api_start=time.monotonic()
+        try:
+            r=session.get(API+f"/players/{quote(pid,safe='')}/profile",headers=API_HEADERS,timeout=60)
+            api_calls+=1
+            if r.status_code==404:return None
+            if r.status_code==429 or r.status_code in (408,500,502,503,504):
+                try:delay=max(3.3,float(r.headers.get("Retry-After") or 0))
+                except (TypeError,ValueError):delay=3.3*(attempt+1)
+                last=RuntimeError(f"API HTTP {r.status_code}")
+                time.sleep(delay+random.uniform(.2,.8));continue
+            r.raise_for_status()
+            data=r.json()
+            return data if isinstance(data,dict) else None
+        except (requests.RequestException,ValueError) as e:
+            last=e
+            if attempt<7:time.sleep(min(45,2**attempt)+random.uniform(.2,.8))
+    raise RuntimeError(f"Photo profile API failed for {pid}: {last}")
 
 def has_image(data):
     if not isinstance(data,dict):return False
