@@ -1,1 +1,1 @@
-Restart player-only R2 completion with R2 inventory fallback for leagues without players-index.json. No team data.
+Start independent per-league player-only R2 completion. Each league processes all its players and advances through profile, photo, transfers, injuries, market value, career stats, achievements, and national career without waiting for other leagues. No team data.
