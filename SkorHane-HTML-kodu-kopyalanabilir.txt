@@ -5352,6 +5352,20 @@ async function loadPitchLeaders(my){
   my.pitchGoals=new Map();my.pitchAssists=new Map();renderLeague();
   let offset=0,total=0,done=false,loops=0;
   const season=Number(my.season)||currentTeamSeason();
+  // Hızlı yol: sezon kalıcı maç deposundan tek istekte gelir (canlı maç taraması yok → "Failed to fetch" üretmez).
+  try{
+    const fetchMetric=metric=>api('/pitch-stat-leaders?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&metric='+metric+'&offset=0&limit=10&top=100',25000);
+    const [gp,ap]=await Promise.all([fetchMetric('goals'),fetchMetric('assists')]);
+    if(cur!==my||Number(my.season)!==season)return;
+    const toRows=page=>(page.rows||[]).map((r,i)=>({...r,source:r.source||'PitchAPI',rank:i+1}));
+    if(gp&&ap&&!gp.pending&&!ap.pending&&Array.isArray(gp.rows)&&Array.isArray(ap.rows)&&(gp.rows.length||ap.rows.length)){
+      if(dbGoals===null)my.data.goals=toRows(gp);
+      if(dbAssists===null)my.data.assists=toRows(ap);
+      my.data.errors=my.data.errors||{};my.data.errors.goals='';my.data.errors.assists='';
+      my.pitchLoaded=true;my.pitchLoading=false;my.pitchError='';my.pitchRetryCount=0;my.pitchProgress='';
+      renderLeague();return;
+    }
+  }catch(_){}
   const requestPage=async off=>{
     let lastError=null;
     for(let attempt=0;attempt<3;attempt++){
@@ -6119,6 +6133,21 @@ function loadTeamData(my){
     if(!hasData){my.err=e.message||String(e);renderTeam();return}
     my.err='';teamTab(my.tab||'ozet');
   }});
+  // Ağır sağlayıcı zinciri 5 sn içinde yanıt vermezse PitchAPI'den hızlı takım profili (fikstür + puan durumu) gösterilir.
+  if(!String(my.id||'').startsWith('t_')&&my.code){
+    setTimeout(()=>{
+      if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season||my.teamDataLoaded||my.data)return;
+      api('/team?'+qs+'&fast=1',20000).then(j=>{
+        if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season||my.teamDataLoaded||my.data||!j||!j.team)return;
+        const db=my.tmTeamData,tmTeam=db&&db.team||{};
+        my.data=db?{...j,team:{...j.team,...tmTeam}}:j;
+        if(my.data.team&&!my.data.team.logo&&my.logo)my.data.team.logo=my.logo;
+        my.seasons=my.data.seasons||my.seasons||[];my.st=Array.isArray(j.tables)&&j.tables.length?j.tables:null;my.err='';
+        if(db&&Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
+        renderTeam();
+      }).catch(()=>{});
+    },5000);
+  }
 }
 const TEAM_FAV_KEY='skorhane.teamFavorites.v1';
 function readTeamFavorites(){try{const v=JSON.parse(localStorage.getItem(TEAM_FAV_KEY)||'[]');return Array.isArray(v)?v:[]}catch(_){return []}}
@@ -8225,7 +8254,7 @@ function renderPlayerAnalysisHTML(matches,position){
   const card=(title,items,empty)=>'<div class="player-analysis-trait"><b>'+title+'</b>'+(items.length?'<ul>'+items.map(item=>'<li><span>'+esc(item.label)+'</span><strong>'+esc(item.shown)+'</strong><small>'+item.coverage+' maç · '+(item.options&&item.options.percent?'maç ortalaması':'90 dakika başına')+'</small></li>').join('')+'</ul>':'<p>'+empty+'</p>')+'</div>';
   const scoreHTML='<div class="player-analysis-score"><div><small>SKORHANE OYUNCU PUANI</small><strong>'+(score==null?'—':score.toFixed(1)+'/10')+'</strong></div><span>'+(score==null?(cur.pitchRecentLoading?'Puan hesaplanıyor…':'Yeterli doğrulanmış oyuncu verisi yok'):scored.length+' maçta hesaplandı · gözlenen maç istatistikleri')+'</span></div>';
   const sourceNote=analysis.sample?'Son '+analysis.sample+' maç · pozisyona göre seçilen ve verisi bulunan metrikler · eksik alanlar değerlendirmeye katılmaz':'Oyuncu maç verisi henüz gelmedi.';
-  return '<section class="player-analysis-card"><div class="player-overview-section-head"><div><b>Güçlü ve Gelişime Açık Yönler</b><small>'+esc(sourceNote)+'</small></div><span class="player-overview-section-icon">✦</span></div>'+scoreHTML+'<div class="player-analysis-traits-grid">'+card('Güçlü yönler',analysis.strong,'Bu örneklemde eşik üstünde yeterli veri bulunamadı.')+card('Gelişime açık alanlar',analysis.weak,'Yeterli veri bulunan alanlarda belirgin bir düşük değer saptanmadı.')+'</div><div class="player-analysis-disclaimer">Bu bölüm son maçlarda yayımlanan istatistiklerden üretilen SkorHane değerlendirmesidir; oyuncunun tüm sezonu veya kariyerine ilişkin kesin hüküm değildir.</div></section>';
+  return '<section class="player-analysis-card"><div class="player-overview-section-head"><div><b>Güçlü ve Gelişime Açık Yönler</b><small>'+esc(sourceNote)+'</small></div><span class="player-overview-section-icon">✦</span></div>'+'<div class="player-analysis-traits-grid">'+card('Güçlü yönler',analysis.strong,'Bu örneklemde eşik üstünde yeterli veri bulunamadı.')+card('Gelişime açık alanlar',analysis.weak,'Yeterli veri bulunan alanlarda belirgin bir düşük değer saptanmadı.')+'</div><div class="player-analysis-disclaimer">Bu bölüm son maçlarda yayımlanan istatistiklerden üretilen SkorHane değerlendirmesidir; oyuncunun tüm sezonu veya kariyerine ilişkin kesin hüküm değildir.</div></section>';
 }
 function renderPlayerMetricDetailsHTML(groups,appearanceCount){
   const normalized=normalizePlayerMetricSummaryForAppearances(groups,appearanceCount),rows=[];
@@ -8239,7 +8268,8 @@ function renderPlayerMetricDetailsHTML(groups,appearanceCount){
 }
 
 function loadPitchPlayerRecent(my){
-  if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach'||!my.statsLoaded)return false;
+  if(!my||my!==cur||my.kind!=='player'||my.it.role==='coach')return false;
+  if(!my.statsLoaded&&!(my.it.pitchId||my.it.espnPlayerId||my.it.espn||playerCacheTmId(playerTmValue(my.it))))return false;
   if(my.pitchRecentRequestPending)return false;
   if(my.pitchRecentEnrichmentAttempted||Number(my.pitchRecentEnrichmentAttempts||0)>=3||Date.now()<Number(my.pitchRecentRetryAt||0))return false;
 
@@ -8413,6 +8443,8 @@ function openPlayer(it){
   $('#shTitle').textContent=trPlayerName(it.name);$('#sheet').scrollTop=0;
   renderPlayer(); // Known row data appears before IndexedDB/network awaits.
   const my=cur;
+  // PitchAPI son maç analizi profil/istatistik yanıtını beklemeden aynı anda başlar.
+  try{loadPitchPlayerRecent(my)}catch(_){}
   fetchPlayerProfile(my.it).then(j=>{
     if(cur!==my)return;
     my.profileLoading=false;
