@@ -21,6 +21,8 @@ BUCKET = os.getenv("R2_BUCKET", "skorhane-test")
 API = os.getenv("TRANSFERMARKT_API_BASE", "https://transfermarkt-api.fly.dev").rstrip("/")
 SEASON = os.getenv("TM_SEASON_ID", "2026")
 LEAGUES = [x.strip().upper() for x in os.getenv("TM_LEAGUES", "L2,TR3B,TR3K,TR4A,TR4B,TR4C").split(",") if x.strip()]
+# TR3K is the project legacy alias for Transfermarkt official TR3A (2.Lig Kirmizi).
+API_LEAGUE_IDS = {"TR3K": "TR3A"}
 ROOT = "transfermarkt-full/v2"
 R2 = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/r2/buckets/{BUCKET}/objects/"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/json"}
@@ -98,7 +100,8 @@ def season_matches(value):
     return bool(m and m.group(0) == SEASON)
 
 def fetch_league(league):
-    comp = api_get(f"/competitions/{quote(league, safe='')}/clubs?season_id={quote(SEASON, safe='')}")
+    source_league = API_LEAGUE_IDS.get(league, league)
+    comp = api_get(f"/competitions/{quote(source_league, safe='')}/clubs?season_id={quote(SEASON, safe='')}")
     clubs = getv(comp, "clubs")
     actual_season = getv(comp, "season_id", "seasonId")
     if not isinstance(clubs, list) or not clubs:
@@ -132,6 +135,7 @@ def fetch_league(league):
                 "clubId": club_id,
                 "clubName": club_name,
                 "competitionId": league,
+                "sourceCompetitionId": source_league,
                 "competitionName": competition_name,
                 "seasonId": SEASON,
                 "currentSeason": True,
@@ -140,6 +144,8 @@ def fetch_league(league):
             rows.append(row)
     return {
         "league": league,
+        "competitionId": league,
+        "sourceCompetitionId": source_league,
         "competitionName": competition_name,
         "seasonId": SEASON,
         "seasonLabel": f"{SEASON}/{str(int(SEASON) + 1)[-2:]}",
