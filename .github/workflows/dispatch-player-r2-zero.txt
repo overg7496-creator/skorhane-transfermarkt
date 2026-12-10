@@ -1,1 +1,7 @@
-Start eight independent player data workflows simultaneously: profile, photo, transfers, injuries, market value, career stats, achievements, and national career. Each field has 20 league workers, all 160 jobs are independently scheduled. Each worker processes every player in its league. Player-only; no team data.
+start=2026-12-10T17:42:00Z
+mode=20-workers-sequential-fields
+workers=20
+leagues=AUS1,DK1,GR1,ISR1,KR1,L2,MEXA,PL1,RO1,SER1,TS1,TR3B,TR3K,TR4A,TR4B,TR4C,TR1,TR2,GB2,ES2
+fields=profile,photo,transfers,injuries,market_value,stats,achievements,national_career
+order=per-worker-sequential
+scope=players-only
