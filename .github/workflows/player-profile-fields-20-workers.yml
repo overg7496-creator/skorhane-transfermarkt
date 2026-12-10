@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: skorhane-player-fields-20-run-20261210
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   players:
@@ -52,8 +52,8 @@ jobs:
       RUN_TAG: run-20261210-1253
       API_INTERVAL_SECONDS: "1.55"
       R2_BASE_EPOCH: "1796907833"
-      R2_SLOT_COUNT: "20"
-      R2_SLOT_INTERVAL_SECONDS: "0.4"
+      R2_SLOT_COUNT: "5"
+      R2_SLOT_INTERVAL_SECONDS: "0.1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
