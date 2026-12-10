@@ -1,0 +1,24 @@
+name: R2 inspect (read-only)
+on: workflow_dispatch
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install boto3 -q
+      - name: Secrets present?
+        run: |
+          for n in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OLD_SUPABASE_DB_URL NEW_SUPABASE_DB_URL; do
+            if [ -n "${!n}" ]; then echo "$n: set"; else echo "$n: MISSING"; fi
+          done
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          OLD_SUPABASE_DB_URL: ${{ secrets.OLD_SUPABASE_DB_URL }}
+          NEW_SUPABASE_DB_URL: ${{ secrets.NEW_SUPABASE_DB_URL }}
+      - run: python3 sync/r2_inspect.py
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
