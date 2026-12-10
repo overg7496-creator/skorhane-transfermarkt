@@ -51,7 +51,7 @@ jobs:
       WORKER_ID: ${{ matrix.worker_id }}
       RUN_TAG: run-20261210-1253
       API_INTERVAL_SECONDS: "1.55"
-      R2_BASE_EPOCH: "1796899980"
+      R2_BASE_EPOCH: "1796907833"
       R2_SLOT_COUNT: "20"
       R2_SLOT_INTERVAL_SECONDS: "0.4"
     steps:
