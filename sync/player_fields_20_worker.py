@@ -108,57 +108,112 @@ def save(pid,label,path,key,validator,stats):
             if attempt<2: time.sleep(2+attempt*2)
     raise RuntimeError(f"{label} failed for {pid}: {last}")
 
-def ensure_injuries(pid,sup_has,r2_has,stats):
-    if sup_has: stats["kept_supabase_injuries"]+=1; return
-    if r2_has: stats["kept_r2_injuries"]+=1; return
+def read_valid_r2(key,validator):
+    """Return an existing valid R2 field object, otherwise None."""
+    data=r2_json(key)
+    return data if validator(data) else None
+
+def ensure_injuries(pid,sup_has,stats):
+    # Supabase is authoritative when injury rows already exist.
+    if sup_has:
+        stats["kept_supabase_injuries"]+=1
+        return
+    # Do not trust a single manifest boolean: validate page 1 and every later page.
     key=ROOT+f"players/{pid}/injuries/page-1.json"
-    first=r2_json(key) if r2_has else None
-    if not is_list(first,"injuries"):
+    first=read_valid_r2(key,lambda d:is_list(d,"injuries"))
+    if first is None:
         first=api_get(f"/players/{quote(pid,safe='')}/injuries?page_number=1")
-        if not is_list(first,"injuries"): raise RuntimeError("invalid injuries page 1")
-        r2_put(key,first); stats["fetched_injuries_pages"]+=1
-    else: stats["kept_r2_injuries"]+=1
-    try: last_page=max(1,int(first.get("lastPageNumber",1)))
-    except (TypeError,ValueError): last_page=1
+        if not is_list(first,"injuries"):
+            raise RuntimeError("invalid injuries page 1")
+        r2_put(key,first)
+        stats["fetched_injuries_pages"]+=1
+    else:
+        stats["kept_r2_injuries"]+=1
+    try:
+        last_page=max(1,int(first.get("lastPageNumber",1)))
+    except (TypeError,ValueError):
+        last_page=1
     for page in range(2,last_page+1):
         page_key=ROOT+f"players/{pid}/injuries/page-{page}.json"
-        existing=r2_json(page_key)
-        if is_list(existing,"injuries"): continue
+        existing=read_valid_r2(page_key,lambda d:is_list(d,"injuries"))
+        if existing is not None:
+            continue
         data=api_get(f"/players/{quote(pid,safe='')}/injuries?page_number={page}")
-        if not is_list(data,"injuries"): raise RuntimeError(f"invalid injuries page {page}")
-        r2_put(page_key,data); stats["fetched_injuries_pages"]+=1
+        if not is_list(data,"injuries"):
+            raise RuntimeError(f"invalid injuries page {page}")
+        r2_put(page_key,data)
+        stats["fetched_injuries_pages"]+=1
 
 def process(player,stats):
-    pid=str(player["id"]); sup=player.get("supabase") or {}; r2=player.get("r2") or {}
+    pid=str(player["id"])
+    sup=player.get("supabase") or {}
     p=quote(pid,safe="")
-    if sup.get("photo"): stats["kept_supabase_photo"]+=1
-    elif r2.get("profile"): stats["kept_r2_photo"]+=1
+
+    # Photo: keep Supabase photo; otherwise reuse a valid R2 profile before fetching.
+    profile_key=ROOT+f"players/{pid}/profile.json"
+    if sup.get("photo"):
+        stats["kept_supabase_photo"]+=1
     else:
-        data=save(pid,"photo_profile",f"/players/{p}/profile",ROOT+f"players/{pid}/profile.json",
-                  lambda d:isinstance(d,dict) and bool(d.get("id") or d.get("name") or d.get("imageUrl")),stats)
-        if not has_image(data): stats["photo_unavailable"]+=1
+        existing=read_valid_r2(profile_key,lambda d:isinstance(d,dict) and bool(d.get("id") or d.get("name") or d.get("imageUrl")))
+        if existing is not None:
+            stats["kept_r2_photo"]+=1
+            if not has_image(existing):
+                stats["photo_unavailable"]+=1
+        else:
+            data=save(pid,"photo_profile",f"/players/{p}/profile",profile_key,
+                      lambda d:isinstance(d,dict) and bool(d.get("id") or d.get("name") or d.get("imageUrl")),stats)
+            if not has_image(data):
+                stats["photo_unavailable"]+=1
 
-    if sup.get("market") or r2.get("market"): stats["kept_market"]+=1
-    else: save(pid,"market_value",f"/players/{p}/market_value",ROOT+f"players/{pid}/market_value.json",
-               lambda d:isinstance(d,dict) and any(k in d for k in ("marketValue","marketValueHistory","marketValueDetails")),stats)
+    # Market value: Supabase first, then a validated existing R2 object, then API.
+    market_key=ROOT+f"players/{pid}/market_value.json"
+    if sup.get("market"):
+        stats["kept_market"]+=1
+    elif read_valid_r2(market_key,lambda d:isinstance(d,dict) and any(k in d for k in ("marketValue","marketValueHistory","marketValueDetails"))) is not None:
+        stats["kept_market"]+=1
+    else:
+        save(pid,"market_value",f"/players/{p}/market_value",market_key,
+             lambda d:isinstance(d,dict) and any(k in d for k in ("marketValue","marketValueHistory","marketValueDetails")),stats)
 
-    if sup.get("transfers") or r2.get("transfers"): stats["kept_transfers"]+=1
-    else: save(pid,"transfers",f"/players/{p}/transfers",ROOT+f"players/{pid}/transfers.json",
-               lambda d:is_list(d,"transfers"),stats)
+    # Transfers: never copy data already present in Supabase or R2.
+    transfers_key=ROOT+f"players/{pid}/transfers.json"
+    if sup.get("transfers"):
+        stats["kept_transfers"]+=1
+    elif read_valid_r2(transfers_key,lambda d:is_list(d,"transfers")) is not None:
+        stats["kept_transfers"]+=1
+    else:
+        save(pid,"transfers",f"/players/{p}/transfers",transfers_key,
+             lambda d:is_list(d,"transfers"),stats)
 
-    ensure_injuries(pid,bool(sup.get("injuries")),bool(r2.get("injuries")),stats)
+    ensure_injuries(pid,bool(sup.get("injuries")),stats)
 
-    if sup.get("career") or r2.get("stats"): stats["kept_career_stats"]+=1
-    else: save(pid,"career_stats",f"/players/{p}/stats",ROOT+f"players/{pid}/stats.json",
-               lambda d:is_list(d,"stats"),stats)
+    # Career stats.
+    career_key=ROOT+f"players/{pid}/stats.json"
+    if sup.get("career"):
+        stats["kept_career_stats"]+=1
+    elif read_valid_r2(career_key,lambda d:is_list(d,"stats")) is not None:
+        stats["kept_career_stats"]+=1
+    else:
+        save(pid,"career_stats",f"/players/{p}/stats",career_key,
+             lambda d:is_list(d,"stats"),stats)
 
-    if r2.get("achievements"): stats["kept_achievements"]+=1
-    else: save(pid,"achievements",f"/players/{p}/achievements",ROOT+f"players/{pid}/achievements.json",
-               lambda d:is_list(d,"achievements"),stats)
+    # Achievements are not represented by a dedicated Supabase field/table in this schema.
+    achievements_key=ROOT+f"players/{pid}/achievements.json"
+    if read_valid_r2(achievements_key,lambda d:is_list(d,"achievements")) is not None:
+        stats["kept_achievements"]+=1
+    else:
+        save(pid,"achievements",f"/players/{p}/achievements",achievements_key,
+             lambda d:is_list(d,"achievements"),stats)
 
-    if sup.get("national") or r2.get("nationalCareer"): stats["kept_national_career"]+=1
-    else: save(pid,"national_career",f"/players/{p}/national_career",ROOT+f"players/{pid}/national_career.json",
-               lambda d:is_list(d,"nationalTeams"),stats)
+    # National team career.
+    national_key=ROOT+f"players/{pid}/national_career.json"
+    if sup.get("national"):
+        stats["kept_national_career"]+=1
+    elif read_valid_r2(national_key,lambda d:is_list(d,"nationalTeams")) is not None:
+        stats["kept_national_career"]+=1
+    else:
+        save(pid,"national_career",f"/players/{p}/national_career",national_key,
+             lambda d:is_list(d,"nationalTeams"),stats)
 
 def main():
     manifest=r2_json(RUN_ROOT+"manifest.json")
