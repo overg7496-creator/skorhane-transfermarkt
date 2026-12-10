@@ -68,8 +68,9 @@ def api_get(path):
     last=None
     for attempt in range(8):
         try:
+            last_api_call=time.monotonic()
             r=session.get(API+path,headers=API_HEADERS,timeout=60)
-            last_api_call=time.monotonic(); api_calls+=1
+            api_calls+=1
             if r.status_code==429:
                 try: wait=max(3.3,float(r.headers.get("Retry-After") or 0))
                 except (TypeError,ValueError): wait=3.3*(attempt+1)
