@@ -16,10 +16,10 @@ HEADERS={"Authorization":f"Bearer {TOKEN}"}
 JSON_HEADERS={**HEADERS,"Content-Type":"application/json"}
 API_HEADERS={"Accept":"application/json","User-Agent":"SkorHane-Player-R2-Zero/1.0"}
 R2_SLOT_COUNT=20
-R2_SLOT_INTERVAL=0.4
+R2_SLOT_INTERVAL=0.1
 R2_BASE=float(os.getenv("R2_BASE_EPOCH",str(time.time()+3)))
 API_BASE=float(os.getenv("API_BASE_EPOCH",str(time.time()+3)))
-API_INTERVAL=3.2
+API_INTERVAL=1.55
 session=requests.Session()
 api_calls=0
 
