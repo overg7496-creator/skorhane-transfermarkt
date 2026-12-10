@@ -10,15 +10,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: skorhane-player-fields-20-run-20261210
+  group: skorhane-player-fields-20-run-20261210-v2
   cancel-in-progress: true
 
 env:
   CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   R2_BUCKET: skorhane-test
-  R2_BASE_EPOCH: "1796929200"
-  API_BASE_EPOCH: "1796929200"
+  R2_BASE_EPOCH: "1796920000"
+  API_BASE_EPOCH: "1796920000"
 
 jobs:
   profile:
