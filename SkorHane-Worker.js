@@ -3877,10 +3877,10 @@ async function r2ArchivePlayerMap(env) {
   return got.body || {};
 }
 function normalizeR2ArchiveClubName(value) {
-  return String(value || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 async function r2ArchiveSnapshotRow(env, tmId) {
-  const id = String(tmId || "").replace(/\\D/g, "");
+  const id = String(tmId || "").replace(/\D/g, "");
   if (!id || !env || !env.R2_ARCHIVE) return null;
   const candidates = (await r2ArchivePlayerMap(env))[id];
   if (!Array.isArray(candidates) || !candidates.length) return null;
