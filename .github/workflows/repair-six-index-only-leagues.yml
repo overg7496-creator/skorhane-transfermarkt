@@ -143,9 +143,32 @@ jobs:
             "https://api.github.com/repos/${REPOSITORY}/actions/workflows/repair-six-index-only-leagues.yml/dispatches"
           echo "Queued resume pass $NEXT."
 
+  continue-existing:
+    name: Start the 10-league R2 completeness pass
+    needs: [preflight, players]
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch the existing 10-league archive audit (includes absences)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data '{"ref":"main"}' \
+            "https://api.github.com/repos/${REPOSITORY}/actions/workflows/transfermarkt-20-r2-workers.yml/dispatches"
+          echo "Queued the 10-league archive audit and absences repair."
+
   summary:
     name: Report six-league repair status
-    needs: [preflight, players, resume]
+    needs: [preflight, players, resume, continue-existing]
     if: always()
     runs-on: ubuntu-latest
     steps:
