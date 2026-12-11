@@ -3,15 +3,36 @@ from urllib.parse import quote
 A=os.environ["CF_ACCOUNT_ID"];T=os.environ["CLOUDFLARE_API_TOKEN"];L=os.environ["LEAGUE_CODE"];RUN=os.environ["GITHUB_RUN_ID"];B="skorhane-test";API=os.getenv("TRANSFERMARKT_API_BASE","https://transfermarkt-api.fly.dev").rstrip("/")
 ROOT=f"transfermarkt-full/v2/{L}/";P=f"transfermarkt-full/v2/_player-fields-runs/{RUN}/{L}/";BASE=f"https://api.cloudflare.com/client/v4/accounts/{A}/r2/buckets/{B}/objects/"
 H={"Authorization":f"Bearer {T}"};J={**H,"Content-Type":"application/json"};s=requests.Session();last=0
+def cf_request(method,k,**kwargs):
+ url=BASE+quote(k,safe="/")
+ for n in range(12):
+  try:
+   r=s.request(method,url,headers=H if method=="GET" else J,timeout=90,**kwargs)
+   if r.status_code==404:return None
+   if r.status_code==429 or r.status_code in (408,500,502,503,504):
+    ra=r.headers.get("Retry-After")
+    delay=max(float(ra or 0),min(90,2.5*(2**min(n,5))))+random.uniform(0.4,2.5)
+    print(f"R2 throttle {r.status_code}; retry {n+1}/12 after {delay:.1f}s",flush=True)
+    time.sleep(delay);continue
+   r.raise_for_status();return r
+  except requests.RequestException as e:
+   if n==11:raise
+   delay=min(90,2.5*(2**min(n,5)))+random.uniform(0.4,2.5)
+   print(f"R2 request error; retry {n+1}/12 after {delay:.1f}s: {e}",flush=True);time.sleep(delay)
+ raise Exception("R2 request retry limit: "+method+" "+k)
 def get(k):
- r=s.get(BASE+quote(k,safe="/"),headers=H,timeout=60)
- if r.status_code==404:return None
- r.raise_for_status()
+ r=cf_request("GET",k)
+ if r is None:return None
  try:return r.json()
  except:return None
 def put(k,d):
  if get(k) is not None:return False
- r=s.put(BASE+quote(k,safe="/"),headers=J,data=json.dumps(d,ensure_ascii=False,separators=(",",":")).encode(),timeout=60);r.raise_for_status();return True
+ body=json.dumps(d,ensure_ascii=False,separators=(",",":")).encode()
+ cf_request("PUT",k,data=body)
+ return True
+def put_progress(k,d):
+ body=json.dumps(d,ensure_ascii=False,separators=(",",":")).encode()
+ cf_request("PUT",k,data=body)
 def api(path):
  global last
  w=1.55-(time.monotonic()-last)
@@ -73,10 +94,10 @@ def main():
     if put(f"{ROOT}players/{pid}/{fn}.json",d):c["written"]+=1
     else:c["existing"]+=1
   except Exception as e:c["errors"]+=1;errs.append(pid+": "+str(e)[:180]);print("::warning::"+L+" "+pid+": "+str(e),flush=True)
-  if i%10==0 or i==len(m["players"]):
-   put(P+"progress.json",{"runTag":RUN,"league":L,"status":"running","processed":i,"total":len(m["players"]),"counts":c,"errors":errs[-5:]})
+  if i%50==0 or i==len(m["players"]):
+   put_progress(P+"progress.json",{"runTag":RUN,"league":L,"status":"running","processed":i,"total":len(m["players"]),"counts":c,"errors":errs[-5:]})
    print(L,i,"/",len(m["players"]),c,flush=True)
  result={"runTag":RUN,"league":L,"status":"completed" if not c["errors"] else "completed_with_errors","counts":c,"errors":errs[:30]}
- put(P+"result.json",result);print(json.dumps(result),flush=True)
+ put_progress(P+"result.json",result);print(json.dumps(result),flush=True)
  if c["errors"]:sys.exit(1)
 if __name__=="__main__":main()
