@@ -25,7 +25,7 @@ jobs:
       - run: pip install requests==2.32.3
       - name: Build globally deduplicated manifests
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: https://cbsspqhjkpvzceokjdhp.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python sync/player_fields_36_coordinator.py
       - id: done
