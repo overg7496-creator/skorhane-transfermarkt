@@ -3,3 +3,5 @@ Launch 36 league globally deduplicated player-fields run; maximum 20 parallel wo
 Retry launch after workflow syntax correction.
 
 Retry using legacy Supabase roster source.
+
+Launch prepared-inventory global dedupe and 36 worker matrix.
