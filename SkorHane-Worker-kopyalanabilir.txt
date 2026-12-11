@@ -3912,7 +3912,18 @@ async function r2ArchiveSnapshotRow(env, tmId) {
   loaded.sort((a,b) => b.score - a.score || b.updatedAt - a.updatedAt);
   const selected = loaded[0];
   if (!selected || (!selected.profile && !selected.stats)) return null;
-  const { entry, profile, stats, market, transfers, national, achievements, matches, injuries, absences, seasonRows, statRows, season } = selected;
+  const { entry, profile, stats, market, transfers, national, achievements, matches, absences, seasonRows, statRows, season } = selected;
+  // Sakatlıklar: tüm sayfalar okunur (page-1 zaten yüklendi); profil fotoğrafı photo.json'dan alınır.
+  const injuryBase = "transfermarkt-full/v2/" + selected.entry.l + "/players/" + id + "/";
+  const injuryPages = [selected.injuries];
+  for (let page = 2; page <= 8 && injuryPages[injuryPages.length - 1] && Array.isArray(injuryPages[injuryPages.length - 1].injuries) && injuryPages[injuryPages.length - 1].injuries.length; page++) {
+    const next = await r2ArchiveJson(env, injuryBase + "injuries/page-" + page + ".json");
+    if (!next) break;
+    injuryPages.push(next);
+  }
+  const injuries = { injuries: injuryPages.flatMap(item => Array.isArray(item && item.injuries) ? item.injuries : []) };
+  const photoJson = await r2ArchiveJson(env, injuryBase + "photo.json");
+  const photoFromJson = photoJson ? [photoJson.imageUrl, photoJson.url, photoJson.photo, photoJson.photoUrl, photoJson.src, photoJson.image].find(v => typeof v === "string" && /^https?:\/\//.test(v)) || "" : "";
   const position = profile && profile.position && typeof profile.position === "object" ? profile.position.main : (profile && profile.position) || "";
   const profileClub = profile && profile.club && typeof profile.club === "object" ? profile.club : {};
   const currentStat = seasonRows.find(x => x && x.clubId) || {};
@@ -3925,7 +3936,7 @@ async function r2ArchiveSnapshotRow(env, tmId) {
   const appearanceRows = Array.isArray(matches && matches.matches) ? matches.matches : [];
   const player = {
     tm_id: id, name: (profile && profile.name) || entry.n, team_name: clubName, position: position || "",
-    photo_url: (profile && profile.imageUrl) || "", is_active: true,
+    photo_url: (profile && profile.imageUrl) || photoFromJson || "", is_active: true,
     current_market_value_eur: typeof (market && market.marketValue) === "number" ? market.marketValue : (profile && profile.marketValue) || null,
     profile_payload: profile || {}, stats_payload: { stats: statRows },
     transfers_payload: { transfers: transferRows }, market_value_payload: market || {},
@@ -11777,10 +11788,55 @@ function profileHttpResponse(body, cacheState = "MISS") {
   if (body && body.snapshotAt) headers.set("X-Profile-Snapshot-At", String(body.snapshotAt));
   return new Response(JSON.stringify(body), { status: 200, headers });
 }
+// Supabase (ana kaynak) satırında eksik kalan kategorileri aynı oyuncunun R2 kaydından tamamlar.
+// Dolu alanlara dokunulmaz, hiçbir şey yazılmaz; R2'de de olmayan veri uydurulmaz.
+function snapshotMissingParts(bundle) {
+  const p = bundle && bundle.player || {};
+  const list = (...values) => values.some(v => Array.isArray(v) && v.length);
+  const filled = v => v && typeof v === "object" && Object.keys(v).length > 0;
+  const missing = [];
+  if (!filled(p.profile_payload)) missing.push("profile");
+  if (!p.photo_url) missing.push("photo");
+  if (!list(bundle.transfers, p.transfers_payload && p.transfers_payload.transfers)) missing.push("transfers");
+  if (!list(bundle.injuries, p.injuries_payload && p.injuries_payload.injuries)) missing.push("injuries");
+  if (!list(bundle.market_values, p.market_value_payload && p.market_value_payload.marketValueHistory)) missing.push("market");
+  if (!list(bundle.season_stats, p.stats_payload && p.stats_payload.stats)) missing.push("stats");
+  if (!filled(p.achievements_payload) || (Array.isArray(p.achievements_payload.achievements) && !p.achievements_payload.achievements.length && Object.keys(p.achievements_payload).length <= 1)) missing.push("achievements");
+  if (!filled(p.national_career_payload)) missing.push("national");
+  return missing;
+}
+async function fillSnapshotFromR2(env, tmId, row) {
+  try {
+    const bundle = row && row.payload;
+    if (!bundle || !bundle.player || bundle.source === "r2-archive" || !env || !env.R2_ARCHIVE) return row;
+    const missing = snapshotMissingParts(bundle);
+    if (!missing.length) return row;
+    const r2 = await r2ArchiveSnapshotRow(env, tmId);
+    const donor = r2 && r2.payload;
+    if (!donor || !donor.player) return row;
+    const merged = { ...bundle, player: { ...bundle.player } };
+    const filledFrom = [];
+    const take = (part, apply) => { if (missing.includes(part)) { if (apply()) filledFrom.push(part); } };
+    const hasRows = v => Array.isArray(v) && v.length > 0;
+    const hasObj = v => v && typeof v === "object" && Object.keys(v).length > 0;
+    take("profile", () => { if (!hasObj(donor.player.profile_payload)) return false; merged.player.profile_payload = donor.player.profile_payload; return true; });
+    take("photo", () => { if (!donor.player.photo_url) return false; merged.player.photo_url = donor.player.photo_url; return true; });
+    take("transfers", () => { if (!hasRows(donor.transfers)) return false; merged.transfers = donor.transfers; merged.player.transfers_payload = donor.player.transfers_payload; return true; });
+    take("injuries", () => { if (!hasRows(donor.injuries)) return false; merged.injuries = donor.injuries; merged.player.injuries_payload = donor.player.injuries_payload; return true; });
+    take("market", () => { if (!hasRows(donor.market_values)) return false; merged.market_values = donor.market_values; merged.player.market_value_payload = donor.player.market_value_payload; return true; });
+    take("stats", () => { if (!hasRows(donor.season_stats)) return false; merged.season_stats = donor.season_stats; merged.player.stats_payload = donor.player.stats_payload; return true; });
+    take("achievements", () => { if (!hasObj(donor.player.achievements_payload)) return false; merged.player.achievements_payload = donor.player.achievements_payload; return true; });
+    take("national", () => { if (!hasObj(donor.player.national_career_payload)) return false; merged.player.national_career_payload = donor.player.national_career_payload; return true; });
+    if (!filledFrom.length) return row;
+    merged.r2_filled = filledFrom;
+    return { ...row, payload: merged };
+  } catch (_) { return row; }
+}
 async function readPlayerSnapshotRow(env, tmId) {
   const rows = await profileDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1");
-  if (rows[0] && rows[0].payload && rows[0].payload.player) return rows[0];
-  return await externalSnapshotRow(env, tmId);
+  if (rows[0] && rows[0].payload && rows[0].payload.player) return await fillSnapshotFromR2(env, tmId, rows[0]);
+  const external = await externalSnapshotRow(env, tmId);
+  return external ? await fillSnapshotFromR2(env, tmId, external) : external;
 }
 async function enqueuePlayerSnapshots(env, tmIds, reason = "profile_read_miss") {
   const ids = [...new Set((tmIds || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))];
@@ -11995,7 +12051,7 @@ export default {
       if (p === "/fixtures") {
         const date = q.get("date") || todayTR;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Geçersiz tarih" }, 400);
-        const ttl = date === todayTR ? 12 : date < todayTR ? 21600 : 3600;
+        const ttl = date === todayTR ? 7 : date < todayTR ? 21600 : 3600;
         // Diagnostics are intentionally isolated from the full match-list request.
         // Running both inside one Worker invocation can exceed its subrequest budget.
         if(q.get("debugTff")==="1"){
@@ -12035,7 +12091,7 @@ export default {
             const body=await apiFootballMatchDetail(env,am[1]);
             if(!fast)await improveMatchStats(body.match);
             const s=body.match.fixture.status.short;
-            return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?(fast?8:20):["FT","AET","PEN"].includes(s)?21600:(body.match.lineups||[]).length?300:60 };
+            return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?(fast?5:12):["FT","AET","PEN"].includes(s)?21600:(body.match.lineups||[]).length?300:60 };
           });
           return json(res.body, 200, { "X-Cache": res.state });
         }
