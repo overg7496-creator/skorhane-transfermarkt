@@ -1,4 +1,4 @@
-name: Player fields - 36 leagues / max 20 concurrent
+name: Player fields - 36 leagues / 20 concurrent
 on:
   push:
     paths: ['.github/workflows/dispatch-player-fields-36.txt']
@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 20
       matrix:
         league: [A1, ARG1, BE1, BRA1, C1, ES1, ES2, FR1, FR2, GB1, GB2, IT1, IT2, L1, L2, NL1, PO1, SA1, SC1, TR1, TR2, TR3A, TR3B, TR4A, TR4B, TR4C, AUS1, DK1, GR1, ISR1, KR1, MEXA, PL1, RO1, SER1, TS1]
     env:
