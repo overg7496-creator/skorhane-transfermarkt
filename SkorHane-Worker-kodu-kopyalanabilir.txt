@@ -2264,7 +2264,7 @@ function normalizedSeasons(league) {
   }
   return [...new Set(values)];
 }
-async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOverride = null) {
+async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOverride = null, excludeIds = null) {
   code = canonicalPitchLeagueCode(code);
   const meta = META[code];
   if (!meta) throw new Error("Bu lig için PitchAPI eşlemesi bulunamadı.");
@@ -2275,7 +2275,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOv
   const all = Array.isArray(body) ? body : (body && (body.leagues || body.data && body.data.leagues)) || [];
   const wanted = String(requestedYear || "");
   const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || []), ...(PITCH_EXTRA_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
-  const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)));
+  const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)) && !(excludeIds && excludeIds.has(String(item.id))));
   let expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
   const regionCodes = new Set(["UEFA","EUROPE","EUR","EU","INTERNATIONAL","INT","WORLD","CONMEBOL","CONCACAF","AFC","CAF","ASIA","AFRICA"]);
   if (regionCodes.has(expectedCountry)) expectedCountry = "";
@@ -2328,7 +2328,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOv
   return {
     id:String(league.id),name:league.name||meta[2],seasons,
     isFree:league.is_free===true,
-    countryCode:itemCountry(league),
+    countryCode:itemCountry(league),expectedCountry,
     planCoverage:league.is_free===true?"free":"pro",
   };
 }
@@ -12034,14 +12034,36 @@ export default {
             return {id:"",code,name:String(meta&&meta[2]||code),country:String(meta&&meta[3]||""),available:false,error:String(error&&error.message||error).slice(0,180)};
           }
         }));
-        const usedIds=new Set(),leagues=[],missing=[];
-        for(const item of candidates){
-          let row={code:item.code,name:item.name,country:item.country,available:item.available===true,providerId:item.id||""};
-          if(row.available&&usedIds.has(row.providerId)){
-            row.available=false;row.providerId="";item.error="Aynı PitchAPI lig kimliği başka bir ligle eşleşti.";
+        // Aynı sağlayıcı kimliğine düşen ligleri çöz: ülkesi uyuşan kimliği alır, diğeri kimliği hariç tutularak yeniden eşleşir.
+        const infoByCode=new Map();
+        await Promise.all(candidates.map(async item=>{
+          if(!item.available)return;
+          try{infoByCode.set(item.code,await pitchLeagueInfoForCode(env,item.code,"",raw));}catch(_){}
+        }));
+        const holders=new Map();
+        const countryOk=code=>{const i=infoByCode.get(code);return !!i&&(!i.expectedCountry||!i.countryCode||i.countryCode===i.expectedCountry||(i.expectedCountry==="ENG"||i.expectedCountry==="SCO"||i.expectedCountry==="WAL"||i.expectedCountry==="NIR")&&i.countryCode==="GBR");};
+        const pending=[...candidates.filter(item=>item.available)];
+        for(let round=0;round<4&&pending.length;round++){
+          const next=[];
+          for(const item of pending){
+            const info=infoByCode.get(item.code);
+            if(!info){continue}
+            const heldBy=holders.get(info.id);
+            if(!heldBy){holders.set(info.id,item.code);continue}
+            const loser=countryOk(item.code)&&!countryOk(heldBy)?heldBy:item.code;
+            if(loser===heldBy)holders.set(info.id,item.code);
+            const lostItem=candidates.find(c=>c.code===loser);
+            const exclude=new Set(holders.keys());
+            try{infoByCode.set(loser,await pitchLeagueInfoForCode(env,loser,"",raw,exclude));next.push(lostItem);}
+            catch(error){infoByCode.delete(loser);lostItem.available=false;lostItem.error=String(error&&error.message||error).slice(0,180);}
           }
-          if(row.available)usedIds.add(row.providerId);
-          else missing.push({code:item.code,name:item.name,reason:item.error||"PitchAPI lig eşleşmesi bulunamadı."});
+          pending.length=0;pending.push(...next);
+        }
+        const leagues=[],missing=[];
+        for(const item of candidates){
+          const info=infoByCode.get(item.code);
+          const row={code:item.code,name:item.name,country:item.country,available:!!(item.available&&info&&holders.get(info.id)===item.code),providerId:info?info.id:""};
+          if(!row.available){row.providerId="";missing.push({code:item.code,name:item.name,reason:item.error||"PitchAPI lig eşleşmesi bulunamadı."});}
           leagues.push(row);
         }
         leagues.sort((a,b)=>a.country.localeCompare(b.country,"tr")||a.name.localeCompare(b.name,"tr"));
