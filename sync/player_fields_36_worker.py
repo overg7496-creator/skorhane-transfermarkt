@@ -39,6 +39,8 @@ def main():
  fields=["profile","photo","market_value","transfers","injuries","stats","achievements","national_career"];c={"written":0,"existing":0,"errors":0};errs=[]
  for i,x in enumerate(m["players"],1):
   pid=str(x["id"]);sup=x.get("supabase") or {};roots=set(x.get("r2_leagues",[]))|{L}
+  if L=="TR3A":roots.add("TR3B")
+  if L=="TR3B":roots.add("TR3K")
   try:
    for f in fields:
     sf={"market_value":"market","stats":"career"}.get(f,f)
