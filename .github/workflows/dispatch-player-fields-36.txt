@@ -1,0 +1,1 @@
+Launch 36 league globally deduplicated player-fields run; maximum 20 parallel workers; unique GitHub run id namespace.
