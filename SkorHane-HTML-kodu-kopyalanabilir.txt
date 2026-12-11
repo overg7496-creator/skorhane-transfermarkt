@@ -11360,7 +11360,24 @@ async function forgot(){
   if(!/^\S+@\S+\.\S+$/.test(email))return showMsg('Önce e-posta adresini yaz.');
   try{await call('/auth/v1/recover',{method:'POST',body:{email}});showMsg('Şifre sıfırlama bağlantısı e-postana gönderildi.',true)}catch(err){showMsg(trErr(err.message))}
 }
-function google(){location.href=URL_BASE+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)}
+const GCLIENT='389674354864-gd8b4cv0tq8dttfj728r0kqs6g7a4qgh.apps.googleusercontent.com';
+function googleRedirect(){location.href=URL_BASE+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)}
+let gsiReady=false,gsiLoading=null;
+function loadGsi(){if(window.google&&google.accounts&&google.accounts.id)return Promise.resolve(true);if(gsiLoading)return gsiLoading;
+  gsiLoading=new Promise(res=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=()=>res(true);sc.onerror=()=>res(false);document.head.appendChild(sc);setTimeout(()=>res(false),4000)});return gsiLoading}
+async function onGoogleCred(resp){
+  try{const j=await call('/auth/v1/token?grant_type=id_token',{method:'POST',body:{provider:'google',id_token:resp.credential}});if(j&&j.access_token){setSession(j);afterLogin();return}}catch(e){}
+  googleRedirect();
+}
+async function google(){
+  const ok=await loadGsi();
+  if(!ok||!window.google||!google.accounts||!google.accounts.id)return googleRedirect();
+  try{
+    if(!gsiReady){google.accounts.id.initialize({client_id:GCLIENT,callback:onGoogleCred,auto_select:true,cancel_on_tap_outside:false,use_fedcm_for_prompt:true});gsiReady=true}
+    let settled=false;
+    google.accounts.id.prompt(n=>{if(settled)return;if((n.isNotDisplayed&&n.isNotDisplayed())||(n.isSkippedMoment&&n.isSkippedMoment())){settled=true;googleRedirect()}});
+  }catch(_){googleRedirect()}
+}
 async function consumeOAuthHash(){
   const h=location.hash.replace(/^#/,'');if(!/access_token=/.test(h))return false;
   const p=new URLSearchParams(h);
