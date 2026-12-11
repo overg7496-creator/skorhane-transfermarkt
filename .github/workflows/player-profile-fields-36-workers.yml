@@ -1,0 +1,53 @@
+name: Player fields - 36 leagues / max 20 concurrent
+on:
+  push:
+    paths: ['.github/workflows/dispatch-player-fields-36.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: skorhane-player-fields-36-${ github.ref }
+  cancel-in-progress: false
+env:
+  CF_ACCOUNT_ID: ${ secrets.CLOUDFLARE_ACCOUNT_ID }
+  CLOUDFLARE_API_TOKEN: ${ secrets.CLOUDFLARE_API_TOKEN }
+  R2_BUCKET: skorhane-test
+jobs:
+  coordinator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      ready: ${ steps.done.outputs.ready }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install requests==2.32.3
+      - name: Build globally deduplicated manifests
+        env:
+          SUPABASE_URL: ${ secrets.SUPABASE_URL }
+          SUPABASE_SERVICE_ROLE_KEY: ${ secrets.SUPABASE_SERVICE_ROLE_KEY }
+        run: python sync/player_fields_36_coordinator.py
+      - id: done
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+  workers:
+    needs: coordinator
+    if: needs.coordinator.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        league: [A1, ARG1, BE1, BRA1, C1, ES1, ES2, FR1, FR2, GB1, GB2, IT1, IT2, L1, L2, NL1, PO1, SA1, SC1, TR1, TR2, TR3A, TR3B, TR4A, TR4B, TR4C, AUS1, DK1, GR1, ISR1, KR1, MEXA, PL1, RO1, SER1, TS1]
+    env:
+      LEAGUE_CODE: ${ matrix.league }
+      TRANSFERMARKT_API_BASE: https://transfermarkt-api.fly.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install requests==2.32.3
+      - run: python -m py_compile sync/player_fields_36_worker.py
+      - name: Process globally unique players
+        run: python sync/player_fields_36_worker.py
