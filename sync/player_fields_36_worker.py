@@ -2,11 +2,17 @@ import os,json,time,random,requests,sys
 from urllib.parse import quote
 A=os.environ["CF_ACCOUNT_ID"];T=os.environ["CLOUDFLARE_API_TOKEN"];L=os.environ["LEAGUE_CODE"];RUN=os.environ["GITHUB_RUN_ID"];B="skorhane-test";API=os.getenv("TRANSFERMARKT_API_BASE","https://transfermarkt-api.fly.dev").rstrip("/")
 ROOT=f"transfermarkt-full/v2/{L}/";P=f"transfermarkt-full/v2/_player-fields-runs/{RUN}/{L}/";BASE=f"https://api.cloudflare.com/client/v4/accounts/{A}/r2/buckets/{B}/objects/"
-H={"Authorization":f"Bearer {T}"};J={**H,"Content-Type":"application/json"};s=requests.Session();last=0
+H={"Authorization":f"Bearer {T}"};J={**H,"Content-Type":"application/json"};s=requests.Session();last=0;cf_last=0
 def cf_request(method,k,**kwargs):
+ global cf_last
  url=BASE+quote(k,safe="/")
  for n in range(12):
   try:
+   # Spread R2 API traffic across workers; 20 jobs remain enabled, but each
+   # worker emits at most one R2 request every 4 seconds.
+   wait=4.0-(time.monotonic()-cf_last)
+   if cf_last and wait>0:time.sleep(wait)
+   cf_last=time.monotonic()
    r=s.request(method,url,headers=H if method=="GET" else J,timeout=90,**kwargs)
    if r.status_code==404:return None
    if r.status_code==429 or r.status_code in (408,500,502,503,504):
