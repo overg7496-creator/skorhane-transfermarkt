@@ -5,3 +5,5 @@ Retry launch after workflow syntax correction.
 Retry using legacy Supabase roster source.
 
 Launch prepared-inventory global dedupe and 36 worker matrix.
+
+R2 rate-limit fix: retry/backoff enabled; worker matrix capped at 8 concurrent jobs.
