@@ -63,10 +63,19 @@ def valid(f,d):
 def main():
  m=get(P+"manifest.json")
  if not isinstance(m,dict) or m.get("schema")!="skorhane.player-fields-run.v2" or m.get("league")!=L or m.get("runTag")!=RUN:raise Exception("invalid manifest")
- fields=["profile","photo","market_value","transfers","injuries","stats","achievements","national_career"];c={"written":0,"existing":0,"errors":0};errs=[]
+ fields=["profile","photo","market_value","transfers","injuries","stats","achievements","national_career"]
+ c={"written":0,"existing":0,"errors":0};errs=[]
+ total=len(m["players"])
+ old=get(P+"progress.json")
+ checkpoint=0
+ if isinstance(old,dict) and old.get("runTag")==RUN and old.get("league")==L:
+  try:checkpoint=max(0,min(total,int(old.get("completedThrough",0))))
+  except (TypeError,ValueError):checkpoint=0
+ print(L,"RESUME",checkpoint,"/",total,flush=True)
  for i,x in enumerate(m["players"],1):
+  if i<=checkpoint:continue
   pid=str(x["id"]);sup=x.get("supabase") or {};roots=set(x.get("r2_leagues",[]))|{L}
-  print(L,"START",i,"/",len(m["players"]),"player",pid,flush=True)
+  print(L,"START",i,"/",total,"player",pid,flush=True)
   if L=="TR3A":roots.add("TR3B")
   if L=="TR3B":roots.add("TR3K")
   try:
@@ -100,11 +109,19 @@ def main():
     if not valid(f,d):raise Exception("invalid "+f+" response")
     if put(f"{ROOT}players/{pid}/{fn}.json",d):c["written"]+=1
     else:c["existing"]+=1
-  except Exception as e:c["errors"]+=1;errs.append(pid+": "+str(e)[:180]);print("::warning::"+L+" "+pid+": "+str(e),flush=True)
-  print(L,"DONE",i,"/",len(m["players"]),c,flush=True)
-  if i%10==0 or i==len(m["players"]):
-   put_progress(P+"progress.json",{"runTag":RUN,"league":L,"status":"running","processed":i,"total":len(m["players"]),"counts":c,"errors":errs[-5:]})
- result={"runTag":RUN,"league":L,"status":"completed" if not c["errors"] else "completed_with_errors","counts":c,"errors":errs[:30]}
+  except Exception as e:
+   c["errors"]+=1;errs.append(pid+": "+str(e)[:180])
+   print("::warning::"+L+" "+pid+": "+str(e),flush=True)
+   # Stop at the first failed player. The next attempt resumes from this player.
+   put_progress(P+"progress.json",{"runTag":RUN,"league":L,"status":"retry_pending","processed":checkpoint,"completedThrough":checkpoint,"total":total,"counts":c,"lastFailedIndex":i,"errors":errs[-5:]})
+   result={"runTag":RUN,"league":L,"status":"retry_pending","counts":c,"completedThrough":checkpoint,"lastFailedIndex":i,"errors":errs[:30]}
+   put_progress(P+"result.json",result);print(json.dumps(result),flush=True)
+   sys.exit(1)
+  checkpoint=i
+  print(L,"DONE",i,"/",total,c,flush=True)
+  if i%10==0 or i==total:
+   put_progress(P+"progress.json",{"runTag":RUN,"league":L,"status":"running","processed":i,"completedThrough":checkpoint,"total":total,"counts":c,"errors":[]})
+ result={"runTag":RUN,"league":L,"status":"completed","counts":c,"completedThrough":checkpoint,"total":total,"errors":[]}
+ put_progress(P+"progress.json",{"runTag":RUN,"league":L,"status":"completed","processed":checkpoint,"completedThrough":checkpoint,"total":total,"counts":c,"errors":[]})
  put_progress(P+"result.json",result);print(json.dumps(result),flush=True)
- if c["errors"]:sys.exit(1)
 if __name__=="__main__":main()
