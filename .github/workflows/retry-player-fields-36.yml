@@ -2,7 +2,7 @@ name: Continue failed 36-league workers
 
 on:
   workflow_run:
-    workflows: ["Player fields - 36 leagues / 20 concurrent"]
+    workflows: ["Player fields - 36 leagues / 20 concurrent", "Player fields - 36 leagues / 10 concurrent"]
     types: [completed]
 
 permissions:
