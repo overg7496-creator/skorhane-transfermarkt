@@ -66,6 +66,7 @@ def main():
  fields=["profile","photo","market_value","transfers","injuries","stats","achievements","national_career"];c={"written":0,"existing":0,"errors":0};errs=[]
  for i,x in enumerate(m["players"],1):
   pid=str(x["id"]);sup=x.get("supabase") or {};roots=set(x.get("r2_leagues",[]))|{L}
+  print(L,"START",i,"/",len(m["players"]),"player",pid,flush=True)
   if L=="TR3A":roots.add("TR3B")
   if L=="TR3B":roots.add("TR3K")
   try:
@@ -100,9 +101,9 @@ def main():
     if put(f"{ROOT}players/{pid}/{fn}.json",d):c["written"]+=1
     else:c["existing"]+=1
   except Exception as e:c["errors"]+=1;errs.append(pid+": "+str(e)[:180]);print("::warning::"+L+" "+pid+": "+str(e),flush=True)
-  if i%50==0 or i==len(m["players"]):
+  print(L,"DONE",i,"/",len(m["players"]),c,flush=True)
+  if i%10==0 or i==len(m["players"]):
    put_progress(P+"progress.json",{"runTag":RUN,"league":L,"status":"running","processed":i,"total":len(m["players"]),"counts":c,"errors":errs[-5:]})
-   print(L,i,"/",len(m["players"]),c,flush=True)
  result={"runTag":RUN,"league":L,"status":"completed" if not c["errors"] else "completed_with_errors","counts":c,"errors":errs[:30]}
  put_progress(P+"result.json",result);print(json.dumps(result),flush=True)
  if c["errors"]:sys.exit(1)
