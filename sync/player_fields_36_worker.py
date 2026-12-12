@@ -8,22 +8,26 @@ def cf_request(method,k,**kwargs):
  url=BASE+quote(k,safe="/")
  for n in range(12):
   try:
-   # Spread R2 API traffic across workers; 20 jobs remain enabled, but each
-   # worker emits at most one R2 request every 4 seconds.
-   wait=4.0-(time.monotonic()-cf_last)
+   # R2 REST API account limit: 1,200 requests per 5 minutes.
+   # Workflow caps workers at 10 and each worker emits at most one R2
+   # request every 10 seconds (~300 requests per 5 minutes aggregate).
+   # Randomize each worker's first request to avoid a synchronized burst.
+   if not cf_last:
+    time.sleep(random.uniform(0.5,10.0))
+   wait=10.0-(time.monotonic()-cf_last)
    if cf_last and wait>0:time.sleep(wait)
    cf_last=time.monotonic()
    r=s.request(method,url,headers=H if method=="GET" else J,timeout=90,**kwargs)
    if r.status_code==404:return None
    if r.status_code==429 or r.status_code in (408,500,502,503,504):
     ra=r.headers.get("Retry-After")
-    delay=max(float(ra or 0),min(90,2.5*(2**min(n,5))))+random.uniform(0.4,2.5)
+    delay=max(float(ra or 0),min(90,2.5*(2**min(n,5))))+random.uniform(5.0,30.0)
     print(f"R2 throttle {r.status_code}; retry {n+1}/12 after {delay:.1f}s",flush=True)
     time.sleep(delay);continue
    r.raise_for_status();return r
   except requests.RequestException as e:
    if n==11:raise
-   delay=min(90,2.5*(2**min(n,5)))+random.uniform(0.4,2.5)
+   delay=min(90,2.5*(2**min(n,5)))+random.uniform(1.0,5.0)
    print(f"R2 request error; retry {n+1}/12 after {delay:.1f}s: {e}",flush=True);time.sleep(delay)
  raise Exception("R2 request retry limit: "+method+" "+k)
 def get(k):
