@@ -2328,7 +2328,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOv
   return {
     id:String(league.id),name:league.name||meta[2],seasons,
     isFree:league.is_free===true,
-    countryCode:itemCountry(league),expectedCountry,
+    countryCode:itemCountry(league),expectedCountry,logo:String(league.logo||league.logo_url||league.logoUrl||league.image||league.badge||""),
     planCoverage:league.is_free===true?"free":"pro",
   };
 }
@@ -12062,7 +12062,7 @@ export default {
         const leagues=[],missing=[];
         for(const item of candidates){
           const info=infoByCode.get(item.code);
-          const row={code:item.code,name:item.name,country:item.country,available:!!(item.available&&info&&holders.get(info.id)===item.code),providerId:info?info.id:""};
+          const row={code:item.code,name:item.name,country:item.country,logo:info&&info.logo||"",available:!!(item.available&&info&&holders.get(info.id)===item.code),providerId:info?info.id:""};
           if(!row.available){row.providerId="";missing.push({code:item.code,name:item.name,reason:item.error||"PitchAPI lig eşleşmesi bulunamadı."});}
           leagues.push(row);
         }
