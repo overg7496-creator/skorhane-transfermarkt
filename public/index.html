@@ -7,6 +7,7 @@ my.tmLeagueData.hasSupabaseLeaderboardData===true
 
 <html lang="tr">
 <head>
+<meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="skorhane-profile-cache" content="indexeddb-v3">
@@ -72,6 +73,8 @@ body.light .dot{box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .sh-title{font-weight:700;font-size:15px}
 .sb{padding:16px 12px 8px;text-align:center}
 .sb-lg{color:var(--mut);font-size:12px;margin-bottom:12px}
+.career-hero{margin:12px 0;padding:16px;border-radius:18px;background:linear-gradient(145deg,#15241b,#0f1a14);border:1px solid #2b4434}.career-hero-top{display:flex;gap:12px;align-items:center;margin-bottom:14px}.career-emblem{width:46px;height:46px;flex:none}.career-hero-top b{display:block;font-size:16px}.career-hero-top small{color:var(--mut);font-size:11.5px}.career-hero-total{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}.career-hero-total div{background:#ffffff0a;border-radius:10px;padding:8px 2px}.career-hero-total small{display:block;font-size:9.5px;color:var(--mut)}.career-hero-total b{font-size:15px}.career-hero-split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.career-hero-split>div{background:#ffffff08;border-radius:12px;padding:10px}.career-hero-split span{display:block;font-size:10.5px;color:var(--mut);margin-bottom:3px;text-transform:uppercase;letter-spacing:.05em}.career-hero-split b{display:block;font-size:12.5px}.career-hero-split small{display:block;font-size:10.5px;color:var(--mut);margin-top:2px}.career-mode{display:flex;gap:6px;margin:4px 0 12px;padding:4px;background:#ffffff0a;border-radius:12px}.career-mode button{flex:1;border:0;background:transparent;color:var(--mut);padding:9px 4px;border-radius:9px;font-weight:600;font-size:13px}.career-mode button.on{background:#2e9d63;color:#04140b}.career-total-line{padding:2px 12px 8px;font-size:14px}@media(max-width:380px){.career-hero-total{grid-template-columns:repeat(3,1fr)}}
+.sb-lg{letter-spacing:.06em;font-weight:700;font-size:11px}.sb-ht{font-size:12px;font-weight:700;color:var(--mut);margin-top:2px}.sb-coach{display:block;font-size:10.5px;font-weight:500;color:var(--mut);margin-top:3px;line-height:1.25}.rc-ico{display:inline-block;width:8px;height:11px;border-radius:1.5px;background:#e5484d;margin-right:5px;vertical-align:-1px}.goal-scorer.red-card-line{color:#e5484d}
 .sb-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
 [data-team]{cursor:pointer}
 .sb-t img{width:46px;height:46px;object-fit:contain;margin-bottom:6px}
@@ -1233,7 +1236,7 @@ function prefetchAdjacentFixtureDays(day){
 
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TEAM_LOGO_FALLBACK_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAEj0lEQVR42u1dsW7bMBAlA9WLO7SAUaCDgQLx6K1LvRXeAw/9jK7dMnvr2s/wEHgPuiWLN48xECBDgcJAOjiLO7RLJTCqKPHII3kn3wFBlFimpffuHo9HmVRKTExMTExMLItpzhf/8tP7P+XxYbVheS8FZ9Bff3hnvsSSDM0N+BrojfZ4e8+GCM3U252sJIIyGbpvoHMjQ/cZdA5kaO6gf//y7cfHr5/fhpKRiwidC/hQ0G2v+ZKRKyo0N293PRcjKlKQobmC3gQw5FwqZGhunu4CZgyJikWGxgQ+NIOJ4cEx2sTsvDUniQk1ihKl++TtHKPCiwBf8HOCnuqaHm/vaREQq0NMRQT0OskQQNHbU0RFVgI4g45FRjYCmi6UM/C+9wclIMqMWJ+Ar98TpBziYmdKLKsJAUKAEACyw2qjzeG3mH8HLBFAwNg9F/R0fVcdD6YjpZRSx+3+2TnD+eT0+gAz9cRO1Z6u76qfGOf7jAWwUu2Ci7eHtkE1Kgpu4D9c3VTH55cX//1PKaXGi1ljexRJKDgC32XluXUiKEZDQR18CPAQIqiQUFAFPwR4FyKokHDWd/Db2sXOknpRiogFfqr2WRHw++evZ16YChzzc3JHQfYIGExH1YgWYmUKWh6bf/s4wkkScNzuqzLCYDpyBtF2HoSEh6sbb/J7kQWZoX/c7itZMEHcLddggMtz6u+1tVM6wFHts2RFJNJQU5NL4ExZ2S3XYIk5v7x4RoKN2KZRs5QiLESE9BNdUXFSfUDqzGe3XFvBz50RkZ+QCfVail4fTIBtWjLmnEBu65oL8JmOZBEBfTcWBPjKCHX5kQgQAsSEACEgjp5z0P/oBNhSUbPm4loK8ClFuJj5+bZaUMyUmsWDWW0FOgyyehUB9UGKi/e4RoGrrJh1pNDPrV8/9ncfvAloe0jXhQTX0m8qb266HlfwfUfBSTvhrkho8kao9ECioMv7U5VSggiARIGr12GAj+H9rvcT4v0oEYApRU1eGQK+LQq6Mp8U0pNMgqCd8ngxi6r7UOmJ/YVDFAKg35qp36TpheYkOYb0mFFQB7/u/RDdx/B+1AjA6g+qSfLtPup8bU7dz5IFQfoD8xsv48XMm4jyveajL6G6j23oS3B1rSXheqMhj6k3EVaC/+LNqyDwMb0/Sini38U5r6hiW3ZyOJ80kuAbDU3A59L9LBLkE9rD+ST4YSloG6mXWYi6aiKGFLlKk0+ZI6f0RCcgJgkxSiM5wM8iQRTqL5QemYlKQNcADbL4akzwc3l/kgigRAI18KP3Aa59QRvoGP2Cb9spCEjSB7jUimxghEYDZfCTRQAkEnykArudVOCTy4Iw+wUuiwgmJQBStg4hIQT8lN6fXIJMKVLKbf1pKJghslM6SS9KEbH7hDqwKVe77Q0BkGhoA5gr+CQIwIoGLpJDlgAsEjh4PVkCQiXJZXBFwetJjwMOq42GjJzrv7u8ntqekiw28wzZLoX6zqostrP13TaFktazJsAnGjiAz4oA12jgtJkzSwLaSODi9ewJqEsSN6/vlZk7+omJiYmJiXGyvxsVudFIQJwTAAAAAElFTkSuQmCC';
-const img=(u,fallbacks=[])=>`<img class="team-logo-img" data-fallbacks="${esc(JSON.stringify((Array.isArray(fallbacks)?fallbacks:[]).filter(x=>typeof x==="string"&&(x.startsWith("https://")||x.startsWith("http://"))&&x!==u)))}" src="${esc(u||TEAM_LOGO_FALLBACK_PNG)}" loading="lazy" decoding="async" fetchpriority="auto" alt="">`;
+const img=(u,fallbacks=[])=>`<img class="team-logo-img" referrerpolicy="no-referrer" data-fallbacks="${esc(JSON.stringify((Array.isArray(fallbacks)?fallbacks:[]).filter(x=>typeof x==="string"&&(x.startsWith("https://")||x.startsWith("http://"))&&x!==u)))}" src="${esc(u||TEAM_LOGO_FALLBACK_PNG)}" loading="lazy" decoding="async" fetchpriority="auto" alt="">`;
 const liveS=s=>LIVE.includes(s)||HT.includes(s);
 const stat=m=>m.fixture.status.short;
 const isLive=m=>liveS(stat(m));
@@ -4039,8 +4042,42 @@ function pitchH2HHTML(m,override){
   const cards=rows.map(x=>{const home=x.home&&x.home.name||x.home_team&&x.home_team.name||x.homeTeam&&x.homeTeam.name||'',away=x.away&&x.away.name||x.away_team&&x.away_team.name||x.awayTeam&&x.awayTeam.name||'';const scoreObj=x.score||x.scores||x.result||{},sh=x.score_home??x.home_score??scoreObj.home??scoreObj.home_score,sa=x.score_away??x.away_score??scoreObj.away??scoreObj.away_score;const score=sh==null||sa==null?'—':`${sh} - ${sa}`;const date=x.time_utc||x.date||x.match_date||x.kickoff;const d=date?new Date(date):null;return `<div class="h2h-row"><div class="h2h-team">${esc(home)}<small>${d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('tr-TR'):''}</small></div><div class="h2h-score">${esc(score)}</div><div class="h2h-team away">${esc(away)}</div></div>`}).join('');
   return `<div class="h2h-summary"><div><b>${hw}</b><small>${esc(m.teams.home.name)} galibiyet</small></div><div><b>${dr}</b><small>Beraberlik</small></div><div><b>${aw}</b><small>${esc(m.teams.away.name)} galibiyet</small></div></div><div class="pitch-source-note">Toplam ${total} karşılaşma${override&&override.h2hSource?' · Kaynak: '+esc(override.h2hSource):''}</div>${cards||'<div class="empty">Geçmiş maçların skor listesi kaynakta bulunmuyor.</div>'}`;
 }
+async function loadProbableXI(view){
+  if(!view||view!==cur||view.kind!=='match'||!view.data||view.probableLoading||view.probableLoaded||Number(view.probableAttempts||0)>=3||Date.now()<Number(view.probableRetryAt||0))return;
+  const m=view.data;view.probableLoading=true;view.probableAttempts=(Number(view.probableAttempts)||0)+1;
+  try{
+    const abs=view.absences&&view.absences.available?[...(view.absences.home||[]),...(view.absences.away||[])].map(r=>r&&r.name).filter(Boolean):[];
+    const hid=String(m.teams.home.id||''),aid=String(m.teams.away.id||'');
+    const r=await api('/probable-xi?code='+encodeURIComponent(matchLeagueCode(m))+'&season='+encodeURIComponent(matchSeasonYear(m))+'&date='+encodeURIComponent(String(m.fixture&&m.fixture.date||'').slice(0,10))+'&home='+encodeURIComponent(m.teams.home.name||'')+'&away='+encodeURIComponent(m.teams.away.name||'')+(/^t_/.test(hid)?'&homeId='+encodeURIComponent(hid):'')+(/^t_/.test(aid)?'&awayId='+encodeURIComponent(aid):'')+(abs.length?'&absent='+encodeURIComponent(abs.slice(0,30).join('|')):''),25000);
+    if(cur!==view)return;
+    view.probable=r||{available:false};view.probableLoaded=!!(r&&r.available)||view.probableAttempts>=3;
+    if(!(r&&r.available))view.probableRetryAt=Date.now()+4000;
+  }catch(_){if(cur===view)view.probableRetryAt=Date.now()+4000;}
+  finally{if(cur===view){view.probableLoading=false;if(view.tab==='kadro'||view.tab==='lineups'||true)renderMatch();}}
+}
+function probableLineups(m,L){
+  const full=t=>t&&Array.isArray(t.startXI)&&t.startXI.length===11;
+  const h=L.find(t=>pitchSameSide(t.team,m.teams.home)),a=L.find(t=>pitchSameSide(t.team,m.teams.away));
+  if(full(h)&&full(a))return {lineups:L,missing:false,pending:false};
+  const pr=cur&&cur.probable;
+  const wrap=(side,team)=>side&&Array.isArray(side.startXI)&&side.startXI.length===11?{...side,team:{...team,...side.team,id:team.id,name:team.name,logo:team.logo||(side.team&&side.team.logo)||''},coach:null}:null;
+  const ph=!full(h)&&pr?wrap(pr.home,m.teams.home):null,pa=!full(a)&&pr?wrap(pr.away,m.teams.away):null;
+  const out=[full(h)?h:ph,full(a)?a:pa].filter(Boolean);
+  const complete=out.length===2;
+  return {lineups:out,missing:true,pending:!pr||(!complete&&!cur.probableLoaded)};
+}
 function luHTML(m){
-  const L=m.lineups||[];
+  let L=m.lineups||[];
+  if(!cur.kview||cur.kview==='kadro'){
+    const pl=probableLineups(m,L);
+    if(pl.missing){
+      if(!cur.probableLoaded&&!cur.probableLoading)setTimeout(()=>loadProbableXI(cur),0);
+      if(!pl.lineups.some(t=>t&&t.startXI&&t.startXI.length)&&!(cur.probableLoaded&&!cur.probableLoading)){
+        return '<div class="pitch-views">'+[['kadro','İlk 11'],['heat','Oyuncu / Takım Isı Haritası'],['ppda','PPDA / Analiz'],['network','Pas Bağlantı Ağı'],['momentum','Dakika Dakika Baskı'],['shots','Şut haritası']].map(([k,l])=>'<button data-kview="'+k+'" class="'+((cur.kview||'kadro')===k?'on':'')+'">'+l+'</button>').join('')+'</div><div class="empty probable-wait"><b>SkorHane muhtemel 11\'i hazırlıyor…</b><br><small>Takımların son maçlarındaki ilk 11\'ler ve eksik listesi birleştiriliyor.</small></div>';
+      }
+      L=pl.lineups;
+    }
+  }
   const views=[['kadro','İlk 11'],['heat','Oyuncu / Takım Isı Haritası'],['ppda','PPDA / Analiz'],['network',liveS(m.fixture&&m.fixture.status&&m.fixture.status.short)?'Canlı Pas Bağlantı Ağı':'Pas Bağlantı Ağı'],['momentum','Dakika Dakika Baskı'],['shots','Şut haritası']];
   cur.kview=cur.kview||'kadro';
   const nav=`<div class="pitch-views">${views.map(([k,l])=>`<button data-kview="${k}" class="${cur.kview===k?'on':''}">${l}</button>`).join('')}</div>${liveS(m.fixture&&m.fixture.status&&m.fixture.status.short)?'<div class="pitch-source-note">Canlı analizler PitchAPI’den ayrı olarak güncellenir. <button data-pitch-analytics-retry style="border:0;background:none;color:var(--acc);font:inherit;font-weight:700">Şimdi yenile</button></div>':''}`;
@@ -4049,7 +4086,7 @@ function luHTML(m){
   if(cur.kview==='network')return nav+pitchNetworkHTML(m);
   if(cur.kview==='momentum')return nav+pitchMomentumHTML(m);
   if(cur.kview==='shots')return nav+pitchShotsHTML(m);
-  if(!L.some(t=>Array.isArray(t.startXI)&&t.startXI.length))return nav+'<div class="empty">Kadro bilgisi şu anda görüntülenemiyor.</div><button class="match-player-back" data-pitch-lineup-retry>↻ Kadroyu yeniden kontrol et</button>'+(cur.pitchErr?'<div class="pitch-source-note">Şu anda bazı maç detayları görüntülenemiyor.</div>':'');
+  if(!L.some(t=>Array.isArray(t.startXI)&&t.startXI.length))return nav+'<div class="empty"><b>Muhtemel 11 hazırlanamadı.</b><br><small>Bu takımların son maç kayıtları henüz SkorHane’de yok. Kayıtlar geldikçe ilk 11 otomatik oluşur.</small></div><button class="match-player-back" data-pitch-lineup-retry>↻ Yeniden hazırla</button>'+(cur.pitchErr?'<div class="pitch-source-note">Şu anda bazı maç detayları görüntülenemiyor.</div>':'');
   const ev=evMap(m),pitchCode=matchLeagueCode(m);
   const h=L.find(t=>pitchSameSide(t.team,m.teams.home))||L[0],a=L.find(t=>pitchSameSide(t.team,m.teams.away))||L[1]||L[0];
   const homeKey=String(h&&h.team&&(h.team.id||'')||'home'),awayKey=String(a&&a.team&&(a.team.id||'')||'away');
@@ -4601,8 +4638,52 @@ function matchGoalScorerSide(m,side){
   const minuteOrder=value=>{const bits=String(value||'').replace(/'/g,'').split('+').map(Number);return (bits[0]||0)*100+(bits[1]||0)};
   return [...byPlayer.values()].map(x=>({...x,minutes:x.minutes.sort((a,b)=>minuteOrder(a)-minuteOrder(b))})).sort((a,b)=>minuteOrder(a.minutes[0])-minuteOrder(b.minutes[0]));
 }
+const MATCH_SPONSOR_NAMES={'tur.1':'Trendyol Süper Lig','tur.2':'Trendyol 1. Lig','tur.cup':'Ziraat Türkiye Kupası','af-203':'Trendyol Süper Lig','af-204':'Trendyol 1. Lig','af-206':'Ziraat Türkiye Kupası','af-318':'Nesine 2. Lig','af-321':'Nesine 3. Lig'};
+function matchRoundLabel(round){
+  const v=String(round==null?'':round).trim();if(!v)return '';
+  let r;
+  if((r=v.match(/round of (\d+)/i)))return 'Son '+r[1]+' Turu';
+  if(/quarter/i.test(v))return 'Çeyrek Final';
+  if(/semi/i.test(v))return 'Yarı Final';
+  if(/third|3rd place/i.test(v))return '3.lük Maçı';
+  if(/^final$/i.test(v))return 'Final';
+  if(/group/i.test(v)&&!/\d+\s*$/.test(v))return 'Grup Aşaması';
+  if(/play-?off/i.test(v))return 'Play-off';
+  if(/qualif/i.test(v))return 'Eleme Turu';
+  r=v.match(/(\d+)\s*\.?\s*(?:hafta)?\s*$/i)||v.match(/(?:week|round|matchday|hafta|gw|league phase)\D{0,4}(\d+)/i);
+  return r?r[1]+'. Hafta':v;
+}
+function matchHeaderLeagueLine(m){
+  const code=matchLeagueCode(m),t=lgT(m.league)||{name:''},name=MATCH_SPONSOR_NAMES[code]||t.name||'';
+  const round=matchRoundLabel(m.league&&m.league.round);
+  return (name+(round?' • '+round:'')).toLocaleUpperCase('tr-TR');
+}
+function matchHalfTimeScore(m){
+  const tl=matchGoalScoreTimeline(m);if(!tl||!tl.events)return null;
+  let h=0,a=0;
+  tl.events.forEach((v,e)=>{const t=e&&e.time||{},el=Number(t.elapsed??(e&&e.elapsed)??(e&&e.minute));if(Number.isFinite(el)&&el<=45){h=v.home;a=v.away}});
+  return {home:h,away:a};
+}
+function matchRedCards(m){
+  const out={home:[],away:[]};
+  mergeMatchEventHistory([],m.events||[]).forEach(e=>{
+    if(matchEventCanonicalType(e)!=='card')return;
+    const detail=String([e.detail,e.description,e.comments,e.type,e.card].filter(Boolean).join(' ')).toLowerCase();
+    if(!/red|second yellow|2nd yellow|kırmızı/.test(detail))return;
+    const side=matchEventActorSide(m,e);if(side!=='home'&&side!=='away')return;
+    const player=e.player||{},name=String(player.name||player.full_name||player.short_name||'').trim(),time=e.time||{},minute=time.elapsed==null?'':String(time.elapsed)+(time.extra?'+'+time.extra:'')+"'";
+    out[side].push({name,minute});
+  });
+  return out;
+}
+function matchCoachName(m,side){
+  const team=m.teams&&m.teams[side],lineups=Array.isArray(m.lineups)?m.lineups:[];
+  const l=lineups.find(t=>t&&t.team&&pitchSameSide(t.team,team));
+  const c=l&&l.coach;return c&&c.name?String(c.name):'';
+}
 function matchGoalScorersHTML(m){
-  const sideHTML=(side)=>matchGoalScorerSide(m,side).map(x=>`<div class="goal-scorer">${esc(trPlayerName(x.name))}${x.ownGoal?'<span class="own-goal-tag">(K.K)</span>':''}${x.minutes.length?`<span class="goal-minutes">${esc(x.minutes.join(' '))}</span>`:''}</div>`).join('');
+  const reds=matchRedCards(m);
+  const sideHTML=(side)=>matchGoalScorerSide(m,side).map(x=>`<div class="goal-scorer">${esc(trPlayerName(x.name))}${x.ownGoal?'<span class="own-goal-tag">(K.K)</span>':''}${x.minutes.length?`<span class="goal-minutes">${esc(x.minutes.join(' '))}</span>`:''}</div>`).join('')+reds[side].map(x=>`<div class="goal-scorer red-card-line"><i class="rc-ico" aria-label="Kırmızı kart"></i>${esc(trPlayerName(x.name||'Oyuncu'))}${x.minute?`<span class="goal-minutes">${esc(x.minute)}</span>`:''}</div>`).join('');
   return `<div class="goal-strip"><div class="goal-side home">${sideHTML('home')}</div><div class="goal-ball" aria-label="Gol">⚽</div><div class="goal-side away">${sideHTML('away')}</div></div>`;
 }
 
@@ -4868,6 +4949,16 @@ async function loadMatchAbsences(view){
   }
 }
 
+function trAbsenceReason(text){
+  const v=String(text||"").trim();if(!v)return "";
+  const body={knee:"Diz",ankle:"Ayak bileği",hamstring:"Arka adale",thigh:"Uyluk",groin:"Kasık",calf:"Baldır",muscle:"Kas",muscular:"Kas",back:"Sırt",hip:"Kalça",foot:"Ayak",toe:"Ayak parmağı",shoulder:"Omuz",head:"Kafa",achilles:"Aşil",adductor:"Kasık",quadriceps:"Ön adale",rib:"Kaburga",wrist:"Bilek",hand:"El",elbow:"Dirsek",leg:"Bacak",eye:"Göz",neck:"Boyun",heel:"Topuk",shin:"Kaval kemiği",cruciate:"Çapraz bağ",ligament:"Bağ",tendon:"Tendon",meniscus:"Menisküs",knock:"Darbe",illness:"Hastalık",ill:"Hastalık",fever:"Ateş",concussion:"Beyin sarsıntısı",broken:"Kırık",fracture:"Kırık",unknown:"Bilinmeyen",torn:"Yırtık"};
+  const exact={"missing fixture":"Maça çıkamayacak","questionable":"Belirsiz","doubtful":"Şüpheli","inactive":"Kadro dışı","suspended":"Cezalı","suspension":"Ceza","yellow cards":"Sarı kart cezası","yellow card":"Sarı kart cezası","red card":"Kırmızı kart cezası","second yellow":"İkinci sarıdan ceza","injury":"Sakatlık","injured":"Sakatlık","other":"Diğer","coach's decision":"Teknik kararı","coaches decision":"Teknik kararı","national team":"Milli takımda","international duty":"Milli takım görevi","personal reasons":"Kişisel nedenler","rest":"Dinlendirme","virus":"Virüs","surgery":"Ameliyat","fitness":"Form eksikliği","illness":"Hastalık","knock":"Darbe","concussion":"Beyin sarsıntısı","cruciate ligament rupture":"Çapraz bağ kopması","cruciate ligament tear":"Çapraz bağ kopması","torn muscle fiber":"Kas lifi yırtığı","muscle fatigue":"Kas yorgunluğu","bruise":"Ezik","fracture":"Kırık","covid-19":"COVID-19"};
+  const k=v.toLowerCase();if(exact[k])return exact[k];
+  const m=k.match(/^(.+?)\s+(injury|problems?|surgery|strain|sprain|tear|contusion|rupture|pain|fracture|inflammation|bruise)$/);
+  if(m){const kind={injury:"sakatlığı",problem:"problemi",problems:"problemi",surgery:"ameliyatı",strain:"zorlanması",sprain:"burkulması",tear:"yırtığı",contusion:"darbesi",rupture:"kopması",pain:"ağrısı",fracture:"kırığı",inflammation:"iltihabı",bruise:"ezik"}[m[2]];const parts=m[1].split(/\s+/).map(w=>body[w]||"").filter(Boolean);if(parts.length&&kind)return parts.join(" ")+" "+kind;}
+  if(body[k])return body[k]+" sakatlığı";
+  return /^[\x00-\x7f]+$/.test(v)&&/[a-z]{3}/i.test(v)?v.split(/\s+/).map(w=>body[w.toLowerCase()]||w).join(" "):v;
+}
 function matchPreMatchAvailabilityHTML(m,view){
   if(!NS.includes(stat(m)))return "";
   const data=view&&view.absences;
@@ -4876,7 +4967,7 @@ function matchPreMatchAvailabilityHTML(m,view){
   const side=(label,rows)=>"<div class=\"match-pre-absence-side\"><b>"+label+"</b>"+(rows&&rows.length?rows.map(row=>{
     const suspended=row.status==="suspended";
     const mark=suspended?'<svg viewBox="0 0 16 20" aria-hidden="true"><rect x="2" y="1" width="12" height="18" rx="2" fill="#e64b4b"/></svg>':'<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#ed6a74"/><path d="M9 4v10M4 9h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
-    return "<div class=\"match-pre-absence-player\">"+mark+"<span><b>"+esc(row.name)+"</b><small>"+esc(row.reason|| (suspended?"Cezalı":"Sakatlık"))+"</small></span></div>";
+    return "<div class=\"match-pre-absence-player\">"+mark+"<span><b>"+esc(row.name)+"</b><small>"+esc(trAbsenceReason(row.reason)|| (suspended?"Cezalı":"Sakatlık"))+"</small></span></div>";
   }).join(""):"<small>Bu takım için doğrulanmış eksik kaydı yok.</small>")+"</div>";
   return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"match-pre-absence-grid\">"+side(m.teams.home.name,data.home||[])+side(m.teams.away.name,data.away||[])+"</div><small class=\"match-pre-absence-note\">Kaynak: Transfermarkt oyuncu sakatlık ve ceza kayıtları.</small></section>";
 }
@@ -5136,10 +5227,12 @@ function renderMatch(){
   const when=new Date(m.fixture.date).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   const venue=m.fixture.venue&&m.fixture.venue.name?' · '+esc(m.fixture.venue.name):'';
   const belowScore=started?matchGoalScorersHTML(m):`<div class="sb-info">${esc(when)}${venue}${m.fallback?' · <small></small>':''}</div>`;
-  const head=`<div class="sb"><div class="sb-lg">${esc(lgT(m.league).name)}${(()=>{const t=lgT(m.league);return t.country&&!t.name.toLowerCase().includes(t.country.toLowerCase())?' · '+esc(t.country):''})()}${m.league.round?' · '+esc(m.league.round):''}</div>
-    <div class="sb-row"><div class="sb-t" data-team="${esc(teamKey(m,'home'))}">${img(m.teams.home.logo)}<div>${esc(m.teams.home.name)}</div></div>
-    <div class="sb-s ${lv?'live':''}"><div class="big">${g.home==null?'-':g.home} - ${g.away==null?'-':g.away}</div><div class="sm">${esc(statusConfirmed?stText(s,m.fixture.date,m.fixture.id):'Durum doğrulanıyor…')}</div></div>
-    <div class="sb-t" data-team="${esc(teamKey(m,'away'))}">${img(m.teams.away.logo)}<div>${esc(m.teams.away.name)}</div></div></div>
+  const htScore=started&&(DONE.includes(s.short)||HT.includes(s.short)||['2H','ET','P','BT'].includes(s.short))?matchHalfTimeScore(m):null;
+  const coachLine=side=>{const c=matchCoachName(m,side);return c?`<small class="sb-coach">TD: ${esc(c)}</small>`:'';};
+  const head=`<div class="sb"><div class="sb-lg">${esc(matchHeaderLeagueLine(m))}</div>
+    <div class="sb-row"><div class="sb-t" data-team="${esc(teamKey(m,'home'))}">${img(m.teams.home.logo)}<div>${esc(m.teams.home.name)}</div>${coachLine('home')}</div>
+    <div class="sb-s ${lv?'live':''}"><div class="big">${g.home==null?'-':g.home} - ${g.away==null?'-':g.away}</div>${htScore?`<div class="sb-ht">İY(${htScore.home}-${htScore.away})</div>`:''}<div class="sm">${esc(statusConfirmed?stText(s,m.fixture.date,m.fixture.id):'Durum doğrulanıyor…')}</div></div>
+    <div class="sb-t" data-team="${esc(teamKey(m,'away'))}">${img(m.teams.away.logo)}<div>${esc(m.teams.away.name)}</div>${coachLine('away')}</div></div>
     ${belowScore}</div>`;
   const tabs=cur.goalOrgOpen?'':[['ozet','Özet'],['kadro','Kadro'],['stat','İstatistik'],['iddaa','İddaa'],['h2h','İkili Rekabet'],['bilgi','Maç Bilgisi'],['puan','Puan Durumu']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-mt="${k}">${l}</div>`).join('');
   let body;
@@ -5157,6 +5250,7 @@ function renderMatch(){
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   bodyEl.innerHTML=head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body;
+  if(cur.data&&!cur.stPrefetchStarted)setTimeout(()=>prefetchMatchStandings(cur),600);
   if(cur.goalOrgOpen&&cur.data)loadMatchGoalShots(cur);
   if(lv)startPitchLiveStream(cur);else stopPitchLiveStream(cur);
   if(cur.tab==='kadro'&&cur.data)loadMatchLineupPhotos(cur);
@@ -5222,6 +5316,23 @@ async function fetchStandingsWithFallback(code,season){
     throw new Error('Puan tablosu kaynaklardan şu anda alınamıyor.');
   }
 }
+function readStandingsPersist(key){try{const o=JSON.parse(localStorage.getItem('sk_mst:'+key)||'null');if(o&&o.v&&Date.now()-Number(o.t||0)<12*3600e3)return o;}catch(_){}return null}
+function writeStandingsPersist(key,v){try{localStorage.setItem('sk_mst:'+key,JSON.stringify({t:Date.now(),v}))}catch(_){}}
+// Maç açılır açılmaz puan durumu arka planda hazırlanır; sekme açıldığında veri bellekte/yerelde hazırdır.
+async function prefetchMatchStandings(view){
+  if(!view||view.kind!=='match'||!view.data||view.stPrefetchStarted)return;
+  const code=matchLeagueCode(view.data),season=matchSeasonYear(view.data);if(!code)return;
+  const key=code+'|'+season;view.stPrefetchStarted=true;
+  const saved=readStandingsPersist(key);
+  if(saved&&!matchStCache.has(key))matchStCache.set(key,saved.v);
+  if(saved&&Date.now()-Number(saved.t||0)<20*60000)return;
+  try{
+    const j=await fetchStandingsWithFallback(code,season);
+    const cached={tables:j.tables||[],rounds:j.rounds||[],message:j.message||'',source:j.source||'',tableType:j.tableType||''};
+    if(cached.tables.length||cached.rounds.length){matchStCache.set(key,cached);writeStandingsPersist(key,cached);
+      if(cur===view&&view.tab==='puan'&&view.matchStLoadedKey===key&&!view.matchStLoading){view.matchTables=cached.tables;view.matchRounds=cached.rounds;renderMatch();}}
+  }catch(_){}
+}
 async function loadMatchStandings(){
   const my=cur;if(!my||my.kind!=='match'||my.tab!=='puan'||!my.data)return;
   const code=matchLeagueCode(my.data),season=matchSeasonYear(my.data),key=code+'|'+season;
@@ -5230,10 +5341,11 @@ async function loadMatchStandings(){
   my.matchStCode=code;my.matchStSeason=season;my.matchStLoading=true;my.matchStErr='';my.matchStLoadedKey=key;renderMatch();
   try{
     let cached=matchStCache.get(key);
+    if(!cached){const saved=readStandingsPersist(key);if(saved){cached=saved.v;matchStCache.set(key,cached);}}
     if(!cached){
       const j=await fetchStandingsWithFallback(code,season);
       cached={tables:j.tables||[],rounds:j.rounds||[],message:j.message||'',source:j.source||'',tableType:j.tableType||''};
-      if(cached.tables.length||cached.rounds.length)matchStCache.set(key,cached);
+      if(cached.tables.length||cached.rounds.length){matchStCache.set(key,cached);writeStandingsPersist(key,cached);}
     }
     if(cur!==my)return;
     my.matchTables=cached.tables||[];my.matchRounds=cached.rounds||[];
@@ -6787,7 +6899,7 @@ const EMPTY_PHOTO='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" c
 const EMPTY_BADGE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20 5v6.2c0 5.1-3.2 8.4-8 10.3-4.8-1.9-8-5.2-8-10.3V5z" fill="currentColor"/><path d="M8 12h8M12 8v8" stroke="#1b2430" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const avatar=(src,name)=>{const imgs=photoList(src);return imgs.length?`<span class="avw"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" decoding="async" referrerpolicy="no-referrer" src="${esc(imgs[0])}" alt="" loading="lazy" fetchpriority="auto"></span>`:`<span class="avw photo-placeholder" aria-label="Oyuncu fotoğrafı">${EMPTY_PHOTO}</span>`};
 const tmClubPngUrl=id=>{const value=String(id||'');return value.length&&[...value].every(char=>char>='0'&&char<='9')?'https://img.a.transfermarkt.technology/wappen/big/'+value+'.png':''};
-const avatarT=(src,name)=>{const all=photoList(src),imgs=[...all.filter(x=>/\.png(?:[?#]|$)/i.test(x)),...all.filter(x=>!/\.png(?:[?#]|$)/i.test(x))];return imgs.length?`<span class="avt"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" src="${esc(imgs[0])}" alt="" loading="lazy" decoding="async" fetchpriority="auto"></span>`:`<span class="avt photo-placeholder" aria-label="Takım logosu"><img class="avi team-logo-fallback-img" src="${TEAM_LOGO_FALLBACK_PNG}" alt="" loading="eager"></span>`};
+const avatarT=(src,name)=>{const all=photoList(src),imgs=[...all.filter(x=>/\.png(?:[?#]|$)/i.test(x)),...all.filter(x=>!/\.png(?:[?#]|$)/i.test(x))];return imgs.length?`<span class="avt"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" referrerpolicy="no-referrer" src="${esc(imgs[0])}" alt="" loading="lazy" decoding="async" fetchpriority="auto"></span>`:`<span class="avt photo-placeholder" aria-label="Takım logosu"><img class="avi team-logo-fallback-img" src="${TEAM_LOGO_FALLBACK_PNG}" alt="" loading="eager"></span>`};
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('avi'))t.classList.add('photo-loaded')},true);
 document.addEventListener('error',e=>{const t=e.target;if(!t||!t.classList)return;
   if(t.classList.contains('team-logo-img')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0];return}if(t.dataset.logoFallbackDone==='1'){t.remove();return}t.dataset.logoFallbackDone='1';t.src=TEAM_LOGO_FALLBACK_PNG;return}
@@ -7222,7 +7334,7 @@ function comparisonIconSvg(){return '<svg viewBox="0 0 24 24" aria-hidden="true"
 const SEARCH_EXAMPLES={
   player:['Vlahovic','Trossard','Mason Greenwood','Oğuz Aydın','Muhammed Salah','Dju','Victor Osimhen','Rafael Leao','Batrakov','Cristiano Ronaldo','Lionel Messi','Arda Güler','Kenan Yıldız','Lamine Yamal','Mbappe','Harry Kane'],
   team:['Fenerbahçe','Galatasaray','Beşiktaş','Trabzonspor','Real Madrid','Barcelona','Manchester City','Arsenal','Liverpool','Bayern Münih','Borussia Dortmund','Inter','Milan','Juventus','Paris Saint-Germain','Atletico Madrid','Ajax','Porto','Göztepe'],
-  league:['Süper Lig','TFF 1. Lig','TFF 2. Lig','TFF 3. Lig','Premier League','La Liga','Bundesliga','Serie A','Ligue 1','UEFA Şampiyonlar Ligi','UEFA Avrupa Ligi','UEFA Konferans Ligi','Eredivisie','Liga Portugal','Türkiye Kupası'],
+  league:['Süper Lig','TFF 1. Lig','Premier League','La Liga','Bundesliga','Serie A','Ligue 1','UEFA Şampiyonlar Ligi','UEFA Avrupa Ligi','UEFA Konferans Ligi','Eredivisie','Liga Portugal','Brezilya Serie A','Suudi Pro Lig','Belçika Pro Lig'],
   coach:['Jose Mourinho','Pep Guardiola','Mikel Arteta','Arne Slot','Carlo Ancelotti','Hansi Flick','Xabi Alonso','Simone Inzaghi','Luis Enrique','Vincent Kompany','Fatih Terim','Okan Buruk','Sergen Yalçın','Şenol Güneş','İsmail Kartal'],
 };
 const SEARCH_TYPE_ICONS={
@@ -7262,7 +7374,7 @@ function restoreSearchShowcase(){
   }catch(_){}
 }
 // Örnek ligler: ağ isteği olmadan anında logo ve doğrudan profil.
-const SEARCH_LEAGUE_STATIC={'super lig':['Süper Lig','tur.1'],'tff 1 lig':['TFF 1. Lig','tur.2'],'tff 2 lig':['TFF 2. Lig','af-318'],'tff 3 lig':['TFF 3. Lig','af-321'],'premier league':['Premier League','eng.1'],'la liga':['La Liga','esp.1'],'bundesliga':['Bundesliga','ger.1'],'serie a':['Serie A','ita.1'],'ligue 1':['Ligue 1','fra.1'],'uefa sampiyonlar ligi':['UEFA Şampiyonlar Ligi','uefa.champions'],'uefa avrupa ligi':['UEFA Avrupa Ligi','uefa.europa'],'uefa konferans ligi':['UEFA Konferans Ligi','uefa.europa.conf'],'eredivisie':['Eredivisie','ned.1'],'liga portugal':['Liga Portugal','por.1'],'turkiye kupasi':['Türkiye Kupası','tur.cup']};
+const SEARCH_LEAGUE_STATIC={'super lig':['Süper Lig','tur.1'],'tff 1 lig':['TFF 1. Lig','tur.2'],'premier league':['Premier League','eng.1'],'la liga':['La Liga','esp.1'],'bundesliga':['Bundesliga','ger.1'],'serie a':['Serie A','ita.1'],'ligue 1':['Ligue 1','fra.1'],'uefa sampiyonlar ligi':['UEFA Şampiyonlar Ligi','uefa.champions'],'uefa avrupa ligi':['UEFA Avrupa Ligi','uefa.europa'],'uefa konferans ligi':['UEFA Konferans Ligi','uefa.europa.conf'],'eredivisie':['Eredivisie','ned.1'],'liga portugal':['Liga Portugal','por.1'],'brezilya serie a':['Brezilya Serie A','bra.1'],'suudi pro lig':['Suudi Pro Lig','ksa.1'],'belcika pro lig':['Belçika Pro Lig','bel.1']};
 const staticLeagueFor=name=>SEARCH_LEAGUE_STATIC[searchShowcaseNameKey(name)]||null;
 function searchShowcasePlayerCard(name){
   const item=SEARCH_SHOWCASE_PLAYER_CACHE.get(searchShowcaseNameKey(name));
@@ -9153,7 +9265,7 @@ function playerHTML(it,j,loadingStats,tab,f){
         if(byName)club=byName;
       }
       const numericClubLabel=rawTeam.startsWith('Kulüp #')&&labelId.length>0&&[...labelId].every(char=>char>='0'&&char<='9');
-      const team=numericClubLabel&&club&&club.name?club.name:rawTeam;
+      const team=numericClubLabel?(club&&club.name?club.name:'Diğer kulüp'):rawTeam;
       const clubId=(club&&club.id)||rawId||(tmMatch&&tmMatch.clubId)||'';
       const rowLogo=row['Takım Logosu']||row.logo||row.teamLogo||(club&&club.logo)||(tmMatch&&(tmMatch.logo||tmMatch['Takım Logosu']))||tmClubPngUrl(clubId);
       const key=careerSeasonYear(season)+'|'+pitchClientTeamKey(team);
@@ -9161,8 +9273,27 @@ function playerHTML(it,j,loadingStats,tab,f){
       const g=grouped.get(key);g.sourceRows++;if(!g.logo)g.logo=rowLogo;if(!g.clubId&&clubId)g.clubId=clubId;for(const [field,key2] of [['Maç','matches'],['Gol','goals'],['Asist','assists'],['İlk 11','starts']]){const value=row[field]??row[key2[0].toUpperCase()+key2.slice(1)];if(value!=null)g[key2]+=Number(value)||0;}g.yellows+=Number(row['Sarı Kart']??row.yellow_cards??row.yellowCards??row.y??0)||0;g.reds+=Number(row['Kırmızı Kart']??row.red_cards??row.redCards??row.r??0)||0;const mins=row['Toplam Dakika'];if(mins==null)g.minutesKnown=false;else g.minutes+=Number(mins)||0;const sum=Number(row['Puan Toplam']),count=Number(row['Puan Maç']);if(Number.isFinite(sum)&&Number.isFinite(count)&&count>0){g.ratingTotal+=sum;g.ratingMatches+=count}else if(row['Ort. Puan']!=null&&Number(row['Maç'])>0){g.ratingTotal+=Number(row['Ort. Puan'])*Number(row['Maç']);g.ratingMatches+=Number(row['Maç']);}};
     if(pitchRows.length)pitchRows.forEach(add);else if(Array.isArray(j.seasons)&&j.seasons.length)j.seasons.forEach(r=>add({'Sezon':r['Sezon']||r.season||r.s,'Takım':r['Takım']||r.team||r.t,'Takım Logosu':r['Takım Logosu']||r.logo||r.teamLogo,'Maç':r['Maç']??r.matches??r.m,'Gol':r['Gol']??r.goals??r.g,'Asist':r['Asist']??r.assists??r.a,'İlk 11':r['İlk 11']??r.starts??r.s11,'Sarı Kart':r['Sarı Kart']??r.yellow_cards??r.yellowCards??r.y,'Kırmızı Kart':r['Kırmızı Kart']??r.red_cards??r.redCards??r.r,'Toplam Dakika':r['Toplam Dakika']??r.minutes}));else careerRows(se,nat,'toplam').forEach(r=>add({'Sezon':r.s,'Takım':r.t,'Takım Logosu':r.logo,'Maç':r.m,'Gol':r.g,'Asist':r.a,'İlk 11':r.s11,'Sarı Kart':r.y,'Kırmızı Kart':r.r,'Toplam Dakika':r.minutes}));
     const rows=[...grouped.values()].sort((a,b)=>(careerSeasonYear(b.season)||0)-(careerSeasonYear(a.season)||0)||String(a.team).localeCompare(String(b.team),'tr'));
+    const natLabel=t=>{const base=String(t||'').replace(/\s+U-?\d{2}$/i,'').replace(/\s+(Olympic|Olimpiyat).*$/i,'').trim();return /^(milli|national)/i.test(base)||!!CT[base]||base==='Turkiye'||base==='Türkiye'||base==='Turkey'};
+    const isNat=r=>natLabel(r.team);
+    const sumRows=list=>list.reduce((a,r)=>({matches:a.matches+r.matches,goals:a.goals+r.goals,assists:a.assists+r.assists,starts:a.starts+r.starts,yellows:a.yellows+r.yellows,reds:a.reds+r.reds,minutes:a.minutes+(r.minutesKnown?r.minutes:0)}),{matches:0,goals:0,assists:0,starts:0,yellows:0,reds:0,minutes:0});
+    const clubRows=rows.filter(r=>!isNat(r)),natRows=rows.filter(isNat);
+    const tClub=sumRows(clubRows),tNat=sumRows(natRows),tAll=sumRows(rows);
+    const mode=['milli','kulup','toplam'].includes(cur.careerMode)?cur.careerMode:'kulup';
+    const fmt=n=>Number(n||0).toLocaleString('tr-TR');
+    const statCells=t=>[['Maç',t.matches],['Gol',t.goals],['Asist',t.assists],['Sarı',t.yellows],['Kırmızı',t.reds],['Dakika',t.minutes]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('');
+    if(rows.length){
+      h+='<section class="career-hero"><div class="career-hero-top"><svg viewBox="0 0 48 48" class="career-emblem" aria-hidden="true"><defs><linearGradient id="ceg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7ee0a0"/><stop offset="1" stop-color="#2e9d63"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#ceg)"/><path d="M24 9l5 4v6l-5 4-5-4v-6zM11 22l6 2 2 6-3 5-6-1-2-5zm26 0l4 5-2 5-6 1-3-5 2-6zM19 36l5-3 5 3 1 5-6 2-6-2z" fill="#0d2418" opacity=".85"/></svg><div><b>Bütün Kariyer Toplamı</b><small>'+fmt(rows.length)+' sezon kaydı · Transfermarkt</small></div></div><div class="career-hero-total">'+statCells(tAll)+'</div><div class="career-hero-split"><div><span>Kulüp Kariyeri</span><b>'+fmt(tClub.matches)+' maç · '+fmt(tClub.goals)+' gol · '+fmt(tClub.assists)+' asist</b><small>'+fmt(tClub.yellows)+' sarı · '+fmt(tClub.reds)+' kırmızı · '+fmt(tClub.minutes)+' dk</small></div><div><span>Milli Takım</span><b>'+fmt(tNat.matches)+' maç · '+fmt(tNat.goals)+' gol · '+fmt(tNat.assists)+' asist</b><small>'+fmt(tNat.yellows)+' sarı · '+fmt(tNat.reds)+' kırmızı · '+fmt(tNat.minutes)+' dk</small></div></div></section>';
+      h+='<div class="career-mode" role="tablist">'+[['milli','Milli Takım'],['kulup','Kulüp'],['toplam','Toplam']].map(([k,l])=>'<button type="button" data-career-mode="'+k+'" class="'+(mode===k?'on':'')+'">'+l+'</button>').join('')+'</div>';
+    }
+    const seasonCard=row=>`<article class="player-career-season-card"><div class="player-career-season-head"><span class="player-career-season">${esc(row.season)}</span><span class="player-career-team">${avatarT(careerLogoCandidates(row),row.team)}<b>${esc(trTeam(row.team))}</b></span><span class="player-career-average"><b>${row.minutesKnown?row.minutes.toLocaleString('tr-TR'):'—'}</b><small>Toplam dakika</small></span></div><div class="player-career-season-stats"><div><small>Maç</small><b>${row.matches}</b></div><div><small>Gol</small><b>${row.goals}</b></div><div><small>Asist</small><b>${row.assists}</b></div><div><small>İlk 11</small><b>${row.starts}</b></div><div><small>Sarı Kart</small><b>${row.yellows}</b></div><div><small>Kırmızı Kart</small><b>${row.reds}</b></div></div></article>`;
+    const totalsCard=(label,list,logoRow)=>{const t=sumRows(list),years=list.map(r=>careerSeasonYear(r.season)).sort((a,b)=>a-b),span=years.length?(years[0]===years[years.length-1]?String(years[0]):years[0]+'–'+years[years.length-1]):'';const starts=list.reduce((a,r)=>a+r.starts,0);return `<article class="player-career-season-card career-total-card"><div class="player-career-season-head"><span class="player-career-season">${esc(span)}</span><span class="player-career-team">${avatarT(careerLogoCandidates(logoRow),label)}<b>${esc(trTeam(label))}</b></span><span class="player-career-average"><b>${fmt(t.minutes)}</b><small>Toplam dakika</small></span></div><div class="career-total-line"><b>${fmt(t.matches)} maç</b> · <b>${fmt(t.goals)} gol</b> · <b>${fmt(t.assists)} asist</b></div><div class="player-career-season-stats"><div><small>İlk 11</small><b>${fmt(starts)}</b></div><div><small>Sarı Kart</small><b>${fmt(t.yellows)}</b></div><div><small>Kırmızı Kart</small><b>${fmt(t.reds)}</b></div></div></article>`};
+    const groupTotals=list=>{const m=new Map();list.forEach(r=>{const k=r.clubId?'id:'+r.clubId:'n:'+pitchClientTeamKey(r.team);if(!m.has(k))m.set(k,{label:r.team,rows:[]});m.get(k).rows.push(r)});return [...m.values()].sort((a,b)=>sumRows(b.rows).matches-sumRows(a.rows).matches)};
     h+='<div class="player-career-reference-list">';
-    if(rows.length)h+=rows.map(row=>{const avg=row.ratingMatches?(row.ratingTotal/row.ratingMatches).toFixed(2):'—';return `<article class="player-career-season-card"><div class="player-career-season-head"><span class="player-career-season">${esc(row.season)}</span><span class="player-career-team">${avatarT(careerLogoCandidates(row),row.team)}<b>${esc(trTeam(row.team))}</b></span><span class="player-career-average"><b>${row.minutesKnown?row.minutes.toLocaleString('tr-TR'):'—'}</b><small>Toplam dakika</small></span></div><div class="player-career-season-stats"><div><small>Maç</small><b>${row.matches}</b></div><div><small>Gol</small><b>${row.goals}</b></div><div><small>Asist</small><b>${row.assists}</b></div><div><small>İlk 11</small><b>${row.starts}</b></div><div><small>Sarı Kart</small><b>${row.yellows}</b></div><div><small>Kırmızı Kart</small><b>${row.reds}</b></div></div></article>`}).join('');
+    if(rows.length){
+      if(mode==='milli')h+=natRows.length?natRows.map(seasonCard).join(''):'<div class="empty">Bu oyuncu için milli takım sezon kaydı bulunamadı.</div>';
+      else if(mode==='toplam')h+=groupTotals(clubRows).map(g=>totalsCard(g.label,g.rows,g.rows[0])).join('')+groupTotals(natRows).map(g=>totalsCard(g.label,g.rows,g.rows[0])).join('');
+      else h+=clubRows.length?clubRows.map(seasonCard).join(''):'<div class="empty">Kulüp sezon kaydı bulunamadı.</div>';
+    }
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,'Bu oyuncu için sezon bazlı kariyer kaydı bulunamadı.'))+'</div>';
     if(cur.pitchCareerError&&cur.pitchCareerLoaded)h+='<div class="pnote">'+esc(cur.pitchCareerError)+'</div>';
     h+='</div>';
@@ -9503,7 +9634,7 @@ document.addEventListener('click',e=>{
   if(standingsRetry&&cur&&cur.kind==='match'){cur.matchStErr='';cur.matchStLoadedKey='';cur.matchStAttempts=0;loadMatchStandings();return}
   const playerBack=e.target.closest('[data-match-player-back]');
   if(playerBack&&cur&&cur.kind==='match'){cur.matchPlayerId='';cur.matchPlayerName='';cur.matchPlayerData=null;cur.matchPlayerLoading=false;cur.matchPlayerError='';renderMatch();return}
-  if(e.target.closest('[data-pitch-lineup-retry]')&&cur&&cur.kind==='match'){cur.pitchLookupAt=0;loadPitchMatchEnrichment(cur,true);return}
+  if(e.target.closest('[data-pitch-lineup-retry]')&&cur&&cur.kind==='match'){cur.pitchLookupAt=0;cur.probableLoaded=false;cur.probableAttempts=0;cur.probableRetryAt=0;loadProbableXI(cur);loadPitchMatchEnrichment(cur,true);return}
   if(e.target.closest('[data-pitch-analytics-retry]')&&cur&&cur.kind==='match'){
     cur.pitchAnalyticsPromise=null;
     if(cur.data&&cur.data.pitch)cur.data.pitch.analyticsLive=false;
@@ -9598,6 +9729,7 @@ document.addEventListener('click',e=>{
   const sl=e.target.closest('[data-sl]');
   if(sl&&cur&&cur.kind==='st'){cur.id=sl.dataset.sl;loadSt();return}
   const t=e.target.closest('.t');
+  const cm=e.target.closest('[data-career-mode]');if(cm&&cur&&cur.kind==='player'){cur.careerMode=cm.dataset.careerMode;renderPlayer();return}
   if(t){state.tab=t.dataset.k;render();return}
   const d=e.target.closest('.d');
   if(d){state.date=new Date(d.dataset.d+'T12:00');renderDates();load()}
