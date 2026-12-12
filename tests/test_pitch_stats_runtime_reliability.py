@@ -62,7 +62,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         for token in (
             "pitch-leaders:v6:",
             "pitch:stat-leaders-store:v2:",
-            "pitch:week-team:v18:",
+            "pitch:week-team:v19:",
             "pitch:team-stats:v17:",
             "Number(body&&body.failedMatches)>0?1:",
         ):

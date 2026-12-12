@@ -5435,10 +5435,12 @@ async function tmLeagueData(env, code, year) {
 
 // Avrupa kupaları final sonuçları (final yılı, şampiyon, finalist). Turnuvalarda yalnızca şampiyon ve finalist gösterilir.
 const EURO_FINALS = {
-  "uefa.champions": "1956 Real Madrid|Reims;1957 Real Madrid|Fiorentina;1958 Real Madrid|Milan;1959 Real Madrid|Reims;1960 Real Madrid|Eintracht Frankfurt;1961 Benfica|Barcelona;1962 Benfica|Real Madrid;1963 Milan|Benfica;1964 Inter|Real Madrid;1965 Inter|Benfica;1966 Real Madrid|Partizan;1967 Celtic|Inter;1968 Manchester United|Benfica;1969 Milan|Ajax;1970 Feyenoord|Celtic;1971 Ajax|Panathinaikos;1972 Ajax|Inter;1973 Ajax|Juventus;1974 Bayern Münih|Atlético Madrid;1975 Bayern Münih|Leeds United;1976 Bayern Münih|Saint-Étienne;1977 Liverpool|Borussia Mönchengladbach;1978 Liverpool|Club Brugge;1979 Nottingham Forest|Malmö;1980 Nottingham Forest|Hamburg;1981 Liverpool|Real Madrid;1982 Aston Villa|Bayern Münih;1983 Hamburg|Juventus;1984 Liverpool|Roma;1985 Juventus|Liverpool;1986 Steaua Bükreş|Barcelona;1987 Porto|Bayern Münih;1988 PSV|Benfica;1989 Milan|Steaua Bükreş;1990 Milan|Benfica;1991 Kızılyıldız|Marseille;1992 Barcelona|Sampdoria;1993 Marseille|Milan;1994 Milan|Barcelona;1995 Ajax|Milan;1996 Juventus|Ajax;1997 Borussia Dortmund|Juventus;1998 Real Madrid|Juventus;1999 Manchester United|Bayern Münih;2000 Real Madrid|Valencia;2001 Bayern Münih|Valencia;2002 Real Madrid|Bayer Leverkusen;2003 Milan|Juventus;2004 Porto|Monaco;2005 Liverpool|Milan;2006 Barcelona|Arsenal;2007 Milan|Liverpool;2008 Manchester United|Chelsea;2009 Barcelona|Manchester United;2010 Inter|Bayern Münih;2011 Barcelona|Manchester United;2012 Chelsea|Bayern Münih;2013 Bayern Münih|Borussia Dortmund;2014 Real Madrid|Atlético Madrid;2015 Barcelona|Juventus;2016 Real Madrid|Atlético Madrid;2017 Real Madrid|Juventus;2018 Real Madrid|Liverpool;2019 Liverpool|Tottenham;2020 Bayern Münih|Paris Saint-Germain;2021 Chelsea|Manchester City;2022 Real Madrid|Liverpool;2023 Manchester City|Inter;2024 Real Madrid|Borussia Dortmund;2025 Paris Saint-Germain|Inter",
-  "uefa.europa": "1972 Tottenham|Wolverhampton;1973 Liverpool|Borussia Mönchengladbach;1974 Feyenoord|Tottenham;1975 Borussia Mönchengladbach|Twente;1976 Liverpool|Club Brugge;1977 Juventus|Athletic Bilbao;1978 PSV|Bastia;1979 Borussia Mönchengladbach|Kızılyıldız;1980 Eintracht Frankfurt|Borussia Mönchengladbach;1981 Ipswich Town|AZ;1982 IFK Göteborg|Hamburg;1983 Anderlecht|Benfica;1984 Tottenham|Anderlecht;1985 Real Madrid|Videoton;1986 Real Madrid|Köln;1987 IFK Göteborg|Dundee United;1988 Bayer Leverkusen|Espanyol;1989 Napoli|Stuttgart;1990 Juventus|Fiorentina;1991 Inter|Roma;1992 Ajax|Torino;1993 Juventus|Borussia Dortmund;1994 Inter|Salzburg;1995 Parma|Juventus;1996 Bayern Münih|Bordeaux;1997 Schalke 04|Inter;1998 Inter|Lazio;1999 Parma|Marseille;2000 Galatasaray|Arsenal;2001 Liverpool|Alavés;2002 Feyenoord|Borussia Dortmund;2003 Porto|Celtic;2004 Valencia|Marseille;2005 CSKA Moskova|Sporting CP;2006 Sevilla|Middlesbrough;2007 Sevilla|Espanyol;2008 Zenit|Rangers;2009 Shakhtar Donetsk|Werder Bremen;2010 Atlético Madrid|Fulham;2011 Porto|Braga;2012 Atlético Madrid|Athletic Bilbao;2013 Chelsea|Benfica;2014 Sevilla|Benfica;2015 Sevilla|Dnipro;2016 Sevilla|Liverpool;2017 Manchester United|Ajax;2018 Atlético Madrid|Marseille;2019 Chelsea|Arsenal;2020 Sevilla|Inter;2021 Villarreal|Manchester United;2022 Eintracht Frankfurt|Rangers;2023 Sevilla|Roma;2024 Atalanta|Bayer Leverkusen;2025 Tottenham|Manchester United",
-  "uefa.europa.conf": "2022 Roma|Feyenoord;2023 West Ham United|Fiorentina;2024 Olympiakos|Fiorentina;2025 Chelsea|Real Betis"
+  "uefa.champions": "1956 Real Madrid|Reims;1957 Real Madrid|Fiorentina;1958 Real Madrid|Milan;1959 Real Madrid|Reims;1960 Real Madrid|Eintracht Frankfurt;1961 Benfica|Barcelona;1962 Benfica|Real Madrid;1963 Milan|Benfica;1964 Inter|Real Madrid;1965 Inter|Benfica;1966 Real Madrid|Partizan;1967 Celtic|Inter;1968 Manchester United|Benfica;1969 Milan|Ajax;1970 Feyenoord|Celtic;1971 Ajax|Panathinaikos;1972 Ajax|Inter;1973 Ajax|Juventus;1974 Bayern Münih|Atlético Madrid;1975 Bayern Münih|Leeds United;1976 Bayern Münih|Saint-Étienne;1977 Liverpool|Borussia Mönchengladbach;1978 Liverpool|Club Brugge;1979 Nottingham Forest|Malmö;1980 Nottingham Forest|Hamburg;1981 Liverpool|Real Madrid;1982 Aston Villa|Bayern Münih;1983 Hamburg|Juventus;1984 Liverpool|Roma;1985 Juventus|Liverpool;1986 Steaua Bükreş|Barcelona;1987 Porto|Bayern Münih;1988 PSV|Benfica;1989 Milan|Steaua Bükreş;1990 Milan|Benfica;1991 Kızılyıldız|Marseille;1992 Barcelona|Sampdoria;1993 Marseille|Milan;1994 Milan|Barcelona;1995 Ajax|Milan;1996 Juventus|Ajax;1997 Borussia Dortmund|Juventus;1998 Real Madrid|Juventus;1999 Manchester United|Bayern Münih;2000 Real Madrid|Valencia;2001 Bayern Münih|Valencia;2002 Real Madrid|Bayer Leverkusen;2003 Milan|Juventus;2004 Porto|Monaco;2005 Liverpool|Milan;2006 Barcelona|Arsenal;2007 Milan|Liverpool;2008 Manchester United|Chelsea;2009 Barcelona|Manchester United;2010 Inter|Bayern Münih;2011 Barcelona|Manchester United;2012 Chelsea|Bayern Münih;2013 Bayern Münih|Borussia Dortmund;2014 Real Madrid|Atlético Madrid;2015 Barcelona|Juventus;2016 Real Madrid|Atlético Madrid;2017 Real Madrid|Juventus;2018 Real Madrid|Liverpool;2019 Liverpool|Tottenham;2020 Bayern Münih|Paris Saint-Germain;2021 Chelsea|Manchester City;2022 Real Madrid|Liverpool;2023 Manchester City|Inter;2024 Real Madrid|Borussia Dortmund;2025 Paris Saint-Germain|Inter;2026 Paris Saint-Germain|Arsenal",
+  "uefa.europa": "1972 Tottenham|Wolverhampton;1973 Liverpool|Borussia Mönchengladbach;1974 Feyenoord|Tottenham;1975 Borussia Mönchengladbach|Twente;1976 Liverpool|Club Brugge;1977 Juventus|Athletic Bilbao;1978 PSV|Bastia;1979 Borussia Mönchengladbach|Kızılyıldız;1980 Eintracht Frankfurt|Borussia Mönchengladbach;1981 Ipswich Town|AZ;1982 IFK Göteborg|Hamburg;1983 Anderlecht|Benfica;1984 Tottenham|Anderlecht;1985 Real Madrid|Videoton;1986 Real Madrid|Köln;1987 IFK Göteborg|Dundee United;1988 Bayer Leverkusen|Espanyol;1989 Napoli|Stuttgart;1990 Juventus|Fiorentina;1991 Inter|Roma;1992 Ajax|Torino;1993 Juventus|Borussia Dortmund;1994 Inter|Salzburg;1995 Parma|Juventus;1996 Bayern Münih|Bordeaux;1997 Schalke 04|Inter;1998 Inter|Lazio;1999 Parma|Marseille;2000 Galatasaray|Arsenal;2001 Liverpool|Alavés;2002 Feyenoord|Borussia Dortmund;2003 Porto|Celtic;2004 Valencia|Marseille;2005 CSKA Moskova|Sporting CP;2006 Sevilla|Middlesbrough;2007 Sevilla|Espanyol;2008 Zenit|Rangers;2009 Shakhtar Donetsk|Werder Bremen;2010 Atlético Madrid|Fulham;2011 Porto|Braga;2012 Atlético Madrid|Athletic Bilbao;2013 Chelsea|Benfica;2014 Sevilla|Benfica;2015 Sevilla|Dnipro;2016 Sevilla|Liverpool;2017 Manchester United|Ajax;2018 Atlético Madrid|Marseille;2019 Chelsea|Arsenal;2020 Sevilla|Inter;2021 Villarreal|Manchester United;2022 Eintracht Frankfurt|Rangers;2023 Sevilla|Roma;2024 Atalanta|Bayer Leverkusen;2025 Tottenham|Manchester United;2026 Aston Villa|Freiburg",
+  "uefa.europa.conf": "2022 Roma|Feyenoord;2023 West Ham United|Fiorentina;2024 Olympiakos|Fiorentina;2025 Chelsea|Real Betis;2026 Crystal Palace|Rayo Vallecano"
 };
+const EURO_CLUB_IDS = {"Real Madrid":418,"Reims":1421,"Fiorentina":430,"Milan":5,"Eintracht Frankfurt":24,"Benfica":294,"Barcelona":131,"Inter":46,"Partizan":669,"Celtic":371,"Manchester United":985,"Ajax":610,"Feyenoord":234,"Panathinaikos":265,"Juventus":506,"Bayern Münih":27,"Atlético Madrid":13,"Leeds United":399,"Saint-Étienne":618,"Liverpool":31,"Borussia Mönchengladbach":18,"Club Brugge":2282,"Nottingham Forest":703,"Hamburg":41,"Aston Villa":405,"Roma":12,"Steaua Bükreş":301,"Porto":720,"PSV":383,"Kızılyıldız":159,"Marseille":244,"Sampdoria":1038,"Borussia Dortmund":16,"Valencia":1049,"Bayer Leverkusen":15,"Monaco":162,"Arsenal":11,"Chelsea":631,"Tottenham":148,"Paris Saint-Germain":583,"Manchester City":281,"Wolverhampton":543,"Twente":317,"Athletic Bilbao":621,"Bastia":595,"Ipswich Town":677,"AZ":1090,"Anderlecht":58,"Köln":3,"Dundee United":1519,"Espanyol":714,"Napoli":6195,"Stuttgart":79,"Torino":416,"Salzburg":409,"Parma":130,"Bordeaux":40,"Schalke 04":33,"Lazio":398,"Galatasaray":141,"Alavés":1108,"CSKA Moskova":2410,"Sporting CP":336,"Sevilla":368,"Middlesbrough":641,"Zenit":964,"Rangers":124,"Shakhtar Donetsk":660,"Werder Bremen":86,"Fulham":931,"Braga":1075,"Villarreal":1050,"Atalanta":800,"West Ham United":379,"Olympiakos":683,"Real Betis":150,"Freiburg":60,"Crystal Palace":873,"Rayo Vallecano":367};
+function euroClubRef(name) { const id = EURO_CLUB_IDS[String(name || "")]; return id ? { clubId: String(id), logo: transfermarktClubLogoUrl(id) } : { clubId: "", logo: "" }; }
 function euroFinalsList(code) {
   const raw = EURO_FINALS[String(code || "")]; if (!raw) return null;
   return raw.split(";").map(item => { const [year, rest] = [item.slice(0, 4), item.slice(5)]; const [champion, runnerUp] = rest.split("|"); return { finalYear: Number(year), champion, runnerUp }; });
@@ -5448,7 +5450,7 @@ async function leagueHistoryData(env, code) {
   const canonical = canonicalPitchLeagueCode(code) || String(code || "").trim();
   const euro = euroFinalsList(canonical);
   if (euro) {
-    const list = euro.map(f => ({ year: f.finalYear - 1, season: (f.finalYear - 1) + "/" + String(f.finalYear).slice(-2), champion: { name: f.champion, clubId: "", logo: "", source: "UEFA" }, second: { name: f.runnerUp, clubId: "", logo: "", source: "UEFA" }, third: null, finalOnly: true })).sort((a, b) => b.year - a.year);
+    const list = euro.map(f => ({ year: f.finalYear - 1, season: (f.finalYear - 1) + "/" + String(f.finalYear).slice(-2), champion: { name: f.champion, ...euroClubRef(f.champion), source: "UEFA" }, second: { name: f.runnerUp, ...euroClubRef(f.runnerUp), source: "UEFA" }, third: null, finalOnly: true })).sort((a, b) => b.year - a.year);
     return { code: canonical, seasons: list, available: true, finalOnly: true, message: "" };
   }
   const seasons = new Map();
@@ -5484,9 +5486,9 @@ async function tmLeagueAchievements(env,code) {
   const euroList=euroFinalsList(canonical);
   if(euroList){
     const counts=new Map();
-    for(const f of euroList){const o=counts.get(f.champion)||{team:f.champion,clubId:"",logo:"",count:0,seasons:[]};o.count++;o.seasons.push(String(f.finalYear-1));counts.set(f.champion,o)}
+    for(const f of euroList){const o=counts.get(f.champion)||{team:f.champion,...euroClubRef(f.champion),count:0,seasons:[]};o.count++;o.seasons.push(String(f.finalYear-1));counts.set(f.champion,o)}
     const topChampions=[...counts.values()].sort((a,b)=>b.count-a.count||a.team.localeCompare(b.team,"tr")).slice(0,10).map((r,i)=>({...r,rank:i+1}));
-    const recentChampions=euroList.slice().sort((a,b)=>b.finalYear-a.finalYear).slice(0,8).map(f=>({year:f.finalYear-1,season:(f.finalYear-1)+"/"+String(f.finalYear).slice(-2),champion:f.champion,clubId:"",logo:"",available:true}));
+    const recentChampions=euroList.slice().sort((a,b)=>b.finalYear-a.finalYear).slice(0,8).map(f=>({year:f.finalYear-1,season:(f.finalYear-1)+"/"+String(f.finalYear).slice(-2),champion:f.champion,...euroClubRef(f.champion),available:true}));
     return {source:"UEFA final sonuçları",code:canonical,available:true,recentChampions,topChampions,recordHolder:topChampions[0]||null,completedSeasons:euroList.length,message:""};
   }
   const competitionIds=tmCompetitionIdsForCode(canonical);
@@ -5532,6 +5534,160 @@ async function tmLeagueAchievements(env,code) {
     topChampions,recordHolder:topChampions[0]||null,completedSeasons,
     message:topChampions.length?"":"Transfermarkt bu organizasyon için doğrulanmış rekor şampiyonluk verisi döndürmedi."
   };
+}
+
+// SkorHane muhtemel 11: resmî kadro yokken, takımın son maçlarındaki gerçek süre/ilk 11 kayıtlarından ve eksik listesinden üretilir.
+function tmDetailedPos(position, broad) {
+  const v = String(position || "").toLowerCase();
+  if (/goalkeeper|keeper|kaleci/.test(v)) return "GK";
+  if (/left[- ]back/.test(v)) return "LB";
+  if (/right[- ]back/.test(v)) return "RB";
+  if (/centre[- ]back|center[- ]back|sweeper/.test(v)) return "CB";
+  if (/defensive midfield/.test(v)) return "DM";
+  if (/attacking midfield/.test(v)) return "AM";
+  if (/left midfield/.test(v)) return "LM";
+  if (/right midfield/.test(v)) return "RM";
+  if (/central midfield|midfield/.test(v)) return "CM";
+  if (/left winger|left wing/.test(v)) return "LW";
+  if (/right winger|right wing/.test(v)) return "RW";
+  if (/second striker/.test(v)) return "SS";
+  if (/centre[- ]forward|center[- ]forward|striker|forward|attack/.test(v)) return "ST";
+  if (/defend/.test(v)) return "CB";
+  if (broad === "GK") return "GK"; if (broad === "DF") return "CB"; if (broad === "MF") return "CM"; if (broad === "FW") return "ST";
+  return "";
+}
+function probableRoleOf(pos) {
+  if (pos === "GK") return "GK";
+  if (/^(LB|RB|CB|LWB|RWB)$/.test(pos)) return "DF";
+  if (/^(DM|CM|AM|LM|RM)$/.test(pos)) return "MF";
+  if (/^(LW|RW|SS|ST|CF)$/.test(pos)) return "FW";
+  return "";
+}
+const PROBABLE_LATERAL = { LB:0, LWB:0, LW:0, LM:0, CB:2, DM:2, CM:2, AM:2, SS:2, ST:2, CF:2, RM:4, RW:4, RB:4, RWB:4 };
+async function probableXIData(env, o) {
+  const code = canonicalPitchLeagueCode(o.code) || String(o.code || ""), year = Number(o.season) || seasonStartYear(), date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || "") ? o.date : new Date().toISOString().slice(0, 10);
+  const absentNames = new Set((o.absent || []).map(pitchNorm).filter(Boolean));
+  const sides = [{ key: "home", name: o.home, id: o.homeId }, { key: "away", name: o.away, id: o.awayId }];
+  const out = {};
+  const matchRows = async side => {
+    const idOk = /^t_[A-Za-z0-9]+$/.test(String(side.id || ""));
+    const filter = idOk ? "or=(home->>id.eq." + side.id + ",away->>id.eq." + side.id + ")" : "or=(home->>name.ilike." + encodeURIComponent("*" + String(side.name || "").replace(/[*,()]/g, " ").trim() + "*") + ",away->>name.ilike." + encodeURIComponent("*" + String(side.name || "").replace(/[*,()]/g, " ").trim() + "*") + ")";
+    let rows = [];
+    for (const y of [year, year - 1]) {
+      if (rows.length >= 6) break;
+      try { const got = await profileDbRows(env, "sk_pitch_matches?select=match_id,played_at,home,away,lines&league_code=eq." + encodeURIComponent(code) + "&season_year=eq." + y + "&played_at=lt." + date + "&" + filter + "&order=played_at.desc&limit=" + (6 - rows.length)); rows = rows.concat(got || []); } catch (_) {}
+    }
+    return rows;
+  };
+  const allRows = await Promise.all(sides.map(matchRows));
+  const compId = tmCompetitionIdForCode(code);
+  const squads = sides.map((side, si) => {
+    const rows = allRows[si], players = new Map(); let teamId = /^t_/.test(String(side.id || "")) ? side.id : "";
+    rows.forEach((row, idx) => {
+      const h = row.home || {}, a = row.away || {};
+      let tid = teamId;
+      if (!tid) { const hit = pitchTeamNameMatches(side.name, h.name) ? h : pitchTeamNameMatches(side.name, a.name) ? a : null; if (hit) { tid = String(hit.id || ""); teamId = tid; } }
+      const w = [1, .9, .8, .7, .6, .5][idx] || .4;
+      for (const l of row.lines || []) {
+        if (!Array.isArray(l) || String(l[2] || "") !== tid || Number(l[27]) !== 1) continue;
+        const pid = String(l[0] || ""), min = Number(l[5]) || 0; if (!pid) continue;
+        const e = players.get(pid) || { id: pid, name: String(l[1] || ""), score: 0, gk: false, last: idx === 0 ? min : 0, apps: 0 };
+        e.score += w * Math.min(1, min / 90); e.apps++; if (Number(l[26]) === 1) e.gk = true; if (idx === 0) e.last = min;
+        players.set(pid, e);
+      }
+    });
+    return { side, players: [...players.values()], matches: rows.length, teamId };
+  });
+  // Mevki ve sakatlık bilgisi (Transfermarkt): oyuncu adlarına göre tek istek
+  const names = [...new Set(squads.flatMap(sq => sq.players.sort((a, b) => b.score - a.score).slice(0, 28).map(p => p.name)))].filter(Boolean);
+  const tmByNorm = new Map();
+  if (compId && names.length) {
+    try {
+      const list = names.map(n => '"' + n.replace(/["\\]/g, "") + '"').join(",");
+      const rows = await profileDbRows(env, "tm_profile_seed_memberships?select=tm_id,player_name,position,season_id&competition_id=eq." + encodeURIComponent(compId) + "&player_name=in.(" + encodeURIComponent(list) + ")&order=season_id.desc&limit=200");
+      for (const r of rows || []) { const k = pitchNorm(r.player_name || ""); if (k && !tmByNorm.has(k)) tmByNorm.set(k, r); }
+    } catch (_) {}
+    try {
+      const ids = [...new Set([...tmByNorm.values()].map(r => String(r.tm_id || "")).filter(id => /^\d+$/.test(id)))];
+      if (ids.length) {
+        const since = new Date(new Date(date + "T12:00:00Z").getTime() - 45 * 86400e3).toISOString().slice(0, 10);
+        const inj = await profileDbRows(env, "tm_injuries?select=tm_id,from_date,until_date&tm_id=in.(" + ids.join(",") + ")&or=(until_date.gte." + date + ",and(until_date.is.null,from_date.gte." + since + "))&limit=300");
+        const byId = new Map([...tmByNorm.values()].map(r => [String(r.tm_id), pitchNorm(r.player_name || "")]));
+        for (const r of inj || []) { const nm = byId.get(String(r.tm_id)); if (nm) absentNames.add(nm); }
+      }
+    } catch (_) {}
+  }
+  const formations = [[4,3,3],[4,4,2],[4,2,3,1],[3,5,2],[3,4,3],[5,3,2],[4,5,1]];
+  for (const sq of squads) {
+    const pool = sq.players.filter(p => !absentNames.has(pitchNorm(p.name))).sort((a, b) => b.score - a.score);
+    for (const p of pool) { const tm = tmByNorm.get(pitchNorm(p.name)); p.pos = p.gk ? "GK" : tmDetailedPos(tm && tm.position, ""); p.role = probableRoleOf(p.pos); }
+    const unknown = pool.filter(p => !p.role);
+    if (unknown.length) { try { await pitchFillRoleMap(env, unknown.slice(0, 16), p => p.role, (p, r) => { p.role = r; p.pos = p.pos || tmDetailedPos("", r); }); } catch (_) {} }
+    for (const p of pool) if (!p.role) { p.role = "MF"; p.pos = "CM"; }
+    const gk = pool.find(p => p.role === "GK");
+    const outfield = pool.filter(p => p !== gk);
+    let best = null;
+    for (const f of formations) {
+      const [d, ...rest] = f, fw = rest[rest.length - 1], mf = rest.slice(0, -1).reduce((x, y) => x + y, 0);
+      const need = { DF: d, MF: mf, FW: fw }, chosen = [], used = new Set();
+      for (const role of ["DF", "MF", "FW"]) for (const p of outfield) { if (chosen.filter(c => c.role === role).length >= need[role]) break; if (!used.has(p.id) && p.role === role) { used.add(p.id); chosen.push(p); } }
+      // eksik kalan slotları rolü uymayan en yüksek süreli oyuncularla tamamla
+      let missing = 10 - chosen.length;
+      if (missing > 0) for (const p of outfield) { if (!missing) break; if (!used.has(p.id)) { used.add(p.id); chosen.push({ ...p, forced: true }); missing--; } }
+      const sum = chosen.reduce((x, p) => x + p.score - (p.forced ? 0.6 : 0), 0);
+      if (!best || sum > best.sum + 1e-9) best = { f, chosen, sum, need };
+    }
+    if (!gk || !best || best.chosen.length < 10) { out[sq.side.key] = null; continue; }
+    const [d, ...rest] = best.f, fwCount = rest[rest.length - 1], mids = rest.slice(0, -1);
+    const lateral = p => PROBABLE_LATERAL[p.pos] ?? 2;
+    const ordered = role => best.chosen.filter(p => p.role === role).sort((a, b) => lateral(a) - lateral(b) || b.score - a.score);
+    const midTotal = mids.reduce((x, y) => x + y, 0);
+    const slots = { DF: [], MF: [], FW: [] }, leftovers = [];
+    for (const p of best.chosen) { const bucket = slots[p.role]; const cap = p.role === "DF" ? d : p.role === "MF" ? midTotal : fwCount; if (bucket && bucket.length < cap) bucket.push(p); else leftovers.push(p); }
+    for (const p of leftovers) { for (const k of ["MF", "DF", "FW"]) { const cap = k === "DF" ? d : k === "MF" ? midTotal : fwCount; if (slots[k].length < cap) { slots[k].push(p); break; } } }
+    const byLat = arr => arr.slice().sort((a, b) => lateral(a) - lateral(b) || b.score - a.score);
+    const lines = [];
+    if (mids.length === 2) { const deep = slots.MF.slice().sort((a, b) => (a.pos === "DM" ? 0 : a.pos === "CM" ? 1 : 2) - (b.pos === "DM" ? 0 : b.pos === "CM" ? 1 : 2)); lines.push(byLat(deep.slice(0, mids[0])), byLat(deep.slice(mids[0]))); }
+    else lines.push(byLat(slots.MF));
+    const rowsAll = [byLat(slots.DF), ...lines, byLat(slots.FW)];
+    const used = new Set([gk.id, ...rowsAll.flat().map(p => p.id)]);
+    if (used.size !== 11) { out[sq.side.key] = null; continue; }
+    const startXI = [{ player: { id: gk.id, pitchId: gk.id, name: gk.name, number: null, pos: "GK", formationLine: -1, formationSlot: 0 } }];
+    rowsAll.forEach((row, li) => row.forEach((p, si) => startXI.push({ player: { id: p.id, pitchId: p.id, name: p.name, number: null, pos: p.pos, formationLine: li, formationSlot: si } })));
+    const subs = pool.filter(p => !used.has(p.id)).slice(0, 9).map(p => ({ player: { id: p.id, pitchId: p.id, name: p.name, number: null, pos: p.pos } }));
+    out[sq.side.key] = { team: { id: sq.teamId || "", name: sq.side.name }, formation: rowsAll.map(r => r.length).join("-"), startXI, substitutes: subs, confirmed: false, lineupType: "SkorHane muhtemel 11", probable: true, basedOnMatches: sq.matches };
+  }
+  return { available: !!(out.home || out.away), home: out.home || null, away: out.away || null, message: out.home || out.away ? "" : "Takımların son maç verisi bulunamadı." };
+}
+async function tmClubNameById(env, id) {
+  const clean = String(id || "").replace(/\D/g, "");
+  if (!clean) return "";
+  try {
+    const hit = await cachedPersist(env, "tm:club-name:v1:" + clean, async () => {
+      let name = "";
+      try {
+        const r = await fetch("https://tmapi-alpha.transfermarkt.technology/club/" + clean, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0" } });
+        if (r.ok) { const j = await r.json(); name = String(j && j.data && (j.data.name || j.data.officialName) || "").trim(); }
+      } catch (_) {}
+      return { body: { name }, ttl: name ? 2592000 : 900 };
+    });
+    return String(hit.body && hit.body.name || "");
+  } catch (_) { return ""; }
+}
+async function resolveUnnamedCareerClubs(env, rows) {
+  const ids = new Set();
+  for (const row of rows) { const t = String(row["Takım"] || ""); const m = t.match(/^Kulüp #(\d+)$/); if (m) ids.add(m[1]); else if (!t && row.clubId) ids.add(String(row.clubId)); }
+  const list = [...ids].slice(0, 8);
+  if (!list.length) return;
+  const names = new Map(await Promise.all(list.map(async id => [id, await tmClubNameById(env, id)])));
+  for (const row of rows) {
+    const t = String(row["Takım"] || ""), m = t.match(/^Kulüp #(\d+)$/), id = m ? m[1] : (!t && row.clubId ? String(row.clubId) : "");
+    if (!id) continue;
+    const name = names.get(id);
+    if (name) row["Takım"] = name;
+    if (!row.clubId) row.clubId = id;
+    if (!row.logo) row.logo = "https://img.a.transfermarkt.technology/wappen/big/" + id + ".png";
+  }
 }
 async function tmClubProfileDetails(env,clubId,clubName=""){
   const id=String(clubId||"").replace(/\D/g,"");
@@ -7245,6 +7401,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
       if (!row.clubId && club.clubId) row.clubId = club.clubId;
     }
   }
+  try { await resolveUnnamedCareerClubs(env, Array.isArray(out.tm && out.tm.seasons) ? out.tm.seasons : []); } catch (_) {}
   for (const move of Array.isArray(out.tm && out.tm.transfers) ? out.tm.transfers : []) {
     if (!move.fromLogo && move.fromId) move.fromLogo = "https://img.a.transfermarkt.technology/wappen/big/" + move.fromId + ".png";
     if (!move.toLogo && move.toId) move.toLogo = "https://img.a.transfermarkt.technology/wappen/big/" + move.toId + ".png";
@@ -11056,6 +11213,16 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", exe
       }
     };
     take("GK",1);take("DF",defenders);take("MF",midfielders);take("FW",forwards);
+    // Mevkisi hâlâ çözülemeyen (alt istek sınırı yüzünden) oyuncularla eksik kalan kadroyu tamamla: haftanın 11'i hiçbir zaman 2-3 kişiye düşmez.
+    if(chosen.length<11){
+      const need={GK:1,DF:defenders,MF:midfielders,FW:forwards};
+      const unknown=ratedPlayers.filter(p=>!group(p)&&!used.has(p.id));
+      for(const role of ["GK","DF","MF","FW"]){
+        while(chosen.filter(item=>item.role===role).length<need[role]&&unknown.length){
+          const player=unknown.shift();used.add(player.id);chosen.push({...player,role,roleInferred:true});
+        }
+      }
+    }
     const ratingSum=chosen.reduce((sum,p)=>sum+(Number(p.rating)||0),0);
     if(chosen.length>bestEleven.length||(chosen.length===bestEleven.length&&ratingSum>bestRating)){
       bestEleven=chosen;bestRating=ratingSum;bestFormation="4-"+defenders+"-"+midfielders+"-"+forwards;
@@ -11941,7 +12108,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
   }
   let body;
   try {
-    const pk = "player-profile:v1:" + String(tmId).replace(/\D/g, "");
+    const pk = "player-profile:v2:" + String(tmId).replace(/\D/g, "");
     const got = await cachedPersist(env, pk, async () => {
       const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx);
       return { body: fresh, ttl: fresh && fresh.profileReady ? 1800 : 5 };
@@ -12171,6 +12338,12 @@ export default {
         const name=(q.get("name")||"").trim().slice(0,100);
         if(!name)return json({error:"Hakem adı gerekli."},400);
         res=await cached("referee-stats-route:v1:"+pitchNorm(name),async()=>({body:await apiFootballRefereeStats(env,name),ttl:21600}));
+      } else if (p === "/probable-xi") {
+        const home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100),code=(q.get("code")||"").trim();
+        if(!home||!away||!code)return json({error:"Muhtemel 11 için lig ve iki takım gerekli."},400);
+        const date=(q.get("date")||"").slice(0,10),season=Number(q.get("season")||0);
+        const absent=(q.get("absent")||"").split("|").map(x=>x.trim()).filter(Boolean).slice(0,30);
+        res=await cached("probable-xi:v1:"+[code,season,date,pitchNorm(home),pitchNorm(away),pitchNorm(absent.join("|"))].join(":"),async()=>({body:await probableXIData(env,{code,season,date,home,away,homeId:q.get("homeId")||"",awayId:q.get("awayId")||"",absent}),ttl:1800}));
       } else if (p === "/match-absences") {
         const date=(q.get("date")||"").slice(0,10),home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100);
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
@@ -12865,12 +13038,12 @@ export default {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v2:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.available ? 43200 : 600 }; });
+        res = await cachedPersist(env, "league-history:v3:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.available ? 43200 : 600 }; });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
         const refreshToken=String(q.get("refresh")||"").slice(0,40);
-        res=await cachedPersist(env,"pitch:week-team:v18:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,executionCtx);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}});
+        res=await cachedPersist(env,"pitch:week-team:v19:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,executionCtx);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}});
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
@@ -13083,7 +13256,7 @@ export default {
       } else if (p === "/tm-league-achievements") {
         const code=q.get("code")||"";
         if(!/^[a-z0-9._-]+$/i.test(code))return json({error:"Geçersiz Transfermarkt lig kodu."},400);
-        res=await cachedPersist(env,"tm-league-achievements:v3:"+code+(EURO_FINALS[canonicalPitchLeagueCode(code)||code]?":euro1":""),async()=>{
+        res=await cachedPersist(env,"tm-league-achievements:v4:"+code+(EURO_FINALS[canonicalPitchLeagueCode(code)||code]?":euro1":""),async()=>{
           const body=await tmLeagueAchievements(env,code);
           return {body,ttl:body&&body.available?86400:300};
         });
