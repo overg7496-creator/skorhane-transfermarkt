@@ -9,3 +9,5 @@ Launch prepared-inventory global dedupe and 36 worker matrix.
 R2 rate-limit fix: retry/backoff enabled; worker matrix restored to 20 concurrent jobs.
 
 R2 request pacing fix deployed: one request per worker every 4 seconds; 20-worker matrix retained.
+
+R2 throttle fix rollout 2026-12-12
