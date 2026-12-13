@@ -1914,6 +1914,29 @@ function dedupe(list){
   }
   return out.sort((a,b)=>{const d=Date.parse(a.fixture.date)-Date.parse(b.fixture.date);if(d)return d;const l=String(a.league&&a.league.name||'').localeCompare(String(b.league&&b.league.name||''),'tr');if(l)return l;const home=String(a.teams.home.name||'').localeCompare(String(b.teams.home.name||''),'tr');return home||String(a.fixture.id).localeCompare(String(b.fixture.id));});
 }
+const PITCH_REDS_BY_DAY=new Map(),PITCH_REDS_FETCHED=new Map();
+function applyPitchRedCards(day,rows){
+  const list=rows||PITCH_REDS_BY_DAY.get(day);if(!list||!list.length||!Array.isArray(state.data))return false;
+  const k=v=>pitchClientTeamKey(v||''),same=(a,b)=>a&&b&&(a===b||(a.length>=5&&b.length>=5&&(a.includes(b)||b.includes(a))));
+  let changed=false;
+  for(const m of state.data){
+    if(!m||!m.teams||!m.teams.home||!m.teams.away)continue;
+    const hk=k(m.teams.home.raw||m.teams.home.name),ak=k(m.teams.away.raw||m.teams.away.name);
+    const hit=list.find(x=>same(hk,k(x.home.name))&&same(ak,k(x.away.name)));
+    if(!hit)continue;
+    if(m.teams.home.redCards!==hit.home.reds||m.teams.away.redCards!==hit.away.reds){m.teams.home.redCards=hit.home.reds;m.teams.away.redCards=hit.away.reds;changed=true}
+  }
+  return changed;
+}
+function loadPitchRedCards(day){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day||'')))return;
+  const last=PITCH_REDS_FETCHED.get(day)||0;if(Date.now()-last<40000)return;
+  PITCH_REDS_FETCHED.set(day,Date.now());
+  api('/pitch-day-cards?date='+encodeURIComponent(day),20000).then(j=>{
+    const rows=Array.isArray(j&&j.matches)?j.matches:[];PITCH_REDS_BY_DAY.set(day,rows);
+    if(ymd(state.date)===day&&applyPitchRedCards(day,rows)&&!sheetOpen)render();
+  }).catch(()=>{PITCH_REDS_FETCHED.set(day,0)});
+}
 async function load(silent){
   const day=ymd(state.date);
   if(state.requesting&&state.requestingDay===day){refreshQueued=true;refreshQueuedDay=day;return;}
@@ -1923,7 +1946,7 @@ async function load(silent){
   const immediateCache=cachedEntry&&Array.isArray(cachedEntry.rows)?cachedEntry.rows:[];
   if(cachedEntry){
     state.data=dedupe(immediateCache);state.partial=0;state.loading=true;state.cacheFallback=true;
-    state.loadedAt=Date.now();syncLiveMinutes(state.data);render();
+    state.loadedAt=Date.now();applyPitchRedCards(day);syncLiveMinutes(state.data);render();
   }else if(!silent){
     state.data=[];state.partial=0;state.loading=true;
     $('#list').innerHTML='<div class="empty">Dünyadaki maçlar yükleniyor…</div>';renderTabs();$('#cnt').textContent='';
@@ -1971,9 +1994,11 @@ async function load(silent){
     state.data=dedupe(all);
     writeFixtureDayCache(day,state.data);
     try{localStorage.favs=JSON.stringify([...state.favs])}catch(_){}
+    applyPitchRedCards(day);
     syncLiveMinutes(state.data);observeFavoriteMatchUpdates(state.data);observeSkorHaneMatchStatUpdates(state.data);
     state.partial=fails.length;state.src='';state.loadedAt=Date.now();state.cacheFallback=fails.length>0&&state.data.length>0;
     render();dismissSplash();
+    loadPitchRedCards(day);
     prefetchAdjacentFixtureDays(day);
   }finally{
     if(my===loadSeq){

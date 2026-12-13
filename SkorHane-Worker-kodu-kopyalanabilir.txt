@@ -246,14 +246,13 @@ function listMatch(code, ev) {
     || weekValues.find(x => /week|matchday|round|hafta/i.test(String(x))) || weekValues[0];
   const round = weekValue == null ? "" : (/^\d+$/.test(String(weekValue).trim()) ? "Hafta " + String(weekValue).trim() : String(weekValue).trim());
   const matchdayRaw = weekValues.find(x => /^\d+$/.test(String(x).trim())) || "";
-  const redCount = (teamId) => (Array.isArray(c.details) ? c.details : []).filter((d) => d && (d.redCard === true || /red/i.test(String(d.type && (d.type.text || d.type.type) || ""))) && d.team && String(d.team.id) === String(teamId)).length;
   return {
     matchday: matchdayRaw ? Number(matchdayRaw) : null,
     fixture: { id: "e:" + code + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed } },
     league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round, logo: "" },
     teams: {
-      home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "", redCards: redCount(h.team.id) },
-      away: { id: a.team.id, name: a.team.displayName || a.team.name, logo: a.team.logo || "", redCards: redCount(a.team.id) },
+      home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "" },
+      away: { id: a.team.id, name: a.team.displayName || a.team.name, logo: a.team.logo || "" },
     },
     goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
   };
@@ -12628,6 +12627,37 @@ export default {
         res = await cached("pitch:match-fast:" + PITCH_MATCH_CACHE_VERSION + ":" + id + refreshToken, async () => {
           const body = await pitchMatchFastById(env,id,code,forceRefresh);
           return {body,ttl:10};
+        });
+      } else if (p === "/pitch-day-cards") {
+        const date = (q.get("date") || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Geçersiz tarih" }, 400);
+        if (!pitchApiKey(env)) return json({ error: "PitchAPI anahtarı tanımlı değil", matches: [] }, 200);
+        res = await cached("pitch:day-cards:v1:" + date, async () => {
+          const dayResult = await cached("pitch:date:" + date + ":all:v2", async () => ({ body: await pitchApiJSON(env, "/v1/date/" + encodeURIComponent(date) + "?status=all"), ttl: 300 }));
+          const day = pitchUnwrapList(dayResult.body, ["matches"]).filter((m) => m && (m.id || m.match_id));
+          const rank = (m) => { const st = pitchMatchStatus(m.status); return ["1H","HT","2H","ET","BT","P","SUSP","INT"].includes(st) ? 0 : (["FT","AET","PEN"].includes(st) ? 1 : 9); };
+          const todo = day.filter((m) => rank(m) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 34);
+          const out = [];
+          const countRed = async (m) => {
+            const id = String(m.id || m.match_id), st = pitchMatchStatus(m.status), live = rank(m) === 0;
+            const r = await cached("pitch:cards:v1:" + id + ":" + (live ? "live" : "done"), async () => {
+              const raw = pitchUnwrapList(await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/events"), ["events"]);
+              const hid = String((m.home_team || {}).id || ""), aid = String((m.away_team || {}).id || "");
+              const teams = [{ id: hid, name: (m.home_team || {}).name || "" }, { id: aid, name: (m.away_team || {}).name || "" }];
+              let home = 0, away = 0;
+              for (const ev of raw) {
+                const e = pitchEventToApp(ev, teams);
+                if (!e || e.type !== "Card" || !/^(Red Card|Second Yellow)$/.test(String(e.detail || ""))) continue;
+                const tid = String(e.team && e.team.id || "");
+                if (tid && tid === hid) home++; else if (tid && tid === aid) away++;
+              }
+              return { body: { home, away }, ttl: live ? 30 : 3600 };
+            });
+            return { id, status: st, home: { id: String((m.home_team || {}).id || ""), name: (m.home_team || {}).name || "", reds: r.body.home }, away: { id: String((m.away_team || {}).id || ""), name: (m.away_team || {}).name || "", reds: r.body.away } };
+          };
+          const settled = await Promise.allSettled(todo.map(countRed));
+          for (const x of settled) if (x.status === "fulfilled") out.push(x.value);
+          return { body: { date, source: "PitchAPI", matches: out }, ttl: 30 };
         });
       } else if (p === "/pitch-match-events") {
         const id=(q.get("id")||"").trim(),forceRefresh=q.get("refresh")==="1";
