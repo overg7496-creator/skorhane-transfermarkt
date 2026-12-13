@@ -116,7 +116,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn('ttl:achievements.length?86400:/HTTP 429|rate limit|too many requests/i.test(achievementLoadError)?21600:300', WORKER)
         self.assertIn("achievementMessage:clubDetails.achievementError", WORKER)
         self.assertIn("d.team&&d.team.achievementMessage", HTML)
-        self.assertIn("tm-team-data:v9:", WORKER)
+        self.assertIn("tm-team-data:v10:", WORKER)
 
 
     def test_player_comparison_uses_same_season_pitch_metrics_and_reports_coverage(self):
