@@ -185,6 +185,31 @@ async function cachedPersist(env, key, producer) {
     throw error;
   }
 }
+// ---------- Keşfet: Instagram (resmî Meta Graph API · Business Discovery) ----------
+// Gerekli secret'lar: IG_USER_ID (senin Instagram işletme/içerik üretici hesabının kimliği), IG_ACCESS_TOKEN.
+// Kaynak hesaplar herkese açık "profesyonel" (işletme/içerik üretici) hesap olmalı; kişisel hesaplar Meta tarafından döndürülmez.
+const IG_SOURCES = [
+  ["zpor","ZPOR"],["spor","SPOR"],["trtspor","TRT Spor"],["kafasports","KAFA SPORTS"],["sportsdigitale","Sports Digitale"],
+  ["yagizsabuncuoglu","Yağız Sabuncuoğlu"],["aspor","A Spor"],["beinsports_tr","beIN SPORTS Türkiye"],["transfermarkt.tr","Transfermarkt Türkiye"],
+  ["futbolarena","Futbol Arena"],["ertansuzgun","Ertan Süzgün"],["tivibuspor","Tivibu Spor"],["fabrizioromano","Fabrizio Romano"],
+  ["uefa","UEFA"],["championsleague","UEFA Champions League"],["europaleague","UEFA Europa League"]
+];
+async function igFetchAccount(env, username) {
+  const fields = "business_discovery.username(" + username + "){username,name,profile_picture_url,media.limit(12){id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count,children{media_type,media_url,thumbnail_url}}}";
+  const url = "https://graph.facebook.com/v21.0/" + encodeURIComponent(env.IG_USER_ID) + "?fields=" + encodeURIComponent(fields) + "&access_token=" + encodeURIComponent(env.IG_ACCESS_TOKEN);
+  const r = await fetch(url, { headers: { Accept: "application/json" } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.business_discovery) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+  const bd = j.business_discovery, media = (bd.media && bd.media.data) || [];
+  return media.map((m) => ({
+    id: String(m.id), account: bd.username || username, name: bd.name || username, avatar: bd.profile_picture_url || "",
+    caption: m.caption || "", type: m.media_type || "", product: m.media_product_type || "", time: m.timestamp || "",
+    image: m.media_type === "VIDEO" ? (m.thumbnail_url || "") : (m.media_url || m.thumbnail_url || ""),
+    video: m.media_type === "VIDEO" ? (m.media_url || "") : "", permalink: m.permalink || "",
+    likes: m.like_count == null ? null : Number(m.like_count), comments: m.comments_count == null ? null : Number(m.comments_count),
+    album: m.media_type === "CAROUSEL_ALBUM" ? ((m.children && m.children.data) || []).map((c) => ({ type: c.media_type, image: c.media_type === "VIDEO" ? (c.thumbnail_url || "") : (c.media_url || ""), video: c.media_type === "VIDEO" ? (c.media_url || "") : "" })).filter((c) => c.image || c.video) : []
+  }));
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJSON(url, tries = 2) {
   // Geçici hatalarda (429 / 5xx) kısa beklemeyle tekrar dener.
@@ -12680,6 +12705,18 @@ export default {
         res = await cached("pitch:match-fast:" + PITCH_MATCH_CACHE_VERSION + ":" + id + refreshToken, async () => {
           const body = await pitchMatchFastById(env,id,code,forceRefresh);
           return {body,ttl:10};
+        });
+      } else if (p === "/ig-feed") {
+        if (!env.IG_USER_ID || !env.IG_ACCESS_TOKEN) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);
+        res = await cached("ig:feed:v1", async () => {
+          const settled = await Promise.all(IG_SOURCES.map(async ([u, n]) => {
+            const r = await cached("ig:acc:v1:" + u, async () => ({ body: await igFetchAccount(env, u), ttl: 600 })).catch((e) => ({ err: String(e && e.message || e) }));
+            return { u, n, r };
+          }));
+          const posts = [], failed = [];
+          for (const x of settled) { if (x.r && Array.isArray(x.r.body)) posts.push(...x.r.body); else failed.push({ account: x.u, name: x.n, error: (x.r && x.r.err) || "boş" }); }
+          posts.sort((a, b) => Date.parse(b.time || 0) - Date.parse(a.time || 0));
+          return { body: { posts: posts.slice(0, 160), failed, updated: new Date().toISOString() }, ttl: 300 };
         });
       } else if (p === "/pitch-day-cards") {
         const date = (q.get("date") || "").trim();

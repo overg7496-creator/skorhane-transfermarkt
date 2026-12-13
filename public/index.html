@@ -1119,6 +1119,26 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
 .dp{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;width:70px}.dp b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#06180e;background:#fde047;box-shadow:0 2px 6px rgba(0,0,0,.45)}.dp.t1 b{background:#fb7185}.dp span{font-size:10.5px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dp.empty{opacity:.45}.dp.empty b{background:rgba(255,255,255,.25);color:#fff}
 .sg-pitch .tn{position:absolute;left:10px;font-style:normal;font-size:11px;font-weight:800;background:rgba(0,0,0,.45);color:#fff;padding:3px 9px;border-radius:99px}.sg-pitch .tn.a{bottom:8px}.sg-pitch .tn.b{top:8px}
 </style>
+<style id="sk-discover-css">
+#skDisc{position:fixed;inset:0;z-index:9000;background:#070d14;color:#e8eef5;display:flex;flex-direction:column}#skDisc[hidden]{display:none}
+.kd-top{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(7,13,20,.92);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.07)}
+.kd-top button.back{width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#101a26;color:#fff;font-size:18px}.kd-top b{font-size:18px;letter-spacing:.2px;flex:1}.kd-top .rf{width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#101a26;color:#fff;font-size:16px}
+.kd-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid rgba(255,255,255,.07)}.kd-tabs button{padding:12px;background:none;border:0;border-bottom:2px solid transparent;color:#8da0b3;font-weight:800;font-size:14px}.kd-tabs button.on{color:#fff;border-color:#fff}
+.kd-rail{display:flex;gap:12px;overflow-x:auto;padding:12px;scrollbar-width:none}.kd-rail::-webkit-scrollbar{display:none}
+.kd-ac{flex:0 0 64px;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;color:#c3cfdb;font-size:10.5px;font-weight:700}.kd-ac .ring{width:58px;height:58px;border-radius:50%;padding:2.5px;background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)}.kd-ac.on .ring{box-shadow:0 0 0 2px #fff}.kd-ac .ring>*{width:100%;height:100%;border-radius:50%;border:2px solid #070d14;object-fit:cover;background:#16212e;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff}.kd-ac span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kd-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:30px}
+.kd-card{border-bottom:1px solid rgba(255,255,255,.07);padding-bottom:10px;margin-bottom:6px}
+.kd-h{display:flex;align-items:center;gap:10px;padding:10px 12px}.kd-h .av{width:36px;height:36px;border-radius:50%;object-fit:cover;background:#16212e;display:grid;place-items:center;font-weight:900;flex:0 0 36px;color:#fff}.kd-h div{flex:1;min-width:0}.kd-h b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kd-h small{color:#8da0b3;font-size:11.5px}.kd-h a{color:#8da0b3;text-decoration:none;font-size:20px;padding:4px 8px}
+.kd-media{position:relative;background:#0c141d;aspect-ratio:1/1;overflow:hidden}.kd-media.reel{aspect-ratio:auto;width:100%;height:min(78vh,177.7vw)}.kd-media img,.kd-media video,.kd-media iframe{width:100%;height:100%;object-fit:cover;display:block;border:0}
+.kd-play{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(transparent 55%,rgba(0,0,0,.45));border:0;width:100%;color:#fff}.kd-play i{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid #fff;display:grid;place-items:center;font-style:normal;font-size:26px;padding-left:4px}
+.kd-badge{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:99px;padding:4px 9px;font-size:11px;font-weight:800}
+.kd-car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:1/1;scrollbar-width:none}.kd-car::-webkit-scrollbar{display:none}.kd-car>*{flex:0 0 100%;scroll-snap-align:center;position:relative;background:#0c141d}.kd-car img,.kd-car video{width:100%;height:100%;object-fit:cover}
+.kd-act{display:flex;gap:16px;padding:10px 12px 2px;color:#e8eef5;font-size:13.5px;font-weight:700}.kd-act span{display:flex;gap:5px;align-items:center}.kd-act a{margin-left:auto;color:#8da0b3;font-weight:700;text-decoration:none;font-size:12.5px}
+.kd-cap{padding:4px 12px;font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}.kd-cap b{margin-right:6px}.kd-cap.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.kd-more{background:none;border:0;color:#8da0b3;padding:0 12px;font-size:13px}
+.kd-reels{scroll-snap-type:y proximity}.kd-reels .kd-card{scroll-snap-align:start;border-bottom:0;margin-bottom:14px}
+.kd-empty{padding:40px 22px;text-align:center;color:#9fb0c1;line-height:1.55}.kd-empty b{display:block;color:#fff;font-size:16px;margin-bottom:6px}
+.kd-note{margin:12px;padding:10px 12px;border-radius:12px;background:rgba(245,197,66,.1);border:1px solid rgba(245,197,66,.3);color:#f5d98a;font-size:12px;line-height:1.45}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -2246,6 +2266,7 @@ window.addEventListener('popstate',()=>{
 
 /* Android sarmalayıcı (Capacitor / Cordova / özel köprü) geri tuşu: tarayıcı geçmişi çalışmasa da aynı davranış. */
 function skHandleBack(){
+  try{if(window.SKDISCOVER&&window.SKDISCOVER.isOpen()){window.SKDISCOVER.close();return true}}catch(_){}
   try{if(oddsPickerMatch){closeOddsPicker();return true}}catch(_){}
   try{if(drawerOpen){closeDrawer();return true}}catch(_){}
   if(sheetOpen){
@@ -6560,7 +6581,7 @@ function renderDrawer(){
     content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Maç Simülatörü</h3><label class="drawer-field" for="simHome">Ev Sahibi</label><select class="drawer-select" id="simHome">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===0?'selected':''}>${esc(name)}</option>`).join('')}</select><label class="drawer-field" for="simAway">Deplasman</label><select class="drawer-select" id="simAway">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===1?'selected':''}>${esc(name)}</option>`).join('')}</select><button class="drawer-primary" id="simRun">Simüle Et</button><div id="simResult" class="drawer-result">— : —<small>Bir maç simülasyonu başlat.</small></div><p class="drawer-note" style="margin-top:10px">Simülasyon sadece eğlence amaçlı rastgele skor üretir. Gerçek maç verisi veya tahmini değildir.</p></div>`;
   }else{
     const tf=raw=>FAVS&&FAVS.teams.find(x=>x.raw===raw)||{},pf=nm=>FAVS&&FAVS.players.find(x=>x.name===nm)||{};
-    content.innerHTML=drawerRow('👤','Profil','Üyelik, favoriler ve kullanım süren','profile')+drawerRow('🎮','Oyunlar','Arkadaşınla veya yapay zekayla oyna','games')+drawerRow('<svg class="scout-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14.8 14.8 5 5M7.3 10h5.4M10 7.3v5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>','Oyuncu Keşif Merkezi','77 ligde performans liderlerini keşfet','scouting')+drawerRow('✦','SkorHane AI','Futbolun akıllı analiz asistanı','skai')+drawerRow('⚙️','Ayarlar','Tema ve dil','settings')+drawerRow('⚽','Simüle','Maç simülatörü','simulate')+'<div class="drawer-sep"></div><div class="drawer-section">Takımlar</div>'
+    content.innerHTML=drawerRow('👤','Profil','Üyelik, favoriler ve kullanım süren','profile')+drawerRow('🧭','Keşfet','Spor hesaplarından son paylaşımlar','discover')+drawerRow('🎮','Oyunlar','Arkadaşınla veya yapay zekayla oyna','games')+drawerRow('<svg class="scout-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14.8 14.8 5 5M7.3 10h5.4M10 7.3v5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>','Oyuncu Keşif Merkezi','77 ligde performans liderlerini keşfet','scouting')+drawerRow('✦','SkorHane AI','Futbolun akıllı analiz asistanı','skai')+drawerRow('⚙️','Ayarlar','Tema ve dil','settings')+drawerRow('⚽','Simüle','Maç simülatörü','simulate')+'<div class="drawer-sep"></div><div class="drawer-section">Takımlar</div>'
       +FAV_TEAMS.map(t=>{const f=tf(t[2]);return `<button class="drawer-item" data-team="${esc(JSON.stringify([f.id||'',t[1],t[2],t[0]]))}">${avatarT(f.logo,t[0])}<span>${esc(t[0])}<small>Fikstür, kadro ve puan durumu</small></span></button>`}).join('')
       +'<div class="drawer-section">Ligler</div>'+FAV_LEAGUES.map(l=>`<button class="drawer-item" data-league="${esc(JSON.stringify(l))}">${avatarT(LEAGUE_PNGS[l[1]]||LEAGUE_LOGOS[l[1]]||leagueLogo({code:l[1]}),l[0])}<span>${esc(l[0])}<small>Maçlar ve puan durumu</small></span></button>`).join('')
       +'<div class="drawer-section">Oyuncular</div>'+FAV_PL.map((p,i)=>`<button class="drawer-item" data-fp="${i}">${avatar(pf(p[1]).logo,p[0])}<span>${esc(p[0])}<small>Profil ve kariyer</small></span></button>`).join('');
@@ -9939,7 +9960,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-notif-clear]')){saveNotificationHistory([]);renderDrawer();return}
   if(e.target.closest('[data-notif-test-sound]')){if(soundsEnabled())playGoalToneFallback();else showFavoriteToast('Ses kapalı','Genel ses efektleri ayarını aç.');return}
   const da=e.target.closest('[data-drawer-action]');
-  if(da){const action=da.dataset.drawerAction;if(action==='notifications'){openNotificationCenter()}else if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='profile'){drawerView='profile';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='back'){drawerView=(drawerView==='notifications')?'settings':'home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='games'){closeDrawer();if(window.SKGAMES)window.SKGAMES.open()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
+  if(da){const action=da.dataset.drawerAction;if(action==='notifications'){openNotificationCenter()}else if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='profile'){drawerView='profile';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='back'){drawerView=(drawerView==='notifications')?'settings':'home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='discover'){closeDrawer();if(window.SKDISCOVER)window.SKDISCOVER.open()}else if(action==='games'){closeDrawer();if(window.SKGAMES)window.SKGAMES.open()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
   if(e.target.closest('#simRun')){runMatchSimulation();return}
   const f=e.target.closest('.fav');
   if(f){const id=String(f.dataset.id);if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}else{state.favs.add(id);const match=state.data.find(m=>String(m.fixture.id)===id);if(match)favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match))}localStorage.favs=JSON.stringify([...state.favs]);render();return}
@@ -12455,5 +12476,73 @@ document.addEventListener('touchstart',warm,{passive:true,capture:true});
 .sk-fname{display:flex;flex-direction:column;min-width:0;flex:1}.sk-fname b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sk-fname small{font-size:11px;color:#8da0b3}
 .sk-fav{display:flex;align-items:center;gap:10px}.sk-fimg{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:0 0 32px}.sk-fini{display:grid;place-items:center;background:rgba(255,255,255,.1);font-weight:800}
 </style>
+<script id="sk-discover-js">
+(function(){
+'use strict';
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let root=null,data=null,tab='posts',acc='',loading=false,err='';
+const isReel=p=>p.product==='REELS'||(p.type==='VIDEO'&&p.product!=='AD'&&p.product!=='STORY'&&!!p.permalink&&/\/reel\//.test(p.permalink));
+function ago(t){const d=Date.parse(t);if(!d)return '';const m=Math.max(1,Math.round((Date.now()-d)/60000));if(m<60)return m+' dk önce';const h=Math.round(m/60);if(h<24)return h+' sa önce';const g=Math.round(h/24);if(g<7)return g+' gün önce';return new Date(d).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})}
+const n=v=>v==null?'—':Number(v).toLocaleString('tr-TR');
+function avatar(p,cls){return p.avatar?'<img class="'+cls+'" src="'+esc(p.avatar)+'" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.outerHTML=\'<span class=&quot;'+cls+'&quot;>'+esc((p.name||'?')[0])+'</span>\'">'.replace("+esc((p.name||'?')[0])+",esc((p.name||'?')[0])):'<span class="'+cls+'">'+esc((p.name||'?')[0])+'</span>'}
+function embedUrl(p){return String(p.permalink||'').replace(/\/?(\?.*)?$/,'/')+'embed'}
+function media(p,i,reel){
+  if(p.album&&p.album.length>1)return '<div class="kd-media"><div class="kd-car">'+p.album.map(c=>'<div>'+(c.video?'<video src="'+esc(c.video)+'" poster="'+esc(c.image)+'" controls playsinline preload="none"></video>':'<img src="'+esc(c.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">')+'</div>').join('')+'</div><span class="kd-badge">1/'+p.album.length+' ⟷</span></div>';
+  if(p.type==='VIDEO'||reel){
+    const poster=p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';
+    return '<div class="kd-media'+(reel?' reel':'')+'" data-kd-media="'+i+'">'+poster+'<button class="kd-play" data-kd-play="'+i+'" aria-label="Oynat"><i>▶</i></button>'+(reel?'<span class="kd-badge">Reels</span>':'')+'</div>';
+  }
+  return '<div class="kd-media">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'</div>';
+}
+function card(p,i,reel){
+  const cap=String(p.caption||'');const long=cap.length>140||cap.split('\n').length>3;
+  return '<article class="kd-card" data-kd-i="'+i+'"><div class="kd-h">'+avatar(p,'av')+'<div><b>'+esc(p.name||p.account)+'</b><small>@'+esc(p.account)+' · '+esc(ago(p.time))+'</small></div><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗</a></div>'
+   +media(p,i,reel)+'<div class="kd-act"><span>♥ '+n(p.likes)+'</span><span>💬 '+n(p.comments)+'</span><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Instagram\'da aç</a></div>'
+   +(cap?'<div class="kd-cap'+(long?' clamp':'')+'"><b>'+esc(p.account)+'</b>'+esc(cap)+'</div>'+(long?'<button class="kd-more" data-kd-more>devamı</button>':''):'')+'</article>';
+}
+function rail(posts){
+  const seen=new Map();(data.posts||[]).forEach(p=>{if(!seen.has(p.account))seen.set(p.account,p)});
+  return '<div class="kd-rail"><button class="kd-ac'+(acc?'':' on')+'" data-kd-acc=""><span class="ring"><b>★</b></span><span>Tümü</span></button>'+[...seen.values()].map(p=>'<button class="kd-ac'+(acc===p.account?' on':'')+'" data-kd-acc="'+esc(p.account)+'"><span class="ring">'+avatar(p,'x')+'</span><span>'+esc(p.name||p.account)+'</span></button>').join('')+'</div>';
+}
+function view(){
+  const body=root.querySelector('.kd-scroll');
+  if(loading&&!data){body.innerHTML='<div class="kd-empty"><b>Yükleniyor</b><span class="sk-dots"><i></i><i></i><i></i></span></div>';return}
+  if(err||!data){body.innerHTML='<div class="kd-empty"><b>Keşfet açılamadı</b>'+esc(err||'Bağlantı kurulamadı.')+'<br><br><button class="kd-more" data-kd-retry style="color:#fff;font-weight:800;border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:10px 18px">Yeniden dene</button></div>';return}
+  if(data.error==='ig_not_configured'){body.innerHTML='<div class="kd-empty"><b>Keşfet henüz bağlanmadı</b>Instagram bağlantısı (Meta API anahtarı) Worker\'a eklenince paylaşımlar burada görünecek.</div>';return}
+  let list=(data.posts||[]).filter(p=>!acc||p.account===acc);
+  const reels=list.filter(isReel);
+  const shown=tab==='reels'?reels:list;
+  let h=rail()+'<div style="height:0"></div>';
+  if(!shown.length)h+='<div class="kd-empty"><b>'+(tab==='reels'?'Reels bulunamadı':'Gönderi bulunamadı')+'</b>Bu filtrede şu an gösterilecek paylaşım yok.</div>';
+  else h+='<div class="'+(tab==='reels'?'kd-reels':'')+'">'+shown.map(p=>card(p,data.posts.indexOf(p),tab==='reels')).join('')+'</div>';
+  if(data.failed&&data.failed.length)h+='<div class="kd-note">'+data.failed.length+' hesap alınamadı (profesyonel olmayan veya adı yanlış olabilir): '+data.failed.map(f=>esc(f.name)).join(', ')+'</div>';
+  body.innerHTML=h;
+}
+async function load(force){
+  loading=true;err='';if(!data)view();
+  try{const j=await api('/ig-feed'+(force?'?t='+Date.now():''),25000);data=j;}catch(e){err='Sunucuya ulaşılamadı. İnternetini kontrol edip tekrar dene.'}
+  loading=false;view();
+}
+function build(){
+  root=document.createElement('div');root.id='skDisc';root.hidden=true;
+  root.innerHTML='<div class="kd-top"><button class="back" data-kd-close aria-label="Geri">←</button><b>Keşfet</b><button class="rf" data-kd-refresh aria-label="Yenile">↻</button></div><div class="kd-tabs"><button data-kd-tab="posts" class="on">Gönderiler</button><button data-kd-tab="reels">Reels</button></div><div class="kd-scroll"></div>';
+  document.body.appendChild(root);
+  root.addEventListener('click',e=>{
+    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry]');if(!t)return;
+    if(t.hasAttribute('data-kd-close'))return close();
+    if(t.hasAttribute('data-kd-refresh')||t.hasAttribute('data-kd-retry'))return load(true);
+    if(t.dataset.kdTab){tab=t.dataset.kdTab;root.querySelectorAll('.kd-tabs button').forEach(b=>b.classList.toggle('on',b===t));root.querySelector('.kd-scroll').scrollTop=0;return view()}
+    if(t.hasAttribute('data-kd-acc')){acc=t.dataset.kdAcc;return view()}
+    if(t.hasAttribute('data-kd-more')){const c=t.previousElementSibling;c.classList.remove('clamp');t.remove();return}
+    if(t.dataset.kdPlay!=null){const p=data.posts[+t.dataset.kdPlay],box=t.closest('.kd-media');
+      if(p.video)box.innerHTML='<video src="'+esc(p.video)+'" poster="'+esc(p.image)+'" controls autoplay playsinline></video>';
+      else box.innerHTML='<iframe src="'+esc(embedUrl(p))+'" allowfullscreen allow="autoplay; encrypted-media" scrolling="no"></iframe>';}
+  });
+}
+function open(){if(!root)build();root.hidden=false;document.body.style.overflow='hidden';try{history.pushState({skDisc:1},'')}catch(_){}if(!data||Date.now()-(data._t||0)>300000){load(false).then(()=>{if(data)data._t=Date.now()})}else view()}
+function close(){if(!root)return;root.hidden=true;document.body.style.overflow='';root.querySelectorAll('video').forEach(v=>v.pause())}
+window.SKDISCOVER={open,close,isOpen:()=>!!root&&!root.hidden};
+})();
+</script>
 </body>
 </html>
