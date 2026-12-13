@@ -361,7 +361,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('"caykur rizespor":"rizespor"', self.worker)
         self.assertIn('!(foundLogos.get(lookupKey(name)) || []).length', self.worker)
         self.assertIn('const PART_SIZE = 40;', self.worker)
-        self.assertIn('"f:v2:" + date + ":" + part', self.worker)
+        self.assertIn('"f:v3:" + date + ":" + part', self.worker)
         self.assertIn('{id:"12382",names:["amed sportif"', self.worker)
         self.assertIn('{id:"10484",names:["kasimpasa"', self.worker)
         self.assertIn('careerTeamLogoLookupName(name).replace(/[ıİ]/g,"i")', self.worker)

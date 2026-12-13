@@ -246,13 +246,14 @@ function listMatch(code, ev) {
     || weekValues.find(x => /week|matchday|round|hafta/i.test(String(x))) || weekValues[0];
   const round = weekValue == null ? "" : (/^\d+$/.test(String(weekValue).trim()) ? "Hafta " + String(weekValue).trim() : String(weekValue).trim());
   const matchdayRaw = weekValues.find(x => /^\d+$/.test(String(x).trim())) || "";
+  const redCount = (teamId) => (Array.isArray(c.details) ? c.details : []).filter((d) => d && (d.redCard === true || /red/i.test(String(d.type && (d.type.text || d.type.type) || ""))) && d.team && String(d.team.id) === String(teamId)).length;
   return {
     matchday: matchdayRaw ? Number(matchdayRaw) : null,
     fixture: { id: "e:" + code + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed } },
     league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round, logo: "" },
     teams: {
-      home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "" },
-      away: { id: a.team.id, name: a.team.displayName || a.team.name, logo: a.team.logo || "" },
+      home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "", redCards: redCount(h.team.id) },
+      away: { id: a.team.id, name: a.team.displayName || a.team.name, logo: a.team.logo || "", redCards: redCount(a.team.id) },
     },
     goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
   };
@@ -12257,7 +12258,7 @@ export default {
         } else {
           const part = Number(q.get("part") || 0);
           if (!Number.isInteger(part) || part < 0 || part >= PARTS) return json({ source: "ESPN", parts: PARTS, response: [] });
-          res = await cachedPersist(env, "f:v2:" + date + ":" + part, async () => ({
+          res = await cachedPersist(env, "f:v3:" + date + ":" + part, async () => ({
             body: { source: "ESPN + API-Football", parts: PARTS, response: await dayList(env, date, part) },
             ttl,
           }));
