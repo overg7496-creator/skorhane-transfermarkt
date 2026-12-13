@@ -1098,7 +1098,7 @@ html body #shBody .team-leader-value{font-size:22px;font-weight:800;color:#f4c54
 html body #shBody .league-best-player-card{background:#0f1a14;border:1px solid #ffffff12;border-radius:20px;padding:14px;margin-bottom:12px}
 html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8ea297;margin:0 0 10px}
 </style>
-</head>
+<style>.mp2-shotmap .sk-pitch-wrap{margin:8px 0}.mp2-shot-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.mp2-shot-kpi div{background:#0a120d;border-radius:12px;padding:9px 4px;text-align:center}.mp2-shot-kpi b{display:block;font-size:18px;color:#fff}.mp2-shot-kpi small{font-size:10px;color:#8ea297}.mp2-shot{display:flex;align-items:center;gap:9px;padding:8px 2px;border-top:1px solid #ffffff10;font-size:13px;color:#d7e4db}.mp2-shot span{width:32px;color:#8ea297}.mp2-shot i{width:9px;height:9px;border-radius:50%}.mp2-shot b{flex:1;font-weight:600}.mp2-shot em{font-style:normal;color:#a9baaf;font-size:12px}</style></head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
 <header>
@@ -4056,6 +4056,21 @@ async function loadPitchMatchPlayer(my,playerId,playerName,teamName=''){
   }catch(error){if(cur!==my)return;my.matchPlayerError=error&&error.message||String(error)}
   finally{if(cur===my){my.matchPlayerLoading=false;renderMatch()}}
 }
+const SK_SHOT_COLORS={goal:'#3fd37f',save:'#f4c542',block:'#a78bfa',post:'#fb923c',miss:'#94a3b8'};
+function skShotKind(sh){const t=String([sh.event_type,sh.shot_type,sh.result,sh.outcome].filter(Boolean).join(' ')).toLowerCase();if(/goal|gol/.test(t)&&!/own|against/.test(t))return 'goal';if(/save|saved|kurtar|on target|isabetli/.test(t)||sh.is_on_target===true)return 'save';if(/block/.test(t))return 'block';if(/post|bar|woodwork|direk/.test(t))return 'post';return 'miss'}
+function playerShotsSection(m,p,lp,title){
+  const d=pitchUnwrapClient(m.pitch&&m.pitch.shots),periods=Array.isArray(d&&d.periods)?d.periods:[];
+  const ids=new Set([p&&p.id,p&&p.pitchId,p&&p.player_id,lp&&lp.id,lp&&lp.pitchId].filter(Boolean).map(String)),key=matchPlayerKey(title||'');
+  const shots=periods.flatMap(x=>Array.isArray(x.shots)?x.shots:[]).filter(sh=>{const pl=sh.player||{};return (pl.id&&ids.has(String(pl.id)))||(key&&pl.name&&matchPlayerKey(pl.name)===key)});
+  if(!shots.length)return '';
+  const clamp=(v,max)=>Math.max(0,Math.min(max,Number(v)||0));
+  const dots=shots.map(sh=>{const x=clamp(sh.y,68),y=105-clamp(sh.x,105),kind=skShotKind(sh),xg=Number(sh.expected_goals),r=1.6+(Number.isFinite(xg)?Math.min(1,xg)*3.8:1);return `<circle cx="${(1.5+x*65/68).toFixed(1)}" cy="${(1.5+y*102/105).toFixed(1)}" r="${r.toFixed(1)}" fill="${SK_SHOT_COLORS[kind]}" fill-opacity="${kind==='goal'?1:.75}" stroke="#0b1f14" stroke-width=".45"/>`}).join('');
+  const cnt=k=>shots.filter(sh=>skShotKind(sh)===k).length,onT=cnt('goal')+cnt('save'),xgSum=shots.reduce((a,sh)=>a+(Number(sh.expected_goals)||0),0);
+  const names={goal:'Gol',save:'Kurtarıldı',block:'Engellendi',post:'Direk',miss:'Dışarı'};
+  const rows=shots.slice().sort((a,b)=>(Number(a.minute)||0)-(Number(b.minute)||0)).map(sh=>{const k=skShotKind(sh);return `<div class="mp2-shot"><span>${sh.minute==null?'—':esc(sh.minute)+"'"}</span><i style="background:${SK_SHOT_COLORS[k]}"></i><b>${names[k]}</b><em>xG ${sh.expected_goals==null?'—':Number(sh.expected_goals).toFixed(2)}</em></div>`}).join('');
+  const svg=skPitchSVG(dots).replace('viewBox="0 0 68 105"','viewBox="0 0 68 60"');
+  return `<section class="mp2-sec mp2-shotmap"><h4>Şut haritası</h4><div class="mp2-shot-kpi"><div><b>${shots.length}</b><small>Şut</small></div><div><b>${onT}</b><small>İsabetli</small></div><div><b>${cnt('goal')}</b><small>Gol</small></div><div><b>${xgSum.toFixed(2)}</b><small>xG</small></div></div><div class="sk-pitch-wrap">${svg}</div><div class="mp2-shot-list">${rows}</div></section>`;
+}
 function matchPlayerPanel(m){
   const name=cur.matchPlayerName||'';
   const players=matchPlayerSource(m);
@@ -4089,7 +4104,8 @@ function matchPlayerPanel(m){
   const pct=rating==null?0:Math.max(0,Math.min(100,(Number(rating)-4)/6*100));
   const hero=`<button class="match-player-back" data-match-player-back>← Kadroya dön</button><header class="mp2-hero mp2-link" data-player-profile="${esc(title)}" data-player-team="${esc(team)}" data-player-pos="${esc(posRaw||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(cur.matchPlayerId||''))?cur.matchPlayerId:'')}" role="button" tabindex="0">${photo?`<img class="mp2-photo" src="${esc(photo)}" alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer">`:`<div class="mp2-photo mp2-avatar">${esc(String(title).split(/\s+/).slice(-1)[0].slice(0,1).toUpperCase())}</div>`}<div class="mp2-id"><h2>${esc(trPlayerName(title))}</h2><div class="mp2-team">${esc(team)}${posRaw?' · '+esc(posRaw):''}</div>${src==='SkorHane'?'<small class="mp2-note">İstatistiklerden hesaplandı</small>':''}<small class="mp2-open">Oyuncu profilini aç ›</small></div><div class="mp2-ring ${rc}" style="--p:${pct.toFixed(0)}" title="${ratingTip}"><span>${rating==null?'—':Number(rating).toFixed(1)}</span></div></header>`;
   if(cur.matchPlayerLoading&&!all.length)return `<div class="match-player-detail mp2">${hero}<div class="empty">Maç istatistikleri getiriliyor…</div></div>`;
-  if(!p||!all.length)return `<div class="match-player-detail mp2">${hero}<div class="empty">Bu oyuncu için maç istatistikleri henüz yayımlanmadı.</div></div>`;
+  const shotSec=playerShotsSection(m,p,lineupPlayer,title);
+  if(!p||!all.length)return `<div class="match-player-detail mp2">${hero}<div class="empty">Bu oyuncu için maç istatistikleri henüz yayımlanmadı.</div>${shotSec}</div>`;
   const SECS=[
     ['Kaleci',/kurtar|kaleci|yenilen|gol yeme|clean|temiz|yüksek top|çıkış|penaltı kurtar|gol beklentisi önlenen|xgot önlenen/i,isGK],
     ['Hücum',/gol|asist|şut|isabet|xg|xa|beklenen|dribling|çalım|büyük fırsat|fırsat|kafa|direk/i,true],
@@ -4105,7 +4121,7 @@ function matchPlayerPanel(m){
   const tiles=tilePick.map(([re,l])=>{const x=find(re);return x?`<div class="mp2-tile"><b>${esc(x.value)}</b><small>${l}</small></div>`:''}).filter(Boolean).slice(0,4).join('');
   const row=x=>{const v=String(x.value),n=numOf(x),bar=/%/.test(v)&&Number.isFinite(n)?`<i style="--w:${Math.max(0,Math.min(100,n))}%"></i>`:'';return `<div class="mp2-row${bar?' has-bar':''}"><span>${esc(x.label)}</span><b>${esc(v)}</b>${bar}</div>`};
   const body=order.map(n=>sections.find(s=>s.name===n)).filter(s=>s&&s.rows.length).map(s=>`<section class="mp2-sec${s.name==='Kaleci'?' gk':''}"><h4>${s.name}</h4>${s.rows.map(row).join('')}</section>`).join('')+(general.length?`<section class="mp2-sec"><h4>Genel</h4>${general.map(row).join('')}</section>`:'');
-  return `<div class="match-player-detail mp2">${hero}${tiles?`<div class="mp2-tiles">${tiles}</div>`:''}${body}${!pitchPlayerStatItems(p||{}).length&&all.length?'<div class="pitch-source-note">Bu temel değerler maç olaylarından hesaplandı; sağlayıcının ayrıntılı oyuncu verileri henüz gelmedi.</div>':''}${cur.matchPlayerLoading?'<div class="pitch-source-note">Ek maç verileri güncelleniyor…</div>':''}</div>`;
+  return `<div class="match-player-detail mp2">${hero}${tiles?`<div class="mp2-tiles">${tiles}</div>`:''}${body}${shotSec}${!pitchPlayerStatItems(p||{}).length&&all.length?'<div class="pitch-source-note">Bu temel değerler maç olaylarından hesaplandı; sağlayıcının ayrıntılı oyuncu verileri henüz gelmedi.</div>':''}${cur.matchPlayerLoading?'<div class="pitch-source-note">Ek maç verileri güncelleniyor…</div>':''}</div>`;
 }
 function pitchArray(v,key){const x=pitchUnwrapClient(v);if(Array.isArray(x))return x;if(Array.isArray(x[key]))return x[key];if(Array.isArray(x.data&&x.data[key]))return x.data[key];return []}
 function pitchAnalyticsNote(m,key){const pitch=m.pitch||{},errors=pitch.analyticsErrors||{};if(pitch.analyticsLive&&errors[key])return `<div class="pitch-source-note">PitchAPI yanıtı: ${esc(String(errors[key]))}</div>`;if(pitch.analyticsLive)return '<div class="pitch-source-note">Canlı analiz verisi kontrol edildi; sağlayıcı henüz bu bölüm için veri yayımlamamış olabilir.</div>';return "<div class=\"pitch-source-note\">Canlı analiz PitchAPI’den isteniyor…</div>"}
@@ -4255,7 +4271,7 @@ function probableLineups(m,L){
   const h=L.find(t=>pitchSameSide(t.team,m.teams.home)),a=L.find(t=>pitchSameSide(t.team,m.teams.away));
   if(full(h)&&full(a))return {lineups:L,missing:false,pending:false};
   const pr=cur&&cur.probable;
-  const wrap=(side,team)=>side&&Array.isArray(side.startXI)&&side.startXI.length===11?{...side,team:{...team,...side.team,id:team.id,name:team.name,logo:team.logo||(side.team&&side.team.logo)||''},coach:null}:null;
+  const wrap=(side,team)=>side&&Array.isArray(side.startXI)&&side.startXI.length===11?{...side,team:{...team,...side.team,id:team.id,name:team.name,logo:team.logo||(side.team&&side.team.logo)||''},coach:side.coach||null}:null;
   const ph=!full(h)&&pr?wrap(pr.home,m.teams.home):null,pa=!full(a)&&pr?wrap(pr.away,m.teams.away):null;
   const out=[full(h)?h:ph,full(a)?a:pa].filter(Boolean);
   const complete=out.length===2;
