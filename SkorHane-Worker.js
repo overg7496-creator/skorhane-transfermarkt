@@ -5564,11 +5564,44 @@ function probableRoleOf(pos) {
   return "";
 }
 const PROBABLE_LATERAL = { LB:0, LWB:0, LW:0, LM:0, CB:2, DM:2, CM:2, AM:2, SS:2, ST:2, CF:2, RM:4, RW:4, RB:4, RWB:4 };
+async function pitchPredictedLineups(env, o) {
+  const empty = { home: null, away: null, matchId: "" };
+  if (!pitchApiKey(env)) return empty;
+  try {
+    const code = canonicalPitchLeagueCode(o.code); if (!code) return empty;
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || "") ? o.date : "";
+    if (!date) return empty;
+    const year = Number(o.season) || seasonStartYear();
+    const league = await pitchLeagueForCode(env, code, year);
+    const dayResult = await cached("pitch:date:" + date + ":all:v2", async () => ({ body: await pitchApiJSON(env, "/v1/date/" + encodeURIComponent(date) + "?status=all"), ttl: 300 }));
+    const day = pitchUnwrapList(dayResult.body, ["matches"]).filter(m => pitchFixtureBelongsToLeague(m, league));
+    const picked = day.map(m => ({ m, score: pitchFixtureScore(m, date, o.home, o.away) })).filter(x => x.score >= 0 && (x.m.id || x.m.match_id)).sort((a, b) => b.score - a.score)[0];
+    if (!picked) return empty;
+    const matchId = String(picked.m.id || picked.m.match_id);
+    const lr = await cached("pitch:predicted-lineups:v1:" + matchId, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId) + "/lineups"), ttl: 600 }));
+    let raw = lr.body || {};
+    for (let i = 0; i < 3; i++) { if (raw && raw.data && typeof raw.data === "object") { raw = raw.data; continue; } break; }
+    if (!raw.home_team && !raw.away_team) raw = { ...raw, home_team: picked.m.home_team, away_team: picked.m.away_team };
+    const out = { home: null, away: null, matchId };
+    for (const key of ["home", "away"]) {
+      const team = picked.m[key + "_team"] || {};
+      const rawSide = pitchLineupSideForTeam(raw, { id: team.id, name: team.name }) || raw[key];
+      const side = pitchLineupSide(rawSide, team);
+      if (!side || !Array.isArray(side.startXI) || side.startXI.length !== 11) continue;
+      const located = side.startXI.filter(e => e.player && e.player.pitchX != null && e.player.pitchY != null).length;
+      if (located < 10) continue;
+      out[key] = { ...side, confirmed: side.confirmed === true, lineupType: side.confirmed === true ? "Kesinleşmiş kadro" : "PitchAPI tahmini kadro", probable: side.confirmed !== true, source: "PitchAPI" };
+    }
+    return out;
+  } catch (_) { return empty; }
+}
 async function probableXIData(env, o) {
   const code = canonicalPitchLeagueCode(o.code) || String(o.code || ""), year = Number(o.season) || seasonStartYear(), date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || "") ? o.date : new Date().toISOString().slice(0, 10);
   const absentNames = new Set((o.absent || []).map(pitchNorm).filter(Boolean));
   const sides = [{ key: "home", name: o.home, id: o.homeId }, { key: "away", name: o.away, id: o.awayId }];
   const out = {};
+  const predicted = await pitchPredictedLineups(env, o);
+  if (predicted.home && predicted.away) return { available: true, home: predicted.home, away: predicted.away, source: "PitchAPI", message: "" };
   const matchRows = async side => {
     const idOk = /^t_[A-Za-z0-9]+$/.test(String(side.id || ""));
     const filter = idOk ? "or=(home->>id.eq." + side.id + ",away->>id.eq." + side.id + ")" : "or=(home->>name.ilike." + encodeURIComponent("*" + String(side.name || "").replace(/[*,()]/g, " ").trim() + "*") + ",away->>name.ilike." + encodeURIComponent("*" + String(side.name || "").replace(/[*,()]/g, " ").trim() + "*") + ")";
@@ -5657,6 +5690,8 @@ async function probableXIData(env, o) {
     const subs = pool.filter(p => !used.has(p.id)).slice(0, 9).map(p => ({ player: { id: p.id, pitchId: p.id, name: p.name, number: null, pos: p.pos } }));
     out[sq.side.key] = { team: { id: sq.teamId || "", name: sq.side.name }, formation: rowsAll.map(r => r.length).join("-"), startXI, substitutes: subs, confirmed: false, lineupType: "SkorHane muhtemel 11", probable: true, basedOnMatches: sq.matches };
   }
+  if (predicted.home) out.home = predicted.home;
+  if (predicted.away) out.away = predicted.away;
   return { available: !!(out.home || out.away), home: out.home || null, away: out.away || null, message: out.home || out.away ? "" : "Takımların son maç verisi bulunamadı." };
 }
 async function tmClubNameById(env, id) {
@@ -12343,7 +12378,7 @@ export default {
         if(!home||!away||!code)return json({error:"Muhtemel 11 için lig ve iki takım gerekli."},400);
         const date=(q.get("date")||"").slice(0,10),season=Number(q.get("season")||0);
         const absent=(q.get("absent")||"").split("|").map(x=>x.trim()).filter(Boolean).slice(0,30);
-        res=await cached("probable-xi:v1:"+[code,season,date,pitchNorm(home),pitchNorm(away),pitchNorm(absent.join("|"))].join(":"),async()=>({body:await probableXIData(env,{code,season,date,home,away,homeId:q.get("homeId")||"",awayId:q.get("awayId")||"",absent}),ttl:1800}));
+        res=await cached("probable-xi:v2:"+[code,season,date,pitchNorm(home),pitchNorm(away),pitchNorm(absent.join("|"))].join(":"),async()=>({body:await probableXIData(env,{code,season,date,home,away,homeId:q.get("homeId")||"",awayId:q.get("awayId")||"",absent}),ttl:1800}));
       } else if (p === "/match-absences") {
         const date=(q.get("date")||"").slice(0,10),home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100);
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
