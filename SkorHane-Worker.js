@@ -196,7 +196,9 @@ const IG_SOURCES = [
 ];
 async function igFetchAccount(env, username) {
   const fields = "business_discovery.username(" + username + "){username,name,profile_picture_url,media.limit(12){id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count,children{media_type,media_url,thumbnail_url}}}";
-  const url = "https://graph.facebook.com/v21.0/" + encodeURIComponent(env.IG_USER_ID) + "?fields=" + encodeURIComponent(fields) + "&access_token=" + encodeURIComponent(env.IG_ACCESS_TOKEN);
+  // "IG..." ile başlayan anahtar = Instagram Girişi API'si (graph.instagram.com, /me); diğerleri Facebook Girişi (graph.facebook.com).
+  const igLogin = /^IG/.test(String(env.IG_ACCESS_TOKEN || ""));
+  const url = (igLogin ? "https://graph.instagram.com/v21.0/me" : "https://graph.facebook.com/v21.0/" + encodeURIComponent(env.IG_USER_ID)) + "?fields=" + encodeURIComponent(fields) + "&access_token=" + encodeURIComponent(env.IG_ACCESS_TOKEN);
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.business_discovery) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
@@ -12707,7 +12709,7 @@ export default {
           return {body,ttl:10};
         });
       } else if (p === "/ig-feed") {
-        if (!env.IG_USER_ID || !env.IG_ACCESS_TOKEN) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);
+        if (!env.IG_ACCESS_TOKEN || (!env.IG_USER_ID && !/^IG/.test(String(env.IG_ACCESS_TOKEN)))) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);
         res = await cached("ig:feed:v1", async () => {
           const settled = await Promise.all(IG_SOURCES.map(async ([u, n]) => {
             const r = await cached("ig:acc:v1:" + u, async () => ({ body: await igFetchAccount(env, u), ttl: 600 })).catch((e) => ({ err: String(e && e.message || e) }));
