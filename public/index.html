@@ -10783,7 +10783,12 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const format=(s,sources=[])=>{
     const value=String(s==null?'':s);
-    const inline=text=>esc(text).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+    // Uzun yanıtlar okunabilir olsun: başlık (#), madde (- • *), numaralı satırlar ve **kalın** biçimlenir.
+    const inline=text=>esc(text).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+      .replace(/(^|\n)#{1,4}\s+([^\n]+)/g,'$1<span class="skx-h">$2</span>')
+      .replace(/(^|\n)\s*[-•*]\s+([^\n]+)/g,'$1<span class="skx-li">$2</span>')
+      .replace(/(^|\n)\s*(\d{1,2})[.)]\s+([^\n]+)/g,'$1<span class="skx-ol"><em>$2</em>$3</span>')
+      .replace(/<\/span>\n/g,'</span>').replace(/\n/g,'<br>');
     const citations=(Array.isArray(sources)?sources:[])
       .filter(c=>Number.isInteger(c.start_index)&&Number.isInteger(c.end_index)&&c.start_index>=0&&c.end_index>c.start_index&&c.end_index<=value.length&&/^https?:\/\//i.test(String(c.url||'')))
       .sort((a,b)=>a.start_index-b.start_index);
@@ -11017,9 +11022,25 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     messagesEl.appendChild(node);scrollBottom();
   };
   const renderEmpty=()=>{
-    messagesEl.innerHTML='<div class="sk-ai-empty"><strong>SkorHane AI</strong>Futbol hakkında soru sorabilir, maç analizi isteyebilir veya bir kadro ve istatistik görseli gönderebilirsin.</div>';
+    let ctx=null;try{ctx=context()}catch(_){}
+    const I={match:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4.5h-5L8 10l4-3Z"/></svg>',compare:'<svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16M4 8h6M14 16h6"/></svg>',team:'<svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></svg>',league:'<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>'};
+    const cards=[
+      ['match','Maç analizi','Gidişat, taktik ve kilit anlar','Şu maçı analiz et: '],
+      ['compare','Oyuncu karşılaştırma','İstatistik ve rol bazında','Şu iki futbolcuyu karşılaştır: '],
+      ['team','Takım analizi','Form, kadro ve güçlü bölgeler','Şu takımın son maçlarını ve formunu analiz et: '],
+      ['league','Lig ve istatistik','Puan durumu ve liderler','Şu ligin puan durumunu ve istatistik liderlerini özetle: ']
+    ];
+    const ctxTitle=ctx?({match:'Bu maç hakkında',player:'Bu futbolcu hakkında',team:'Bu takım hakkında',league:'Bu lig hakkında'}[ctx.kind]||'Bu sayfa hakkında'):'';
+    messagesEl.innerHTML='<div class="sk-ai-empty skx-welcome"><span class="skx-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 8 5 3-2 6h-6l-2-6 5-3Zm-5 9-5 3 2 6 6 1 2-6m5-4 5 3-2 6-6 1-2-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>'
+      +'<h3>'+(ctx?esc(ctx.label||'Ne analiz edelim?'):'Ne analiz edelim?')+'</h3><p>'+(ctx?'Bu sayfadaki gerçek verilerle sorularını yanıtlarım.':'Maç, oyuncu, takım ve lig sorularını gerçek verilere dayanarak yanıtlarım. Veri yoksa bunu açıkça söylerim.')+'</p>'
+      +(ctx?'<div class="skx-sub">'+esc(ctxTitle)+'</div><div class="skx-qs" id="skxCtxQs"></div>':'')
+      +'<div class="skx-sub">'+(ctx?'Başka bir konu':'Nereden başlayalım?')+'</div><div class="skx-cards">'+cards.map(c=>'<button type="button" class="skx-card" data-sk-ai-prefill="'+esc(c[3])+'"><i>'+I[c[0]]+'</i><b>'+esc(c[1])+'</b><small>'+esc(c[2])+'</small></button>').join('')+'</div>'
+      +'<div class="skx-tip">İpucu: Kadro veya istatistik ekran görüntüsü de gönderebilirsin.</div></div>';
+    const qs=byId('skxCtxQs'),quick=byId('skAiQuick');
+    if(qs&&quick)[...quick.querySelectorAll('[data-sk-ai-followup]')].forEach(b=>{const c=b.cloneNode(true);c.className='skx-q';qs.appendChild(c)});
   };
   const renderMessage=(role,content,meta={})=>{
+    const welcome=messagesEl.querySelector('.sk-ai-empty');if(welcome)welcome.remove();
     const row=document.createElement('article');row.className='sk-ai-row '+(role==='user'?'user':'assistant');
     const bubble=document.createElement('div');bubble.className='sk-ai-bubble';bubble.innerHTML=format(content,meta.sources);
     row.appendChild(bubble);
@@ -11043,8 +11064,10 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         sources.slice(0,8).forEach(source=>{
           try{
             const url=new URL(source.url);if(!['https:','http:'].includes(url.protocol))return;
-            const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title||url.hostname;sourceBox.appendChild(link);
-            const date=document.createElement('small');date.textContent=source.published_at?'Yayın: '+source.published_at:'Yayın tarihi belirtilmedi';sourceBox.appendChild(date);
+            const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.className='skx-src';
+            const n=sourceBox.querySelectorAll('a').length+1;
+            link.innerHTML='<em>'+n+'</em><span><b>'+esc(source.title||url.hostname)+'</b><small>'+esc(url.hostname.replace(/^www\./,''))+' · '+esc(source.published_at?'Yayın: '+source.published_at:'Yayın tarihi belirtilmedi')+'</small></span><i aria-hidden="true">↗</i>';
+            sourceBox.appendChild(link);
           }catch(_){}
         });
         if(sourceBox.querySelector('a'))row.appendChild(sourceBox);
@@ -11060,7 +11083,9 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   };
   const typing=()=>{
     const row=document.createElement('div');row.className='sk-ai-row assistant';row.id='skAiTyping';
-    row.innerHTML='<div class="sk-ai-bubble sk-ai-typing"><i></i><i></i><i></i></div>';
+    row.innerHTML='<div class="sk-ai-bubble sk-ai-typing skx-typing"><span class="skx-orb" aria-hidden="true"></span><span class="skx-tt"><b>Analiz ediliyor</b><small>Veriler kontrol ediliyor…</small></span><span class="skx-lines"><i></i><i></i><i></i></span></div>';
+    const steps=['Veriler kontrol ediliyor…','İstatistikler karşılaştırılıyor…','Yanıt hazırlanıyor…'];let k=0;
+    const tick=setInterval(()=>{const el=row.querySelector('.skx-tt small');if(!el||!row.isConnected){clearInterval(tick);return}k=(k+1)%steps.length;el.textContent=steps[k]},2200);
     messagesEl.appendChild(row);scrollBottom();
   };
   const setQuick=(ctx)=>{
@@ -11143,7 +11168,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       await ensureSession();
       const prefData=await api('preferences'),prefs=prefData.preferences||{};
       answerLength=prefs.answer_length||'auto';memoryEnabled=prefs.memory_enabled===true;
-      byId('skAiAnswerLength').value=answerLength;
+      byId('skAiAnswerLength').value=answerLength;try{syncLen()}catch(_){}
       await startThread(ctx);await loadMessages()
     }
     catch(error){setError(error.message)}
@@ -11221,6 +11246,10 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     if(event.target.closest('#skAiNew')){await newThread();return}
     const follow=event.target.closest('[data-sk-ai-followup]');
     if(follow){const prompt=follow.dataset.skAiFollowup||'';if(prompt)send(prompt);return}
+    const prefill=event.target.closest('[data-sk-ai-prefill]');
+    if(prefill){inputEl.value=prefill.dataset.skAiPrefill||'';inputEl.dispatchEvent(new Event('input'));inputEl.focus();try{inputEl.setSelectionRange(inputEl.value.length,inputEl.value.length)}catch(_){}return}
+    const seg=event.target.closest('[data-skx-len]');
+    if(seg){const sel=byId('skAiAnswerLength');sel.value=seg.dataset.skxLen;sel.dispatchEvent(new Event('change'));syncLen();return}
     const copy=event.target.closest('[data-sk-ai-copy]');
     if(copy){try{await navigator.clipboard.writeText(copy.dataset.content||'');copy.textContent='Kopyalandı'}catch(_){setError('Kopyalama izni alınamadı.')}return}
     const feedback=event.target.closest('[data-sk-ai-feedback]');
@@ -11241,6 +11270,9 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   });
     if(event.target.closest('#skAiSend')){send();return}
   });
+  const syncLen=()=>{const sel=byId('skAiAnswerLength'),host=byId('skxLen');if(!host)return;host.querySelectorAll('[data-skx-len]').forEach(b=>{const on=b.dataset.skxLen===sel.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})};
+  (()=>{const sel=byId('skAiAnswerLength');if(!sel||byId('skxLen'))return;const host=document.createElement('div');host.id='skxLen';host.className='skx-len';host.setAttribute('role','group');host.setAttribute('aria-label','Yanıt uzunluğu');
+    host.innerHTML=[...sel.options].map(o=>'<button type="button" data-skx-len="'+o.value+'">'+o.textContent+'</button>').join('');sel.insertAdjacentElement('afterend',host);syncLen()})();
   byId('skAiAnswerLength').addEventListener('change',async event=>{
     answerLength=event.target.value;
     try{await api('preferences',{preferences:{answer_length:answerLength,memory_enabled:memoryEnabled}})}
@@ -13135,5 +13167,86 @@ html body #sheet.sheet{background:var(--pro-bg)!important;background-image:none!
 <script>
 document.addEventListener('click',function(e){var s=e.target.closest&&e.target.closest('.scx-dd>summary');if(!s||typeof cur==='undefined'||!cur||cur.kind!=='scout')return;var d=s.parentNode,k=d.getAttribute('data-scx-dd');setTimeout(function(){if(cur&&cur.kind==='scout')cur['dd'+k]=d.open},0)},true);
 </script>
+<style id="sk-ai-x">
+/* ===== SkorHane AI – yeni arayüz ===== */
+#skAiOverlay .sk-ai-panel{background:var(--pro-bg);border-color:var(--pro-line)}
+#skAiOverlay .sk-ai-head{padding:max(12px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--pro-line);background:var(--pro-bg)}
+#skAiOverlay .sk-ai-brand b{font-size:16px;font-weight:800;letter-spacing:-.01em;color:var(--pro-strong)}
+#skAiOverlay .sk-ai-brand small{font-size:11.5px;color:var(--pro-muted)}
+#skAiOverlay .sk-ai-logo{width:36px;height:36px;border-radius:11px;background:var(--pro-brand-soft);color:var(--pro-brand);display:grid;place-items:center}
+#skAiOverlay .sk-ai-logo svg{width:22px;height:22px}
+#skAiOverlay .sk-ai-icon-btn{width:36px;height:36px;border-radius:11px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text);font-size:18px}
+#skAiOverlay .sk-ai-context-row{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--pro-line)}
+#skAiOverlay .sk-ai-context{flex:1;min-width:0;font-size:12px;color:var(--pro-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#skAiOverlay .sk-ai-length{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.skx-len{display:flex;background:var(--pro-surface);border:1px solid var(--pro-line-2);border-radius:10px;padding:2px;flex:none}
+.skx-len button{border:0;background:transparent;color:var(--pro-muted);font-size:11.5px;font-weight:700;padding:5px 8px;border-radius:8px}
+.skx-len button.on{background:var(--pro-surface-3);color:var(--pro-strong)}
+#skAiOverlay .sk-ai-tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 14px;border-bottom:1px solid var(--pro-line)}
+#skAiOverlay .sk-ai-tools::-webkit-scrollbar{display:none}
+#skAiOverlay .sk-ai-tools button{flex:none;height:30px;padding:0 11px;border-radius:99px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text-2);font-size:12px;font-weight:650;display:flex;align-items:center;gap:5px}
+#skAiOverlay .sk-ai-tools button span{color:var(--pro-brand)}
+#skAiOverlay .sk-ai-quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 14px 0}
+#skAiOverlay:has(.skx-welcome) .sk-ai-quick{display:none}
+#skAiOverlay .sk-ai-chip{flex:none;border-radius:99px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text);font-size:12px;padding:7px 12px;white-space:nowrap}
+#skAiOverlay .sk-ai-messages{padding:14px;gap:14px;background:var(--pro-bg)}
+.skx-welcome{margin:auto;max-width:520px!important;width:100%;text-align:left!important;padding:10px 2px 6px!important;color:var(--pro-text-2)!important;display:flex;flex-direction:column;gap:10px}
+.skx-mark{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,rgba(31,193,107,.35),rgba(31,193,107,.1));color:var(--pro-brand);border:1px solid rgba(31,193,107,.3)}
+.skx-mark svg{width:30px;height:30px}
+.skx-welcome h3{margin:4px 0 0;font-size:22px;line-height:1.2;font-weight:800;color:var(--pro-strong);letter-spacing:-.015em}
+.skx-welcome p{margin:0;font-size:13px;line-height:1.5;color:var(--pro-text-2)}
+.skx-sub{margin-top:8px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--pro-muted)}
+.skx-qs{display:flex;flex-direction:column;gap:6px}
+.skx-q{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:11px 13px;border-radius:12px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text);font-size:13px;font-weight:600}
+.skx-q:after{content:"→";color:var(--pro-brand);font-weight:800}
+.skx-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.skx-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:12px;border-radius:14px;border:1px solid var(--pro-line);background:var(--pro-surface);color:var(--pro-text);min-height:96px}
+.skx-card:active,.skx-q:active{transform:scale(.985)}
+.skx-card i{width:30px;height:30px;border-radius:9px;background:var(--pro-brand-soft);color:var(--pro-brand);display:grid;place-items:center;margin-bottom:6px}
+.skx-card i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.skx-card b{font-size:13.5px;font-weight:750;color:var(--pro-strong)}
+.skx-card small{font-size:11.5px;color:var(--pro-muted);line-height:1.35}
+.skx-tip{font-size:11.5px;color:var(--pro-muted);margin-top:4px}
+#skAiOverlay .sk-ai-row.user{align-self:flex-end;max-width:86%}
+#skAiOverlay .sk-ai-row.user .sk-ai-bubble{background:var(--pro-brand);color:#04140b;border:0;border-radius:18px 18px 6px 18px;padding:10px 14px;font-size:14px;font-weight:550}
+#skAiOverlay .sk-ai-row.assistant{align-self:stretch;max-width:100%}
+#skAiOverlay .sk-ai-row.assistant .sk-ai-bubble{background:var(--pro-surface);border:1px solid var(--pro-line);border-radius:6px 18px 18px 18px;padding:13px 15px;font-size:14px;line-height:1.62;color:var(--pro-text)}
+#skAiOverlay .sk-ai-bubble strong{color:var(--pro-strong);font-weight:750}
+.skx-h{display:block;margin:10px 0 3px;font-size:14.5px;font-weight:800;color:var(--pro-strong)}
+.skx-h:first-child{margin-top:0}
+.skx-li{display:block;position:relative;padding-left:16px;margin:3px 0}
+.skx-li:before{content:"";position:absolute;left:3px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--pro-brand)}
+.skx-ol{display:flex;gap:8px;margin:4px 0}.skx-ol em{flex:none;font-style:normal;font-weight:800;font-size:11.5px;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;background:var(--pro-brand-soft);color:var(--pro-brand);margin-top:2px}
+#skAiOverlay .sk-ai-followups{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+#skAiOverlay .sk-ai-followup{text-align:left;border-radius:12px;border:1px solid var(--pro-line-2);background:transparent;color:var(--pro-text);font-size:12.5px;font-weight:600;padding:9px 12px;display:flex;gap:8px;align-items:flex-start}
+#skAiOverlay .sk-ai-followup:before{content:"↳";color:var(--pro-brand);font-weight:800}
+#skAiOverlay .sk-ai-sources{margin-top:8px;display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0}
+#skAiOverlay .sk-ai-sources>b{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--pro-muted)}
+.skx-src{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;background:var(--pro-surface);border:1px solid var(--pro-line);text-decoration:none!important;color:var(--pro-text)!important}
+.skx-src em{flex:none;font-style:normal;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--pro-surface-3);color:var(--pro-text-2)}
+.skx-src span{flex:1;min-width:0;display:flex;flex-direction:column}
+.skx-src b{font-size:12.5px;font-weight:700;color:var(--pro-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skx-src small{font-size:10.5px;color:var(--pro-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skx-src i{font-style:normal;color:var(--pro-muted)}
+#skAiOverlay .sk-ai-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;font-size:11px;color:var(--pro-muted)}
+#skAiOverlay .sk-ai-action{border:1px solid var(--pro-line-2);background:transparent;color:var(--pro-text-2);border-radius:99px;font-size:11px;font-weight:650;padding:4px 10px}
+.skx-typing{display:flex!important;align-items:center;gap:12px;min-width:220px}
+.skx-orb{width:26px;height:26px;border-radius:50%;flex:none;background:conic-gradient(from 0deg,var(--pro-brand),transparent 70%);-webkit-mask:radial-gradient(circle,transparent 7px,#000 8px);mask:radial-gradient(circle,transparent 7px,#000 8px);animation:skxSpin 1s linear infinite}
+@keyframes skxSpin{to{transform:rotate(360deg)}}
+.skx-tt{display:flex;flex-direction:column}.skx-tt b{font-size:13px;color:var(--pro-strong)}.skx-tt small{font-size:11.5px;color:var(--pro-muted)}
+.skx-lines{display:none}
+.skx-typing>i{display:none!important}
+#skAiOverlay .sk-ai-composer-wrap{padding:10px 12px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--pro-line);background:var(--pro-bg)}
+#skAiOverlay .sk-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:6px;border-radius:20px;background:var(--pro-surface);border:1px solid var(--pro-line-2)}
+#skAiOverlay .sk-ai-composer:focus-within{border-color:rgba(31,193,107,.55);box-shadow:0 0 0 3px rgba(31,193,107,.12)}
+#skAiOverlay .sk-ai-composer textarea{flex:1;min-height:40px;max-height:120px;border:0!important;background:transparent!important;color:var(--pro-text)!important;font-size:15px;line-height:1.4;padding:10px 6px!important;resize:none;outline:0;box-shadow:none!important}
+#skAiOverlay .sk-ai-attach{width:40px;height:40px;border-radius:14px;border:0;background:var(--pro-surface-2);color:var(--pro-text-2);font-size:20px;flex:none}
+#skAiOverlay .sk-ai-send{width:40px;height:40px;border-radius:14px;border:0;background:var(--pro-brand);color:#04140b;flex:none;display:grid;place-items:center}
+#skAiOverlay .sk-ai-send:disabled{opacity:.55}
+#skAiOverlay .sk-ai-send svg{width:20px;height:20px}
+#skAiOverlay .sk-ai-disclaimer{font-size:10.5px;color:var(--pro-muted-2);text-align:center;margin-top:6px}
+#skAiOverlay .sk-ai-error{border-radius:12px;padding:10px 12px;font-size:12.5px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.28);color:#fca5a5}
+@media(max-width:360px){.skx-cards{grid-template-columns:1fr}.skx-len button{padding:5px 6px;font-size:11px}}
+</style>
 </body>
 </html>
