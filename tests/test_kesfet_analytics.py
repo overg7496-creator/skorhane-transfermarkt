@@ -50,10 +50,17 @@ class KesfetPlayerTests(unittest.TestCase):
         self.assertIn("Instagram oynatıcısı yanıt vermedi", self.s)
         self.assertIn("MEASURE", self.s)
 
-    def test_autoplay_rejection_does_not_hide_video_error(self):
+    def test_autoplay_rejection_shows_poster_and_tap_not_black(self):
         m = re.search(r"function mountVideo\(box,p,opts\)\{.*?\n\}", self.s, re.S)
         self.assertIsNotNone(m)
-        self.assertIn("if(v.error)return", m.group(0))
+        body = m.group(0)
+        self.assertIn("kd-poster", body)
+        self.assertIn("kdOverlay(box,'tap',p)", body)
+        self.assertIn("STALL_RS", body)
+
+    def test_reels_embed_uses_measured_card_and_feed_can_close(self):
+        self.assertIn("function reelEmbed(sec,p)", self.s)
+        self.assertIn("data-kd-stop", self.s)
 
     def test_feed_box_height_locked_before_swap(self):
         self.assertIn("kd-active", self.s)
@@ -62,3 +69,29 @@ class KesfetPlayerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RedesignRegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.s = HTML.read_text(encoding="utf-8")
+
+    def test_scouting_keeps_all_filter_hooks(self):
+        for hook in ('data-scout-query', 'data-scout-metric-chip', 'data-scout-filter="season"', 'data-scout-filter="ageMin"',
+                     'data-scout-filter="ageMax"', 'data-scout-filter="minMarketValue"', 'data-scout-filter="maxMarketValue"',
+                     'data-scout-position', 'data-scout-position-clear', 'data-scout-refresh', 'data-scout-show-more', 'class="scx-row'):
+            self.assertIn(hook, self.s)
+
+    def test_ai_keeps_controls_and_adds_prefill(self):
+        for hook in ('id="skAiAnswerLength"', 'data-sk-ai-prefill', 'data-skx-len', 'skx-welcome', 'skx-src', 'id="skAiNew"', 'id="skAiSend"'):
+            self.assertIn(hook, self.s)
+
+    def test_player_overview_only_changes_ozet(self):
+        self.assertIn('class="pvx-hero"', self.s)
+        self.assertIn("seasonStats.totalMinutes!=null", self.s)
+        for tab in ("['maclar','Maçlar']", "['kariyer','Kariyer']", "['piyasa','Piyasa Değeri']", "['sakatliklar','Sakatlıklar']", "['transferler','Transferler']"):
+            self.assertIn(tab, self.s)
+
+    def test_prefetch_is_shared_not_duplicated(self):
+        self.assertIn("function skPrefetch(path)", self.s)
+        self.assertNotIn("fetch(WORKER_URL+'/pitch-match-fast?'+q.toString())", self.s)
+        self.assertIn('<link rel="preconnect" href="https://skor3.overg7496.workers.dev" crossorigin>', self.s)
