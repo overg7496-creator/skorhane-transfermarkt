@@ -13,13 +13,15 @@ jobs:
           TOKEN: ${{ secrets.INGEST_TOKEN }}
         run: |
           W=https://skor3.overg7496.workers.dev/diag/pitch
+          TOKEN=$(printf %s "$TOKEN" | tr -d '\r\n ')
+          echo "token length: ${#TOKEN}"
           [ -n "$TOKEN" ] && echo "token: set" || echo "token: MISSING"
           for c in chi.1 col.1 ecu.1 ven.1 can.1 bra.2 bra.paulista bra.1; do
             echo "=== LEAGUE $c"
-            curl -s -H "x-skorhane-ingest: $TOKEN" "$W?kind=league&code=$c&seasons=2026,2025,2026/2027,2025/2026" -w " HTTP%{http_code}" | head -c 6000; echo
+            curl -sS --max-time 60 -H "x-skorhane-ingest: $TOKEN" "$W?kind=league&code=$c&seasons=2026,2025,2026/2027,2025/2026" -w " HTTP%{http_code}" | head -c 6000; echo
           done
           for m in "m_1149TE:players,lineups" "m_4EXqjt:events,players" "m_3jkanD:events" "m_4KOEvD:lineups"; do
             id=${m%%:*}; parts=${m#*:}
             echo "=== MATCH $id $parts"
-            curl -s -H "x-skorhane-ingest: $TOKEN" "$W?kind=match&id=$id&parts=$parts" -w " HTTP%{http_code}" | head -c 40000; echo
+            curl -sS --max-time 60 -H "x-skorhane-ingest: $TOKEN" "$W?kind=match&id=$id&parts=$parts" -w " HTTP%{http_code}" | head -c 40000; echo
           done
