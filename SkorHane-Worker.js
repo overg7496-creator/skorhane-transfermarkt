@@ -4253,7 +4253,10 @@ async function profileDbRpcRaw(env, functionName, payload) {
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
     throw new Error("Profil Supabase RPC " + functionName + " HTTP " + response.status + ": " + (detail || "response body empty"));
   }
-  return await response.json();
+  // Değer döndürmeyen (void) fonksiyonlar boş gövde döner; bu bir hata değildir (izleme her dakika yanlış alarm veriyordu).
+  const text = await response.text();
+  if (!text || !text.trim()) return null;
+  return JSON.parse(text);
 }
 
 function tmSeasonLabel(value) {
