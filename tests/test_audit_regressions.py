@@ -169,3 +169,11 @@ empty:scoreboardTtl([],"2026-01-02","2026-01-02"),past:scoreboardTtl([m("FT",-9e
     def test_home_refresh_is_part_aware(self):
         self.assertIn("const wantPart=k=>!silent||!state.partRows[k]||hotRows(state.partRows[k])||partNow-Number(state.partAt[k]||0)>=60000;", HTML)
         self.assertIn("if(j&&j.incomplete&&Array.isArray(prev)&&prev.length)", HTML)
+
+
+class ScoreboardModeRegressionTests(unittest.TestCase):
+    def test_range_rejection_switches_whole_day_once(self):
+        # ESPN tarih aralığını 400 ile reddedince her lig 2 istek harcıyor, bütçe bitip ligler boş kalıyordu.
+        self.assertIn("const SB_MODE = new Map();", WORKER)
+        self.assertIn('SB_MODE.set(date, "day")', WORKER)
+        self.assertIn("if (!SB_MODE.has(date) && order.length) { results[order[0].i] = await loadLeague(order[0].code); cursor = 1; }", WORKER)

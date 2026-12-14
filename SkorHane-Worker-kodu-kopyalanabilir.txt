@@ -405,6 +405,7 @@ async function pitchTurkeyFirstLeagueFixturesForDay(env,date){
 // vardır ve alınamayan lig için son başarılı liste gösterilir.
 const SB_BUDGET = 42;           // /fixtures parçası başına en fazla ESPN skor tablosu isteği (40 lig + 2 yedek; ek kaynaklarla <50)
 const SB_LAST = new Map();      // lig+gün -> son başarılı liste (yedek)
+const SB_MODE = new Map();      // gün -> 'day' (ESPN tarih aralığını reddettiyse o gün için tek gün biçimi)
 const SB_LIVE = ["1H","2H","HT","BT","ET","P","LIVE","INT","SUSP"], SB_DONE = ["FT","AET","PEN","AWD","WO","CANC","ABD","PST"];
 function scoreboardTtl(list, date, todayTR) {
   const rows = Array.isArray(list) ? list : [];
@@ -455,12 +456,19 @@ async function dayList(env, date, part) {
     try {
       const res = await cached(key, async () => {
         let j;
-        try { j = await scoreboardFetch(code, rangeMode, budget); }
+        const emptyTtl = date < todayTR ? 21600 : 900;
+        // ESPN bazı günlerde tarih aralığını (dün-bugün-yarın) 400 ile reddediyor. İlk reddedişte o gün için
+        // tek gün biçimine kalıcı geçilir; böylece her lig iki istek harcamaz (bütçe tükenip ligler boş kalıyordu).
+        const tryMode = async (mode) => scoreboardFetch(code, mode === "day" ? dayMode : rangeMode, budget);
+        let mode = SB_MODE.get(date) || "range";
+        try { j = await tryMode(mode); }
         catch (e) {
-          if (e && e.status === 400) {
-            try { j = await scoreboardFetch(code, dayMode, budget); }
-            catch (e2) { if (e2 && e2.status === 404) return { body: [], ttl: date < todayTR ? 21600 : 900 }; throw e2; }
-          } else if (e && e.status === 404) return { body: [], ttl: date < todayTR ? 21600 : 900 };
+          if (e && e.status === 404) return { body: [], ttl: emptyTtl };
+          if (e && e.status === 400 && mode === "range") {
+            SB_MODE.set(date, "day"); if (SB_MODE.size > 60) SB_MODE.delete(SB_MODE.keys().next().value);
+            try { j = await tryMode("day"); }
+            catch (e2) { if (e2 && (e2.status === 404 || e2.status === 400)) return { body: [], ttl: emptyTtl }; throw e2; }
+          } else if (e && e.status === 400) return { body: [], ttl: emptyTtl };
           else throw e;
         }
         const list = parse(code, j);
@@ -484,6 +492,8 @@ async function dayList(env, date, part) {
     .sort((a, b) => (b.live - a.live) || (a.i - b.i));
   const results = new Array(slice.length);
   let cursor = 0;
+  // Gün biçimi henüz bilinmiyorsa önce tek ligle yokla (paralel isteklerin hepsi reddedilen biçimle başlamasın).
+  if (!SB_MODE.has(date) && order.length) { results[order[0].i] = await loadLeague(order[0].code); cursor = 1; }
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (cursor < order.length) { const it = order[cursor++]; results[it.i] = await loadLeague(it.code); }
   }));
