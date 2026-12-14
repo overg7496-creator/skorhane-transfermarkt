@@ -2196,10 +2196,11 @@ function matchOddsAttrs(m){
   ].join(' ');
 }
 function trackedPicksHTML(){
+  if(!trackedPicks.length&&state.tab!=='track')return '';
   const logo='<img class="tracked-iddaa-logo" src="https://www.iddaa.com/images/logo-secondary.svg" alt="iddaa" loading="lazy">';
   const entries=trackedPicks.slice().sort((a,b)=>String(a.kickoff||'').localeCompare(String(b.kickoff||''))).map(p=>{
     const id=esc(p.id),finished=p.resolved===true,score=p.score?esc(p.score):'';
-    const status=p.void?'<span class="pick-result pending" title="Maç iptal edildi">—</span>':finished?(p.correct?'<span class="pick-result good" title="Seçimin doğru">✓</span>':'<span class="pick-result bad" title="Seçimin yanlış">✓</span>'):(Date.parse(p.kickoff)>Date.now()?`<span class="pick-countdown" data-pick-countdown="${id}">Başlamasına —</span>`:'<span class="pick-result pending" title="Sonuç bekleniyor">◷</span>');
+    const status=p.void?'<span class="pick-result pending" title="Maç iptal edildi">—</span>':finished?(p.correct?'<span class="pick-result good" title="Seçimin doğru">✓</span>':'<span class="pick-result bad" title="Seçimin yanlış">✕</span>'):(Date.parse(p.kickoff)>Date.now()?`<span class="pick-countdown" data-pick-countdown="${id}">Başlamasına —</span>`:'<span class="pick-result pending" title="Sonuç bekleniyor">◷</span>');
     return `<div class="tracked-pick" data-pick-row="${id}"><div class="tracked-pick-teams"><b>${esc(p.home)}</b><span> – </span><b>${esc(p.away)}</b><small>${esc(p.league||'')} ${score?'· '+score:''}</small></div><div class="tracked-pick-selection"><span>${esc(p.marketName||'Maç Sonucu')} · ${esc(p.selectionName||p.selectionId||'')}</span><b>${Number(p.odd||0).toFixed(2)}</b></div><div class="tracked-pick-status">${status}<button data-pick-remove="${id}" title="Takipten çıkar" aria-label="Takipten çıkar">×</button></div></div>`;
   }).join('');
   return `<section class="tracked-picks"><div class="tracked-picks-heading">${logo}<div><b>Takibe Aldığım Maçlar</b><small>Seçtiğin İddaa marketleri ve maç başlama sayaçları</small></div><span class="tracked-count">${trackedPicks.length}</span></div>${entries||'<div class="tracked-empty">Henüz takipte maç yok. Ana sayfadaki İddaa düğmesine basıp bir market seçtiğinde burada görünecek.</div>'}</section>`;
@@ -2865,7 +2866,7 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
     }
     const elapsed=Number(raw);
     const extra=Number(tm.extra ?? (e&&e.minute_added) ?? (e&&e.added_time) ?? (e&&e.extra) ?? 0)||0;
-    return Number.isFinite(elapsed)?elapsed:0;
+    return Number.isFinite(elapsed)?elapsed+extra:0;
   };
   const identity=e=>{
     const tm=e&&e.team&&typeof e.team==='object'?e.team:{};
@@ -2914,7 +2915,11 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
     }
     const oldTime=old.time&&typeof old.time==='object'?old.time:{};
     const nextTime=e.time&&typeof e.time==='object'?e.time:{};
-    merged.time={...oldTime,...Object.fromEntries(Object.entries(nextTime).filter(([,v])=>v!=null&&v!==''))};
+    const hasExtra=t=>t&&t.extra!=null&&t.extra!==''&&Number(t.extra)>0;
+    // "90+3" (elapsed+extra) ile "93" (mutlak) karışmasın: uzatmalı biçim varsa o korunur.
+    if(hasExtra(oldTime)&&!hasExtra(nextTime))merged.time={...oldTime};
+    else if(hasExtra(nextTime)&&!hasExtra(oldTime))merged.time={...nextTime};
+    else merged.time={...oldTime,...Object.fromEntries(Object.entries(nextTime).filter(([,v])=>v!=null&&v!==''))};
     const oldScore=old.score&&typeof old.score==='object'?old.score:{};
     const nextScore=e.score&&typeof e.score==='object'?e.score:{};
     merged.score={...oldScore,...Object.fromEntries(Object.entries(nextScore).filter(([,v])=>v!=null&&v!==''))};
@@ -2960,7 +2965,8 @@ function mergeMatchEventHistory(previousEvents,nextEvents){
       const prior=meta[i];
       if(id.eventId&&prior.eventId&&id.eventId===prior.eventId&&id.type===prior.type){candidates.push(i);continue;}
       const crossTeamOwnGoal=id.type==='goal'&&id.kind==='own'&&prior.kind==='own'&&prior.player.name&&id.player.name&&samePlayer(prior.player,id.player);
-      if(prior.type!==id.type||prior.kind!==id.kind||(!sameTeam(prior,id)&&!crossTeamOwnGoal)||Math.abs(prior.minute-id.minute)>1)continue;
+      const kindEq=prior.kind===id.kind||(id.type==='card'&&['red','second-yellow'].includes(prior.kind)&&['red','second-yellow'].includes(id.kind));
+      if(prior.type!==id.type||!kindEq||(!sameTeam(prior,id)&&!crossTeamOwnGoal)||Math.abs(prior.minute-id.minute)>2)continue;
       if(id.type==='goal'&&prior.scoreHome!=null&&prior.scoreAway!=null&&id.scoreHome!=null&&id.scoreAway!=null&&(prior.scoreHome!==id.scoreHome||prior.scoreAway!==id.scoreAway))continue;
       if(id.type==='substitution'){
         if(prior.secondary.name&&id.secondary.name&&!samePlayer(prior.secondary,id.secondary))continue;
@@ -3204,6 +3210,8 @@ function matchPressureGraphHTML(m,events){
     return Number.isFinite(minute)&&Number.isFinite(value)?{minute:Math.max(0,Math.min(120,minute)),value}:null;
   }).filter(Boolean);
   let derived=false;
+  // Gerçek baskı (momentum) verisi yoksa olaylardan tahmini eğri çizmek yanıltıcı; grafik gizlenir.
+  if(points.length<2)return '';
   if(points.length<2){
     const buckets=Array.from({length:121},()=>0),home=m&&m.teams&&m.teams.home||{},away=m&&m.teams&&m.teams.away||{};
     const eventMinute=event=>{const time=event&&event.time||{},raw=time.elapsed??(event&&event.elapsed)??(event&&event.minute)??null;const value=typeof raw==="string"?Number(String(raw).split("+")[0]):Number(raw);return Number.isFinite(value)?Math.max(0,Math.min(120,value)):null;};
@@ -3322,11 +3330,11 @@ function evHTML(m,view){
     const side=timelineItem?timelineItem.displaySide:(ownGoal?(eventSides.creditSide||item.providerCreditSide||eventSides.displaySide||item.side||eventSide(e)):(actorSide||eventSides.displaySide||item.side||eventSide(e)));
     const team=side==='away'?away.name:home.name;
     const minute=item.minuteLabel||'—';
-    const p=actor(e.player||e.scorer),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player);
+    const isSubEv=t==='subst',p=actor(isSubEv?(e.sub_out_player||e.player_out||e.player||e.scorer):(e.player||e.scorer)),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player||(isSubEv?e.assist:null));
     const name=actorName(p),assistName=actorName(assist),incomingName=actorName(incoming),goalIndex=t==='goal'&&!isFailedGoalEvent(e)?goalItems.findIndex(goal=>goal.e===e):-1;
     let title='',sub='',displayActor=p,displayName=name;
     if(t==='goal'){title=link(name,team,p.position,'event-player-white')+(ownGoal?'<span class="own-goal-tag">(K.K)</span>':'');sub=assistName?`Asist · ${link(assistName,team,assist.position,'event-player-white')}`:'';if((e.detail||'').toLowerCase().includes('missed'))sub='Kaçan penaltı';}
-    else if(t==='subst'){displayActor=incomingName?incoming:p;displayName=actorName(displayActor);title=link(displayName,team,displayActor.position,'event-sub-in')+`<small class="event-sub-out">↓ ${link(name,team,p.position,'event-sub-out-link')}</small>`;sub='Oyuncu değişikliği';}
+    else if(t==='subst'){const sameSubName=incomingName&&name&&matchPlayerKey(incomingName)===matchPlayerKey(name);displayActor=incomingName?incoming:p;displayName=actorName(displayActor);title=link(displayName,team,displayActor.position,'event-sub-in')+(name&&incomingName&&!sameSubName?`<small class="event-sub-out">↓ ${link(name,team,p.position,'event-sub-out-link')}</small>`:'');sub=incomingName&&name&&!sameSubName?'Oyuncu değişikliği':(incomingName?'Oyuna girdi':'Oyundan çıktı');}
     else {const detail=eventDetailTR(e.detail||e.comments||e.type||e.event_type||'Maç olayı');title=link(name,team,p.position,t==='card'?'event-player-white':'')||esc(detail);sub=t==='card'?esc(detail):esc(eventDetailTR(e.detail||e.comments||''));}
     const photo=eventPhoto(displayActor,displayName),half=item.minute!=null&&item.minute>45?'İkinci Yarı':'İlk Yarı';
     let separator='';if(half!==currentHalf){currentHalf=half;separator=`<div class="match-half-divider"><span>${half}</span></div>`;}
@@ -4512,8 +4520,9 @@ function statHTML(m){
   const fmt=(v,label)=>{if(v==null||v==='')return '—';const s=String(v);return /%/.test(s)||/%|yüzde|topa sahip|pas başar/i.test(label)?(/%/.test(s)?s:s+'%'):s};
   const rows=names.map(label=>{
     const h=hm.get(label),a=am.get(label),hn=num(h),an=num(a),sum=(hn!=null?Math.max(0,hn):0)+(an!=null?Math.max(0,an):0);
-    const width=sum?Math.max(4,Math.min(100,Math.round((hn||0)/sum*100))):50;
-    return `<div class="statrow"><span class="stat-home">${esc(fmt(h,label))}</span><div><div class="label">${esc(label)}</div><div class="statbar"><span style="width:${width}%"></span></div></div><span class="stat-away">${esc(fmt(a,label))}</span></div>`;
+    const hp=sum?Math.round(Math.max(0,hn||0)/sum*100):0,ap=sum?100-hp:0;
+    const lead=hn!=null&&an!=null&&hn!==an?(hn>an?'home':'away'):'';
+    return `<div class="statrow pro-stat ${lead?'lead-'+lead:''}"><div class="pro-stat-top"><span class="stat-home">${esc(fmt(h,label))}</span><span class="label">${esc(label)}</span><span class="stat-away">${esc(fmt(a,label))}</span></div><div class="pro-stat-bars"><i class="h"><u style="width:${hp}%"></u></i><i class="a"><u style="width:${ap}%"></u></i></div></div>`;
   }).join('');
   return `<div class="statrows">${rows}</div>${m.statisticsSource?'<div class="pnote">'+esc(m.statisticsSource)+'.</div>':''}`;
 }
@@ -12595,5 +12604,146 @@ function close(){if(!root)return;if(viewer){closeViewer();return}root.hidden=tru
 window.SKDISCOVER={open,close,isOpen:()=>!!root&&!root.hidden};
 })();
 </script>
+<style id="sk-design-pro">
+/* ============ SkorHane Pro tasarım sistemi ============ */
+:root{
+  --pro-bg:#0b0e13;--pro-surface:#12161d;--pro-surface-2:#181d26;--pro-surface-3:#1f2530;
+  --pro-line:rgba(255,255,255,.06);--pro-line-2:rgba(255,255,255,.1);
+  --pro-text:#eef1f6;--pro-text-2:#b9c1ce;--pro-muted:#7d8798;--pro-muted-2:#5b6576;
+  --pro-brand:#1fc16b;--pro-brand-soft:rgba(31,193,107,.14);--pro-live:#ff3d4a;--pro-live-soft:rgba(255,61,74,.14);
+  --pro-yellow:#f6c343;--pro-radius:14px;--pro-radius-sm:10px;
+  --bg:var(--pro-bg)!important;--card:var(--pro-surface)!important;--line:var(--pro-line)!important;--tx:var(--pro-text)!important;--mut:var(--pro-muted)!important;--acc:var(--pro-brand)!important;--live:var(--pro-live)!important;
+}
+html,body{background:var(--pro-bg)!important;color:var(--pro-text)}
+body{font-feature-settings:"cv11","ss01";letter-spacing:-.006em}
+.st,.sc,.big,.sm,.d,.match-event-minute,[class*="score"]{font-variant-numeric:tabular-nums}
+
+/* ---- Üst bar ---- */
+header{background:rgba(11,14,19,.86)!important;backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
+header .top{min-height:56px;padding:8px 12px!important;gap:10px!important}
+header .logo{font-size:19px!important;font-weight:800!important;letter-spacing:-.035em!important}
+header .logo b{color:var(--pro-brand)!important}
+.top-menu,.ibtn{width:38px!important;height:38px!important;border-radius:11px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;color:var(--pro-text)!important;font-size:17px!important}
+.top-searchbar{height:38px!important;border-radius:11px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;color:var(--pro-muted)!important;font-size:14px!important}
+.top-ailogo{height:38px!important;border-radius:11px!important;background:var(--pro-brand-soft)!important;border:1px solid rgba(31,193,107,.28)!important;color:var(--pro-brand)!important;box-shadow:none!important}
+
+/* ---- Tarih / filtre ---- */
+.subhead{background:var(--pro-bg)!important;padding:10px 12px 4px!important;border-bottom:0!important}
+.subhead .search{height:38px!important;border-radius:11px!important;background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;font-size:14px!important;padding:0 14px!important;color:var(--pro-text)!important;margin-bottom:10px!important}
+.subhead .search::placeholder{color:var(--pro-muted-2)}
+.dates{gap:6px!important;padding-bottom:10px!important}
+.dates .d{flex:0 0 auto;min-width:58px;padding:7px 8px!important;border-radius:12px!important;background:transparent!important;border:1px solid transparent!important;color:var(--pro-text-2)!important;font-size:13px!important;font-weight:600!important;text-align:center;line-height:1.25;box-shadow:none!important}
+.dates .d small{display:block;font-size:10.5px!important;font-weight:600;color:var(--pro-muted)!important;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.dates .d.on{background:var(--pro-surface-2)!important;border-color:var(--pro-line-2)!important;color:#fff!important}
+.dates .d.on small{color:var(--pro-brand)!important}
+.tabs{gap:4px!important;padding:3px!important;background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:12px!important;margin-bottom:6px}
+.tabs .t{flex:1 1 auto;text-align:center;padding:8px 10px!important;border-radius:9px!important;font-size:13px!important;font-weight:600!important;color:var(--pro-muted)!important;background:transparent!important;border:0!important;white-space:nowrap;box-shadow:none!important}
+.tabs .t.on{background:var(--pro-surface-3)!important;color:#fff!important}
+.tabs .t .n{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:5px;padding:0 4px;border-radius:99px;background:var(--pro-live)!important;color:#fff!important;font-size:10.5px!important;font-weight:700}
+.bar{padding:6px 16px 2px!important;font-size:11.5px!important;color:var(--pro-muted-2)!important;background:transparent!important}
+
+/* ---- Lig kartı ---- */
+.lg{margin:10px 10px 0!important;background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:var(--pro-radius)!important;box-shadow:none!important}
+.lgh{min-height:42px;padding:0 12px!important;gap:10px!important;background:transparent!important;border-bottom:1px solid var(--pro-line);font-size:13.5px!important;font-weight:700!important;color:var(--pro-text)!important}
+.lgh img{width:20px!important;height:20px!important;object-fit:contain;border-radius:4px}
+.lgh>span:not(.lgstar){font-size:12px!important;font-weight:500!important;color:var(--pro-muted)!important}
+.lgstar{margin-left:auto!important;font-size:16px!important;color:var(--pro-muted-2)!important}
+.lgstar.on{color:var(--pro-yellow)!important}
+
+/* ---- Maç satırı ---- */
+.lg .m{grid-template-columns:46px minmax(0,1fr) 30px 28px 34px!important;gap:6px!important;min-height:58px;padding:7px 10px 7px 6px!important;border-top:0!important;position:relative;background:transparent!important;transition:background .15s}
+.lg .m+.m::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--pro-line)}
+.lg .m:active{background:var(--pro-surface-2)!important}
+.lg .m .st{font-size:12px!important;font-weight:600!important;color:var(--pro-muted)!important;line-height:1.2}
+.lg .m .st.live{color:var(--pro-live)!important;font-weight:700!important}
+.lg .m .st.live:not(.nm)::after{content:"'";}
+.lg .m .st.live::before{content:"";display:block;width:6px;height:6px;margin:0 auto 4px;border-radius:50%;background:var(--pro-live);animation:proPulse 1.6s ease-in-out infinite}
+.lg .m .st.ht{color:var(--pro-yellow)!important;font-weight:700!important}
+@keyframes proPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+.lg .m .tm{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px!important;font-weight:500!important;color:var(--pro-text-2)!important;line-height:22px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg .m .tm.w{color:#fff!important;font-weight:700!important}
+.lg .m .tm img{width:18px!important;height:18px!important;flex:0 0 18px;object-fit:contain}
+.lg .m .sc{font-size:14.5px!important;font-weight:700!important;line-height:22px!important;color:#fff!important;text-align:right!important}
+.lg .m .sc.live{color:var(--pro-live)!important}
+.lg .m .fav{font-size:17px!important;color:var(--pro-muted-2)!important;text-align:center}
+.lg .m .fav.on{color:var(--pro-yellow)!important}
+.lg .m .iddaa-open-btn{width:34px!important;height:34px!important;padding:5px!important;border-radius:9px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;box-shadow:none!important}
+.lg .m .iddaa-open-btn img{width:100%!important;height:auto!important}
+.lg .m.flash{animation:proFlash 1.8s ease-out}
+@keyframes proFlash{0%{background:rgba(31,193,107,.22)}100%{background:transparent}}
+
+/* ---- Alt sayfa (maç/takım/oyuncu) ---- */
+.sheet{background:var(--pro-bg)!important}
+.sh-top{min-height:54px;padding:8px 12px!important;background:rgba(11,14,19,.88)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
+.sh-title{font-size:16px!important;font-weight:700!important;letter-spacing:-.02em}
+.sk-ai-match-open{border-radius:11px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;box-shadow:none!important}
+
+/* Skor tabelası */
+#shBody .sb{background:radial-gradient(120% 90% at 50% 0%,rgba(31,193,107,.10) 0%,rgba(31,193,107,0) 60%),var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:18px!important;margin:12px 10px 0!important;padding:16px 12px 14px!important;box-shadow:none!important}
+#shBody .sb-lg{font-size:11.5px!important;font-weight:700!important;letter-spacing:.08em!important;color:var(--pro-muted)!important;text-transform:uppercase}
+#shBody .sb .big{font-size:42px!important;font-weight:800!important;letter-spacing:-.03em!important;color:#fff!important;line-height:1!important;text-shadow:none!important}
+#shBody .sb .sm{font-size:12.5px!important;font-weight:600!important;color:var(--pro-muted)!important}
+#shBody .sb .sm .live,#shBody .sb .live{color:var(--pro-live)!important}
+#shBody .sb-t{font-size:14px!important;font-weight:700!important;color:#fff!important}
+#shBody .sb-t img{filter:none!important}
+#shBody .sb-s.live .sm,#shBody .sb-s.live .big{color:var(--pro-live)!important}
+#shBody .sb-s.live .big{color:#fff!important}
+#shBody .sb-ht{font-size:12px!important;font-weight:600!important;color:var(--pro-muted)!important;margin-top:6px}
+
+/* Sekmeler */
+#shBody .match-tabs,#shBody .stabs{position:sticky;top:0;z-index:5;background:rgba(11,14,19,.92)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--pro-line)!important;margin:10px 0 0!important;padding:0 6px!important;gap:2px!important}
+#shBody .match-tabs div,#shBody .stabs div{padding:13px 12px!important;font-size:13.5px!important;font-weight:600!important;color:var(--pro-muted)!important;border:0!important;border-bottom:2px solid transparent!important;background:transparent!important;border-radius:0!important}
+#shBody .match-tabs div.on,#shBody .stabs div.on{color:#fff!important;border-bottom-color:var(--pro-brand)!important}
+
+/* Kartlar */
+#shBody [class^="match-reference-"],#shBody .card,#shBody .match-info{background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:var(--pro-radius)!important;box-shadow:none!important}
+#shBody h3{letter-spacing:-.02em}
+#shBody>section,#shBody .match-reference-events,#shBody .match-reference-scoreflow{margin-left:10px!important;margin-right:10px!important}
+#shBody .match-event-minute{margin-top:4px!important;background:var(--pro-bg);padding:0 4px;border-radius:6px;position:relative;z-index:1}
+
+/* Olay akışı */
+#shBody .match-events-heading h3{font-size:16px!important;font-weight:700!important}
+#shBody .match-half-divider span{font-size:11px!important;letter-spacing:.1em!important;color:var(--pro-muted)!important}
+#shBody .match-event-row{padding:8px 0!important}
+#shBody .match-event-copy b{font-size:14px!important;font-weight:700!important}
+#shBody .match-event-copy small{font-size:12px!important;color:var(--pro-muted)!important}
+#shBody .match-event-minute{font-size:12px!important;font-weight:700!important;color:var(--pro-text-2)!important}
+#shBody .match-goal-score{background:var(--pro-brand-soft)!important;color:var(--pro-brand)!important;border-radius:6px!important;padding:1px 6px!important;font-size:12px!important}
+#shBody .event-sub-in{color:var(--pro-brand)!important}
+#shBody .event-sub-out,#shBody .event-sub-out-link{color:#ff7a84!important}
+
+
+/* Zaman çizgisi: ince, sakin eksen */
+#shBody .match-flow-axis,#shBody .match-flow-track{height:26px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;border-radius:8px!important}
+#shBody .match-flow-tick{color:var(--pro-muted)!important;font-size:9.5px!important;font-weight:600}
+#shBody .match-flow-tick i{background:var(--pro-line-2)!important}
+#shBody .match-flow-team b,#shBody .match-flow-teams b{font-size:13px!important;font-weight:700!important}
+#shBody{background:transparent!important}
+html body #sheet.sheet{background:var(--pro-bg)!important;background-image:none!important}
+#shBody .match-flow-tick b{background:var(--pro-surface-2)!important;color:var(--pro-muted)!important;border-radius:4px}
+
+/* İstatistik: iki taraflı çubuk */
+#shBody .statrows{padding:6px 12px 12px!important;margin:12px 10px 0;background:var(--pro-surface);border:1px solid var(--pro-line);border-radius:var(--pro-radius)}
+#shBody .statrow.pro-stat{display:block!important;padding:11px 2px!important;border-bottom:1px solid var(--pro-line)!important}
+#shBody .statrow.pro-stat:last-child{border-bottom:0!important}
+#shBody .pro-stat-top{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;margin-bottom:8px}
+#shBody .pro-stat-top .label{font-size:13px;font-weight:500;color:var(--pro-text-2);text-align:center}
+#shBody .pro-stat-top .stat-home,#shBody .pro-stat-top .stat-away{font-size:14px;font-weight:700;color:var(--pro-text-2)!important;justify-self:start;padding:2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
+#shBody .pro-stat-top .stat-away{justify-self:end}
+#shBody .pro-stat.lead-home .stat-home{background:var(--pro-brand);color:#04140b!important}
+#shBody .pro-stat.lead-away .stat-away{background:#3d8bff;color:#fff!important}
+#shBody .pro-stat-bars{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#shBody .pro-stat-bars i{height:6px;border-radius:99px;background:var(--pro-surface-3);overflow:hidden;display:flex}
+#shBody .pro-stat-bars i.h{justify-content:flex-end}
+#shBody .pro-stat-bars u{display:block;height:100%;border-radius:99px;background:var(--pro-muted-2)}
+#shBody .pro-stat.lead-home .pro-stat-bars i.h u{background:var(--pro-brand)}
+#shBody .pro-stat.lead-away .pro-stat-bars i.a u{background:#3d8bff}
+/* Genel */
+.empty{color:var(--pro-muted)!important;background:transparent!important}
+.chips .chip,.chip{border-radius:99px!important;border:1px solid var(--pro-line-2)!important;background:transparent!important;color:var(--pro-text-2)!important;font-weight:600!important}
+.chips .chip.on,.chip.on{background:var(--pro-text)!important;color:#0b0e13!important;border-color:var(--pro-text)!important}
+.ft{color:var(--pro-muted-2)!important;font-size:11px!important}
+::selection{background:rgba(31,193,107,.35)}
+</style>
 </body>
 </html>
