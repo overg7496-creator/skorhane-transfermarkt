@@ -190,7 +190,7 @@ async function cachedPersist(env, key, producer) {
 // Kaynak hesaplar herkese açık "profesyonel" (işletme/içerik üretici) hesap olmalı; kişisel hesaplar Meta tarafından döndürülmez.
 const IG_SOURCES = [
   ["zpor","ZPOR"],["spor","SPOR"],["trtspor","TRT Spor"],["kafasports","KAFA SPORTS"],["sportsdigitale","Sports Digitale"],
-  ["yagizsabuncuoglu","Yağız Sabuncuoğlu"],["aspor","A Spor"],["beinsports_tr","beIN SPORTS Türkiye"],["transfermarkt.tr","Transfermarkt Türkiye"],
+  ["yagizsabuncuoglu","Yağız Sabuncuoğlu"],["aspor","A Spor"],["beinsportstr","beIN SPORTS Türkiye"],["transfermarkt.com.tr","Transfermarkt Türkiye"],
   ["futbolarena","Futbol Arena"],["ertansuzgun","Ertan Süzgün"],["tivibuspor","Tivibu Spor"],["fabrizioromano","Fabrizio Romano"],
   ["uefa","UEFA"],["championsleague","UEFA Champions League"],["europaleague","UEFA Europa League"]
 ];
