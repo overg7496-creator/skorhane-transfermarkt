@@ -149,6 +149,106 @@ async function cached(key, producer) {
     throw error;
   }
 }
+// ---------- İzleme (sağlayıcı sağlığı + canlı veri güncelliği) ----------
+// Ücretsiz altyapıyla: sayaçlar isolate belleğinde dakika kovalarında toplanır; en fazla dakikada bir kez TEK bir
+// Supabase RPC çağrısıyla (sk_monitor_record) yazılır. Hata metinlerinden anahtar/token ve sorgu dizesi temizlenir.
+const MON = { buckets: new Map(), lastFlush: Date.now(), flushing: false, env: null, quota: null, startedAt: Date.now() };
+const LIVE_TRACK = new Map(); // maç kimliği -> { sig, changedAt, seenAt, ... }
+let LIVE_DIRTY = false;
+const LIVE_STALE_MS = { HT: 22 * 60e3, BT: 22 * 60e3, P: 15 * 60e3, INT: Infinity, SUSP: Infinity };
+const LIVE_STALE_DEFAULT_MS = 8 * 60e3;
+function monSafeText(value, max = 200) {
+  return String(value == null ? "" : value)
+    .replace(/(Bearer\s+)[\w.\-~+/=]+/gi, "$1***")
+    .replace(/((?:api[_-]?key|access_token|token|apikey|key|secret)["']?\s*[=:]\s*["']?)[^\s&"',}]+/gi, "$1***")
+    .replace(/eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}/g, "***")
+    .slice(0, max);
+}
+function monScope(scope) { return monSafeText(String(scope || "").replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, ""), 80); }
+function monErrorText(error) { return monSafeText((error && error.status ? "HTTP " + error.status + " " : "") + (error && error.message || error || "")); }
+function monRecord(provider, ms, ok, scope, error) {
+  try {
+    const bucket = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString(), key = bucket + "|" + provider;
+    let row = MON.buckets.get(key);
+    if (!row) { row = { bucket, provider, ok: 0, fail: 0, total_ms: 0, max_ms: 0, last_error: "", last_scope: "" }; MON.buckets.set(key, row); }
+    if (ok) row.ok++; else { row.fail++; row.last_error = monErrorText(error); row.last_scope = monScope(scope); }
+    const t = Math.max(0, Math.round(Number(ms) || 0)); row.total_ms += t; row.max_ms = Math.max(row.max_ms, t);
+    if (MON.buckets.size > 400) MON.buckets.delete(MON.buckets.keys().next().value);
+  } catch (_) {}
+  monMaybeFlush(false);
+}
+async function monTimed(provider, scope, fn, isOutage = () => true) {
+  const t0 = Date.now();
+  try { const out = await fn(); monRecord(provider, Date.now() - t0, true, scope); return out; }
+  catch (error) { monRecord(provider, Date.now() - t0, !isOutage(error), scope, error); throw error; }
+}
+function liveTrackSnapshot() {
+  const now = Date.now(), rows = [];
+  for (const [id, t] of LIVE_TRACK) {
+    if (now - t.seenAt > 15 * 60e3) { LIVE_TRACK.delete(id); continue; }
+    rows.push({ id, league: t.league, label: t.label, status: t.status, elapsed: t.elapsed, score: t.score,
+      changed_at: new Date(t.changedAt).toISOString(), seen_at: new Date(t.seenAt).toISOString(), stale: !!t.stale });
+  }
+  return rows.slice(0, 200);
+}
+async function monWrite(env, stats, live) {
+  // Kendi isteği ölçülmez (sonsuz döngü olmasın); doğrudan PostgREST çağrısı.
+  const config = profileSupabaseConfig(env);
+  const r = await fetch(config.base + "/rest/v1/rpc/sk_monitor_record", {
+    method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { apikey: config.key, Authorization: "Bearer " + config.key, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ p_stats: stats, p_live: live })
+  });
+  if (!r.ok) throw new Error("sk_monitor_record HTTP " + r.status);
+}
+function monMaybeFlush(force) {
+  if (MON.flushing || !MON.env) return null;
+  if (!force && Date.now() - MON.lastFlush < 60000) return null;
+  if (!MON.buckets.size && !LIVE_DIRTY) return null;
+  let config; try { config = profileSupabaseConfig(MON.env); } catch (_) { return null; }
+  if (!config || !config.base || !config.key) return null;
+  const stats = [...MON.buckets.values()], live = LIVE_DIRTY ? liveTrackSnapshot() : [];
+  MON.buckets.clear(); LIVE_DIRTY = false; MON.lastFlush = Date.now(); MON.flushing = true;
+  const task = monWrite(MON.env, stats, live).catch(() => {
+    // Yazılamadıysa sayaçlar kaybolmasın: bir sonraki denemeye geri konur (sınırlı).
+    for (const row of stats.slice(-120)) { const k = row.bucket + "|" + row.provider; if (!MON.buckets.has(k)) MON.buckets.set(k, row); }
+  }).finally(() => { MON.flushing = false; });
+  try { if (CUR_CTX && typeof CUR_CTX.waitUntil === "function") { CUR_CTX.waitUntil(task); return task; } } catch (_) {}
+  return task;
+}
+// Canlı maç güncellik izleyicisi: skor/durum/dakika belirli süre değişmezse maç "veri gecikiyor" işaretlenir.
+// Sağlayıcıdan kopan liglerde son iyi veri gösterilirse maçlar "eski veri" olarak işaretlenir (canlı gibi sunulmaz).
+function liveTrackFixtures(list) {
+  const now = Date.now();
+  for (const m of list || []) {
+    try {
+      const f = m && m.fixture || {}, st = String(f.status && f.status.short || "");
+      if (!SB_LIVE.includes(st)) { if (LIVE_TRACK.delete(String(f.id))) LIVE_DIRTY = true; continue; }
+      const id = String(f.id), elapsed = f.status && f.status.elapsed != null ? Number(f.status.elapsed) : null;
+      const score = (m.goals && m.goals.home != null ? m.goals.home : "-") + "-" + (m.goals && m.goals.away != null ? m.goals.away : "-");
+      const sig = st + "|" + elapsed + "|" + score + "|" + (f.status && f.status.extra || "");
+      let t = LIVE_TRACK.get(id);
+      if (!t || t.sig !== sig) { t = Object.assign(t || {}, { sig, changedAt: now }); LIVE_TRACK.set(id, t); }
+      Object.assign(t, { seenAt: now, status: st, elapsed: Number.isFinite(elapsed) ? elapsed : null, score,
+        league: String(m.league && (m.league.code || m.league.id || m.league.name) || "").slice(0, 40),
+        label: String((m.teams && m.teams.home && m.teams.home.name || "") + " - " + (m.teams && m.teams.away && m.teams.away.name || "")).slice(0, 120) });
+      const limit = LIVE_STALE_MS[st] != null ? LIVE_STALE_MS[st] : LIVE_STALE_DEFAULT_MS;
+      t.stale = now - t.changedAt > limit;
+      if (t.stale) { f.dataStale = true; f.staleSince = new Date(t.changedAt).toISOString(); f.staleReason = "no-change"; }
+      else if (f.staleReason === "no-change") { delete f.dataStale; delete f.staleSince; delete f.staleReason; }
+      LIVE_DIRTY = true;
+    } catch (_) {}
+  }
+  if (LIVE_TRACK.size > 1500) LIVE_TRACK.delete(LIVE_TRACK.keys().next().value);
+}
+function markListStale(list, sinceMs) {
+  const since = new Date(sinceMs || Date.now()).toISOString();
+  return (list || []).map(m => {
+    const st = String(m && m.fixture && m.fixture.status && m.fixture.status.short || "");
+    if (!SB_LIVE.includes(st) && !["NS", "TBD"].includes(st)) return m; // biten maç skoru değişmez
+    return { ...m, fixture: { ...m.fixture, dataStale: true, staleSince: since, staleReason: "provider" } };
+  });
+}
 // ---------- Kalıcı önbellek (Supabase sk_response_cache) ----------
 // MEM yalnızca tek bir Cloudflare isolate'ında yaşar ve isolate yeniden başlayınca
 // silinir. Bu yüzden istatistikler "bir görünüp sonra kayboluyordu". Yavaş/ağır
@@ -207,8 +307,10 @@ async function igFetchAccount(env, username) {
   // "IG..." ile başlayan anahtar = Instagram Girişi API'si (graph.instagram.com, /me); diğerleri Facebook Girişi (graph.facebook.com).
   const igLogin = /^IG/.test(String(env.IG_ACCESS_TOKEN || ""));
   const url = (igLogin ? "https://graph.instagram.com/v21.0/me" : "https://graph.facebook.com/v21.0/" + encodeURIComponent(env.IG_USER_ID)) + "?fields=" + encodeURIComponent(fields) + "&access_token=" + encodeURIComponent(env.IG_ACCESS_TOKEN);
+  const t0 = Date.now();
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   const j = await r.json().catch(() => ({}));
+  monRecord("instagram", Date.now() - t0, r.ok, "business_discovery", r.ok ? null : new Error("HTTP " + r.status + " " + ((j.error && j.error.code) || "")));
   if (!r.ok || !j.business_discovery) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
   const bd = j.business_discovery, media = (bd.media && bd.media.data) || [];
   return media.map((m) => ({
@@ -435,7 +537,9 @@ async function scoreboardFetch(code, dates, budget) {
     if (budget.left <= 0 || (i > 0 && budget.left <= budget.pending)) { const e = last || new Error("BUDGET"); e.budget = true; throw e; }
     budget.left--;
     try {
-      const r = await fetch(hosts[i] + code + "/scoreboard?dates=" + dates, { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } });
+      const t0 = Date.now();
+      const r = await fetch(hosts[i] + code + "/scoreboard?dates=" + dates, { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } }).catch(e => { monRecord("espn", Date.now() - t0, false, "scoreboard/" + code, e && e.name === "TimeoutError" ? new Error("ESPN zaman aşımı") : e); throw e; });
+      monRecord("espn", Date.now() - t0, r.ok || r.status === 404 || r.status === 400, "scoreboard/" + code, r.ok ? null : new Error("ESPN HTTP " + r.status));
       if (r.ok) return await r.json();
       last = new Error("ESPN HTTP " + r.status); last.status = r.status;
       if (r.status === 404 || r.status === 400) throw last;
@@ -481,14 +585,14 @@ async function dayList(env, date, part) {
         const list = parse(code, j);
         return { body: list, ttl: scoreboardTtl(list, date, todayTR) };
       });
-      if (res.state === "STALE") staleLeagues++;
+      if (res.state === "STALE") { staleLeagues++; return markListStale(res.body, (SB_LAST.get(lastKey) || {}).at); }
       SB_LAST.set(lastKey, { at: Date.now(), list: res.body });
       if (SB_LAST.size > 2000) SB_LAST.delete(SB_LAST.keys().next().value);
       return res.body;
     } catch (e) {
       if (e && e.status === 404) return [];
       const prev = SB_LAST.get(lastKey);
-      if (prev && Date.now() - prev.at < 6 * 3600e3) { staleLeagues++; return prev.list; }
+      if (prev && Date.now() - prev.at < 6 * 3600e3) { staleLeagues++; return markListStale(prev.list, prev.at); }
       failedLeagues++;
       { const r = String(e && (e.budget ? "BUDGET:" : "") + (e && e.message || e)).slice(0, 60); failReasons[r] = (failReasons[r] || 0) + 1; }
       return [];
@@ -512,6 +616,7 @@ async function dayList(env, date, part) {
     pitchTff1Fixtures=results[1].status==="fulfilled"?results[1].value:[];
   }
   const out = dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
+  if (date === todayTR) liveTrackFixtures(out);
   out.failedLeagues = failedLeagues;
   out.staleLeagues = staleLeagues;
   out.failReasons = failReasons;
@@ -2127,12 +2232,21 @@ const PITCH_LEADER_PAGE_SIZE = 20;
 const pitchApiKey = env => env && env.PITCH_API_KEY || "";
 const pitchNorm = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 async function pitchApiJSON(env, path) {
+  // Uygulama verisi olmayan yanıtlar (planda olmayan lig, analiz yayımlanmamış, 404) kesinti sayılmaz.
+  return monTimed("pitchapi", path, () => pitchApiJSONRaw(env, path), error => !(error && (error.status === 404 || error.code === "PLAN_UPGRADE_REQUIRED" || error.code === "ANALYTICS_UNAVAILABLE")));
+}
+async function pitchApiJSONRaw(env, path) {
   const key = pitchApiKey(env);
   if (!key) throw new Error("PitchAPI için PITCH_API_KEY gizli değişkeni gerekli.");
   const r = await fetch(PITCH_API_BASE + path, {
     headers: { "X-API-KEY": key, Accept: "application/json" },
     signal: AbortSignal.timeout(18000),
   });
+  try {
+    // Kota bilgisi başlıklarda yayınlanıyorsa saklanır (değer uydurulmaz).
+    const q = {}; if (r.headers && r.headers.forEach) r.headers.forEach((v, k) => { if (/ratelimit|quota|x-requests/i.test(k)) q[k] = String(v).slice(0, 40); });
+    if (Object.keys(q).length) MON.quota = { headers: q, at: new Date().toISOString() };
+  } catch (_) {}
   let payload = {};
   try { payload = await r.json(); } catch (_) {}
   if (!r.ok) {
@@ -3932,6 +4046,9 @@ function profileSupabaseConfig(env) {
 }
 
 async function profileDbRows(env, query) {
+  return monTimed("supabase", String(query).split("?")[0], () => profileDbRowsRaw(env, query));
+}
+async function profileDbRowsRaw(env, query) {
   const config = profileSupabaseConfig(env);
   let lastError = null;
   const retryableStatuses = new Set([408,429,500,502,503,504,520,521,522,523,524]);
@@ -4109,6 +4226,9 @@ function transfermarktClubLogoUrl(id) {
     : "";
 }
 async function profileDbRpc(env, functionName, payload) {
+  return monTimed("supabase", "rpc/" + functionName, () => profileDbRpcRaw(env, functionName, payload));
+}
+async function profileDbRpcRaw(env, functionName, payload) {
   const config = profileSupabaseConfig(env);
   const response = await fetch(config.base + "/rest/v1/rpc/" + encodeURIComponent(functionName), {
     method: "POST",
@@ -12424,15 +12544,46 @@ async function pitchCronTick(env) {
 }
 
 export default {
-  async scheduled(event, env, executionCtx) { executionCtx.waitUntil(pitchCronTick(env)); },
+  async scheduled(event, env, executionCtx) {
+    MON.env = env; CUR_CTX = executionCtx || null;
+    executionCtx.waitUntil(pitchCronTick(env).finally(() => monMaybeFlush(true)));
+  },
   async fetch(request, env, executionCtx) {
-    CUR_CTX = executionCtx || null;
+    CUR_CTX = executionCtx || null; MON.env = env;
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url), p = url.pathname, q = url.searchParams;
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     try {
       let res;
-      if (p === "/pitch-league-catalog") {
+      if (p === "/admin/health") {
+        // Yalnız yönetici: Cloudflare gizli değişkeni ADMIN_TOKEN tanımlı değilse uç yoktur (404). Anahtar başlıkta gelir,
+        // URL'de taşınmaz; sabit süreli karşılaştırılır. Yanıt önbelleğe alınmaz.
+        const want = String(env.ADMIN_TOKEN || ""), got = String(request.headers.get("x-admin-token") || "");
+        let same = want.length >= 16 && got.length === want.length;
+        if (same) { let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i); same = diff === 0; }
+        if (!same) return json({ error: "Bulunamadı." }, 404, { "Cache-Control": "no-store" });
+        const t0 = Date.now();
+        const timed = async (fn) => { const s0 = Date.now(); try { return { ok: true, ms: Date.now() - s0, value: await fn(), took: 0 }; } catch (e) { return { ok: false, ms: Date.now() - s0, error: monErrorText(e) }; } };
+        const [summary, checks, coverage, cron] = await Promise.all([
+          timed(async () => profileDbRpc(env, "sk_health_summary", {})),
+          timed(async () => (await cached("health:datachecks:v1", async () => ({ body: await profileDbRpc(env, "sk_health_data_checks", {}), ttl: 600 }))).body),
+          timed(async () => (await cached("health:coverage:v1", async () => ({ body: await profileDbRpc(env, "sk_health_league_coverage", {}), ttl: 1800 }))).body),
+          timed(async () => { const st = await persistGet(env, "pitch:cron-state:v1"); return st && st.body || null; })
+        ]);
+        const stored = new Set((Array.isArray(coverage.value) ? coverage.value : []).map(x => x.league));
+        const notStored = PITCH_CRON_LEAGUES.filter(code => !stored.has(code));
+        const staleLeaguesInStore = (Array.isArray(coverage.value) ? coverage.value : []).filter(x => Number(x.days_since_last) > 14).map(x => x.league);
+        return json({
+          generatedAt: new Date().toISOString(), tookMs: Date.now() - t0,
+          worker: { isolateUptimeSec: Math.round((Date.now() - MON.startedAt) / 1000), pendingBuckets: MON.buckets.size, trackedLiveInIsolate: LIVE_TRACK.size, cron: "* * * * *" },
+          supabase: { ok: summary.ok, ms: summary.ms, error: summary.error || "" },
+          pitchQuota: MON.quota || { note: "PitchAPI yanıt başlıklarında kota bilgisi görülmedi." },
+          summary: summary.value || null, dataChecks: checks.value || { error: checks.error },
+          coverage: { storedLeagues: stored.size, cronLeagues: PITCH_CRON_LEAGUES.length, cronLeaguesNotStored: notStored, storedButQuiet14d: staleLeaguesInStore, leagues: coverage.value || [] },
+          cronState: cron.value
+        }, 200, { "Cache-Control": "no-store" });
+      }
+      else if (p === "/pitch-league-catalog") {
         let listingError="";
         let raw=[];
         try{
