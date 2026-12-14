@@ -13439,7 +13439,10 @@ function skHealthHTML(){
     const cov=d.coverage||{};
     h+='<div class="skh-card"><h4>Lig kapsamı</h4>'+kv('Depoda maçı olan lig',cov.storedLeagues??'—')+kv('Otomatik işlenen lig (cron)',cov.cronLeagues??'—')+kv('Cron listesinde olup depoda maçı olmayan',(cov.cronLeaguesNotStored||[]).length,(cov.cronLeaguesNotStored||[]).length?'skh-warn':'skh-ok')+((cov.cronLeaguesNotStored||[]).length?'<small>'+esc(cov.cronLeaguesNotStored.join(', '))+'</small>':'')+kv('14 günden uzun süredir yeni maç gelmeyen',(cov.storedButQuiet14d||[]).length,(cov.storedButQuiet14d||[]).length?'skh-warn':'skh-ok')+((cov.storedButQuiet14d||[]).length?'<small>'+esc(cov.storedButQuiet14d.join(', '))+'</small>':'');
     const lg=(cov.leagues||[]),withRating=lg.filter(x=>Number(x.rating_share)>=.5).length;h+=kv('Oyuncu puanı yayınlanan lig (depoda ≥%50)',withRating+' / '+lg.length)+'</div>';
-    const cs=d.cronState||{};h+='<div class="skh-card"><h4>Arka plan işleme</h4>'+kv('Son işlenen',cs.last?esc(cs.last.code)+' · '+esc(fmt(cs.last.at)):'—')+(cs.lastError?'<small class="skh-warn">Son hata: '+esc(cs.lastError)+'</small>':'')+'</div>';
+    const cs=d.cronState||{};h+='<div class="skh-card"><h4>Arka plan işleme</h4>'+kv('İşlenen lig',cs.leagueCount??'—')+kv('Son işlenen',cs.last?esc(cs.last.code)+' · '+esc(fmt(cs.last.at)):'—')+(cs.lastError?'<small class="skh-warn">Son hata: '+esc(cs.lastError)+'</small>':'')+'</div>';
+    const L=cs.leagues||{},codes=Object.keys(L).sort();
+    if(codes.length){const bad=codes.filter(c=>L[c].error),checked=codes.length;
+      h+='<div class="skh-card"><h4>77 lig kapsam raporu</h4>'+kv('Kontrol edilen lig',checked+' / '+(cs.leagueCount||77))+kv('Hatalı lig',bad.length,bad.length?'skh-warn':'skh-ok')+codes.map(c=>{const x=L[c];return '<small class="'+(x.error?'skh-warn':'')+'">• '+esc(c)+' · '+(x.season?esc(x.season)+' · ':'')+(x.completed!=null?esc(x.stored??'?')+'/'+esc(x.completed)+' maç depoda':'')+(x.error?' · HATA: '+esc(x.error):'')+' · '+esc(fmt(x.at))+'</small>'}).join('<br>')+'</div>'}
     const q=d.pitchQuota||{};h+='<div class="skh-card"><h4>PitchAPI kota</h4>'+(q.headers?Object.entries(q.headers).map(([k,v])=>kv(k,esc(v))).join(''):'<small>'+esc(q.note||'Bilgi yok')+'</small>')+'</div>';
   }
   return h+'</div></div>';

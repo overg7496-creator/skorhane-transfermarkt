@@ -1,0 +1,6 @@
+-- Canlı veritabanına MCP ile uygulandı (2026-12-15):
+-- 1) pitch_dedupe_player_lines_20261215: aynı maç + aynı takım + aynı (sk_norm) isimli yinelenen oyuncu satırları
+--    temizlendi (155 maç, 320 satır). Özgün satırlar sk_pitch_matches_lines_backup_20261215 tablosunda yedekli.
+-- 2) pitch_player_queries_one_line_per_match: sk_pitch_player_any / sk_pitch_player maç başına tek satır döndürür
+--    (distinct on match_id, resmî puanı olan satır öncelikli).
+-- 3) sk_health_data_checks: dup_name_lines, matches_over_22_starters, matches_without_minutes eklendi.
