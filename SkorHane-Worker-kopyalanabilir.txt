@@ -2510,6 +2510,14 @@ function normalizedSeasons(league) {
   }
   return [...new Set(values)];
 }
+let PITCH_SHARED_META_NAMES = null;
+function pitchSharedMetaNames() {
+  if (PITCH_SHARED_META_NAMES) return PITCH_SHARED_META_NAMES;
+  const count = new Map();
+  for (const m of LEAGUES) { const n = pitchNorm(m[2]); count.set(n, (count.get(n) || 0) + 1); }
+  PITCH_SHARED_META_NAMES = new Set([...count].filter(([, n]) => n > 1).map(([name]) => name));
+  return PITCH_SHARED_META_NAMES;
+}
 async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOverride = null, excludeIds = null) {
   code = canonicalPitchLeagueCode(code);
   const meta = META[code];
@@ -2520,7 +2528,10 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOv
   const body = Array.isArray(catalogueOverride) ? catalogueOverride : listing.body;
   const all = Array.isArray(body) ? body : (body && (body.leagues || body.data && body.data.leagues)) || [];
   const wanted = String(requestedYear || "");
-  const aliases = [meta[2], ...(PITCH_LEAGUE_ALIASES[code] || []), ...(PITCH_EXTRA_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
+  // Denetim (77 lig): uygulamadaki Türkçe görünen ad birçok ligde ortak ("Süper Lig" 8 lig, "Premier Lig" 9 lig...).
+  // Ortak ad sağlayıcı eşleşmesinde kullanılırsa başka ülkenin ligi yakalanıyor ve Süper Lig katalogdan düşüyordu.
+  // Ortak adlar eşleşmeye katılmaz; her ligin kendi sağlayıcı takma adları kullanılır.
+  const aliases = [...(pitchSharedMetaNames().has(pitchNorm(meta[2])) ? [] : [meta[2]]), ...(PITCH_LEAGUE_ALIASES[code] || []), ...(PITCH_EXTRA_LEAGUE_ALIASES[code] || [])].map(pitchNorm).filter(Boolean);
   const matches = all.filter(item => item && item.id && aliases.includes(pitchNorm(item.name)) && !(excludeIds && excludeIds.has(String(item.id))));
   let expectedCountry = PITCH_COUNTRY_CODES[pitchNorm(meta[3])] || "";
   const regionCodes = new Set(["UEFA","EUROPE","EUR","EU","INTERNATIONAL","INT","WORLD","CONMEBOL","CONCACAF","AFC","CAF","ASIA","AFRICA"]);
@@ -2568,7 +2579,9 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOv
     });
     candidates=[candidates[0]];
   }
-  const league=candidates[0],seasons=normalizedSeasons(league);
+  const league=candidates[0];
+  if(!league)throw new Error("PitchAPI'de "+meta[2]+" ("+code+") için eşleşen lig bulunamadı.");
+  const seasons=normalizedSeasons(league);
   if(!seasons.length&&league.season)seasons.push(String(league.season));
   seasons.sort((a,b)=>(Number((b.match(/\d{4}/)||[])[0])||0)-(Number((a.match(/\d{4}/)||[])[0])||0));
   return {
@@ -8566,6 +8579,41 @@ async function pitchApplyStandingZones(env, code, year, tables) {
     for (const r of tables[0].rows) if (byRank.has(Number(r.rank))) r.desc = byRank.get(Number(r.rank));
   } catch (_) {}
 }
+const PITCH_H2H_FIRST_LEAGUES = new Set(["tur.1","tur.2","esp.1","esp.2","ita.1","ita.2","gre.1","por.1","cyp.1","bel.1"]);
+function applyHeadToHead(rows, items) {
+  const keyOf = t => String(t && (t.id || t.team_id || t.name) || "");
+  const res = [];
+  for (const m of items || []) {
+    const hg = Number(m.score_home ?? m.home_score ?? (m.score && m.score.home)), ag = Number(m.score_away ?? m.away_score ?? (m.score && m.score.away));
+    if (!Number.isFinite(hg) || !Number.isFinite(ag)) continue;
+    res.push({ h: keyOf(m.home_team || {}), a: keyOf(m.away_team || {}), hg, ag });
+  }
+  let i = 0;
+  while (i < rows.length) {
+    let j = i + 1; while (j < rows.length && rows[j].points === rows[i].points) j++;
+    if (j - i > 1) {
+      const group = rows.slice(i, j), keys = new Set(group.map(r => String(r.team.id || r.team.name)));
+      const games = res.filter(g => keys.has(g.h) && keys.has(g.a));
+      const pairCount = new Map(); for (const g of games) { const k = [g.h, g.a].sort().join("|"); pairCount.set(k, (pairCount.get(k) || 0) + 1); }
+      const pairs = group.length * (group.length - 1) / 2;
+      const complete = pairCount.size === pairs && [...pairCount.values()].every(n => n >= 2);
+      if (complete) {
+        const mini = new Map([...keys].map(k => [k, { pts: 0, gd: 0, gf: 0 }]));
+        for (const g of games) {
+          const H = mini.get(g.h), A = mini.get(g.a);
+          H.gf += g.hg; A.gf += g.ag; H.gd += g.hg - g.ag; A.gd += g.ag - g.hg;
+          if (g.hg > g.ag) H.pts += 3; else if (g.hg < g.ag) A.pts += 3; else { H.pts++; A.pts++; }
+        }
+        const k = r => mini.get(String(r.team.id || r.team.name));
+        group.sort((x, y) => k(y).pts - k(x).pts || k(y).gd - k(x).gd || y.diff - x.diff || y.goalsFor - x.goalsFor || x.team.name.localeCompare(y.team.name, "tr"));
+        for (const r of group) r.tiebreak = "ikili averaj";
+        rows.splice(i, j - i, ...group);
+      }
+    }
+    i = j;
+  }
+  return rows;
+}
 async function pitchTeamStandingsForCode(env, code, year) {
   const league=await pitchLeagueForCode(env,code,year),allMatches=await pitchLeagueMatches(env,league.id,league.season,"all"),matches=allMatches.filter(pitchIsCompletedMatch);
   const leaguePhase=["uefa.champions","uefa.europa","uefa.europa.conf"].includes(code);
@@ -8628,6 +8676,10 @@ async function pitchTeamStandingsForCode(env, code, year) {
       add(home,hg,ag);add(away,ag,hg);
     }
     const rows=[...table.values()].sort((a,b)=>b.points-a.points||b.diff-a.diff||b.goalsFor-a.goalsFor||a.team.name.localeCompare(b.team.name,"tr"));
+    // Lige özgü eşitlik kuralı: bu liglerde puan eşitliğinde önce ikili averaj (aralarındaki maçlarda puan, sonra averaj)
+    // uygulanır. Yalnız eşit puanlı takımların her ikisi birbiriyle iki maçını da oynadıysa devreye girer; aksi halde
+    // (sezonun ilk yarısı gibi) genel averaj kullanılır. Kontrol: tur.1 ve eng.1 tablosu ESPN resmî tablosuyla birebir aynı.
+    if(PITCH_H2H_FIRST_LEAGUES.has(code))applyHeadToHead(rows,items);
     rows.forEach((row,index)=>row.rank=index+1);return {name,rows};
   };
   let tables=[],tableType="league",message="",rounds=[];
@@ -10965,8 +11017,12 @@ async function pitchCompactMatchLines(env, match) {
   }
   const advById = new Map(), advByName = new Map();
   for (const row of advancedRows) { const pid = pidOf(row), nm = nameOf(row); if (pid) advById.set(pid, row); if (nm) advByName.set(pitchNorm(nm), row); }
-  const merged = standardRows.slice(), seen = new Set(standardRows.map(pidOf));
-  for (const row of advancedRows) { const pid = pidOf(row); if (pid && !seen.has(pid)) merged.push(row); }
+  // Denetim (gerçek veri): PitchAPI aynı oyuncuyu bazı maçlarda standart ve gelişmiş listede FARKLI oyuncu kimliğiyle
+  // gönderiyor. Eskiden ikisi ayrı oyuncu sayılıyordu (155 maçta 320 yinelenen satır, "ilk 11" 23-30 kişi).
+  // Gelişmiş satır, aynı takımda aynı isimli standart satır varsa ayrı oyuncu olarak eklenmez (advByName ile birleşir).
+  const sameKey = row => teamIdOf(row) + "|" + pitchNorm(nameOf(row));
+  const merged = standardRows.slice(), seen = new Set(standardRows.map(pidOf)), seenName = new Set(standardRows.map(sameKey));
+  for (const row of advancedRows) { const pid = pidOf(row); if (pid && !seen.has(pid) && !seenName.has(sameKey(row))) { merged.push(row); seenName.add(sameKey(row)); } }
   const ratingKeys = ["rating", "rating_title", "average_rating"];
   const validRating = value => { const n = Number(value); return value != null && Number.isFinite(n) && n > 0 && n <= 10 ? Number(n.toFixed(2)) : null; };
   let anyOfficial = merged.some(row => validRating(pitchMetricValue(row, ratingKeys)) != null || validRating(pitchMetricValue(advById.get(pidOf(row)) || {}, ratingKeys)) != null);
@@ -11049,9 +11105,10 @@ async function pitchIngestLeague(env, code, year, maxMatches = 8) {
   const known = new Set((await profileDbRpc(env, "sk_pitch_known", { p_code: code, p_year: Number(year) })) || []);
   const failKey = "pitch:ingest-fail:v1:" + code + ":" + year;
   let failed0 = {};
-  try { const f = await persistGet(env, failKey); if (f && f.body && typeof f.body === "object") failed0 = f.body; } catch (_) {}
   const nowMs = Date.now(), retryAfterMs = 45 * 60e3;
   const missingAll = completed.filter(m => !known.has(String(m.id || m.match_id || m.matchId || ""))).sort((a, b) => String(pitchDateString(b)).localeCompare(String(pitchDateString(a))));
+  // Eksik maç yoksa hata durumu okunmaz (gereksiz Supabase isteği yok).
+  if (missingAll.length) { try { const f = await persistGet(env, failKey); if (f && f.body && typeof f.body === "object") failed0 = f.body; } catch (_) {} }
   // Verisi henüz yayımlanmamış maçlar sırayı tıkamasın: son denemeden 45 dk geçmeden tekrar denenmez.
   const missing = missingAll.filter(m => !(failed0[String(m.id || m.match_id || m.matchId)] > nowMs - retryAfterMs));
   const batch = missing.slice(0, Math.max(1, Math.min(10, maxMatches)));
@@ -12525,22 +12582,59 @@ async function resolveTransfermarktPlayer(env, name, team, position = "") {
     : { found: false, tmId: "", reason: "Transfermarkt oyuncusu güvenli biçimde eşleştirilemedi." };
 }
 
-const PITCH_CRON_LEAGUES = ["tur.1","eng.1","esp.1","ita.1","ger.1","fra.1","uefa.champions","uefa.europa","uefa.europa.conf","tur.2","por.1","ned.1","eng.2","bel.1","sco.1","usa.1","bra.1","arg.1","sau.1","gre.1","aut.1","sui.1","den.1","swe.1","nor.1","rus.1","ger.2","esp.2","ita.2","fra.2"];
+const PITCH_CRON_LEAGUES_LEGACY = ["tur.1","eng.1","esp.1","ita.1","ger.1","fra.1","uefa.champions","uefa.europa","uefa.europa.conf","tur.2","por.1","ned.1","eng.2","bel.1","sco.1","usa.1","bra.1","arg.1","sau.1","gre.1","aut.1","sui.1","den.1","swe.1","nor.1","rus.1","ger.2","esp.2","ita.2","fra.2"];
 // Cloudflare cron: her dakika en çok iş bekleyen (yoksa sıradaki) ligin biten maçlarını kalıcı depoya işler.
+// Denetim (77 lig): arka plan işleme eskiden elle yazılmış 30 liglik sabit listeyle sınırlıydı (ve listede katalogda
+// olmayan "sau.1" kodu vardı; doğrusu ksa.1). Artık PitchAPI kataloğundaki 77 ligin tamamı dönüşümlü işlenir.
+// Bağlayıcı sınır PitchAPI kotası değil, Cloudflare Workers ücretsiz planındaki çağrı başına 50 alt istek sınırıdır:
+// her dakika en fazla 4 lig kontrol edilir; yeni bitmiş maçı olan ilk ligde en fazla 6 maç işlenip durulur.
+const PITCH_CRON_LEAGUES_PRIORITY = ["tur.1","eng.1","esp.1","ita.1","ger.1","fra.1","uefa.champions","uefa.europa","uefa.europa.conf","tur.2"];
+function pitchCronLeagueCodes() {
+  const all = [...new Set([...PITCH_CRON_LEAGUES_PRIORITY, ...PITCH_CATALOG_CODES.map(canonicalPitchLeagueCode)])].filter(code => META[code]);
+  return all;
+}
+// Takvim yılı liglerinde (ör. Brezilya, ABD, İskandinavya) güncel sezon, Avrupa takviminden farklıdır.
+async function pitchCronSeasonYear(env, code) {
+  const fallback = seasonStartYear();
+  try {
+    const info = await pitchLeagueInfoForCode(env, code, "");
+    const nowYear = new Date(Date.now() + 3 * 3600e3).getUTCFullYear();
+    const starts = (info.seasons || []).map(s => Number(String(s).match(/(?:19|20)\d{2}/)?.[0] || 0)).filter(Boolean).sort((a, b) => b - a);
+    const calendar = (info.seasons || []).length && (info.seasons || []).every(s => !String(s).includes("/"));
+    if (calendar) return starts.find(y => y <= nowYear) || fallback;
+    return starts.find(y => y <= fallback) || fallback;
+  } catch (_) { return fallback; }
+}
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
-  const year = seasonStartYear(), key = "pitch:cron-state:v1";
+  const key = "pitch:cron-state:v2";
   let state = null;
   try { const st = await persistGet(env, key); state = st && st.body; } catch (_) {}
-  if (!state || typeof state !== "object") state = { remaining: {}, i: 0 };
-  state.remaining = state.remaining || {};
-  const backlog = Object.entries(state.remaining).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0];
-  let code = backlog && backlog[0];
-  if (!code) { code = PITCH_CRON_LEAGUES[(Number(state.i) || 0) % PITCH_CRON_LEAGUES.length]; state.i = (Number(state.i) || 0) + 1; }
-  let r = null;
-  try { r = await pitchIngestLeague(env, code, year, 8); } catch (error) { state.remaining[code] = 0; state.lastError = String(error && error.message || error).slice(0, 160); }
-  if (r) { state.remaining[code] = r.ingested > 0 ? r.remaining : 0; state.last = { code, ingested: r.ingested, remaining: r.remaining, at: new Date().toISOString() }; }
-  try { await persistPut(env, key, state, 86400); } catch (_) {}
+  if (!state || typeof state !== "object") state = { remaining: {}, i: 0, leagues: {} };
+  state.remaining = state.remaining || {}; state.leagues = state.leagues || {};
+  const codes = pitchCronLeagueCodes();
+  const queue = [];
+  const backlog = Object.entries(state.remaining).filter(([c, n]) => n > 0 && codes.includes(c)).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  queue.push(...backlog.slice(0, 1));
+  while (queue.length < 4) { const c = codes[(Number(state.i) || 0) % codes.length]; state.i = (Number(state.i) || 0) + 1; if (!queue.includes(c)) queue.push(c); if (queue.length >= codes.length) break; }
+  for (const code of queue) {
+    const st = state.leagues[code] || (state.leagues[code] = {});
+    st.at = new Date().toISOString();
+    try {
+      const year = await pitchCronSeasonYear(env, code);
+      const r = await pitchIngestLeague(env, code, year, 6);
+      Object.assign(st, { year, season: r.season, completed: r.completed, stored: r.stored, ingested: r.ingested, remaining: r.remaining, failed: r.failed, error: r.failed ? (r.errors || [])[0] || "" : "" });
+      if (r.ingested > 0) st.lastIngestAt = st.at;
+      state.remaining[code] = r.ingested > 0 ? r.remaining : 0;
+      state.last = { code, ingested: r.ingested, remaining: r.remaining, at: st.at };
+      if (r.ingested > 0) break; // bu dakikanın alt istek bütçesi bu ligde kullanıldı
+    } catch (error) {
+      st.error = monSafeText(error && error.message || error, 160); st.errorAt = st.at;
+      state.remaining[code] = 0; state.lastError = code + ": " + st.error;
+    }
+  }
+  state.leagueCount = codes.length;
+  try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
 }
 
 export default {
@@ -12568,10 +12662,10 @@ export default {
           timed(async () => profileDbRpc(env, "sk_health_summary", {})),
           timed(async () => (await cached("health:datachecks:v1", async () => ({ body: await profileDbRpc(env, "sk_health_data_checks", {}), ttl: 600 }))).body),
           timed(async () => (await cached("health:coverage:v1", async () => ({ body: await profileDbRpc(env, "sk_health_league_coverage", {}), ttl: 1800 }))).body),
-          timed(async () => { const st = await persistGet(env, "pitch:cron-state:v1"); return st && st.body || null; })
+          timed(async () => { const st = await persistGet(env, "pitch:cron-state:v2"); return st && st.body || null; })
         ]);
         const stored = new Set((Array.isArray(coverage.value) ? coverage.value : []).map(x => x.league));
-        const notStored = PITCH_CRON_LEAGUES.filter(code => !stored.has(code));
+        const notStored = pitchCronLeagueCodes().filter(code => !stored.has(code));
         const staleLeaguesInStore = (Array.isArray(coverage.value) ? coverage.value : []).filter(x => Number(x.days_since_last) > 14).map(x => x.league);
         return json({
           generatedAt: new Date().toISOString(), tookMs: Date.now() - t0,
@@ -12579,7 +12673,7 @@ export default {
           supabase: { ok: summary.ok, ms: summary.ms, error: summary.error || "" },
           pitchQuota: MON.quota || { note: "PitchAPI yanıt başlıklarında kota bilgisi görülmedi." },
           summary: summary.value || null, dataChecks: checks.value || { error: checks.error },
-          coverage: { storedLeagues: stored.size, cronLeagues: PITCH_CRON_LEAGUES.length, cronLeaguesNotStored: notStored, storedButQuiet14d: staleLeaguesInStore, leagues: coverage.value || [] },
+          coverage: { storedLeagues: stored.size, cronLeagues: pitchCronLeagueCodes().length, cronLeaguesNotStored: notStored, storedButQuiet14d: staleLeaguesInStore, leagues: coverage.value || [] },
           cronState: cron.value
         }, 200, { "Cache-Control": "no-store" });
       }
