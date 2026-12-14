@@ -95,3 +95,31 @@ class RedesignRegressionTests(unittest.TestCase):
         self.assertIn("function skPrefetch(path)", self.s)
         self.assertNotIn("fetch(WORKER_URL+'/pitch-match-fast?'+q.toString())", self.s)
         self.assertIn('<link rel="preconnect" href="https://skor3.overg7496.workers.dev" crossorigin>', self.s)
+
+
+class Audit3RegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.h = HTML.read_text(encoding="utf-8")
+        self.w = WORKER.read_text(encoding="utf-8")
+
+    def test_player_recent_runs_store_and_tm_in_parallel_without_waiting_cache_write(self):
+        out = subprocess.run(["node", str(ROOT / "tests" / "js" / "player_recent_timing.mjs"), str(WORKER), "tm"],
+                             capture_output=True, text=True, timeout=60, check=True).stdout
+        ms = int(re.search(r"yanıt ms: (\d+)", out).group(1))
+        self.assertLess(ms, 450, out)  # eski sıralı akış ~660 ms
+        self.assertIn("maç: 1", out)
+
+    def test_cache_write_is_backgrounded(self):
+        self.assertIn("function backgroundTask(promise)", self.w)
+        self.assertIn("CUR_CTX = executionCtx || null;", self.w)
+
+    def test_diagnostic_routes_require_token(self):
+        for route in ("/pitch-advanced-sample", "/ig-embed-check"):
+            i = self.w.index('p === "%s"' % route)
+            self.assertIn("x-skorhane-ingest", self.w[i:i + 400])
+
+    def test_frontend_robust_to_partial_responses(self):
+        self.assertIn("function normalizeFavs(j)", self.h)
+        self.assertNotIn("FAVS=j;", self.h)
+        self.assertIn("if(!d.team||typeof d.team!=='object')", self.h)
+        self.assertIn("cur.profilePending&&cur.profileFetchFailed", self.h)
