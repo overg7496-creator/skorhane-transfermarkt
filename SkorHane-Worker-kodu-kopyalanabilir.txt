@@ -192,7 +192,8 @@ const IG_SOURCES = [
   ["zpor","ZPOR"],["spor","SPOR"],["trtspor","TRT Spor"],["kafasports","KAFA SPORTS"],["sportsdigitale","Sports Digitale"],
   ["yagizsabuncuoglu","Yağız Sabuncuoğlu"],["aspor","A Spor"],["beinsportstr","beIN SPORTS Türkiye"],["transfermarkt.com.tr","Transfermarkt Türkiye"],
   ["futbolarena","Futbol Arena"],["ertansuzgun","Ertan Süzgün"],["tivibuspor","Tivibu Spor"],["fabrizioromano","Fabrizio Romano"],
-  ["uefa","UEFA"],["championsleague","UEFA Champions League"],["europaleague","UEFA Europa League"]
+  ["uefa","UEFA"],["championsleague","UEFA Champions League"],["europaleague","UEFA Europa League"],
+  ["mackolik","Maçkolik"],["ssportplustr","S Sport Plus"]
 ];
 async function igFetchAccount(env, username) {
   const fields = "business_discovery.username(" + username + "){username,name,profile_picture_url,media.limit(12){id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count,children{media_type,media_url,thumbnail_url}}}";
@@ -12707,6 +12708,20 @@ export default {
         res = await cached("pitch:match-fast:" + PITCH_MATCH_CACHE_VERSION + ":" + id + refreshToken, async () => {
           const body = await pitchMatchFastById(env,id,code,forceRefresh);
           return {body,ttl:10};
+        });
+      } else if (p === "/ig-embed-check") {
+        const u = String(url.searchParams.get("url") || "");
+        const m = u.match(/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]{5,20})\/?/);
+        if (!m) return json({ error: "bad_url" }, 400);
+        res = await cached("ig:embed:v1:" + m[2], async () => {
+          let out;
+          try {
+            const r = await fetch("https://www.instagram.com/" + m[1] + "/" + m[2] + "/embed/", { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36", "Accept": "text/html", "Accept-Language": "en-US,en;q=0.9" } });
+            const t = await r.text();
+            const broken = /link to this photo or video may be broken|may have been removed|bağlantısı bozuk/i.test(t);
+            out = { status: r.status, len: t.length, broken, hasVideo: /video_url|EmbeddedMediaVideo|data-video|\.mp4/i.test(t), hasMedia: /EmbeddedMedia|embedded-media/i.test(t), sample: t.slice(0, 200).replace(/\s+/g, " ") };
+          } catch (e) { out = { error: String(e && e.message || e) }; }
+          return { body: out, ttl: 21600 };
         });
       } else if (p === "/ig-feed") {
         if (!env.IG_ACCESS_TOKEN || (!env.IG_USER_ID && !/^IG/.test(String(env.IG_ACCESS_TOKEN)))) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);
