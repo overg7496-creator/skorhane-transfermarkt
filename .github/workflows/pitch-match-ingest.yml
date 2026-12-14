@@ -44,11 +44,12 @@ jobs:
         env:
           BASE: https://skor3.overg7496.workers.dev
           CODE: ${{ matrix.code }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
         run: |
           YEAR=$(date -u +%Y); MONTH=$(date -u +%m)
           if [ "$MONTH" -lt 7 ]; then YEAR=$((YEAR-1)); fi
           for i in $(seq 1 40); do
-            out=$(curl -sS --max-time 90 "$BASE/pitch-ingest?code=$CODE&season=$YEAR&max=8" || echo '{"error":"curl"}')
+            out=$(curl -sS --max-time 90 -H "x-skorhane-ingest: ${INGEST_TOKEN}" "$BASE/pitch-ingest?code=$CODE&season=$YEAR&max=8" || echo '{"error":"curl"}')
             echo "$CODE #$i: $(echo "$out" | head -c 300)"
             rem=$(echo "$out" | sed -n 's/.*"remaining":\([0-9]*\).*/\1/p')
             ing=$(echo "$out" | sed -n 's/.*"ingested":\([0-9]*\).*/\1/p')
