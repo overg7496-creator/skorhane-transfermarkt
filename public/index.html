@@ -1139,6 +1139,18 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
 .kd-empty{padding:40px 22px;text-align:center;color:#9fb0c1;line-height:1.55}.kd-empty b{display:block;color:#fff;font-size:16px;margin-bottom:6px}
 .kd-note{margin:12px;padding:10px 12px;border-radius:12px;background:rgba(245,197,66,.1);border:1px solid rgba(245,197,66,.3);color:#f5d98a;font-size:12px;line-height:1.45}
 </style>
+<style id="sk-reels-css">
+.kd-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px}.kd-g{position:relative;aspect-ratio:9/16;border:0;padding:0;background:#0c141d;overflow:hidden}.kd-g img{width:100%;height:100%;object-fit:cover;display:block}
+.kd-gp{position:absolute;left:6px;bottom:22px;color:#fff;font-size:11.5px;font-weight:800;text-shadow:0 1px 3px #000}.kd-ga{position:absolute;left:6px;right:6px;bottom:6px;color:#fff;font-size:10.5px;font-weight:700;text-shadow:0 1px 3px #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.kd-g:after{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.65))}.kd-gp,.kd-ga{z-index:1}
+.rvw{position:fixed;inset:0;z-index:9100;background:#000}.rvw-scroll{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}.rvw-scroll::-webkit-scrollbar{display:none}
+.rvw-s{position:relative;height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;background:#000;overflow:hidden}.rvw-m{position:absolute;inset:0}.rvw-m img,.rvw-m video,.rvw-m iframe{width:100%;height:100%;object-fit:cover;border:0;display:block;background:#000}
+.rvw-x{position:absolute;left:12px;top:max(12px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:20px}
+.rvw-ov{position:absolute;left:0;right:0;bottom:0;padding:60px 14px max(22px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.72));pointer-events:none;z-index:3}
+.rvw-info{flex:1;min-width:0;color:#fff}.rvw-who{display:flex;align-items:center;gap:9px;margin-bottom:8px}.rvw-who .av{width:34px;height:34px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#16212e;font-weight:900}.rvw-who b{font-size:14px}.rvw-who small{color:#cbd5e1;font-size:11.5px}
+.rvw-cap{font-size:13.5px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;pointer-events:auto;white-space:pre-wrap;word-break:break-word}.rvw-cap.open{-webkit-line-clamp:12;max-height:40vh;overflow-y:auto}
+.rvw-side{display:flex;flex-direction:column;align-items:center;gap:16px;color:#fff;font-size:22px;pointer-events:auto}.rvw-side span{display:flex;flex-direction:column;align-items:center}.rvw-side small{font-size:11.5px;font-weight:800}.rvw-side a{color:#fff;text-decoration:none;font-size:24px}
+.rvw-snd{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:18px}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -12480,7 +12492,7 @@ document.addEventListener('touchstart',warm,{passive:true,capture:true});
 (function(){
 'use strict';
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let root=null,data=null,tab='posts',acc='',loading=false,err='';
+let root=null,data=null,tab='posts',acc='',loading=false,err='',reelList=[],viewer=null,vio=null;
 const isReel=p=>p.product==='REELS'||(p.type==='VIDEO'&&p.product!=='AD'&&p.product!=='STORY'&&!!p.permalink&&/\/reel\//.test(p.permalink));
 function ago(t){const d=Date.parse(t);if(!d)return '';const m=Math.max(1,Math.round((Date.now()-d)/60000));if(m<60)return m+' dk önce';const h=Math.round(m/60);if(h<24)return h+' sa önce';const g=Math.round(h/24);if(g<7)return g+' gün önce';return new Date(d).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})}
 const n=v=>v==null?'—':Number(v).toLocaleString('tr-TR');
@@ -12514,7 +12526,8 @@ function view(){
   const shown=tab==='reels'?reels:list;
   let h=rail()+'<div style="height:0"></div>';
   if(!shown.length)h+='<div class="kd-empty"><b>'+(tab==='reels'?'Reels bulunamadı':'Gönderi bulunamadı')+'</b>Bu filtrede şu an gösterilecek paylaşım yok.</div>';
-  else h+='<div class="'+(tab==='reels'?'kd-reels':'')+'">'+shown.map(p=>card(p,data.posts.indexOf(p),tab==='reels')).join('')+'</div>';
+  else if(tab==='reels'){reelList=shown;h+='<div class="kd-grid">'+shown.map((p,j)=>'<button class="kd-g" data-kd-reel="'+j+'">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="kd-gp">▶ '+(p.likes==null?'':n(p.likes))+'</span><span class="kd-ga">'+esc(p.name||p.account)+'</span></button>').join('')+'</div>'}
+  else h+='<div>'+shown.map(p=>card(p,data.posts.indexOf(p),false)).join('')+'</div>';
   if(data.failed&&data.failed.length)h+='<div class="kd-note">'+data.failed.length+' hesap alınamadı (profesyonel olmayan veya adı yanlış olabilir): '+data.failed.map(f=>esc(f.name)).join(', ')+'</div>';
   body.innerHTML=h;
 }
@@ -12523,12 +12536,36 @@ async function load(force){
   try{const j=await api('/ig-feed'+(force?'?t='+Date.now():''),25000);data=j;}catch(e){err='Sunucuya ulaşılamadı. İnternetini kontrol edip tekrar dene.'}
   loading=false;view();
 }
+
+function mountReel(sec,p){
+  const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on==='1')return;box.dataset.on='1';
+  if(p.video){box.innerHTML='<video src="'+esc(p.video)+'" poster="'+esc(p.image)+'" autoplay muted loop playsinline></video><button class="rvw-snd" data-kd-snd aria-label="Ses">🔇</button>';const v=box.querySelector('video');try{v.play().catch(()=>{})}catch(_){}}
+  else box.innerHTML='<iframe src="'+esc(embedUrl(p))+'" allowfullscreen allow="autoplay; encrypted-media; fullscreen" scrolling="no"></iframe>';
+}
+function unmountReel(sec,p){const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on!=='1')return;box.dataset.on='';box.innerHTML=p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':''}
+function openViewer(start){
+  closeViewer();
+  const list=reelList;if(!list.length)return;
+  viewer=document.createElement('div');viewer.className='rvw';
+  viewer.innerHTML='<button class="rvw-x" data-kd-vclose aria-label="Kapat">←</button><div class="rvw-scroll">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><div class="rvw-m">'+(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+avatar(p,'av')+'<b>'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap>'+esc(p.caption)+'</div>':'')+'</div><div class="rvw-side"><span>♥<small>'+n(p.likes)+'</small></span><span>💬<small>'+n(p.comments)+'</small></span><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗</a></div></div></section>').join('')+'</div>';
+  root.appendChild(viewer);
+  const sc=viewer.querySelector('.rvw-scroll');
+  vio=new IntersectionObserver(es=>es.forEach(e=>{const sec=e.target,p=list[+sec.dataset.i];if(e.isIntersecting&&e.intersectionRatio>=.6)mountReel(sec,p);else if(!e.isIntersecting||e.intersectionRatio<.2)unmountReel(sec,p)}),{root:sc,threshold:[0,.2,.6,.9]});
+  sc.querySelectorAll('.rvw-s').forEach(sec=>vio.observe(sec));
+  const t=sc.children[start]||sc.children[0];if(t)sc.scrollTop=t.offsetTop;
+  try{history.pushState({skDiscV:1},'')}catch(_){}
+}
+function closeViewer(){if(vio){try{vio.disconnect()}catch(_){}vio=null}if(viewer){viewer.remove();viewer=null}}
 function build(){
   root=document.createElement('div');root.id='skDisc';root.hidden=true;
   root.innerHTML='<div class="kd-top"><button class="back" data-kd-close aria-label="Geri">←</button><b>Keşfet</b><button class="rf" data-kd-refresh aria-label="Yenile">↻</button></div><div class="kd-tabs"><button data-kd-tab="posts" class="on">Gönderiler</button><button data-kd-tab="reels">Reels</button></div><div class="kd-scroll"></div>';
   document.body.appendChild(root);
   root.addEventListener('click',e=>{
-    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry]');if(!t)return;
+    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap]');if(!t)return;
+    if(t.hasAttribute('data-kd-vclose'))return closeViewer();
+    if(t.dataset.kdReel!=null)return openViewer(+t.dataset.kdReel);
+    if(t.hasAttribute('data-kd-snd')){const v=t.parentNode.querySelector('video');if(v){v.muted=!v.muted;t.textContent=v.muted?'🔇':'🔊'}return}
+    if(t.hasAttribute('data-kd-cap')){t.classList.toggle('open');return}
     if(t.hasAttribute('data-kd-close'))return close();
     if(t.hasAttribute('data-kd-refresh')||t.hasAttribute('data-kd-retry'))return load(true);
     if(t.dataset.kdTab){tab=t.dataset.kdTab;root.querySelectorAll('.kd-tabs button').forEach(b=>b.classList.toggle('on',b===t));root.querySelector('.kd-scroll').scrollTop=0;return view()}
@@ -12540,7 +12577,7 @@ function build(){
   });
 }
 function open(){if(!root)build();root.hidden=false;document.body.style.overflow='hidden';try{history.pushState({skDisc:1},'')}catch(_){}if(!data||Date.now()-(data._t||0)>300000){load(false).then(()=>{if(data)data._t=Date.now()})}else view()}
-function close(){if(!root)return;root.hidden=true;document.body.style.overflow='';root.querySelectorAll('video').forEach(v=>v.pause())}
+function close(){if(!root)return;if(viewer){closeViewer();return}root.hidden=true;document.body.style.overflow='';root.querySelectorAll('video').forEach(v=>v.pause())}
 window.SKDISCOVER={open,close,isOpen:()=>!!root&&!root.hidden};
 })();
 </script>
