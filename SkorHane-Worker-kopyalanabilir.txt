@@ -163,6 +163,13 @@ async function persistGet(env, key) {
 async function persistPut(env, key, body, ttlSeconds) {
   await profileDbRpc(env, "sk_cache_put", { p_key: String(key).slice(0, 300), p_body: body, p_ttl_seconds: Math.round(ttlSeconds) });
 }
+// Ölçüm (pg_stat_statements): sk_cache_put ortalama 120 ms, en kötü 5,7 sn. Önbellek yazımı yanıtı bekletmesin diye
+// mümkünse isteğin waitUntil'i ile arka planda yapılır; çağrılamazsa eskisi gibi beklenir.
+let CUR_CTX = null;
+function backgroundTask(promise) {
+  try { if (CUR_CTX && typeof CUR_CTX.waitUntil === "function") { CUR_CTX.waitUntil(promise.catch(() => {})); return null; } } catch (_) {}
+  return promise.catch(() => {});
+}
 async function cachedPersist(env, key, producer) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
@@ -177,7 +184,7 @@ async function cachedPersist(env, key, producer) {
     const ttl = Math.max(1, Number(out.ttl) || 1);
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
-    if (ttl >= PERSIST_MIN_TTL) { try { await persistPut(env, key, out.body, ttl); } catch (_) {} }
+    if (ttl >= PERSIST_MIN_TTL) { const pending = backgroundTask(persistPut(env, key, out.body, ttl)); if (pending) await pending; }
     return { body: out.body, state: "MISS" };
   } catch (error) {
     if (stored) return { body: stored.body, state: "DB-STALE" };
@@ -12357,7 +12364,8 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
     body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
   }
   if (edgeCache && body && body.profileReady) {
-    await edgeCache.put(key, new Response(JSON.stringify(body), {
+    // Kenar önbelleğine yazım yanıtı bekletmez (waitUntil); çağrılamazsa eskisi gibi beklenir.
+    const putTask = edgeCache.put(key, new Response(JSON.stringify(body), {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
@@ -12366,6 +12374,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
         "X-Profile-Snapshot-At": String(body.snapshotAt || "")
       }
     }));
+    if (executionCtx && typeof executionCtx.waitUntil === "function") executionCtx.waitUntil(putTask.catch(() => {})); else await putTask.catch(() => {});
   }
   return profileHttpResponse(body, body && body.profileReady ? "MISS" : "PENDING");
 }
@@ -12417,6 +12426,7 @@ async function pitchCronTick(env) {
 export default {
   async scheduled(event, env, executionCtx) { executionCtx.waitUntil(pitchCronTick(env)); },
   async fetch(request, env, executionCtx) {
+    CUR_CTX = executionCtx || null;
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url), p = url.pathname, q = url.searchParams;
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
@@ -12868,6 +12878,8 @@ export default {
           return {body,ttl:10};
         });
       } else if (p === "/ig-embed-check") {
+        // Denetim: uygulamada kullanılmayan tanılama ucu; herkese açıkken sağlayıcı kotası harcanabiliyordu. Yalnız INGEST_TOKEN ile.
+        if (!env.INGEST_TOKEN || request.headers.get("x-skorhane-ingest") !== env.INGEST_TOKEN) return json({ error: "Bulunamadı." }, 404);
         const u = String(url.searchParams.get("url") || "");
         const m = u.match(/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]{5,20})\/?/);
         if (!m) return json({ error: "bad_url" }, 400);
@@ -13325,6 +13337,8 @@ export default {
         const summary = await pitchIngestLeague(env, code, year, maxMatches);
         return json(summary, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-advanced-sample") {
+        // Denetim: uygulamada kullanılmayan tanılama ucu; herkese açıkken sağlayıcı kotası harcanabiliyordu. Yalnız INGEST_TOKEN ile.
+        if (!env.INGEST_TOKEN || request.headers.get("x-skorhane-ingest") !== env.INGEST_TOKEN) return json({ error: "Bulunamadı." }, 404);
         // Tanılama: bir maçın gelişmiş oyuncu satırlarındaki alan adlarını gösterir (xG/xA hangi anahtarla geliyor?).
         const id = (q.get("id") || "").trim();
         if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return json({ error: "Geçersiz maç kimliği." }, 400);
@@ -13450,20 +13464,27 @@ export default {
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const year = Number(q.get("season") || seasonStartYear());
         if ((!/^p_[A-Za-z0-9]+$/.test(playerId) && !/^\d{1,20}$/.test(tmId) && !playerName) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz oyuncu kimliği veya sezon." }, 400);
-        if(!tmId&&playerName){
+        // tm kimliği isimden çözülecekse bu iş artık önbellek kontrolünden SONRA ve Pitch deposu sorgusuyla PARALEL yapılır
+        // (eskiden her istekte, önbellek isabetinde bile, önce bu sorgu bekleniyordu). Önbellek anahtarı istek girdilerinden oluşur.
+        const tmParam=tmId;
+        const resolveTmId=async()=>{
+          if(tmId||!playerName)return tmId;
           try{
             const candidates=await profileDbRows(env,"tm_players?select=tm_id,name,team_name&name=ilike.*"+encodeURIComponent(String(playerName).replace(/[*%,()]/g," ").trim())+"*&limit=30");
             const exact=candidates.filter(row=>pitchPlayerNameMatches(playerName,row.name)&&(!teamName||!row.team_name||pitchTeamNameMatches(teamName,row.team_name)));
             if(exact.length)tmId=String(exact[0].tm_id||"").replace(/\D/g,"");
           }catch(_){}
-        }
+          return tmId;
+        };
         const requestedLimit=Number(q.get("limit")||36),scanLimit=60;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
         const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
-        const cacheKey = "player-recent:v21:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
+        const cacheKey = "player-recent:v22:" + [playerId,tmParam,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cachedPersist(env, cacheKey, async () => {
           let pitchResult=null,pitchError="";
+          // Pitch deposu ve Transfermarkt maç geçmişi birbirinden bağımsızdır: paralel başlatılır.
+          const tmTask=resolveTmId().then(id=>id?tmPlayerRecentMatches(env,id,year,36).then(r=>({r}),e=>({e})):{r:{matches:[],available:false}});
           try{
             const stored=await pitchStorePlayerMatches(env,playerId,playerName,code,year,scanLimit);
             if(stored&&stored.matches.length)pitchResult={matches:stored.matches.slice(0,13),seasonStats:stored.seasonStats,diagnostics:{store:true,storedMatches:stored.matches.length}};
@@ -13473,7 +13494,7 @@ export default {
             try{executionCtx.waitUntil(cachedPersist(env,"pitch:ingest-trigger:"+code+":"+year,async()=>({body:await pitchIngestLeague(env,code,year,6),ttl:180})).catch(()=>{}));}catch(_){}
           }
           let tmResult={matches:[],available:false};
-          if(tmId){try{tmResult=await tmPlayerRecentMatches(env,tmId,year,36);}catch(error){if(!pitchResult||!pitchResult.matches||!pitchResult.matches.length)throw error;}}
+          {const t=await tmTask;if(t.e){if(!pitchResult||!pitchResult.matches||!pitchResult.matches.length)throw t.e;}else tmResult=t.r||tmResult;}
           const tmRows=Array.isArray(tmResult.matches)?tmResult.matches:[];
           const pitchRows=Array.isArray(pitchResult&&pitchResult.matches)?pitchResult.matches:[];
           let crossRows=tmRows,crossMetricSummary=[];
