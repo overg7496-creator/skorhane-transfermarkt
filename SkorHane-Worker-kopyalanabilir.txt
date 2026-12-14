@@ -398,32 +398,95 @@ async function pitchTurkeyFirstLeagueFixturesForDay(env,date){
       .map(match=>pitchAppFixture(match,"tur.2",league.name||"TFF 1. Lig",league.season));
   }catch(_){return []}
 }
+// ---- Lig bazlı skor tablosu önbelleği ----
+// Kök neden: bir parça 40 ligi tek çağrıda ESPN'den istiyordu; lig başına 1-4 alt istek (yedek sunucu + tekrar)
+// Cloudflare ücretsiz planın 50 alt istek sınırını aşıyor, sınırdan sonraki ligler sessizce boş dönüyordu.
+// Çözüm: her lig kendi süresiyle önbelleklenir (canlı 7 sn, maçsız gün 15 dk...), çağrı başına alt istek bütçesi
+// vardır ve alınamayan lig için son başarılı liste gösterilir.
+const SB_BUDGET = 42;           // /fixtures parçası başına en fazla ESPN skor tablosu isteği (40 lig + 2 yedek; ek kaynaklarla <50)
+const SB_LAST = new Map();      // lig+gün -> son başarılı liste (yedek)
+const SB_LIVE = ["1H","2H","HT","BT","ET","P","LIVE","INT","SUSP"], SB_DONE = ["FT","AET","PEN","AWD","WO","CANC","ABD","PST"];
+function scoreboardTtl(list, date, todayTR) {
+  const rows = Array.isArray(list) ? list : [];
+  const st = m => String(m && m.fixture && m.fixture.status && m.fixture.status.short || "").toUpperCase();
+  if (rows.some(m => SB_LIVE.includes(st(m)))) return 7;
+  const now = Date.now();
+  const open = rows.filter(m => !SB_DONE.includes(st(m)));
+  const starts = open.map(m => Date.parse(m.fixture.date || "")).filter(Number.isFinite);
+  if (starts.some(k => k <= now + 5 * 60e3)) return 10;             // başlamak üzere / başlamış görünüyor
+  if (starts.length) return Math.max(15, Math.min(600, Math.floor((Math.min(...starts) - now) / 1000) - 300));
+  if (date < todayTR) return rows.length ? 21600 : 21600;
+  return rows.length ? 600 : 900;                                  // hepsi bitti / o gün maç yok
+}
+async function scoreboardFetch(code, dates, budget) {
+  // Tek ESPN skor tablosu isteği; 5xx'te bütçe varsa yalnızca bir kez yedek sunucu denenir. 404 = o gün/lig yok.
+  const hosts = [SITE, SITE.replace("//site.api.espn.com/", "//site.web.api.espn.com/")];
+  let last = null;
+  for (let i = 0; i < hosts.length; i++) {
+    // Yedek sunucu yalnızca diğer liglerin ilk denemesi için ayrılan bütçeye dokunmuyorsa denenir.
+    if (budget.left <= 0 || (i > 0 && budget.left <= budget.pending)) { const e = last || new Error("BUDGET"); e.budget = true; throw e; }
+    budget.left--;
+    try {
+      const r = await fetch(hosts[i] + code + "/scoreboard?dates=" + dates, { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } });
+      if (r.ok) return await r.json();
+      last = new Error("ESPN HTTP " + r.status); last.status = r.status;
+      if (r.status === 404 || r.status === 400) throw last;
+    } catch (e) {
+      if (e && (e.status === 404 || e.status === 400)) throw e;
+      last = e && e.name === "TimeoutError" ? new Error("ESPN zaman aşımı") : e;
+    }
+  }
+  throw last || new Error("ESPN yanıt vermedi");
+}
 async function dayList(env, date, part) {
   // ESPN günleri ABD saatine göre keser: önceki ve sonraki günü de alıp İstanbul gününe göre süzüyoruz.
   // Aralık reddedilirse (HTTP 400) yalnızca o günü isteriz.
   const slice = LEAGUES.slice(part * PART_SIZE, (part + 1) * PART_SIZE);
   if (!slice.length) return [];
-  const modes = [addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), date.replace(/-/g, "")];
-  const one = async (code, dates) => {
-    const j = await getJSON(SITE + code + "/scoreboard?dates=" + dates);
-    return (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
-      .filter((m) => m && istDay(m.fixture.date) === date);
-  };
-  // Hangi sorgu biçiminin çalıştığını bu parçanın ilk ligi ile yokla (404 = o lig yok, sorun değil)
-  let dates = null, first = [], firstErr = "";
-  for (const m of modes) {
-    try { first = await one(slice[0][0], m); dates = m; break; }
-    catch (e) {
-      if (/HTTP 404/.test(e.message)) { dates = m; break; }
-      if (!firstErr) firstErr = e.message;
+  const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
+  const budget = { left: SB_BUDGET, pending: slice.length };
+  let failedLeagues = 0, staleLeagues = 0;
+  const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
+    .filter((m) => m && istDay(m.fixture.date) === date);
+  const loadLeague = async (code) => {
+    budget.pending--;
+    const key = "sbl:v1:" + code + ":" + date, lastKey = code + ":" + date;
+    try {
+      const res = await cached(key, async () => {
+        let j;
+        try { j = await scoreboardFetch(code, rangeMode, budget); }
+        catch (e) {
+          if (e && e.status === 400) {
+            try { j = await scoreboardFetch(code, dayMode, budget); }
+            catch (e2) { if (e2 && e2.status === 404) return { body: [], ttl: date < todayTR ? 21600 : 900 }; throw e2; }
+          } else if (e && e.status === 404) return { body: [], ttl: date < todayTR ? 21600 : 900 };
+          else throw e;
+        }
+        const list = parse(code, j);
+        return { body: list, ttl: scoreboardTtl(list, date, todayTR) };
+      });
+      if (res.state === "STALE") staleLeagues++;
+      SB_LAST.set(lastKey, { at: Date.now(), list: res.body });
+      if (SB_LAST.size > 2000) SB_LAST.delete(SB_LAST.keys().next().value);
+      return res.body;
+    } catch (e) {
+      if (e && e.status === 404) return [];
+      const prev = SB_LAST.get(lastKey);
+      if (prev && Date.now() - prev.at < 6 * 3600e3) { staleLeagues++; return prev.list; }
+      failedLeagues++;
+      return [];
     }
-  }
-  if (!dates) throw new Error("ESPN'e ulaşılamadı (" + firstErr + ")");
-  // 404 = o gün maçı olmayan lig (normal). Diğer hatalar sayılır; eksik liste uzun süre önbellekte kalmaz.
-  let failedLeagues = 0;
-  const per = await Promise.all(
-    slice.map(async (m, i) => { if (i === 0) return first; try { return await one(m[0], dates); } catch (e) { if (!/HTTP 404/.test(String(e && e.message || ""))) failedLeagues++; return []; } })
-  );
+  };
+  // Canlı/önemli ligler önce istensin: bütçe biterse yedekten gösterilecek olanlar alt sıradakiler olur.
+  const order = slice.map((m, i) => ({ code: m[0], i, live: (SB_LAST.get(m[0] + ":" + date) || { list: [] }).list.some(x => SB_LIVE.includes(String(x.fixture.status.short || ""))) }))
+    .sort((a, b) => (b.live - a.live) || (a.i - b.i));
+  const results = new Array(slice.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (cursor < order.length) { const it = order[cursor++]; results[it.i] = await loadLeague(it.code); }
+  }));
+  const per = results;
   let lowerDivisionFixtures=[],pitchTff1Fixtures=[];
   if(part===0){
     const results=await Promise.allSettled([apiFootballTurkeyLowerDivisionFixturesForDay(env,date),pitchTurkeyFirstLeagueFixturesForDay(env,date)]);
@@ -432,6 +495,7 @@ async function dayList(env, date, part) {
   }
   const out = dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
   out.failedLeagues = failedLeagues;
+  out.staleLeagues = staleLeagues;
   return out;
 }
 // Fikstür listesi önbellek süresi: tarihe değil maçların durumuna göre.
@@ -5918,6 +5982,26 @@ async function tmPlayerCurrentTeamRoster(env,teamName,exactClubName) {
   return {clubId,clubName:group.name,competitionId,competitionName:competitionNames.get(competitionId)||"",rosterRows};
 }
 
+
+// Kulübün hangi yerel lig(ler)de kadrosu olduğunu tek hafif sorguyla bulur (yalnızca competition_id/club_name).
+async function tmDomesticCompetitionsForClub(env, ids, year, teamName) {
+  const clean = String(teamName || "").replace(/[*,%()\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+  const nameKey = teamSearchKey(teamName);
+  if (!clean || !nameKey) return [];
+  const seasons = tmSeasonStatCandidates(String(year)).map(v => encodeURIComponent(v)).join(",");
+  const base = "tm_profile_seed_memberships?select=competition_id,club_name&competition_id=in.(" + ids.join(",") + ")&season_id=in.(" + seasons + ")";
+  let rows = await profileDbRows(env, base + "&club_name=ilike." + encodeURIComponent(clean) + "&limit=200");
+  if (!rows.length) {
+    const word = clean.split(" ").sort((a, b) => b.length - a.length)[0] || clean;
+    rows = await profileDbRows(env, base + "&club_name=ilike.*" + encodeURIComponent(word) + "*&limit=500");
+  }
+  const hits = new Set();
+  for (const r of rows) {
+    const k = teamSearchKey(r.club_name || "");
+    if (k && (k === nameKey || k.includes(nameKey) || nameKey.includes(k))) hits.add(String(r.competition_id || ""));
+  }
+  return [...hits].filter(Boolean);
+}
 async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   const statsCompetitionCode = arguments[5] || "";
   const competitionIds = tmCompetitionIdsForCode(code);
@@ -5943,7 +6027,12 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
   // that roster first, then aggregate the selected club's stats across cups/leagues.
   if (!domesticCompetitionIds.has(String(requestedCompetitionId||""))) {
     const priorityIds=["TR1","TR2","GB1","GB2","ES1","ES2","L1","L2","IT1","IT2","FR1","FR2"];
-    const results=await Promise.all(priorityIds.map(id=>tmTeamData(env,id,year,teamName,statsScope,statsCompetitionCode).catch(()=>({found:false}))));
+    // Kök neden: eskiden 12 ligin hepsi için tam takım verisi paralel hesaplanıyordu; adı bulunamayan her ligde
+    // o ligin 6000'e kadar kadro satırı (payload dahil) çekiliyordu. Şimdi önce tek hafif sorguyla kulübün yerel
+    // ligi bulunur, yalnızca o lig hesaplanır.
+    const candidates=await tmDomesticCompetitionsForClub(env,priorityIds,year,teamName).catch(()=>null);
+    const searchIds=Array.isArray(candidates)?candidates:priorityIds;
+    const results=searchIds.length?await Promise.all(searchIds.map(id=>tmTeamData(env,id,year,teamName,statsScope,statsCompetitionCode).catch(()=>({found:false})))):[];
     const unique=new Map();
     for(const result of results){
       if(!result||!result.found)continue;
@@ -12394,7 +12483,7 @@ export default {
           res = await cachedPersist(env, "f:v3:" + date + ":" + part, async () => {
             const list = await dayList(env, date, part);
             const incomplete = Number(list.failedLeagues || 0) > 0;
-            return { body: { source: "ESPN + API-Football", parts: PARTS, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0) }, ttl: fixturesListTtl(list, date, todayTR, incomplete) };
+            return { body: { source: "ESPN + API-Football", parts: PARTS, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0), staleLeagues: Number(list.staleLeagues || 0) }, ttl: Number(list.staleLeagues || 0) > 0 ? Math.min(20, fixturesListTtl(list, date, todayTR, incomplete)) : fixturesListTtl(list, date, todayTR, incomplete) };
           });
         }
       } else if (p === "/match") {
@@ -13461,7 +13550,8 @@ export default {
         res = await cached("tm-team-data:v10:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async () => {
           const body=await tmTeamData(env, code, year, name, statsScope, statsCompetitionCode);
           const hasAchievements=!!(body&&body.team&&Array.isArray(body.team.achievements)&&body.team.achievements.length);
-          return {body,ttl:hasAchievements?3600:year===seasonStartYear()?20:300};
+          // Veri Supabase'e periyodik senkronla gelir; 20 sn'de bir yeniden hesaplamak gereksizdi.
+          return {body,ttl:hasAchievements?3600:body&&body.found===false?120:year===seasonStartYear()?300:3600};
         });
       } else if (p === "/league") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();

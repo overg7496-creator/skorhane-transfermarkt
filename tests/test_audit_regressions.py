@@ -133,3 +133,39 @@ class FrontendAuditRegressionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Audit2RegressionTests(unittest.TestCase):
+    def test_scoreboard_per_league_cache_and_budget(self):
+        self.assertIn("const SB_BUDGET = 42;", WORKER)
+        self.assertIn('"sbl:v1:" + code + ":" + date', WORKER)
+        self.assertIn("budget.left <= budget.pending", WORKER)
+
+    def test_scoreboard_ttl_behaves(self):
+        src = extract_function(WORKER, "scoreboardTtl")
+        script = "const SB_LIVE=[\"1H\",\"2H\",\"HT\",\"BT\",\"ET\",\"P\",\"LIVE\",\"INT\",\"SUSP\"],SB_DONE=[\"FT\",\"AET\",\"PEN\",\"AWD\",\"WO\",\"CANC\",\"ABD\",\"PST\"];" + src + r"""
+const now=Date.now(),m=(s,ms)=>({fixture:{status:{short:s},date:new Date(now+ms).toISOString()}});
+process.stdout.write(JSON.stringify({live:scoreboardTtl([m("HT",-3e6)],"2026-01-02","2026-01-02"),soon:scoreboardTtl([m("NS",2*60e3)],"2026-01-02","2026-01-02"),
+later:scoreboardTtl([m("NS",3*3600e3)],"2026-01-02","2026-01-02"),done:scoreboardTtl([m("FT",-3e6)],"2026-01-02","2026-01-02"),
+empty:scoreboardTtl([],"2026-01-02","2026-01-02"),past:scoreboardTtl([m("FT",-9e7)],"2026-01-01","2026-01-02")}));
+"""
+        r = run_node(script)
+        self.assertEqual(r["live"], 7)
+        self.assertEqual(r["soon"], 10)
+        self.assertEqual(r["later"], 600)
+        self.assertEqual(r["done"], 600)
+        self.assertEqual(r["empty"], 900)
+        self.assertEqual(r["past"], 21600)
+
+    def test_team_data_resolves_domestic_league_first(self):
+        self.assertIn("async function tmDomesticCompetitionsForClub(", WORKER)
+        self.assertIn("year===seasonStartYear()?300:3600", WORKER)
+
+    def test_match_sheet_is_patched_not_rebuilt(self):
+        self.assertIn("function skPatchHTML(el,html)", HTML)
+        self.assertIn("skPatchHTML(bodyEl,head+", HTML)
+        self.assertNotIn("bodyEl.innerHTML=head+(tabs?", HTML)
+
+    def test_home_refresh_is_part_aware(self):
+        self.assertIn("const wantPart=k=>!silent||!state.partRows[k]||hotRows(state.partRows[k])||partNow-Number(state.partAt[k]||0)>=60000;", HTML)
+        self.assertIn("if(j&&j.incomplete&&Array.isArray(prev)&&prev.length)", HTML)
