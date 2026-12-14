@@ -1732,19 +1732,32 @@ function skCacheWrite(path,data){
   }catch(_){}
 }
 const skRevalidating=new Set();
+// Aynı anda aynı adrese giden istekler tek ağ isteğini paylaşır (çift foto/puan durumu/takım istekleri).
+const skInflight=new Map();
+function apiShared(path,timeoutOverride){
+  const key=path;
+  if(skInflight.has(key))return skInflight.get(key);
+  const pr=apiNetwork(path,timeoutOverride).finally(()=>skInflight.delete(key));
+  skInflight.set(key,pr);return pr;
+}
+// Skor/puan/fikstür gibi değişken verilerde önbellek en fazla bu kadar eski gösterilir; daha eskiyse ağ beklenir.
+const SK_CACHE_VOLATILE=/^\/(?:league|pitch-fixtures|pitch-team-standings|pitch-stat-leaders|pitch-player-recent|player-profile)(?:\?|$)/;
 async function api(path,timeoutOverride){
   const cacheable=SK_CACHE_ROUTES.test(path)&&!/[?&]refresh=/.test(path);
-  if(!cacheable)return apiNetwork(path,timeoutOverride);
+  if(!cacheable)return apiShared(path,timeoutOverride);
   const cached=skCacheRead(path),freshMs=SK_CACHE_LONG_FRESH.test(path)?24*3600e3:5*60e3;
+  if(cached&&SK_CACHE_VOLATILE.test(path)&&Date.now()-cached.t>30*60e3){
+    try{const data=await apiShared(path,timeoutOverride);skCacheWrite(path,data);return data}catch(_){return cached.d}
+  }
   if(cached){
     const age=Date.now()-cached.t;
     if(age>=freshMs&&!skRevalidating.has(path)){
       skRevalidating.add(path);
-      apiNetwork(path,timeoutOverride).then(data=>skCacheWrite(path,data)).catch(()=>{}).finally(()=>skRevalidating.delete(path));
+      apiShared(path,timeoutOverride).then(data=>skCacheWrite(path,data)).catch(()=>{}).finally(()=>skRevalidating.delete(path));
     }
     return cached.d;
   }
-  const data=await apiNetwork(path,timeoutOverride);
+  const data=await apiShared(path,timeoutOverride);
   skCacheWrite(path,data);
   return data;
 }
@@ -1752,7 +1765,7 @@ async function apiNetwork(path,timeoutOverride){
   const longRoute=/^\/(?:team|league|standings|tm-player-achievements|tm-team-data|tm-league-data|tm-league-achievements|match-absences|match-h2h|pitch-player-recent|pitch-team-standings|pitch-team-stats|pitch-team-history|pitch-week-team|pitch-stat-leaders|pitch-leaders|pitch-league-history)(?:\?|$)/.test(path);
   const ms=Number(timeoutOverride)>0?Number(timeoutOverride):(/^\/match\?/.test(path)?25000:(/^\/fixtures\?/.test(path)?12000:(longRoute?45000:30000)));
   const retryable=/^\/(?:team|league|standings|fixtures|match-absences|tm-player-achievements|tm-team-data|tm-league-data|tm-league-achievements|match-h2h|pitch-player-recent|pitch-team-standings|pitch-team-stats|pitch-team-history|pitch-week-team|pitch-stat-leaders|pitch-leaders|pitch-league-history)(?:\?|$)/.test(path);
-  const maxAttempts=retryable?3:1,retryableStatuses=[408,429,500,502,503,504,520,521,522,523,524];
+  const maxAttempts=retryable?(longRoute||/^\/fixtures\?/.test(path)?2:3):1,retryableStatuses=[408,429,500,502,503,504,520,521,522,523,524];
   let lastError=null;
   for(let attempt=0;attempt<maxAttempts;attempt++){
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms);
@@ -2455,7 +2468,7 @@ async function openMatch(id,b2,initialTab='ozet'){
   const restored=detailCache&&fresh?mergeMatchSnapshot(detailCache,fresh):fresh;
   if(restored&&restored.fixture)restored.fixture.id=id;
   showSheet();
-  cur={kind:'match',id,tab:initialTab||'ozet',data:restored,base,err:'',detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,matchCacheHydrated:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
+  cur={kind:'match',id,fromCacheOnly:!base&&!initial&&!!detailCache,tab:initialTab||'ozet',data:restored,base,err:'',detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,matchCacheHydrated:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
   const savedH2H=readMatchExtra('h2h',restored||base,7*24*3600000);
   const embeddedH2H=restored&&restored.pitch&&restored.pitch.h2h;
   if(hasMatchH2HData(embeddedH2H)){
@@ -2647,6 +2660,8 @@ async function loadPitchLivePhotos(my,forceRefresh=false){
   if(!/^m_[A-Za-z0-9]{6}$/.test(matchId))return null;
   if(my.pitchPhotosPromise)return my.pitchPhotosPromise;
   if(!forceRefresh&&Date.now()-Number(my.pitchPhotosAt||0)<9000)return null;
+  if(!forceRefresh&&Number(my.pitchPhotosTries||0)>=3)return null;
+  my.pitchPhotosTries=Number(my.pitchPhotosTries||0)+1;
   my.pitchPhotosAt=Date.now();
   const task=(async()=>{
     try{
@@ -3105,7 +3120,7 @@ async function loadMatch(){
         if(quick&&quick.match){
           my.data=mergeMatchSnapshot(my.data||my.base,quick.match);
           if(my.data&&my.data.fixture)my.data.fixture.id=my.id;
-          my.err='';
+          my.err='';my.fromCacheOnly=false;
           renderMatch();
         }
       }catch(error){
@@ -3119,13 +3134,13 @@ async function loadMatch(){
     }else{
       const j=await api(matchDetailUrl(my,true),9000);
       if(cur!==my)return;
-      if(j&&j.match)my.data=mergeMatchSnapshot(my.data,j.match);
+      if(j&&j.match){my.data=mergeMatchSnapshot(my.data,j.match);my.fromCacheOnly=false;}
       my.err='';my.detailLoaded=!!my.data;my.detailLoading=false;
       renderMatch();
       // Request the slower enriched response separately; never make the initial match view wait for it.
       loadFullMatchEnrichment(my);
       const until=Date.parse((my.data||my.base).fixture.date)-Date.now();
-      const liveNeedsRefresh=liveS(my.data.fixture.status.short)&&Date.now()-Number(my.pitchLookupAt||0)>=8e3;
+      const liveNeedsRefresh=liveS(my.data.fixture.status.short)&&Date.now()-Number(my.pitchLookupAt||0)>=30e3;
       if((!my.pitchLoaded&&(!my.pitchLookupAt||Date.now()-Number(my.pitchLookupAt)>=12*60e3))||(DONE.includes(my.data.fixture.status.short)&&!(my.data.pitch&&my.data.pitch.analyticsChecked))||(matchInPredictedLineupWindow(my.data)&&!matchLineupsConfirmed(my.data)&&Date.now()-Number(my.pitchLookupAt||0)>=5*60e3)||liveNeedsRefresh)loadPitchMatchEnrichment(my,liveNeedsRefresh||DONE.includes(my.data.fixture.status.short)&&!(my.data.pitch&&my.data.pitch.analyticsChecked));
     }
     if(cur!==my||!my.data)return;
@@ -3146,12 +3161,12 @@ async function loadMatch(){
       }
     }
     loadPitchLivePhotos(my,false);
-    render();
+    if(!sheetOpen)render();
   }catch(e){if(cur!==my)return;my.err=e.message||String(e);my.detailLoaded=!!my.data;my.detailLoading=false}
   renderMatch();clearTimeout(timer);
   if(cur===my&&my.data){
     const m=my.data,st=m.fixture.status,short=st.short;
-    if(liveS(short))timer=setTimeout(loadMatch,6000);
+    if(liveS(short))timer=setTimeout(loadMatch,document.hidden?30000:(my.liveStreamController?15000:6000));
     else if(NS.includes(short)&&my.tab==='iddaa'){
       const until=Date.parse(m.fixture.date)-Date.now();
       const delay=Number.isFinite(until)&&until>5*60e3?30000:7000;
@@ -5562,7 +5577,7 @@ function renderMatch(){
   if(m&&cur.data&&m.fixture){const now=Date.now();if(!cur.matchCacheWriteAt||now-cur.matchCacheWriteAt>=5000){cur.matchCacheWriteAt=now;writeMatchDetailCache(cur.id,m);}}
   if(!m){$('#shBody').innerHTML='<div class="empty">'+(cur.err?nice(cur.err):'Yükleniyor…')+'</div>';return}
   if(cur.matchPlayerId){$('#shBody').innerHTML=matchPlayerPanel(m);return}
-  const s=m.fixture.status||{},g=matchGoalsFromEvents(m)||m.goals||{},statusConfirmed=!!cur.data,lv=statusConfirmed&&liveS(s.short);
+  const s=m.fixture.status||{},g=matchGoalsFromEvents(m)||m.goals||{},statusConfirmed=!!cur.data&&!cur.fromCacheOnly,lv=statusConfirmed&&liveS(s.short);
   const started=statusConfirmed&&(lv||HT.includes(s.short)||DONE.includes(s.short)||['SUSP','ABD'].includes(s.short));
   const when=new Date(m.fixture.date).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   const venue=m.fixture.venue&&m.fixture.venue.name?' · '+esc(m.fixture.venue.name):'';
@@ -7681,7 +7696,7 @@ function openSearch(){
 }
 let psTimer=null,psSeq=0;
 setTimeout(()=>{try{restoreSearchShowcase()}catch(_){}},0);
-setTimeout(()=>{try{prefetchSearchShowcase()}catch(_){}},2500);
+setTimeout(()=>{const go=()=>{try{prefetchSearchShowcase()}catch(_){}};if(typeof requestIdleCallback==='function')requestIdleCallback(go,{timeout:15000});else go()},9000);
 const PLAYER_FAV_STORAGE_KEY='skorhane_player_favorites_v1';
 function readPlayerFavorites(){try{const value=JSON.parse(localStorage.getItem(PLAYER_FAV_STORAGE_KEY)||'[]');return Array.isArray(value)?value:[]}catch(_){return []}}
 function playerFavoriteId(item){return String(item&&(item.af||item.espn||item.tsdb||item.name)||'').trim()}
@@ -7801,6 +7816,8 @@ async function loadSearchShowcasePlayers(view){
   if(cur===view&&!cur.q)renderSearch();
 }
 async function prefetchSearchShowcase(){
+  // Ana ekran istekleriyle yarışmasın: en fazla 12 saatte bir denenir (sonuç alınamayan isimler her açılışta tekrar istenmez).
+  try{const k='skorhane.searchShowcase.tried',t=Number(localStorage.getItem(k)||0);if(Date.now()-t<12*3600e3)return;localStorage.setItem(k,String(Date.now()))}catch(_){}
   // Arama ekranı açılmadan önce örnek futbolcu/teknik direktör/takım verileri arka planda hazırlanır.
   const jobs=[];
   for(const name of SEARCH_EXAMPLES.player){
@@ -10144,9 +10161,18 @@ function tickLiveMinutes(){
 setInterval(tickLiveMinutes,15000);
 setInterval(()=>{if(!document.hidden)refreshTrackedPickResults()},25000);
 setTimeout(()=>refreshTrackedPickResults(),3500);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{tickLiveMinutes()}catch(_){}}
-  if(!document.hidden&&isToday()){render();if(!sheetOpen)load(true);scheduleHomeRefresh(1200)}});
-window.addEventListener('focus',()=>{if(isToday()&&!sheetOpen){load(true);scheduleHomeRefresh(1200)}});
+let lastResumeAt=0;
+function resumeAfterHidden(){
+  if(Date.now()-lastResumeAt<2500)return;lastResumeAt=Date.now();
+  try{tickLiveMinutes()}catch(_){}
+  if(sheetOpen&&cur&&cur.kind==='match'){clearTimeout(timer);loadMatch();try{startPitchLiveStream(cur)}catch(_){}return}
+  if(isToday()){render();load(true);scheduleHomeRefresh(1200)}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(sheetOpen&&cur&&cur.kind==='match')stopPitchLiveStream(cur);return}
+  resumeAfterHidden();
+});
+window.addEventListener('focus',()=>{if(!document.hidden)resumeAfterHidden()});
 window.addEventListener('online',()=>{if(isToday()&&!sheetOpen){load(true);scheduleHomeRefresh(1200)}});
 setInterval(()=>{
   const view=cur;

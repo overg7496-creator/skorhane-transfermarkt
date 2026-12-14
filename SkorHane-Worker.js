@@ -419,8 +419,10 @@ async function dayList(env, date, part) {
     }
   }
   if (!dates) throw new Error("ESPN'e ulaşılamadı (" + firstErr + ")");
+  // 404 = o gün maçı olmayan lig (normal). Diğer hatalar sayılır; eksik liste uzun süre önbellekte kalmaz.
+  let failedLeagues = 0;
   const per = await Promise.all(
-    slice.map(async (m, i) => { if (i === 0) return first; try { return await one(m[0], dates); } catch (_) { return []; } })
+    slice.map(async (m, i) => { if (i === 0) return first; try { return await one(m[0], dates); } catch (e) { if (!/HTTP 404/.test(String(e && e.message || ""))) failedLeagues++; return []; } })
   );
   let lowerDivisionFixtures=[],pitchTff1Fixtures=[];
   if(part===0){
@@ -428,7 +430,26 @@ async function dayList(env, date, part) {
     lowerDivisionFixtures=results[0].status==="fulfilled"?results[0].value:[];
     pitchTff1Fixtures=results[1].status==="fulfilled"?results[1].value:[];
   }
-  return dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
+  const out = dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
+  out.failedLeagues = failedLeagues;
+  return out;
+}
+// Fikstür listesi önbellek süresi: tarihe değil maçların durumuna göre.
+// Canlı/başlamak üzere maç varsa kısa; hepsi bittiyse uzun; eksik (hatalı lig) liste kısa.
+function fixturesListTtl(list, date, todayTR, incomplete) {
+  if (incomplete) return 20;
+  const LIVE_SET = ["1H","2H","HT","BT","ET","P","LIVE","INT","SUSP"], DONE_SET = ["FT","AET","PEN","AWD","WO","CANC","ABD","PST"];
+  const rows = Array.isArray(list) ? list : [];
+  if (date === todayTR || rows.some(m => LIVE_SET.includes(String(m && m.fixture && m.fixture.status && m.fixture.status.short || "").toUpperCase()))) return 7;
+  const now = Date.now();
+  const open = rows.filter(m => !DONE_SET.includes(String(m && m.fixture && m.fixture.status && m.fixture.status.short || "").toUpperCase()));
+  if (date < todayTR) {
+    // Gece yarısını geçen maçlar: başlamış ama bitmemiş görünen maç varsa dün listesi de kısa süreli tutulur.
+    const recent = open.some(m => { const k = Date.parse(m.fixture.date || ""); return Number.isFinite(k) && now - k < 5 * 3600e3; });
+    return recent ? 30 : 21600;
+  }
+  const next = Math.min(...open.map(m => Date.parse(m.fixture.date || "") - now).filter(x => Number.isFinite(x) && x > 0));
+  return Number.isFinite(next) ? Math.max(30, Math.min(3600, Math.floor(next / 1000) - 600)) : 3600;
 }
 
 // ---------- Maç detayı ----------
@@ -3413,7 +3434,7 @@ async function espnPlayer(name, leagueLimit = 15, knownEspnId = "", teamHint = "
 const ssDetailC = (env, slug, id) => cached("m:s:" + slug + ":" + id, async () => {
   const r = await ssDetail(env, slug, id);
   await Promise.all([improveMatchLineups(env, r.match), improveMatchStats(r.match)]);
-  return { body: { match: r.match }, ttl: r.live ? 8 : r.done ? 3600 : (r.match.lineups || []).length ? 300 : 60 };
+  return { body: { match: r.match }, ttl: r.live ? 8 : r.done ? 3600 : nsMatchTtl(r.match, (r.match.lineups || []).length ? 300 : 60) };
 });
 const nkw = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(fc|cf|sc|afc|ac|club|the|u\d+|women|w)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 const nameLike = (a, b) => { a = nkw(a); b = nkw(b); return !!a && !!b && (a === b || a.includes(b) || b.includes(a)); };
@@ -5845,7 +5866,7 @@ async function tmPlayerCurrentTeamRoster(env,teamName,exactClubName) {
   let rows=[];
   if(exactClubName){
     rows=await profileDbRowsPaged(env,select+"&team_name=ilike."+encodeURIComponent(exactClubName)+"&order=name.asc",1000,1000);
-    if(!rows.length)rows=await profileDbRowsPaged(env,select+"&team_name=ilike.*"+encodeURIComponent(exactClubName)+"*&order=team_name.asc,name.asc",1000,1000);
+    if(!rows.length)rows=await profileDbRowsPaged(env,select+"&team_name=ilike.*"+encodeURIComponent(String(exactClubName).replace(/[*%,()]/g," ").trim())+"*&order=team_name.asc,name.asc",1000,1000);
   }
   if(!rows.length)return null;
   const nameKey=teamSearchKey(teamName),groups=new Map();
@@ -8637,6 +8658,38 @@ function pitchMatchStatus(status) {
   if (/^(abd|abandoned)$/.test(s)) return "ABD";
   return "NS";
 }
+
+// Maç özeti tek yerden önbelleğe alınır; süre maçın durumuna göre belirlenir.
+// (Aynı anahtar farklı rotalarda 10/90/1800 sn ile yazıldığı için canlı skor 30 dk'ya kadar donabiliyordu.)
+function pitchSummaryTtl(body, maxTtl) {
+  let d = body || {};
+  for (let i = 0; i < 3; i++) {
+    if (d && d.data && typeof d.data === "object" && !Array.isArray(d.data)) { d = d.data; continue; }
+    if (d && d.match && typeof d.match === "object") { d = d.match; continue; }
+    break;
+  }
+  const st = pitchMatchStatus(d && d.status);
+  if (["1H","2H","HT","BT","ET","P","INT","SUSP"].includes(st)) return 10;
+  if (["FT","AET","PEN","AWD","WO","CANC","ABD","PST"].includes(st)) return maxTtl;
+  const kickoff = Date.parse(d && (d.time_utc || d.kickoff || d.start_time || d.date) || "");
+  if (Number.isFinite(kickoff) && kickoff - Date.now() < 20 * 60e3) return Math.min(maxTtl, 15);
+  return Math.min(maxTtl, 120);
+}
+function pitchMatchSummaryCached(env, matchId, token, maxTtl) {
+  return cached("pitch:match-summary:" + PITCH_MATCH_CACHE_VERSION + ":" + matchId + (token || ""), async () => {
+    const body = await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId));
+    return { body, ttl: pitchSummaryTtl(body, maxTtl) };
+  });
+}
+
+// Başlamamış maç: başlama saatine 20 dk kala ve sonrasında kısa önbellek (yoksa maç başladığı hâlde "başlamadı" 5 dk görünür).
+function nsMatchTtl(match, base) {
+  const k = Date.parse(match && match.fixture && match.fixture.date || "");
+  if (!Number.isFinite(k)) return Math.min(base, 60);
+  const until = k - Date.now();
+  if (until < 20 * 60e3) return 15;
+  return Math.max(15, Math.min(base, Math.floor((until - 20 * 60e3) / 1000)));
+}
 function pitchPositionShort(id) {
   // PitchAPI's substitute position_id is a category: 0 GK, 1 DF, 2 MF, 3 FW.
   // A starter's position_id is a formation slot and must never be decoded as a role.
@@ -10196,7 +10249,7 @@ async function pitchMatchFastById(env, matchId, code, forceRefresh=false) {
   const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now() / 30000) : "";
   // The summary carries the authoritative status/score; keep it short-lived so a cached
   // pre-kickoff NS state cannot survive into the live window.
-  const detailResult = await cached("pitch:match-summary:" + PITCH_MATCH_CACHE_VERSION + ":" + matchId + refreshToken, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId)), ttl: 10 }));
+  const detailResult = await pitchMatchSummaryCached(env, matchId, refreshToken, 1800);
   let detail = detailResult.body || {};
   for (let i=0;i<3;i++) {
     if (detail && detail.data && typeof detail.data === "object") { detail = detail.data; continue; }
@@ -10236,7 +10289,7 @@ async function pitchMatchEventsById(env, matchId, forceRefresh=false) {
   if (!/^m_[A-Za-z0-9]{6}$/.test(String(matchId || ""))) throw new Error("Geçersiz PitchAPI maç kimliği.");
   const token=forceRefresh?":refresh:"+Math.floor(Date.now()/30000):"";
   const [detailResult,eventResult]=await Promise.all([
-    cached("pitch:match-summary:"+PITCH_MATCH_CACHE_VERSION+":"+matchId+token,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(matchId)),ttl:forceRefresh?10:90})),
+    pitchMatchSummaryCached(env,matchId,token,forceRefresh?10:1800),
     cached("pitch:match-events-only:"+PITCH_MATCH_CACHE_VERSION+":"+matchId+token,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(matchId)+"/events"),ttl:forceRefresh?8:20}))
   ]);
   let detail=detailResult.body||{};
@@ -10255,7 +10308,7 @@ async function pitchMatchEventsById(env, matchId, forceRefresh=false) {
 async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefresh=false) {
   if (!/^m_[A-Za-z0-9]{6}$/.test(String(matchId || ""))) throw new Error("Geçersiz PitchAPI maç kimliği.");
   const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now() / 30000) : "";
-  const detailResult = await cached("pitch:match-summary:" + PITCH_MATCH_CACHE_VERSION + ":" + matchId + refreshToken, async () => ({ body: await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(matchId)), ttl: 10 }));
+  const detailResult = await pitchMatchSummaryCached(env, matchId, refreshToken, 1800);
   const detail = detailResult.body || {};
   const status = pitchMatchStatus(detail.status || fixture && fixture.status);
   const rawStatus = pitchNorm(detail.status || fixture && fixture.status || "");
@@ -10315,7 +10368,7 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
   const leagueName = detail.league && detail.league.name || fixture && fixture.league && fixture.league.name || "";
   const season = detail.season || fixture && fixture.season || "";
   [bundle.apiFootballRatings,bundle.liveSnapshot]=await Promise.all([
-    Promise.race([apiRatingsPromise,new Promise(resolve=>setTimeout(()=>resolve([],live?900:1100)))]),
+    Promise.race([apiRatingsPromise,new Promise(resolve=>setTimeout(()=>resolve([]),live?900:1100))]),
     livePromise
   ]);
   if(bundle.liveSnapshot){
@@ -12333,15 +12386,16 @@ export default {
         }else if (q.get("part") === "s") {
           res = await cachedPersist(env, "ss:" + date, async () => {
             const r = await ssDay(env, date, todayTR);
-            return { body: { source: "SportScore", parts: PARTS, capped: r.capped, response: r.list }, ttl };
+            return { body: { source: "SportScore", parts: PARTS, capped: r.capped, response: r.list }, ttl: fixturesListTtl(r.list, date, todayTR, false) };
           });
         } else {
           const part = Number(q.get("part") || 0);
           if (!Number.isInteger(part) || part < 0 || part >= PARTS) return json({ source: "ESPN", parts: PARTS, response: [] });
-          res = await cachedPersist(env, "f:v3:" + date + ":" + part, async () => ({
-            body: { source: "ESPN + API-Football", parts: PARTS, response: await dayList(env, date, part) },
-            ttl,
-          }));
+          res = await cachedPersist(env, "f:v3:" + date + ":" + part, async () => {
+            const list = await dayList(env, date, part);
+            const incomplete = Number(list.failedLeagues || 0) > 0;
+            return { body: { source: "ESPN + API-Football", parts: PARTS, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0) }, ttl: fixturesListTtl(list, date, todayTR, incomplete) };
+          });
         }
       } else if (p === "/match") {
         const sm = (q.get("id") || "").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);
@@ -12351,7 +12405,7 @@ export default {
         }
         const tm = (q.get("id") || "").match(/^t:(\d+)$/i);
         if (tm) {
-          res = await cached("m:t:" + tm[1], async () => { const body=await tsdbMatchDetail(tm[1]); const s=body.match.fixture.status.short; return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?30:["FT","AET","PEN"].includes(s)?21600:(body.match.lineups||[]).length?300:60 }; });
+          res = await cached("m:t:" + tm[1], async () => { const body=await tsdbMatchDetail(tm[1]); const s=body.match.fixture.status.short; return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?30:["FT","AET","PEN"].includes(s)?21600:nsMatchTtl(body.match,(body.match.lineups||[]).length?300:60) }; });
           return json(res.body, 200, { "X-Cache": res.state });
         }
         const am = (q.get("id") || "").match(/^a:(\d+)$/i);
@@ -12361,7 +12415,7 @@ export default {
             const body=await apiFootballMatchDetail(env,am[1]);
             if(!fast)await improveMatchStats(body.match);
             const s=body.match.fixture.status.short;
-            return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?(fast?5:12):["FT","AET","PEN"].includes(s)?21600:(body.match.lineups||[]).length?300:60 };
+            return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?(fast?5:12):["FT","AET","PEN"].includes(s)?21600:nsMatchTtl(body.match,(body.match.lineups||[]).length?300:60) };
           });
           return json(res.body, 200, { "X-Cache": res.state });
         }
@@ -12369,26 +12423,25 @@ export default {
         if (fm) {
           res = await cached("m:fd:" + fm[1], async () => {
             const body = await footballDataMatchDetail(env, fm[1]), s = body.match.fixture.status.short;
-            return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?20:["FT","AET","PEN"].includes(s)?21600:(body.match.lineups||[]).length?300:60 };
+            return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?20:["FT","AET","PEN"].includes(s)?21600:nsMatchTtl(body.match,(body.match.lineups||[]).length?300:60) };
           });
           return json(res.body, 200, { "X-Cache": res.state });
         }
         const m = (q.get("id") || "").match(/^e:([a-z0-9._-]+):(\d+)$/i);
         if (!m) return json({ error: "Geçersiz maç numarası" }, 400);
         const hn0 = q.get("home"), an0 = q.get("away"), dt0 = q.get("date");
-        const altP = hn0 && an0 && dt0 ? ssFindByTeams(env, istDay(dt0), hn0, an0, todayTR).catch(() => null) : Promise.resolve(null);
-        altP.catch(() => {});
         try {
           const fast = q.get("fast") === "1";
           res = await cached("m:" + m[1] + ":" + m[2] + (fast ? ":fast" : ":full"), async () => {
             const j = await getJSON(SITE + m[1] + "/summary?event=" + m[2]);
             const r = parseSummary(j, m[1], m[2]);
             if(!fast)await Promise.all([improveMatchLineups(env, r.match), improveMatchStats(r.match)]);
-            return { body: { match: r.match }, ttl: r.live ? (fast?5:8) : r.done ? 3600 : (r.match.lineups || []).length ? 300 : 60 };
+            return { body: { match: r.match }, ttl: r.live ? (fast?5:8) : r.done ? 3600 : nsMatchTtl(r.match, (r.match.lineups || []).length ? 300 : 60) };
           });
         } catch (e) {
           // ESPN detayı vermezse (403 vb.) aynı maçı SportScore'da takım adı + gün ile bulup onun detayını veririz.
-          const alt = await altP;
+          // SportScore yedeği yalnızca ESPN başarısız olunca aranır (her istekte ~26 alt istek harcamasın).
+          const alt = hn0 && an0 && dt0 ? await ssFindByTeams(env, istDay(dt0), hn0, an0, todayTR).catch(() => null) : null;
           if (!alt) throw e;
           const r2 = await ssDetailC(env, alt.slug, alt.id);
           const mt = JSON.parse(JSON.stringify(r2.body.match));
@@ -12948,7 +13001,7 @@ export default {
           let expectedTeamId="";
           if(teamName&&!line){
             try{
-              const summary=await cached("pitch:match-summary:"+PITCH_MATCH_CACHE_VERSION+":"+id,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)),ttl:1800}));
+              const summary=await pitchMatchSummaryCached(env,id,"",1800);
               const d=summary.body||{},home=d.home_team||{},away=d.away_team||{};
               if(pitchTeamNameMatches(teamName,home.name))expectedTeamId=String(home.id||"");
               else if(pitchTeamNameMatches(teamName,away.name))expectedTeamId=String(away.id||"");
@@ -13016,7 +13069,7 @@ export default {
           if((!line||!pitchHasPlayerStatValues(line.stats))&&playerName){
             // PitchAPI can omit a player line while API-Football still publishes the live line.
             try{
-              const summary=await cached("pitch:match-summary:"+PITCH_MATCH_CACHE_VERSION+":"+id,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)),ttl:1800}));
+              const summary=await pitchMatchSummaryCached(env,id,"",1800);
               const afRows=await pitchApiFootballRatingsForMatch(env,summary.body||{},null);
               const candidates=afRows.filter(row=>pitchPlayerNameMatches(playerName,row.name)&&(!teamName||!row.teamName||pitchRatingTeamMatches(teamName,row.teamName)));
               const exact=candidates.filter(row=>pitchNorm(row.name)===pitchNorm(playerName));
@@ -13044,7 +13097,7 @@ export default {
           let rating = pitchMetricValue(line,["rating","rating_title","average_rating"]) ?? (advanced ? pitchMetricValue(advanced,["rating","rating_title","average_rating"]) : null);
           if(rating==null){
             try{
-              const detailResult=await cached("pitch:match-summary:"+PITCH_MATCH_CACHE_VERSION+":"+id,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(id)),ttl:1800}));
+              const detailResult=await pitchMatchSummaryCached(env,id,"",1800);
               const fallbackRows=await pitchApiFootballRatingsForMatch(env,detailResult.body||{},null);
               rating=pitchApiFootballRatingForPlayer(fallbackRows,line.player||{name:playerName},{name:line.team&&line.team.name||teamName});
             }catch(_){}
@@ -13122,7 +13175,7 @@ export default {
         const rawOffset = Number(q.get("offset") || 0), offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : -1;
         const rawLimit = Number(q.get("limit") || 10), limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 10 ? rawLimit : -1;
         if (!code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear()+1 || offset < 0 || limit < 0 || !PITCH_STAT_METRICS[metric]) return json({error:"Geçersiz lig istatistiği, sezon, sayfa veya sayfa boyutu."},400);
-        const refreshToken=String(q.get("refresh")||"").slice(0,40);
+        const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
         if (PITCH_STAT_METRICS[metric].source === "db") {
           // Maç taraması gerekmez: tek sayfada, veritabanından gelen sıralama.
           res = await cachedPersist(env, "pitch:stat-leaders-db:v1:" + code + ":" + year + ":" + metric, async () => {
@@ -13157,6 +13210,8 @@ export default {
         }
       } else if (p === "/pitch-ingest") {
         // GitHub Actions (her 10 dk) ve arka plan tetikleyicileri tarafından çağrılır: biten maçları kalıcı depoya işler.
+        // INGEST_TOKEN secret'ı tanımlıysa yalnızca doğru başlıkla çağrılabilir (herkesin kota harcatmasını engeller).
+        if (env.INGEST_TOKEN && request.headers.get("x-skorhane-ingest") !== String(env.INGEST_TOKEN)) return json({ error: "Yetkisiz" }, 403);
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
         if (!code || !PITCH_STORE_CODE.test(code) || !Number.isInteger(year) || year < seasonStartYear() - 1 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon." }, 400);
         const maxMatches = Math.max(1, Math.min(10, Number(q.get("max") || 8) || 8));
@@ -13180,7 +13235,7 @@ export default {
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
-        const refreshToken=String(q.get("refresh")||"").slice(0,40);
+        const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
         res=await cachedPersist(env,"pitch:week-team:v19:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,executionCtx);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}});
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
@@ -13226,7 +13281,7 @@ export default {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),team=(q.get("team")||"").trim().slice(0,100);
         const rawOffset=Number(q.get("offset")||0),offset=Number.isInteger(rawOffset)&&rawOffset>=0?rawOffset:-1,rawLimit=Number(q.get("limit")||20),limit=Number.isInteger(rawLimit)&&rawLimit>=1&&rawLimit<=20?rawLimit:-1;
         if(!code||!team||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||offset<0||limit<0)return json({error:"Geçersiz takım istatistiği isteği."},400);
-        const refreshToken=String(q.get("refresh")||"").slice(0,40);
+        const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
         res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>{const body=await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:300}});
       } else if (p === "/pitch-player-photo") {
         const name=(q.get("name")||"").trim().slice(0,100),team=(q.get("team")||"").trim().slice(0,100),player=(q.get("player")||"").trim(),pos=(q.get("pos")||"").trim().slice(0,40),code=canonicalPitchLeagueCode(q.get("code")||""),season=Number(q.get("season")||seasonStartYear());
@@ -13247,7 +13302,7 @@ export default {
           // directly by Transfermarkt name before requesting slower secondary providers.
           if(!photo){
             try{
-              const search="tm_players?select=tm_id,name,team_name,photo_url&name=ilike.*"+encodeURIComponent(name)+"*&order=last_squad_seen_at.desc&limit=30";
+              const search="tm_players?select=tm_id,name,team_name,photo_url&name=ilike.*"+encodeURIComponent(String(name).replace(/[*%,()]/g," ").trim())+"*&order=last_squad_seen_at.desc&limit=30";
               const candidates=await profileDbRows(env,search);
               const exact=candidates.filter(row=>pitchPlayerNameMatches(name,row.name||""));
               const teamMatch=exact.find(row=>!row.team_name||pitchTeamNameMatches(team,row.team_name));
@@ -13290,7 +13345,7 @@ export default {
         if ((!/^p_[A-Za-z0-9]+$/.test(playerId) && !/^\d{1,20}$/.test(tmId) && !playerName) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz oyuncu kimliği veya sezon." }, 400);
         if(!tmId&&playerName){
           try{
-            const candidates=await profileDbRows(env,"tm_players?select=tm_id,name,team_name&name=ilike.*"+encodeURIComponent(playerName)+"*&limit=30");
+            const candidates=await profileDbRows(env,"tm_players?select=tm_id,name,team_name&name=ilike.*"+encodeURIComponent(String(playerName).replace(/[*%,()]/g," ").trim())+"*&limit=30");
             const exact=candidates.filter(row=>pitchPlayerNameMatches(playerName,row.name)&&(!teamName||!row.team_name||pitchTeamNameMatches(teamName,row.team_name)));
             if(exact.length)tmId=String(exact[0].tm_id||"").replace(/\D/g,"");
           }catch(_){}
@@ -13298,7 +13353,7 @@ export default {
         const requestedLimit=Number(q.get("limit")||36),scanLimit=60;
         const outputLimit=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(36,requestedLimit):36;
         // Replaces the player-recent:v9: cache namespace; the v10 request scans 60 team fixtures to find the latest player appearances.
-        const refreshToken=String(q.get("refresh")||"").slice(0,40);
+        const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
         const cacheKey = "player-recent:v21:" + [playerId,tmId,pitchNorm(playerName),pitchNorm(teamName),code,year,scanLimit,refreshToken].join(":")+(q.get("debug")==="1"?":debug":"");
         res = await cachedPersist(env, cacheKey, async () => {
           let pitchResult=null,pitchError="";
@@ -13382,7 +13437,7 @@ export default {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear(), rawOffset = Number(q.get("offset") || 0);
         const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : -1;
         if (!META[code] || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1 || offset < 0) return json({ error: "Geçersiz lig, sezon veya parça numarası." }, 400);
-        const refreshToken=String(q.get("refresh")||"").slice(0,40);
+        const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
         res = await cached("pitch-leaders:v6:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + year + ":" + offset + ":" + refreshToken, async () => {const body=await pitchLeaderBatch(env, code, year, offset, refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:900};});
       } else if (p === "/tm-league-data") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
