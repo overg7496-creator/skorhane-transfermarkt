@@ -2033,13 +2033,28 @@ async function load(silent){
     $('#list').innerHTML='<div class="empty">Dünyadaki maçlar yükleniyor…</div>';renderTabs();$('#cnt').textContent='';
   }
   const fails=[],progressive=[];
+  // Parça bazlı yenileme: her parçanın son satırları tutulur. Sessiz (otomatik) yenilemede yalnızca canlı /
+  // başlamak üzere maç içeren parçalar her seferinde, diğerleri dakikada bir istenir.
+  if(state.partDay!==day){state.partDay=day;state.partRows={};state.partAt={};}
+  const partNow=Date.now();
+  const hotRows=rows=>(rows||[]).some(m=>{const sh=stat(m);if(liveS(sh)||HT.includes(sh))return true;if(NS.includes(sh)){const k=Date.parse(m.fixture&&m.fixture.date);return Number.isFinite(k)&&k-partNow<15*60e3&&partNow-k<3*3600e3}return false});
+  const wantPart=k=>!silent||!state.partRows[k]||hotRows(state.partRows[k])||partNow-Number(state.partAt[k]||0)>=60000;
+  let usedPrevForFail=true;
   try{
     const res=await Promise.all([...Array(PARTS).keys(),'s'].map(async i=>{
+      if(!wantPart(i))return state.partRows[i];
       try{
         const j=await fetchFixturePart(day,i);
         if(my!==loadSeq)return null;
         const out=Array.isArray(j&&j.response)?j.response:[];
         if(j&&j.capped)out.capped=true;
+        // Sunucu "eksik" dediyse (bir lig alınamadı) o parçada kaybolan liglerin önceki satırları korunur.
+        const prev=state.partRows[i];
+        if(j&&j.incomplete&&Array.isArray(prev)&&prev.length){
+          const codes=new Set(out.map(m=>m&&m.league&&m.league.code));
+          out.push(...prev.filter(m=>!codes.has(m&&m.league&&m.league.code)));
+        }
+        state.partRows[i]=out.slice();state.partAt[i]=Date.now();
         // Aşamalı gösterim: ilk gelen kaynak hemen çizilir, yavaş kaynaklar beklenmez.
         if(!cachedEntry&&!silent&&out.length){
           progressive.push(...out);
@@ -2047,7 +2062,12 @@ async function load(silent){
           syncLiveMinutes(state.data);render();dismissSplash();
         }
         return out;
-      }catch(error){fails.push({i,m:error&&error.message||String(error)});return null}
+      }catch(error){
+        fails.push({i,m:error&&error.message||String(error)});
+        // Geçici hata: bu parçanın son başarılı satırları gösterilmeye devam eder.
+        if(Array.isArray(state.partRows[i]))return state.partRows[i];
+        usedPrevForFail=false;return null;
+      }
     }));
     if(my!==loadSeq)return;
     state.loading=false;
@@ -2068,7 +2088,7 @@ async function load(silent){
     }
     const ssFailed=fails.some(f=>f.i==='s');
     let all=ok.flat();
-    if(fails.length)all=all.concat(readFixtureDayCache(day));
+    if(fails.length&&!usedPrevForFail)all=all.concat(readFixtureDayCache(day));
     if(silent&&fails.length)all=all.concat(state.data);
     else if(ssFailed)all=all.concat(state.data.filter(m=>String(m.fixture.id).startsWith('s:')));
     state.capped=res.some(r=>r&&r.capped);
@@ -5562,6 +5582,36 @@ function matchHasPublishedStatistics(m){
   const visibleMetrics=['possession','total_shots','shots','shots_on_target','shots_off_target','blocked_shots','corner_kicks','corners','fouls','offsides','yellow_cards','red_cards','saves','total_passes','passes','accurate_passes','pass_accuracy','total_tackles','tackles','interceptions','clearances','expected_goals','xg'];
   return roots.some(root=>visibleMetrics.some(key=>pitchDeepMetricValue(root,[key])!=null));
 }
+/* ---- Kısmi DOM güncelleme ----
+   Kök neden: canlı maçta her yenilemede #shBody.innerHTML ile tüm ekran (skor tabelası, sekmeler, olay listesi,
+   görseller) baştan kuruluyordu: görseller yeniden yükleniyor, kaydırma/odak kayboluyor, ekran titriyordu.
+   skPatchHTML yeni HTML'i mevcut DOM ile karşılaştırır ve yalnızca farklı düğümleri günceller. */
+function skMorphAttrs(a,b){
+  for(const at of [...a.attributes])if(!b.hasAttribute(at.name))a.removeAttribute(at.name);
+  for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
+}
+function skMorphChildren(from,to){
+  const fk=[...from.childNodes],tk=[...to.childNodes];
+  const n=Math.max(fk.length,tk.length);
+  for(let i=0;i<n;i++){
+    const a=fk[i],b=tk[i];
+    if(!a){from.appendChild(b);continue}
+    if(!b){from.removeChild(a);continue}
+    if(a.nodeType!==b.nodeType||(a.nodeType===1&&a.tagName!==b.tagName)){from.replaceChild(b,a);continue}
+    if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;continue}
+    if(a.isEqualNode(b))continue;
+    skMorphAttrs(a,b);
+    if(a.tagName==='TEXTAREA'||a.tagName==='IFRAME'||a.tagName==='VIDEO')continue;
+    skMorphChildren(a,b);
+    if(a.tagName==='SELECT'&&a.value!==b.value)a.value=b.value;
+  }
+}
+function skPatchHTML(el,html){
+  if(!el)return;
+  if(!el.firstChild){el.innerHTML=html;return}
+  const tpl=document.createElement('template');tpl.innerHTML=html;
+  try{skMorphChildren(el,tpl.content)}catch(_){el.innerHTML=html}
+}
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
   const bodyEl=$('#shBody');
@@ -5606,7 +5656,7 @@ function renderMatch(){
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   }catch(err){try{console.error('match tab render',cur.tab,err)}catch(_){}body='<div class="empty"><b>Bu sekme şu anda açılamadı.</b><p>Veri biçimi beklenmedik geldi.</p><button type="button" class="btn team-retry" data-match-tab-reload>Yeniden dene</button></div>'}
-  bodyEl.innerHTML=head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body;
+  skPatchHTML(bodyEl,head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body);
   if(cur.data&&!cur.stPrefetchStarted)setTimeout(()=>prefetchMatchStandings(cur),600);
   if(cur.goalOrgOpen&&cur.data)loadMatchGoalShots(cur);
   if(lv)startPitchLiveStream(cur);else stopPitchLiveStream(cur);
