@@ -6573,12 +6573,13 @@ function applyTheme(theme){const value=theme==='light'?'light':'dark';localStora
 function openDrawer(){drawerOpen=true;drawerView='home';$('#drawerBackdrop').hidden=false;document.body.classList.add('drawer-open');requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));renderDrawer();if(!FAVS&&!favsLoading){favsLoading=true;api('/favs').then(j=>{FAVS=j;if(drawerOpen&&drawerView==='home')renderDrawer()}).catch(()=>{}).finally(()=>{favsLoading=false})}loadLeagueLogos()}
 window.__skRefreshDrawer=()=>{if(typeof drawerOpen!=='undefined'&&drawerOpen)renderDrawer()};
 function closeDrawer(){const back=$('#drawerBackdrop');if(!drawerOpen)return;drawerOpen=false;back.classList.remove('open');document.body.classList.remove('drawer-open');setTimeout(()=>{if(!drawerOpen)back.hidden=true},290)}
-function drawerRow(icon,label,sub,action){return `<button class="drawer-item" data-drawer-action="${action}"><span class="ico">${icon}</span><span>${label}${sub?`<small>${sub}</small>`:''}</span></button>`}
+const DRAWER_ICONS={"👤": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"8\" r=\"3.6\"/><path d=\"M4.8 20c1.2-3.6 4-5.4 7.2-5.4s6 1.8 7.2 5.4\"/></svg>", "🧭": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"m15.6 8.4-2.2 5-5 2.2 2.2-5z\"/></svg>", "🎮": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"7.5\" width=\"18\" height=\"10\" rx=\"5\"/><path d=\"M8 11v3M6.5 12.5h3\"/><circle cx=\"15.5\" cy=\"11.6\" r=\".9\" fill=\"currentColor\"/><circle cx=\"17.4\" cy=\"13.6\" r=\".9\" fill=\"currentColor\"/></svg>", "✦": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3.5l2 5.6 5.6 2-5.6 2L12 18.7l-2-5.6-5.6-2 5.6-2z\"/></svg>", "⚙️": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2.6-1.5L14.2 2.5h-4l-.4 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.3.9 2-3.4z\"/></svg>", "⚽": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"m12 7.6 3.4 2.4-1.3 4h-4.2l-1.3-4z\"/><path d=\"M12 3.5v4.1M15.4 10l3.9-1.3M14.1 14l2.4 3.4M9.9 14l-2.4 3.4M8.6 10 4.7 8.7\"/></svg>", "🔔": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z\"/><path d=\"M10 20.5a2.2 2.2 0 0 0 4 0\"/></svg>", "←": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 5l-7 7 7 7\"/></svg>"};
+function drawerRow(icon,label,sub,action){return `<button class="drawer-item" data-drawer-action="${action}"><span class="ico">${DRAWER_ICONS[icon]||icon}</span><span>${label}${sub?`<small>${sub}</small>`:''}</span></button>`}
 function renderDrawer(){
   if(!drawerOpen)return;
   const content=$('#drawerContent');
   if(drawerView==='settings'){
-    content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Ayarlar</h3><button class="drawer-item" data-drawer-action="notifications"><span class="ico">🔔</span><span>Bildirim Merkezi<small>Bildirim tercihleri ve geçmişi</small></span></button><label class="drawer-field" for="themeSelect">Görünüm</label><select class="drawer-select" id="themeSelect"><option value="dark" ${currentTheme()==='dark'?'selected':''}>Koyu Tema</option><option value="light" ${currentTheme()==='light'?'selected':''}>Açık Tema</option></select><label class="drawer-field" for="languageSelect">Dil</label><select class="drawer-select" id="languageSelect"><option value="tr" ${currentLang()==='tr'?'selected':''}>Türkçe</option><option value="en" ${currentLang()==='en'?'selected':''}>İngilizce</option></select><label class="drawer-field" for="soundSelect">Ses Efektleri</label><select class="drawer-select" id="soundSelect"><option value="on" ${currentSoundSetting()==='on'?'selected':''}>Açık</option><option value="off" ${currentSoundSetting()==='off'?'selected':''}>Kapalı</option></select><p class="drawer-note" style="margin-top:12px">Dil, tema ve ses seçimi bu cihazda saklanır. Gol, düdük ve buton seslerini buradan kapatabilirsin.</p></div>`;
+    content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">${DRAWER_ICONS["←"]}</span><span>Geri</span></button><h3>Ayarlar</h3><button class="drawer-item" data-drawer-action="notifications"><span class="ico">${DRAWER_ICONS["🔔"]}</span><span>Bildirim Merkezi<small>Bildirim tercihleri ve geçmişi</small></span></button><label class="drawer-field" for="themeSelect">Görünüm</label><select class="drawer-select" id="themeSelect"><option value="dark" ${currentTheme()==='dark'?'selected':''}>Koyu Tema</option><option value="light" ${currentTheme()==='light'?'selected':''}>Açık Tema</option></select><label class="drawer-field" for="languageSelect">Dil</label><select class="drawer-select" id="languageSelect"><option value="tr" ${currentLang()==='tr'?'selected':''}>Türkçe</option><option value="en" ${currentLang()==='en'?'selected':''}>İngilizce</option></select><label class="drawer-field" for="soundSelect">Ses Efektleri</label><select class="drawer-select" id="soundSelect"><option value="on" ${currentSoundSetting()==='on'?'selected':''}>Açık</option><option value="off" ${currentSoundSetting()==='off'?'selected':''}>Kapalı</option></select><p class="drawer-note" style="margin-top:12px">Dil, tema ve ses seçimi bu cihazda saklanır. Gol, düdük ve buton seslerini buradan kapatabilirsin.</p></div>`;
   }else if(drawerView==='notifications'){
     const prefs=getNotificationPreferences(),history=loadNotificationHistory(),permission=notificationPermissionInfo();
     const toggle=(key,checked)=>'<button type="button" class="notif-toggle" data-notif-toggle="'+key+'" aria-pressed="'+(checked?'true':'false')+'" aria-label="Ayarı değiştir"><i></i></button>';
@@ -6588,7 +6589,7 @@ function renderDrawer(){
       const time=Number.isFinite(stamp)?new Date(stamp).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
       return '<div class="notif-history-item"><b>'+esc(row.title||'Maç bildirimi')+'</b><span>'+esc(row.body||'')+'</span><time>'+esc(time)+'</time></div>';
     }).join('');
-    content.innerHTML='<div class="drawer-page notification-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Bildirim Merkezi</h3><p class="drawer-note">Bildirimler bu tarayıcıda ve cihazda saklanır. Yalnızca maç listesinden yıldızladığın karşılaşmalar izlenir.</p>'
+    content.innerHTML='<div class="drawer-page notification-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button><h3>Bildirim Merkezi</h3><p class="drawer-note">Bildirimler bu tarayıcıda ve cihazda saklanır. Yalnızca maç listesinden yıldızladığın karşılaşmalar izlenir.</p>'
       +'<div class="notif-status"><span><b>'+esc(permission.label)+'</b><small>Tarayıcı kapalıyken bildirim için ayrıca Web Push sunucu aboneliği gerekir.</small></span>'
       +(permission.canRequest?'<button type="button" data-notif-permission>İzin ver</button>':permission.denied?'<small>Tarayıcı ayarlarını kontrol et</small>':'<span>✓</span>')+'</div>'
       +'<div class="notif-section-title">Genel bildirimler</div>'
@@ -6612,7 +6613,7 @@ function renderDrawer(){
     content.innerHTML=window.SKAUTH?window.SKAUTH.profileHTML():'';if(window.SKAUTH)window.SKAUTH.bind(content);
   }else if(drawerView==='simulate'){
     const teams=[...FAV_TEAMS.map(x=>x[0]),'Liverpool','Manchester City','Inter','Barcelona','Paris Saint-Germain'];
-    content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Maç Simülatörü</h3><label class="drawer-field" for="simHome">Ev Sahibi</label><select class="drawer-select" id="simHome">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===0?'selected':''}>${esc(name)}</option>`).join('')}</select><label class="drawer-field" for="simAway">Deplasman</label><select class="drawer-select" id="simAway">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===1?'selected':''}>${esc(name)}</option>`).join('')}</select><button class="drawer-primary" id="simRun">Simüle Et</button><div id="simResult" class="drawer-result">— : —<small>Bir maç simülasyonu başlat.</small></div><p class="drawer-note" style="margin-top:10px">Simülasyon sadece eğlence amaçlı rastgele skor üretir. Gerçek maç verisi veya tahmini değildir.</p></div>`;
+    content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">${DRAWER_ICONS["←"]}</span><span>Geri</span></button><h3>Maç Simülatörü</h3><label class="drawer-field" for="simHome">Ev Sahibi</label><select class="drawer-select" id="simHome">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===0?'selected':''}>${esc(name)}</option>`).join('')}</select><label class="drawer-field" for="simAway">Deplasman</label><select class="drawer-select" id="simAway">${teams.map((name,i)=>`<option value="${esc(name)}" ${i===1?'selected':''}>${esc(name)}</option>`).join('')}</select><button class="drawer-primary" id="simRun">Simüle Et</button><div id="simResult" class="drawer-result">— : —<small>Bir maç simülasyonu başlat.</small></div><p class="drawer-note" style="margin-top:10px">Simülasyon sadece eğlence amaçlı rastgele skor üretir. Gerçek maç verisi veya tahmini değildir.</p></div>`;
   }else{
     const tf=raw=>FAVS&&FAVS.teams.find(x=>x.raw===raw)||{},pf=nm=>FAVS&&FAVS.players.find(x=>x.name===nm)||{};
     content.innerHTML=drawerRow('👤','Profil','Üyelik, favoriler ve kullanım süren','profile')+drawerRow('🧭','Keşfet','Spor hesaplarından son paylaşımlar','discover')+drawerRow('🎮','Oyunlar','Arkadaşınla veya yapay zekayla oyna','games')+drawerRow('<svg class="scout-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14.8 14.8 5 5M7.3 10h5.4M10 7.3v5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>','Oyuncu Keşif Merkezi','77 ligde performans liderlerini keşfet','scouting')+drawerRow('✦','SkorHane AI','Futbolun akıllı analiz asistanı','skai')+drawerRow('⚙️','Ayarlar','Tema ve dil','settings')+drawerRow('⚽','Simüle','Maç simülatörü','simulate')+'<div class="drawer-sep"></div><div class="drawer-section">Takımlar</div>'
@@ -11949,7 +11950,7 @@ function skPlayerListHTML(msg){
   return skPlItems.map((it,i)=>{const on=isPlayerFavorite(it),ph=(it.photos&&it.photos[0])||it.logo||it.photo||'';return '<button type="button" class="sk-pick '+(on?'on':'')+'" data-skp="'+i+'">'+(ph?'<span class="sk-lgw round"><img src="'+esc(ph)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'"></span>':'<span class="sk-lgw round"><i>'+esc(String(it.name||'?').slice(0,1))+'</i></span>')+'<span class="sk-fname"><b>'+esc(it.name||'')+'</b><small>'+esc([it.team,it.pos].filter(Boolean).join(' · '))+'</small></span><em>'+(on?'★ Eklendi':'☆ Ekle')+'</em></button>'}).join('');
 }
 function skPickerHTML(v){
-  const head='<button class="drawer-item" data-sk="back"><span class="ico">←</span><span>Geri</span></button>';
+  const head='<button class="drawer-item" data-sk="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button>';
   if(v==='addLeague')return '<div class="drawer-page sk-prof">'+head+'<h3>Favori lig ekle</h3><input id="skLgQ" class="sk-search" type="search" placeholder="Lig veya ülke ara… (örn. Süper Lig)" autocomplete="off"><div id="skLgList" class="sk-picklist">'+skLeagueListHTML('')+'</div></div>';
   return '<div class="drawer-page sk-prof">'+head+'<h3>Favori oyuncu ekle</h3><input id="skPlQ" class="sk-search" type="search" placeholder="Oyuncu adı yaz… (örn. Arda Güler)" autocomplete="off"><div id="skPlList" class="sk-picklist">'+skPlayerListHTML(skPlItems.length?'':'En az 2 harf yaz, oyuncular listelensin.')+'</div></div>';
 }
@@ -11982,7 +11983,7 @@ window.SKAUTH={
     const tl=top(stats.league),tt=top(stats.team);
     const week=Object.entries(usage.days||{}).sort().slice(-7).reduce((a,[,v])=>a+v,0);
     if(view==='account'&&loggedIn){
-      return '<div class="drawer-page sk-prof sk-form"><button class="drawer-item" data-sk="back"><span class="ico">←</span><span>Geri</span></button><h3>Üyelik bilgilerim</h3>'
+      return '<div class="drawer-page sk-prof sk-form"><button class="drawer-item" data-sk="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button><h3>Üyelik bilgilerim</h3>'
         +'<label>Ad Soyad</label><input id="skAccName" value="'+esc(displayName())+'" autocomplete="name">'
         +'<label>E-posta (Gmail)</label><input id="skAccMail" value="'+esc(user().email||'')+'" readonly>'
         +'<label>Yeni şifre</label><input id="skAccPass" type="password" autocomplete="new-password" placeholder="Değiştirmek istemiyorsan boş bırak">'
@@ -12001,9 +12002,9 @@ window.SKAUTH={
       for(const m of state.data){const k=leagueFavKey(m.league);if(!seen.has(k)&&!state.favLeagues.has(k))seen.set(k,m.league.name)}
       return [...seen.entries()].map(([k,n])=>'<option value="'+esc(k)+'">'+esc(n)+'</option>').join('');
     })();
-    return '<div class="drawer-page sk-prof"><button class="drawer-item" data-drawer-action="back"><span class="ico">←</span><span>Geri</span></button><h3>Profil</h3>'
+    return '<div class="drawer-page sk-prof"><button class="drawer-item" data-drawer-action="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button><h3>Profil</h3>'
       +'<div class="sk-prof-head"><div class="sk-ava">'+esc(displayName().slice(0,1).toUpperCase())+'</div><div><b>'+esc(loggedIn?displayName():'Misafir')+'</b><small>'+esc(loggedIn?(user().email||''):'Giriş yapmadın')+'</small></div></div>'
-      +(loggedIn?'<button class="drawer-item" data-sk="account"><span class="ico">👤</span><span>Üyelik bilgilerim<small>Ad soyad, e-posta, şifre</small></span></button>':'<button class="sk-btn" data-sk="login" style="width:100%;margin-bottom:10px">Giriş yap / Kayıt ol</button>')
+      +(loggedIn?'<button class="drawer-item" data-sk="account"><span class="ico">'+DRAWER_ICONS["👤"]+'</span><span>Üyelik bilgilerim<small>Ad soyad, e-posta, şifre</small></span></button>':'<button class="sk-btn" data-sk="login" style="width:100%;margin-bottom:10px">Giriş yap / Kayıt ol</button>')
       +'<div class="sk-box"><h4>EN ÇOK FAVORİYE ALINAN LİG</h4>'+(tl?'<div class="sk-big">'+esc(String(tl[0]).split('|').pop())+'</div><div class="sk-mut">'+tl[1]+' kez favorilendi</div>':'<div class="sk-mut">Henüz yok. Ligleri ★ ile favorile.</div>')+'</div>'
       +'<div class="sk-box"><h4>EN ÇOK FAVORİYE ALINAN TAKIMIN MAÇI</h4>'+(tt?'<div class="sk-big">'+esc(tt[0])+'</div><div class="sk-mut">'+tt[1]+' maçı favorilendi · '+topTeamMatch+'</div>':'<div class="sk-mut">Henüz yok. Maçları ★ ile favorile.</div>')+'</div>'
       +'<div class="sk-box"><h4>UYGULAMADA GEÇİRDİĞİN SÜRE</h4><div class="sk-big">'+fmtDur(usage.seconds)+'</div><div class="sk-mut">Son 7 gün: '+fmtDur(week)+'</div></div>'
@@ -12611,15 +12612,17 @@ window.SKDISCOVER={open,close,isOpen:()=>!!root&&!root.hidden};
   --pro-line:rgba(255,255,255,.06);--pro-line-2:rgba(255,255,255,.1);
   --pro-text:#eef1f6;--pro-text-2:#b9c1ce;--pro-muted:#7d8798;--pro-muted-2:#5b6576;
   --pro-brand:#1fc16b;--pro-brand-soft:rgba(31,193,107,.14);--pro-live:#ff3d4a;--pro-live-soft:rgba(255,61,74,.14);
-  --pro-yellow:#f6c343;--pro-radius:14px;--pro-radius-sm:10px;
+  --pro-yellow:#f6c343;--pro-strong:#ffffff;--pro-glass:rgba(11,14,19,.88);--pro-radius:14px;--pro-radius-sm:10px;
   --bg:var(--pro-bg)!important;--card:var(--pro-surface)!important;--line:var(--pro-line)!important;--tx:var(--pro-text)!important;--mut:var(--pro-muted)!important;--acc:var(--pro-brand)!important;--live:var(--pro-live)!important;
 }
 html,body{background:var(--pro-bg)!important;color:var(--pro-text)}
+body.light{--pro-bg:#f3f5f8;--pro-surface:#ffffff;--pro-surface-2:#f1f4f8;--pro-surface-3:#e6eaf0;--pro-line:rgba(15,23,42,.08);--pro-line-2:rgba(15,23,42,.14);--pro-text:#111827;--pro-text-2:#374151;--pro-muted:#6b7280;--pro-muted-2:#9aa3b2;--pro-strong:#0b1220;--pro-glass:rgba(255,255,255,.9);--pro-brand:#0f9f55;--pro-brand-soft:rgba(15,159,85,.12);--pro-live:#dc2638;--bg:#f3f5f8!important;--card:#fff!important;--line:rgba(15,23,42,.08)!important;--tx:#111827!important;--mut:#6b7280!important}
+html:has(body.light){background:#f3f5f8!important}
 body{font-feature-settings:"cv11","ss01";letter-spacing:-.006em}
 .st,.sc,.big,.sm,.d,.match-event-minute,[class*="score"]{font-variant-numeric:tabular-nums}
 
 /* ---- Üst bar ---- */
-header{background:rgba(11,14,19,.86)!important;backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
+header{background:var(--pro-glass)!important;backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
 header .top{min-height:56px;padding:8px 12px!important;gap:10px!important}
 header .logo{font-size:19px!important;font-weight:800!important;letter-spacing:-.035em!important}
 header .logo b{color:var(--pro-brand)!important}
@@ -12634,12 +12637,12 @@ header .logo b{color:var(--pro-brand)!important}
 .dates{gap:6px!important;padding-bottom:10px!important}
 .dates .d{flex:0 0 auto;min-width:58px;padding:7px 8px!important;border-radius:12px!important;background:transparent!important;border:1px solid transparent!important;color:var(--pro-text-2)!important;font-size:13px!important;font-weight:600!important;text-align:center;line-height:1.25;box-shadow:none!important}
 .dates .d small{display:block;font-size:10.5px!important;font-weight:600;color:var(--pro-muted)!important;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
-.dates .d.on{background:var(--pro-surface-2)!important;border-color:var(--pro-line-2)!important;color:#fff!important}
+.dates .d.on{background:var(--pro-surface-2)!important;border-color:var(--pro-line-2)!important;color:var(--pro-strong)!important}
 .dates .d.on small{color:var(--pro-brand)!important}
 .tabs{gap:4px!important;padding:3px!important;background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:12px!important;margin-bottom:6px}
 .tabs .t{flex:1 1 auto;text-align:center;padding:8px 10px!important;border-radius:9px!important;font-size:13px!important;font-weight:600!important;color:var(--pro-muted)!important;background:transparent!important;border:0!important;white-space:nowrap;box-shadow:none!important}
-.tabs .t.on{background:var(--pro-surface-3)!important;color:#fff!important}
-.tabs .t .n{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:5px;padding:0 4px;border-radius:99px;background:var(--pro-live)!important;color:#fff!important;font-size:10.5px!important;font-weight:700}
+.tabs .t.on{background:var(--pro-surface-3)!important;color:var(--pro-strong)!important}
+.tabs .t .n{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:5px;padding:0 4px;border-radius:99px;background:var(--pro-live)!important;color:var(--pro-strong)!important;font-size:10.5px!important;font-weight:700}
 .bar{padding:6px 16px 2px!important;font-size:11.5px!important;color:var(--pro-muted-2)!important;background:transparent!important}
 
 /* ---- Lig kartı ---- */
@@ -12661,9 +12664,9 @@ header .logo b{color:var(--pro-brand)!important}
 .lg .m .st.ht{color:var(--pro-yellow)!important;font-weight:700!important}
 @keyframes proPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
 .lg .m .tm{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px!important;font-weight:500!important;color:var(--pro-text-2)!important;line-height:22px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lg .m .tm.w{color:#fff!important;font-weight:700!important}
+.lg .m .tm.w{color:var(--pro-strong)!important;font-weight:700!important}
 .lg .m .tm img{width:18px!important;height:18px!important;flex:0 0 18px;object-fit:contain}
-.lg .m .sc{font-size:14.5px!important;font-weight:700!important;line-height:22px!important;color:#fff!important;text-align:right!important}
+.lg .m .sc{font-size:14.5px!important;font-weight:700!important;line-height:22px!important;color:var(--pro-strong)!important;text-align:right!important}
 .lg .m .sc.live{color:var(--pro-live)!important}
 .lg .m .fav{font-size:17px!important;color:var(--pro-muted-2)!important;text-align:center}
 .lg .m .fav.on{color:var(--pro-yellow)!important}
@@ -12674,26 +12677,26 @@ header .logo b{color:var(--pro-brand)!important}
 
 /* ---- Alt sayfa (maç/takım/oyuncu) ---- */
 .sheet{background:var(--pro-bg)!important}
-.sh-top{min-height:54px;padding:8px 12px!important;background:rgba(11,14,19,.88)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
+.sh-top{min-height:54px;padding:8px 12px!important;background:var(--pro-glass)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
 .sh-title{font-size:16px!important;font-weight:700!important;letter-spacing:-.02em}
 .sk-ai-match-open{border-radius:11px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;box-shadow:none!important}
 
 /* Skor tabelası */
 #shBody .sb{background:radial-gradient(120% 90% at 50% 0%,rgba(31,193,107,.10) 0%,rgba(31,193,107,0) 60%),var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:18px!important;margin:12px 10px 0!important;padding:16px 12px 14px!important;box-shadow:none!important}
 #shBody .sb-lg{font-size:11.5px!important;font-weight:700!important;letter-spacing:.08em!important;color:var(--pro-muted)!important;text-transform:uppercase}
-#shBody .sb .big{font-size:42px!important;font-weight:800!important;letter-spacing:-.03em!important;color:#fff!important;line-height:1!important;text-shadow:none!important}
+#shBody .sb .big{font-size:42px!important;font-weight:800!important;letter-spacing:-.03em!important;color:var(--pro-strong)!important;line-height:1!important;text-shadow:none!important}
 #shBody .sb .sm{font-size:12.5px!important;font-weight:600!important;color:var(--pro-muted)!important}
 #shBody .sb .sm .live,#shBody .sb .live{color:var(--pro-live)!important}
-#shBody .sb-t{font-size:14px!important;font-weight:700!important;color:#fff!important}
+#shBody .sb-t{font-size:14px!important;font-weight:700!important;color:var(--pro-strong)!important}
 #shBody .sb-t img{filter:none!important}
 #shBody .sb-s.live .sm,#shBody .sb-s.live .big{color:var(--pro-live)!important}
-#shBody .sb-s.live .big{color:#fff!important}
+#shBody .sb-s.live .big{color:var(--pro-strong)!important}
 #shBody .sb-ht{font-size:12px!important;font-weight:600!important;color:var(--pro-muted)!important;margin-top:6px}
 
 /* Sekmeler */
-#shBody .match-tabs,#shBody .stabs{position:sticky;top:0;z-index:5;background:rgba(11,14,19,.92)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--pro-line)!important;margin:10px 0 0!important;padding:0 6px!important;gap:2px!important}
+#shBody .match-tabs,#shBody .stabs{position:sticky;top:0;z-index:5;background:var(--pro-glass)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--pro-line)!important;margin:10px 0 0!important;padding:0 6px!important;gap:2px!important}
 #shBody .match-tabs div,#shBody .stabs div{padding:13px 12px!important;font-size:13.5px!important;font-weight:600!important;color:var(--pro-muted)!important;border:0!important;border-bottom:2px solid transparent!important;background:transparent!important;border-radius:0!important}
-#shBody .match-tabs div.on,#shBody .stabs div.on{color:#fff!important;border-bottom-color:var(--pro-brand)!important}
+#shBody .match-tabs div.on,#shBody .stabs div.on{color:var(--pro-strong)!important;border-bottom-color:var(--pro-brand)!important}
 
 /* Kartlar */
 #shBody [class^="match-reference-"],#shBody .card,#shBody .match-info{background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:var(--pro-radius)!important;box-shadow:none!important}
@@ -12731,17 +12734,44 @@ html body #sheet.sheet{background:var(--pro-bg)!important;background-image:none!
 #shBody .pro-stat-top .stat-home,#shBody .pro-stat-top .stat-away{font-size:14px;font-weight:700;color:var(--pro-text-2)!important;justify-self:start;padding:2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
 #shBody .pro-stat-top .stat-away{justify-self:end}
 #shBody .pro-stat.lead-home .stat-home{background:var(--pro-brand);color:#04140b!important}
-#shBody .pro-stat.lead-away .stat-away{background:#3d8bff;color:#fff!important}
+#shBody .pro-stat.lead-away .stat-away{background:#3d8bff;color:var(--pro-strong)!important}
 #shBody .pro-stat-bars{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #shBody .pro-stat-bars i{height:6px;border-radius:99px;background:var(--pro-surface-3);overflow:hidden;display:flex}
 #shBody .pro-stat-bars i.h{justify-content:flex-end}
 #shBody .pro-stat-bars u{display:block;height:100%;border-radius:99px;background:var(--pro-muted-2)}
 #shBody .pro-stat.lead-home .pro-stat-bars i.h u{background:var(--pro-brand)}
 #shBody .pro-stat.lead-away .pro-stat-bars i.a u{background:#3d8bff}
+
+/* Profil başlıkları: tek tasarım dili (takım, oyuncu, lig, kariyer) */
+#sheet #shBody .pinfo,#sheet #shBody .team-reference-head,#sheet #shBody .player-reference-head,#sheet #shBody .league-overview-head,#sheet #shBody .player-overview-hero-main,#sheet #shBody .career-hero,#sheet #shBody .mp2-hero,#sheet #shBody .ts2-hero,#sheet #shBody .sc-hero,#sheet #shBody .data-lab-hero{
+  background:radial-gradient(130% 120% at 0% 0%,rgba(31,193,107,.09) 0%,rgba(31,193,107,0) 55%),var(--pro-surface)!important;
+  border:1px solid var(--pro-line)!important;border-radius:18px!important;box-shadow:none!important;color:var(--pro-text)!important}
+#sheet #shBody .player-overview-hero-main:before{display:none!important}
+#sheet #shBody .league-overview-about,#sheet #shBody .league-overview-card{background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:var(--pro-radius)!important}
+#sheet #shBody .team-leader-row:first-child{background:var(--pro-surface-2)!important;border-color:rgba(246,195,67,.35)!important}
+#sheet #shBody .player-overview-metric>i u{background:var(--pro-brand)!important}
+#sheet #shBody>.pinfo{margin:12px 10px 0!important}
+#sheet #shBody .league-overview-content,#sheet #shBody .league-reference-seasonbar{padding-left:10px;padding-right:10px}
+#sheet #shBody .pinfo [class*='icon'],#sheet #shBody .league-overview-card svg{color:var(--pro-brand)}
+/* Tablolar (puan durumu vb.) */
+#shBody table{border-collapse:collapse}
+#shBody table th{font-size:11px!important;font-weight:700!important;letter-spacing:.04em;text-transform:uppercase;color:var(--pro-muted)!important;background:transparent!important;border-bottom:1px solid var(--pro-line)!important}
+#shBody table td{border-bottom:1px solid var(--pro-line)!important;font-variant-numeric:tabular-nums}
+#shBody table tr:last-child td{border-bottom:0!important}
+/* Yan menü */
+.drawer-panel{background:var(--pro-surface)!important;border-right:1px solid var(--pro-line)!important;box-shadow:24px 0 60px rgba(0,0,0,.45)!important}
+.drawer-head{border-bottom:1px solid var(--pro-line)!important}
+.drawer-backdrop{background:rgba(5,7,10,.6)!important;backdrop-filter:blur(3px)}
+
+/* Yan menü ikonları */
+.drawer-item .ico{width:38px!important;height:38px!important;flex:0 0 38px;display:grid!important;place-items:center;border-radius:11px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;color:var(--pro-text-2)!important;font-size:17px}
+.drawer-item .ico svg{width:20px;height:20px}
+.drawer-item:active .ico{color:var(--pro-brand)!important}
+.drawer-item small{color:var(--pro-muted)!important}
 /* Genel */
 .empty{color:var(--pro-muted)!important;background:transparent!important}
 .chips .chip,.chip{border-radius:99px!important;border:1px solid var(--pro-line-2)!important;background:transparent!important;color:var(--pro-text-2)!important;font-weight:600!important}
-.chips .chip.on,.chip.on{background:var(--pro-text)!important;color:#0b0e13!important;border-color:var(--pro-text)!important}
+.chips .chip.on,.chip.on{background:var(--pro-strong)!important;color:var(--pro-bg)!important;border-color:var(--pro-strong)!important}
 .ft{color:var(--pro-muted-2)!important;font-size:11px!important}
 ::selection{background:rgba(31,193,107,.35)}
 </style>
