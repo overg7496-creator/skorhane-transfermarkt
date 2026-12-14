@@ -16,10 +16,10 @@ jobs:
           [ -n "$TOKEN" ] && echo "token: set" || echo "token: MISSING"
           for c in chi.1 col.1 ecu.1 ven.1 can.1 bra.2 bra.paulista bra.1; do
             echo "=== LEAGUE $c"
-            curl -s -H "x-skorhane-ingest: $TOKEN" "$W?kind=league&code=$c&seasons=2026,2025,2026/2027,2025/2026" | head -c 4000; echo
+            curl -s -H "x-skorhane-ingest: $TOKEN" "$W?kind=league&code=$c&seasons=2026,2025,2026/2027,2025/2026" -w " HTTP%{http_code}" | head -c 6000; echo
           done
           for m in "m_1149TE:players,lineups" "m_4EXqjt:events,players" "m_3jkanD:events" "m_4KOEvD:lineups"; do
             id=${m%%:*}; parts=${m#*:}
             echo "=== MATCH $id $parts"
-            curl -s -H "x-skorhane-ingest: $TOKEN" "$W?kind=match&id=$id&parts=$parts" | head -c 30000; echo
+            curl -s -H "x-skorhane-ingest: $TOKEN" "$W?kind=match&id=$id&parts=$parts" -w " HTTP%{http_code}" | head -c 40000; echo
           done
