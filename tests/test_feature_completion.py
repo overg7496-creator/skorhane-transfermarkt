@@ -167,7 +167,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_notification_center_reuses_favorite_match_updates_and_persists_preferences_history(self):
         # Bildirim Merkezi artık üst bardaki zil yerine Ayarlar içinde.
         self.assertNotIn('id="notificationBtn"', HTML)
-        self.assertIn('data-drawer-action=\"notifications\"><span class=\"ico\">🔔</span><span>Bildirim Merkezi', HTML)
+        self.assertIn('data-drawer-action=\"notifications\"><span class=\"ico\">${DRAWER_ICONS[\"🔔\"]}</span><span>Bildirim Merkezi', HTML)
         self.assertIn("skorhane.notificationPreferences.v1", HTML)
         self.assertIn("skorhane.notificationHistory.v1", HTML)
         self.assertIn("function getNotificationPreferences()", HTML)
