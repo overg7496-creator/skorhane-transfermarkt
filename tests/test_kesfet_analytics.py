@@ -50,10 +50,17 @@ class KesfetPlayerTests(unittest.TestCase):
         self.assertIn("Instagram oynatıcısı yanıt vermedi", self.s)
         self.assertIn("MEASURE", self.s)
 
-    def test_autoplay_rejection_does_not_hide_video_error(self):
+    def test_autoplay_rejection_shows_poster_and_tap_not_black(self):
         m = re.search(r"function mountVideo\(box,p,opts\)\{.*?\n\}", self.s, re.S)
         self.assertIsNotNone(m)
-        self.assertIn("if(v.error)return", m.group(0))
+        body = m.group(0)
+        self.assertIn("kd-poster", body)
+        self.assertIn("kdOverlay(box,'tap',p)", body)
+        self.assertIn("STALL_RS", body)
+
+    def test_reels_embed_uses_measured_card_and_feed_can_close(self):
+        self.assertIn("function reelEmbed(sec,p)", self.s)
+        self.assertIn("data-kd-stop", self.s)
 
     def test_feed_box_height_locked_before_swap(self):
         self.assertIn("kd-active", self.s)
