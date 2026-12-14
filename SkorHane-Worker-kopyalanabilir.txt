@@ -12867,12 +12867,12 @@ export default {
         const u = String(url.searchParams.get("url") || "");
         const m = u.match(/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]{5,20})\/?/);
         if (!m) return json({ error: "bad_url" }, 400);
-        res = await cached("ig:embed:v3:" + m[2] + ":" + String(url.searchParams.get("variant") || ""), async () => {
+        res = await cached("ig:embed:v4:" + m[2] + ":" + String(url.searchParams.get("variant") || "") + ":" + String(url.searchParams.get("hdr") || ""), async () => {
           let out;
           try {
             const variant = String(url.searchParams.get("variant") || "");
             const tail = variant === "captioned" ? "embed/captioned/?cr=1&v=14&wp=540&rd=https%3A%2F%2Fskorhane.app&rp=%2F" : variant === "plain" ? "embed/?cr=1&v=14&wp=540" : "embed/";
-            const r = await fetch("https://www.instagram.com/" + m[1] + "/" + m[2] + "/" + tail, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36", "Accept": "text/html", "Accept-Language": "en-US,en;q=0.9" } });
+            const r = await fetch("https://www.instagram.com/" + m[1] + "/" + m[2] + "/" + tail, { headers: url.searchParams.get("hdr") === "frame" ? { "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8", "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "cross-site", "Upgrade-Insecure-Requests": "1" } : { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36", "Accept": "text/html", "Accept-Language": "en-US,en;q=0.9" } });
             const t = await r.text();
             const broken = /link to this photo or video may be broken|may have been removed|bağlantısı bozuk/i.test(t);
             out = { status: r.status, xfo: r.headers.get("x-frame-options") || "", frameAncestors: ((r.headers.get("content-security-policy") || "").match(/frame-ancestors[^;]*/) || [""])[0], coop: r.headers.get("cross-origin-opener-policy") || "", corp: r.headers.get("cross-origin-resource-policy") || "", len: t.length, broken, hasVideo: /video_url|EmbeddedMediaVideo|data-video|\.mp4/i.test(t), hasMedia: /EmbeddedMedia|embedded-media/i.test(t), sample: t.slice(0, 200).replace(/\s+/g, " ") };
