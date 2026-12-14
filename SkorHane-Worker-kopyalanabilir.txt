@@ -446,7 +446,7 @@ async function dayList(env, date, part) {
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
   const budget = { left: SB_BUDGET, pending: slice.length };
-  let failedLeagues = 0, staleLeagues = 0;
+  let failedLeagues = 0, staleLeagues = 0; const failReasons = {};
   const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
     .filter((m) => m && istDay(m.fixture.date) === date);
   const loadLeague = async (code) => {
@@ -475,6 +475,7 @@ async function dayList(env, date, part) {
       const prev = SB_LAST.get(lastKey);
       if (prev && Date.now() - prev.at < 6 * 3600e3) { staleLeagues++; return prev.list; }
       failedLeagues++;
+      { const r = String(e && (e.budget ? "BUDGET:" : "") + (e && e.message || e)).slice(0, 60); failReasons[r] = (failReasons[r] || 0) + 1; }
       return [];
     }
   };
@@ -496,6 +497,7 @@ async function dayList(env, date, part) {
   const out = dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
   out.failedLeagues = failedLeagues;
   out.staleLeagues = staleLeagues;
+  out.failReasons = failReasons;
   return out;
 }
 // Fikstür listesi önbellek süresi: tarihe değil maçların durumuna göre.
@@ -12483,7 +12485,7 @@ export default {
           res = await cachedPersist(env, "f:v3:" + date + ":" + part, async () => {
             const list = await dayList(env, date, part);
             const incomplete = Number(list.failedLeagues || 0) > 0;
-            return { body: { source: "ESPN + API-Football", parts: PARTS, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0), staleLeagues: Number(list.staleLeagues || 0) }, ttl: Number(list.staleLeagues || 0) > 0 ? Math.min(20, fixturesListTtl(list, date, todayTR, incomplete)) : fixturesListTtl(list, date, todayTR, incomplete) };
+            return { body: { source: "ESPN + API-Football", parts: PARTS, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0), staleLeagues: Number(list.staleLeagues || 0), failReasons: list.failReasons || {} }, ttl: Number(list.staleLeagues || 0) > 0 ? Math.min(20, fixturesListTtl(list, date, todayTR, incomplete)) : fixturesListTtl(list, date, todayTR, incomplete) };
           });
         }
       } else if (p === "/match") {
