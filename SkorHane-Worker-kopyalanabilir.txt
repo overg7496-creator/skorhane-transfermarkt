@@ -12761,7 +12761,10 @@ async function pitchCronTick(env) {
   const codes = pitchCronLeagueCodes();
   const queue = [];
   const backlog = Object.entries(state.remaining).filter(([c, n]) => n > 0 && codes.includes(c)).sort((a, b) => b[1] - a[1]).map(([c]) => c);
-  queue.push(...backlog.slice(0, 1));
+  // Gerçek veri (15 Ara): bir ligde birikmiş maç varken (ör. mex.1: 140 maç) her tik yalnız o lig işleniyor, diğer 76 lig
+  // saatlerce hiç kontrol edilmiyordu (1,5 saatte 16 lig). Artık tikler dönüşümlü: biri birikmiş işi, diğeri sıradaki ligleri yapar.
+  state.tick = (Number(state.tick) || 0) + 1;
+  if (state.tick % 2 === 0) queue.push(...backlog.slice(0, 1));
   while (queue.length < 4) { const c = codes[(Number(state.i) || 0) % codes.length]; state.i = (Number(state.i) || 0) + 1; if (!queue.includes(c)) queue.push(c); if (queue.length >= codes.length) break; }
   // Denetim (cron 77 lig): Gerçek veride 1,5 saatte yalnız 16 lig işlenmişti. Soğuk isolate'te (katalog + yeniden denemeler)
   // bir tik 50 alt istek sınırını aşınca sondaki durum kaydı (persistPut) "Too many subrequests" ile düşüyor, sıra kaydedilmediği
