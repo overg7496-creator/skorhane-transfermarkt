@@ -1151,6 +1151,17 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
 .rvw-side{display:flex;flex-direction:column;align-items:center;gap:16px;color:#fff;font-size:22px;pointer-events:auto}.rvw-side span{display:flex;flex-direction:column;align-items:center}.rvw-side small{font-size:11.5px;font-weight:800}.rvw-side a{color:#fff;text-decoration:none;font-size:24px}
 .rvw-snd{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:18px}
 </style>
+<style id="sk-kd-fit">
+.kd-media{aspect-ratio:auto!important;min-height:56vw;max-height:none;display:flex;align-items:center;justify-content:center;background:#0c141d}
+.kd-media>img,.kd-media>video{width:100%;height:auto!important;max-height:150vw;object-fit:contain!important}
+.kd-media.reel{height:auto!important;min-height:0}
+.kd-car{aspect-ratio:auto!important;align-items:center}
+.kd-car>*{display:flex;align-items:center;justify-content:center;min-height:56vw}
+.kd-car img,.kd-car video{width:100%;height:auto!important;max-height:150vw;object-fit:contain!important}
+.rvw-m img,.rvw-m video{object-fit:contain!important}
+.rvw-play{position:absolute;inset:0;display:grid;place-items:center;border:0;background:rgba(0,0,0,.25);color:#fff;width:100%}.rvw-play i{width:76px;height:76px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid #fff;display:grid;place-items:center;font-style:normal;font-size:30px;padding-left:5px}
+.rvw-open{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:99px;white-space:nowrap}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -12542,14 +12553,14 @@ async function load(force){
 function mountReel(sec,p){
   const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on==='1')return;box.dataset.on='1';
   if(p.video){box.innerHTML='<video src="'+esc(p.video)+'" poster="'+esc(p.image)+'" autoplay muted loop playsinline></video><button class="rvw-snd" data-kd-snd aria-label="Ses">🔇</button>';const v=box.querySelector('video');try{v.play().catch(()=>{})}catch(_){}}
-  else box.innerHTML='<iframe src="'+esc(embedUrl(p))+'" allowfullscreen allow="autoplay; encrypted-media; fullscreen" scrolling="no"></iframe>';
+  else box.innerHTML=(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'<button class="rvw-play" data-kd-embed aria-label="Oynat"><i>▶</i></button>';
 }
 function unmountReel(sec,p){const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on!=='1')return;box.dataset.on='';box.innerHTML=p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':''}
 function openViewer(start){
   closeViewer();
   const list=reelList;if(!list.length)return;
   viewer=document.createElement('div');viewer.className='rvw';
-  viewer.innerHTML='<button class="rvw-x" data-kd-vclose aria-label="Kapat">←</button><div class="rvw-scroll">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><div class="rvw-m">'+(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+avatar(p,'av')+'<b>'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap>'+esc(p.caption)+'</div>':'')+'</div><div class="rvw-side"><span>♥<small>'+n(p.likes)+'</small></span><span>💬<small>'+n(p.comments)+'</small></span><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗</a></div></div></section>').join('')+'</div>';
+  viewer.innerHTML='<button class="rvw-x" data-kd-vclose aria-label="Kapat">←</button><div class="rvw-scroll">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><a class="rvw-open" href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Açılmıyor mu? Instagram\'da aç ↗</a><div class="rvw-m">'+(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+avatar(p,'av')+'<b>'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap>'+esc(p.caption)+'</div>':'')+'</div><div class="rvw-side"><span>♥<small>'+n(p.likes)+'</small></span><span>💬<small>'+n(p.comments)+'</small></span><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗</a></div></div></section>').join('')+'</div>';
   root.appendChild(viewer);
   const sc=viewer.querySelector('.rvw-scroll');
   vio=new IntersectionObserver(es=>es.forEach(e=>{const sec=e.target,p=list[+sec.dataset.i];if(e.isIntersecting&&e.intersectionRatio>=.6)mountReel(sec,p);else if(!e.isIntersecting||e.intersectionRatio<.2)unmountReel(sec,p)}),{root:sc,threshold:[0,.2,.6,.9]});
@@ -12563,9 +12574,10 @@ function build(){
   root.innerHTML='<div class="kd-top"><button class="back" data-kd-close aria-label="Geri">←</button><b>Keşfet</b><button class="rf" data-kd-refresh aria-label="Yenile">↻</button></div><div class="kd-tabs"><button data-kd-tab="posts" class="on">Gönderiler</button><button data-kd-tab="reels">Reels</button></div><div class="kd-scroll"></div>';
   document.body.appendChild(root);
   root.addEventListener('click',e=>{
-    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap]');if(!t)return;
+    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap],[data-kd-embed]');if(!t)return;
     if(t.hasAttribute('data-kd-vclose'))return closeViewer();
     if(t.dataset.kdReel!=null)return openViewer(+t.dataset.kdReel);
+    if(t.hasAttribute('data-kd-embed')){const sec=t.closest('.rvw-s'),pp=reelList[+sec.dataset.i],box=t.closest('.rvw-m');box.innerHTML='<iframe src="'+esc(embedUrl(pp))+'" allowfullscreen allow="autoplay; encrypted-media; fullscreen" scrolling="no"></iframe>';return}
     if(t.hasAttribute('data-kd-snd')){const v=t.parentNode.querySelector('video');if(v){v.muted=!v.muted;t.textContent=v.muted?'🔇':'🔊'}return}
     if(t.hasAttribute('data-kd-cap')){t.classList.toggle('open');return}
     if(t.hasAttribute('data-kd-close'))return close();
