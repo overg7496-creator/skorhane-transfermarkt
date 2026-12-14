@@ -16,10 +16,17 @@ for L in leagues:
     nt=d.get("nationalTeams") or d.get("national") or d.get("career") or []
     print("FOUND",name,L,"keys:",list(d.keys())[:8],"rows:",len(nt) if isinstance(nt,list) else type(nt).__name__)
     print(json.dumps(nt[:4] if isinstance(nt,list) else nt,ensure_ascii=False)[:1200])
-# genel doluluk örneği: TR1 ligindeki ilk 40 oyuncu
-idx=json.loads(s3.get_object(Bucket=B,Key="transfermarkt-full/v2/TR1/players-index.json")["Body"].read()).get("players",[])
-for p in idx[:40]:
-  k=f"transfermarkt-full/v2/TR1/players/{p['id']}/national_career.json"
-  try: d=json.loads(s3.get_object(Bucket=B,Key=k)["Body"].read()); total+=1; filled+=1 if (d.get("nationalTeams") or []) else 0
-  except Exception: pass
-print("TR1 sample national_career files:",total,"non-empty:",filled)
+print("folders:",leagues)
+for L in ["TR1","ES1","GB1","IT1","L1","FR1"]:
+  pref=f"transfermarkt-full/v2/{L}/players/";players=set();nat=0;nonempty=0;tok=None;pages=0
+  while pages<40:
+    kw=dict(Bucket=B,Prefix=pref,MaxKeys=1000)
+    if tok: kw["ContinuationToken"]=tok
+    r=s3.list_objects_v2(**kw);pages+=1
+    for o in r.get("Contents",[]):
+      parts=o["Key"][len(pref):].split("/")
+      if parts: players.add(parts[0])
+      if o["Key"].endswith("/national_career.json"): nat+=1
+    if not r.get("IsTruncated"): break
+    tok=r.get("NextContinuationToken")
+  print("COVERAGE",L,"players:",len(players),"national_career files:",nat)
