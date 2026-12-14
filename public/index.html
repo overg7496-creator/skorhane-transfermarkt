@@ -1162,6 +1162,26 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
 .rvw-play{position:absolute;inset:0;display:grid;place-items:center;border:0;background:rgba(0,0,0,.25);color:#fff;width:100%}.rvw-play i{width:76px;height:76px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid #fff;display:grid;place-items:center;font-style:normal;font-size:30px;padding-left:5px}
 .rvw-open{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:99px;white-space:nowrap}
 </style>
+<style id="sk-kd-player">
+.kd-media.kd-active{display:block!important;min-height:0!important;max-height:none!important;position:relative}
+.kd-media.kd-active>video{width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important;background:#000;display:block}
+.kd-media.kd-active>iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+.kd-state{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none}
+.kd-state.loading{background:rgba(0,0,0,.25)}
+.kd-spin{width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:kdSpin .8s linear infinite}
+@keyframes kdSpin{to{transform:rotate(360deg)}}
+.kd-state.error{background:rgba(5,8,12,.86);pointer-events:auto;padding:18px}
+.kd-err{max-width:300px;text-align:center;color:#e8eef5;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.45}
+.kd-err b{font-size:15px;color:#fff}
+.kd-err div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:4px}
+.kd-err a,.kd-err button{border-radius:99px;padding:9px 14px;font-weight:700;font-size:12.5px;text-decoration:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff}
+.rvw-m .kd-state{z-index:4}
+.rvw-play{flex-direction:column;gap:10px}
+.rvw-play small{display:block;font-size:12px;font-weight:600;background:rgba(0,0,0,.5);padding:5px 10px;border-radius:99px}
+.rvw-side button{background:none;border:0;color:#fff;font-size:22px;display:flex;flex-direction:column;align-items:center;padding:0}
+.rvw-side small{display:block}
+.rvw-snd{z-index:6!important}
+</style>
 </head>
 <body>
 <div id="splash" class="splash" aria-label="SkorHane yükleniyor"><div class="splash-brand">Skor<b>Hane</b></div><small>Maçlar yükleniyor…</small></div>
@@ -2659,6 +2679,9 @@ function mergePitchMatchIntoCurrent(my, payload){
   current.pitch={...oldPitch,...pitch};
   if(Array.isArray(pitch.players)&&pitch.players.length)current.pitch.players=mergePitchPlayerRows(oldPitch.players,pitch.players);
   for(const key of ['lineups','stats','events'])if((!Array.isArray(pitch[key])||!pitch[key].length)&&Array.isArray(oldPitch[key])&&oldPitch[key].length)current.pitch[key]=oldPitch[key];
+  // Kök neden: canlı maçta genel maç verisi analizleri null gönderir; bu, canlı analiz rotasından gelen ısı
+  // haritası/şut/pas ağı/baskı verisini her ~30 sn'de siliyordu. Boş gelen analiz eskisinin üstüne yazılmaz.
+  for(const key of ['heatmaps','advanced','network','momentum','shots','h2h'])if(pitch[key]==null&&oldPitch[key]!=null)current.pitch[key]=oldPitch[key];
   current.pitchSource='PitchAPI';
   current.referee=pm.referee||current.referee||'';
   current.stadium=pm.stadium||current.stadium||'';
@@ -2743,7 +2766,9 @@ async function loadPitchLiveAnalytics(my,forceRefresh=false,section='all'){
   const sectionKey=Object.prototype.hasOwnProperty.call(sectionMap,String(section))?String(section):'all';
   if(!my.pitchAnalyticsLoadedSections)my.pitchAnalyticsLoadedSections=new Set();
   if(!forceRefresh&&my.pitchAnalyticsLoadedSections.has(sectionKey))return my.data.pitch;
-  if(my.pitchAnalyticsPromise)return my.pitchAnalyticsPromise;
+  if(!my.pitchAnalyticsPromises)my.pitchAnalyticsPromises={};
+  if(!my.pitchAnalyticsAtBy)my.pitchAnalyticsAtBy={};
+  if(my.pitchAnalyticsPromises[sectionKey])return my.pitchAnalyticsPromises[sectionKey];
   const task=(async()=>{
     try{
       const params=new URLSearchParams({id:matchId,section:sectionKey});
@@ -2759,14 +2784,14 @@ async function loadPitchLiveAnalytics(my,forceRefresh=false,section='all'){
         else if(analytics.errors&&analytics.errors[key])errors[key]=analytics.errors[key];
       }
       my.data.pitch={...old,...updates,analyticsLive:true,analyticsCheckedAt:Date.now(),analyticsErrors:errors};
-      my.pitchAnalyticsAt=Date.now();
+      my.pitchAnalyticsAt=Date.now();my.pitchAnalyticsAtBy[sectionKey]=my.pitchAnalyticsAt;
       if(sectionKey==='network')my.pitchNetworkRefreshAt=my.pitchAnalyticsAt;
       my.pitchAnalyticsLoadedSections.add(sectionKey);
       renderMatch();return my.data.pitch;
     }catch(_){return null}
-    finally{if(cur===my)my.pitchAnalyticsPromise=null}
+    finally{if(my.pitchAnalyticsPromises)delete my.pitchAnalyticsPromises[sectionKey]}
   })();
-  my.pitchAnalyticsPromise=task;return task;
+  my.pitchAnalyticsPromises[sectionKey]=task;return task;
 }
 async function loadPitchMatchEnrichment(my,forceRefresh=false){
   if(!my||my!==cur||my.kind!=='match')return null;
@@ -3166,8 +3191,16 @@ async function loadMatch(){
     if(cur!==my||!my.data)return;
     my.err='';
     const st=my.data.fixture.status;
+    if(liveS(st.short))my.wasLiveSeen=true;
     if(DONE.includes(st.short)){
       rememberFinalMatch(my.data);
+      // Canlı izlenen maç bitti: kesin maç sonu analizleri bir kez zorla istenir; sağlayıcı geç yayınlarsa
+      // 3 ve 12 dk sonra tekrar denenir (sonra durur: biten maçta gereksiz sorgu yok).
+      if(my.wasLiveSeen&&!my.finalAnalyticsScheduled){
+        my.finalAnalyticsScheduled=true;
+        const finalTry=()=>{if(cur!==my||!my.data)return;const pt=my.data.pitch||{};const missing=['heatmaps','shots','momentum','network','advanced'].some(k=>pt[k]==null);if(missing){my.pitchLookupAt=0;loadPitchMatchEnrichment(my,true)}};
+        finalTry();setTimeout(finalTry,3*60e3);setTimeout(finalTry,12*60e3);
+      }
       const listed=state.data.find(x=>String(x.fixture.id)===String(my.id));
       if(listed){listed.fixture.status={...(listed.fixture.status||{}),short:st.short,elapsed:null};listed.goals=mergeMatchGoals(my.data.goals,listed.goals)}
     }else if(liveS(st.short)){
@@ -10072,7 +10105,7 @@ document.addEventListener('click',e=>{
   if(playerBack&&cur&&cur.kind==='match'){cur.matchPlayerId='';cur.matchPlayerName='';cur.matchPlayerData=null;cur.matchPlayerLoading=false;cur.matchPlayerError='';renderMatch();return}
   if(e.target.closest('[data-pitch-lineup-retry]')&&cur&&cur.kind==='match'){cur.pitchLookupAt=0;cur.probableLoaded=false;cur.probableAttempts=0;cur.probableRetryAt=0;loadProbableXI(cur);loadPitchMatchEnrichment(cur,true);return}
   if(e.target.closest('[data-pitch-analytics-retry]')&&cur&&cur.kind==='match'){
-    cur.pitchAnalyticsPromise=null;
+    cur.pitchAnalyticsPromises={};
     if(cur.data&&cur.data.pitch)cur.data.pitch.analyticsLive=false;
     if(cur.kview==='kadro')loadPitchMatchEnrichment(cur,true);
     else loadPitchLiveAnalytics(cur,true,cur.kview);
@@ -10226,11 +10259,13 @@ window.addEventListener('focus',()=>{if(!document.hidden)resumeAfterHidden()});
 window.addEventListener('online',()=>{if(isToday()&&!sheetOpen){load(true);scheduleHomeRefresh(1200)}});
 setInterval(()=>{
   const view=cur;
-  if(document.hidden||!view||view.kind!=='match'||view.tab!=='kadro'||!view.data||!liveS(stat(view.data)))return;
-  const section=String(view.kview||'');
+  if(document.hidden||!view||view.kind!=='match'||!view.data||!liveS(stat(view.data)))return;
+  // Özet sekmesi: dakika dakika baskı grafiği maç sırasında da güncellenir (eskiden yalnız Kadro'da istenirdi).
+  const section=view.tab==='ozet'?'momentum':view.tab==='kadro'?String(view.kview||''):'';
   if(!['ppda','network','heat','momentum','shots'].includes(section))return;
   const now=Date.now(),refreshWindow=section==='network'?60000:45000;
-  if(now-Number(view.pitchAnalyticsAt||0)>=refreshWindow)loadPitchLiveAnalytics(view,true,section);
+  const last=Number(view.pitchAnalyticsAtBy&&view.pitchAnalyticsAtBy[section]||0);
+  if(now-last>=refreshWindow)loadPitchLiveAnalytics(view,!!last,section);
 },12000);
 scheduleHomeRefresh(15000);
 
@@ -12596,7 +12631,55 @@ const isReel=p=>p.product==='REELS'||(p.type==='VIDEO'&&p.product!=='AD'&&p.prod
 function ago(t){const d=Date.parse(t);if(!d)return '';const m=Math.max(1,Math.round((Date.now()-d)/60000));if(m<60)return m+' dk önce';const h=Math.round(m/60);if(h<24)return h+' sa önce';const g=Math.round(h/24);if(g<7)return g+' gün önce';return new Date(d).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})}
 const n=v=>v==null?'—':Number(v).toLocaleString('tr-TR');
 function avatar(p,cls){return p.avatar?'<img class="'+cls+'" src="'+esc(p.avatar)+'" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.outerHTML=\'<span class=&quot;'+cls+'&quot;>'+esc((p.name||'?')[0])+'</span>\'">'.replace("+esc((p.name||'?')[0])+",esc((p.name||'?')[0])):'<span class="'+cls+'">'+esc((p.name||'?')[0])+'</span>'}
-function embedUrl(p){return String(p.permalink||'').replace(/\/?(\?.*)?$/,'/')+'embed'}
+function embedUrl(p){return String(p.permalink||'').replace(/\/?(\?.*)?$/,'/')+'embed/'}
+// ---- Instagram gömülü oynatıcı: gerçekten yüklendi mi? ----
+// Instagram'ın gömme sayfası yüklendiğinde üst sayfaya {type:'MEASURE',details:{height}} mesajı gönderir.
+// Kök neden (siyah ekran): oynatıcı çerçevesi engellendiğinde/yüklenmediğinde uygulama bunu hiç kontrol etmiyor,
+// siyah zeminli boş çerçeveyi süresiz gösteriyordu. Artık mesaj gelmezse kullanıcıya gerçek durum söylenir.
+const igFrames=new Map();
+window.addEventListener('message',ev=>{
+  if(!/^https:\/\/(www\.)?instagram\.com$/.test(String(ev.origin||'')))return;
+  let d=ev.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(_){return}}
+  for(const [fr,cb] of igFrames){if(!fr.isConnected){igFrames.delete(fr);continue}if(fr.contentWindow===ev.source)cb(d||{})}
+});
+function kdOverlay(box,kind,p,msg){
+  let o=box.querySelector('.kd-state');if(!o){o=document.createElement('div');o.className='kd-state';box.appendChild(o)}
+  if(kind==='none'){o.remove();return}
+  o.className='kd-state '+kind;
+  o.innerHTML=kind==='loading'?'<span class="kd-spin" aria-label="Yükleniyor"></span>'
+    :'<div class="kd-err"><b>'+esc(msg||'Video oynatılamadı')+'</b><span>Bu video uygulama içinde açılamıyor. Instagram\'da izleyebilirsin.</span><div><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Instagram\'da aç ↗</a><button type="button" data-kd-retryplay>Tekrar dene</button></div></div>';
+}
+function mountEmbed(box,p,opts){
+  opts=opts||{};
+  const fr=document.createElement('iframe');
+  fr.src=embedUrl(p);fr.setAttribute('allowfullscreen','');fr.setAttribute('allow','autoplay; encrypted-media; fullscreen; picture-in-picture');
+  fr.setAttribute('referrerpolicy','strict-origin-when-cross-origin');fr.setAttribute('scrolling','no');fr.title='Instagram gönderisi';
+  box.innerHTML='';box.appendChild(fr);kdOverlay(box,'loading',p);
+  let ready=false;
+  igFrames.set(fr,d=>{
+    if(d&&d.type==='MEASURE'){
+      if(!ready){ready=true;kdOverlay(box,'none',p)}
+      const h=Number(d.details&&d.details.height);
+      if(opts.autoHeight&&h>120){fr.style.height=h+'px';box.style.height='auto'}
+    }
+  });
+  setTimeout(()=>{if(!ready&&fr.isConnected)kdOverlay(box,'error',p,'Instagram oynatıcısı yanıt vermedi')},10000);
+  return fr;
+}
+function mountVideo(box,p,opts){
+  opts=opts||{};
+  box.innerHTML='<video playsinline preload="metadata"'+(opts.loop?' loop':'')+(opts.autoplay?' autoplay':'')+(opts.controls?' controls':'')+(opts.muted?' muted':'')+' poster="'+esc(p.image||'')+'"></video>';
+  const v=box.querySelector('video');kdOverlay(box,'loading',p);
+  v.addEventListener('playing',()=>kdOverlay(box,'none',p));
+  v.addEventListener('loadeddata',()=>{if(!v.paused||!opts.autoplay)kdOverlay(box,'none',p)});
+  v.addEventListener('waiting',()=>kdOverlay(box,'loading',p));
+  v.addEventListener('error',()=>{const c=v.error&&v.error.code;kdOverlay(box,'error',p,c===4?'Video biçimi/bağlantısı geçersiz (süresi dolmuş olabilir)':c===2?'Video ağ hatası nedeniyle yüklenemedi':'Video oynatılamadı')});
+  v.src=p.video;
+  if(opts.autoplay){const idle=()=>{if(!v.error)kdOverlay(box,'none',p)};const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{if(v.error)return;if(!v.muted){v.muted=true;v.play().catch(idle)}else idle()})}
+  return v;
+}
+let reelMuted=true;
+
 function media(p,i,reel){
   if(p.album&&p.album.length>1)return '<div class="kd-media"><div class="kd-car">'+p.album.map(c=>'<div>'+(c.video?'<video src="'+esc(c.video)+'" poster="'+esc(c.image)+'" controls playsinline preload="none"></video>':'<img src="'+esc(c.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">')+'</div>').join('')+'</div><span class="kd-badge">1/'+p.album.length+' ⟷</span></div>';
   if(p.type==='VIDEO'||reel){
@@ -12637,16 +12720,19 @@ async function load(force){
 }
 
 function mountReel(sec,p){
-  const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on==='1')return;box.dataset.on='1';
-  if(p.video){box.innerHTML='<video src="'+esc(p.video)+'" poster="'+esc(p.image)+'" autoplay muted loop playsinline></video><button class="rvw-snd" data-kd-snd aria-label="Ses">🔇</button>';const v=box.querySelector('video');try{v.play().catch(()=>{})}catch(_){}}
-  else box.innerHTML=(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'<button class="rvw-play" data-kd-embed aria-label="Oynat"><i>▶</i></button>';
+  const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on==='1')return;
+  // Ekranda yalnız bir video oynasın: diğer açık bölümler kapatılır (önceki videonun sesi devam etmez).
+  if(viewer)viewer.querySelectorAll('.rvw-m[data-on="1"]').forEach(other=>{if(other!==box){const os=other.closest('.rvw-s');unmountReel(os,reelList[+os.dataset.i])}});
+  box.dataset.on='1';
+  if(p.video){mountVideo(box,p,{autoplay:true,loop:true,muted:reelMuted});const b=document.createElement('button');b.className='rvw-snd';b.setAttribute('data-kd-snd','');b.setAttribute('aria-label','Ses');b.textContent=reelMuted?'🔇':'🔊';box.appendChild(b)}
+  else box.innerHTML=(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'<button class="rvw-play" data-kd-embed aria-label="Instagram oynatıcısını aç"><i>▶</i><small>Bu video Instagram oynatıcısıyla açılır</small></button>';
 }
-function unmountReel(sec,p){const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on!=='1')return;box.dataset.on='';box.innerHTML=p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':''}
+function unmountReel(sec,p){const box=sec&&sec.querySelector('.rvw-m');if(!box||box.dataset.on!=='1')return;box.dataset.on='';const v=box.querySelector('video');if(v){try{v.pause();v.removeAttribute('src');v.load()}catch(_){}}box.innerHTML=p&&p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':''}
 function openViewer(start){
   closeViewer();
   const list=reelList;if(!list.length)return;
   viewer=document.createElement('div');viewer.className='rvw';
-  viewer.innerHTML='<button class="rvw-x" data-kd-vclose aria-label="Kapat">←</button><div class="rvw-scroll">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><a class="rvw-open" href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Açılmıyor mu? Instagram\'da aç ↗</a><div class="rvw-m">'+(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+avatar(p,'av')+'<b>'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap>'+esc(p.caption)+'</div>':'')+'</div><div class="rvw-side"><span>♥<small>'+n(p.likes)+'</small></span><span>💬<small>'+n(p.comments)+'</small></span><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗</a></div></div></section>').join('')+'</div>';
+  viewer.innerHTML='<button class="rvw-x" data-kd-vclose aria-label="Kapat">←</button><div class="rvw-scroll">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><a class="rvw-open" href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Açılmıyor mu? Instagram\'da aç ↗</a><div class="rvw-m">'+(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+avatar(p,'av')+'<b>'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap>'+esc(p.caption)+'</div>':'')+'</div><div class="rvw-side"><span title="Beğeni">♥<small>'+n(p.likes)+'</small></span><span title="Yorum">💬<small>'+n(p.comments)+'</small></span><button type="button" data-kd-share="'+i+'" aria-label="Paylaş">➦<small>Paylaş</small></button><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗<small>Aç</small></a></div></div></section>').join('')+'</div>';
   root.appendChild(viewer);
   const sc=viewer.querySelector('.rvw-scroll');
   vio=new IntersectionObserver(es=>es.forEach(e=>{const sec=e.target,p=list[+sec.dataset.i];if(e.isIntersecting&&e.intersectionRatio>=.6)mountReel(sec,p);else if(!e.isIntersecting||e.intersectionRatio<.2)unmountReel(sec,p)}),{root:sc,threshold:[0,.2,.6,.9]});
@@ -12660,11 +12746,20 @@ function build(){
   root.innerHTML='<div class="kd-top"><button class="back" data-kd-close aria-label="Geri">←</button><b>Keşfet</b><button class="rf" data-kd-refresh aria-label="Yenile">↻</button></div><div class="kd-tabs"><button data-kd-tab="posts" class="on">Gönderiler</button><button data-kd-tab="reels">Reels</button></div><div class="kd-scroll"></div>';
   document.body.appendChild(root);
   root.addEventListener('click',e=>{
-    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap],[data-kd-embed]');if(!t)return;
+    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap],[data-kd-embed],[data-kd-share],[data-kd-retryplay]');if(!t)return;
     if(t.hasAttribute('data-kd-vclose'))return closeViewer();
     if(t.dataset.kdReel!=null)return openViewer(+t.dataset.kdReel);
-    if(t.hasAttribute('data-kd-embed')){const sec=t.closest('.rvw-s'),pp=reelList[+sec.dataset.i],box=t.closest('.rvw-m');box.innerHTML='<iframe src="'+esc(embedUrl(pp))+'" allowfullscreen allow="autoplay; encrypted-media; fullscreen" scrolling="no"></iframe>';return}
-    if(t.hasAttribute('data-kd-snd')){const v=t.parentNode.querySelector('video');if(v){v.muted=!v.muted;t.textContent=v.muted?'🔇':'🔊'}return}
+    if(t.hasAttribute('data-kd-embed')){const sec=t.closest('.rvw-s'),pp=reelList[+sec.dataset.i],box=t.closest('.rvw-m');mountEmbed(box,pp,{});return}
+    if(t.hasAttribute('data-kd-snd')){const v=t.parentNode.querySelector('video');if(v){v.muted=!v.muted;reelMuted=v.muted;t.textContent=v.muted?'🔇':'🔊';if(!v.muted&&v.paused)v.play().catch(()=>{})}return}
+    if(t.hasAttribute('data-kd-share')){const pp=reelList[+t.dataset.kdShare];const url=pp&&pp.permalink;if(!url)return;
+      if(navigator.share){navigator.share({title:(pp.name||pp.account||'Instagram'),url}).catch(()=>{})}
+      else if(navigator.clipboard){navigator.clipboard.writeText(url).then(()=>{t.querySelector('small').textContent='Kopyalandı'},()=>{})}
+      return}
+    if(t.hasAttribute('data-kd-retryplay')){
+      const sec=t.closest('.rvw-s');
+      if(sec){const pp=reelList[+sec.dataset.i],box=sec.querySelector('.rvw-m');box.dataset.on='';if(pp.video)mountReel(sec,pp);else mountEmbed(box,pp,{});box.dataset.on='1';return}
+      const card=t.closest('.kd-card'),pp=card&&data.posts[+card.dataset.kdI],box=t.closest('.kd-media');if(pp&&box){if(pp.video)mountVideo(box,pp,{controls:true,autoplay:true});else mountEmbed(box,pp,{autoHeight:true})}
+      return}
     if(t.hasAttribute('data-kd-cap')){t.classList.toggle('open');return}
     if(t.hasAttribute('data-kd-close'))return close();
     if(t.hasAttribute('data-kd-refresh')||t.hasAttribute('data-kd-retry'))return load(true);
@@ -12672,8 +12767,12 @@ function build(){
     if(t.hasAttribute('data-kd-acc')){acc=t.dataset.kdAcc;return view()}
     if(t.hasAttribute('data-kd-more')){const c=t.previousElementSibling;c.classList.remove('clamp');t.remove();return}
     if(t.dataset.kdPlay!=null){const p=data.posts[+t.dataset.kdPlay],box=t.closest('.kd-media');
-      if(p.video)box.innerHTML='<video src="'+esc(p.video)+'" poster="'+esc(p.image)+'" controls autoplay playsinline></video>';
-      else box.innerHTML='<iframe src="'+esc(embedUrl(p))+'" allowfullscreen allow="autoplay; encrypted-media" scrolling="no"></iframe>';}
+      // Kök neden: kutunun yüksekliği kapak görselinden geliyordu; görsel silinince iframe 150px'e, video 0'a çöküyordu.
+      // Oynatmadan önce mevcut yükseklik sabitlenir; Instagram oynatıcısı kendi gerçek yüksekliğini bildirince ona geçilir.
+      const h=Math.max(Math.round(box.getBoundingClientRect().height),Math.round(box.clientWidth*0.8));
+      box.style.height=h+'px';box.classList.add('kd-active');
+      if(p.video)mountVideo(box,p,{controls:true,autoplay:true});
+      else mountEmbed(box,p,{autoHeight:true});}
   });
 }
 function open(){if(!root)build();root.hidden=false;document.body.style.overflow='hidden';try{history.pushState({skDisc:1},'')}catch(_){}if(!data||Date.now()-(data._t||0)>300000){load(false).then(()=>{if(data)data._t=Date.now()})}else view()}

@@ -1,0 +1,64 @@
+import json
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = ROOT / "public" / "index.html"
+WORKER = ROOT / "SkorHane-Worker.js"
+
+
+def run_node(script):
+    out = subprocess.run(["node", str(ROOT / "tests" / "js" / script), str(HTML)], capture_output=True, text=True, timeout=60, check=True)
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+class LiveAnalyticsTests(unittest.TestCase):
+    def test_sections_load_independently_and_merge_keeps_old_data(self):
+        r = run_node("pitch_analytics_live.js")
+        self.assertEqual(r["parallelCalls"], 2)  # heat+momentum parallel, duplicate heat deduped
+        self.assertTrue(r["heatSet"] and r["momentumSet"] and r["shotsKept"])
+        self.assertTrue(r["promisesCleared"])
+        self.assertEqual(r["perSectionTimes"], "heat,momentum")
+        self.assertEqual(r["ftCalls"], 0)
+        self.assertTrue(r["mergeGuardPresent"] and r["mergeKeepsHeat"])
+
+    def test_live_interval_refreshes_ozet_momentum_and_stops_after_ft(self):
+        r = run_node("pitch_analytics_interval.js")
+        self.assertEqual(r, ["momentum:false", "momentum:true", "heat:false"])
+
+    def test_final_whistle_forces_enrichment_retry(self):
+        s = HTML.read_text(encoding="utf-8")
+        self.assertIn("my.wasLiveSeen=true", s)
+        self.assertRegex(s, r"finalTry\(\);setTimeout\(finalTry,3\*60e3\);setTimeout\(finalTry,12\*60e3\)")
+
+    def test_unavailable_marker_short_ttl_for_recent_match(self):
+        w = WORKER.read_text(encoding="utf-8")
+        self.assertRegex(w, r"forceRefresh \? 10 : recent \? 900 : 2592000")
+
+
+class KesfetPlayerTests(unittest.TestCase):
+    def setUp(self):
+        self.s = HTML.read_text(encoding="utf-8")
+
+    def test_player_helpers_exist(self):
+        for name in ("function kdOverlay(", "function mountEmbed(", "function mountVideo(", "let reelMuted=true"):
+            self.assertIn(name, self.s)
+
+    def test_embed_has_timeout_and_measure_detection(self):
+        self.assertIn("Instagram oynatıcısı yanıt vermedi", self.s)
+        self.assertIn("MEASURE", self.s)
+
+    def test_autoplay_rejection_does_not_hide_video_error(self):
+        m = re.search(r"function mountVideo\(box,p,opts\)\{.*?\n\}", self.s, re.S)
+        self.assertIsNotNone(m)
+        self.assertIn("if(v.error)return", m.group(0))
+
+    def test_feed_box_height_locked_before_swap(self):
+        self.assertIn("kd-active", self.s)
+        self.assertIn('id="sk-kd-player"', self.s)
+
+
+if __name__ == "__main__":
+    unittest.main()

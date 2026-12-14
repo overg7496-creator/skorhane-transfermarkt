@@ -10451,7 +10451,11 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
       } catch (error) {
         // The provider marks matches it never rated with a stable 404 code. Cache that
         // expected absence so every app visitor does not repeat six known-empty requests.
-        if (error && error.code === "ANALYTICS_UNAVAILABLE") return { body: { __pitchAnalyticsUnavailable: true }, ttl: forceRefresh ? 10 : 2592000 };
+        if (error && error.code === "ANALYTICS_UNAVAILABLE") {
+          // Maç yeni bittiyse sağlayıcı analizi birkaç dakika gecikmeli yayınlayabilir: "yok" kararı 30 gün değil 15 dk tutulur.
+          const recent = Number.isFinite(kickoff) && Date.now() - kickoff < 8 * 3600e3;
+          return { body: { __pitchAnalyticsUnavailable: true }, ttl: forceRefresh ? 10 : recent ? 900 : 2592000 };
+        }
         throw error;
       }
     });

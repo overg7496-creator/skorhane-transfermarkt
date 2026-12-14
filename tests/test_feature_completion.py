@@ -92,7 +92,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("if(kv&&cur&&cur.kind==='match')", HTML)
         self.assertIn("loadPitchLiveAnalytics(cur,false,cur.kview)", HTML)
         self.assertIn("refreshWindow=section==='network'?60000:45000", HTML)
-        self.assertIn("loadPitchLiveAnalytics(view,true,section)", HTML)
+        self.assertIn("loadPitchLiveAnalytics(view,!!last,section)", HTML)
         self.assertNotIn("if(liveS(stat(m)))loadPitchLiveAnalytics(cur,false);", HTML)
 
     def test_club_achievements_are_fetched_live_without_database_import(self):
