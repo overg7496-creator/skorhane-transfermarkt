@@ -6121,6 +6121,11 @@ function tmLeagueMetricRows(my,metric){
 }
 function loadLeagueData(my){
   const season=Number(my.season)||currentTeamSeason(),qs='code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season);
+  // Sorun 5: Sayfa "Lig verileri yükleniyor…" yazısıyla en yavaş isteği (ölçüm: /league 1–4 sn) bekliyordu; puan durumu isteği
+  // ancak ilk yanıttan SONRA başlıyordu (sıralı). Artık sayfa iskeleti hemen çizilir, puan durumu/fikstür/istatistik paralel
+  // başlar ve her bölüm kendi verisi gelince dolar.
+  if(!my.data)my.data={code:my.code,name:my.name,season,seasons:my.seasons||[],goals:[],assists:[],fixtures:[],tables:[],errors:{},skeleton:true};
+  try{if(/^(?:[a-z]{3}\.\d|uefa\.[a-z.]+)$/.test(String(my.code))&&!my.pitchStandingsLoaded&&!my.pitchStandingsLoading)loadPitchLeagueStandings(my)}catch(_){}
   my.tmLeagueData=null;
   my.tmLeagueDataLoaded=false;
   my.tmLeagueDataLoading=true;
@@ -6135,6 +6140,7 @@ function loadLeagueData(my){
     my.tmLeagueDataLoading=false;
     my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     my.data=my.data||{code:my.code,name:my.name,season,seasons:my.seasons,goals:[],assists:[],fixtures:[],tables:[],errors:{}};
+    delete my.data.skeleton;
     if(Array.isArray(db.standings)&&db.standings.length)my.data.tables=db.standings;
     const goalRows=tmLeagueMetricRows(my,'goals'),assistRows=tmLeagueMetricRows(my,'assists');
     if(goalRows!==null)my.data.goals=goalRows;
@@ -6736,7 +6742,7 @@ function renderLeagueOverview(my,d,name,fixtures) {
   const mostCard='<section class="league-overview-card league-overview-most-card"><div class="league-overview-card-head">'+leagueOverviewIcon("medal")+'<b>En Çok Şampiyonluk</b></div>'+(topRows||'<div class="league-overview-empty">'+(my.tmLeagueAchievementsLoading?"Transfermarkt başarı kayıtları yükleniyor…":esc(my.tmLeagueAchievementsError||"Transfermarkt bu organizasyon için rekor şampiyonluk verisi sunmadı."))+'</div>')+'<small class="league-overview-note">'+(tmResults.length?"Kaynak: Transfermarkt · Rekor şampiyonluk tablosu":"En çok şampiyonluk verisi Transfermarkt üzerinden doğrulanır.")+'</small></section>';
   const statsCard='<section class="league-overview-card league-overview-season-stats"><div class="league-overview-card-head">'+leagueOverviewIcon("ball")+'<b>Sezon İstatistikleri ('+esc(leagueHistorySeasonLabel(d.season||my.season))+')</b></div><div class="league-overview-stat-grid"><div><span>'+leagueOverviewIcon("table")+'</span><small>Toplam Maç</small><b>'+(shownMatches||"—")+'</b></div><div><span>'+leagueOverviewIcon("ball")+'</span><small>Toplam Gol</small><b>'+(matchCount?goalCount:"—")+'</b></div><div><span>'+leagueOverviewIcon("chart")+'</span><small>Ortalama Gol</small><b>'+avg+'</b></div></div>'+(!matchCount&&tablePlayed?'<small class="league-overview-note">Maç sayısı puan tablolarından hesaplandı; gol sayısı için tamamlanmış maç sonuçları bekleniyor.</small>':'')+'</section>';
   const previewTables=tables.slice(0,4).map(table=>({...table,rows:(table.rows||[]).slice(0,5)})).filter(table=>table.rows.length);
-  const standings=previewTables.length?previewTables.map(table=>(table.name?'<div class="league-overview-group-title">'+esc(table.name)+'</div>':'')+stTables([table],my.code,null)).join(""):'<div class="league-overview-empty">Bu organizasyon için lig tipi puan tablosu bulunmuyor. Eleme turları fikstür bölümünde gösterilir.</div>';
+  const standings=previewTables.length?previewTables.map(table=>(table.name?'<div class="league-overview-group-title">'+esc(table.name)+'</div>':'')+stTables([table],my.code,null)).join(""):(my.pitchStandingsLoading||(d.skeleton&&!my.pitchStandingsLoaded))?'<div class="league-overview-empty">Puan durumu yükleniyor…</div>':'<div class="league-overview-empty">Bu organizasyon için lig tipi puan tablosu bulunmuyor. Eleme turları fikstür bölümünde gösterilir.</div>';
   const standingsCard='<section class="league-overview-card league-overview-standings"><div class="league-overview-card-head">'+leagueOverviewIcon("table")+'<b>Lig Puan Durumu</b><button type="button" data-ltab="puan">Tüm puan durumu <span>›</span></button></div><div class="league-overview-table-scroll">'+standings+'</div></section>';
   return '<div class="league-overview-content">'+about+'<div class="league-overview-two-grid">'+championsCard+mostCard+'</div>'+statsCard+standingsCard+'</div>';
 }

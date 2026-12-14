@@ -125,6 +125,11 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("52 maç · 35 gol", r["toplam_nat"])
         self.assertFalse(r["kulup_has_nigeria"])
 
+    def test_league_skeleton_and_parallel_standings(self):
+        r = node_json("league_open.js", HTML)
+        self.assertEqual(r["after80ms"], "iskelet çizildi")
+        self.assertTrue(0 < r["standings_visible_ms"] < 1200, r)
+
     def test_reels_viewer(self):
         r = node_json("reels_viewer.js", HTML)
         self.assertTrue(r["valid_video"]["revealed"])
