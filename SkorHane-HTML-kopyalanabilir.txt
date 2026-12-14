@@ -2255,11 +2255,17 @@ function syncLiveMinutes(list){
 function minOf(id,e){const o=MINS[id];if(o&&o.frozen)return String(o.e);if(o&&Date.now()-o.at<10800000)return String(o.e+Math.floor((Date.now()-o.at)/60000));return e}
 function statusCell(m){
   const s=stat(m),e=minOf(m.fixture.id,m.fixture.status.elapsed);
-  if(HT.includes(s))return '<div class="st ht">DA</div>';
-  if(LIVE.includes(s))return e==null||e===''?'<div class="st live nm">CANLI</div>':`<div class="st live">${e}</div>`;
-  if(DONE.includes(s))return '<div class="st">'+(s==='FT'?'MS':s)+'</div>';
+  // İzleme: sağlayıcıdan yeni veri gelmiyorsa canlı maç "güncel" gibi sunulmaz; dakikanın yanında uyarı gösterilir.
+  const f=m.fixture||{},stale=!!f.dataStale&&(HT.includes(s)||LIVE.includes(s));
+  const since=stale&&f.staleSince?Math.max(1,Math.round((Date.now()-Date.parse(f.staleSince))/60000)):0;
+  const mark=stale?`<i class="st-stale" title="${f.staleReason==='provider'?'Sağlayıcıya ulaşılamıyor; son alınan veri gösteriliyor':'Bu maçın canlı verisi'+(since?' '+since+' dakikadır':'')+' güncellenmedi'}" aria-label="Veri gecikiyor">!</i>`:'';
+  // Ara verilen / durdurulan maç canlı dakika gibi gösterilmez.
+  if(s==='INT'||s==='SUSP')return '<div class="st">'+(s==='INT'?'Ara verildi':'Durdu')+'</div>';
+  if(HT.includes(s))return '<div class="st ht'+(stale?' stale':'')+'">DA'+mark+'</div>';
+  if(LIVE.includes(s))return e==null||e===''?'<div class="st live nm'+(stale?' stale':'')+'">CANLI'+mark+'</div>':`<div class="st live${stale?' stale':''}">${e}${mark}</div>`;
+  if(DONE.includes(s))return '<div class="st">'+(({FT:'MS',AET:'UZ',PEN:'PEN',AWD:'Hükmen',WO:'Hükmen'})[s]||s)+'</div>';
   if(NS.includes(s)){const d=new Date(m.fixture.date);return '<div class="st">'+(Number.isNaN(d.getTime())||s==='TBD'||s==='TDB'?'—':d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}))+'</div>'}
-  const map={PST:'Ertelendi',CANC:'İptal',SUSP:'Durdu',ABD:'Yarıda'};
+  const map={PST:'Ertelendi',CANC:'İptal',SUSP:'Durdu',ABD:'Yarıda',INT:'Ara verildi',TBD:'—'};
   return '<div class="st">'+(map[s]||s)+'</div>';
 }
 function matchOddsAttrs(m){
@@ -6744,7 +6750,9 @@ function renderDrawer(){
   if(!drawerOpen)return;
   const content=$('#drawerContent');
   if(drawerView==='settings'){
-    content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">${DRAWER_ICONS["←"]}</span><span>Geri</span></button><h3>Ayarlar</h3><button class="drawer-item" data-drawer-action="notifications"><span class="ico">${DRAWER_ICONS["🔔"]}</span><span>Bildirim Merkezi<small>Bildirim tercihleri ve geçmişi</small></span></button><label class="drawer-field" for="themeSelect">Görünüm</label><select class="drawer-select" id="themeSelect"><option value="dark" ${currentTheme()==='dark'?'selected':''}>Koyu Tema</option><option value="light" ${currentTheme()==='light'?'selected':''}>Açık Tema</option></select><label class="drawer-field" for="languageSelect">Dil</label><select class="drawer-select" id="languageSelect"><option value="tr" ${currentLang()==='tr'?'selected':''}>Türkçe</option><option value="en" ${currentLang()==='en'?'selected':''}>İngilizce</option></select><label class="drawer-field" for="soundSelect">Ses Efektleri</label><select class="drawer-select" id="soundSelect"><option value="on" ${currentSoundSetting()==='on'?'selected':''}>Açık</option><option value="off" ${currentSoundSetting()==='off'?'selected':''}>Kapalı</option></select><p class="drawer-note" style="margin-top:12px">Dil, tema ve ses seçimi bu cihazda saklanır. Gol, düdük ve buton seslerini buradan kapatabilirsin.</p></div>`;
+    content.innerHTML=`<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">${DRAWER_ICONS["←"]}</span><span>Geri</span></button><h3>Ayarlar</h3><button class="drawer-item" data-drawer-action="notifications"><span class="ico">${DRAWER_ICONS["🔔"]}</span><span>Bildirim Merkezi<small>Bildirim tercihleri ve geçmişi</small></span></button><label class="drawer-field" for="themeSelect">Görünüm</label><select class="drawer-select" id="themeSelect"><option value="dark" ${currentTheme()==='dark'?'selected':''}>Koyu Tema</option><option value="light" ${currentTheme()==='light'?'selected':''}>Açık Tema</option></select><label class="drawer-field" for="languageSelect">Dil</label><select class="drawer-select" id="languageSelect"><option value="tr" ${currentLang()==='tr'?'selected':''}>Türkçe</option><option value="en" ${currentLang()==='en'?'selected':''}>İngilizce</option></select><label class="drawer-field" for="soundSelect">Ses Efektleri</label><select class="drawer-select" id="soundSelect"><option value="on" ${currentSoundSetting()==='on'?'selected':''}>Açık</option><option value="off" ${currentSoundSetting()==='off'?'selected':''}>Kapalı</option></select><p class="drawer-note" style="margin-top:12px">Dil, tema ve ses seçimi bu cihazda saklanır. Gol, düdük ve buton seslerini buradan kapatabilirsin.</p><button class="drawer-item" data-drawer-action="syshealth" style="margin-top:14px"><span class="ico">${DRAWER_ICONS["⚙️"]||'⚙'}</span><span>Sistem durumu<small>Yalnız yönetici anahtarıyla açılır</small></span></button></div>`;
+  }else if(drawerView==='syshealth'){
+    content.innerHTML=skHealthHTML();
   }else if(drawerView==='notifications'){
     const prefs=getNotificationPreferences(),history=loadNotificationHistory(),permission=notificationPermissionInfo();
     const toggle=(key,checked)=>'<button type="button" class="notif-toggle" data-notif-toggle="'+key+'" aria-pressed="'+(checked?'true':'false')+'" aria-label="Ayarı değiştir"><i></i></button>';
@@ -10238,7 +10246,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-notif-clear]')){saveNotificationHistory([]);renderDrawer();return}
   if(e.target.closest('[data-notif-test-sound]')){if(soundsEnabled())playGoalToneFallback();else showFavoriteToast('Ses kapalı','Genel ses efektleri ayarını aç.');return}
   const da=e.target.closest('[data-drawer-action]');
-  if(da){const action=da.dataset.drawerAction;if(action==='notifications'){openNotificationCenter()}else if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='profile'){drawerView='profile';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='back'){drawerView=(drawerView==='notifications')?'settings':'home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='discover'){closeDrawer();if(window.SKDISCOVER)window.SKDISCOVER.open()}else if(action==='games'){closeDrawer();if(window.SKGAMES)window.SKGAMES.open()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
+  if(da){const action=da.dataset.drawerAction;if(action==='notifications'){openNotificationCenter()}else if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='profile'){drawerView='profile';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='syshealth'){drawerView='syshealth';renderDrawer();skHealthLoad(false)}else if(action==='back'){drawerView=(drawerView==='notifications'||drawerView==='syshealth')?'settings':'home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='discover'){closeDrawer();if(window.SKDISCOVER)window.SKDISCOVER.open()}else if(action==='games'){closeDrawer();if(window.SKGAMES)window.SKGAMES.open()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
   if(e.target.closest('#simRun')){runMatchSimulation();return}
   const f=e.target.closest('.fav');
   if(f){const id=String(f.dataset.id);if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}else{state.favs.add(id);const match=state.data.find(m=>String(m.fixture.id)===id);if(match)favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match))}localStorage.favs=JSON.stringify([...state.favs]);render();return}
@@ -13387,5 +13395,69 @@ html body #shBody .pitch .pp.compact .dot{width:calc(var(--dot) - 4px)!important
 html body #shBody .pitch .pp .rating .rating-star{display:none}
 html body #shBody .pitch .pp .rating.rating-top,html body #shBody .pitch .pp .rating:has(.rating-star){outline:1.5px solid #ffd54a;outline-offset:0}
 </style>
+<style id="sk-health-css">
+.st .st-stale{display:inline-grid;place-items:center;width:13px;height:13px;margin-left:3px;border-radius:50%;background:#f59e0b;color:#111;font-style:normal;font-size:9px;font-weight:900;vertical-align:1px}
+.st.live.stale{opacity:.8}
+.skh{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.skh-row{display:flex;gap:8px}.skh-row input{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid var(--pro-line-2,#2a3a44);background:var(--pro-surface-2,#17222b);color:var(--pro-text,#e6eef5);padding:0 10px}
+.skh-row button,.skh-btn{height:38px;padding:0 12px;border-radius:10px;border:0;background:var(--pro-brand,#1fc16b);color:#04140b;font-weight:800}
+.skh-card{border:1px solid var(--pro-line,#24323c);border-radius:12px;padding:10px;background:var(--pro-surface,#111a21)}
+.skh-card h4{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--pro-muted,#8da0b3)}
+.skh-kv{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.05)}.skh-kv:first-of-type{border-top:0}
+.skh-kv b{font-variant-numeric:tabular-nums}.skh-ok{color:#1fc16b}.skh-warn{color:#f59e0b}.skh-bad{color:#ef4444}
+.skh small{color:var(--pro-muted,#8da0b3)}
+</style>
+<script id="sk-health-js">
+// Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
+// Sunucu tarafında ADMIN_TOKEN tanımlı değilse veya anahtar yanlışsa uç 404 döner; veri gösterilmez.
+let skHealthState={loading:false,data:null,error:''};
+function skHealthToken(){try{return localStorage.getItem('sk_admin_token')||''}catch(_){return ''}}
+function skHealthHTML(){
+  const st=skHealthState,d=st.data,tok=skHealthToken();
+  const kv=(k,v,cls)=>'<div class="skh-kv"><span>'+esc(k)+'</span><b class="'+(cls||'')+'">'+v+'</b></div>';
+  const fmt=t=>t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+  let h='<div class="drawer-page"><button class="drawer-item" data-drawer-action="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button><h3>Sistem durumu</h3><div class="skh">';
+  h+='<div class="skh-row"><input id="skhToken" type="password" autocomplete="off" placeholder="Yönetici anahtarı" value="'+esc(tok)+'"><button type="button" data-skh="load">Göster</button></div>';
+  if(st.loading)h+='<small>Yükleniyor…</small>';
+  if(st.error)h+='<div class="skh-card skh-bad">'+esc(st.error)+'</div>';
+  if(d){
+    const provs=(d.summary&&d.summary.providers)||[];
+    h+='<div class="skh-card"><h4>Bağlantılar (son 24 saat)</h4>'+kv('Worker','çalışıyor · '+esc(fmt(d.generatedAt)),'skh-ok')+kv('Supabase',d.supabase&&d.supabase.ok?'bağlı · '+d.supabase.ms+' ms':'HATA '+esc(d.supabase&&d.supabase.error||''),d.supabase&&d.supabase.ok?'skh-ok':'skh-bad');
+    if(!provs.length)h+='<small>Henüz kayıt yok (sayaçlar dakikada bir yazılır).</small>';
+    provs.forEach(p=>{const total=Number(p.ok)+Number(p.fail),rate=total?Math.round(Number(p.fail)/total*1000)/10:0,cls=rate>=20?'skh-bad':rate>=5?'skh-warn':'skh-ok';
+      h+=kv(p.provider,total+' istek · %'+rate+' hata · ort. '+(p.avg_ms==null?'—':p.avg_ms+' ms')+' · en uzun '+p.max_ms+' ms',cls)+(Number(p.fail)?'<small>Son hata: '+esc(fmt(p.last_fail))+' · '+esc(p.last_scope||'')+' · '+esc(p.last_error||'')+'</small><br>':'')+'<small>Son başarılı: '+esc(fmt(p.last_ok))+'</small>'});
+    h+='</div>';
+    const live=d.summary&&d.summary.live||{};
+    h+='<div class="skh-card"><h4>Canlı maçlar</h4>'+kv('İzlenen (son 10 dk)',live.tracked??'—')+kv('Güncellenmeyen',live.stale??'—',live.stale?'skh-warn':'skh-ok')+kv('Son canlı veri',esc(fmt(live.last_seen)));
+    (live.stale_list||[]).forEach(x=>{h+='<small>• '+esc(x.label||x.id)+' ('+esc(x.status)+' '+esc(x.elapsed??'')+"' "+esc(x.score||'')+') — '+esc(x.minutes_without_change)+' dk değişmedi</small><br>'});
+    h+='</div>';
+    const inc=(d.summary&&d.summary.incidents)||[];
+    h+='<div class="skh-card"><h4>Kesintiler (son 24 saat)</h4>'+(inc.length?inc.slice(0,12).map(x=>'<small>• '+esc(x.provider)+' · '+esc(fmt(x.started_at))+' · '+esc(x.minutes)+' dk · '+esc(x.failures)+' hata · '+(x.resolved?'<span class="skh-ok">düzeldi</span>':'<span class="skh-bad">devam ediyor</span>')+'<br>'+esc(x.scope||'')+' '+esc(x.error||'')+'</small>').join('<br>'):'<small>Kesinti kaydı yok.</small>')+'</div>';
+    const c=d.dataChecks||{};
+    h+='<div class="skh-card"><h4>Veri tutarlılığı (PitchAPI deposu)</h4>'+(c.error?'<small class="skh-bad">'+esc(c.error)+'</small>':
+      kv('Kontrol edilen maç',c.matches??'—')+kv('Oyuncu golleri skoru aşan (çift sayım)',c.player_goals_exceed_score??'—',c.player_goals_exceed_score?'skh-bad':'skh-ok')+kv('Yanlış takıma bağlı oyuncu satırı',c.lines_wrong_team??'—',c.lines_wrong_team?'skh-bad':'skh-ok')+kv('Aralık dışı puan (0–10)',c.rating_out_of_range??'—',c.rating_out_of_range?'skh-bad':'skh-ok')+kv('Negatif istatistik',c.negative_stats??'—',c.negative_stats?'skh-bad':'skh-ok')+kv('Tekrar eden maç',c.duplicate_matches??'—',c.duplicate_matches?'skh-bad':'skh-ok')+kv('Tekrar eden oyuncu satırı',c.duplicate_player_lines??'—',c.duplicate_player_lines?'skh-bad':'skh-ok')+kv('Skoru eksik maç',c.score_missing??'—',c.score_missing?'skh-warn':'skh-ok')+kv('Oyuncu golleri skordan az (kendi kalesine gol vb.)',c.player_goals_below_score??'—')+kv('Oynadığı hâlde dakikası boş satır',c.played_minutes_missing??'—',c.played_minutes_missing?'skh-warn':'skh-ok')+'<small>Kontrol: '+esc(fmt(c.checked_at))+'</small>')+'</div>';
+    const cov=d.coverage||{};
+    h+='<div class="skh-card"><h4>Lig kapsamı</h4>'+kv('Depoda maçı olan lig',cov.storedLeagues??'—')+kv('Otomatik işlenen lig (cron)',cov.cronLeagues??'—')+kv('Cron listesinde olup depoda maçı olmayan',(cov.cronLeaguesNotStored||[]).length,(cov.cronLeaguesNotStored||[]).length?'skh-warn':'skh-ok')+((cov.cronLeaguesNotStored||[]).length?'<small>'+esc(cov.cronLeaguesNotStored.join(', '))+'</small>':'')+kv('14 günden uzun süredir yeni maç gelmeyen',(cov.storedButQuiet14d||[]).length,(cov.storedButQuiet14d||[]).length?'skh-warn':'skh-ok')+((cov.storedButQuiet14d||[]).length?'<small>'+esc(cov.storedButQuiet14d.join(', '))+'</small>':'');
+    const lg=(cov.leagues||[]),withRating=lg.filter(x=>Number(x.rating_share)>=.5).length;h+=kv('Oyuncu puanı yayınlanan lig (depoda ≥%50)',withRating+' / '+lg.length)+'</div>';
+    const cs=d.cronState||{};h+='<div class="skh-card"><h4>Arka plan işleme</h4>'+kv('Son işlenen',cs.last?esc(cs.last.code)+' · '+esc(fmt(cs.last.at)):'—')+(cs.lastError?'<small class="skh-warn">Son hata: '+esc(cs.lastError)+'</small>':'')+'</div>';
+    const q=d.pitchQuota||{};h+='<div class="skh-card"><h4>PitchAPI kota</h4>'+(q.headers?Object.entries(q.headers).map(([k,v])=>kv(k,esc(v))).join(''):'<small>'+esc(q.note||'Bilgi yok')+'</small>')+'</div>';
+  }
+  return h+'</div></div>';
+}
+async function skHealthLoad(force){
+  const input=document.getElementById('skhToken');let tok=input?input.value.trim():skHealthToken();
+  if(!tok){skHealthState={loading:false,data:null,error:''};if(drawerOpen&&drawerView==='syshealth')renderDrawer();return}
+  try{localStorage.setItem('sk_admin_token',tok)}catch(_){}
+  skHealthState={loading:true,data:skHealthState.data,error:''};if(drawerOpen&&drawerView==='syshealth')renderDrawer();
+  try{
+    const r=await fetch(WORKER_URL+'/admin/health',{headers:{'x-admin-token':tok},cache:'no-store',signal:AbortSignal.timeout(20000)});
+    if(r.status===404){skHealthState={loading:false,data:null,error:'Anahtar geçersiz veya sunucuda yönetici anahtarı (ADMIN_TOKEN) tanımlı değil.'}}
+    else if(!r.ok){skHealthState={loading:false,data:null,error:'Sunucu yanıtı: HTTP '+r.status}}
+    else skHealthState={loading:false,data:await r.json(),error:''};
+  }catch(e){skHealthState={loading:false,data:null,error:'Sunucuya ulaşılamadı.'}}
+  if(drawerOpen&&drawerView==='syshealth')renderDrawer();
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-skh="load"]');if(b)skHealthLoad(true)});
+</script>
 </body>
 </html>
