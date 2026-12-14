@@ -12807,6 +12807,44 @@ export default {
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     try {
       let res;
+      if (p === "/diag/pitch") {
+        // Kalite denetimi için salt okuma tanılama ucu. Yalnız INGEST_TOKEN (GitHub/Cloudflare gizli değişkeni) başlıkta gelirse
+        // çalışır; aksi hâlde uç yokmuş gibi 404 döner. PitchAPI anahtarı yanıtta veya kayıtta yer almaz; yanıtlar kısaltılır.
+        const want = String(env.INGEST_TOKEN || ""), got = String(request.headers.get("x-skorhane-ingest") || "");
+        let same = want.length >= 16 && got.length === want.length;
+        if (same) { let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i); same = diff === 0; }
+        if (!same) return json({ error: "Bulunamadı." }, 404, { "Cache-Control": "no-store" });
+        const kind = String(q.get("kind") || "");
+        const trimDeep = (v, depth = 0) => {
+          if (Array.isArray(v)) return v.slice(0, depth ? 4 : 40).map(x => trimDeep(x, depth + 1));
+          if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 60)) o[k] = trimDeep(x, depth + 1); return o; }
+          return typeof v === "string" ? v.slice(0, 200) : v;
+        };
+        const tryPitch = async path => {
+          try { return { path, ok: true, body: trimDeep(await pitchApiJSONRaw(env, path)) }; }
+          catch (e) { return { path, ok: false, status: e && e.status || null, code: e && e.code || null, error: monSafeText(e && e.message || e, 300) }; }
+        };
+        if (kind === "league") {
+          const code = canonicalPitchLeagueCode(q.get("code") || "");
+          const listing = await cached("pitch:league-list:v3", async () => ({ body: await pitchApiJSON(env, "/v1/leagues"), ttl: 3600 }));
+          const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
+          let info = null; try { info = await pitchLeagueInfoForCode(env, code, ""); } catch (e) { info = { error: String(e && e.message || e) }; }
+          const raw = info && info.id ? all.find(x => String(x && x.id) === String(info.id)) : null;
+          const seasons = (q.get("seasons") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 4);
+          const probes = [];
+          for (const s of seasons) probes.push(await tryPitch("/v1/leagues/" + encodeURIComponent(info && info.id || "") + "/matches?" + new URLSearchParams({ season: s, status: "all" })));
+          return json({ code, info, raw: trimDeep(raw), probes }, 200, { "Cache-Control": "no-store" });
+        }
+        if (kind === "match") {
+          const id = String(q.get("id") || "");
+          if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return json({ error: "Geçersiz maç." }, 400);
+          const parts = String(q.get("parts") || "summary,players,events").split(",").filter(x => ["summary", "players", "advanced/players", "events", "lineups", "live", "statistics"].includes(x)).slice(0, 5);
+          const out = {};
+          for (const part of parts) out[part] = await tryPitch("/v1/matches/" + encodeURIComponent(id) + (part === "summary" ? "" : "/" + part));
+          return json({ id, out }, 200, { "Cache-Control": "no-store" });
+        }
+        return json({ error: "kind=league|match" }, 400);
+      }
       if (p === "/admin/health") {
         // Yalnız yönetici: Cloudflare gizli değişkeni ADMIN_TOKEN tanımlı değilse uç yoktur (404). Anahtar başlıkta gelir,
         // URL'de taşınmaz; sabit süreli karşılaştırılır. Yanıt önbelleğe alınmaz.
