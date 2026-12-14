@@ -178,6 +178,8 @@ function monRecord(provider, ms, ok, scope, error) {
   monMaybeFlush(false);
 }
 async function monTimed(provider, scope, fn, isOutage = () => true) {
+  // Alt istek sayacı: aynı isolate'teki tüm istekleri sayar (eşzamanlı istekler de dahil → ihtiyatlı üst sınır).
+  MON.calls = (MON.calls || 0) + 1;
   const t0 = Date.now();
   try { const out = await fn(); monRecord(provider, Date.now() - t0, true, scope); return out; }
   catch (error) { monRecord(provider, Date.now() - t0, !isOutage(error), scope, error); throw error; }
@@ -241,6 +243,30 @@ function liveTrackFixtures(list) {
   }
   if (LIVE_TRACK.size > 1500) LIVE_TRACK.delete(LIVE_TRACK.keys().next().value);
 }
+// Sorun 1/6 (biten maç canlı görünüyor): ESPN skor tablosu sık sık HTTP 403 veriyor (izleme: son 95 dk'da 115 hata);
+// o zaman son başarılı liste (SB_LAST) veya eski önbellek gösteriliyor ve az önce biten maç yeniden "canlı" listeleniyordu.
+// Bir maçın bittiği herhangi bir kaynaktan bir kez görüldüyse, daha eski/gecikmiş bir yanıt onu canlıya veya başlamadıya çeviremez.
+const FINAL_SEEN = new Map(); // maç kimliği -> { short, goals, at }
+const FINAL_SET = ["FT", "AET", "PEN", "AWD", "WO"];
+function applyFinalGuard(list) {
+  const now = Date.now();
+  for (const m of list || []) {
+    try {
+      const f = m && m.fixture; if (!f || !f.status) continue;
+      const id = String(f.id || ""), st = String(f.status.short || "");
+      if (!id) continue;
+      if (FINAL_SET.includes(st)) { FINAL_SEEN.set(id, { short: st, goals: m.goals ? { ...m.goals } : null, at: now }); continue; }
+      const seen = FINAL_SEEN.get(id);
+      if (seen && now - seen.at < 18 * 3600e3 && (SB_LIVE.includes(st) || st === "NS" || st === "TBD")) {
+        f.status = { ...f.status, short: seen.short, elapsed: null, finalGuard: true };
+        delete f.dataStale; delete f.staleSince; delete f.staleReason;
+        if (seen.goals && seen.goals.home != null && seen.goals.away != null) m.goals = { ...seen.goals };
+      }
+    } catch (_) {}
+  }
+  if (FINAL_SEEN.size > 4000) FINAL_SEEN.delete(FINAL_SEEN.keys().next().value);
+  return list;
+}
 function markListStale(list, sinceMs) {
   const since = new Date(sinceMs || Date.now()).toISOString();
   return (list || []).map(m => {
@@ -291,6 +317,42 @@ async function cachedPersist(env, key, producer) {
     if (hit) return { body: hit.body, state: "STALE" };
     throw error;
   }
+}
+// Sorun 5 (lig sayfası geç açılıyor): Ölçüm (GitHub Actions, 15 Ara 2026 01:30): /league her istekte 1,4–3,9 sn ve neredeyse
+// hep MISS (yalnız isolate belleğinde önbellekleniyordu; Cloudflare istekleri farklı isolate'lere dağıttığı için her açılışta
+// ESPN puan durumu + tüm sezon fikstürü + liderler yeniden hesaplanıyordu). /pitch-team-standings MISS'te 2,2–4,4 sn.
+// Kalıcı önbellek + "eskiyi hemen ver, arkada yenile": süresi dolmuş ama 6 saatten yeni kayıt anında döner, yenisi arka planda
+// hesaplanıp kaydedilir. Kayıt hiç yoksa (ilk açılış) eskisi gibi beklenir.
+const SWR_REFRESHING = new Set();
+async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
+  const hit = MEM.get(key);
+  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
+  let stored = null;
+  try { stored = await persistGet(env, key); } catch (_) { stored = null; }
+  const run = async () => {
+    const out = await producer();
+    const ttl = Math.max(1, Number(out.ttl) || 1);
+    MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
+    if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
+    // Kayıt süresi en az PERSIST_MIN_TTL; tazelik yine ttl ile ölçülür (remainingMs < 0 → eski, arkada yenilenir).
+    try { await persistPut(env, key, out.body, Math.max(PERSIST_MIN_TTL, ttl)); } catch (_) {}
+    return out;
+  };
+  if (stored && stored.remainingMs > 0) {
+    MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
+    return { body: stored.body, state: "DB-HIT" };
+  }
+  if (stored && -stored.remainingMs < staleMaxMs) {
+    if (!SWR_REFRESHING.has(key)) {
+      SWR_REFRESHING.add(key);
+      const task = run().catch(() => null).finally(() => SWR_REFRESHING.delete(key));
+      try { if (CUR_CTX && typeof CUR_CTX.waitUntil === "function") CUR_CTX.waitUntil(task); } catch (_) {}
+    }
+    const body = stored.body && typeof stored.body === "object" && !Array.isArray(stored.body) ? { ...stored.body, cacheState: "stale-refreshing" } : stored.body;
+    return { body, state: "DB-STALE-SWR" };
+  }
+  try { const out = await run(); return { body: out.body, state: "MISS" }; }
+  catch (error) { if (stored) return { body: stored.body, state: "DB-STALE" }; if (hit) return { body: hit.body, state: "STALE" }; throw error; }
 }
 // ---------- Keşfet: Instagram (resmî Meta Graph API · Business Discovery) ----------
 // Gerekli secret'lar: IG_USER_ID (senin Instagram işletme/içerik üretici hesabının kimliği), IG_ACCESS_TOKEN.
@@ -355,11 +417,22 @@ async function getJSON1(url) {
 function statusOf(st) {
   const t = (st && st.type) || {}, n = t.name || "";
   let short = "NS";
+  // Denetim (8 sorun): ESPN maç bitince "completed:true" ve FULL_TIME/FINAL adını verir. Eskiden durum "in" kalıp ad
+  // tanınmazsa maç "1H" sayılıyordu; tamamlanmış maç hiçbir koşulda canlı döndürülmez.
+  if (/SUSPEND/.test(n)) return { short: "SUSP", elapsed: null, extra: null, state: t.state };
+  if (/ABANDON/.test(n)) return { short: "ABD", elapsed: null, extra: null, state: t.state };
+  if (t.completed === true || /FULL[_ ]?TIME|^STATUS_FINAL|FINAL_(AET|PEN)/.test(n)) {
+    short = /POSTPONED/.test(n) ? "PST" : /CANCEL/.test(n) ? "CANC" : /ABANDON/.test(n) ? "ABD" : /FINAL_PEN|PENALT|SHOOTOUT/.test(n) ? "PEN" : /AET|EXTRA/.test(n) ? "AET" : "FT";
+    return { short, elapsed: null, extra: null, state: "post" };
+  }
   if (t.state === "in") short = /HALFTIME/.test(n) ? "HT" : /SECOND[_ ]?HALF|2ND[_ ]?HALF/.test(n) ? "2H" : /EXTRA[_ ]?TIME|OVERTIME/.test(n) ? "ET" : /PENALT|SHOOTOUT/.test(n) ? "P" : "1H";
-  else if (t.state === "post") short = /POSTPONED/.test(n) ? "PST" : /CANCEL/.test(n) ? "CANC" : /ABANDON/.test(n) ? "ABD" : /PEN/.test(n) ? "PEN" : /AET|EXTRA/.test(n) ? "AET" : "FT";
+  else if (t.state === "post") short = /POSTPONED/.test(n) ? "PST" : /CANCEL/.test(n) ? "CANC" : /ABANDON/.test(n) ? "ABD" : /FINAL_PEN|PENALT|SHOOTOUT/.test(n) ? "PEN" : /AET|EXTRA/.test(n) ? "AET" : "FT";
   else if (/POSTPONED/.test(n)) short = "PST";
   else if (/CANCEL/.test(n)) short = "CANC";
-  return { short, elapsed: t.state === "in" ? elapsedMinutes(st && (st.displayClock || st.clock)) : null, state: t.state };
+  // Sorun 2 (uzatma dakikası): "90'+3'" eskiden yalnız 93 olarak taşınıyordu; ekranda 90+3 gösterilebilsin diye
+  // devre sonu dakikası (base) ve uzatma (extra) ayrıca taşınır. elapsed geriye uyumluluk için mutlak dakikadır.
+  const clock = t.state === "in" ? clockParts(st && (st.displayClock || st.clock)) : { elapsed: null, extra: null };
+  return { short, elapsed: t.state === "in" ? elapsedMinutes(st && (st.displayClock || st.clock)) : null, base: clock.extra ? clock.elapsed : null, extra: clock.extra || null, state: t.state };
 }
 function elapsedMinutes(value) {
   const s = String(value == null ? "" : value).trim();
@@ -385,7 +458,7 @@ function listMatch(code, ev) {
   const matchdayRaw = weekValues.find(x => /^\d+$/.test(String(x).trim())) || "";
   return {
     matchday: matchdayRaw ? Number(matchdayRaw) : null,
-    fixture: { id: "e:" + code + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed } },
+    fixture: { id: "e:" + code + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) } },
     league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round, logo: "" },
     teams: {
       home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "" },
@@ -616,6 +689,7 @@ async function dayList(env, date, part) {
     pitchTff1Fixtures=results[1].status==="fulfilled"?results[1].value:[];
   }
   const out = dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
+  applyFinalGuard(out);
   if (date === todayTR) liveTrackFixtures(out);
   out.failedLeagues = failedLeagues;
   out.staleLeagues = staleLeagues;
@@ -674,7 +748,8 @@ function normEvent(k) {
   const base = { time: clockParts(k.clock && k.clock.displayValue), team: { id: k.team && k.team.id } };
   if (k.scoringPlay || (/goal|penalty---scored/.test(tp) && !/disallowed|saved|missed/.test(tp))) {
     const own = k.ownGoal || /own/.test(tp), pen = k.penaltyKick || /penalty/.test(tp);
-    return { ...base, type: "Goal", detail: own ? "Own Goal" : pen ? "Penalty" : "Normal Goal", player: { name: who[0] || "" }, assist: { name: own ? "" : who[1] || "" } };
+    // ESPN'de golün "team" alanı golün yazıldığı takımdır (kendi kalesine golde de; Ipswich–Newcastle 401878744 ile doğrulandı).
+    return { ...base, type: "Goal", detail: own ? "Own Goal" : pen ? "Penalty" : "Normal Goal", is_own_goal: !!own, credit_team: { id: k.team && k.team.id }, player: { name: who[0] || "" }, assist: { name: own ? "" : who[1] || "" } };
   }
   if (/yellow|red-card/.test(tp) || k.yellowCard || k.redCard) {
     const red = k.redCard || /red/.test(tp);
@@ -846,7 +921,7 @@ function parseSummary(j, code, rawId) {
   const broadcasts = matchBroadcasts(gameInfo.broadcasts, comp.broadcasts, j.broadcasts);
   return {
     match: {
-      fixture: { id: "e:" + code + ":" + rawId, date: comp.date, status: { short: s.short, elapsed: s.elapsed }, venue },
+      fixture: { id: "e:" + code + ":" + rawId, date: comp.date, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) }, venue },
       league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round: comp.notes && comp.notes[0] && comp.notes[0].headline || comp.type && comp.type.text || "" },
       teams: { home: tm(h), away: tm(a) },
       goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
@@ -2776,7 +2851,7 @@ function ssMatch(m) {
   if (!k || !m.home || !m.away || !m.time) return null;
   const s = ssStatus(m);
   return {
-    fixture: { id: "s:" + k.slug + ":" + k.id, date: m.time, status: { short: s.short, elapsed: s.elapsed } },
+    fixture: { id: "s:" + k.slug + ":" + k.id, date: m.time, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) } },
     league: { id: "s:" + (m.competition || "Diğer"), code: "", name: m.competition || "Diğer", country: "", logo: m.competition_logo || "" },
     teams: { home: { id: "h", name: m.home, logo: m.home_logo || "" }, away: { id: "a", name: m.away, logo: m.away_logo || "" } },
     goals: { home: ssScore(m.home_score, s.short), away: ssScore(m.away_score, s.short) },
@@ -3463,7 +3538,7 @@ async function ssDetail(env, slug, id) {
   }
   return {
     match: {
-      fixture: { id: "s:" + slug + ":" + id, date: m.time, status: { short: s.short, elapsed: s.elapsed }, venue: (m.venue || m.stadium || m.strVenue) ? { name: m.venue || m.stadium || m.strVenue, city: m.city || m.strCity || "", country: m.country || m.strCountry || "" } : null },
+      fixture: { id: "s:" + slug + ":" + id, date: m.time, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) }, venue: (m.venue || m.stadium || m.strVenue) ? { name: m.venue || m.stadium || m.strVenue, city: m.city || m.strCity || "", country: m.country || m.strCountry || "" } : null },
       league: { id: "s:" + (m.competition || "Diğer"), code: "", name: m.competition || "Diğer", country: m.country || "" },
       referee: m.referee || m.strReferee || m.official || "", broadcasts: matchBroadcasts(m.broadcasts, m.tv, m.channel),
       teams: { home: { id: "h", name: m.home, logo: m.home_logo || "" }, away: { id: "a", name: m.away, logo: m.away_logo || "" } },
@@ -3901,6 +3976,9 @@ async function enrichStandingsTeamLogos(env,tables,countryHint="") {
   const unresolved=refs.filter(ref=>!(Array.isArray(ref.target.logoCandidates)&&ref.target.logoCandidates.length)&&
     !/^https?:\/\//i.test(String(ref.target.logo||"")));
   if(apiFootballKey(env)){
+    // Alt istek bütçesi: logo çözümlemesi en fazla 8 takımla sınırlı (20 takımlı ligde soğuk isolate'te 50 alt istek sınırı
+    // aşılıp puan durumu kalıcı önbelleğe yazılamıyordu; her açılış 4 sn sürüyordu).
+    unresolved.splice(8);
     for(let i=0;i<unresolved.length;i+=4){
       await Promise.all(unresolved.slice(i,i+4).map(async ref=>{
         const name=String(ref.target["Takım"]||"").trim(),known=String(ref.target.teamAfId||"");
@@ -9660,24 +9738,49 @@ function pitchEventToApp(event, teams) {
     source.assists,details.assist,details.assist_player,details.assisted_by,details.goal_assist,metadata.assist,metadata.assist_player,
     metadata.assisted_by,goalObject.assist,goalObject.assist_player,goalObject.assisted_by,goalObject.assists];
   const assist=isGoal?firstPerson(assistValues.flatMap(value=>Array.isArray(value)?value:[value])):null;
+  // Denetim (8 sorun): Kart olayında sağlayıcının "detail/description" alanı kartın nedenini taşır ("Excessive celebration").
+  // Bu metin artık "detail" olmaz; Türkçe karşılığı için ayrı "reason" alanında taşınır. detail her zaman kanonik türdür.
+  const reasonText=String(source.reason||source.card_reason||source.comments||source.description||(isCard?source.detail:"")||"").trim();
+  const missedPenalty=isGoal&&/missed|saved|miss|no goal|disallow|cancel/.test(typeKey+" "+detailText);
   let type="other",detail=String(source.detail||source.description||raw);
-  if(isGoal){type="Goal";detail=ownGoal?"Own Goal":flag(source.is_penalty)||/penalty/.test(typeKey)?"Penalty":detail||raw;}
+  if(isGoal){type="Goal";detail=missedPenalty?"Missed Penalty":ownGoal?"Own Goal":flag(source.is_penalty)||/penalty/.test(typeKey+" "+detailText)?"Penalty":"Normal Goal";}
   else if(isSub){type="subst";detail="Substitution";}
-  else if(isCard){type="Card";detail=/second yellow/.test(detailText)?"Second Yellow":/red/.test(typeKey+" "+detailText)?"Red Card":/yellow/.test(typeKey+" "+detailText)?"Yellow Card":"Card";}
+  else if(isCard){type="Card";const colour=pitchNorm([typeKey,detailText,source.card,source.card_type,source.cardType,source.color,source.colour,details.card,details.card_type].filter(Boolean).join(" "));detail=/second yellow|yellow red|yellowred|2nd yellow/.test(colour)?"Second Yellow":/red/.test(colour)?"Red Card":/yellow/.test(colour)?"Yellow Card":"Card";}
   else if(isVar){type="var";detail=detail||"VAR";}
   const playerTeamId=String(p&&p.team_id||source.player_team_id||source.scorer_team_id||source.player&&source.player.team_id||source.player&&source.player.team&&source.player.team.id||"");
   const eventTime=source.time&&typeof source.time==="object"?source.time:{};
+  const teamOut=team?{id:team.id,name:team.name}:(source.team&&typeof source.team==="object"?{id:String(source.team.id||teamId),name:source.team.name||source.team_name||""}:{id:teamId,name:source.team_name||""});
+  const num=v=>v==null||v===""||!Number.isFinite(Number(v))?null:Number(v);
+  const preHome=num(source.score_home??source.scoreHome??(source.score&&typeof source.score==="object"?(source.score.home??source.score.home_score??source.score.homeScore):null));
+  const preAway=num(source.score_away??source.scoreAway??(source.score&&typeof source.score==="object"?(source.score.away??source.score.away_score??source.score.awayScore):null));
+  // Denetim (8 sorun, gerçek veriyle doğrulandı): PitchAPI gol olayındaki skor GOLDEN ÖNCEKİ skordur
+  // (Gaziantep–Beşiktaş m_4EXqjt: 74' 0-0, 78' 0-1, 87' 0-2, 90+3' 1-2; son skor 1-3). Uygulama bu değeri "golden sonraki
+  // skor" sanıyordu: goller bir önceki gole göre taraf değiştiriyor, 2-0 golü 3-0 görünüyordu. Ayrıca PitchAPI'de (ESPN'de de)
+  // golün "team" alanı golün YAZILDIĞI takımdır; kendi kalesine golde bile (Ipswich–Newcastle: O'Shea, team=Newcastle).
+  const sideIndex=Array.isArray(teams)?teams.findIndex(t=>t&&String(t.id)===teamId):-1;
+  let score={home:null,away:null},scoreBefore=null,creditTeam=null;
+  if(isGoal&&!missedPenalty){
+    creditTeam=teamOut&&teamOut.id?{...teamOut}:null;
+    if(preHome!=null&&preAway!=null){
+      scoreBefore={home:preHome,away:preAway};
+      if(sideIndex===0)score={home:preHome+1,away:preAway};
+      else if(sideIndex===1)score={home:preHome,away:preAway+1};
+    }
+  }
   return {
     eventId:String(source.id||source.event_id||source.uuid||""),
     eventSourceType:raw,type,detail,is_own_goal:ownGoal,
-    team:team?{id:team.id,name:team.name}:(source.team&&typeof source.team==="object"?{id:String(source.team.id||teamId),name:source.team.name||source.team_name||""}:{id:teamId,name:source.team_name||""}),
+    ...(reasonText&&(isCard||type==="other")?{reason:reasonText.slice(0,80)}:{}),
+    team:teamOut,
+    ...(creditTeam?{credit_team:creditTeam}:{}),
     player:playerName?{id:String(playerId||""),name:String(playerName),team_id:playerTeamId}:null,
     player_id:String(playerId||""),player_name:String(playerName||""),
     assist:assist?{id:String(assist.id||""),name:String(assist.name||"")}:null,
     sub_in_player:incoming?{id:String(incoming.id||""),name:String(incoming.name||"")}:null,
     sub_out_player:outgoing?{id:String(outgoing.id||""),name:String(outgoing.name||"")}:null,
     time:{elapsed:source.minute==null?(source.elapsed==null?(eventTime.elapsed==null?null:eventTime.elapsed):source.elapsed):source.minute,extra:source.minute_added||source.added_time||source.extra_minute||eventTime.extra||0},
-    score:{home:source.score_home??source.scoreHome??(source.score&&typeof source.score==="object"?(source.score.home??source.score.home_score??source.score.homeScore):null),away:source.score_away??source.scoreAway??(source.score&&typeof source.score==="object"?(source.score.away??source.score.away_score??source.score.awayScore):null)},
+    // score: golden SONRAKİ skor (yalnız taraf kesinse); score_before: sağlayıcının verdiği golden önceki skor.
+    score,...(scoreBefore?{score_before:scoreBefore,score_basis:"after"}:{}),
   };
 }
 function pitchStatsToApp(stats, teams) {
@@ -11711,7 +11814,7 @@ async function teamEspn(code, id, year = seasonStartYear()) {
       const s = statusOf(c.status || ev.status);
       const gname = cd === code ? ((ev.league && (ev.league.name || ev.league.abbreviation)) || meta[2]) : meta[2];
       const tm = (x) => ({ id: x.team.id, name: x.team.displayName || x.team.name || x.team.shortDisplayName || "", logo: x.team.logo || (x.team.logos && x.team.logos[0] && x.team.logos[0].href) || "" });
-      const m = { fixture: { id: "e:" + cd + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed } }, league: { id: "e:" + cd, code: cd, name: gname, country: "" }, teams: { home: tm(h), away: tm(w) }, goals: { home: s.short === "NS" ? null : scN(h), away: s.short === "NS" ? null : scN(w) } };
+      const m = { fixture: { id: "e:" + cd + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) } }, league: { id: "e:" + cd, code: cd, name: gname, country: "" }, teams: { home: tm(h), away: tm(w) }, goals: { home: s.short === "NS" ? null : scN(h), away: s.short === "NS" ? null : scN(w) } };
       if (!groups.has(gname)) groups.set(gname, []);
       groups.get(gname).push(m);
     }
@@ -12517,6 +12620,45 @@ async function refreshPlayerProfileEdgeEntry(env, key, tmId) {
     console.error("SkorHane profile edge refresh failed:", String(error && error.message || error));
   }
 }
+// Sorun 6 (milli takım istatistikleri eksik): Kök neden gerçek veriyle doğrulandı. Supabase'deki tm_players.national_career_payload
+// 6677 oyuncunun HİÇBİRİNDE dolu değil; /player-profile yanıtında "national": [] dönüyordu. Kariyer sekmesindeki "Milli Takım"
+// görünümü de bu alanı hiç kullanmıyor, yalnız takım adı ülke olan kulüp-sezon satırlarını arıyordu (A milli takım hiç yoktu).
+// Transfermarkt milli takım kaydı R2 arşivinde mevcut (ör. Osimhen: Nigeria 52 maç 35 gol, U17 13/14, U23 4/3). Bu kayıt
+// istek anında yalnız OKUNUR (Supabase'e kopyalanmaz/aktarılmaz). Kaynak yalnız maç ve gol verir; asist/dakika/kart uydurulmaz.
+// PitchAPI kataloğunda milli takım müsabakası yok (77 lig kulüp ligleri ve kulüp kupalarıdır).
+async function r2NationalCareerRows(env, tmId, leagueIds) {
+  const id = String(tmId || "").replace(/\D/g, "");
+  const leagues = [...new Set((leagueIds || []).map(x => String(x || "").trim()).filter(x => /^[A-Z0-9]{2,6}$/.test(x)))].slice(0, 3);
+  if (!id || !leagues.length || !env || !env.R2_ARCHIVE) return null;
+  const got = await cached("r2-national:v1:" + id + ":" + leagues.join(","), async () => {
+    // Tüm arşiv dizinini (39 lig) okumak yerine oyuncunun güncel liginin klasörü okunur: tek R2 okuması.
+    const entries = leagues.map(l => ({ l }));
+    let best = null;
+    for (const entry of entries) {
+      const doc = await r2ArchiveJson(env, "transfermarkt-full/v2/" + entry.l + "/players/" + id + "/national_career.json");
+      const rows = doc && Array.isArray(doc.nationalTeams) ? doc.nationalTeams : null;
+      if (rows && (!best || Date.parse(doc.updatedAt || 0) > Date.parse(best.updatedAt || 0))) best = { updatedAt: doc.updatedAt || "", rows };
+    }
+    const level = name => { const m = String(name || "").match(/\bU-?(\d{2})\b/i); return m ? "U" + m[1] : /olymp/i.test(String(name)) ? "Olimpik" : "A"; };
+    const rows = best ? best.rows.filter(r => r && r.name).map(r => {
+      const apps = r.appearances == null || r.appearances === "" ? null : Number(r.appearances), goals = r.goals == null || r.goals === "" ? null : Number(r.goals);
+      return { "Takım": String(r.name), team: String(r.name), teamId: String(r.id || ""), level: level(r.name),
+        "Maç": Number.isFinite(apps) ? apps : null, "Gol": Number.isFinite(goals) ? goals : null, matches: Number.isFinite(apps) ? apps : null, goals: Number.isFinite(goals) ? goals : null,
+        debut: String(r.debut || ""), lastMatch: String(r.lastMatch || ""), status: String(r.status || ""), shirtNumber: r.shirtNumber == null ? "" : String(r.shirtNumber), isCaptain: r.isCaptain === true };
+    }).sort((a, b) => (a.level === "A" ? 0 : 1) - (b.level === "A" ? 0 : 1) || (Number(b.matches) || 0) - (Number(a.matches) || 0)) : [];
+    return { body: { rows, updatedAt: best ? best.updatedAt : "" }, ttl: rows.length ? 21600 : 1800 };
+  });
+  return got && got.body || null;
+}
+async function attachNationalCareer(env, tmId, body) {
+  if (!body || typeof body !== "object" || (Array.isArray(body.national) && body.national.length)) return body;
+  try {
+    const comp = tmCompetitionIdForCode(body.pitchCode || "");
+    const nat = await r2NationalCareerRows(env, tmId, [comp]);
+    if (nat && nat.rows.length) return { ...body, national: nat.rows, nationalSource: "Transfermarkt milli takım kaydı (arşiv)", nationalUpdatedAt: nat.updatedAt, nationalFields: ["Maç", "Gol", "İlk maç", "Son maç"] };
+  } catch (_) {}
+  return body;
+}
 async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx = null) {
   const key = profileEdgeKey(requestUrl, tmId);
   const edgeCache = typeof caches !== "undefined" && caches.default ? caches.default : null;
@@ -12525,10 +12667,10 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
     if (hit) {
       const storedAt = Number(hit.headers.get("X-Profile-Cached-At") || 0);
       const age = storedAt > 0 ? Date.now() - storedAt : PROFILE_EDGE_STALE_MS + 1;
-      if (age <= PROFILE_EDGE_FRESH_MS) return profileHttpResponse(await hit.json(), "HIT");
+      if (age <= PROFILE_EDGE_FRESH_MS) return profileHttpResponse(await attachNationalCareer(env, tmId, await hit.json()), "HIT");
       if (age <= PROFILE_EDGE_STALE_MS) {
         if (executionCtx && typeof executionCtx.waitUntil === "function") executionCtx.waitUntil(refreshPlayerProfileEdgeEntry(env, key, tmId));
-        return profileHttpResponse(await hit.json(), "STALE");
+        return profileHttpResponse(await attachNationalCareer(env, tmId, await hit.json()), "STALE");
       }
     }
   }
@@ -12543,6 +12685,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
   } catch (_) {
     body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
   }
+  body = await attachNationalCareer(env, tmId, body);
   if (edgeCache && body && body.profileReady) {
     // Kenar önbelleğine yazım yanıtı bekletmez (waitUntil); çağrılamazsa eskisi gibi beklenir.
     const putTask = edgeCache.put(key, new Response(JSON.stringify(body), {
@@ -12620,12 +12763,21 @@ async function pitchCronTick(env) {
   const backlog = Object.entries(state.remaining).filter(([c, n]) => n > 0 && codes.includes(c)).sort((a, b) => b[1] - a[1]).map(([c]) => c);
   queue.push(...backlog.slice(0, 1));
   while (queue.length < 4) { const c = codes[(Number(state.i) || 0) % codes.length]; state.i = (Number(state.i) || 0) + 1; if (!queue.includes(c)) queue.push(c); if (queue.length >= codes.length) break; }
+  // Denetim (cron 77 lig): Gerçek veride 1,5 saatte yalnız 16 lig işlenmişti. Soğuk isolate'te (katalog + yeniden denemeler)
+  // bir tik 50 alt istek sınırını aşınca sondaki durum kaydı (persistPut) "Too many subrequests" ile düşüyor, sıra kaydedilmediği
+  // için sonraki tik aynı ligleri tekrar deniyordu. Artık her lig öncesi bütçe kontrol edilir; durum kaydı ve izleme yazımı için
+  // her zaman pay bırakılır.
+  const budgetStart = MON.calls || 0, BUDGET = 38, used = () => (MON.calls || 0) - budgetStart;
+  state.budgetStops = Number(state.budgetStops || 0);
   for (const code of queue) {
+    if (used() > BUDGET - 8) { state.budgetStops++; state.lastBudgetStop = { code, used: used(), at: new Date().toISOString() }; break; }
     const st = state.leagues[code] || (state.leagues[code] = {});
     st.at = new Date().toISOString();
     try {
       const year = await pitchCronSeasonYear(env, code);
-      const r = await pitchIngestLeague(env, code, year, 6);
+      // Maç başına ~3 PitchAPI isteği (+ olası yeniden deneme); kalan bütçeye göre maç sayısı sınırlanır.
+      const room = Math.max(1, Math.min(6, Math.floor((BUDGET - used() - 6) / 4)));
+      const r = await pitchIngestLeague(env, code, year, room);
       Object.assign(st, { year, season: r.season, completed: r.completed, stored: r.stored, ingested: r.ingested, remaining: r.remaining, failed: r.failed, error: r.failed ? (r.errors || [])[0] || "" : "" });
       if (r.ingested > 0) st.lastIngestAt = st.at;
       state.remaining[code] = r.ingested > 0 ? r.remaining : 0;
@@ -12801,6 +12953,7 @@ export default {
             if(!fast)await Promise.all([improveMatchLineups(env, r.match), improveMatchStats(r.match)]);
             return { body: { match: r.match }, ttl: r.live ? (fast?5:8) : r.done ? 3600 : nsMatchTtl(r.match, (r.match.lineups || []).length ? 300 : 60) };
           });
+          if (res && res.body && res.body.match) applyFinalGuard([res.body.match]);
         } catch (e) {
           // ESPN detayı vermezse (403 vb.) aynı maçı SportScore'da takım adı + gün ile bulup onun detayını veririz.
           // SportScore yedeği yalnızca ESPN başarısız olunca aranır (her istekte ~26 alt istek harcamasın).
@@ -13609,7 +13762,7 @@ export default {
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
-        res=await cachedPersist(env,"pitch:team-standings:v11:"+code+":"+year,async()=>{
+        res=await cachedPersistSWR(env,"pitch:team-standings:v11:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
           await pitchApplyStandingZones(env,code,year,data.tables);
           try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"");}catch(_){}
@@ -13844,7 +13997,7 @@ export default {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         const dynamicLeague = code.match(/^af-(\d+)$/i);
         if (!/^[a-z0-9._-]+$/i.test(code) || (!META[code] && !dynamicLeague) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
-        res = await cached("league:v9:" + code + ":" + year, async () => {
+        res = await cachedPersistSWR(env, "league:v10:" + code + ":" + year, async () => {
           const body = dynamicLeague ? await apiFootballLeagueDataById(env, dynamicLeague[1], year) : await leagueData(env, code, year);
           if ((!Array.isArray(body.tables)||!body.tables.length) && META[code] && pitchApiKey(env)) {
             try { const pitchTable=await pitchTeamStandingsForCode(env,code,year);

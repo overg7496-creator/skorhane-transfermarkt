@@ -112,7 +112,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("pitchStatsRefresh", self.html)
 
     def test_scouting_current_season_snapshot_is_short_lived_and_versioned(self):
-        self.assertIn("function scoutingSnapshotKey(code,season,metric){return ['v4'", self.html)
+        self.assertIn("function scoutingSnapshotKey(code,season,metric){return ['v5'", self.html)
         self.assertIn("function scoutingSnapshotMaxAge(season)", self.html)
         self.assertIn("15*60*1000", self.html)
         self.assertIn("Date.now()-savedAt<scoutingSnapshotMaxAge(season)", self.html)
