@@ -9584,7 +9584,21 @@ function playerHTML(it,j,loadingStats,tab,f){
   const playerName=trPlayerName(pl.name||it.name);
   let h='';
   if(tab==='ozet'&&!coach){
-    h+='<section class="player-overview-hero"><div class="player-overview-hero-main"><div class="player-overview-photo">'+avatar(photoSource,pl.name||it.name)+'</div><div class="player-overview-identity"><div class="player-overview-topline"><span class="player-overview-kicker">OYUNCU PROFİLİ</span><span class="player-overview-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></span></div><h2>'+esc(playerName)+'</h2><div class="player-overview-club">'+avatarT(overviewTeamLogo,overviewTeamName||'Takım')+'<b>'+esc(trTeam(overviewTeamName||'Takım bilgisi yok'))+'</b></div><span class="player-overview-position">'+esc(overviewPosition)+'</span><div class="player-overview-facts"><span>'+(overviewAge?esc(overviewAge):'Yaş bilgisi yok')+'</span><span>'+(overviewCountry?('🌍 '+esc(trC(overviewCountry))):'Ülke bilgisi yok')+'</span><span>'+(overviewFoot?('⚽ '+esc(trVal('foot',overviewFoot))):'Ayak bilgisi yok')+'</span></div></div></div><div class="player-overview-bio-strip"><div><small>Boy</small><b>'+esc(bio['Boy']||'—')+'</b></div><div><small>Kilo</small><b>'+esc(bio['Kilo']||bio['Ağırlık']||'—')+'</b></div><div><small>Forma no</small><b>'+esc(overviewShirt||'—')+'</b></div><div><small>Ülke</small><b>'+esc(overviewCountry?trC(overviewCountry):'—')+'</b></div></div></section>';
+    {
+      // Oyuncu Özeti başlığı (yeni). Yalnız sağlayıcıdan gelen alanlar gösterilir; olmayan bilgi "—" kalır.
+      const marketNow=String(bio['Piyasa Değeri']||'').trim();
+      const contract=String(bio['Sözleşme Bitişi']||bio['Sözleşme']||'').trim();
+      const fact=(label,value)=>'<div><small>'+label+'</small><b>'+(value?esc(value):'—')+'</b></div>';
+      h+='<section class="pvx-hero"><div class="pvx-top">'
+        +'<div class="pvx-photo">'+avatar(photoSource,pl.name||it.name)+(overviewShirt?'<span class="pvx-num">'+esc(overviewShirt)+'</span>':'')+'</div>'
+        +'<div class="pvx-id"><div class="pvx-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></div>'
+          +'<span class="pvx-pos">'+esc(overviewPosition)+'</span><h2>'+esc(playerName)+'</h2>'
+          +'<div class="pvx-club">'+avatarT(overviewTeamLogo,overviewTeamName||'Takım')+'<b>'+esc(trTeam(overviewTeamName||'Takım bilgisi yok'))+'</b></div>'
+        +'</div></div>'
+        +'<div class="pvx-value"><div><small>Güncel piyasa değeri</small><strong>'+(marketNow?esc(marketNow):'Veri yok')+'</strong></div>'+(contract?'<div class="pvx-contract"><small>Sözleşme</small><b>'+esc(contract)+'</b></div>':'')+'</div>'
+        +'<div class="pvx-facts">'+fact('Yaş',overviewAge)+fact('Uyruk',overviewCountry?trC(overviewCountry):'')+fact('Boy',bio['Boy']||'')+fact('Ayak',overviewFoot?trVal('foot',overviewFoot):'')+fact('Forma',overviewShirt?String(overviewShirt):'')+fact('Kilo',bio['Kilo']||bio['Ağırlık']||'')+'</div>'
+        +'</section>';
+    }
   }else{
     h+='<div class="player-reference-head">'+avatar(photoSource,pl.name||it.name)+'<div class="player-reference-meta"><h2>'+esc(playerName)+'</h2><small>'+esc(sub||bio['Mevki']||'Futbolcu profili')+'</small><small>'+esc([bio['Uyruk'],bio['Yaş']?bio['Yaş']+' yaş':'',bio['Boy']].filter(Boolean).join(' · '))+'</small></div><div class="player-reference-rating">'+(()=>{const rr=(cur.pitchRecentMatches||[]).map(x=>Number(x.rating)).filter(Number.isFinite);return rr.length?(rr.reduce((a,b)=>a+b,0)/rr.length).toFixed(1):'—'})()+'<small>Son maç ort.</small></div><div class="player-reference-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></div></div>';
   }
@@ -9603,7 +9617,20 @@ function playerHTML(it,j,loadingStats,tab,f){
     const averageRating=fullSeasonRating!=null?fullSeasonRating.toFixed(1):(seasonStats.averageRating!=null?Number(seasonStats.averageRating).toFixed(1):(rated.length?(rated.reduce((a,x)=>a+Number(x.rating),0)/rated.length).toFixed(1):'—'));
     const liveSeasonReady=!!(seasonStats&&Number(seasonStats.failedMatches||0)===0&&Number(seasonStats.coverageMatches)>=Number(seasonStats.matches));
     const counts=[['Maç',liveSeasonReady?seasonStats.matches:(fallbackTotals.m??seasonStats.matches),'⚽'],['Gol',liveSeasonReady?seasonStats.goals:(fallbackTotals.g??seasonStats.goals),'◎'],['Asist',liveSeasonReady?seasonStats.assists:(fallbackTotals.a??seasonStats.assists),'↗'],['Maç Puanı',averageRating,'★']];
-    h+='<section class="player-overview-season-card"><div class="player-overview-section-head"><div><b>'+esc(seasonLabel)+' Sezon Performansı</b><small>'+esc(trTeam(teamName||'Güncel takım'))+'</small></div><span class="player-overview-section-icon">▥</span></div><div class="player-overview-stat-grid">'+counts.map(([label,value,icon])=>'<div class="player-overview-stat"><span>'+icon+'</span><b>'+(value==null?'—':esc(value))+'</b><small>'+label+'</small></div>').join('')+'</div></section>';
+    {
+      const minutes=liveSeasonReady&&seasonStats.totalMinutes!=null?Number(seasonStats.totalMinutes):null;
+      const mVal=counts[0][1],gVal=counts[1][1],aVal=counts[2][1];
+      const ga=(gVal!=null&&aVal!=null)?Number(gVal)+Number(aVal):null;
+      const per90=minutes&&minutes>=90&&ga!=null?(ga/minutes*90).toFixed(2):null;
+      const rNum=Number(averageRating),rOk=Number.isFinite(rNum);
+      const rCls=!rOk?'':rNum>=7.5?'hi':rNum>=6.8?'md':'lo';
+      const ring=rOk?Math.max(0,Math.min(100,(rNum-5)/5*100)):0;
+      h+='<section class="player-overview-season-card pvx-season"><div class="player-overview-section-head"><div><b>'+esc(seasonLabel)+' Sezonu</b><small>'+esc(trTeam(teamName||'Güncel takım'))+(seasonStats.competitionName?' · '+esc(seasonStats.competitionName):'')+'</small></div></div>'
+        +'<div class="pvx-sgrid"><div class="pvx-rating '+rCls+'" style="--p:'+ring+'"><div><b>'+(rOk?esc(rNum.toFixed(1)):'—')+'</b><small>Ort. puan</small></div></div>'
+        +'<div class="pvx-tiles">'+[['Maç',mVal],['Gol',gVal],['Asist',aVal],['Dakika',minutes!=null?minutes.toLocaleString('tr-TR'):null]].map(([l,v])=>'<div class="pvx-tile"><b>'+(v==null?'—':esc(v))+'</b><small>'+l+'</small></div>').join('')+'</div></div>'
+        +(ga!=null?'<div class="pvx-ga"><span>Gol + asist <b>'+ga+'</b></span>'+(per90?'<span>90 dakikada <b>'+per90+'</b></span>':'')+(mVal?'<span>Maç başına <b>'+(ga/Math.max(1,Number(mVal))).toFixed(2)+'</b></span>':'')+'</div>':'')
+        +'</section>';
+    }
 
     const metricLabels={rating:'Maç puanı',goals:'Gol',assists:'Asist',shots:'Şut',shots_on_target:'İsabetli şut',expected_goals:'Beklenen gol (xG)',expected_assists:'Beklenen asist (xA)',touches:'Topla buluşma',successful_dribbles:'Başarılı dripling',dribbles:'Dripling',key_passes:'Kilit pas',passes_into_final_third:'Son bölge pası',accurate_passes:'İsabetli pas',passes:'Pas',clearances:'Uzaklaştırma',interceptions:'Araya girme',recoveries:'Top kazanma',tackles:'Müdahale',blocks:'Blok',duels_won:'Kazanılan ikili mücadele',aerial_duels:'Hava topu mücadelesi',ground_duels:'Yerde ikili mücadele',fouls_committed:'Yapılan faul',fouls_won:'Kazanılan faul',saves:'Kurtarış',yellow_cards:'Sarı kart',red_cards:'Kırmızı kart',crosses:'Orta',accurate_crosses:'İsabetli orta',long_balls:'Uzun top',offsides:'Ofsayt',minutes:'Dakika',big_chances_created:'Yaratılan büyük fırsat',big_chances_missed:'Kaçırılan büyük fırsat',ground_duels_won:'Kazanılan yer mücadelesi',aerial_duels_won:'Kazanılan hava topu',tackles_won:'Başarılı müdahale',total_passes:'Toplam pas',accurate_long_balls:'İsabetli uzun top',passes_accuracy:'Pas isabeti',saves_percentage:'Kurtarış yüzdesi',goals_conceded:'Yenilen gol',clean_sheets:'Gol yemeden tamamlanan maç',penalties_saved:'Kurtarılan penaltı',penalties_missed:'Kaçırılan penaltı'};
     const metricRows=[],seenMetrics=new Set();
@@ -13247,6 +13274,54 @@ document.addEventListener('click',function(e){var s=e.target.closest&&e.target.c
 #skAiOverlay .sk-ai-disclaimer{font-size:10.5px;color:var(--pro-muted-2);text-align:center;margin-top:6px}
 #skAiOverlay .sk-ai-error{border-radius:12px;padding:10px 12px;font-size:12.5px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.28);color:#fca5a5}
 @media(max-width:360px){.skx-cards{grid-template-columns:1fr}.skx-len button{padding:5px 6px;font-size:11px}}
+</style>
+<style id="sk-player-overview-x">
+/* ===== Oyuncu Profili › Oyuncu Özeti – yeni arayüz (yalnız Özet sekmesindeki sınıflar) ===== */
+#shBody .pvx-hero{position:relative;margin:4px 0 12px;border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 100% 0%,rgba(31,193,107,.20),transparent 60%),linear-gradient(180deg,var(--pro-surface-2),var(--pro-surface));border:1px solid var(--pro-line-2);padding:14px}
+#shBody .pvx-top{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;align-items:end}
+#shBody .pvx-photo{position:relative;width:104px;height:124px;border-radius:16px;overflow:hidden;background:var(--pro-surface-3);border:1px solid var(--pro-line-2)}
+#shBody .pvx-photo .avw,#shBody .pvx-photo>img{width:100%!important;height:100%!important;flex:none!important;border-radius:0!important;display:block}
+#shBody .pvx-photo .avi,#shBody .pvx-photo img{width:100%!important;height:100%!important;object-fit:cover!important;object-position:center top;border-radius:0!important}
+#shBody .pvx-num{position:absolute;left:6px;bottom:6px;min-width:26px;height:22px;padding:0 6px;border-radius:7px;background:rgba(5,9,14,.78);color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+#shBody .pvx-id{min-width:0;display:flex;flex-direction:column;gap:5px;padding-bottom:2px}
+#shBody .pvx-actions{display:flex;justify-content:flex-end;gap:6px;margin-bottom:2px}
+#shBody .pvx-actions button{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text);font-size:15px;padding:0}
+#shBody .pvx-actions .player-profile-fav.is-fav{color:var(--pro-yellow);border-color:rgba(246,195,67,.45)}
+#shBody .pvx-actions svg{width:16px;height:16px}
+#shBody .pvx-pos{align-self:flex-start;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--pro-brand);background:var(--pro-brand-soft);padding:3px 8px;border-radius:6px}
+#shBody .pvx-id h2{margin:0;font-size:clamp(19px,5.6vw,25px);line-height:1.12;font-weight:800;letter-spacing:-.015em;color:var(--pro-strong);overflow-wrap:anywhere}
+#shBody .pvx-club{display:flex;align-items:center;gap:7px;min-width:0}
+#shBody .pvx-club .avt,#shBody .pvx-club img{width:22px!important;height:22px!important;flex:0 0 22px!important;object-fit:contain}
+#shBody .pvx-club b{font-size:13px;font-weight:650;color:var(--pro-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shBody .pvx-value{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding:11px 13px;border-radius:14px;background:var(--pro-surface);border:1px solid var(--pro-line)}
+#shBody .pvx-value small{display:block;font-size:10.5px;font-weight:700;color:var(--pro-muted);text-transform:uppercase;letter-spacing:.06em}
+#shBody .pvx-value strong{display:block;font-size:21px;font-weight:800;color:var(--pro-brand);font-variant-numeric:tabular-nums;margin-top:1px}
+#shBody .pvx-contract{text-align:right}#shBody .pvx-contract b{font-size:13px;color:var(--pro-text)}
+#shBody .pvx-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin-top:10px;border-radius:14px;overflow:hidden;background:var(--pro-line);border:1px solid var(--pro-line)}
+#shBody .pvx-facts>div{background:var(--pro-surface);padding:9px 10px;min-width:0}
+#shBody .pvx-facts small{display:block;font-size:10.5px;color:var(--pro-muted)}
+#shBody .pvx-facts b{display:block;font-size:13.5px;font-weight:700;color:var(--pro-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+#shBody .player-overview-season-card,#shBody .player-overview-traits-card,#shBody .player-overview-value-card,#shBody .player-overview-last-card{background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:18px!important;padding:14px!important;margin:0 0 12px!important;color:var(--pro-text)!important;box-shadow:none!important}
+#shBody .player-overview-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#shBody .player-overview-section-head b{display:block;font-size:15.5px;font-weight:800;color:var(--pro-strong)}
+#shBody .player-overview-section-head small{display:block;font-size:11.5px;color:var(--pro-muted);margin-top:1px}
+#shBody .player-overview-section-icon{display:none!important}
+#shBody .pvx-sgrid{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center}
+#shBody .pvx-rating{--p:0;width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--rc,var(--pro-muted)) calc(var(--p)*1%),var(--pro-surface-3) 0)}
+#shBody .pvx-rating.hi{--rc:#1fc16b}#shBody .pvx-rating.md{--rc:#f6c343}#shBody .pvx-rating.lo{--rc:#f97316}
+#shBody .pvx-rating>div{width:80px;height:80px;border-radius:50%;background:var(--pro-surface);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#shBody .pvx-rating b{font-size:24px;font-weight:800;color:var(--pro-strong);font-variant-numeric:tabular-nums;line-height:1}
+#shBody .pvx-rating small{font-size:10px;color:var(--pro-muted);margin-top:3px}
+#shBody .pvx-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#shBody .pvx-tile{background:var(--pro-surface-2);border-radius:12px;padding:9px 11px}
+#shBody .pvx-tile b{display:block;font-size:19px;font-weight:800;color:var(--pro-strong);font-variant-numeric:tabular-nums;line-height:1.15}
+#shBody .pvx-tile small{font-size:11px;color:var(--pro-muted)}
+#shBody .pvx-ga{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#shBody .pvx-ga span{font-size:11.5px;color:var(--pro-text-2);background:var(--pro-surface-2);border-radius:99px;padding:5px 10px}
+#shBody .pvx-ga b{color:var(--pro-strong);margin-left:3px}
+#shBody .player-overview-value-content strong{font-size:22px!important;color:var(--pro-brand)!important;font-weight:800}
+#shBody .player-overview-no-data{font-size:12.5px;color:var(--pro-muted);padding:10px 0}
+@media(max-width:360px){#shBody .pvx-top{grid-template-columns:88px minmax(0,1fr)}#shBody .pvx-photo{width:88px;height:106px}#shBody .pvx-sgrid{grid-template-columns:84px minmax(0,1fr)}#shBody .pvx-rating{width:84px;height:84px}#shBody .pvx-rating>div{width:70px;height:70px}}
 </style>
 </body>
 </html>
