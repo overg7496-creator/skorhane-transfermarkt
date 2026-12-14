@@ -1803,10 +1803,12 @@ const lgT=L=>{
   if(known)return {name:known,country:L.country||''};
   if(L.code&&leagueNameLooksLikeCode(L.name,L.code)){const cc=LEAGUE_CATALOG_BY_CODE[L.code];if(cc)return {name:cc.name,country:L.country||cc.country}}
   const t=trLeague(L.name);
-  const turkishCtx=L.code==='tur.1'||/t[uü]rk|turkey|trendyol/i.test(String(L.country||''))||/t[uü]rk|trendyol|s[uü]per\s+lig/i.test(String(L.name||''));
+  // Ülke: açıkça yazılı ülke her zaman önceliklidir (Yunanistan "Süper Lig"i asla Türkiye olmaz); Türkçeye çevrilip aynı gruba toplanır.
+  const explicitCountry=(()=>{const raw=String(L.country||'').trim()||String(t.country||'').trim();return raw?(CT[raw]||CODES[raw]||raw):''})();
+  const isTrCountry=c=>/^(t[uü]rkiye|turkey)$/i.test(String(c||'').trim());
+  const turkishCtx=L.code==='tur.1'||isTrCountry(explicitCountry)||(!explicitCountry&&(/t[uü]rk|trendyol|s[uü]per\s+lig/i.test(String(L.name||''))));
   if(turkishCtx&&/^(?:turkish\s+)?(?:trendyol\s+)?s[uü]per\s+l[iı]g$/i.test(String(t.name||'').trim()))return {name:'Süper Lig',country:'Türkiye'};
-  if(!turkishCtx&&/^s[uü]per\s+l[iı]g$/i.test(String(t.name||'').trim())&&L.country)return {name:'Süper Lig',country:t.country||L.country};
-  return {name:t.name,country:L.country||t.country||''};
+  return {name:t.name,country:explicitCountry||L.country||t.country||''};
 };
 const trC=v=>CT[v]||CODES[v]||v;
 function lgDisplayName(row,rows){const n=String(row.name||''),c=String(row.country||'');if(!c||c==='Türkiye'||!Array.isArray(rows))return n;return rows.some(x=>x!==row&&x&&x.name===n)?n+' ('+c+')':n}
