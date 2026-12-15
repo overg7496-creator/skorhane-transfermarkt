@@ -13,37 +13,18 @@ jobs:
         run: |
           W=https://skor3.overg7496.workers.dev
           probe(){ # $1 label $2 path
-            for i in 1 2 3 4 5 6 7 8 9 10; do
+            for i in 1 2 3 4 5; do
               out=$(curl -s -o /tmp/body -w "%{http_code} %{time_starttransfer} %{time_total} %{size_download}" -D /tmp/h --max-time 60 "$W$2")
               xc=$(grep -i '^x-cache:' /tmp/h | tr -d '\r' | awk '{print $2}')
-              echo "PROBE|$1|try$i|$out|${xc:-none}"
+              xs=$(grep -i '^x-subrequests:' /tmp/h | tr -d '\r' | awk '{print $2}')
+              echo "PROBE|$1|try$i|$out|${xc:-none}|sub=${xs:-none}"
             done
           }
           ts=$(date +%s)
-          probe "fixtures-today" "/fixtures?date=$(date -u +%Y-%m-%d)"
-          probe "match-gaz-bjk" "/match?id=e:tur.1:401888228&fast=1"
-          probe "pitch-events" "/pitch-match-events?id=m_4EXqjt"
-          probe "stat-leaders-eng" "/pitch-stat-leaders?code=eng.1&season=2026&metric=rating&offset=0&limit=2&top=150"
-          probe "team-tm" "/tm-team-data?code=tur.1&season=2026&name=Galatasaray"
-          for c in tur.1 eng.1 esp.1; do
+          for c in tur.1 eng.1 ger.1 ita.1 fra.1; do
             probe "league-lite-$c" "/league?code=$c&season=2026&lite=1"
-            probe "league-$c" "/league?code=$c&season=2026"
-            probe "tmleague-$c" "/tm-league-data?code=$c&season=2026"
-            probe "pfix-$c" "/pitch-fixtures?code=$c&season=2026"
             probe "pstand-$c" "/pitch-team-standings?code=$c&season=2026"
           done
-          probe "player-profile-osimhen" "/player-profile?tm=401923"
-          probe "player-recent-osimhen" "/pitch-player-recent?name=Victor%20Osimhen&team=Galatasaray&code=tur.1&season=2026&player=p_2rRKt0&tm=401923&limit=60"
-          echo "skip"
-          probe "player-profile-kokcu" "/player-profile?tm=454567"
-          probe "player-recent-kokcu" "/pitch-player-recent?name=Orkun%20K%C3%B6k%C3%A7%C3%BC&team=Be%C5%9Fikta%C5%9F&code=tur.1&season=2026&tm=454567&limit=60"
-          probe "player-profile-guler" "/player-profile?tm=861410"
-          probe "player-recent-guler" "/pitch-player-recent?name=Arda%20G%C3%BCler&team=Real%20Madrid&code=esp.1&season=2026&tm=861410&limit=60"
-          probe "tm-ach-osimhen" "/tm-player-achievements?tm=401923"
+          probe "league-tur.1" "/league?code=tur.1&season=2026"
+          probe "fixtures-today" "/fixtures?date=$(date -u +%Y-%m-%d)"
           echo "DONE $(( $(date +%s) - ts ))s"
-  ai:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 sync/ai_probe.py
