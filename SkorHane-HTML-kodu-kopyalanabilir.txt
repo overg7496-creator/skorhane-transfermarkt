@@ -6177,19 +6177,28 @@ function loadLeagueData(my){
     my.seasons=my.data.seasons||my.seasons||[];
     renderLeague();
   }};
-  api('/league?'+qs).then(j=>{
+  // Sorun 5 devamı: PitchAPI kapsamındaki liglerde fikstür /pitch-fixtures'tan geldiği için /league hafif sürümle (fikstürsüz)
+  // istenir; bu yanıt sunucuda kalıcı önbelleğe yazılabiliyor. PitchAPI fikstürü boş dönerse tam sürüm ayrıca istenir.
+  const leagueLite=/^(?:[a-z]{3}\.\d|uefa\.[a-z.]+)$/.test(String(my.code));my.leagueLite=leagueLite;
+  api('/league?'+qs+(leagueLite?'&lite=1':'')).then(j=>{
     applyLeague(j);
     // Sorun 5: sunucu eski kaydı anında verip arkada yeniliyorsa, 4 sn sonra güncel veri bir kez alınıp ekrana yansıtılır.
-    if(j&&j.cacheState==='stale-refreshing')setTimeout(()=>{if(cur!==my)return;apiShared('/league?'+qs,30000).then(fresh=>{if(fresh&&fresh.cacheState!=='stale-refreshing'){skCacheWrite('/league?'+qs,fresh);applyLeague(fresh);}}).catch(()=>{})},4000);
+    if(j&&j.cacheState==='stale-refreshing')setTimeout(()=>{if(cur!==my)return;apiShared('/league?'+qs+(leagueLite?'&lite=1':''),30000).then(fresh=>{if(fresh&&fresh.cacheState!=='stale-refreshing'){skCacheWrite('/league?'+qs+(leagueLite?'&lite=1':''),fresh);applyLeague(fresh);}}).catch(()=>{})},4000);
   }).catch(e=>{if(cur===my&&!my.data){my.err=e.message||String(e);renderLeague()}});
   loadPitchFixtures(my);
+}
+// Hafif /league yanıtında fikstür yoktur; PitchAPI de fikstür vermezse ESPN/API-Football fikstürü tam sürümden bir kez alınır.
+function loadLeagueFullFixtures(my,season){
+  if(!my||!my.leagueLite||my.leagueFullFixturesRequested)return;my.leagueFullFixturesRequested=true;
+  const qs='code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season);
+  api('/league?'+qs).then(j=>{if(cur!==my||Number(my.season)!==season||!j)return;const fx=Array.isArray(j.fixtures)?j.fixtures:[];if(fx.length){my.data={...(my.data||{}),fixtures:fx};renderLeague();}}).catch(()=>{});
 }
 async function loadPitchFixtures(my){
   if(!my||my.pitchFixturesLoading||my.pitchFixturesLoaded)return;
   const token=(my.pitchFixtureRequest||0)+1,season=Number(my.season)||currentTeamSeason();my.pitchFixtureRequest=token;
   my.pitchFixturesLoading=true;my.pitchFixturesError='';renderLeague();
-  try{const j=await api('/pitch-fixtures?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season));if(cur!==my||token!==my.pitchFixtureRequest||Number(my.season)!==season)return;my.pitchFixtures=j.fixtures||[];my.pitchFixturesLoaded=true;if(!my.pitchFixtures.length)my.pitchFixturesError='PitchAPI bu lig/sezon için fikstür döndürmedi.'}
-  catch(e){if(cur!==my||token!==my.pitchFixtureRequest)return;my.pitchFixturesError=e&&e.message||String(e)}
+  try{const j=await api('/pitch-fixtures?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season));if(cur!==my||token!==my.pitchFixtureRequest||Number(my.season)!==season)return;my.pitchFixtures=j.fixtures||[];my.pitchFixturesLoaded=true;if(!my.pitchFixtures.length){my.pitchFixturesError='PitchAPI bu lig/sezon için fikstür döndürmedi.';loadLeagueFullFixtures(my,season)}}
+  catch(e){if(cur!==my||token!==my.pitchFixtureRequest)return;my.pitchFixturesError=e&&e.message||String(e);loadLeagueFullFixtures(my,season)}
   finally{if(cur===my&&token===my.pitchFixtureRequest){my.pitchFixturesLoading=false;renderLeague()}}
 }
 
