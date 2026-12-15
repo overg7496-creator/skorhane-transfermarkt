@@ -11369,11 +11369,17 @@ async function pitchIngestLeague(env, code, year, maxMatches = 8, opts = {}) {
   let legacyMin = null;
   if (!missingAll.length && opts.legacy !== false) {
     try {
-      const legacy = await profileDbRpc(env, "sk_pitch_legacy", { p_code: code, p_year: Number(year), p_limit: Math.max(1, Math.min(2, maxMatches)) });
-      const want = new Map((Array.isArray(legacy) ? legacy : []).map(x => [String(x.id), Number(x.n) || 0]));
+      const legacy = await profileDbRpc(env, "sk_pitch_legacy", { p_code: code, p_year: Number(year), p_limit: 6 });
+      // Son 45 dk içinde başarısız olan veya yetersiz yanıt veren maçlar atlanır; aynı 2 maç sırayı sonsuza dek tıkamaz.
+      try { const f = await persistGet(env, failKey); if (f && f.body && typeof f.body === "object") failed0 = f.body; } catch (_) {}
+      const want = new Map((Array.isArray(legacy) ? legacy : []).filter(x => !(failed0[String(x.id)] > nowMs - retryAfterMs)).slice(0, Math.max(1, Math.min(2, maxMatches))).map(x => [String(x.id), Number(x.n) || 0]));
       if (want.size) {
         batch = completed.filter(m => want.has(String(m.id || m.match_id || m.matchId || ""))).slice(0, 2);
         legacyMin = want;
+        // Sağlayıcı listesinde artık bulunmayan eski kayıtlar da atlanacaklar listesine alınır (her ziyarette tekrar seçilmesin).
+        const inBatch = new Set(batch.map(m => String(m.id || m.match_id || m.matchId || "")));
+        let notListed = 0; for (const id of want.keys()) if (!inBatch.has(id)) { failed0[id] = nowMs; notListed++; }
+        if (notListed) { try { await persistPut(env, failKey, failed0, 86400); } catch (_) {} }
       }
     } catch (_) {}
   }
@@ -11384,9 +11390,10 @@ async function pitchIngestLeague(env, code, year, maxMatches = 8, opts = {}) {
   if (legacyMin) {
     for (let k = rows.length - 1; k >= 0; k--) {
       const before = legacyMin.get(String(rows[k].match_id)) || 0, after = Array.isArray(rows[k].lines) ? rows[k].lines.length : 0;
-      if (after < Math.ceil(before * 0.8)) { rows.splice(k, 1); refreshSkipped++; }
+      if (after < Math.ceil(before * 0.8)) { failed0[String(rows[k].match_id)] = nowMs; rows.splice(k, 1); refreshSkipped++; }
     }
     refreshed = rows.length;
+    if (refreshSkipped && !failed) { try { await persistPut(env, failKey, failed0, 86400); } catch (_) {} }
   }
   if (rows.length) await profileDbRpc(env, "sk_pitch_put", { p_rows: rows });
   const newRows = rows.length - refreshed;

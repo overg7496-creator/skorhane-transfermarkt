@@ -196,7 +196,8 @@ class CronQueueTests(unittest.TestCase):
     def test_legacy_rows_refresh_safely_and_unknown_cards_are_not_zero(self):
         w = open(WORKER, encoding="utf-8").read()
         self.assertIn('"sk_pitch_legacy"', w)
-        self.assertIn("if (after < Math.ceil(before * 0.8)) { rows.splice(k, 1); refreshSkipped++; }", w)
+        self.assertIn("if (after < Math.ceil(before * 0.8)) { failed0[String(rows[k].match_id)] = nowMs; rows.splice(k, 1); refreshSkipped++; }", w)
+        self.assertIn("for (const id of want.keys()) if (!inBatch.has(id)) { failed0[id] = nowMs; notListed++; }", w)
         self.assertIn('metric("yellow_cards", "Yellow cards", l.length > 28 ? num(l[10]) : null)', w)
         self.assertIn("if (rrPos.has(code)) state.i = rrPos.get(code);", w)
         self.assertIn("const PITCH_DB_STOP_BYTES = 460 * 1024 * 1024;", w)
