@@ -7393,8 +7393,11 @@ async function loadPitchTeamStats(my){
       if(cur!==my||my.pitchTeamStatsReq!==req)return;
       try{
         let offset=0,pageCount=0,competitionMatches=0;
-        while(pageCount<3){
-          const params=new URLSearchParams({code,season:String(season),team,offset:String(offset),limit:'20'});
+        // Canlı ölçüm (16 Ara): 20 maçlık sayfa tek istekte 48 alt istek kullanıyordu (sınır 50); aynı anda açılan kadro
+        // isteğiyle birlikte istekler "Failed to fetch" ile düşüyordu. Sayfa 10 maça indirildi, sayfa sayısı artırıldı (en fazla 60 maç).
+        const PAGE=10;
+        while(pageCount<6){
+          const params=new URLSearchParams({code,season:String(season),team,offset:String(offset),limit:String(PAGE)});
           let page=null,lastPageError=null;
           for(let attempt=0;attempt<3;attempt++){
             try{
@@ -7411,7 +7414,7 @@ async function loadPitchTeamStats(my){
             competitionMatches=Number(page.totalMatches)||0;
             if(Number(page.leagueMatchCount)>0&&competitionMatches===0)throw new Error('PitchAPI fikstüründe takım adı eşleşmedi: '+team+' ('+code+').');
           }
-          const expectedPageMatches=Math.max(0,Math.min(20,competitionMatches-offset));
+          const expectedPageMatches=Math.max(0,Math.min(PAGE,competitionMatches-offset));
           if(expectedPageMatches>0&&Number(page.failedMatches)>=expectedPageMatches&&(!page.players||!page.players.length))throw new Error('PitchAPI bu ligdeki maçların tamamında oyuncu verisi döndürmedi: '+code+'.');
           const summary=page.team||{};
           failedMatchCount+=Number(page.failedMatches)||0;
@@ -7420,7 +7423,7 @@ async function loadPitchTeamStats(my){
           for(const player of page.players)addPlayer(player);
           pageCount++;
           if(page.done||Number(page.nextOffset)<=offset)break;
-          offset=Number(page.nextOffset)||offset+20;
+          offset=Number(page.nextOffset)||offset+PAGE;
         }
         totalMatchesByCode[code]=competitionMatches;successful.push(code);
       }catch(error){
