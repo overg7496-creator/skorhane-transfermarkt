@@ -2307,7 +2307,7 @@ async function apiFootballLeagueDataById(env, id, year) {
       fixtures: fixturesR.status === "rejected" ? String(fixturesR.reason && fixturesR.reason.message || fixturesR.reason) : "",
       goals: goalsR.status === "rejected" ? String(goalsR.reason && goalsR.reason.message || goalsR.reason) : "",
       assists: assistsR.status === "rejected" ? String(assistsR.reason && assistsR.reason.message || assistsR.reason) : "",
-      totals: totalsR.status === "rejected" ? String(totalsR.reason && totalsR.reason.message || totalsR.reason) : "",
+      // Denetim (15 Ara): tanımsız totalsR değişkeni bu dönüşü her zaman ReferenceError ile düşürüyordu (API-Football lig yolu hiç sonuç vermiyordu).
     },
   };
 }
@@ -7830,7 +7830,8 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
           id = match && match.tm;
         }
         if (!id) { st.transfermarkt = "Transfermarkt oyuncusu bulunamadı"; return; }
-        out.tm = await tmPlayerSummary(env, id, { name, team: teamHint, position: posHint });
+        // Denetim (15 Ara): tmPlayerSummary hiç tanımlı değildi; profil "info" isteğinde Transfermarkt bilgisi her zaman hata veriyordu.
+        out.tm = await tmPlayer(env, id, preparedProfileBundle);
         out.tmId = id;
         st.transfermarkt = out.tm.err ? "hata: " + out.tm.err : "ok";
       } catch (error) {
@@ -13454,8 +13455,8 @@ export default {
         const tmId=(q.get("tm")||q.get("id")||"").replace(/\D/g,"");
         if(!tmId)return json({error:"Transfermarkt oyuncu kimliği gerekli."},400);
         res=await cached("tm-player-photo:v1:"+tmId,async()=>{
-          const profile=await tmPlayerSummary(env,tmId);
-          const photo=String(profile&&profile.photo||"");
+          const profile=await tmPlayer(env,tmId);
+          const photo=String(profile&&(profile.photo||(Array.isArray(profile.photos)&&profile.photos[0]))||"");
           return {body:{tm:tmId,photo,photos:photo?[photo]:[],available:/^https?:\/\//i.test(photo)},ttl:photo?86400:600};
         });
       } else if (p === "/player") {
