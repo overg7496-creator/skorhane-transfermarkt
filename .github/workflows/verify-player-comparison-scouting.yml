@@ -32,6 +32,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install Playwright (browser tests)
+        run: |
+          npm install -g playwright@1.49.1
+          "$(npm root -g)/playwright/cli.js" install --with-deps chromium
+
       - name: Run SkorHane regression tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
