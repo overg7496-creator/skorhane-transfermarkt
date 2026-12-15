@@ -13045,11 +13045,11 @@ async function runPitchDiag(env, req) {
     const ids = Object.keys(map), perLeague = {};
     let multi = 0;
     for (const id of ids) { const list = map[id] || []; if (list.length > 1) multi++; for (const e of list) perLeague[e.l] = (perLeague[e.l] || 0) + 1; }
-    let db = [];
-    try { db = await profileDbRows(env, "tm_players?select=tm_id&limit=20000"); } catch (_) {}
-    const dbIds = new Set(db.map(r => String(r.tm_id)));
-    const both = ids.filter(id => dbIds.has(id)).length;
-    return { r2Players: ids.length, r2MultiFolder: multi, r2PerLeague: perLeague, dbPlayers: dbIds.size, both, r2Only: ids.length - both, dbOnly: dbIds.size - both, unique: new Set([...ids, ...dbIds]).size };
+    // PostgREST tek yanıtta en çok 1000 satır döndürdüğü için kesişim veritabanında sayılır.
+    let ov = null;
+    try { ov = await profileDbRpc(env, "sk_tm_id_overlap", { p_ids: ids }); } catch (e) { ov = { error: String(e && e.message || e).slice(0, 120) }; }
+    const both = Number(ov && ov.both) || 0, dbTotal = Number(ov && ov.dbTotal) || 0;
+    return { r2Players: ids.length, r2MultiFolder: multi, r2PerLeague: perLeague, dbPlayers: dbTotal, both, bothWithSnapshot: ov && ov.bothWithSnapshot, r2Only: ids.length - both, dbOnly: dbTotal - both, unique: ids.length + dbTotal - both, overlapError: ov && ov.error || "" };
   }
   return { error: "kind=league|match|batch|r2players" };
 }

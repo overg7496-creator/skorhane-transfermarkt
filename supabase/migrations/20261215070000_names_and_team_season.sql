@@ -20,3 +20,4 @@ revoke execute on function public.sk_tm_player_search(text, integer) from public
 --    sk_pitch_team_season(code, year, team_id)  -> G/B/M, gol, iç saha/deplasman, maç başı şut/xG, kart/pas (yalnız genişletilmiş satırlar), form
 --    sk_pitch_league_team_table(code, year)     -> ligdeki her takımın maç başı değerleri (güçlü/gelişime açık yön sıralaması için)
 --    Üçü de security definer, anon/authenticated için execute kapalı.
+-- 4) sk_tm_id_overlap(text[]): R2 dizinindeki kimliklerin ana veritabanında kaç tanesinin olduğunu sayar (salt okuma, yalnız servis rolü).
