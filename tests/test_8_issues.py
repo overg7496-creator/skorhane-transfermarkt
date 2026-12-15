@@ -560,6 +560,9 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertTrue(r["has20"])
         self.assertEqual(r["err"], "")
 
+    def test_calendar_year_league_label(self):
+        self.assertEqual(self.r["seasonText"], {"swe": "2026", "nor": "2026", "tur": "26-27", "eng": "2026/27"})
+
     def test_worker_carries_competition_detail(self):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("r.comps.push({ id: rawCompId", src)

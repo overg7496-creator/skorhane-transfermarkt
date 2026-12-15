@@ -6719,6 +6719,11 @@ function leagueOverviewIcon(type) {
   return '<svg class="league-overview-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[type]||paths.chart)+'</svg>';
 }
 
+// Takvim yılıyla oynanan ligler (İsveç, Norveç, Finlandiya, MLS, Brezilya, Arjantin, Japonya, Kore, Çin, Şili, Kanada…):
+// sezon "2026" olarak gösterilir, "26-27" ya da "2026/27" değil.
+const CALENDAR_SEASON_RE=/^(swe|nor|fin|usa|bra|arg|jpn|kor|chn|chi|can|irl|isl|col|per|uru|par|ecu|bol|ven|ltu|lva|est|blr|kaz|geo|arm)\./;
+function isCalendarSeasonLeague(code){return CALENDAR_SEASON_RE.test(String(code||''))}
+function leagueSeasonText(code,y,style){y=Number(y);if(!Number.isFinite(y))return '';if(isCalendarSeasonLeague(code))return String(y);return style==='short'?String(y).slice(-2)+'-'+String(y+1).slice(-2):y+'/'+String(y+1).slice(-2)}
 function leagueHistorySeasonLabel(value) {
   const raw=String(value||"");
   const m=raw.match(/((?:19|20)\d{2})(?:\/(?:19|20)?(\d{2,4}))?/);
@@ -6797,7 +6802,7 @@ function leagueHistoryHTML(my){
   const nm=(my.data&&my.data.name)||my.name||'Lig';
   const medal={1:'#f4c542',2:'#c3ccd4',3:'#d08a52'};
   const chip=(t,pos)=>t?'<div class="lh2-podium" style="--m:'+medal[pos]+'">'+avatarT(t.logo,t.name)+'<span><i>'+pos+'</i>'+esc(t.name)+'</span></div>':'';
-  return '<div class="lh2">'+list.map(e=>'<article class="lh2-card"><header><b>'+esc(String(e.year)+'/'+String(e.year+1).slice(-2))+'</b><small>'+esc(nm)+'</small></header>'+(e.champion?'<div class="lh2-champ">'+avatarT(e.champion.logo,e.champion.name)+'<div><small>ŞAMPİYON</small><b>'+esc(e.champion.name)+'</b></div><span class="lh2-cup">🏆</span></div>':'<div class="lh2-champ none">Şampiyon bilgisi yok</div>')+'<div class="lh2-rest">'+chip(e.second,2)+chip(e.third,3)+'</div></article>').join('')+'</div>';
+  return '<div class="lh2">'+list.map(e=>'<article class="lh2-card"><header><b>'+esc(leagueSeasonText(my.code,e.year))+'</b><small>'+esc(nm)+'</small></header>'+(e.champion?'<div class="lh2-champ">'+avatarT(e.champion.logo,e.champion.name)+'<div><small>ŞAMPİYON</small><b>'+esc(e.champion.name)+'</b></div><span class="lh2-cup">🏆</span></div>':'<div class="lh2-champ none">Şampiyon bilgisi yok</div>')+'<div class="lh2-rest">'+chip(e.second,2)+chip(e.third,3)+'</div></article>').join('')+'</div>';
 }
 async function loadLeagueHistory(my){
   if(!my||my!==cur||my.kind!=='league'||my.historyLoading||my.history)return;
@@ -6900,7 +6905,7 @@ function renderLeague(){
   // Gerçek veri (15 Ara, eng.1): geçmiş sezona geçince sunucu yalnız o sezonu listelediği için seçici tek seçeneğe ("25-26")
   // düşüyor, güncel ve diğer sezonlara geri dönülemiyordu. Liste artık hiçbir zaman daralmaz: güncel + son 5 sezon her zaman var.
   const seasonList=[...new Set([...(Array.isArray(cur.seasons)?cur.seasons:[]),...Array.from({length:cur.seasons&&cur.seasons.length>1?6:20},(_,i)=>currentTeamSeason()-i)].map(Number).filter(y=>Number.isFinite(y)&&y>1900))];
-  const seasonOptions=[...new Set([Number(cur.season),...seasonList.map(Number)].filter(Number.isFinite))].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${Number(cur.season)===y?'selected':''}>${String(y).slice(-2)}-${String(y+1).slice(-2)}</option>`).join('');
+  const seasonOptions=[...new Set([Number(cur.season),...seasonList.map(Number)].filter(Number.isFinite))].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${Number(cur.season)===y?'selected':''}>${leagueSeasonText(cur.code,y,'short')}</option>`).join('');
   const seasonBar=`<div class="team-seasonbar league-reference-seasonbar"><span>Sezon</span><select id="leagueSeason" aria-label="Lig sezonu">${seasonOptions}</select></div>`;
   const tabItems=[['ozet','Özet'],['hafta','Haftanın Takımı'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['tarihce','Tarihçe']];
   const tabs=`<div class="stabs league-main-tabs ${cur.tab==='ozet'?'league-main-tabs-overview':''}">${tabItems.map(([key,label])=>`<div class="${cur.tab===key?'on':''}" data-ltab="${key}">${label}</div>`).join('')}</div>`;
@@ -7138,7 +7143,7 @@ function teamSnapRead(my,season){try{const v=JSON.parse(localStorage.getItem(tea
 function teamSnapWrite(my,season,j){try{if(!j||!j.team)return;const str=JSON.stringify({t:Date.now(),d:j});if(str.length>450000)return;localStorage.setItem(teamSnapKey(my,season),str)}catch(_){try{Object.keys(localStorage).filter(k=>k.startsWith('sk_tm:v1:')).slice(0,20).forEach(k=>localStorage.removeItem(k))}catch(__){}}}
 function renderTeamSeasonSummaryHTML(my){
   const ts=my.teamSeason,num=(v,d=0)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
-  const seasonLabel=String(my.season)+'/'+String(Number(my.season)+1);
+  const seasonLabel=isCalendarSeasonLeague(my.code)?String(my.season):String(my.season)+'/'+String(Number(my.season)+1);
   let h='<section class="team-season-card"><div class="team-summary-section-head"><b>Sezon İstatistikleri</b><small>'+esc(seasonLabel)+' · Lig maçları</small></div>';
   if(!ts){h+='<div class="team-summary-strength-empty">'+(my.teamSeasonLoading?'Takımın sezon istatistikleri yükleniyor…':(my.teamSeasonError?esc(my.teamSeasonError):'Bu takım için lig verisi henüz yok.'))+'</div></section>';return h;}
   if(!ts.available||!ts.record){h+='<div class="team-summary-strength-empty">'+esc(ts.reason||'Bu takım için depoda bu sezona ait maç verisi yok.')+'</div></section>';return h;}
