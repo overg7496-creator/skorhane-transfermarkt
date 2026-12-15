@@ -3837,10 +3837,13 @@ const CAREER_LOGO_LEAGUES = [
   "gre.1", "den.1", "swe.1", "srb.1", "nor.1", "pol.1", "cz.1", "hrv.1", "rom.1",
   "usa.1", "ksa.1", "bra.1", "arg.1"
 ];
-async function espnCareerTeamDirectory() {
+// leagues: yalnız verilen ESPN lig kodlarının takım listesi okunur. Puan durumu logoları için tek lig yeterli; 31 ligin
+// tamamını soğuk isolate'te okumak tek başına ~31 alt istek harcayıp yanıtın kalıcı önbelleğe yazılmasını engelliyordu.
+async function espnCareerTeamDirectory(leagues) {
+  const list = Array.isArray(leagues) && leagues.length ? leagues : CAREER_LOGO_LEAGUES;
   const groups = [];
-  for (let i = 0; i < CAREER_LOGO_LEAGUES.length; i += 5) {
-    const codes = CAREER_LOGO_LEAGUES.slice(i, i + 5);
+  for (let i = 0; i < list.length; i += 5) {
+    const codes = list.slice(i, i + 5);
     const found = await Promise.all(codes.map(async code => {
       try {
         const result = await cached("career-team-directory:v1:" + code, async () => ({
@@ -3872,7 +3875,7 @@ function careerTeamLogoLookupName(value) {
     .replace(/\s+(?:women|women's|ladies|femenino|feminino|on loan|loaned?|load)\s*$/i, "")
     .trim();
 }
-async function attachCareerTeamLogos(env, rows) {
+async function attachCareerTeamLogos(env, rows, opts = {}) {
   const allRows = rows || [];
   const names = [...new Set(allRows.map(r => String(r && r["Takım"] || "").trim()).filter(Boolean))];
   const foundLogos = new Map();
@@ -3944,7 +3947,7 @@ async function attachCareerTeamLogos(env, rows) {
   }
 
   let directory = [];
-  try { directory = await espnCareerTeamDirectory(); } catch (_) {}
+  try { directory = await espnCareerTeamDirectory(opts.leagues); } catch (_) {}
   const espnTeamMatches = new Map();
   for (const originalName of names) {
     const name = careerTeamLogoLookupName(originalName), key = lookupKey(originalName);
@@ -3981,6 +3984,9 @@ async function attachCareerTeamLogos(env, rows) {
   }
 
   const leftovers = names.filter(name => !(foundLogos.get(lookupKey(name)) || []).length);
+  // Takım başına arama 2 alt istek (ESPN arama + TheSportsDB); çağıran sınır verdiyse yalnız o kadar takım aranır,
+  // kalanlar sonraki açılışlarda (önbellek ısındıkça) tamamlanır.
+  if (Number.isFinite(opts.maxLookups) && opts.maxLookups >= 0) leftovers.splice(opts.maxLookups);
   for (let i = 0; i < leftovers.length; i += 4) {
     await Promise.all(leftovers.slice(i, i + 4).map(async originalName => {
       try {
@@ -4010,7 +4016,7 @@ async function attachCareerTeamLogos(env, rows) {
   return rows;
 }
 
-async function enrichStandingsTeamLogos(env,tables,countryHint="") {
+async function enrichStandingsTeamLogos(env,tables,countryHint="",leagueCode="") {
   const refs=[];
   const countryCacheKey=value=>{const key=nkp(value);return key==="turkiye"?"turkey":key;};
   for(const table of Array.isArray(tables)?tables:[])for(const row of Array.isArray(table&&table.rows)?table.rows:[]){
@@ -4019,7 +4025,7 @@ async function enrichStandingsTeamLogos(env,tables,countryHint="") {
       teamAfId:String(row.team.afId||(/^\d+$/.test(String(row.team.id||""))?row.team.id:""))};
     refs.push({row,target});
   }
-  if(refs.length)try{await attachCareerTeamLogos(env,refs.map(ref=>ref.target));}catch(_){}
+  if(refs.length)try{await attachCareerTeamLogos(env,refs.map(ref=>ref.target),leagueCode?{leagues:[leagueCode],maxLookups:4}:{maxLookups:4});}catch(_){}
   const unresolved=refs.filter(ref=>!(Array.isArray(ref.target.logoCandidates)&&ref.target.logoCandidates.length)&&
     !/^https?:\/\//i.test(String(ref.target.logo||"")));
   if(apiFootballKey(env)){
@@ -8898,13 +8904,13 @@ async function pitchLeagueChampionsForCode(env,code,year,onlyYear=0) {
         const final=finalMatches[finalMatches.length-1],winner=pitchLeagueFinalWinner(final);
         if(winner&&winner.name){
           const logoTable=[{name:"",rows:[{team:{id:winner.id||"",name:winner.name,logo:winner.logo||""}}]}];
-          await enrichStandingsTeamLogos(env,logoTable,META[code]&&META[code][3]||"");
+          await enrichStandingsTeamLogos(env,logoTable,META[code]&&META[code][3]||"",code);
           return {year:seasonYear,season:league.season,champion:winner.name,logo:logoTable[0].rows[0].team.logo||winner.logo||"",teamId:winner.id||"",source:"PitchAPI final",available:true};
         }
       }
       const standings=await pitchTeamStandingsForCode(env,code,seasonYear);
       if(standings.tableType==="league"&&allMatches.length>0&&(seasonYear<seasonStartYear()||completedMatches.length===allMatches.length)){
-        await enrichStandingsTeamLogos(env,standings.tables||[],META[code]&&META[code][3]||"");
+        await enrichStandingsTeamLogos(env,standings.tables||[],META[code]&&META[code][3]||"",code);
         const rows=(standings.tables||[]).flatMap(table=>Array.isArray(table&&table.rows)?table.rows:[])
           .sort((a,b)=>Number(a.rank||999)-Number(b.rank||999));
         const first=rows[0],team=first&&first.team||{};
@@ -13943,7 +13949,7 @@ export default {
         res=await cachedPersistSWR(env,"pitch:team-standings:v11:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
           await pitchApplyStandingZones(env,code,year,data.tables);
-          if(SUBREQ.n-subreqStart<30){try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"");}catch(_){}}
+          if(SUBREQ.n-subreqStart<30){try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"",code);}catch(_){}}
           return {body:data,ttl:year===seasonStartYear()?180:1800};
         });
       } else if (p === "/pitch-league-history") {
@@ -14186,7 +14192,7 @@ export default {
           }
           // Logo zenginleştirmesi alt istek bütçesi yeterse yapılır; yoksa yanıt kalıcı önbelleğe yazılabilsin diye atlanır
           // (logolar zaten sağlayıcıdan geliyor; eksik birkaç logo baş harfle gösterilir).
-          if (Array.isArray(body.tables) && body.tables.length && SUBREQ.n - subreqStart < 30) await enrichStandingsTeamLogos(env,body.tables,META[code]&&META[code][3]||"");
+          if (Array.isArray(body.tables) && body.tables.length && SUBREQ.n - subreqStart < 30) await enrichStandingsTeamLogos(env,body.tables,META[code]&&META[code][3]||"",code);
           const leaderFailed = !!(body.errors && (body.errors.goals || body.errors.assists));
           return { body, ttl: leaderFailed ? 20 : year===seasonStartYear()?90:900 };
         });
@@ -14214,7 +14220,7 @@ export default {
               }
             }catch(_){}
           }
-          try{await enrichStandingsTeamLogos(env,tables,META[code]&&META[code][3]||"");}catch(_){}
+          try{await enrichStandingsTeamLogos(env,tables,META[code]&&META[code][3]||"",code);}catch(_){}
           return { body: { tables,rounds,season: year,tableType,message,source }, ttl: tables.length||rounds.length ? (year===seasonStartYear()?120:1800) : 60 };
         });
       } else {

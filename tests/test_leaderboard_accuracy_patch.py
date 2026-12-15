@@ -108,7 +108,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("payload->club->>id=eq.", h2h)
         self.assertIn("payload->opponent->>id=eq.", h2h)
         self.assertNotIn("season_id=eq.", h2h)
-        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"")', self.worker)
+        self.assertIn('await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"",code)', self.worker)
         self.assertIn("minutes,goals,assists,yellow_cards,red_cards,payload&tm_id=eq.", self.worker)
         absences = self.worker.split("async function tmMatchAbsences", 1)[1].split("async function tmHeadToHead", 1)[0]
         self.assertIn("absences_payload,injuries_payload", absences)
@@ -386,7 +386,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("const raw=String(q).trim(),ascii=nkp(raw)", self.worker)
         self.assertIn('"amed sportif":["amed sportif faaliyetler","amedspor","amed sfk","amedspor sfk"]', self.worker)
         self.assertIn('"rizespor":["caykur rizespor","caykur rizespor sk","rizespor"]', self.worker)
-        self.assertIn('async function enrichStandingsTeamLogos(env,tables,countryHint="") {', self.worker)
+        self.assertIn('async function enrichStandingsTeamLogos(env,tables,countryHint="",leagueCode="") {', self.worker)
         self.assertIn("country:team.country||\"\"", self.worker)
         self.assertIn('META[code]&&META[code][3]||""', self.worker)
 
@@ -409,7 +409,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("const raw=String(q).trim(),ascii=nkp(raw)", self.worker)
         self.assertIn('"amed sportif":["amed sportif faaliyetler","amedspor","amed sfk","amedspor sfk"]', self.worker)
         self.assertIn('"rizespor":["caykur rizespor","caykur rizespor sk","rizespor"]', self.worker)
-        self.assertIn('async function enrichStandingsTeamLogos(env,tables,countryHint="") {', self.worker)
+        self.assertIn('async function enrichStandingsTeamLogos(env,tables,countryHint="",leagueCode="") {', self.worker)
         self.assertIn('resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"")', self.worker)
         self.assertIn('META[code]&&META[code][3]||""', self.worker)
 

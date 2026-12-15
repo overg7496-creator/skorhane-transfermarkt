@@ -170,6 +170,15 @@ class StaleLiveCrossCheckTests(unittest.TestCase):
         self.assertTrue(r["final_seen"])
 
 
+class LeagueSubrequestBudgetTests(unittest.TestCase):
+    def test_cold_lite_league_stays_well_under_cloudflare_limit(self):
+        r = node_json("league_subrequests.mjs", WORKER, playwright=False)
+        for code in ("tur.1", "ger.1"):
+            self.assertEqual(r[code]["status"], 200)
+            self.assertEqual(r[code]["rows"], 18)
+            self.assertLess(r[code]["sub"], 40, r)
+
+
 @unittest.skipUnless(os.environ.get("SK_CHAOS") == "1", "uzun süren kaos testi; SK_CHAOS=1 ile çalışır")
 class ChaosScreenTests(unittest.TestCase):
     def test_screens_survive_provider_errors_and_widths(self):
