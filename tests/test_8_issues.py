@@ -432,3 +432,37 @@ class MatchStatsShapeTests(unittest.TestCase):
         for k, v in r.items():
             self.assertTrue(v.get("ok"), (k, v))
             self.assertFalse(v.get("obj", False), k)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class InstagramErrorTests(unittest.TestCase):
+    """Görev 1: uygulama düzeyi Instagram engeli tek hesap hatasından ayrılır; anahtar hata metnine girmez (Meta yanıtı sahte)."""
+
+    def test_classification(self):
+        r = node_json("ig_errors.mjs", WORKER, playwright=False)
+        self.assertTrue(r["blocked"]["appLevel"])
+        self.assertTrue(r["expired"]["appLevel"])
+        self.assertFalse(r["badUser"]["appLevel"])
+        self.assertFalse(r["notBusiness"]["appLevel"])
+        self.assertTrue(r["tokenNotInMessage"])
+
+    def test_feed_keeps_last_good(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('"ig:acc:last:v1:"', src)
+        self.assertIn("first.appLevel ? [] : await Promise.all(IG_SOURCES.slice(1).map(one))", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class TeamSummaryV3Tests(unittest.TestCase):
+    """Görev 4: Takım Özeti yeni kartları 360/412 px'te taşmaz; gelecekteki maç seçilir; eksik sezon uydurulmaz (simülasyon)."""
+
+    def test_cards(self):
+        r = node_json("team_summary_v3.js", HTML)
+        for w in ("360", "412"):
+            x = r[w]
+            self.assertEqual(x["errors"], [], w)
+            for k in ("nextIsFuture", "missingSeason", "criteria", "value"):
+                self.assertTrue(x[k], (w, k))
+            self.assertFalse(x["overflow"], w)
+            self.assertFalse(x["cardOverflow"], w)
+            self.assertEqual((x["hist"], x["leaders"], x["top3"], x["trophies"]), (5, 9, 3, 3), w)
