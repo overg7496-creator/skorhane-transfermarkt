@@ -1,8 +1,14 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch();const pg=await (await b.newContext()).newPage();
+const resp=[];pg.on('response',r=>{if(/workers\.dev/.test(r.url()))resp.push({u:r.url().replace(/^https:\/\/[^/]+/,'').slice(0,50),s:r.status(),cors:r.headers()['access-control-allow-origin']||'NONE',ct:(r.headers()['content-type']||'').slice(0,20),srv:r.headers()['server']||''})});
+pg.on('requestfailed',r=>{if(/workers\.dev/.test(r.url()))resp.push({u:r.url().replace(/^https:\/\/[^/]+/,'').slice(0,50),fail:r.failure()&&r.failure().errorText,m:r.method()})});
 await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(1500);
-const urls=['/pitch-team-stats?code=tur.1&season=2026&team=Be%C5%9Fikta%C5%9F&offset=0&limit=10','/roster?code=tur.1&id=1895&af=&tsdb=&name=Be%C5%9Fikta%C5%9F&season=2026','/roster?code=ger.1&id=132&af=&tsdb=&name=Bayern%20Munich&season=2026','/roster?code=swe.1&id=2720&af=&tsdb=&name=Malm%C3%B6%20FF&season=2026'];
-for(const u of urls){const r=await pg.evaluate(async u=>{const t=Date.now();try{const res=await fetch('https://skor3.overg7496.workers.dev'+u);const txt=await res.text();return {u,status:res.status,ms:Date.now()-t,len:txt.length,head:txt.slice(0,120)}}catch(e){return {u,err:String(e),ms:Date.now()-t}}},u);console.log(JSON.stringify(r));}
-// paralel
-const par=await pg.evaluate(async urls=>Promise.all(urls.map(async u=>{const t=Date.now();try{const res=await fetch('https://skor3.overg7496.workers.dev'+u+'&x='+Math.random());await res.text();return {u:u.slice(0,30),status:res.status,ms:Date.now()-t}}catch(e){return {u:u.slice(0,30),err:String(e),ms:Date.now()-t}}})),urls);
-console.log(JSON.stringify({par}));await b.close()})();
+const base=['/pitch-team-stats?code=tur.1&season=2026&team=Be%C5%9Fikta%C5%9F&offset=0&limit=10','/roster?code=tur.1&id=1895&af=&tsdb=&name=Be%C5%9Fikta%C5%9F&season=2026','/roster?code=swe.1&id=2720&af=&tsdb=&name=Malm%C3%B6%20FF&season=2026'];
+const one=await pg.evaluate(async urls=>Promise.all(urls.map(async u=>{try{const r=await fetch('https://skor3.overg7496.workers.dev'+u,{cache:'no-store'});await r.text();return r.status}catch(e){return String(e)}})),base);
+console.log(JSON.stringify({noStore:one}));
+const burst=[];for(let i=0;i<40;i++)burst.push(base[i%3]+'&b='+i);
+const res=await pg.evaluate(async urls=>Promise.all(urls.map(async u=>{try{const r=await fetch('https://skor3.overg7496.workers.dev'+u,{cache:'no-store'});await r.text();return r.status}catch(e){return 'ERR'}})),burst);
+const c={};res.forEach(x=>c[x]=(c[x]||0)+1);console.log(JSON.stringify({burst:c}));
+await pg.waitForTimeout(500);
+const fails=resp.filter(x=>x.fail||x.cors==='NONE');console.log(JSON.stringify({nonCors:fails.slice(0,12),total:resp.length}));
+await b.close()})();
