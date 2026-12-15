@@ -624,3 +624,20 @@ class FavoritesTests(unittest.TestCase):
         self.assertEqual(r["legacyDedupe"], ["Victor Osimhen", "Mauro Icardi"])
         self.assertEqual(r["sameNameDifferentTm"], 2)
         self.assertEqual(r["league"], {"twice": True, "after": 0})
+
+
+class Error1102Tests(unittest.TestCase):
+    """Error 1102: ağır takım istatistiği depodan (PostgreSQL) gelir; ESPN kadrosunda gereksiz Wikipedia araması yapılmaz."""
+
+    def test_store_first(self):
+        src = WORKER.read_text(encoding="utf-8")
+        route = src[src.index('p === "/pitch-team-stats"'):]
+        route = route[:route.index('p === "/pitch-player-photo"')]
+        self.assertLess(route.index('"sk_pitch_team_player_stats"'), route.index('pitchTeamStatsBatch('))
+        self.assertIn('source:"store"', route)
+        self.assertIn("const ph = names.length ? await wikiPhotos(names) : {};", src)
+
+    def test_client_unknown_cards(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("function teamCardText(p,key)", html)
+        self.assertIn("if(apps>0&&known===0)return '—';", html)

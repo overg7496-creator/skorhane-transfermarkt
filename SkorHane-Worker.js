@@ -12236,8 +12236,10 @@ async function rosterEspn(code, id, expectName = "") {
   }
   let list = j.athletes || [];
   if (list.length && list[0] && Array.isArray(list[0].items)) list = list.flatMap((g) => g.items || []);
-  const names = list.map(a => a.displayName || a.fullName || "").filter(Boolean);
-  const ph = await wikiPhotos(names);
+  // Error 1102: ESPN kimliği olan oyuncunun ESPN portresi zaten var; Wikipedia araması (oyuncu başına ayrı istek ve ayrıştırma)
+  // yalnız ESPN kimliği olmayanlar için yapılır.
+  const names = list.filter(a => a && a.id == null && !(a.headshot && a.headshot.href)).map(a => a.displayName || a.fullName || "").filter(Boolean);
+  const ph = names.length ? await wikiPhotos(names) : {};
   return list.map(a => {
     const name = a.displayName || a.fullName || "", espnPhoto = (a.headshot && a.headshot.href) || (a.id ? "https://a.espncdn.com/i/headshots/soccer/players/full/" + a.id + ".png" : ""), photo = espnPhoto || ph[name] || "";
       return { name, number: a.jersey || "", pos: normalizeRosterPos((a.position && (a.position.abbreviation || a.position.displayName)) || ""), age: a.age || "", nat: a.citizenship || "", espnPlayerId: a.id == null ? "" : String(a.id), photo, photos: [espnPhoto, ph[name]].filter((x,i,a)=>x&&a.indexOf(x)===i) };
@@ -14384,7 +14386,20 @@ export default {
         const rawOffset=Number(q.get("offset")||0),offset=Number.isInteger(rawOffset)&&rawOffset>=0?rawOffset:-1,rawLimit=Number(q.get("limit")||20),limit=Number.isInteger(rawLimit)&&rawLimit>=1&&rawLimit<=20?rawLimit:-1;
         if(!code||!team||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||offset<0||limit<0)return json({error:"Geçersiz takım istatistiği isteği."},400);
         const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
-        res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>{const body=await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:300}});
+        // Error 1102 kök neden (16 Ara canlı ölçüm: 24 eşzamanlı istekte 22'si 1102): bu uç her maç için PitchAPI'den 3 yanıt
+        // indirip Worker'da ayrıştırıyordu. Önce depodaki maç satırlarından PostgreSQL'de hesaplanmış sonuç kullanılır
+        // (sk_pitch_team_player_stats, ~0,2 sn, Worker'da yalnız aktarma). Depoda takımın maçı yoksa eski yola düşülür.
+        if(offset===0){
+          let stored=null;
+          try{stored=(await cached("pitch:team-stats-store:v1:"+code+":"+year+":"+pitchNorm(team),async()=>({body:await profileDbRpc(env,"sk_pitch_team_player_stats",{p_code:code,p_year:year,p_team:team}),ttl:300}))).body;}catch(_){stored=null}
+          if(stored&&Number(stored.totalMatches)>0&&Array.isArray(stored.players)){
+            let coverage=null;
+            try{const st=await persistGet(env,"pitch:cron-state:v2");const x=st&&st.body&&st.body.leagues&&st.body.leagues[code];if(x&&Number(x.year)===year)coverage={stored:Number(x.stored)||null,completed:Number(x.completed)||null};}catch(_){}
+            const meta=META[code];const total=Number(stored.totalMatches)||0;
+            res={state:"STORE",body:{league:String(meta&&meta[2]||code),season:year+"/"+(year+1),leagueMatchCount:Number(stored.leagueMatchCount)||0,totalMatches:total,offset:0,nextOffset:total,done:true,team:stored.team,players:stored.players,failedMatches:0,source:"store",storeCoverage:coverage,computedAt:stored.computedAt||""}};
+          }
+        }
+        if(!res)res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>{const body=await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:300}});
       } else if (p === "/pitch-player-photo") {
         const name=(q.get("name")||"").trim().slice(0,100),team=(q.get("team")||"").trim().slice(0,100),player=(q.get("player")||"").trim(),pos=(q.get("pos")||"").trim().slice(0,40),code=canonicalPitchLeagueCode(q.get("code")||""),season=Number(q.get("season")||seasonStartYear());
         if(!name||!team)return json({photo:"",message:"Fotoğraf eşleştirmesi için oyuncu ve takım gerekli."},400);

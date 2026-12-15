@@ -1923,6 +1923,8 @@ async function apiNetwork(path,timeoutOverride){
 }
 
 const nice=m=>esc('Şu anda bu bölüm görüntülenemiyor. Lütfen daha sonra tekrar dene.');
+// Kart sayısı: tüm maçlarda kayıtlıysa sayı, hiçbirinde yoksa —, bir kısmında varsa sayı* (bilinmeyen 0 gösterilmez).
+function teamCardText(p,key){const apps=Number(p&&p.apps)||0,known=p&&p.cardMatches!=null?Number(p.cardMatches)||0:apps,v=Number(p&&p[key])||0;if(apps>0&&known===0)return '—';return known<apps?v+'*':v}
 
 
 /* ---------- Türkçeleştirme (ülke, lig, mevki adları) ---------- */
@@ -7343,7 +7345,7 @@ function addTeamStatPage(target,page){
     // different people (or a reserve and a youth player) who share a name.
     const id=providerId||(nameKey+'|'+pitchClientTeamKey(row.team||'')+'|'+pitchClientTeamKey(page.league||''));if(!id)continue;
     if(!map[id])map[id]={...row,apps:0,starts:0,startsKnown:true,goals:0,assists:0,minutes:0,minutesKnown:true,ratingTotal:0,ratingCount:0,shots:0,shotsOnTarget:0,passes:0,accuratePasses:0,tackles:0,interceptions:0,saves:0,yellowCards:0,redCards:0};
-    const x=map[id];x.apps+=Number(row.apps)||0;if(row.starts==null)x.startsKnown=false;else if(x.startsKnown)x.starts+=Number(row.starts)||0;for(const k of ['goals','assists','shots','shotsOnTarget','passes','accuratePasses','tackles','interceptions','saves','yellowCards','redCards'])x[k]+=Number(row[k])||0;
+    const x=map[id];x.apps+=Number(row.apps)||0;x.cardMatches=(Number(x.cardMatches)||0)+(row.cardMatches==null?(Number(row.apps)||0):Number(row.cardMatches)||0);if(row.starts==null)x.startsKnown=false;else if(x.startsKnown)x.starts+=Number(row.starts)||0;for(const k of ['goals','assists','shots','shotsOnTarget','passes','accuratePasses','tackles','interceptions','saves','yellowCards','redCards'])x[k]+=Number(row[k])||0;
     // Worker sayfası ortalama yerine ratingTotal/ratingCount gönderir.
     // Eski arayüz satır.rating beklediği için bu değerler sıfırda kalıyordu.
     const incomingRatingCount=Number(row.ratingCount)||((row.rating!=null&&Number.isFinite(Number(row.rating)))?1:0);
@@ -7382,6 +7384,8 @@ async function loadPitchTeamStats(my){
       ratingTotal:0,ratingCount:0,shots:0,shotsOnTarget:0,passes:0,accuratePasses:0,tackles:0,interceptions:0,saves:0,yellowCards:0,redCards:0});
     const target=players.get(id);
     target.apps+=Number(source.apps)||0;
+    // Depodan gelen eski maç satırlarında kart yok: kartın kayıtlı olduğu maç sayısı ayrıca tutulur (bilinmeyen 0 gösterilmez).
+    target.cardMatches=(Number(target.cardMatches)||0)+(source.cardMatches==null?(Number(source.apps)||0):Number(source.cardMatches)||0);
     for(const key of ['goals','assists','shots','shotsOnTarget','passes','accuratePasses','tackles','interceptions','saves','yellowCards','redCards'])target[key]+=Number(source[key])||0;
     if(source.starts==null)target.startsKnown=false;else if(target.startsKnown)target.starts+=Number(source.starts)||0;
     if(source.minutes==null)target.minutesKnown=false;else target.minutes+=Number(source.minutes)||0;
@@ -7409,6 +7413,7 @@ async function loadPitchTeamStats(my){
           }
           if(cur!==my||my.pitchTeamStatsReq!==req)return;
           if(!page||!Array.isArray(page.players))throw lastPageError||new Error(page&&page.error||'PitchAPI oyuncu istatistikleri boş döndü.');
+          if(page.source==='store'){const c=page.storeCoverage;my.pitchTeamStatsStoreNote=c&&c.completed&&c.stored<c.completed?'Ligin oynanan '+c.completed+' maçının '+c.stored+' tanesi depoda; kalanlar arka planda ekleniyor.':'';}
           if(Number(page.failedMatches)>0)throw lastPageError||new Error('Takım sezon istatistikleri eksik maçlarla tamamlanmadı.');
           if(pageCount===0){
             competitionMatches=Number(page.totalMatches)||0;
@@ -7752,7 +7757,7 @@ function renderTeam(){
       });
       h+='<div class="team-stat-player-list"><div class="team-stat-player-head"><span>Oyuncular</span><span>O</span><span>G</span><span>A</span><span>İ11</span><span>S</span><span>K</span><span>Puan</span></div>';
       if(!allPlayers.length)h+='<div class="empty">Şu anda görüntülenecek oyuncu istatistiği yok.</div>';
-      else h+=allPlayers.slice(0,35).map(p=>`<div class="team-stat-player-row" data-player-profile="${esc(p.name)}" data-player-team="${esc(cur.name)}" data-player-pos="${esc(p.position||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')}" data-pitch-code="${esc(cur.teamStatsCode==='all'?cur.code:cur.teamStatsCode||cur.code||'')}" data-pitch-year="${esc(cur.season)}"><span class="team-stat-player-name">${avatar(p.photo,p.name)}<span><b>${esc(trPlayerName(p.name))}</b><small>${esc(posTR(p.position||''))}</small></span></span><span>${p.apps||0}</span><span>${p.goals||0}</span><span>${p.assists||0}</span><span>${p.starts==null?'—':p.starts}</span><span>${p.yellowCards||0}</span><span>${p.redCards||0}</span><b>${data.source==='Transfermarkt'?'—':teamPlayerAverageRating(p)==null?'—':teamPlayerAverageRating(p).toFixed(1)}</b></div>`).join('');
+      else h+=allPlayers.slice(0,35).map(p=>`<div class="team-stat-player-row" data-player-profile="${esc(p.name)}" data-player-team="${esc(cur.name)}" data-player-pos="${esc(p.position||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')}" data-pitch-code="${esc(cur.teamStatsCode==='all'?cur.code:cur.teamStatsCode||cur.code||'')}" data-pitch-year="${esc(cur.season)}"><span class="team-stat-player-name">${avatar(p.photo,p.name)}<span><b>${esc(trPlayerName(p.name))}</b><small>${esc(posTR(p.position||''))}</small></span></span><span>${p.apps||0}</span><span>${p.goals||0}</span><span>${p.assists||0}</span><span>${p.starts==null?'—':p.starts}</span><span>${teamCardText(p,'yellowCards')}</span><span>${teamCardText(p,'redCards')}</span><b>${data.source==='Transfermarkt'?'—':teamPlayerAverageRating(p)==null?'—':teamPlayerAverageRating(p).toFixed(1)}</b></div>`).join('');
       h+='</div>';
     }else{
       const sort=cur.teamPlayerSort||'goals';
@@ -7762,9 +7767,9 @@ function renderTeam(){
       const heading=({goals:'Golcüler',assists:'Asistler',yellow:'Sarı Kartlar'})[sort]||'Golcüler';
       h+='<div class="team-leader-title"><b>'+heading+'</b><small>'+esc(cur.pitchTeamStatsCompetition||'Sezon')+'</small></div>';
       if(!players.length)h+='<div class="empty">Şu anda görüntülenecek oyuncu istatistiği yok.</div>';
-      else h+='<div class="team-leader-list">'+players.map((p,i)=>{const value=sort==='goals'?p.goals:sort==='assists'?p.assists:p.yellowCards;return `<div class="team-leader-row" data-player-profile="${esc(p.name)}" data-player-team="${esc(cur.name)}" data-player-pos="${esc(p.position||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')}" data-pitch-code="${esc(cur.teamStatsCode==='all'?cur.code:cur.teamStatsCode||cur.code||'')}" data-pitch-year="${esc(cur.season)}"><span class="team-leader-rank">${i+1}</span>${avatar(p.photo,p.name)}<span class="team-leader-player"><b>${esc(trPlayerName(p.name))}</b><small>${esc(posTR(p.position||''))} · ${p.apps||0} maç</small></span><b class="team-leader-value">${value==null?'—':value}</b></div>`}).join('')+'</div>';
+      else h+='<div class="team-leader-list">'+players.map((p,i)=>{const value=sort==='goals'?p.goals:sort==='assists'?p.assists:teamCardText(p,'yellowCards');return `<div class="team-leader-row" data-player-profile="${esc(p.name)}" data-player-team="${esc(cur.name)}" data-player-pos="${esc(p.position||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')}" data-pitch-code="${esc(cur.teamStatsCode==='all'?cur.code:cur.teamStatsCode||cur.code||'')}" data-pitch-year="${esc(cur.season)}"><span class="team-leader-rank">${i+1}</span>${avatar(p.photo,p.name)}<span class="team-leader-player"><b>${esc(trPlayerName(p.name))}</b><small>${esc(posTR(p.position||''))} · ${p.apps||0} maç</small></span><b class="team-leader-value">${value==null?'—':value}</b></div>`}).join('')+'</div>';
     }
-    h+='<div class="pnote">'+(data.source==='Transfermarkt'?'Transfermarkt sezon oyuncu istatistikleri gösteriliyor.':data.done?'PitchAPI sezon istatistikleri yüklendi.':'PitchAPI maç verileri yükleniyor…')+(data.source!=='Transfermarkt'&&cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
+    h+='<div class="pnote">'+(data.source==='Transfermarkt'?'Transfermarkt sezon oyuncu istatistikleri gösteriliyor.':data.done?'PitchAPI sezon istatistikleri yüklendi.'+(cur.pitchTeamStatsStoreNote?' '+esc(cur.pitchTeamStatsStoreNote):'')+(Object.values(data.players||{}).some(p=>p.cardMatches!=null&&Number(p.cardMatches)<Number(p.apps))?' * Kart bilgisi oyuncunun maçlarının yalnız bir kısmında kayıtlı.':''):'PitchAPI maç verileri yükleniyor…')+(data.source!=='Transfermarkt'&&cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
   }
   if(cur.tab==='basarilar'){
     const achievements=Array.isArray(d.team&&d.team.achievements)?d.team.achievements.filter(item=>item&&item.title):[];
