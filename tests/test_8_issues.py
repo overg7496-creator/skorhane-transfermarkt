@@ -519,3 +519,49 @@ class DiscoverBlockedTests(unittest.TestCase):
         src = HTML.read_text(encoding="utf-8")
         self.assertIn("premier league international", src)
         self.assertIn("qatar uae", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class CareerInRowMergeTests(unittest.TestCase):
+    """Kariyer kuralı: PitchAPI aynı TM sezon satırının alanlarını günceller; ayrı kart yok, toplama yok (simülasyon)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("career_merge.js", HTML)
+
+    def test_no_errors(self):
+        self.assertEqual(self.r["errors"], [])
+
+    def test_replace_not_add(self):
+        c = self.r["case1"]
+        # TM lig 12 → PitchAPI 13: satır 12+6+1=19 iken 13+6+1=20 olur (25+... değil)
+        self.assertEqual((c["matches"], c["goals"], c["minutes"], c["yellow"], c["rows"]), (20, 13, 1680, 2, 3))
+        self.assertEqual((c["past"], c["youth"], c["inputUntouched"]), (30, 3, 19))
+
+    def test_field_rules(self):
+        self.assertEqual(self.r["case2"], {"yellow": 1, "matches": 20, "cardSrc": "transfermarkt"})
+        self.assertEqual(self.r["case3"], {"matches": 19, "goals": 12, "status": "tm_newer"})
+        self.assertEqual(self.r["case4"]["assists"], 3)
+        self.assertEqual(self.r["case5"], {"matches": 20, "goals": 13, "tr1": 12})
+
+    def test_transfer_and_safety(self):
+        self.assertEqual(self.r["case6"]["kasimpasa"], [5, 1])
+        self.assertEqual(self.r["case6"]["fener"], [6, 2])
+        self.assertEqual(self.r["case7"], {"rows": 2, "status": "team_mismatch"})
+        self.assertEqual(self.r["case8"], {"rows": 2, "label": "2026", "matches": 20, "status": "added_row"})
+        self.assertEqual(self.r["case9"]["status"], "tm_detail_missing")
+        self.assertEqual(self.r["case10"], {"status": "past_season", "same": True})
+        self.assertTrue(self.r["case11"])
+
+    def test_render(self):
+        r = self.r["render"]
+        self.assertFalse(r["separateCard"])
+        self.assertTrue(r["syncNote"])
+        self.assertTrue(r["has20"])
+        self.assertEqual(r["err"], "")
+
+    def test_worker_carries_competition_detail(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn("r.comps.push({ id: rawCompId", src)
+        self.assertIn("tmCompId: tmCompetitionIdForCode(r && r.league)", src)
+        self.assertIn("if (TM_CALENDAR_COMPS.has(rawCompId)) se = se.slice(0, 4);", src)

@@ -5590,6 +5590,9 @@ const TM_COMPETITION_IDS = Object.freeze({
   "uefa.europa":"EL", "uefa.europa.qualifying":"ELQ",
   "uefa.europa.conf":"UCOL", "uefa.europa.conf.qualifying":"ECLQ",
   "uefa.super_cup":"USC", "uefa.youth_league":"19YL", "fifa.cwc":"KLUB",
+  "swe.1":"SE1", "nor.1":"NO1", "fin.1":"FI1", "den.2":"DK2", "sui.2":"C2", "usa.1":"MLS1",
+  "jpn.1":"JAP1", "kor.1":"RSK1", "ksa.2":"SA2", "uae.1":"UAE1", "rus.1":"RU1", "chn.1":"CSL",
+  "chi.1":"CLPD", "qat.1":"QSL",
   "af-203":"TR1", "af-204":"TR2", "af-39":"GB1", "af-140":"ES1", "af-78":"L1", "af-135":"IT1", "af-61":"FR1",
   "TR1":"TR1", "TR2":"TR2", "TR3A":"TR3A", "TR3B":"TR3B",
   "TR4A":"TR4A", "TR4B":"TR4B", "TR4C":"TR4C",
@@ -7537,8 +7540,11 @@ async function tmPlayer(env, id, preparedBundle = null) {
     const mp = new Map();
     for (const x of statsRows) {
       const rawSeason = pick(x, "seasonID", "seasonId", "season_id", "season", "seasonName");
-      const se = tmSeasonLabel(rawSeason && typeof rawSeason === "object" ? pick(rawSeason, "name", "displayName", "year", "id") : rawSeason);
+      const rawCompId = String(pick(x, "competitionId", "competitionID", "competition_id") || "").trim().toUpperCase();
+      let se = tmSeasonLabel(rawSeason && typeof rawSeason === "object" ? pick(rawSeason, "name", "displayName", "year", "id") : rawSeason);
       if (!se) continue;
+      // Takvim yılı ligleri (İsveç, Norveç, MLS…) Transfermarkt'ta tek yılla tutulur: "2026", "2026/27" değil.
+      if (TM_CALENDAR_COMPS.has(rawCompId)) se = se.slice(0, 4);
       const clubRaw = pick(x, "clubName", "club_name", "teamName", "team_name", "club", "team");
       const clubObject = clubRaw && typeof clubRaw === "object" ? clubRaw : null;
       const clubName = clubObject ? pick(clubObject, "name", "displayName", "shortName") : clubRaw;
@@ -7575,6 +7581,11 @@ async function tmPlayer(env, id, preparedBundle = null) {
       if (cleanSheets != null) r["Gol Yemeden"] = (r["Gol Yemeden"] || 0) + cleanSheets;
       const rawMinutes = pick(x, "minutes", "minutes_played", "minutesPlayed");
       if (rawMinutes !== "") r["Toplam Dakika"] = (r["Toplam Dakika"] || 0) + num(rawMinutes);
+      // Kariyer sekmesi PitchAPI ile yalnız aynı organizasyonun alanlarını güncelleyebilsin diye
+      // satır toplamının hangi organizasyonlardan oluştuğu ayrıca taşınır (toplama yapılmaz, değiştirilir).
+      if (!r.comps) r.comps = [];
+      r.comps.push({ id: rawCompId, name: String(pick(x, "competitionName", "competition_name") || ""), m, g,
+        a: rawAssists === "" ? null : a, s: starts, y: yellow, r: red, min: rawMinutes === "" ? null : num(rawMinutes) });
       addCat(r.cats, catOf(pick(x, "competitionName", "competition_name", "competition", "competitionId", "competitionID", "competition_id")), m, g, rawAssists === "" ? null : a, starts, yellow, red);
       mp.set(k, r);
     }
@@ -7701,6 +7712,8 @@ function valueTr(v) {
   if (typeof v === "number") return "€" + (v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0).replace(".", ",") + " Mn" : Math.round(v / 1e3) + " Bin");
   return String(v).replace(/(\d)\.(\d+)\s*m\b/i, "$1,$2 Mn").replace(/(\d)\s*m\b/i, "$1 Mn").replace(/(\d)\s*k\b/i, "$1 Bin");
 }
+// Transfermarkt'ta sezonu takvim yılı olan lig kimlikleri.
+const TM_CALENDAR_COMPS = new Set(["SE1","SE2","NO1","NO2","FI1","MLS1","BRA1","BRA2","ARG1","AR1N","JAP1","RSK1","CSL","CLPD","IS1","IR1","USL"]);
 const catOf = (g) => {
   g = String(g || "").trim();
   if (/europe|avrupa|uluslararası|kıta|şampiyonlar|continental|champions\s+league|uefa|libertadores|sudamericana|afc\b|caf\b|concacaf|conmebol|international|intercontinental|club world|world cup|^(cl|el|ecl|ucl|uel|uecl)$/i.test(g)) return "intl";
@@ -13451,11 +13464,12 @@ export default {
         // Kariyer sekmesi: güncel sezonun PitchAPI maç verisinden hesaplanan toplamları (arka planda güncellenir).
         const tmId = String(q.get("tm") || "").replace(/\D/g, "");
         if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
-        res = await cached("player-season-pitch:v1:" + tmId, async () => {
+        res = await cached("player-season-pitch:v2:" + tmId, async () => {
           const rows = await profileDbRpc(env, "sk_player_pitch_season", { p_tm_id: tmId });
           let coverage = {};
           try { const st = await persistGet(env, "pitch:cron-state:v2"); const lg = st && st.body && st.body.leagues || {}; for (const r of Array.isArray(rows) ? rows : []) { const x = lg[r.league]; if (x) coverage[r.league] = { completed: Number(x.completed) || null, stored: Number(x.stored) || null }; } } catch (_) {}
-          return { body: { tm: tmId, rows: Array.isArray(rows) ? rows : [], coverage, source: "PitchAPI maç verisi (SkorHane deposu)" }, ttl: 300 };
+          const list = (Array.isArray(rows) ? rows : []).map(r => ({ ...r, tmCompId: tmCompetitionIdForCode(r && r.league) || "" }));
+          return { body: { tm: tmId, rows: list, coverage, source: "PitchAPI maç verisi (SkorHane deposu)" }, ttl: 300 };
         });
       } else if (p === "/player-profile-batch") {
         const ids = String(q.get("ids") || "").split(",").map(value => value.trim()).filter(Boolean);
