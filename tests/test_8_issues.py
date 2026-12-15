@@ -170,6 +170,19 @@ class StaleLiveCrossCheckTests(unittest.TestCase):
         self.assertTrue(r["final_seen"])
 
 
+class PitchBreakerTests(unittest.TestCase):
+    def test_rate_limit_and_outage_stop_blind_retries(self):
+        r = node_json("pitch_breaker.mjs", WORKER, playwright=False)
+        self.assertEqual(r["r400"], "BAD:400")
+        self.assertEqual(r["afterBad"], "ok")  # 400 devreyi açmaz
+        self.assertEqual(r["r429"], ":429")
+        self.assertEqual(r["blocked"], "CIRCUIT_OPEN:429")
+        self.assertEqual(r["calls429"], 1)  # bekleme süresince sağlayıcıya istek yok
+        self.assertEqual(r["cooldownSec"], 20)  # Retry-After'a uyuldu
+        self.assertEqual(r["fiveXX"][-1], "CIRCUIT_OPEN:503")
+        self.assertEqual(r["calls5xx"], 5)
+
+
 class CronQueueTests(unittest.TestCase):
     def test_cron_pointer_moves_only_past_processed_leagues(self):
         r = node_json("cron_queue.mjs", WORKER, playwright=False)
