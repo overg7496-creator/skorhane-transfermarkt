@@ -4712,13 +4712,17 @@ async function espnPlayerPortrait(id) {
     return [href, guessed].filter((v,i,a)=>v&&a.indexOf(v)===i);
   } catch (_) { return []; }
 }
+function asciiFold(v) {
+  return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").replace(/İ/g, "I").replace(/[øØ]/g, "o").replace(/ß/g, "ss").replace(/[łŁ]/g, "l").replace(/[đĐ]/g, "d");
+}
 async function tmTeamRoster(env, teamName) {
   const term = String(teamName || "").trim().replace(/[,*()]/g, " ").replace(/\s+/g, " ").slice(0, 80);
   if (!term) return [];
   const params = new URLSearchParams({
     // Tüm profil JSON'u yerine yalnız forma numarası okunur (kadro isteğini hızlandırır).
     select: "tm_id,name,team_name,position,photo_url,shirt:profile_payload->>shirtNumber,shirt2:profile_payload->>shirt_number",
-    team_name: "ilike.*" + term + "*",
+    // Transfermarkt DB takım adları çoğunlukla aksansız ("Fenerbahce"): aksanlı ve aksansız iki biçim birlikte aranır.
+    or: "(team_name.ilike.*" + term + "*,team_name.ilike.*" + asciiFold(term) + "*)",
     is_active: "eq.true",
     // Transfermarkt kadro eşitlemesi düzensiz çalıştığı için (son çalışma 14 Ara) 14 günlük pencere çoğu takımda boş dönüyordu.
     last_squad_seen_at: "gte." + new Date(Date.now() - 30 * 86400000).toISOString(),
@@ -12200,13 +12204,19 @@ function normalizeRosterPos(value) {
 async function tsdbTeamRoster(name, knownTeamId = "") {
   let teamId = String(knownTeamId || "").replace(/\D/g, "");
   if (!teamId && name) {
-    const searched = await cached("tsdb-team-roster-find:" + teamSearchKey(name), async () => ({ body: await getJSON(TSDB + "searchteams.php?t=" + encodeURIComponent(String(name).trim().replace(/\s+/g, "_"))), ttl: 86400 }));
-    const candidates = (searched.body.teams || []).filter(x => /soccer|football/i.test(x.strSport || "Soccer") && teamSearchKey(x.strTeam) === teamSearchKey(name));
+    const searched = await cached("tsdb-team-roster-find:v2:" + teamSearchKey(name), async () => ({ body: await getJSON(TSDB + "searchteams.php?t=" + encodeURIComponent(String(name).trim().replace(/\s+/g, "_"))), ttl: 86400 }));
+    // Canlı denetim (16 Ara): "Malmö FF" aramasında yalnız kadın takımı eşleşti ve kadın takımının kadrosu gösterildi.
+    // Kadın / genç / yedek takımlar aday olamaz.
+    const senior = x => String(x.strGender || "Male").toLowerCase() !== "female" && !/\b(women|woman|ladies|dam|femenino|feminino|f[ée]minin|frauen|u\s?\d{2}|youth|reserves?)\b/i.test(String(x.strTeam || "") + " " + String(x.strLeague || ""));
+    const candidates = (searched.body.teams || []).filter(x => /soccer|football/i.test(x.strSport || "Soccer") && senior(x) && teamSearchKey(x.strTeam) === teamSearchKey(name));
     if (candidates.length === 1) teamId = String(candidates[0].idTeam || "");
   }
   if (!teamId) return [];
-  const data = await cached("tsdb-team-roster:" + teamId, async () => ({ body: await getJSON(TSDB + "lookup_all_players.php?id=" + encodeURIComponent(teamId)), ttl: 21600 }));
-  return (data.body.player || []).filter(p => p.strPlayer).map(p => {
+  const data = await cached("tsdb-team-roster:v2:" + teamId, async () => ({ body: await getJSON(TSDB + "lookup_all_players.php?id=" + encodeURIComponent(teamId)), ttl: 21600 }));
+  const all = (data.body.player || []).filter(p => p.strPlayer);
+  // Oyuncuların çoğu kadın olarak işaretliyse bu kadro erkek A takımına ait değildir.
+  if (all.length && all.filter(p => String(p.strGender || "").toLowerCase() === "female").length * 2 > all.length) return [];
+  return all.filter(p => String(p.strGender || "").toLowerCase() !== "female").map(p => {
     const photos = [p.strCutout, p.strThumb, p.strRender].filter((x,i,a)=>x&&a.indexOf(x)===i);
     return { name: p.strPlayer, tsdb: String(p.idPlayer || ""), pos: normalizeRosterPos(p.strPosition || ""), nat: p.strNationality || "", photo: photos[0] || "", photos };
   });
@@ -13710,7 +13720,7 @@ export default {
         if (!/^[a-z0-9._-]*$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım sezonu" }, 400);
         if (!name && !(code && id) && !afRequested && !tsdb) return json({ error: "Takım belirtilmedi." }, 400);
         // Kaynakların hiçbiri kadro vermezse genel 502 yerine gerçek neden döner (istemci anlamlı mesaj gösterir).
-        try { res = await cached("roster:v10:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
+        try { res = await cached("roster:v11:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
           // Kök neden (16 Ara canlı ölçüm): kaynaklar sırayla bekleniyordu; Trabzonspor adla açılınca yanıt 22,6 sn sürüyor,
           // uygulamadaki istek zaman aşımına düşüyordu. Güncel sezonda kaynaklar artık paralel ve her biri süre sınırlı.
           const within = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("zaman aşımı")), ms))]);
@@ -13732,6 +13742,8 @@ export default {
               name || tsdb ? within(tsdbTeamRoster(name, tsdb), 7000) : Promise.resolve([]),
               name ? within(tmTeamRoster(env, name), 9000) : Promise.resolve([])
             ]);
+            const why = r => r.status === "fulfilled" ? String((r.value || []).length) : "hata: " + monSafeText(r.reason && r.reason.message || r.reason, 60);
+            const tried = { apiFootball: why(afR), espn: code && id ? why(espnR) : "—", theSportsDb: why(tsdbR), transfermarktDb: why(tmR), pitchApi: "—" };
             if (afR.status === "fulfilled") players = afR.value || [];
             if (espnR.status === "fulfilled") players = mergeRosterPhotoSources(players, espnR.value || []);
             if (tsdbR.status === "fulfilled") players = mergeRosterPhotoSources(players, tsdbR.value || []);
@@ -13742,16 +13754,18 @@ export default {
               try {
                 const pr = await within(profileDbRpc(env, "sk_pitch_team_roster", { p_team: name }), 6000);
                 const list = Array.isArray(pr && pr.players) ? pr.players : [];
+                tried.pitchApi = list.length ? (rosterTeamNameOk(pr.team, name) ? String(list.length) : "ad eşleşmedi: " + String(pr.team || "").slice(0, 30)) : "0";
                 if (list.length && rosterTeamNameOk(pr.team, name)) {
                   players = list.map(x => ({ name: String(x.name || ""), pitchId: String(x.pid || ""), team: String(pr.team || name), pos: x.gk ? "Goalkeeper" : "", photo: "", photos: [], number: "", apps: Number(x.apps) || 0, source: "PitchAPI maç kadroları" }));
                   pitchNote = "Bu takımın kadrosu Transfermarkt kayıtlarında yok. Liste son " + (Number(pr.matches) || 0) + " maçın PitchAPI kadrolarında yer alan oyunculardan oluşur; kaleci dışında mevki bilgisi kaynakta yok.";
                 }
-              } catch (_) {}
+              } catch (e) { tried.pitchApi = "hata: " + monSafeText(e && e.message || e, 60); }
             }
             if (players.length && name && code) players = await pitchApplyRosterPhotos(env, players, name, code, year);
             if (players.length) return { body: { players, limited: !!(data && data.limited), season: year, source: [resolvedAf ? "API-Football" : "", code && id ? "ESPN" : "", name || tsdb ? "TheSportsDB" : "", tmRosterCount ? "Transfermarkt DB" : "", pitchNote ? "PitchAPI" : ""].filter(Boolean).join(" + "), note: pitchNote || ((data && data.note || "") + (afRosterError ? " API-Football: " + afRosterError : "")) }, ttl: 21600 };
-            if (afRosterError) throw new Error(afRosterError);
-            throw new Error("Bu takımın güncel kadrosu kaynaklarda bulunamadı.");
+            const notFound = new Error("Bu takımın güncel kadrosu kaynaklarda bulunamadı.");
+            notFound.tried = tried;
+            throw notFound;
           }
           players = await afTask;
           if (players.length) {
@@ -13762,7 +13776,8 @@ export default {
           throw new Error(apiFootballKey(env) ? "Bu takım ve sezon için sağlayıcı geçmiş kadro verisi sunmuyor." : "Geçmiş sezon kadrosu için Worker'a API_FOOTBALL_KEY secret'ı eklenmeli. Geçmiş sezonun tamamı için sağlayıcı kapsaması gerekir.");
         }); } catch (e) {
           const msg = String(e && e.message || e).slice(0, 200);
-          return json({ error: msg, players: [] }, /bulunamad|sunmuyor/i.test(msg) ? 404 : 503, { "Cache-Control": "no-store" });
+          // Hangi kaynağın ne döndürdüğü (sayı / hata / zaman aşımı) yanıtta yer alır; gizli bilgi içermez.
+          return json({ error: msg, players: [], tried: e && e.tried || undefined }, /bulunamad|sunmuyor/i.test(msg) ? 404 : 503, { "Cache-Control": "no-store" });
         }
       } else if (p === "/pitch-fixtures") {
         const code = canonicalPitchLeagueCode(q.get("code") || "");
