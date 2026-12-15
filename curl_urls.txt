@@ -1,5 +1,8 @@
 /version
-/ig-feed
+/roster?code=&id=&af=&tsdb=&name=Trabzonspor&season=2026
+/roster?code=&id=&af=&tsdb=&name=Arsenal&season=2026
+/roster?code=&id=&af=&tsdb=&name=Malm%C3%B6%20FF&season=2026
 /roster?code=&id=&af=&tsdb=&name=Galatasaray&season=2026
-/player-peer-profile?tm=401923
-/pitch-league-team-table?code=tur.1&season=2026
+/roster?code=tur.1&id=&af=&tsdb=&name=Trabzonspor&season=2026
+/search?q=Trabzonspor
+/search?q=Arsenal
