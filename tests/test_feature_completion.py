@@ -136,7 +136,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("['analiz','Analiz']", HTML)
         self.assertIn("function playerTraitAnalysis(matches,position)", HTML)
         self.assertIn("function renderPlayerAnalysisHTML(matches,position)", HTML)
-        self.assertIn("h+=renderPlayerAnalysisHTML(recent,bio['Mevki']||it.pos)", HTML)
+        self.assertIn("h+=renderPeerAnalysisHTML(cur.peerProfile,renderPlayerAnalysisHTML(recent,bio['Mevki']||it.pos))", HTML)
         self.assertIn("h+=renderPlayerMetricDetailsHTML", HTML)
         self.assertIn("SKORHANE OYUNCU PUANI", HTML)
         self.assertIn("skorHaneRating", WORKER)

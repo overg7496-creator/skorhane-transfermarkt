@@ -347,3 +347,51 @@ class SeasonStatsBackgroundTests(unittest.TestCase):
         self.assertIn('p === "/player-season-pitch"', src)
         self.assertIn('p === "/version"', src)
         self.assertIn("await pitchSeasonStatsStep(env, state)", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class RosterIdentityTests(unittest.TestCase):
+    """Görev 3: kadro yanlış takım kimliğiyle alınmaz; kimliksiz girişte takım adıyla istenir (ESPN yanıtı sahte)."""
+
+    def test_roster_identity(self):
+        r = node_json("roster_identity.mjs", WORKER, playwright=False)
+        for k, v in r.items():
+            self.assertTrue(v, k)
+
+    def test_client_roster_rules(self):
+        src = HTML.read_text(encoding="utf-8")
+        self.assertIn("if(!tid&&!cd&&!af&&!(my.raw||my.name))", src)
+        self.assertIn("(cur.tab==='maclar'||cur.tab==='ozet'))h+='<div class=\"pnote\">Bu takımın maç ve fikstür verisi", src)
+        self.assertIn("data-roster-retry", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class ScoutKeyboardTests(unittest.TestCase):
+    """Görev 11: Keşif Merkezi arama kutuları yazarken yeniden oluşturulmaz (masaüstü Chromium, çevrimdışı)."""
+
+    def test_inputs_kept_while_typing(self):
+        r = node_json("scout_keyboard.js", HTML)
+        self.assertEqual(r["errors"], [])
+        for k in ("leagueInputKept", "leagueFocusKept", "playerInputKept", "playerFocusKept", "showMoreSingle"):
+            self.assertIs(r[k], True, k)
+        self.assertEqual(r["playerValue"], "osimhen")
+        self.assertTrue(any("Süper Lig" in x for x in r["leagueList"]))
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class PeerAnalysisTests(unittest.TestCase):
+    """Görev 7: akran yüzdeliğine dayalı güçlü/gelişime açık yönler; mevkiyle ilgisiz ölçüt kullanılmaz."""
+
+    def test_peer_traits(self):
+        r = node_json("peer_analysis.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["strong"], ["goals", "xg", "shots"])
+        self.assertEqual(r["weak"], ["duels", "dribbles"])
+        for k in ("tacklesIgnoredForFwd", "savesIgnored", "htmlHasPeers", "lowMinutesMsg", "fallbackWhenNoData", "rosterQuota", "rosterMissing"):
+            self.assertTrue(r[k], k)
+
+    def test_compare_result_markup_and_sample_labels(self):
+        src = HTML.read_text(encoding="utf-8")
+        self.assertIn('<span class="sk-cr-text"><b>', src)
+        self.assertIn("['detailMatches','Ayrıntılı istatistikli maç']", src)
+        self.assertIn("matchesSource:appearances!=null?'Transfermarkt · tüm turnuvalar'", src)
