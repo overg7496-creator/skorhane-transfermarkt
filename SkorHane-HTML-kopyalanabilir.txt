@@ -6715,7 +6715,8 @@ async function loadPitchLeagueHistory(my) {
 }
 function leagueHistoryHTML(my){
   const h=my.history;
-  if(my.historyLoading&&!h)return '<div class="empty"><b>Tarihçe yükleniyor…</b></div>';
+  // İlk çizimde istek henüz başlamamışken "veri bulunamadı" görünüyordu; yanıt gelene kadar yükleniyor gösterilir.
+  if(!h&&!my.historyError)return '<div class="empty"><b>Tarihçe yükleniyor…</b></div>';
   if(my.historyError&&!h)return '<div class="empty"><b>Tarihçe alınamadı.</b><br><button type="button" data-lhist-retry="1">Tekrar dene</button></div>';
   const list=h&&Array.isArray(h.seasons)?h.seasons:[];
   if(!list.length)return '<div class="empty">'+esc(h&&h.message||'Bu lig için tarihçe verisi bulunamadı.')+'</div>';
@@ -6789,7 +6790,9 @@ function renderLeague(){
   const apiFootballLeagueId=Number(cur.af||(d&&(d.apiFootballId||d.afId||d.api_football_id))||0);
   const logo=leagueLogoCandidates(cur.code,apiFootballLeagueId,cur.logo);
   const head=`<div class="pinfo league ${cur.tab==='ozet'?'league-overview-head':''}">${avatarT(logo,name)}<div><h2>${esc(name)}</h2><small>${d?(leagueCountryFlag(d.country||cur.country)?'<img class="league-header-country-flag" src="'+esc(leagueCountryFlag(d.country||cur.country))+'" alt=""> ':'')+esc(leagueOverviewSubtitle(cur.code,name,d.country||cur.country))+' · '+esc(d.season):(cur.err?esc(leagueOverviewSubtitle(cur.code,name,cur.country)||'Lig bilgisi alınamadı'):'Sezon bilgisi yükleniyor…')}</small></div></div>`;
-  const seasonList=(cur.seasons&&cur.seasons.length?cur.seasons:Array.from({length:20},(_,i)=>currentTeamSeason()-i));
+  // Gerçek veri (15 Ara, eng.1): geçmiş sezona geçince sunucu yalnız o sezonu listelediği için seçici tek seçeneğe ("25-26")
+  // düşüyor, güncel ve diğer sezonlara geri dönülemiyordu. Liste artık hiçbir zaman daralmaz: güncel + son 5 sezon her zaman var.
+  const seasonList=[...new Set([...(Array.isArray(cur.seasons)?cur.seasons:[]),...Array.from({length:cur.seasons&&cur.seasons.length>1?6:20},(_,i)=>currentTeamSeason()-i)].map(Number).filter(y=>Number.isFinite(y)&&y>1900))];
   const seasonOptions=[...new Set([Number(cur.season),...seasonList.map(Number)].filter(Number.isFinite))].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${Number(cur.season)===y?'selected':''}>${String(y).slice(-2)}-${String(y+1).slice(-2)}</option>`).join('');
   const seasonBar=`<div class="team-seasonbar league-reference-seasonbar"><span>Sezon</span><select id="leagueSeason" aria-label="Lig sezonu">${seasonOptions}</select></div>`;
   const tabItems=[['ozet','Özet'],['hafta','Haftanın Takımı'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['tarihce','Tarihçe']];
@@ -7484,7 +7487,9 @@ function renderTeam(){
 
     const leagueRecord=d.team&&d.team.leagueStats||{},hasLeagueRecord=Number(leagueRecord.matches)>0;
     const record=hasLeagueRecord?leagueRecord:{matches:null,wins:null,draws:null,losses:null,points:null};
-    h+='<section class="team-summary-record"><div class="team-summary-record-title"><b>Lig Performansı</b><small>'+(teamLeagueName?esc(lgT({id:'x',name:teamLeagueName}).name):'Sezon')+'</small></div><div class="team-summary-record-grid">'+[['Maç',record.matches],['Galibiyet',record.wins],['Beraberlik',record.draws],['Mağlubiyet',record.losses],['Puan',record.points]].map(([label,value])=>'<div><small>'+label+'</small><b>'+(value==null?'—':esc(value))+'</b></div>').join('')+'</div></section>';
+    // Gerçek veri (15 Ara): ESPN'den gelen 'Lig Performansı' Galatasaray için 13 maç gösterirken depodaki resmî maçlar 15'ti (eski veri).
+    // Takım sezon istatistikleri (aynı bilgileri içeren, daha güncel kaynak) varken bu kutu gösterilmez; çelişkili iki sayı olmaz.
+    if(!(cur.teamSeason&&cur.teamSeason.available&&cur.teamSeason.record))h+='<section class="team-summary-record"><div class="team-summary-record-title"><b>Lig Performansı</b><small>'+(teamLeagueName?esc(lgT({id:'x',name:teamLeagueName}).name):'Sezon')+'</small></div><div class="team-summary-record-grid">'+[['Maç',record.matches],['Galibiyet',record.wins],['Beraberlik',record.draws],['Mağlubiyet',record.losses],['Puan',record.points]].map(([label,value])=>'<div><small>'+label+'</small><b>'+(value==null?'—':esc(value))+'</b></div>').join('')+'</div></section>';
 
     // Takım sezon istatistikleri (oyuncu istatistiği değil): /pitch-team-season. Eski "Maç/Gol/Asist/Ortalama Puan" kutusu ve farklı
     // birimleri (şut, pas, kurtarış) aynı ölçekte gösteren radar kaldırıldı; güçlü/gelişime açık yönler ligdeki sıraya göre.
@@ -12159,7 +12164,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     $('#skAiShareContext',body).addEventListener('click',()=>shareTextCard(ctx.label||'SkorHane Futbol Raporu',JSON.stringify(ctx,null,2).slice(0,1200)));
   };
 
-  const metricDefs=(type)=>type==='player'?[['matches','Maç'],['goals','Gol'],['assists','Asist'],['minutes','Dakika'],['rating','Sağlayıcı puanı'],['skorHaneRating','SkorHane puanı'],['marketValue','Piyasa değeri'],...PLAYER_COMPARE_METRICS.map(([key,aliases,label])=>['metric_'+key,label])]:[['matches','Maç'],['wins','Galibiyet'],['draws','Beraberlik'],['losses','Mağlubiyet'],['goalsFor','Atılan gol'],['goalsAgainst','Yenilen gol'],['points','Puan']];
+  const metricDefs=(type)=>type==='player'?[['matches','Maç'],['goals','Gol'],['assists','Asist'],['minutes','Dakika'],['rating','Sağlayıcı puanı'],['skorHaneRating','SkorHane puanı'],['marketValue','Piyasa değeri'],...PLAYER_COMPARE_METRICS.map(([key,aliases,label])=>['metric_'+key,label])]:[['matches','Maç'],['wins','Galibiyet'],['draws','Beraberlik'],['losses','Mağlubiyet'],['winRate','Galibiyet oranı (%)'],['goalsFor','Atılan gol'],['goalsAgainst','Yenilen gol'],['goalDiff','Averaj'],['points','Puan'],['cleanSheets','Gol yemeden'],['homePpm','İç saha puan/maç'],['awayPpm','Deplasman puan/maç'],['shotsPm','Maç başı şut'],['shotsOnTargetPm','Maç başı isabetli şut'],['xgPm','Maç başı xG'],['xgAgainstPm','Maç başı rakip xG'],['passAccuracy','Pas isabeti (%)'],['form','Son 5 maç']];
   const compareValue=(item,key)=>String(key).startsWith('metric_')?(item&&item.metrics&&item.metrics[String(key).slice(7)]):(item&&item[key]);
   const compareCoverage=(item,key)=>{
     if(String(key).startsWith('metric_'))return item&&item.metricCoverage&&item.metricCoverage[String(key).slice(7)]||0;
@@ -12200,25 +12205,50 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       const isCurrent=!!(cur&&item===cur.it);
       let data=isCurrent?(cur.info||cur.stats):null;
       if(!data){
-        const params=new URLSearchParams({part:'all',name:item.name||'',team:item.team||'',slug:item.slug||'',tm:playerTmValue(item)||'',tsdb:item.tsdb||'',af:item.af||'',espn:item.espn||'',wiki:item.wiki||''});
-        try{data=await api('/player?'+params.toString());}
-        catch(_){data={player:{name:item.name||''},currentTeamName:item.team||''};} // profil alınamasa da oyuncu karşılaştırmaya eklenir; Pitch verisi ad ile aranır.
+        // Kök neden: eklenen oyuncu için ağır /player?part=all ucu (çok sayıda dış sağlayıcı) çağrılıyordu; yavaş ve hataya açıktı.
+        // Transfermarkt kimliği varsa hazır profil (/player-profile), yoksa güvenli ad eşleştirmesi; en son eski uç.
+        let tm=String(playerCacheTmId(playerTmValue(item))||item.tm||'').replace(/\D/g,'');
+        if(!tm&&item.name){try{const r=await api('/player-profile-resolve?'+new URLSearchParams({name:item.name,team:item.team||'',pos:item.pos||''}).toString());if(r&&r.found&&r.tmId)tm=String(r.tmId).replace(/\D/g,'');}catch(_){}}
+        if(tm){try{data=await api('/player-profile?tm='+encodeURIComponent(tm));if(data&&!data.tmId)data.tmId=tm;}catch(_){data=null;}}
+        if(!data){
+          const params=new URLSearchParams({part:'all',name:item.name||'',team:item.team||'',slug:item.slug||'',tm:tm||playerTmValue(item)||'',tsdb:item.tsdb||'',af:item.af||'',espn:item.espn||'',wiki:item.wiki||''});
+          try{data=await api('/player?'+params.toString());}
+          catch(_){data={player:{name:item.name||''},currentTeamName:item.team||'',tmId:tm};} // profil alınamasa da oyuncu karşılaştırmaya eklenir; Pitch verisi ad ile aranır.
+        }
       }
       return await fetchComparisonPlayerMetrics(data,item,season,isCurrent?cur.pitchRecentMatches:null,isCurrent?cur.pitchRecentMetricSummary:null);
     }
     const data=await api('/tm-team-data?'+new URLSearchParams({code:item.code||code||'tur.1',name:item.name||'',season:String(season||currentTeamSeason())}));
     let statistics=data;
     try{
-      const pitch=await api('/pitch-team-stats?'+new URLSearchParams({code:item.code||code||'tur.1',season:String(season||currentTeamSeason()),team:item.name||'',offset:'0',limit:'50'}));
+      // Sunucu en çok 20 maçlık parti kabul eder; 50 gönderildiği için istek her zaman 400 ile reddediliyor, maç istatistikleri hiç gelmiyordu.
+      const pitch=await api('/pitch-team-stats?'+new URLSearchParams({code:item.code||code||'tur.1',season:String(season||currentTeamSeason()),team:item.name||'',offset:'0',limit:'20'}));
       statistics={...data,team:{...(data.team||{}),...(pitch.team||{})},teamStats:pitch.team||{}};
     }catch(_){}
-    return compareTeamMetrics(statistics,item);
+    let seasonRecord=null;
+    try{const ts=await api('/pitch-team-season?'+new URLSearchParams({code:item.code||code||'tur.1',season:String(season||currentTeamSeason()),team:item.name||''}));if(ts&&ts.available&&ts.record)seasonRecord=ts.record;}catch(_){}
+    const base=compareTeamMetrics(statistics,item);
+    if(seasonRecord){
+      const r=seasonRecord,pm=r.perMatch||{},ex=r.extended||{},home=r.home||{},away=r.away||{};
+      Object.assign(base,{matches:r.matches,wins:r.wins,draws:r.draws,losses:r.losses,goalsFor:r.goalsFor,goalsAgainst:r.goalsAgainst,points:r.points,
+        goalDiff:r.goalsFor!=null&&r.goalsAgainst!=null?r.goalsFor-r.goalsAgainst:null,winRate:r.matches?Math.round(1000*r.wins/r.matches)/10:null,
+        cleanSheets:r.cleanSheets,homePpm:home.matches?Math.round(100*(home.wins*3+home.draws)/home.matches)/100:null,awayPpm:away.matches?Math.round(100*(away.wins*3+away.draws)/away.matches)/100:null,
+        shotsPm:pm.shots,shotsOnTargetPm:pm.shotsOnTarget,xgPm:pm.xg,xgAgainstPm:pm.xgAgainst,passAccuracy:Number(ex.matches)>=3?ex.passAccuracy:null,
+        form:Array.isArray(r.form)?r.form.map(x=>x==='W'?'G':x==='D'?'B':'M').join(' '):base.form});
+    }
+    return base;
   };
   const renderMultiComparison=body=>{
     const st=multiComparison;if(!st)return;
     const items=[st.primary,...st.extra];
-    const defs=metricDefs(st.type).filter(([key])=>items.some(item=>{const value=compareValue(item,key);return value!==null&&value!==undefined&&value!==''}));
-    const lowerIsBetter=new Set(['redCards','yellowCards','goalsAgainst','foulsCommitted','offsides']);
+    let defs=metricDefs(st.type).filter(([key])=>items.some(item=>{const value=compareValue(item,key);return value!==null&&value!==undefined&&value!==''}));
+    // Pozisyona göre anlamlı ölçütler önce: forvet gol/şut/xG, orta saha pas/kilit pas/top kazanma, savunma müdahale/hava topu, kaleci kurtarış.
+    if(st.type==='player'&&typeof comparePositionGroup==='function'){
+      const g=comparePositionGroup(st.primary&&st.primary.position);
+      const keys=g&&COMPARE_POSITION_METRICS[g]?COMPARE_POSITION_METRICS[g].keys.map(k=>'metric_'+k):[];
+      if(keys.length){const pri=defs.filter(([k])=>keys.includes(k)).sort((a,b)=>keys.indexOf(a[0])-keys.indexOf(b[0])),base=defs.filter(([k])=>!String(k).startsWith('metric_')),rest=defs.filter(([k])=>String(k).startsWith('metric_')&&!keys.includes(k));defs=[...base,...pri,...rest];st.positionLabel=COMPARE_POSITION_METRICS[g].label;}
+    }
+    const lowerIsBetter=new Set(['redCards','yellowCards','goalsAgainst','foulsCommitted','offsides','xgAgainstPm']);
     const cell=(item,key,bestValue,hasBest)=>{
       const value=compareValue(item,key),coverage=compareCoverage(item,key),numeric=value==null||value===''?NaN:Number(value);
       const best=hasBest&&Number.isFinite(numeric)&&Math.abs(numeric-bestValue)<1e-9,label=key==='form'?(item.form||'—'):formatMetric(key,value);
@@ -12248,11 +12278,15 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     const run=async()=>{
       const q=$('#skAiCompareQuery',body).value.trim(),out=$('#skAiCompareResults',body);if(q.length<2){out.textContent='En az 2 karakter yaz.';return}
       out.textContent='Aranıyor…';
+      const searchSeq=(multiComparison.searchSeq=(multiComparison.searchSeq||0)+1),st0=multiComparison;
       try{
-        const data=await api('/search?q='+encodeURIComponent(q)+'&type='+type+'&fast=1');
-        multiComparison.items=Array.isArray(data.items)?data.items:(typeof findPlayers==='function'?findPlayers(data):[]);
+        // Önce kendi veritabanımız (/tm-search), az sonuçta genel arama; ağ hatasında bir kez yeniden deneme (searchCompareCandidates).
+        const found=typeof searchCompareCandidates==='function'?await searchCompareCandidates(type,q):(await api('/search?q='+encodeURIComponent(q)+'&type='+type+'&fast=1')).items||[];
+        if(multiComparison!==st0||st0.searchSeq!==searchSeq)return;
+        multiComparison.items=Array.isArray(found)?found:[];
+        if(!multiComparison.items.length){out.textContent='Eşleşen kayıt bulunamadı.';return}
         out.innerHTML=multiComparison.items.slice(0,15).map((row,index)=>'<button type="button" class="sk-ai-compare-result" data-sk-compare-add="'+index+'">'+((row.photo||row.logo||row.photos&&row.photos[0])?'<img src="'+esc(row.photo||row.logo||row.photos[0])+'" alt="">':'')+'<span>'+esc(row.name||'Sonuç')+'<small>'+esc(row.team||'')+'</small></span><b>+</b></button>').join('')||'Sonuç bulunamadı.';
-      }catch(error){out.textContent=error.message||'Arama yapılamadı.'}
+      }catch(error){if(multiComparison!==st0||st0.searchSeq!==searchSeq)return;out.textContent=/failed to fetch|networkerror|load failed/i.test(String(error&&error.message||''))?'Bağlantı kurulamadı. İnternet bağlantını kontrol edip yeniden dene.':(error.message||'Arama yapılamadı.')}
     };
     $('#skAiCompareFind',body).addEventListener('click',run);
     $('#skAiCompareQuery',body).addEventListener('keydown',event=>{if(event.key==='Enter')run()});
