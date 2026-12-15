@@ -199,6 +199,8 @@ class CronQueueTests(unittest.TestCase):
         self.assertIn("if (after < Math.ceil(before * 0.8)) { rows.splice(k, 1); refreshSkipped++; }", w)
         self.assertIn('metric("yellow_cards", "Yellow cards", l.length > 28 ? num(l[10]) : null)', w)
         self.assertIn("if (rrPos.has(code)) state.i = rrPos.get(code);", w)
+        self.assertIn("const PITCH_DB_STOP_BYTES = 460 * 1024 * 1024;", w)
+        self.assertIn('await profileDbRpc(env, "sk_db_size", {})', w)
 
 
 class FixturePartBudgetTests(unittest.TestCase):

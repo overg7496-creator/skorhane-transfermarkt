@@ -12970,6 +12970,7 @@ async function runQueuedDiag(env) {
   const result = await runPitchDiag(env, req).catch(e => ({ error: monSafeText(e && e.message || e, 300) }));
   await persistPut(env, "diag:result:v1", { at: new Date().toISOString(), request: req, result }, 86400).catch(() => {});
 }
+const PITCH_DB_STOP_BYTES = 460 * 1024 * 1024;
 // Sıradaki ligleri kuyruğa ekler; her lig için "işlenirse imlecin gideceği yer"i döndürür (saf fonksiyon, test edilir).
 function pitchCronFillQueue(queue, codes, pointer, size = 4) {
   const n = Math.max(1, codes.length), start = (Number(pointer) || 0) % n, rrPos = new Map();
@@ -13001,6 +13002,17 @@ async function pitchCronTick(env) {
   // bir tik 50 alt istek sınırını aşınca sondaki durum kaydı (persistPut) "Too many subrequests" ile düşüyor, sıra kaydedilmediği
   // için sonraki tik aynı ligleri tekrar deniyordu. Artık her lig öncesi bütçe kontrol edilir; durum kaydı ve izleme yazımı için
   // her zaman pay bırakılır.
+  // Depolama koruması (Supabase ücretsiz plan 500 MB; aşılırsa veritabanı salt okunur olur): boyut ~30 dakikada bir okunur,
+  // 460 MB üstündeyse yeni maç yazılmaz ve durum kaydedilir. Ölçüm alınamazsa iş durdurulmaz (son bilinen değer kullanılır).
+  if (!state.dbSizeAt || Date.now() - Date.parse(state.dbSizeAt) > 30 * 60e3) {
+    try { const b = Number(await profileDbRpc(env, "sk_db_size", {})); if (Number.isFinite(b) && b > 0) { state.dbBytes = b; state.dbSizeAt = new Date().toISOString(); } } catch (_) {}
+  }
+  if (Number(state.dbBytes) > PITCH_DB_STOP_BYTES) {
+    state.storageStop = { at: new Date().toISOString(), bytes: Number(state.dbBytes) };
+    try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
+    return;
+  }
+  if (state.storageStop) delete state.storageStop;
   const budgetStart = MON.calls || 0, BUDGET = 38, used = () => (MON.calls || 0) - budgetStart;
   state.budgetStops = Number(state.budgetStops || 0);
   for (const code of queue) {
