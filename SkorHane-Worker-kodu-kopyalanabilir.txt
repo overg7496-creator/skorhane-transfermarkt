@@ -12746,7 +12746,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v6";
+const PROFILE_EDGE_VERSION = "v7";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
@@ -12955,7 +12955,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
   }
   let body;
   try {
-    const pk = "player-profile:v2:" + String(tmId).replace(/\D/g, "");
+    const pk = "player-profile:v3:" + String(tmId).replace(/\D/g, "");
     const got = await cachedPersist(env, pk, async () => {
       const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx);
       return { body: fresh, ttl: fresh && fresh.profileReady ? 1800 : 5 };
@@ -13165,6 +13165,13 @@ async function pitchCronTick(env) {
   // Gerçek veri (15 Ara): bir ligde birikmiş maç varken (ör. mex.1: 140 maç) her tik yalnız o lig işleniyor, diğer 76 lig
   // saatlerce hiç kontrol edilmiyordu (1,5 saatte 16 lig). Artık tikler dönüşümlü: biri birikmiş işi, diğeri sıradaki ligleri yapar.
   state.tick = (Number(state.tick) || 0) + 1;
+  // Bölüm 8: iş geçmişi (başlangıç/bitiş, aşama, sonuç). Ayrı istek harcamamak için durum kaydının içinde tutulur;
+  // görev kesilirse kayıt "ingest" aşamasında kalır ya da tik numarası hiç görünmez (eksik tik sayılabilir).
+  const run = { tick: state.tick, startAt: new Date().toISOString(), stage: "start" };
+  const hist = Array.isArray(state.history) ? state.history : (state.history = []);
+  const prevRun = hist[hist.length - 1];
+  if (prevRun && prevRun.endAt && Date.parse(prevRun.endAt) > Date.parse(run.startAt)) state.overlaps = (Number(state.overlaps) || 0) + 1;
+  const pushRun = () => { if (hist[hist.length - 1] !== run) hist.push(run); if (hist.length > 90) hist.splice(0, hist.length - 90); };
   if (state.tick % 2 === 0) queue.push(...backlog.slice(0, 1));
   // Sıra imleci yalnız gerçekten işlenen lig için ilerler. Eskiden 4 lig sıraya alınıp imleç 4 ilerliyordu; ilk lig maç işleyip
   // döngüden çıkınca kalan 3 lig hiç denenmeden atlanıyordu. Gerçek veri (15 Ara 08:40): 77 ligden yalnız 35'i bu durumda
@@ -13181,6 +13188,7 @@ async function pitchCronTick(env) {
   }
   if (Number(state.dbBytes) > PITCH_DB_STOP_BYTES) {
     state.storageStop = { at: new Date().toISOString(), bytes: Number(state.dbBytes) };
+    Object.assign(run, { stage: "storage_stop", endAt: new Date().toISOString(), ok: true }); pushRun();
     try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
     return;
   }
@@ -13214,9 +13222,22 @@ async function pitchCronTick(env) {
   state.seenCount = codes.filter(c => state.leagues[c] && state.leagues[c].at).length;
   // Canlı denetim (15 Ara 14:58–15:10): sezon adımı tikin sonunda çalışırken görev süre sınırına takılıp kesildiğinde maç işleme
   // durumu hiç kaydedilmiyordu. Artık önce durum kaydedilir, sezon adımı ondan sonra ve yalnız tek tiklerde çalışır.
+  const lastThisTick = state.last && Date.parse(state.last.at) >= Date.parse(run.startAt) ? state.last : null;
+  Object.assign(run, { stage: "ingest", endAt: new Date().toISOString(), used: used(), ingest: lastThisTick ? { code: lastThisTick.code, n: lastThisTick.ingested, left: lastThisTick.remaining } : null,
+    error: state.lastError && queue.some(c => String(state.lastError).startsWith(c + ":")) ? monSafeText(state.lastError, 120) : "" });
+  run.ok = !run.error; pushRun();
   try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
   if (state.tick % 2 === 1 && used() <= BUDGET - 3) {
-    try { await pitchSeasonStatsStep(env, state); await persistPut(env, key, state, 7 * 86400); } catch (_) {}
+    const s0 = Date.now();
+    try {
+      const res = await pitchSeasonStatsStep(env, state);
+      const ss = state.seasonStats || {};
+      const errNow = ss.lastError && ss.lastErrorAt && Date.parse(ss.lastErrorAt) >= s0 ? monSafeText(ss.lastError, 120) : "";
+      Object.assign(run, { stage: "season", endAt: new Date().toISOString(), seasonMs: Date.now() - s0,
+        season: res ? { code: res.code || "", linked: res.linked, players: res.players, ms: res.ms } : null, seasonError: errNow });
+      if (run.seasonError) run.ok = false;
+      await persistPut(env, key, state, 7 * 86400);
+    } catch (_) {}
   }
 }
 
