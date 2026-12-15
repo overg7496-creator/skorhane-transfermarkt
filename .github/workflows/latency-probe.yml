@@ -17,16 +17,14 @@ jobs:
               out=$(curl -s -o /tmp/body -w "%{http_code} %{time_starttransfer} %{time_total} %{size_download}" -D /tmp/h --max-time 60 "$W$2")
               xc=$(grep -i '^x-cache:\|^x-profile-cache:' /tmp/h | tr -d '\r' | awk '{print $2}' | tr '\n' ',')
               xs=$(grep -i '^x-subrequests:' /tmp/h | tr -d '\r' | awk '{print $2}')
-              info=$(jq -c '{m:((.matches//[])|length),rated:([(.matches//[])[]|select(.rating!=null)]|length),src:(.source//null),err:(.error//null),seasons:((.seasons//[])|length),tr:((.transfers//[])|length),mv:((.marketValues//.marketValueHistory//[])|length),inj:((.injuries//[])|length),nat:((.national//[])|length),ready:(.profileReady//null),pend:(.snapshotPending//null)}' /tmp/body 2>/dev/null | head -c 300)
+              info=$(jq -c '{items:((.items//[])|length),allFailed:(.allFailed//null),srcs:(.sources//null|tostring|.[0:120]),m:((.matches//[])|length),rated:([(.matches//[])[]|select(.rating!=null)]|length),src:(.source//null),err:(.error//null),seasons:((.seasons//[])|length),tr:((.transfers//[])|length),mv:((.marketValues//.marketValueHistory//[])|length),inj:((.injuries//[])|length),nat:((.national//[])|length),ready:(.profileReady//null),pend:(.snapshotPending//null)}' /tmp/body 2>/dev/null | head -c 300)
               echo "PROBE|$1|try$i|$out|${xc:-none}|sub=${xs:-none}|$info"
             done
           }
           ts=$(date +%s)
-          for pl in "401923|Victor Osimhen|Galatasaray|tur.1" "418560|Erling Haaland|Manchester City|eng.1" "861410|Arda Güler|Real Madrid|esp.1" "581678|Jude Bellingham|Real Madrid|esp.1" "937958|Lamine Yamal|Barcelona|esp.1" "342229|Kylian Mbappé|Real Madrid|esp.1"; do
-            IFS='|' read tm name team code <<< "$pl"
-            n=$(jq -rn --arg v "$name" '$v|@uri'); t=$(jq -rn --arg v "$team" '$v|@uri')
-            probe "profile-$tm" "/player-profile?tm=$tm"
-            probe "recent-first-$tm" "/pitch-player-recent?name=$n&team=&code=&season=2026&player=&tm=$tm&limit=60"
-            probe "recent-full-$tm" "/pitch-player-recent?name=$n&team=$t&code=$code&season=2026&player=&tm=$tm&limit=60"
+          for q in "Osimhen" "osim" "Arda" "Arda Güler" "Kerem Aktürkoğlu" "İrfan" "Fıratcan" "Mbappe" "Salah" "Icardi" "a" "Barış Alper" "Lamine Yamal" "Ødegaard" "zzzzqqq"; do
+            e=$(jq -rn --arg v "$q" '$v|@uri')
+            probe "search-$q" "/search?q=$e&type=player&fast=1"
           done
+          probe "search-team-gs" "/search?q=Galatasaray&type=team&fast=1"
           echo "DONE $(( $(date +%s) - ts ))s"
