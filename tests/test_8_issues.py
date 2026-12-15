@@ -243,6 +243,14 @@ class NameIdentityTests(unittest.TestCase):
         self.assertNotIn(".toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g,' ')", html)
 
 
+class TeamSummaryBrowserTests(unittest.TestCase):
+    def test_team_summary_renders_team_stats_without_render_loop(self):
+        r = node_json("team_summary.js", HTML)
+        self.assertEqual(r["errors"], [])  # eskiden: Maximum call stack size exceeded (renderTeam <-> teamTab)
+        self.assertTrue(r["hasSeason"]); self.assertTrue(r["hasRecord"]); self.assertTrue(r["hasSides"]); self.assertTrue(r["hasStrength"])
+        self.assertFalse(r["oldBox"]); self.assertTrue(r["noPossession"]); self.assertFalse(r["overflow"])
+
+
 class FixturePartBudgetTests(unittest.TestCase):
     def test_small_fixture_parts_stay_under_half_the_cloudflare_limit(self):
         r = node_json("fixtures_subrequests.mjs", WORKER, playwright=False)
