@@ -20,6 +20,6 @@ jobs:
       - name: Run
         run: |
           cd probe
-          for s in ${E2E_SCRIPTS:-real_player_flow.js}; do
+          for s in ${E2E_SCRIPTS:-real_team_league_flow.js real_player_flow.js}; do
             if [ -f tests/js/$s ]; then echo "E2E_START $s"; timeout 600 node tests/js/$s $GITHUB_WORKSPACE/app/public/index.html | sed 's/^/E2E|/'; fi
           done
