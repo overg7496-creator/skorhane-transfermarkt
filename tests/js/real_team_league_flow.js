@@ -28,29 +28,38 @@ const file=process.argv[2];
     const txt=await sheetText();out.teamTabs.push({tab,ms,len:txt.length,loading:/yükleniyor/i.test(txt),sample:txt.slice(0,0)});
   }
   try{
-  // Karşılaştırma araması (Osimhen profilinden)
+  // Gerçek karşılaştırma ekranı (laboratuvar): Osimhen profilinden aç, ara, ekle
   await pg.evaluate(()=>openPlayer({name:'Victor Osimhen',tm:'401923',team:'Galatasaray'}));
   await waitFor(()=>!!(cur&&cur.info),15000);
-  await pg.evaluate(()=>openComparisonPicker('player'));
-  out.compareOverlay=await pg.evaluate(()=>({overlay:!!document.getElementById('skCompareOverlay'),input:!!document.querySelector('.sk-compare-search'),curKind:cur&&cur.kind}));
+  await pg.evaluate(()=>window.SkorHaneModules.openComparison('player'));
+  out.compareOverlay=await pg.evaluate(()=>({input:!!document.getElementById('skAiCompareQuery')}));
   for(const q of ['Fıratcan','Firatcan','Icardi','Kerem Aktürkoğlu','Ødegaard']){
-    const s=Date.now();
-    await pg.evaluate(v=>{const i=document.querySelector('.sk-compare-search');if(!i)throw new Error('arama kutusu yok');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));},q);
-    const ms=await waitFor(()=>{const r=document.querySelector('.sk-compare-results');return r&&r.innerText.trim().length>0;},15000);
-    const res=await pg.evaluate(()=>{const r=document.querySelector('.sk-compare-results');return {n:r?r.querySelectorAll('button').length:0,text:r?r.innerText.slice(0,120):''}});
+    await pg.evaluate(v=>{const i=document.getElementById('skAiCompareQuery');i.value=v;document.getElementById('skAiCompareFind').click();},q);
+    const ms=await waitFor(()=>{const r=document.getElementById('skAiCompareResults');return r&&!/Aranıyor/.test(r.innerText)&&r.innerText.trim().length>0;},20000);
+    const res=await pg.evaluate(()=>{const r=document.getElementById('skAiCompareResults');return {n:r?r.querySelectorAll('[data-sk-compare-add]').length:0,text:r?r.innerText.replace(/\s+/g,' ').slice(0,100):''}});
     out.compare.push({q,ms,...res});
   }
-  // Seç: ilk sonuç ve karşılaştırma tablosu
-  await pg.evaluate(v=>{const i=document.querySelector('.sk-compare-search');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));},'Icardi');
-  await waitFor(()=>document.querySelectorAll('.sk-compare-results button').length>0,15000);
-  await pg.evaluate(()=>{const btn=document.querySelector('.sk-compare-results button');if(btn)btn.click();});
-  const cms=await waitFor(()=>!!document.querySelector('.compare-metric-table'),25000);
-  out.compareTable={ms:cms,rows:await pg.evaluate(()=>document.querySelectorAll('.compare-metric-row').length),sections:await pg.evaluate(()=>[...document.querySelectorAll('.compare-metric-section')].map(x=>x.innerText))};
-  await pg.evaluate(()=>closeComparisonPicker());
+  await pg.evaluate(v=>{const i=document.getElementById('skAiCompareQuery');i.value=v;document.getElementById('skAiCompareFind').click();},'Icardi');
+  await waitFor(()=>document.querySelectorAll('[data-sk-compare-add]').length>0,20000);
+  const before=await pg.evaluate(()=>document.querySelectorAll('.sk-ai-compare-table tr, .sk-ai-compare-row, table tr').length);
+  await pg.evaluate(()=>{const btn=document.querySelector('[data-sk-compare-add]');if(btn)btn.click();});
+  await pg.waitForTimeout(6000);
+  out.compareTable={rowsBefore:before,text:await pg.evaluate(()=>{const o=document.getElementById('skAiCompareOutput');return o?o.innerText.replace(/\s+/g,' ').slice(0,600):'';})};
+  // Takım karşılaştırması: Galatasaray + Fenerbahçe
+  await pg.evaluate(k=>openTeam(k),JSON.stringify(['432','tur.1','Galatasaray','Galatasaray','','',2026,'']));
+  await waitFor(()=>!!(cur&&cur.data),15000);
+  await pg.evaluate(()=>window.SkorHaneModules.openComparison('team'));
+  await pg.waitForTimeout(3000);
+  await pg.evaluate(v=>{const i=document.getElementById('skAiCompareQuery');i.value=v;document.getElementById('skAiCompareFind').click();},'Fenerbahçe');
+  await waitFor(()=>document.querySelectorAll('[data-sk-compare-add]').length>0,20000);
+  await pg.evaluate(()=>{const btn=document.querySelector('[data-sk-compare-add]');if(btn)btn.click();});
+  await pg.waitForTimeout(8000);
+  out.teamCompare=await pg.evaluate(()=>{const o=document.getElementById('skAiCompareOutput');return o?o.innerText.replace(/\s+/g,' ').slice(0,900):'';});
+
   }catch(e){out.compareError=String(e&&e.message||e).slice(0,200);}
   // Lig: sezon seçenekleri, geçmiş sezon, tarihçe
   for(const [name,code] of [['Süper Lig','tur.1'],['Allsvenskan','swe.1'],['Premier Lig','eng.1']]){
-    const L={};const s0=Date.now();
+    const L={};const s0=Date.now();const reqs=[];const onReq=r=>{const u=r.url();if(/workers\.dev/.test(u))reqs.push({u:new URL(u).pathname+new URL(u).search.slice(0,60),s:Date.now()-s0,r});};const onFin=async r=>{const x=reqs.find(q=>q.r===r);if(x){x.e=Date.now()-s0;try{x.st=(await r.response()).status()}catch(_){}}};pg.on('request',onReq);pg.on('requestfinished',onFin);
     await pg.evaluate(([n,c])=>openLeague(n,c),[name,code]);
     L.msStandings=await waitFor(()=>!!(cur&&cur.data&&Array.isArray(cur.data.tables)&&cur.data.tables.length&&cur.data.tables[0].rows&&cur.data.tables[0].rows.length),25000);
     L.seasonOptions=await pg.evaluate(()=>[...document.querySelectorAll('#leagueSeason option')].map(o=>o.value).slice(0,8));
@@ -65,6 +74,7 @@ const file=process.argv[2];
     await pg.evaluate(()=>{const el=document.querySelector('[data-ltab="tarihce"]');if(el)el.click();});
     L.msHistory=await waitFor(()=>!/yükleniyor/i.test((document.getElementById('sheet')||{}).innerText||''),30000);
     L.historyText=(await sheetText()).replace(/\s+/g,' ').slice(0,300);
+    L.requests=reqs.filter(q=>q.s<30000).slice(0,14).map(q=>({u:q.u,s:q.s,e:q.e,st:q.st}));pg.off('request',onReq);pg.off('requestfinished',onFin);
     out.league[code]=L;
   }
   console.log(JSON.stringify(out));
