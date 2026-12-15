@@ -7100,7 +7100,9 @@ function loadTeamData(my){
   api('/tm-team-data?'+tmQs).then(db=>{
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season||!db||!db.found)return;
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
-    if(Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
+    // Görev 3 (gerçek veri, 15 Ara): Supabase'deki Transfermarkt kadrosu bazı takımlarda eksik (Fenerbahçe ve Beşiktaş'ta 10 oyuncu)
+    // ve tam kadro sanılıp gösteriliyordu. 18 oyuncudan azsa yalnız tamamlayıcı kaynak sayılır; tam kadro /roster ile alınıp birleştirilir.
+    if(Array.isArray(db.roster)&&db.roster.length){if(db.roster.length>=18)my.roster=db.roster;else my.tmRosterPartial=db.roster;}
     my.rosterNote='';my.rerr='';my.err='';
     // Legacy stat-source shape for regression checks: team:db.teamStats||db.team||{}; actual season totals are isolated in my.tmTeamStats.
     my.tmTeamStats=db.teamStats||{};
@@ -7117,7 +7119,7 @@ function loadTeamData(my){
     const db=my.tmTeamData;
     const apiTeam=j.team||{},tmTeam=db&&db.team||{};my.data=db?{...j,team:{...apiTeam,...tmTeam,founded:tmTeam.founded??apiTeam.founded??apiTeam.foundation_year??null,championships:tmTeam.championships??apiTeam.championships??apiTeam.titles??apiTeam.trophies_count??null,logo:tmTeam.logo||apiTeam.logo||"",country:tmTeam.country||apiTeam.country||""},seasons:db.seasons&&db.seasons.length?db.seasons:j.seasons,players:db.players||j.players||{},roster:db.roster||j.roster||[]}:j;
     if(my.data.team&&!my.data.team.logo&&my.logo)my.data.team.logo=my.logo;my.seasons=my.data.seasons||my.seasons||[];if(j.afTeamId)my.af=j.afTeamId;my.st=Array.isArray(j.tables)&&j.tables.length?j.tables:null;my.sterr='';
-    if(db&&Array.isArray(db.roster)&&db.roster.length)my.roster=db.roster;
+    if(db&&Array.isArray(db.roster)&&db.roster.length>=18)my.roster=db.roster;
     my.tmTeamStats=db&&db.teamStats||{};
     if(my.tab==='ozet'||my.tab==='kadro'||my.tab==='puan'||my.tab==='istat'||my.tab==='liderler'){teamTab(my.tab);return}renderTeam();
   }).catch(e=>{if(cur===my&&my.teamReqToken===token&&Number(my.season)===season){
@@ -7400,13 +7402,14 @@ function rosterErrorText(m){const t=String(m||'');
   if(/bulunamad|sunmuyor/i.test(t))return 'Bu takımın bu sezon kadrosu kaynaklarda bulunamadı.';
   if(/API_FOOTBALL_KEY|geçmiş sezon/i.test(t))return 'Geçmiş sezon kadrosu için kaynakta veri yok.';
   return 'Kadro şu anda alınamadı. Bağlantını kontrol edip tekrar dene.';}
+function mergeTmPartialRoster(list,partial){const out=Array.isArray(list)?list.slice():[];if(!Array.isArray(partial)||!partial.length)return out;const key=n=>scoutNormText(n).replace(/\s+/g,'');const have=new Map(out.map((p,i)=>[key(p.name),i]));for(const t of partial){const k=key(t&&t.name);if(!k)continue;if(have.has(k)){const o=out[have.get(k)];for(const f of ['tm','tmId','photo','number','pos','age','nat','marketValue'])if((o[f]==null||o[f]==='')&&t[f]!=null&&t[f]!=='')o[f]=t[f];}else{out.push(t);have.set(k,out.length-1);}}return out}
 function ensureTeamRoster(my){
   const d=my&&my.data,season=Number(my&&my.season)||currentTeamSeason();
   if(d&&!my.roster&&!my.rerr&&!my.rosterLoading){
     const tid=d.team&&d.team.id,cd=d.code||my.code,af=d.afTeamId||my.af||'',token=(my.rosterReqToken||0)+1;my.rosterReqToken=token;my.rosterLoading=true;
     // Görev 3: kimlik/lig kodu olmayan girişlerde (arama, favoriler) kadro artık takım adıyla da istenir; Worker kimliği doğrular.
     if(!tid&&!cd&&!af&&!(my.raw||my.name)){my.rosterLoading=false;my.rerr='Kadro bilgisi şu anda görüntülenemiyor.'}
-    else api('/roster?code='+encodeURIComponent(cd||'')+'&id='+encodeURIComponent(tid||'')+'&af='+encodeURIComponent(af)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&season='+encodeURIComponent(season)).then(j=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.roster=j.players||[];my.rosterLimited=!!j.limited;my.rosterNote=j.note||'';my.rosterLoading=false;renderTeam()}}).catch(e=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.rerr=e.message||String(e);my.rosterLoading=false;renderTeam()}});
+    else api('/roster?code='+encodeURIComponent(cd||'')+'&id='+encodeURIComponent(tid||'')+'&af='+encodeURIComponent(af)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&season='+encodeURIComponent(season)).then(j=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.roster=mergeTmPartialRoster(j.players||[],my.tmRosterPartial);my.rosterLimited=!!j.limited;my.rosterNote=j.note||'';my.rosterLoading=false;renderTeam()}}).catch(e=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.rerr=e.message||String(e);my.rosterLoading=false;renderTeam()}});
   }
 }
 function teamTab(t){
