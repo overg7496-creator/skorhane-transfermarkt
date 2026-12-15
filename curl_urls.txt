@@ -1,2 +1,9 @@
 /version
-/player-season-pitch?tm=401923
+/roster?code=&id=&af=&tsdb=&name=Trabzonspor&season=2026
+/roster?code=&id=&af=&tsdb=&name=Malm%C3%B6%20FF&season=2026
+/roster?code=&id=&af=&tsdb=&name=Arsenal&season=2026
+/roster?code=&id=&af=&tsdb=&name=Galatasaray&season=2026
+/roster?code=&id=&af=&tsdb=&name=Fenerbah%C3%A7e&season=2026
+/roster?code=&id=&af=&tsdb=&name=Be%C5%9Fikta%C5%9F&season=2026
+/roster?code=&id=&af=&tsdb=&name=Bayern%20Munich&season=2026
+/roster?code=&id=&af=&tsdb=&name=Hammarby%20IF&season=2026
