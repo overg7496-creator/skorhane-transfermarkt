@@ -4716,7 +4716,8 @@ async function tmTeamRoster(env, teamName) {
   const term = String(teamName || "").trim().replace(/[,*()]/g, " ").replace(/\s+/g, " ").slice(0, 80);
   if (!term) return [];
   const params = new URLSearchParams({
-    select: "tm_id,name,team_name,position,photo_url,profile_payload",
+    // Tüm profil JSON'u yerine yalnız forma numarası okunur (kadro isteğini hızlandırır).
+    select: "tm_id,name,team_name,position,photo_url,shirt:profile_payload->>shirtNumber,shirt2:profile_payload->>shirt_number",
     team_name: "ilike.*" + term + "*",
     is_active: "eq.true",
     // Transfermarkt kadro eşitlemesi düzensiz çalıştığı için (son çalışma 14 Ara) 14 günlük pencere çoğu takımda boş dönüyordu.
@@ -4732,7 +4733,7 @@ async function tmTeamRoster(env, teamName) {
     pos: x.position || "",
     photo: x.photo_url || "",
     photos: x.photo_url ? [x.photo_url] : [],
-    number: (x.profile_payload && (x.profile_payload.shirtNumber || x.profile_payload.shirt_number)) || "",
+    number: x.shirt || x.shirt2 || "",
     source: "Transfermarkt DB"
   })).filter(x => x.name && x.tm);
 }
@@ -12227,6 +12228,11 @@ async function rosterEspn(code, id, expectName = "") {
       return { name, number: a.jersey || "", pos: normalizeRosterPos((a.position && (a.position.abbreviation || a.position.displayName)) || ""), age: a.age || "", nat: a.citizenship || "", espnPlayerId: a.id == null ? "" : String(a.id), photo, photos: [espnPhoto, ph[name]].filter((x,i,a)=>x&&a.indexOf(x)===i) };
   }).filter(x => x.name);
 }
+// PitchAPI yedek kadrosunda bulunan takım adı istenen adla gerçekten eşleşmeli (başka takımın kadrosu gösterilmez).
+function rosterTeamNameOk(found, wanted) {
+  const a = teamSearchKey(found), b = teamSearchKey(wanted);
+  return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a))));
+}
 async function resolveApiFootballTeam(env,name,knownId="",preferredCountry=""){
   const expected=careerTeamLogoLookupName(name),expectedKey=teamSearchKey(expected);
   if(!expectedKey||!apiFootballKey(env))return null;
@@ -13683,24 +13689,50 @@ export default {
         if (!/^[a-z0-9._-]*$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım sezonu" }, 400);
         if (!name && !(code && id) && !afRequested && !tsdb) return json({ error: "Takım belirtilmedi." }, 400);
         // Kaynakların hiçbiri kadro vermezse genel 502 yerine gerçek neden döner (istemci anlamlı mesaj gösterir).
-        try { res = await cached("roster:v9:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
-          let resolvedAf = afRequested;
-          if (!resolvedAf && apiFootballKey(env) && name) { try { const found = await resolveApiFootballTeam(env, name); if (found) resolvedAf = found.id; } catch (_) {} }
-          let afRosterError = "", data = null, players = [];
-          if (resolvedAf && apiFootballKey(env)) {
-            try { data = year === seasonStartYear() ? await apiFootballCurrentSquad(env, resolvedAf, name) : await apiFootballRoster(env, resolvedAf, year, name); players = data.players || []; }
-            catch (e) { afRosterError = e && e.message || String(e); }
-          }
-          if (year === seasonStartYear()) {
+        try { res = await cached("roster:v10:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
+          // Kök neden (16 Ara canlı ölçüm): kaynaklar sırayla bekleniyordu; Trabzonspor adla açılınca yanıt 22,6 sn sürüyor,
+          // uygulamadaki istek zaman aşımına düşüyordu. Güncel sezonda kaynaklar artık paralel ve her biri süre sınırlı.
+          const within = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("zaman aşımı")), ms))]);
+          const current = year === seasonStartYear();
+          let resolvedAf = afRequested, afRosterError = "", data = null, players = [];
+          const afTask = (async () => {
+            if (!resolvedAf && apiFootballKey(env) && name) { try { const found = await resolveApiFootballTeam(env, name); if (found) resolvedAf = found.id; } catch (_) {} }
+            if (resolvedAf && apiFootballKey(env)) {
+              try { data = current ? await apiFootballCurrentSquad(env, resolvedAf, name) : await apiFootballRoster(env, resolvedAf, year, name); return data.players || []; }
+              catch (e) { afRosterError = e && e.message || String(e); }
+            }
+            return [];
+          })();
+          if (current) {
             let tmRosterCount = 0;
-            if (code && id) { try { players = mergeRosterPhotoSources(players, await rosterEspn(code, id, name)); } catch (_) {} }
-            if (name || tsdb) { try { players = mergeRosterPhotoSources(players, await tsdbTeamRoster(name, tsdb)); } catch (_) {} }
-            if (name) { try { const tmRows = await tmTeamRoster(env, name); tmRosterCount = tmRows.length; players = mergeRosterPhotoSources(players, tmRows); } catch (_) {} }
+            const [afR, espnR, tsdbR, tmR] = await Promise.allSettled([
+              within(afTask, 8000),
+              code && id ? within(rosterEspn(code, id, name), 7000) : Promise.resolve([]),
+              name || tsdb ? within(tsdbTeamRoster(name, tsdb), 7000) : Promise.resolve([]),
+              name ? within(tmTeamRoster(env, name), 9000) : Promise.resolve([])
+            ]);
+            if (afR.status === "fulfilled") players = afR.value || [];
+            if (espnR.status === "fulfilled") players = mergeRosterPhotoSources(players, espnR.value || []);
+            if (tsdbR.status === "fulfilled") players = mergeRosterPhotoSources(players, tsdbR.value || []);
+            if (tmR.status === "fulfilled") { tmRosterCount = (tmR.value || []).length; players = mergeRosterPhotoSources(players, tmR.value || []); }
+            let pitchNote = "";
+            if (!players.length && name) {
+              // Transfermarkt DB'de kaydı olmayan takımlar (ör. Malmö FF): son 150 günde PitchAPI maç kadrolarında yer alan oyuncular.
+              try {
+                const pr = await within(profileDbRpc(env, "sk_pitch_team_roster", { p_team: name }), 6000);
+                const list = Array.isArray(pr && pr.players) ? pr.players : [];
+                if (list.length && rosterTeamNameOk(pr.team, name)) {
+                  players = list.map(x => ({ name: String(x.name || ""), pitchId: String(x.pid || ""), team: String(pr.team || name), pos: x.gk ? "Goalkeeper" : "", photo: "", photos: [], number: "", apps: Number(x.apps) || 0, source: "PitchAPI maç kadroları" }));
+                  pitchNote = "Bu takımın kadrosu Transfermarkt kayıtlarında yok. Liste son " + (Number(pr.matches) || 0) + " maçın PitchAPI kadrolarında yer alan oyunculardan oluşur; kaleci dışında mevki bilgisi kaynakta yok.";
+                }
+              } catch (_) {}
+            }
             if (players.length && name && code) players = await pitchApplyRosterPhotos(env, players, name, code, year);
-            if (players.length) return { body: { players, limited: !!(data && data.limited), season: year, source: [resolvedAf ? "API-Football" : "", code && id ? "ESPN" : "", name || tsdb ? "TheSportsDB" : "", tmRosterCount ? "Transfermarkt DB" : ""].filter(Boolean).join(" + "), note: (data && data.note || "") + (afRosterError ? " API-Football: " + afRosterError : "") }, ttl: 21600 };
+            if (players.length) return { body: { players, limited: !!(data && data.limited), season: year, source: [resolvedAf ? "API-Football" : "", code && id ? "ESPN" : "", name || tsdb ? "TheSportsDB" : "", tmRosterCount ? "Transfermarkt DB" : "", pitchNote ? "PitchAPI" : ""].filter(Boolean).join(" + "), note: pitchNote || ((data && data.note || "") + (afRosterError ? " API-Football: " + afRosterError : "")) }, ttl: 21600 };
             if (afRosterError) throw new Error(afRosterError);
             throw new Error("Bu takımın güncel kadrosu kaynaklarda bulunamadı.");
           }
+          players = await afTask;
           if (players.length) {
             if (name && code) players = await pitchApplyRosterPhotos(env, players, name, code, year);
             return { body: { players, limited: !!(data && data.limited), season: year, source: "API-Football", note: data && data.note || "" }, ttl: 21600 };
