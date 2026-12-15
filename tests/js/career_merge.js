@@ -64,6 +64,7 @@ const {chromium}=require('playwright');
     let html='';try{renderPlayer();html=document.getElementById('app')?document.getElementById('app').innerHTML:document.body.innerHTML}catch(e){html='ERR '+e.message}
     res.render={separateCard:/season-pitch-card|Güncel sezon<\/b>/.test(html),syncNote:/career-sync-note/.test(html)&&/PitchAPI maç verisiyle güncellendi/.test(html),
       cardCount:(html.match(/player-career-season-card/g)||[]).length,has20:/<small>Maç<\/small><b>20<\/b>/.test(html),err:html.slice(0,4)==='ERR '?html:''};
+    res.seasonText={swe:leagueSeasonText('swe.1',2026,'short'),nor:leagueSeasonText('nor.1',2026),tur:leagueSeasonText('tur.1',2026,'short'),eng:leagueSeasonText('eng.1',2026)};
     return res;
   });
   out.errors=errors;console.log(JSON.stringify(out));await b.close();

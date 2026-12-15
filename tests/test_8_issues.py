@@ -560,6 +560,9 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertTrue(r["has20"])
         self.assertEqual(r["err"], "")
 
+    def test_calendar_year_league_label(self):
+        self.assertEqual(self.r["seasonText"], {"swe": "2026", "nor": "2026", "tur": "26-27", "eng": "2026/27"})
+
     def test_worker_carries_competition_detail(self):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("r.comps.push({ id: rawCompId", src)
@@ -580,3 +583,44 @@ class CronHistoryTests(unittest.TestCase):
         r = node_json("cron_history.mjs", WORKER, playwright=False)
         for k, v in r.items():
             self.assertTrue(v, k)
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class GamesRedesignTests(unittest.TestCase):
+    """P1-5: 10 oyun — tema, bitiş ekranı, tekrar oyna, geri tuşu, geçersiz hamle, 360/412 px (masaüstü Chromium, simülasyon)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("games_v2.js", HTML)
+
+    def test_each_game(self):
+        for width, data in self.r["widths"].items():
+            self.assertTrue(data["closed"], width)
+            self.assertEqual(len(data["games"]), 10, width)
+            for g in data["games"]:
+                for key in ("lobbyHowto", "lobbyTheme", "theme", "again", "back1", "back2"):
+                    self.assertTrue(g[key], (width, g["id"], key))
+                self.assertIn(g["ended"], ("win", "lose", "draw"), (width, g["id"]))
+                self.assertFalse(g["overflow"], (width, g["id"]))
+                self.assertEqual(g["newErrors"], [], (width, g["id"]))
+        self.assertEqual(self.r["errors"], [])
+
+    def test_invalid_moves(self):
+        s = self.r["sealedInvalid"]
+        for k in ("neg", "over", "empty", "frac"):
+            self.assertTrue(s[k]["err"] and s[k]["still"], k)
+        self.assertFalse(s["ok"]["still"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class FavoritesTests(unittest.TestCase):
+    """P2: favoriler ekle/kaldır/yeniden aç; aynı oyuncu iki kez eklenmez; aynı ad farklı kimlik ayrı kalır (simülasyon)."""
+
+    def test_favorites(self):
+        r = node_json("favorites.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["add"], {"count": 1, "viaName": True, "viaTm": True})
+        self.assertEqual(r["reopen"], {"count": 1, "fav": True})
+        self.assertEqual(r["remove"], 0)
+        self.assertEqual(r["legacyDedupe"], ["Victor Osimhen", "Mauro Icardi"])
+        self.assertEqual(r["sameNameDifferentTm"], 2)
+        self.assertEqual(r["league"], {"twice": True, "after": 0})
