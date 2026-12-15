@@ -330,3 +330,20 @@ class StaticContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class SeasonStatsBackgroundTests(unittest.TestCase):
+    """Görev 14: arka plan sezon toplamı adımı (veritabanı/R2 sahte; simülasyon)."""
+
+    def test_step_order_r2_and_errors(self):
+        r = node_json("season_step.mjs", WORKER, playwright=False)
+        self.assertEqual(r["order"], ["eng.1", "tur.1", "aus.1"])
+        for k in ("skipsUnknownYear", "idleWhenFresh", "r2OnlyFromLeagueFolder", "noR2ForUnmappedLeague", "errorRecorded", "errorKeepsDoneTime"):
+            self.assertTrue(r[k], k)
+
+    def test_worker_routes_present(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('p === "/player-season-pitch"', src)
+        self.assertIn('p === "/version"', src)
+        self.assertIn("await pitchSeasonStatsStep(env, state)", src)

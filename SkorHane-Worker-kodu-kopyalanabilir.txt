@@ -13072,6 +13072,48 @@ function pitchCronFillQueue(queue, codes, pointer, size = 4) {
   }
   return rrPos;
 }
+// Görev 14: oyuncuların güncel sezon toplamları (maç, ilk 11, dakika, gol, asist, kart) arka planda hesaplanır.
+// Kaynak PitchAPI maç deposudur (sk_pitch_matches); hesap veritabanında, maç kimliğine göre BAŞTAN yapılır (çift sayım yok).
+// Her tikte en fazla 1 lig: yeni maç yazılan lig önceliklidir, yoksa sıradaki lig. Uygulama açık olmasa da çalışır.
+// R2 arşivindeki oyuncular için yalnız kimlik adayları (TM kimliği, ad, kulüp) gönderilir; R2 verisi kopyalanmaz.
+const PITCH_TO_R2_ARCHIVE = { "aus.1": "AUS1", "cze.1": "TS1", "den.1": "DK1", "cro.1": "KR1", "isr.1": "ISR1", "mex.1": "MEXA", "pol.1": "PL1", "rou.1": "RO1", "gre.1": "GR1", "ger.2": "L2" };
+async function pitchSeasonStatsStep(env, state) {
+  const codes = pitchCronLeagueCodes().filter(c => state.leagues && state.leagues[c] && Number(state.leagues[c].year));
+  if (!codes.length) return null;
+  const ss = state.seasonStats || (state.seasonStats = { i: 0, dirty: [], done: {} });
+  ss.dirty = (Array.isArray(ss.dirty) ? ss.dirty : []).filter(c => codes.includes(c));
+  ss.done = ss.done && typeof ss.done === "object" ? ss.done : {};
+  let code = ss.dirty.shift() || "";
+  if (!code) {
+    // Sıradaki lig; son 30 dakikada hesaplanmışsa ve yeni maç yoksa atlanır (gereksiz yük yok).
+    for (let k = 0; k < codes.length; k++) {
+      const c = codes[(Number(ss.i) + k) % codes.length];
+      if (!ss.done[c] || Date.now() - Date.parse(ss.done[c]) > 30 * 60e3) { code = c; ss.i = (Number(ss.i) + k + 1) % codes.length; break; }
+    }
+  }
+  if (!code) return null;
+  const year = Number(state.leagues[code].year);
+  let extra = [];
+  const r2code = PITCH_TO_R2_ARCHIVE[code];
+  if (r2code) {
+    try {
+      const map = await r2ArchivePlayerMap(env);
+      for (const [id, entries] of Object.entries(map || {})) for (const e of entries || []) if (e && e.l === r2code && e.n) extra.push({ tm_id: String(id), name: String(e.n), club: String(e.cn || "") });
+    } catch (_) { extra = []; }
+  }
+  const t0 = Date.now();
+  try {
+    const out = await profileDbRpc(env, "sk_player_season_tick", { p_code: code, p_year: year, p_extra: extra });
+    ss.done[code] = new Date().toISOString();
+    ss.last = Object.assign({ at: ss.done[code], wallMs: Date.now() - t0 }, out && typeof out === "object" ? out : {});
+    ss.lastError = "";
+    return ss.last;
+  } catch (error) {
+    ss.lastError = code + ": " + monSafeText(error && error.message || error, 160);
+    ss.lastErrorAt = new Date().toISOString();
+    return null;
+  }
+}
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
   const key = "pitch:cron-state:v2";
@@ -13123,12 +13165,15 @@ async function pitchCronTick(env) {
       state.last = { code, ingested: r.ingested, remaining: r.remaining, at: st.at };
       if (r.refreshed > 0) { st.refreshedTotal = (Number(st.refreshedTotal) || 0) + r.refreshed; st.lastRefreshAt = st.at; state.refreshedTotal = (Number(state.refreshedTotal) || 0) + r.refreshed; }
       if (r.refreshSkipped > 0) st.refreshSkipped = (Number(st.refreshSkipped) || 0) + r.refreshSkipped;
+      if (r.ingested > 0 || r.refreshed > 0) { const ss = state.seasonStats || (state.seasonStats = { i: 0, dirty: [], done: {} }); ss.dirty = [...new Set([code, ...(ss.dirty || [])])].slice(0, 60); }
       if (r.ingested > 0 || r.refreshed > 0) break; // bu dakikanın alt istek bütçesi bu ligde kullanıldı
     } catch (error) {
       st.error = monSafeText(error && error.message || error, 160); st.errorAt = st.at;
       state.remaining[code] = 0; state.lastError = code + ": " + st.error;
     }
   }
+  // Oyuncu sezon toplamları (1 veritabanı çağrısı; R2 dizini önbellekten). Alt istek bütçesi kalmadıysa bu tik atlanır.
+  if (used() <= BUDGET - 3) { try { await pitchSeasonStatsStep(env, state); } catch (_) {} }
   state.leagueCount = codes.length;
   state.seenCount = codes.filter(c => state.leagues[c] && state.leagues[c].at).length;
   try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
@@ -13147,6 +13192,10 @@ export default {
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     try {
       let res;
+      if (p === "/version") {
+        // Canlıdaki Worker'ın hangi commit'ten yayınlandığı (yayın iş akışı BUILD_SHA değişkenini verir).
+        return json({ sha: String(env.BUILD_SHA || "") || null, worker: "skor3" }, 200, { "Cache-Control": "no-store" });
+      }
       if (p === "/diag/pitch") {
         // Kalite denetimi için salt okuma tanılama ucu. Yalnız INGEST_TOKEN başlıkta gelirse çalışır; aksi hâlde 404.
         const want = String(env.INGEST_TOKEN || ""), got = String(request.headers.get("x-skorhane-ingest") || "");
@@ -13362,6 +13411,16 @@ export default {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
         if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
         return await getPlayerProfileWithEdgeCache(request.url, env, tmId, executionCtx);
+      } else if (p === "/player-season-pitch") {
+        // Kariyer sekmesi: güncel sezonun PitchAPI maç verisinden hesaplanan toplamları (arka planda güncellenir).
+        const tmId = String(q.get("tm") || "").replace(/\D/g, "");
+        if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
+        res = await cached("player-season-pitch:v1:" + tmId, async () => {
+          const rows = await profileDbRpc(env, "sk_player_pitch_season", { p_tm_id: tmId });
+          let coverage = {};
+          try { const st = await persistGet(env, "pitch:cron-state:v2"); const lg = st && st.body && st.body.leagues || {}; for (const r of Array.isArray(rows) ? rows : []) { const x = lg[r.league]; if (x) coverage[r.league] = { completed: Number(x.completed) || null, stored: Number(x.stored) || null }; } } catch (_) {}
+          return { body: { tm: tmId, rows: Array.isArray(rows) ? rows : [], coverage, source: "PitchAPI maç verisi (SkorHane deposu)" }, ttl: 300 };
+        });
       } else if (p === "/player-profile-batch") {
         const ids = String(q.get("ids") || "").split(",").map(value => value.trim()).filter(Boolean);
         if (!ids.length || ids.length > 8 || ids.some(value => !/^\d{1,20}$/.test(value))) {
