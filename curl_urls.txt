@@ -1,1 +1,3 @@
-/version
+/roster?code=&id=&af=&tsdb=&name=Galatasaray&season=2026
+/roster?code=&id=&af=&tsdb=&name=Fenerbah%C3%A7e&season=2026
+/team?code=&id=&name=Galatasaray&season=2026
