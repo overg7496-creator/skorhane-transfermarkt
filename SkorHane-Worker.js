@@ -152,6 +152,14 @@ async function cached(key, producer) {
 // ---------- İzleme (sağlayıcı sağlığı + canlı veri güncelliği) ----------
 // Ücretsiz altyapıyla: sayaçlar isolate belleğinde dakika kovalarında toplanır; en fazla dakikada bir kez TEK bir
 // Supabase RPC çağrısıyla (sk_monitor_record) yazılır. Hata metinlerinden anahtar/token ve sorgu dizesi temizlenir.
+// Ölçüm: isolate içindeki toplam alt istek (fetch) sayacı. Yanıtta X-Subrequests başlığı = bu isteğin başından beri yapılan
+// fetch sayısı (aynı isolate'te eşzamanlı istekler varsa üst sınırdır). Cloudflare ücretsiz plan sınırı 50.
+const SUBREQ = { n: 0 };
+if (typeof globalThis.fetch === "function" && !globalThis.__skSubreqWrapped) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = function (...args) { SUBREQ.n++; return originalFetch.apply(this, args); };
+  globalThis.__skSubreqWrapped = true;
+}
 const MON = { buckets: new Map(), lastFlush: Date.now(), flushing: false, env: null, quota: null, startedAt: Date.now() };
 const LIVE_TRACK = new Map(); // maç kimliği -> { sig, changedAt, seenAt, ... }
 let LIVE_DIRTY = false;
@@ -266,6 +274,38 @@ function applyFinalGuard(list) {
   }
   if (FINAL_SEEN.size > 4000) FINAL_SEEN.delete(FINAL_SEEN.keys().next().value);
   return list;
+}
+// Sorun D (biten maç canlı kalıyor): ESPN skor tablosu alınamayınca (403) son iyi liste gösteriliyor ve o anda biten maç
+// "canlı" kalıyordu. Başlama saatinden 100 dk sonra hâlâ eski (sağlayıcıdan güncellenemeyen) veriyle canlı görünen maçlar
+// için PitchAPI'nin o günkü maç listesine (tek, önbellekli istek) bakılır; maç orada bitmiş görünüyorsa resmi bitiş durumu
+// ve skoru kullanılır. Eşleşme iki takım adıyla yapılır; emin olunamazsa hiçbir şey değiştirilmez.
+async function crossCheckStaleLive(env, list, date) {
+  try {
+    const now = Date.now();
+    const suspects = (list || []).filter(m => {
+      const f = m && m.fixture || {}, st = String(f.status && f.status.short || "");
+      const k = Date.parse(f.date || "");
+      return SB_LIVE.includes(st) && f.dataStale && Number.isFinite(k) && now - k > 100 * 60e3 && !String(f.id || "").startsWith("p:");
+    });
+    if (!suspects.length || !pitchApiKey(env)) return;
+    const dayResult = await cached("pitch:date:" + date + ":all:v2", async () => ({ body: await pitchApiJSON(env, "/v1/date/" + encodeURIComponent(date) + "?status=all"), ttl: 300 }));
+    const day = pitchUnwrapList(dayResult.body, ["matches"]);
+    for (const m of suspects) {
+      const h = m.teams && m.teams.home && m.teams.home.name, a = m.teams && m.teams.away && m.teams.away.name;
+      const hits = day.filter(x => pitchTeamNameMatches(h, (x.home_team || {}).name) && pitchTeamNameMatches(a, (x.away_team || {}).name));
+      if (hits.length !== 1) continue;
+      const x = hits[0], st = pitchMatchStatus(x.status);
+      if (!FINAL_SET.includes(st)) continue;
+      const rawH = x.score_home ?? x.home_score ?? (x.score && x.score.home), rawA = x.score_away ?? x.away_score ?? (x.score && x.score.away);
+      const hs = rawH == null || rawH === "" ? NaN : Number(rawH), as = rawA == null || rawA === "" ? NaN : Number(rawA);
+      // Resmî skor yoksa eski skorla "bitti" göstermek yanlış sonuç demektir; hiçbir şey değiştirilmez.
+      if (!Number.isFinite(hs) || !Number.isFinite(as)) continue;
+      m.fixture.status = { ...m.fixture.status, short: st, elapsed: null, statusSource: "PitchAPI" };
+      delete m.fixture.dataStale; delete m.fixture.staleSince; delete m.fixture.staleReason;
+      m.goals = { home: hs, away: as };
+      FINAL_SEEN.set(String(m.fixture.id), { short: st, goals: m.goals ? { ...m.goals } : null, at: now });
+    }
+  } catch (_) {}
 }
 function markListStale(list, sinceMs) {
   const since = new Date(sinceMs || Date.now()).toISOString();
@@ -690,6 +730,7 @@ async function dayList(env, date, part) {
   }
   const out = dedupeDayFixtures(per.flat().concat(lowerDivisionFixtures,pitchTff1Fixtures));
   applyFinalGuard(out);
+  await crossCheckStaleLive(env, out, date);
   if (date === todayTR) liveTrackFixtures(out);
   out.failedLeagues = failedLeagues;
   out.staleLeagues = staleLeagues;
@@ -12875,6 +12916,7 @@ export default {
   },
   async fetch(request, env, executionCtx) {
     CUR_CTX = executionCtx || null; MON.env = env;
+    const subreqStart = SUBREQ.n;
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url), p = url.pathname, q = url.searchParams;
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
@@ -13879,7 +13921,7 @@ export default {
         res=await cachedPersistSWR(env,"pitch:team-standings:v11:"+code+":"+year,async()=>{
           const data=await pitchTeamStandingsForCode(env,code,year);
           await pitchApplyStandingZones(env,code,year,data.tables);
-          try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"");}catch(_){}
+          if(SUBREQ.n-subreqStart<30){try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"");}catch(_){}}
           return {body:data,ttl:year===seasonStartYear()?180:1800};
         });
       } else if (p === "/pitch-league-history") {
@@ -14118,7 +14160,9 @@ export default {
               body.tables=pitchTable.tables||[];body.tableType=pitchTable.tableType||"";
               body.tableMessage=pitchTable.message||"";body.standingsSource="PitchAPI"; } catch (_) {}
           }
-          if (Array.isArray(body.tables) && body.tables.length) await enrichStandingsTeamLogos(env,body.tables,META[code]&&META[code][3]||"");
+          // Logo zenginleştirmesi alt istek bütçesi yeterse yapılır; yoksa yanıt kalıcı önbelleğe yazılabilsin diye atlanır
+          // (logolar zaten sağlayıcıdan geliyor; eksik birkaç logo baş harfle gösterilir).
+          if (Array.isArray(body.tables) && body.tables.length && SUBREQ.n - subreqStart < 30) await enrichStandingsTeamLogos(env,body.tables,META[code]&&META[code][3]||"");
           const leaderFailed = !!(body.errors && (body.errors.goals || body.errors.assists));
           return { body, ttl: leaderFailed ? 20 : year===seasonStartYear()?90:900 };
         });
@@ -14152,7 +14196,7 @@ export default {
       } else {
         return json({ error: "Bilinmeyen adres" }, 404);
       }
-      return json(res.body, 200, { "X-Cache": res.state });
+      return json(res.body, 200, { "X-Cache": res.state, "X-Subrequests": String(SUBREQ.n - subreqStart) });
     } catch (e) {
       const route=String(p||"unknown").slice(0,100);
       const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2,8);

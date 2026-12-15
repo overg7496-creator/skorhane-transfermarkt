@@ -157,6 +157,26 @@ class IngestLineTests(unittest.TestCase):
         self.assertEqual(r["extended"], [40, 28, 20, 2, 1])
 
 
+class StaleLiveCrossCheckTests(unittest.TestCase):
+    def test_stale_live_match_finishes_only_with_official_pitch_result(self):
+        r = node_json("stale_live_crosscheck.mjs", WORKER, playwright=False)
+        self.assertEqual(r["finished"], "FT 2-0 stale=false src=PitchAPI calls=1")
+        self.assertEqual(r["still_live"], "2H")
+        self.assertEqual(r["no_request_when_not_needed"], 0)
+        self.assertEqual(r["no_match"], "2H")
+        self.assertEqual(r["null_score_kept"], "2H 1-0")
+        self.assertEqual(r["provider_error"], "2H")
+        self.assertEqual(r["no_key_calls"], 0)
+        self.assertTrue(r["final_seen"])
+
+
+@unittest.skipUnless(os.environ.get("SK_CHAOS") == "1", "uzun süren kaos testi; SK_CHAOS=1 ile çalışır")
+class ChaosScreenTests(unittest.TestCase):
+    def test_screens_survive_provider_errors_and_widths(self):
+        r = node_json("chaos_screens.js", HTML)
+        self.assertEqual(r["failed"], 0, r["failures"])
+
+
 class StaticContractTests(unittest.TestCase):
     def test_cron_budget_and_swr(self):
         w = WORKER.read_text(encoding="utf-8")
@@ -164,6 +184,8 @@ class StaticContractTests(unittest.TestCase):
         self.assertIn('cachedPersistSWR(env, "league:v10:"', w)
         self.assertIn('cachedPersistSWR(env,"pitch:team-standings:v11:"', w)
         self.assertIn("attachNationalCareer(env, tmId, body)", w)
+        self.assertIn("await crossCheckStaleLive(env, out, date);", w)
+        self.assertIn('"X-Subrequests"', w)
 
 
 if __name__ == "__main__":
