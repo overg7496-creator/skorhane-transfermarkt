@@ -210,6 +210,39 @@ class CronQueueTests(unittest.TestCase):
         self.assertIn('await profileDbRpc(env, "sk_db_size", {})', w)
 
 
+class NameIdentityTests(unittest.TestCase):
+    def test_turkish_letters_and_same_name_players(self):
+        r = node_json("name_identity.mjs", WORKER, playwright=False)
+        self.assertEqual(r["norm"], ["firatcan uzum", "martin odegaard", "irfan can kahveci", "baris alper yilmaz", "kasimpasa"])
+        self.assertEqual(r["firat"], "508994")
+        self.assertEqual(r["twinsWithTeam"], "1")
+        self.assertIsNone(r["twinsNoTeam"])  # takım bilinmiyorsa aynı adlı iki oyuncudan biri tahmin edilmez
+        self.assertEqual(r["pickByTeam"], ["p_A"])
+        self.assertEqual(r["pickByLeague"], ["p_B"])
+        self.assertEqual(r["pickNewest"], ["p_B"])
+        self.assertEqual(r["singlePidKept"], 2)
+
+    def test_team_season_summary_uses_team_data_and_league_rank(self):
+        r = node_json("team_season.mjs", WORKER, playwright=False)
+        self.assertTrue(r["gsAvail"])
+        self.assertEqual(r["gsTeam"], "Galatasaray")
+        self.assertIn("goals_pm:1/6", r["gsStrengths"])
+        self.assertEqual(r["gsWeak"], 0)
+        self.assertFalse(r["passAccOnlyWhenCovered"])
+        self.assertIn("conceded_pm", r["samWeak"])
+        self.assertFalse(r["noneAvail"])
+
+    def test_client_name_only_recent_and_comparison_search(self):
+        html = open(HTML, encoding="utf-8").read()
+        self.assertIn("const nameOnly=!tmId&&!pitchId&&!!String(my.it.name||'').trim();", html)
+        self.assertIn("compareFetchWithRetry('/tm-search?q='", html)
+        self.assertIn("if(!comparisonState||comparisonState.request!==request)return;overlay.querySelector", html)
+        self.assertIn("COMPARE_POSITION_METRICS", html)
+        self.assertIn("h+=renderTeamSeasonSummaryHTML(cur);", html)
+        # Türkçe ı ve benzeri harfler hiçbir ad anahtarında boşluğa dönüşmemeli
+        self.assertNotIn(".toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g,' ')", html)
+
+
 class FixturePartBudgetTests(unittest.TestCase):
     def test_small_fixture_parts_stay_under_half_the_cloudflare_limit(self):
         r = node_json("fixtures_subrequests.mjs", WORKER, playwright=False)
