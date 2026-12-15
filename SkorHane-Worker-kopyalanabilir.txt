@@ -2568,6 +2568,10 @@ function normalizedSeasons(league) {
     }
     const raw = String(value).trim().replace(/[–—−]/g, "/").replace(/\s+/g, "");
     if (!raw) return;
+    // Denetim (gerçek PitchAPI yanıtı, 15 Ara): takvim yılı liglerinde sağlayıcı sezonu "2026" verir (Şili, Kolombiya, Ekvador,
+    // Venezuela, Kanada, Brezilya...). Tek yıl eskiden "2026/2027"ye çevriliyordu; bu değerle istenen maç listesi PitchAPI'de
+    // HTTP 400 "Futbol verisi şu anda alınamadı" döndürüyordu (aynı lig season=2026 ile 200 dönüyor). Tek yıl olduğu gibi korunur.
+    if (/^(?:19|20)\d{2}$/.test(raw)) { values.push(raw); return; }
     const shortened = soccerDataSeason(raw) || raw;
     // The API expects a full end year for cross-year leagues (2026/2027),
     // even when catalogue payloads use the compact label 2026/27.
@@ -11002,6 +11006,11 @@ const PITCH_STAT_METRICS = {
   saves:        { source: "advancedPlayers", goalkeeperOnly: true, label: "Kaleci kurtarışları" },
   appearances:  { source: "players", keys: ["appearances", "matches_played", "games_played"], appearanceCount: true, label: "Oynanan maç" },
   minutes:      { source: "players", keys: ["minutes", "minutes_played"], label: "Dakika" },
+  touches:      { source: "store", label: "Topla buluşma" },
+  passes:       { source: "store", label: "Pas" },
+  accuratePasses:{ source: "store", label: "İsabetli pas" },
+  fouls:        { source: "store", label: "Yapılan faul" },
+  fouled:       { source: "store", label: "Maruz kalınan faul" },
   // Maç taramasıyla hesaplanamayan, Transfermarkt/Supabase'den gelen toplamlar.
   starts:        { source: "db", label: "İlk 11" },
   goalsConceded: { source: "db", label: "Yenen gol (kaleci)" },
@@ -11081,7 +11090,7 @@ function pitchMatchStatsCacheTtl(match, historicalTtl=21600) {
 // ===== PitchAPI kalıcı maç deposu (Supabase sk_pitch_matches) =====
 // Her bitmiş maç bir kez işlenip sıkıştırılmış satırlar olarak saklanır. Lig istatistikleri, haftanın takımı
 // ve oyuncu profili buradan tek sorguyla okunur; böylece Worker'ın 50 alt istek sınırı ve yavaşlık sorunu ortadan kalkar.
-const PITCH_STORE_METRICS = new Set(["rating","appearances","minutes","goals","assists","yellow","red","keypasses","xg","xa","shots","shotsOnTarget","dribbles","tackles","interceptions","clearances","recoveries","duels","aerials","saves"]);
+const PITCH_STORE_METRICS = new Set(["rating","appearances","minutes","goals","assists","yellow","red","keypasses","xg","xa","shots","shotsOnTarget","dribbles","tackles","interceptions","clearances","recoveries","duels","aerials","saves","touches","passes","accuratePasses","fouls","fouled"]);
 const PITCH_STORE_CODE = /^[a-z0-9]{2,6}(\.[a-z0-9]{1,12}){1,2}$/i;
 function pitchStoreBroadRole(value) {
   const pos = pitchNormalizeLineupPosition(value);
@@ -11090,6 +11099,22 @@ function pitchStoreBroadRole(value) {
   if (/^(MF|MID|DM|CDM|CM|AM|CAM|LM|RM|RDM|LDM|LCM|RCM|RAM|LAM)$/.test(pos)) return "MF";
   if (/^(FW|FWD|ST|CF|SS|LW|RW|LWF|RWF|RCF|LCF)$/.test(pos)) return "FW";
   return "";
+}
+// "fractionWithPercentage" türündeki istatistikten (ör. isabetli pas 20/28) isabetli ve toplam değerleri çıkarır.
+function pitchStatPair(row, keys) {
+  const wanted = new Set((keys || []).map(pitchNorm));
+  const groups = Array.isArray(row && row.stats) ? row.stats : [];
+  for (const g of groups) {
+    const stats = g && g.stats && typeof g.stats === "object" ? g.stats : {};
+    for (const [label, item] of Object.entries(stats)) {
+      if (!item || typeof item !== "object") continue;
+      if (!wanted.has(pitchNorm(item.key || "")) && !wanted.has(pitchNorm(label))) continue;
+      const st = item.stat && typeof item.stat === "object" ? item.stat : item;
+      const a = st.value == null || st.value === "" ? null : Number(st.value), t = st.total == null || st.total === "" ? null : Number(st.total);
+      return { accurate: Number.isFinite(a) ? a : null, total: Number.isFinite(t) ? t : null };
+    }
+  }
+  return { accurate: null, total: null };
 }
 async function pitchCompactMatchLines(env, match) {
   const id = String(match && (match.id || match.match_id || match.matchId) || "");
@@ -11103,6 +11128,22 @@ async function pitchCompactMatchLines(env, match) {
     }),
     pitchApiJSONRetry(env, "/v1/matches/" + encodeURIComponent(id) + "/lineups").catch(() => ({})),
   ]);
+  // Kartlar oyuncu istatistiğinde gelmiyor (gerçek yanıt: players listesinde kart alanı yok); eskiden 0 kaydediliyordu ve
+  // keşif merkezindeki sarı/kırmızı kart sıralaması hep boştu. Kartlar maç olaylarından sayılır; olaylar alınamazsa
+  // 0 değil "bilinmiyor" (null) kaydedilir.
+  const eventsBody = await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(id) + "/events").catch(() => null);
+  const cardByKey = new Map();
+  if (eventsBody) {
+    const teamsRef = [{ id: String(home.id || "") }, { id: String(away.id || "") }];
+    for (const ev of pitchUnwrapList(eventsBody, ["events"])) {
+      const e = pitchEventToApp(ev, teamsRef);
+      if (!e || e.type !== "Card" || !e.player || !e.player.name) continue;
+      const k = String(e.team && e.team.id || "") + "|" + pitchNorm(e.player.name);
+      const c = cardByKey.get(k) || { y: 0, r: 0 };
+      if (e.detail === "Second Yellow") { c.y++; c.r++; } else if (e.detail === "Red Card") c.r++; else if (e.detail === "Yellow Card") c.y++;
+      cardByKey.set(k, c);
+    }
+  }
   const standardRows = pitchUnwrapList(playersBody, ["players", "player_stats", "statistics"]);
   const advancedRows = pitchUnwrapList(advancedBody, ["players", "player_stats", "statistics"]);
   if (standardRows.length + advancedRows.length < 10) throw new Error("Oyuncu istatistikleri henüz yayımlanmamış");
@@ -11112,15 +11153,20 @@ async function pitchCompactMatchLines(env, match) {
   // Kadro rolleri ve ilk 11
   const root = lineupBody && (lineupBody.data || lineupBody) || {}, raw = root.lineups || root;
   const roleById = new Map(), roleByName = new Map(), starterIds = new Set(), starterNames = new Set();
+  // Denetim (gerçek veri, m_1149TE): iki takımda aynı adlı iki FARKLI oyuncu vardı (deplasmanda ilk 11 "Víctor Guzmán",
+  // ev sahibinde yedek "Víctor Guzmán"). Ad eşleşmesi takımdan bağımsız yapıldığı için yedek oyuncu ilk 11 sayılıyor ve
+  // maçta 23 "ilk 11" oluşuyordu. Ad yedeği artık yalnız AYNI takımda geçerli (anahtar: takım kimliği + ad).
   for (const sideKey of ["home", "away"]) {
     const side = raw[sideKey] || raw[sideKey + "_team"] || raw[sideKey + "Team"] || raw[sideKey + "_lineup"] || raw[sideKey + "Lineup"] || {};
+    const sideTeamId = String((sideKey === "home" ? home.id : away.id) || "");
     for (const entry of pitchLineupStarters(side)) {
       const player = entry && entry.player && typeof entry.player === "object" ? { ...entry, ...entry.player } : (entry || {});
       const pid = String(player.player_id || player.id || ""), name = String(player.name || player.full_name || player.short_name || "");
       const rawPos = player.position && typeof player.position === "object" ? (player.position.short_name || player.position.shortName || player.position.abbreviation || player.position.name || player.position.label) : player.position;
       const role = pitchStoreBroadRole(rawPos || player.position_name || player.positionName || player.role || "");
-      if (pid) starterIds.add(pid); if (name) starterNames.add(pitchNorm(name));
-      if (role) { if (pid) roleById.set(pid, role); if (name) roleByName.set(pitchNorm(name), role); }
+      const nameKey = sideTeamId + "|" + pitchNorm(name);
+      if (pid) starterIds.add(pid); if (name) starterNames.add(nameKey);
+      if (role) { if (pid) roleById.set(pid, role); if (name) roleByName.set(nameKey, role); }
     }
   }
   const advById = new Map(), advByName = new Map();
@@ -11130,7 +11176,25 @@ async function pitchCompactMatchLines(env, match) {
   // Gelişmiş satır, aynı takımda aynı isimli standart satır varsa ayrı oyuncu olarak eklenmez (advByName ile birleşir).
   const sameKey = row => teamIdOf(row) + "|" + pitchNorm(nameOf(row));
   const merged = standardRows.slice(), seen = new Set(standardRows.map(pidOf)), seenName = new Set(standardRows.map(sameKey));
-  for (const row of advancedRows) { const pid = pidOf(row); if (pid && !seen.has(pid) && !seenName.has(sameKey(row))) { merged.push(row); seenName.add(sameKey(row)); } }
+  // Denetim (veritabanı taraması, 15 Ara): gelişmiş listede aynı oyuncu çoğu zaman TAM adıyla ve başka kimlikle geliyor
+  // ("Javon East" / "Javon Romario East", "John Hilton" / "John Kenneth Hilton"). Aynı takımda, soyadı aynı ve kısa adın her
+  // parçası uzun adda (eşit ya da önek olarak) geçiyorsa aynı oyuncu sayılır. İkiz kardeşler gibi farklı ikinci ada sahip
+  // oyuncular ("Bung Hua" / "Bung Meng Freimann") bu kurala uymadığı için ayrı kalır.
+  const tokens = n => pitchNorm(n).split(" ").filter(Boolean);
+  const nameVariant = (a, b) => {
+    const ta = tokens(a), tb = tokens(b); if (ta.length < 2 || tb.length < 2) return false;
+    if (ta[ta.length - 1] !== tb[tb.length - 1]) return false;
+    const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+    if (short.length === long.length) return false;
+    const hit = t => long.some(x => x === t || (t.length >= 3 && (x.startsWith(t) || t.startsWith(x))));
+    return short.every(hit) && hit(short[0]) && (long[0] === short[0] || long[0].startsWith(short[0]) || short[0].startsWith(long[0]));
+  };
+  for (const row of advancedRows) {
+    const pid = pidOf(row); if (!pid || seen.has(pid) || seenName.has(sameKey(row))) continue;
+    const twin = standardRows.find(std => teamIdOf(std) === teamIdOf(row) && nameVariant(nameOf(std), nameOf(row)));
+    if (twin) { if (!advById.has(pidOf(twin))) advById.set(pidOf(twin), row); continue; }
+    merged.push(row); seenName.add(sameKey(row));
+  }
   const ratingKeys = ["rating", "rating_title", "average_rating"];
   const validRating = value => { const n = Number(value); return value != null && Number.isFinite(n) && n > 0 && n <= 10 ? Number(n.toFixed(2)) : null; };
   let anyOfficial = merged.some(row => validRating(pitchMetricValue(row, ratingKeys)) != null || validRating(pitchMetricValue(advById.get(pidOf(row)) || {}, ratingKeys)) != null);
@@ -11147,9 +11211,12 @@ async function pitchCompactMatchLines(env, match) {
     const minutes = num(pitchMetricValue(row, ["minutes", "minutes_played"]));
     const goals = num(pitchMetricValue(row, ["goals", "goal", "goals_scored", "scored"])) || 0;
     const assists = num(pitchMetricValue(row, ["assists", "assist", "goal_assists", "assists_made"])) || 0;
-    const yellow = num(pitchMetricValue(row, ["yellow_cards", "yellow_card", "yellow"])) || 0;
-    const red = num(pitchMetricValue(row, ["red_cards", "red_card", "red"])) || 0;
-    const started = row.is_starting === true || row.is_starter === true || row.starting === true || row.started === true || row.is_starting === 1 || row.is_starter === 1 || starterIds.has(pid) || starterNames.has(pitchNorm(name));
+    const rowTeamId = teamIdOf(row);
+    const cardsFromEvents = eventsBody ? (cardByKey.get(rowTeamId + "|" + pitchNorm(name)) || { y: 0, r: 0 }) : null;
+    const yellowRaw = num(pitchMetricValue(row, ["yellow_cards", "yellow_card", "yellow"])), redRaw = num(pitchMetricValue(row, ["red_cards", "red_card", "red"]));
+    const yellow = yellowRaw != null ? yellowRaw : cardsFromEvents ? cardsFromEvents.y : null;
+    const red = redRaw != null ? redRaw : cardsFromEvents ? cardsFromEvents.r : null;
+    const started = row.is_starting === true || row.is_starter === true || row.starting === true || row.started === true || row.is_starting === 1 || row.is_starter === 1 || starterIds.has(pid) || starterNames.has(rowTeamId + "|" + pitchNorm(name));
     const hadActivity = activityKeys.some(key => { const v = pitchMetricValue(row, [key]); return v != null && Number(v) > 0; });
     let official = validRating(pitchMetricValue(row, ratingKeys));
     if (official == null && advRow) official = validRating(pitchMetricValue(advRow, ratingKeys));
@@ -11170,13 +11237,17 @@ async function pitchCompactMatchLines(env, match) {
       if (v == null && stdKeys[metric]) v = num(pitchMetricValue(row, stdKeys[metric]));
       return v;
     };
+    const passPair = pitchStatPair(row, ["accurate_passes", "accurate passes"]);
     const rawPosition = row.position || row.position_name || row.positionName || (row.player && (row.player.position || row.player.position_name)) || "";
     const posText = rawPosition && typeof rawPosition === "object" ? (rawPosition.short_name || rawPosition.shortName || rawPosition.abbreviation || rawPosition.name || rawPosition.label || "") : String(rawPosition || "");
-    const role = roleById.get(pid) || roleByName.get(pitchNorm(name)) || "";
+    const role = roleById.get(pid) || roleByName.get(rowTeamId + "|" + pitchNorm(name)) || "";
     const isGk = pitchIsGoalkeeper(row) || role === "GK" ? 1 : 0;
     lines.push([pid, name, tid, role, String(posText).slice(0, 24), minutes, official, estimated, goals, assists, yellow, red, started ? 1 : 0,
       adv_("keypasses"), adv_("xg"), adv_("xa"), adv_("shots"), adv_("shotsOnTarget"), adv_("dribbles"), adv_("tackles"), adv_("interceptions"),
-      adv_("clearances"), adv_("recoveries"), adv_("duels"), adv_("aerials"), adv_("saves"), isGk, appeared ? 1 : 0]);
+      adv_("clearances"), adv_("recoveries"), adv_("duels"), adv_("aerials"), adv_("saves"), isGk, appeared ? 1 : 0,
+      // 28 topla buluşma, 29 pas denemesi, 30 isabetli pas, 31 yaptığı faul, 32 maruz kaldığı faul (gerçek yanıt anahtarları:
+      // touches, accurate_passes {value, total}, fouls, was_fouled). Önceden API'de olup kaydedilmiyordu. Yoksa null.
+      num(pitchMetricValue(row, ["touches"])), passPair.total, passPair.accurate, num(pitchMetricValue(row, ["fouls", "fouls_committed"])), num(pitchMetricValue(row, ["was_fouled", "fouls_drawn", "fouls_won"]))]);
   }
   if (lines.length < 10) throw new Error("Oyuncu satırı yetersiz");
   return lines;
@@ -11249,6 +11320,8 @@ async function pitchStorePlayerMatches(env, playerId, playerName, code, year, li
       mk("defence", "Savunma", [metric("tackles", "Tackles", num(l[19])), metric("interceptions", "Interceptions", num(l[20])),
         metric("clearances", "Clearances", num(l[21])), metric("recoveries", "Recoveries", num(l[22])), metric("duels_won", "Duels won", num(l[23])),
         metric("aerial_duels_won", "Aerial duels won", num(l[24]))]),
+      mk("passing", "Pas ve top", [metric("touches", "Touches", num(l[28])), metric("passes", "Passes", num(l[29])), metric("accurate_passes", "Accurate passes", num(l[30])),
+        metric("fouls_committed", "Fouls committed", num(l[31])), metric("was_fouled", "Was fouled", num(l[32]))]),
       ...(l[26] ? [mk("goalkeeping", "Kaleci", [metric("saves", "Saves", num(l[25]))])] : []),
     ].filter(g => g.metrics.length);
     const rating = official != null ? official : est;

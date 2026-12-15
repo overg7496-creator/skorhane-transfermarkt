@@ -142,6 +142,21 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(r["after_close_videos_in_dom"], 0)
 
 
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class IngestLineTests(unittest.TestCase):
+    def test_lines_starters_duplicates_cards_extended_and_calendar_season(self):
+        r = node_json("ingest_lines.mjs", WORKER, playwright=False)
+        self.assertEqual(r["ingest"], "ingested 1 season 2026")
+        self.assertEqual(r["seasonsAsked"], ["2026"])
+        self.assertEqual((r["startersHome"], r["startersAway"]), (11, 11))
+        self.assertEqual(r["guzmanHomeStarter"], [0])
+        self.assertEqual(r["eastLines"], 1)
+        self.assertEqual(r["eastShots"], 3)
+        self.assertEqual(r["cardsAwayGuzman"], 1)
+        self.assertEqual(r["cardsEv2"], [2, 1])
+        self.assertEqual(r["extended"], [40, 28, 20, 2, 1])
+
+
 class StaticContractTests(unittest.TestCase):
     def test_cron_budget_and_swr(self):
         w = WORKER.read_text(encoding="utf-8")
