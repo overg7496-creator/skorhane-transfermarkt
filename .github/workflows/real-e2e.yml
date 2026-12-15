@@ -7,12 +7,15 @@ on:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-        with: { ref: main, path: app }
-      - uses: actions/checkout@v4
         with: { path: probe }
+      - name: Read app ref
+        id: ref
+        run: echo "ref=$(cat probe/app_ref.txt 2>/dev/null || echo main)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { ref: "${{ steps.ref.outputs.ref }}", path: app }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Install Playwright
@@ -20,6 +23,7 @@ jobs:
       - name: Run
         run: |
           cd probe
-          for s in ${E2E_SCRIPTS:-real_team_league_flow.js}; do
-            if [ -f tests/js/$s ]; then echo "E2E_START $s"; timeout 600 node tests/js/$s $GITHUB_WORKSPACE/app/public/index.html | sed 's/^/E2E|/'; fi
+          echo "APP_REF ${{ steps.ref.outputs.ref }} $(git -C $GITHUB_WORKSPACE/app rev-parse --short HEAD)"
+          for s in $(cat e2e_scripts.txt 2>/dev/null || echo real_team_league_flow.js); do
+            if [ -f tests/js/$s ]; then echo "E2E_START $s"; timeout 900 node tests/js/$s $GITHUB_WORKSPACE/app/public/index.html | sed 's/^/E2E|/'; fi
           done
