@@ -609,3 +609,18 @@ class GamesRedesignTests(unittest.TestCase):
         for k in ("neg", "over", "empty", "frac"):
             self.assertTrue(s[k]["err"] and s[k]["still"], k)
         self.assertFalse(s["ok"]["still"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class FavoritesTests(unittest.TestCase):
+    """P2: favoriler ekle/kaldır/yeniden aç; aynı oyuncu iki kez eklenmez; aynı ad farklı kimlik ayrı kalır (simülasyon)."""
+
+    def test_favorites(self):
+        r = node_json("favorites.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["add"], {"count": 1, "viaName": True, "viaTm": True})
+        self.assertEqual(r["reopen"], {"count": 1, "fav": True})
+        self.assertEqual(r["remove"], 0)
+        self.assertEqual(r["legacyDedupe"], ["Victor Osimhen", "Mauro Icardi"])
+        self.assertEqual(r["sameNameDifferentTm"], 2)
+        self.assertEqual(r["league"], {"twice": True, "after": 0})

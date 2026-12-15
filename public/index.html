@@ -8287,14 +8287,23 @@ let psTimer=null,psSeq=0;
 setTimeout(()=>{try{restoreSearchShowcase()}catch(_){}},0);
 setTimeout(()=>{const go=()=>{try{prefetchSearchShowcase()}catch(_){}};if(typeof requestIdleCallback==='function')requestIdleCallback(go,{timeout:15000});else go()},9000);
 const PLAYER_FAV_STORAGE_KEY='skorhane_player_favorites_v1';
-function readPlayerFavorites(){try{const value=JSON.parse(localStorage.getItem(PLAYER_FAV_STORAGE_KEY)||'[]');return Array.isArray(value)?value:[]}catch(_){return []}}
-function playerFavoriteId(item){return String(item&&(item.af||item.espn||item.tsdb||item.name)||'').trim()}
-function isPlayerFavorite(item){const id=playerFavoriteId(item);return !!id&&readPlayerFavorites().some(row=>String(row.id)===id)}
+function readPlayerFavorites(){try{const value=JSON.parse(localStorage.getItem(PLAYER_FAV_STORAGE_KEY)||'[]');return Array.isArray(value)?dedupePlayerFavorites(value):[]}catch(_){return []}}
+function playerFavoriteId(item){const tm=String(item&&item.tm||'').replace(/\D/g,'');return tm?'tm:'+tm:String(item&&(item.af||item.espn||item.tsdb||item.name)||'').trim()}
+// P2 (16 Ara): aynı oyuncu farklı ekrandan (Transfermarkt kimliğiyle / yalnız adla / ESPN kimliğiyle) favorilere eklenince
+// iki kayıt oluşabiliyordu. Kayıtlar Transfermarkt kimliği, sağlayıcı kimlikleri ve normalize adla eşleştirilir; tekrar oluşmaz.
+function playerFavoriteKeys(row){const k=new Set();if(!row)return k;const tm=String(row.tm||'').replace(/\D/g,'');if(tm)k.add('tm:'+tm);const id=String(row.id||'');if(/^tm:\d+$/.test(id))k.add(id);
+  for(const [p,v] of [['af',row.af],['espn',row.espn],['tsdb',row.tsdb]])if(v)k.add(p+':'+String(v));const nm=scoutNormText(row.name||(!/^(tm:)?\d+$/.test(id)?id:''));if(nm)k.add('n:'+nm);return k}
+function samePlayerFavorite(a,b){const ka=playerFavoriteKeys(a),kb=playerFavoriteKeys(b);const strong=[...ka].filter(x=>!x.startsWith('n:'));
+  if(strong.some(x=>kb.has(x)))return true;const tmA=[...ka].find(x=>x.startsWith('tm:')),tmB=[...kb].find(x=>x.startsWith('tm:'));if(tmA&&tmB)return false;
+  return [...ka].some(x=>x.startsWith('n:')&&kb.has(x))}
+function dedupePlayerFavorites(list){const out=[];for(const row of Array.isArray(list)?list:[]){if(!row)continue;const i=out.findIndex(x=>samePlayerFavorite(x,row));if(i<0)out.push(row);else out[i]=Object.assign({},row,out[i],{tm:out[i].tm||row.tm||'',photo:out[i].photo||row.photo||''})}return out}
+function isPlayerFavorite(item){const probe={...item,id:playerFavoriteId(item)};return readPlayerFavorites().some(row=>samePlayerFavorite(row,probe))}
 function togglePlayerFavorite(item){
   if(!item)return;
-  const saved=readPlayerFavorites(),id=playerFavoriteId(item),exists=saved.some(row=>String(row.id)===id);
-  const next=exists?saved.filter(row=>String(row.id)!==id):[...saved,{id,name:item.name||'',team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||'',tm:item.tm||'',af:item.af||'',espn:item.espn||'',tsdb:item.tsdb||'',slug:item.slug||'',wiki:item.wiki||''}];
+  const saved=dedupePlayerFavorites(readPlayerFavorites()),id=playerFavoriteId(item),probe={...item,id},exists=saved.some(row=>samePlayerFavorite(row,probe));
+  const next=exists?saved.filter(row=>!samePlayerFavorite(row,probe)):[...saved,{id,name:item.name||'',team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||'',tm:item.tm||'',af:item.af||'',espn:item.espn||'',tsdb:item.tsdb||'',slug:item.slug||'',wiki:item.wiki||''}];
   try{localStorage.setItem(PLAYER_FAV_STORAGE_KEY,JSON.stringify(next))}catch(_){}
+  if(window.__skScheduleCloud)window.__skScheduleCloud();
   if(cur&&cur.kind==='player')renderPlayer();
   if(cur&&cur.kind==='search')renderSearch();
 }
@@ -13081,8 +13090,8 @@ function pullCloud(){
   try{
     if((typeof state!=='undefined'?state:null)&&Array.isArray(sk.favLeagues)){for(const k of sk.favLeagues)state.favLeagues.add(String(k));saveFavLeagues();}
     if(Array.isArray(sk.favPlayers)&&typeof readPlayerFavorites==='function'){
-      const have=readPlayerFavorites(),ids=new Set(have.map(r=>String(r.id)));
-      const merged=[...have,...sk.favPlayers.filter(r=>r&&!ids.has(String(r.id)))];
+      const have=readPlayerFavorites();
+      const merged=typeof dedupePlayerFavorites==='function'?dedupePlayerFavorites([...have,...sk.favPlayers]):have;
       localStorage.setItem(PLAYER_FAV_STORAGE_KEY,JSON.stringify(merged));
     }
     if(sk.stats){const cur=read(STATS_KEY,{league:{},team:{}});for(const kind of ['league','team'])for(const [k,v] of Object.entries(sk.stats[kind]||{}))cur[kind][k]=Math.max(cur[kind][k]||0,v);write(STATS_KEY,cur)}
