@@ -414,7 +414,14 @@ async function igFetchAccount(env, username) {
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   const j = await r.json().catch(() => ({}));
   monRecord("instagram", Date.now() - t0, r.ok, "business_discovery", r.ok ? null : new Error("HTTP " + r.status + " " + ((j.error && j.error.code) || "")));
-  if (!r.ok || !j.business_discovery) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+  if (!r.ok || !j.business_discovery) {
+    // Görev 1: Meta hata kodu ve türü taşınır (anahtar hiçbir zaman taşınmaz). Uygulama/anahtar düzeyindeki hata (ör. "API access
+    // blocked", kod 190/200/10/4) tek hesaba ait değildir; çağıran bunu ayırt edip 18 hesabı boşuna tek tek denemez.
+    const e = j.error || {}, err = new Error(String(e.message || ("HTTP " + r.status)).slice(0, 160));
+    err.igCode = Number(e.code) || 0; err.igSub = Number(e.error_subcode) || 0; err.igType = String(e.type || "");
+    err.appLevel = /api access blocked|application request limit|access token|session has expired|has not authorized|permissions? error|app.*(restricted|disabled)/i.test(String(e.message || "")) || [4, 10, 17, 32, 190, 200, 613].includes(err.igCode) && !/username|business account|not found|does not exist|cannot be loaded/i.test(String(e.message || ""));
+    throw err;
+  }
   const bd = j.business_discovery, media = (bd.media && bd.media.data) || [];
   return media.map((m) => ({
     id: String(m.id), account: bd.username || username, name: bd.name || username, avatar: bd.profile_picture_url || "",
@@ -13418,6 +13425,12 @@ export default {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
         if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
         return await getPlayerProfileWithEdgeCache(request.url, env, tmId, executionCtx);
+      } else if (p === "/pitch-league-team-table") {
+        // Görev 6: lig takım istatistikleri (PitchAPI maç deposundan, takım başına maç ortalaması). Yalnız saklanan maçlardan.
+        const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(String(q.get("season") || "").slice(0, 4)) || seasonStartYear();
+        if (!code || !PITCH_STORE_ALLOWED.has(code)) return json({ code, season: year, teams: [], available: false, reason: "Bu lig için maç deposu yok." }, 200);
+        const r = await cachedPersist(env, "pitch:league-team-table:v1:" + code + ":" + year, async () => ({ body: await profileDbRpc(env, "sk_pitch_league_team_table", { p_code: code, p_year: year }) || [], ttl: 1800 }));
+        res = { body: { code, season: year, teams: Array.isArray(r.body) ? r.body : [], available: Array.isArray(r.body) && r.body.length > 0, source: "PitchAPI maç verisi (SkorHane deposu)" }, ttl: 900, state: r.state || "MISS" };
       } else if (p === "/player-peer-profile") {
         // Görev 7: oyuncunun bu sezon aynı lig ve aynı mevki grubundaki oyunculara göre yüzdelik değerleri (90 dk başına).
         const tmId = String(q.get("tm") || "").replace(/\D/g, "");
@@ -13733,15 +13746,40 @@ export default {
         });
       } else if (p === "/ig-feed") {
         if (!env.IG_ACCESS_TOKEN || (!env.IG_USER_ID && !/^IG/.test(String(env.IG_ACCESS_TOKEN)))) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);
-        res = await cached("ig:feed:v1", async () => {
-          const settled = await Promise.all(IG_SOURCES.map(async ([u, n]) => {
-            const r = await cached("ig:acc:v1:" + u, async () => ({ body: await igFetchAccount(env, u), ttl: 600 })).catch((e) => ({ err: String(e && e.message || e) }));
-            return { u, n, r };
-          }));
-          const posts = [], failed = [];
-          for (const x of settled) { if (x.r && Array.isArray(x.r.body)) posts.push(...x.r.body); else failed.push({ account: x.u, name: x.n, error: (x.r && x.r.err) || "boş" }); }
+        res = await cached("ig:feed:v2", async () => {
+          // Görev 1 kök neden (canlı, 15 Ara): 18 hesabın hepsi aynı Meta hatasını ("API access blocked.") döndürüyor; sorun hesaplarda
+          // değil, Instagram erişim anahtarında/uygulamasında. Artık: (1) önce tek hesap denenir; hata uygulama düzeyindeyse diğer 17 hesap
+          // boşuna denenmez ve hata açıkça "ig_app_blocked" olarak bildirilir; (2) her hesabın son başarılı gönderileri 7 gün saklanır ve
+          // geçici hatada bunlar "son başarılı" zamanıyla gösterilir (geçici hata kalıcı veri kaybı olmaz); (3) bir hesabın hatası diğerlerini etkilemez.
+          const lastKey = u => "ig:acc:last:v1:" + u;
+          const one = async ([u, n]) => {
+            try {
+              const r = await cached("ig:acc:v2:" + u, async () => ({ body: await igFetchAccount(env, u), ttl: 600 }));
+              if (Array.isArray(r.body) && r.body.length) { try { await persistPut(env, lastKey(u), { posts: r.body, at: new Date().toISOString() }, 7 * 86400); } catch (_) {} }
+              return { u, n, posts: r.body || [] };
+            } catch (e) {
+              let last = null; try { const st = await persistGet(env, lastKey(u)); last = st && st.body; } catch (_) {}
+              return { u, n, err: String(e && e.message || e).slice(0, 160), code: e && e.igCode || 0, appLevel: !!(e && e.appLevel), last };
+            }
+          };
+          const first = await one(IG_SOURCES[0]);
+          const rest = first.appLevel ? [] : await Promise.all(IG_SOURCES.slice(1).map(one));
+          const all = [first, ...rest];
+          const posts = [], failed = [], stale = [];
+          for (const x of all) {
+            if (!x.err) { posts.push(...x.posts); continue; }
+            failed.push({ account: x.u, name: x.n, error: x.err, code: x.code });
+            if (x.last && Array.isArray(x.last.posts)) { stale.push({ account: x.u, at: x.last.at }); posts.push(...x.last.posts.map(p => ({ ...p, stale: true, staleAt: x.last.at }))); }
+          }
+          if (first.appLevel) {
+            for (const [u, n] of IG_SOURCES.slice(1)) {
+              failed.push({ account: u, name: n, error: "Denenmedi: Instagram erişimi uygulama düzeyinde engelli", code: first.code });
+              try { const st = await persistGet(env, lastKey(u)); const last = st && st.body; if (last && Array.isArray(last.posts)) { stale.push({ account: u, at: last.at }); posts.push(...last.posts.map(p => ({ ...p, stale: true, staleAt: last.at }))); } } catch (_) {}
+            }
+          }
           posts.sort((a, b) => Date.parse(b.time || 0) - Date.parse(a.time || 0));
-          return { body: { posts: posts.slice(0, 160), failed, updated: new Date().toISOString() }, ttl: 300 };
+          const blocked = first.appLevel ? { reason: first.err, code: first.code } : null;
+          return { body: { posts: posts.slice(0, 160), failed, stale, blocked, error: blocked ? "ig_app_blocked" : undefined, updated: new Date().toISOString() }, ttl: blocked ? 900 : 300 };
         });
       } else if (p === "/pitch-day-cards") {
         const date = (q.get("date") || "").trim();

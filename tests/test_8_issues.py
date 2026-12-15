@@ -432,3 +432,67 @@ class MatchStatsShapeTests(unittest.TestCase):
         for k, v in r.items():
             self.assertTrue(v.get("ok"), (k, v))
             self.assertFalse(v.get("obj", False), k)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class InstagramErrorTests(unittest.TestCase):
+    """Görev 1: uygulama düzeyi Instagram engeli tek hesap hatasından ayrılır; anahtar hata metnine girmez (Meta yanıtı sahte)."""
+
+    def test_classification(self):
+        r = node_json("ig_errors.mjs", WORKER, playwright=False)
+        self.assertTrue(r["blocked"]["appLevel"])
+        self.assertTrue(r["expired"]["appLevel"])
+        self.assertFalse(r["badUser"]["appLevel"])
+        self.assertFalse(r["notBusiness"]["appLevel"])
+        self.assertTrue(r["tokenNotInMessage"])
+
+    def test_feed_keeps_last_good(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('"ig:acc:last:v1:"', src)
+        self.assertIn("first.appLevel ? [] : await Promise.all(IG_SOURCES.slice(1).map(one))", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class TeamSummaryV3Tests(unittest.TestCase):
+    """Görev 4: Takım Özeti yeni kartları 360/412 px'te taşmaz; gelecekteki maç seçilir; eksik sezon uydurulmaz (simülasyon)."""
+
+    def test_cards(self):
+        r = node_json("team_summary_v3.js", HTML)
+        for w in ("360", "412"):
+            x = r[w]
+            self.assertEqual(x["errors"], [], w)
+            for k in ("nextIsFuture", "missingSeason", "criteria", "value"):
+                self.assertTrue(x[k], (w, k))
+            self.assertFalse(x["overflow"], w)
+            self.assertFalse(x["cardOverflow"], w)
+            self.assertEqual((x["hist"], x["leaders"], x["top3"], x["trophies"]), (5, 9, 3, 3), w)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class SearchV2Tests(unittest.TestCase):
+    """Görev 12: arama kutusu korunur, temizle, türe göre başlık, ad/takım/mevki ayrı, boş ve hata durumları (simülasyon)."""
+
+    def test_search_page(self):
+        r = node_json("search_v2.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertTrue(r["r1"]["kept"])
+        self.assertTrue(r["r1"]["clearShown"])
+        self.assertFalse(r["r1"]["overflow"])
+        self.assertIn("Real | Madrid", r["r1"]["row"])
+        self.assertTrue(r["r2"]["focus"] and r["r2"]["empty"] and r["r2"]["value"] == "")
+        self.assertIn("bulunamadı", r["r3"])
+        self.assertTrue(r["r4"]["retry"])
+        self.assertTrue(r["r5"].startswith("Takım Arama"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class GamesPlaythroughTests(unittest.TestCase):
+    """Görev 2: 10 oyun yapay zekâya karşı sonuna kadar oynanır; hata ve 360 px taşma yok (rastgele hamle, simülasyon)."""
+
+    def test_all_games_finish(self):
+        r = node_json("games_play.js", HTML)
+        self.assertEqual(len(r), 10)
+        for g in r:
+            self.assertTrue(g["ended"], g["id"])
+            self.assertEqual(g["newErrors"], [], g["id"])
+            self.assertFalse(g["overflow"], g["id"])
