@@ -11326,7 +11326,7 @@ async function pitchIngestMatches(env, code, year, matches) {
   return rows.length;
 }
 // Eksik (veya geç puanı yayımlanacak yeni) maçları işler. Tek çağrıda en fazla maxMatches maç.
-async function pitchIngestLeague(env, code, year, maxMatches = 8) {
+async function pitchIngestLeague(env, code, year, maxMatches = 8, opts = {}) {
   const league = await pitchLeagueForCode(env, code, year);
   const completed = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
   const known = new Set((await profileDbRpc(env, "sk_pitch_known", { p_code: code, p_year: Number(year) })) || []);
@@ -11338,13 +11338,34 @@ async function pitchIngestLeague(env, code, year, maxMatches = 8) {
   if (missingAll.length) { try { const f = await persistGet(env, failKey); if (f && f.body && typeof f.body === "object") failed0 = f.body; } catch (_) {} }
   // Verisi henüz yayımlanmamış maçlar sırayı tıkamasın: son denemeden 45 dk geçmeden tekrar denenmez.
   const missing = missingAll.filter(m => !(failed0[String(m.id || m.match_id || m.matchId)] > nowMs - retryAfterMs));
-  const batch = missing.slice(0, Math.max(1, Math.min(10, maxMatches)));
-  const rows = []; let failed = 0; const errors = [];
+  let batch = missing.slice(0, Math.max(1, Math.min(10, maxMatches)));
+  // Yeni maç yoksa: eski biçimde (kart, topla buluşma, pas, faul olmadan) kaydedilmiş maçlar yavaşça yenilenir (en fazla 2).
+  // Yeni yanıtın oyuncu satırı eskisinin %80'inden azsa yazılmaz: sağlayıcı verisi azalmışsa iyi kayıt bozulmaz.
+  let legacyMin = null;
+  if (!missingAll.length && opts.legacy !== false) {
+    try {
+      const legacy = await profileDbRpc(env, "sk_pitch_legacy", { p_code: code, p_year: Number(year), p_limit: Math.max(1, Math.min(2, maxMatches)) });
+      const want = new Map((Array.isArray(legacy) ? legacy : []).map(x => [String(x.id), Number(x.n) || 0]));
+      if (want.size) {
+        batch = completed.filter(m => want.has(String(m.id || m.match_id || m.matchId || ""))).slice(0, 2);
+        legacyMin = want;
+      }
+    } catch (_) {}
+  }
+  const rows = []; let failed = 0; const errors = []; let refreshed = 0, refreshSkipped = 0;
   const settled = await pitchAllSettledLimit(batch, 3, async match => pitchStoreMatchRow(match, code, year, await pitchCompactMatchLines(env, match)));
   settled.forEach((item, idx) => { if (item.status === "fulfilled") rows.push(item.value); else { failed++; failed0[String(batch[idx].id || batch[idx].match_id || batch[idx].matchId)] = nowMs; if (errors.length < 3) errors.push(String(item.reason && item.reason.message || item.reason).slice(0, 120)); } });
   if (failed) { for (const k of Object.keys(failed0)) if (failed0[k] < nowMs - 86400e3) delete failed0[k]; try { await persistPut(env, failKey, failed0, 86400); } catch (_) {} }
+  if (legacyMin) {
+    for (let k = rows.length - 1; k >= 0; k--) {
+      const before = legacyMin.get(String(rows[k].match_id)) || 0, after = Array.isArray(rows[k].lines) ? rows[k].lines.length : 0;
+      if (after < Math.ceil(before * 0.8)) { rows.splice(k, 1); refreshSkipped++; }
+    }
+    refreshed = rows.length;
+  }
   if (rows.length) await profileDbRpc(env, "sk_pitch_put", { p_rows: rows });
-  return { code, year: Number(year), league: league.name, season: league.season, completed: completed.length, stored: known.size + rows.length, ingested: rows.length, failed, remaining: Math.max(0, missing.length - rows.length), skipped: missingAll.length - missing.length, errors };
+  const newRows = rows.length - refreshed;
+  return { code, year: Number(year), league: league.name, season: league.season, completed: completed.length, stored: known.size + newRows, ingested: newRows, refreshed, refreshSkipped, failed, remaining: Math.max(0, missing.length - newRows), skipped: missingAll.length - missing.length, errors };
 }
 // Depodaki (sk_pitch_matches) satırlardan oyuncunun son maçlarını mevcut maç biçiminde üretir; takım adı eşleşmesine bağlı değildir.
 async function pitchStorePlayerMatches(env, playerId, playerName, code, year, limit = 36) {
@@ -11361,7 +11382,8 @@ async function pitchStorePlayerMatches(env, playerId, playerName, code, year, li
     const mk = (group, label, items) => ({ key: group, label, metrics: items.filter(Boolean) });
     const statGroups = [
       mk("summary", "Özet", [metric("minutes", "Minutes played", minutes), metric("goals", "Goals", num(l[8])), metric("assists", "Assists", num(l[9])),
-        metric("yellow_cards", "Yellow cards", num(l[10])), metric("red_cards", "Red cards", num(l[11]))]),
+        // Eski biçimli satırlarda (28 sütun) kart alanı sağlayıcıdan gelmediği hâlde 0 yazılmıştı: bilinmiyor sayılır, gösterilmez.
+        metric("yellow_cards", "Yellow cards", l.length > 28 ? num(l[10]) : null), metric("red_cards", "Red cards", l.length > 28 ? num(l[11]) : null)]),
       mk("attack", "Hücum", [metric("expected_goals", "Expected goals", num(l[14])), metric("expected_assists", "Expected assists", num(l[15])),
         metric("shots", "Shots", num(l[16])), metric("shots_on_target", "Shots on target", num(l[17])), metric("key_passes", "Key passes", num(l[13])),
         metric("successful_dribbles", "Successful dribbles", num(l[18]))]),
@@ -12923,6 +12945,15 @@ async function runQueuedDiag(env) {
   const result = await runPitchDiag(env, req).catch(e => ({ error: monSafeText(e && e.message || e, 300) }));
   await persistPut(env, "diag:result:v1", { at: new Date().toISOString(), request: req, result }, 86400).catch(() => {});
 }
+// Sıradaki ligleri kuyruğa ekler; her lig için "işlenirse imlecin gideceği yer"i döndürür (saf fonksiyon, test edilir).
+function pitchCronFillQueue(queue, codes, pointer, size = 4) {
+  const n = Math.max(1, codes.length), start = (Number(pointer) || 0) % n, rrPos = new Map();
+  for (let k = 0; k < codes.length && queue.length < size; k++) {
+    const c = codes[(start + k) % n];
+    if (!queue.includes(c)) { queue.push(c); rrPos.set(c, (start + k + 1) % n); }
+  }
+  return rrPos;
+}
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
   const key = "pitch:cron-state:v2";
@@ -12937,7 +12968,10 @@ async function pitchCronTick(env) {
   // saatlerce hiç kontrol edilmiyordu (1,5 saatte 16 lig). Artık tikler dönüşümlü: biri birikmiş işi, diğeri sıradaki ligleri yapar.
   state.tick = (Number(state.tick) || 0) + 1;
   if (state.tick % 2 === 0) queue.push(...backlog.slice(0, 1));
-  while (queue.length < 4) { const c = codes[(Number(state.i) || 0) % codes.length]; state.i = (Number(state.i) || 0) + 1; if (!queue.includes(c)) queue.push(c); if (queue.length >= codes.length) break; }
+  // Sıra imleci yalnız gerçekten işlenen lig için ilerler. Eskiden 4 lig sıraya alınıp imleç 4 ilerliyordu; ilk lig maç işleyip
+  // döngüden çıkınca kalan 3 lig hiç denenmeden atlanıyordu. Gerçek veri (15 Ara 08:40): 77 ligden yalnız 35'i bu durumda
+  // görülmüştü; hata veren 9 lig (bra.2, col.1, usa.usl.1…) 9 saattir yeniden denenmemişti.
+  const rrPos = pitchCronFillQueue(queue, codes, state.i);
   // Denetim (cron 77 lig): Gerçek veride 1,5 saatte yalnız 16 lig işlenmişti. Soğuk isolate'te (katalog + yeniden denemeler)
   // bir tik 50 alt istek sınırını aşınca sondaki durum kaydı (persistPut) "Too many subrequests" ile düşüyor, sıra kaydedilmediği
   // için sonraki tik aynı ligleri tekrar deniyordu. Artık her lig öncesi bütçe kontrol edilir; durum kaydı ve izleme yazımı için
@@ -12948,6 +12982,7 @@ async function pitchCronTick(env) {
     if (used() > BUDGET - 8) { state.budgetStops++; state.lastBudgetStop = { code, used: used(), at: new Date().toISOString() }; break; }
     const st = state.leagues[code] || (state.leagues[code] = {});
     st.at = new Date().toISOString();
+    if (rrPos.has(code)) state.i = rrPos.get(code);
     try {
       const year = await pitchCronSeasonYear(env, code);
       // Maç başına ~3 PitchAPI isteği (+ olası yeniden deneme); kalan bütçeye göre maç sayısı sınırlanır.
@@ -12957,13 +12992,16 @@ async function pitchCronTick(env) {
       if (r.ingested > 0) st.lastIngestAt = st.at;
       state.remaining[code] = r.ingested > 0 ? r.remaining : 0;
       state.last = { code, ingested: r.ingested, remaining: r.remaining, at: st.at };
-      if (r.ingested > 0) break; // bu dakikanın alt istek bütçesi bu ligde kullanıldı
+      if (r.refreshed > 0) { st.refreshedTotal = (Number(st.refreshedTotal) || 0) + r.refreshed; st.lastRefreshAt = st.at; state.refreshedTotal = (Number(state.refreshedTotal) || 0) + r.refreshed; }
+      if (r.refreshSkipped > 0) st.refreshSkipped = (Number(st.refreshSkipped) || 0) + r.refreshSkipped;
+      if (r.ingested > 0 || r.refreshed > 0) break; // bu dakikanın alt istek bütçesi bu ligde kullanıldı
     } catch (error) {
       st.error = monSafeText(error && error.message || error, 160); st.errorAt = st.at;
       state.remaining[code] = 0; state.lastError = code + ": " + st.error;
     }
   }
   state.leagueCount = codes.length;
+  state.seenCount = codes.filter(c => state.leagues[c] && state.leagues[c].at).length;
   try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
 }
 
