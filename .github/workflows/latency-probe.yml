@@ -21,7 +21,7 @@ jobs:
             done
           }
           ts=$(date +%s)
-          for c in tur.1 eng.1 ger.1 ita.1 fra.1; do
+          for c in tur.1 ned.1 por.1 bel.1 sco.1 tur.2; do
             probe "league-lite-$c" "/league?code=$c&season=2026&lite=1"
             probe "pstand-$c" "/pitch-team-standings?code=$c&season=2026"
           done
