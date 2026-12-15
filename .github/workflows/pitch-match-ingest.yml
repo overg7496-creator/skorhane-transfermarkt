@@ -46,11 +46,16 @@ jobs:
           CODE: ${{ matrix.code }}
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
         run: |
+          # Denetim (15 Ara): INGEST_TOKEN gizli değişkeni satır sonu içerdiği için curl "bad argument (43)" veriyor, her çalıştırma
+          # hiçbir maç işlemeden "başarılı" görünüyordu. Artık bu durum açık hata olarak raporlanır (işlem kırmızı görünür).
+          case "$INGEST_TOKEN" in *$'\n'*|*$'\r'*) echo "::error::INGEST_TOKEN gizli değişkeni birden fazla satır içeriyor; tek satırlık anahtar olarak yeniden kaydedin (Cloudflare'deki INGEST_TOKEN ile aynı değer)."; exit 1;; esac
+          if [ -z "$INGEST_TOKEN" ]; then echo "::error::INGEST_TOKEN tanımlı değil"; exit 1; fi
           YEAR=$(date -u +%Y); MONTH=$(date -u +%m)
           if [ "$MONTH" -lt 7 ]; then YEAR=$((YEAR-1)); fi
           for i in $(seq 1 40); do
             out=$(curl -sS --max-time 90 -H "x-skorhane-ingest: ${INGEST_TOKEN}" "$BASE/pitch-ingest?code=$CODE&season=$YEAR&max=8" || echo '{"error":"curl"}')
             echo "$CODE #$i: $(echo "$out" | head -c 300)"
+            case "$out" in *'"error":"curl"'*|*'Bulunamadı'*|*'Yetkisiz'*) echo "::error::$CODE işlenemedi (bağlantı veya yetki hatası)"; exit 1;; esac
             rem=$(echo "$out" | sed -n 's/.*"remaining":\([0-9]*\).*/\1/p')
             ing=$(echo "$out" | sed -n 's/.*"ingested":\([0-9]*\).*/\1/p')
             if [ -z "$rem" ] || [ "$rem" = "0" ]; then break; fi

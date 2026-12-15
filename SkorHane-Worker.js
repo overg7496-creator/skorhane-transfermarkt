@@ -2270,14 +2270,16 @@ async function apiFootballLeagueDataById(env, id, year) {
   };
 }
 
-async function leagueData(env, code, year) {
+async function leagueData(env, code, year, opts = {}) {
   const meta = META[code] || [code, null, code, ""];
+  // lite: sezon fikstürü taranmaz (12 aylık ESPN taraması tek başına onlarca alt istek). PitchAPI kapsamındaki liglerde
+  // fikstür /pitch-fixtures'tan ayrıca gelir; böylece bu yanıt 50 alt istek sınırının altında kalıp kalıcı önbelleğe yazılabilir.
   const [tables, fixtures, goals, assists, seasons] = await Promise.allSettled([
     (async () => {
       try { const af = await apiFootballStandings(env, code, year); if (af.length) return af; } catch (_) {}
       return parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))));
     })(),
-    leagueFixtures(env, code, year),
+    opts.lite ? Promise.resolve([]) : leagueFixtures(env, code, year),
     leagueLeaders(env, code, year, "goals"),
     leagueLeaders(env, code, year, "assists"),
     apiFootballLeagueSeasons(env, code),
@@ -2286,7 +2288,7 @@ async function leagueData(env, code, year) {
   const fixtureRows = val(fixtures, []), goalRows = val(goals, []), assistRows = val(assists, []);
   const footballDataUsed = fixtureRows.some(x => (x.sources || []).includes("football-data.org") || x.source === "football-data.org") || goalRows.some(x => x.source === "football-data.org") || assistRows.some(x => x.source === "football-data.org");
   const noAnonymousKey = !apiFootballKey(env) && !footballDataToken(env);
-  const fixtureError = fixtures.status === "rejected" ? fixtures.reason.message : fixtureRows.length ? "" : noAnonymousKey ? "ESPN ve diğer açık kaynaklar bu sezonun fikstürünü döndürmedi. Worker secret olarak FOOTBALL_DATA_TOKEN ekleyin." : "Bu kaynakta bu sezon için fikstür bulunamadı; lig kapsamını kontrol edin.";
+  const fixtureError = opts.lite ? "" : fixtures.status === "rejected" ? fixtures.reason.message : fixtureRows.length ? "" : noAnonymousKey ? "ESPN ve diğer açık kaynaklar bu sezonun fikstürünü döndürmedi. Worker secret olarak FOOTBALL_DATA_TOKEN ekleyin." : "Bu kaynakta bu sezon için fikstür bulunamadı; lig kapsamını kontrol edin.";
   const goalError = goals.status === "rejected" ? goals.reason.message : goalRows.length ? "" : noAnonymousKey ? "Lider verisi için API_FOOTBALL_KEY veya FOOTBALL_DATA_TOKEN gerekli; football-data.org lider uç noktası bazı planlarda ücretlidir." : "Bu lig ve sezon için erişilebilir gol lideri listesi bulunamadı.";
   const assistError = assists.status === "rejected" ? assists.reason.message : assistRows.length ? "" : noAnonymousKey ? "Asist lideri için API_FOOTBALL_KEY veya FOOTBALL_DATA_TOKEN gerekli; football-data.org lider uç noktası bazı planlarda ücretlidir." : "Bu lig ve sezon için erişilebilir asist lideri listesi bulunamadı.";
   return {
@@ -12751,6 +12753,55 @@ async function pitchCronSeasonYear(env, code) {
     return starts.find(y => y <= fallback) || fallback;
   } catch (_) { return fallback; }
 }
+// Salt okuma PitchAPI tanılaması (kalite denetimi). Ham yanıtlar kısaltılır; API anahtarı hiçbir çıktıda yer almaz.
+// İki yoldan çağrılır: INGEST_TOKEN korumalı /diag/pitch ucu veya Supabase'e (yalnız servis yetkisiyle) yazılan
+// "diag:request:v1" kaydı (zamanlanmış görev okur, sonucu "diag:result:v1" kaydına yazar).
+async function runPitchDiag(env, req) {
+  const kind = String(req && req.kind || "");
+  const trimDeep = (v, depth = 0) => {
+    if (Array.isArray(v)) return v.slice(0, depth ? 4 : 40).map(x => trimDeep(x, depth + 1));
+    if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 60)) o[k] = trimDeep(x, depth + 1); return o; }
+    return typeof v === "string" ? v.slice(0, 200) : v;
+  };
+  const tryPitch = async path => {
+    try { return { path, ok: true, body: trimDeep(await pitchApiJSONRaw(env, path)) }; }
+    catch (e) { return { path, ok: false, status: e && e.status || null, code: e && e.code || null, error: monSafeText(e && e.message || e, 300) }; }
+  };
+  if (kind === "league") {
+    const code = canonicalPitchLeagueCode(req.code || "");
+    const listing = await cached("pitch:league-list:v3", async () => ({ body: await pitchApiJSON(env, "/v1/leagues"), ttl: 3600 }));
+    const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
+    let info = null; try { info = await pitchLeagueInfoForCode(env, code, ""); } catch (e) { info = { error: String(e && e.message || e) }; }
+    const raw = info && info.id ? all.find(x => String(x && x.id) === String(info.id)) : null;
+    const seasons = String(req.seasons || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 4);
+    const probes = [];
+    for (const season of seasons) probes.push(await tryPitch("/v1/leagues/" + encodeURIComponent(info && info.id || "") + "/matches?" + new URLSearchParams({ season, status: "all" })));
+    return { code, info, raw: trimDeep(raw), probes };
+  }
+  if (kind === "match") {
+    const id = String(req.id || "");
+    if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return { error: "Geçersiz maç." };
+    const parts = String(req.parts || "summary,players,events").split(",").filter(x => ["summary", "players", "advanced/players", "events", "lineups", "live", "statistics"].includes(x)).slice(0, 5);
+    const out = {};
+    for (const part of parts) out[part] = await tryPitch("/v1/matches/" + encodeURIComponent(id) + (part === "summary" ? "" : "/" + part));
+    return { id, out };
+  }
+  if (kind === "batch" && Array.isArray(req.items)) {
+    const results = [];
+    for (const item of req.items.slice(0, 6)) results.push(await runPitchDiag(env, item));
+    return { results };
+  }
+  return { error: "kind=league|match|batch" };
+}
+async function runQueuedDiag(env) {
+  let reqRow = null;
+  try { reqRow = await persistGet(env, "diag:request:v1"); } catch (_) { return; }
+  const req = reqRow && reqRow.body;
+  if (!req || req.done || reqRow.remainingMs <= 0) return;
+  await persistPut(env, "diag:request:v1", { ...req, done: true, startedAt: new Date().toISOString() }, 600).catch(() => {});
+  const result = await runPitchDiag(env, req).catch(e => ({ error: monSafeText(e && e.message || e, 300) }));
+  await persistPut(env, "diag:result:v1", { at: new Date().toISOString(), request: req, result }, 86400).catch(() => {});
+}
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
   const key = "pitch:cron-state:v2";
@@ -12798,7 +12849,7 @@ async function pitchCronTick(env) {
 export default {
   async scheduled(event, env, executionCtx) {
     MON.env = env; CUR_CTX = executionCtx || null;
-    executionCtx.waitUntil(pitchCronTick(env).finally(() => monMaybeFlush(true)));
+    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
   },
   async fetch(request, env, executionCtx) {
     CUR_CTX = executionCtx || null; MON.env = env;
@@ -12808,42 +12859,12 @@ export default {
     try {
       let res;
       if (p === "/diag/pitch") {
-        // Kalite denetimi için salt okuma tanılama ucu. Yalnız INGEST_TOKEN (GitHub/Cloudflare gizli değişkeni) başlıkta gelirse
-        // çalışır; aksi hâlde uç yokmuş gibi 404 döner. PitchAPI anahtarı yanıtta veya kayıtta yer almaz; yanıtlar kısaltılır.
+        // Kalite denetimi için salt okuma tanılama ucu. Yalnız INGEST_TOKEN başlıkta gelirse çalışır; aksi hâlde 404.
         const want = String(env.INGEST_TOKEN || ""), got = String(request.headers.get("x-skorhane-ingest") || "");
         let same = want.length >= 16 && got.length === want.length;
         if (same) { let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i); same = diff === 0; }
         if (!same) return json({ error: "Bulunamadı." }, 404, { "Cache-Control": "no-store" });
-        const kind = String(q.get("kind") || "");
-        const trimDeep = (v, depth = 0) => {
-          if (Array.isArray(v)) return v.slice(0, depth ? 4 : 40).map(x => trimDeep(x, depth + 1));
-          if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 60)) o[k] = trimDeep(x, depth + 1); return o; }
-          return typeof v === "string" ? v.slice(0, 200) : v;
-        };
-        const tryPitch = async path => {
-          try { return { path, ok: true, body: trimDeep(await pitchApiJSONRaw(env, path)) }; }
-          catch (e) { return { path, ok: false, status: e && e.status || null, code: e && e.code || null, error: monSafeText(e && e.message || e, 300) }; }
-        };
-        if (kind === "league") {
-          const code = canonicalPitchLeagueCode(q.get("code") || "");
-          const listing = await cached("pitch:league-list:v3", async () => ({ body: await pitchApiJSON(env, "/v1/leagues"), ttl: 3600 }));
-          const all = Array.isArray(listing.body) ? listing.body : (listing.body && (listing.body.leagues || listing.body.data && listing.body.data.leagues)) || [];
-          let info = null; try { info = await pitchLeagueInfoForCode(env, code, ""); } catch (e) { info = { error: String(e && e.message || e) }; }
-          const raw = info && info.id ? all.find(x => String(x && x.id) === String(info.id)) : null;
-          const seasons = (q.get("seasons") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 4);
-          const probes = [];
-          for (const s of seasons) probes.push(await tryPitch("/v1/leagues/" + encodeURIComponent(info && info.id || "") + "/matches?" + new URLSearchParams({ season: s, status: "all" })));
-          return json({ code, info, raw: trimDeep(raw), probes }, 200, { "Cache-Control": "no-store" });
-        }
-        if (kind === "match") {
-          const id = String(q.get("id") || "");
-          if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return json({ error: "Geçersiz maç." }, 400);
-          const parts = String(q.get("parts") || "summary,players,events").split(",").filter(x => ["summary", "players", "advanced/players", "events", "lineups", "live", "statistics"].includes(x)).slice(0, 5);
-          const out = {};
-          for (const part of parts) out[part] = await tryPitch("/v1/matches/" + encodeURIComponent(id) + (part === "summary" ? "" : "/" + part));
-          return json({ id, out }, 200, { "Cache-Control": "no-store" });
-        }
-        return json({ error: "kind=league|match" }, 400);
+        return json(await runPitchDiag(env, Object.fromEntries(q.entries())), 200, { "Cache-Control": "no-store" });
       }
       if (p === "/admin/health") {
         // Yalnız yönetici: Cloudflare gizli değişkeni ADMIN_TOKEN tanımlı değilse uç yoktur (404). Anahtar başlıkta gelir,
@@ -13772,7 +13793,8 @@ export default {
       } else if (p === "/pitch-ingest") {
         // GitHub Actions (her 10 dk) ve arka plan tetikleyicileri tarafından çağrılır: biten maçları kalıcı depoya işler.
         // INGEST_TOKEN secret'ı tanımlıysa yalnızca doğru başlıkla çağrılabilir (herkesin kota harcatmasını engeller).
-        if (env.INGEST_TOKEN && request.headers.get("x-skorhane-ingest") !== String(env.INGEST_TOKEN)) return json({ error: "Yetkisiz" }, 403);
+        // Güvenlik: INGEST_TOKEN tanımlı değilse uç eskiden HERKESE açıktı (kota harcatılabilirdi). Artık anahtar şart.
+        if (!env.INGEST_TOKEN || request.headers.get("x-skorhane-ingest") !== String(env.INGEST_TOKEN)) return json({ error: "Bulunamadı." }, 404);
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
         if (!code || !PITCH_STORE_CODE.test(code) || !Number.isInteger(year) || year < seasonStartYear() - 1 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon." }, 400);
         const maxMatches = Math.max(1, Math.min(10, Number(q.get("max") || 8) || 8));
@@ -14038,8 +14060,10 @@ export default {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();
         const dynamicLeague = code.match(/^af-(\d+)$/i);
         if (!/^[a-z0-9._-]+$/i.test(code) || (!META[code] && !dynamicLeague) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
-        res = await cachedPersistSWR(env, "league:v10:" + code + ":" + year, async () => {
-          const body = dynamicLeague ? await apiFootballLeagueDataById(env, dynamicLeague[1], year) : await leagueData(env, code, year);
+        const lite = q.get("lite") === "1" && !dynamicLeague;
+        res = await cachedPersistSWR(env, "league:v10:" + (lite ? "lite:" : "") + code + ":" + year, async () => {
+          const body = dynamicLeague ? await apiFootballLeagueDataById(env, dynamicLeague[1], year) : await leagueData(env, code, year, { lite });
+          if (lite) body.fixturesSkipped = true;
           if ((!Array.isArray(body.tables)||!body.tables.length) && META[code] && pitchApiKey(env)) {
             try { const pitchTable=await pitchTeamStandingsForCode(env,code,year);
               body.tables=pitchTable.tables||[];body.tableType=pitchTable.tableType||"";
