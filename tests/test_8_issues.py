@@ -566,6 +566,11 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertIn("tmCompId: tmCompetitionIdForCode(r && r.league)", src)
         self.assertIn("if (TM_CALENDAR_COMPS.has(rawCompId)) se = se.slice(0, 4);", src)
 
+    def test_unknown_fields_show_dash(self):
+        src = HTML.read_text(encoding="utf-8")
+        self.assertIn("const kv=(row,k)=>row.known&&row.known[k]===false?'—':row[k];", src)
+        self.assertIn("<b>${kv(row,'starts')}</b>", src)
+
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
 class CronHistoryTests(unittest.TestCase):

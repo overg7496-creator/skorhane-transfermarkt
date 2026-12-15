@@ -12746,7 +12746,7 @@ async function nosyIddaaOddsForMatch(env,home,away,date,status){
 // ---------- Prepared Transfermarkt player profile: Edge Cache + snapshot ----------
 const PROFILE_EDGE_FRESH_MS = 24 * 60 * 60 * 1000;
 const PROFILE_EDGE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const PROFILE_EDGE_VERSION = "v6";
+const PROFILE_EDGE_VERSION = "v7";
 
 function profileEdgeKey(requestUrl, tmId) {
   const url = new URL("/__skorhane-profile-cache/" + PROFILE_EDGE_VERSION + "/" + encodeURIComponent(tmId), requestUrl);
@@ -12955,7 +12955,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
   }
   let body;
   try {
-    const pk = "player-profile:v2:" + String(tmId).replace(/\D/g, "");
+    const pk = "player-profile:v3:" + String(tmId).replace(/\D/g, "");
     const got = await cachedPersist(env, pk, async () => {
       const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx);
       return { body: fresh, ttl: fresh && fresh.profileReady ? 1800 : 5 };
