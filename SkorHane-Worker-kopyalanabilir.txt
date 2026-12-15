@@ -11343,6 +11343,7 @@ function pitchStoreMatchRow(match, code, year, lines) {
 }
 // Verilen maç listesini (en çok 6) hemen depoya işler; hafta/lig istekleri bunu canlı taramanın yerine kullanır.
 async function pitchIngestMatches(env, code, year, matches) {
+  if (!PITCH_STORE_ALLOWED.has(code)) return { code, ingested: 0, skipped: "not-allowed" };
   const batch = (matches || []).slice(0, 10);
   if (!batch.length) return 0;
   const settled = await pitchAllSettledLimit(batch, 5, async match => pitchStoreMatchRow(match, code, year, await pitchCompactMatchLines(env, match)));
@@ -11352,6 +11353,8 @@ async function pitchIngestMatches(env, code, year, matches) {
 }
 // Eksik (veya geç puanı yayımlanacak yeni) maçları işler. Tek çağrıda en fazla maxMatches maç.
 async function pitchIngestLeague(env, code, year, maxMatches = 8, opts = {}) {
+  // Depolama kararı: izinli 49 lig dışında hiçbir yol (cron, ziyaret tetikleyicisi, el ile ingest) yeni maç yazmaz.
+  if (!PITCH_STORE_ALLOWED.has(code)) return { code, year: Number(year), completed: 0, stored: 0, ingested: 0, refreshed: 0, refreshSkipped: 0, failed: 0, remaining: 0, skipped: 0, errors: [], notAllowed: true };
   const league = await pitchLeagueForCode(env, code, year);
   const completed = (await pitchLeagueMatches(env, league.id, league.season, "all")).filter(pitchIsCompletedMatch);
   const known = new Set((await profileDbRpc(env, "sk_pitch_known", { p_code: code, p_year: Number(year) })) || []);
@@ -12912,8 +12915,13 @@ const PITCH_CRON_LEAGUES_LEGACY = ["tur.1","eng.1","esp.1","ita.1","ger.1","fra.
 // Bağlayıcı sınır PitchAPI kotası değil, Cloudflare Workers ücretsiz planındaki çağrı başına 50 alt istek sınırıdır:
 // her dakika en fazla 4 lig kontrol edilir; yeni bitmiş maçı olan ilk ligde en fazla 6 maç işlenip durulur.
 const PITCH_CRON_LEAGUES_PRIORITY = ["tur.1","eng.1","esp.1","ita.1","ger.1","fra.1","uefa.champions","uefa.europa","uefa.europa.conf","tur.2"];
+// Kullanıcı kararı (15 Ara 2026): veritabanı 500 MB sınırına yakın olduğu için YENİ lig işlenmez. Yalnız 15 Aralık
+// öncesinde kayıtlı maçı olan 49 lig güncel tutulur. (Bu tarihten sonra başlayan 9 ligin yazılmış maçları silinmez.)
+const PITCH_STORE_ALLOWED = new Set(["aus.1","aut.1","bel.1","bel.2","can.1","chi.1","chn.1","cro.1","cze.1","den.1","den.2","eng.1","eng.2","eng.3","eng.4",
+  "esp.1","esp.2","fifa.world","fin.1","fra.1","fra.2","ger.1","ger.2","ger.3","gre.1","ind.1","isr.1","ita.1","ita.2","ksa.1","ksa.2","mex.1","ned.1","ned.2",
+  "pol.1","por.1","rou.1","rsa.1","rus.1","sco.1","sui.1","sui.2","swe.1","tur.1","tur.2","uae.1","uefa.champions","uefa.europa","uefa.europa.conf"]);
 function pitchCronLeagueCodes() {
-  const all = [...new Set([...PITCH_CRON_LEAGUES_PRIORITY, ...PITCH_CATALOG_CODES.map(canonicalPitchLeagueCode)])].filter(code => META[code]);
+  const all = [...new Set([...PITCH_CRON_LEAGUES_PRIORITY, ...PITCH_CATALOG_CODES.map(canonicalPitchLeagueCode)])].filter(code => META[code] && PITCH_STORE_ALLOWED.has(code));
   return all;
 }
 // Takvim yılı liglerinde (ör. Brezilya, ABD, İskandinavya) güncel sezon, Avrupa takviminden farklıdır.
@@ -14006,7 +14014,7 @@ export default {
         // Güvenlik: INGEST_TOKEN tanımlı değilse uç eskiden HERKESE açıktı (kota harcatılabilirdi). Artık anahtar şart.
         if (!env.INGEST_TOKEN || request.headers.get("x-skorhane-ingest") !== String(env.INGEST_TOKEN)) return json({ error: "Bulunamadı." }, 404);
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
-        if (!code || !PITCH_STORE_CODE.test(code) || !Number.isInteger(year) || year < seasonStartYear() - 1 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon." }, 400);
+        if (!code || !PITCH_STORE_CODE.test(code) || !PITCH_STORE_ALLOWED.has(code) || !Number.isInteger(year) || year < seasonStartYear() - 1 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon." }, 400);
         const maxMatches = Math.max(1, Math.min(10, Number(q.get("max") || 8) || 8));
         const summary = await pitchIngestLeague(env, code, year, maxMatches);
         return json(summary, 200, { "Cache-Control": "no-store" });

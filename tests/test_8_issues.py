@@ -201,6 +201,12 @@ class CronQueueTests(unittest.TestCase):
         self.assertIn('metric("yellow_cards", "Yellow cards", l.length > 28 ? num(l[10]) : null)', w)
         self.assertIn("if (rrPos.has(code)) state.i = rrPos.get(code);", w)
         self.assertIn("const PITCH_DB_STOP_BYTES = 460 * 1024 * 1024;", w)
+        # Kullanıcı kararı: yeni lig işlenmez; tüm yazım yolları izinli 49 lig ile sınırlı.
+        allowed = w.split("const PITCH_STORE_ALLOWED = new Set([", 1)[1].split("]);", 1)[0]
+        self.assertEqual(allowed.count('"'), 98)
+        self.assertIn("if (!PITCH_STORE_ALLOWED.has(code)) return { code, year: Number(year), completed: 0", w)
+        self.assertIn('if (!PITCH_STORE_ALLOWED.has(code)) return { code, ingested: 0, skipped: "not-allowed" };', w)
+        self.assertIn("filter(code => META[code] && PITCH_STORE_ALLOWED.has(code))", w)
         self.assertIn('await profileDbRpc(env, "sk_db_size", {})', w)
 
 
