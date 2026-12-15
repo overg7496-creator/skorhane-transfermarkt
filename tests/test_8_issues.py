@@ -262,6 +262,17 @@ class UserProfileTests(unittest.TestCase):
             self.assertTrue(x["persistedAfterReload"]); self.assertFalse(x["overflow"])
 
 
+class ReopenRaceTests(unittest.TestCase):
+    def test_stale_responses_errors_and_fast_switching_keep_correct_data(self):
+        r = node_json("reopen_race.js", HTML)
+        self.assertEqual(r["race"], {"name": "Oyuncu B", "recent": 9, "team": "Takım B"})
+        self.assertTrue(r["afterError"]["info"]); self.assertEqual(r["afterError"]["recent"], 9)
+        self.assertTrue(r["tabsOk"])
+        self.assertEqual(r["season"], {"season": 2026, "group": "Lig 2026"})
+        self.assertEqual(r["league"], {"code": "eng.1", "top": "EN Takım"})
+        self.assertEqual(r["errors"], [])
+
+
 class FixturePartBudgetTests(unittest.TestCase):
     def test_small_fixture_parts_stay_under_half_the_cloudflare_limit(self):
         r = node_json("fixtures_subrequests.mjs", WORKER, playwright=False)

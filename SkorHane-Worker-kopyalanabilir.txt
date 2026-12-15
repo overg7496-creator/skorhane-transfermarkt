@@ -13039,7 +13039,19 @@ async function runPitchDiag(env, req) {
     for (const item of req.items.slice(0, 6)) results.push(await runPitchDiag(env, item));
     return { results };
   }
-  return { error: "kind=league|match|batch" };
+  if (kind === "r2players") {
+    // Salt okuma sayım: R2 arşivindeki oyuncu dizini ve ana veritabanıyla kesişim (veri kopyalanmaz, yalnız sayılar döner).
+    const map = await r2ArchivePlayerMap(env);
+    const ids = Object.keys(map), perLeague = {};
+    let multi = 0;
+    for (const id of ids) { const list = map[id] || []; if (list.length > 1) multi++; for (const e of list) perLeague[e.l] = (perLeague[e.l] || 0) + 1; }
+    let db = [];
+    try { db = await profileDbRows(env, "tm_players?select=tm_id&limit=20000"); } catch (_) {}
+    const dbIds = new Set(db.map(r => String(r.tm_id)));
+    const both = ids.filter(id => dbIds.has(id)).length;
+    return { r2Players: ids.length, r2MultiFolder: multi, r2PerLeague: perLeague, dbPlayers: dbIds.size, both, r2Only: ids.length - both, dbOnly: dbIds.size - both, unique: new Set([...ids, ...dbIds]).size };
+  }
+  return { error: "kind=league|match|batch|r2players" };
 }
 async function runQueuedDiag(env) {
   let reqRow = null;
