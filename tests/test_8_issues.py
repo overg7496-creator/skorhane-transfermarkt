@@ -251,6 +251,17 @@ class TeamSummaryBrowserTests(unittest.TestCase):
         self.assertFalse(r["oldBox"]); self.assertTrue(r["noPossession"]); self.assertFalse(r["overflow"])
 
 
+class UserProfileTests(unittest.TestCase):
+    def test_profile_redesign_keeps_features_and_persists_photo(self):
+        r = node_json("user_profile.js", HTML)
+        for w in ("360", "412"):
+            x = r[w]
+            self.assertEqual(x["errors"], [])
+            self.assertTrue(x["hero"]); self.assertEqual(x["chips"], 4); self.assertTrue(x["login"]); self.assertTrue(x["favs"])
+            self.assertTrue(x["img"]); self.assertTrue(x["isJpeg"]); self.assertLess(x["savedLen"], 12000)
+            self.assertTrue(x["persistedAfterReload"]); self.assertFalse(x["overflow"])
+
+
 class FixturePartBudgetTests(unittest.TestCase):
     def test_small_fixture_parts_stay_under_half_the_cloudflare_limit(self):
         r = node_json("fixtures_subrequests.mjs", WORKER, playwright=False)
