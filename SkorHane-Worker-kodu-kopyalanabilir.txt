@@ -101,6 +101,7 @@ const LEAGUES = [
   ["alg.1",null,"Ligue 1","Cezayir"],["nga.1",null,"Premier Lig","Nijerya"],["caf.nations",null,"Afrika Uluslar Kupası","Afrika"],["caf.champions",null,"CAF Şampiyonlar Ligi","Afrika"],
 ];
 const PARTS = Math.ceil(LEAGUES.length / PART_SIZE);
+const FIXTURE_SMALL_PART = 20;
 const META = Object.fromEntries(LEAGUES.map((m) => [m[0], m]));
 // PitchAPI'nin resmi 77 lig kataloğunda ESPN ana fikstür listesinde bulunmayan
 // sekiz yarışma da yer alıyor. Bunları META'ya ekliyoruz; ana ESPN fikstür
@@ -663,10 +664,10 @@ async function scoreboardFetch(code, dates, budget) {
   }
   throw last || new Error("ESPN yanıt vermedi");
 }
-async function dayList(env, date, part) {
+async function dayList(env, date, part, partSize = PART_SIZE) {
   // ESPN günleri ABD saatine göre keser: önceki ve sonraki günü de alıp İstanbul gününe göre süzüyoruz.
   // Aralık reddedilirse (HTTP 400) yalnızca o günü isteriz.
-  const slice = LEAGUES.slice(part * PART_SIZE, (part + 1) * PART_SIZE);
+  const slice = LEAGUES.slice(part * partSize, (part + 1) * partSize);
   if (!slice.length) return [];
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
@@ -13088,11 +13089,17 @@ export default {
           });
         } else {
           const part = Number(q.get("part") || 0);
-          if (!Number.isInteger(part) || part < 0 || part >= PARTS) return json({ source: "ESPN", parts: PARTS, response: [] });
-          res = await cachedPersist(env, "f:v3:" + date + ":" + part, async () => {
-            const list = await dayList(env, date, part);
+          // Alt istek bütçesi: 40 liglik parça 45–47 alt istek harcıyordu (sınır 50). Yeni istemci size=20 gönderir
+          // (parça başına ~20–26 alt istek). size verilmeyen eski HTML aynı 40'lık parçaları almaya devam eder.
+          const sizeParam = Number(q.get("size") || 0);
+          const partSize = sizeParam === FIXTURE_SMALL_PART ? FIXTURE_SMALL_PART : PART_SIZE;
+          const partCount = Math.ceil(LEAGUES.length / partSize);
+          if (!Number.isInteger(part) || part < 0 || part >= partCount) return json({ source: "ESPN", parts: partCount, partSize, response: [] });
+          const partKey = partSize === PART_SIZE ? "f:v3:" + date + ":" + part : "f:v4:s" + partSize + ":" + date + ":" + part;
+          res = await cachedPersist(env, partKey, async () => {
+            const list = await dayList(env, date, part, partSize);
             const incomplete = Number(list.failedLeagues || 0) > 0;
-            return { body: { source: "ESPN + API-Football", parts: PARTS, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0), staleLeagues: Number(list.staleLeagues || 0), failReasons: list.failReasons || {} }, ttl: Number(list.staleLeagues || 0) > 0 ? Math.min(20, fixturesListTtl(list, date, todayTR, incomplete)) : fixturesListTtl(list, date, todayTR, incomplete) };
+            return { body: { source: "ESPN + API-Football", parts: partCount, partSize, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0), staleLeagues: Number(list.staleLeagues || 0), failReasons: list.failReasons || {} }, ttl: Number(list.staleLeagues || 0) > 0 ? Math.min(20, fixturesListTtl(list, date, todayTR, incomplete)) : fixturesListTtl(list, date, todayTR, incomplete) };
           });
         }
       } else if (p === "/match") {

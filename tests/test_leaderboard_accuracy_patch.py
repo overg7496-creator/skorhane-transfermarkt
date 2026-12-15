@@ -171,7 +171,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
     def test_fixture_date_navigation_avoids_nested_retries_and_prefetches_adjacent_days(self):
         fetch_part = self.html.split("async function fetchFixturePart(day,part){", 1)[1].split("async function prefetchFixtureDay", 1)[0]
-        self.assertIn("return api('/fixtures?date='+day+'&part='+part);", fetch_part)
+        self.assertIn("api('/fixtures?date='+day+'&part='+part+(part==='s'?'':'&size='+FIXTURE_PART_SIZE))", fetch_part)
         self.assertNotIn("for(let attempt=0;attempt<3;attempt++)", fetch_part)
         adjacent = self.html.split("function prefetchAdjacentFixtureDays(day){", 1)[1].split("const esc=", 1)[0]
         self.assertIn("prefetchFixtureDay(key)", adjacent)
