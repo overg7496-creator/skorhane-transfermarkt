@@ -15,16 +15,18 @@ jobs:
           probe(){ # $1 label $2 path
             for i in 1 2 3; do
               out=$(curl -s -o /tmp/body -w "%{http_code} %{time_starttransfer} %{time_total} %{size_download}" -D /tmp/h --max-time 60 "$W$2")
-              xc=$(grep -i '^x-cache:' /tmp/h | tr -d '\r' | awk '{print $2}')
+              xc=$(grep -i '^x-cache:\|^x-profile-cache:' /tmp/h | tr -d '\r' | awk '{print $2}' | tr '\n' ',')
               xs=$(grep -i '^x-subrequests:' /tmp/h | tr -d '\r' | awk '{print $2}')
-              echo "PROBE|$1|try$i|$out|${xc:-none}|sub=${xs:-none}"
+              info=$(jq -c '{m:((.matches//[])|length),rated:([(.matches//[])[]|select(.rating!=null)]|length),src:(.source//null),err:(.error//null),seasons:((.seasons//[])|length),tr:((.transfers//[])|length),mv:((.marketValues//.marketValueHistory//[])|length),inj:((.injuries//[])|length),nat:((.national//[])|length),ready:(.profileReady//null),pend:(.snapshotPending//null)}' /tmp/body 2>/dev/null | head -c 300)
+              echo "PROBE|$1|try$i|$out|${xc:-none}|sub=${xs:-none}|$info"
             done
           }
           ts=$(date +%s)
-          d=$(TZ=Europe/Istanbul date +%Y-%m-%d)
-          for p in 0 1 2 3 4 5 6 7; do probe "fx20-p$p" "/fixtures?date=$d&part=$p&size=20"; done
-          for p in 0 1 2 3; do probe "fx40-p$p" "/fixtures?date=$d&part=$p"; done
-          probe "league-lite-ger.1" "/league?code=ger.1&season=2026&lite=1"
-          probe "pstand-esp.1" "/pitch-team-standings?code=esp.1&season=2026"
-          probe "player-profile" "/player-profile?tm=8198"
+          for pl in "401923|Victor Osimhen|Galatasaray|tur.1" "418560|Erling Haaland|Manchester City|eng.1" "861410|Arda Güler|Real Madrid|esp.1" "581678|Jude Bellingham|Real Madrid|esp.1" "937958|Lamine Yamal|Barcelona|esp.1" "342229|Kylian Mbappé|Real Madrid|esp.1"; do
+            IFS='|' read tm name team code <<< "$pl"
+            n=$(jq -rn --arg v "$name" '$v|@uri'); t=$(jq -rn --arg v "$team" '$v|@uri')
+            probe "profile-$tm" "/player-profile?tm=$tm"
+            probe "recent-first-$tm" "/pitch-player-recent?name=$n&team=&code=&season=2026&player=&tm=$tm&limit=60"
+            probe "recent-full-$tm" "/pitch-player-recent?name=$n&team=$t&code=$code&season=2026&player=&tm=$tm&limit=60"
+          done
           echo "DONE $(( $(date +%s) - ts ))s"
