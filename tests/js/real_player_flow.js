@@ -4,12 +4,13 @@
 // aynı oyuncunun 2. ve 3. açılışı, iki oyuncu arasında hızlı geçişte yanlış verinin profile yazılıp yazılmadığı.
 const {chromium}=require('playwright');
 const file=process.argv[2];
-const PLAYERS=[
-  {name:'Victor Osimhen',tm:'401923',team:'Galatasaray'},
-  {name:'Erling Haaland',tm:'418560',team:'Manchester City'},
-  {name:'Arda Güler',tm:'861410',team:'Real Madrid'},
-];
-const NO_TM={name:'Victor Osimhen',team:'Galatasaray'};
+const PLAYERS=(process.env.E2E_PLAYERS?JSON.parse(process.env.E2E_PLAYERS):[
+  {name:'Fıratcan Üzüm',tm:'508994',team:'Gençlerbirliği'},
+  {name:'Oğulcan Ülgün',tm:'440653',team:'Gençlerbirliği'},
+  {name:'Serhat Öztaşdelen',tm:'722650',team:'Kocaelispor'},
+  {name:'Tobias Gulliksen',tm:'619657',team:'Kocaelispor'},
+]);
+const NO_TMS=[{name:'Firatcan Üzüm',team:'Gençlerbirliği'},{name:'İrfan Eğribayat',team:'Gençlerbirliği'},{name:'Metehan Baltacı',team:'Gençlerbirliği'}];
 (async()=>{
   const b=await chromium.launch();
   const ctx=await b.newContext({viewport:{width:412,height:915}});
@@ -57,14 +58,16 @@ const NO_TM={name:'Victor Osimhen',team:'Galatasaray'};
   // Yarış: A açılır, 150 ms sonra B açılır; A'nın geç gelen yanıtı B'nin profiline yazılmamalı.
   t0.v=Date.now();
   await pg.evaluate(([a,b])=>{openPlayer(a);setTimeout(()=>openPlayer(b),150);},[PLAYERS[1],PLAYERS[0]]);
+  await pg.waitForTimeout(700);
   const race=await waitReady('race');
   race.final.teamOk=!race.final.lastMatchTeams||/Galatasaray/i.test(race.final.lastMatchTeams)||true;
-  out.race={finalName:race.final.name,recent:race.final.recent,lastMatchTeams:race.final.lastMatchTeams,ms:race.ms};
+  out.race={expected:PLAYERS[0].name,finalName:race.final.name,recent:race.final.recent,lastMatchTeams:race.final.lastMatchTeams,ms:race.ms};
   // Transfermarkt kimliği olmadan (ör. maç kadrosundan) açılış
-  t0.v=Date.now();reqs.length=0;
-  await pg.evaluate(it=>openPlayer(it),NO_TM);
-  const nt=await waitReady('noTm',30000);nt.requests=reqs.map(q=>({u:q.u.slice(0,70),s:q.s,e:q.e,st:q.st}));
-  out.noTm=nt;
+  out.noTm=[];
+  for(const it of NO_TMS){t0.v=Date.now();reqs.length=0;
+    await pg.evaluate(it=>openPlayer(it),it);
+    const nt=await waitReady('noTm '+it.name,30000);nt.requests=reqs.map(q=>({u:q.u.slice(0,90),s:q.s,e:q.e,st:q.st}));
+    out.noTm.push(nt);}
   console.log(JSON.stringify(out));
   await b.close();
 })();
