@@ -170,6 +170,24 @@ class StaleLiveCrossCheckTests(unittest.TestCase):
         self.assertTrue(r["final_seen"])
 
 
+class FixturePartBudgetTests(unittest.TestCase):
+    def test_small_fixture_parts_stay_under_half_the_cloudflare_limit(self):
+        r = node_json("fixtures_subrequests.mjs", WORKER, playwright=False)
+        # Eski HTML (size yok) 4 parça × 40 lig almaya devam eder: geriye uyumlu.
+        self.assertEqual([x["parts"] for x in r["legacy"]], [4, 4, 4, 4])
+        self.assertTrue(all(x["partSize"] == 40 for x in r["legacy"]))
+        # Yeni HTML size=20: 8 parça, her biri 30 alt isteğin altında.
+        self.assertEqual(len(r["small"]), 8)
+        self.assertTrue(all(x["parts"] == 8 and x["sub"] < 30 for x in r["small"]), r["small"])
+        self.assertEqual(r["outOfRange"]["sub"], 0)
+
+    def test_client_requests_twenty_league_parts_everywhere(self):
+        html = open(HTML, encoding="utf-8").read()
+        self.assertIn("const FIXTURE_PART_SIZE=20;", html)
+        self.assertIn("let PARTS=8;", html)
+        self.assertNotIn("[0,1].map(part=>api('/fixtures", html)
+
+
 class LeagueSubrequestBudgetTests(unittest.TestCase):
     def test_cold_lite_league_stays_well_under_cloudflare_limit(self):
         r = node_json("league_subrequests.mjs", WORKER, playwright=False)

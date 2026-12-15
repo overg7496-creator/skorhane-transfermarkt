@@ -1416,7 +1416,9 @@ const writeFixtureDayCache=(day,rows)=>{
 const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function fetchFixturePart(day,part){
   // api() already retries transient HTTP/network errors; avoid nesting a second 3-attempt loop.
-  return api('/fixtures?date='+day+'&part='+part);
+  const j=await api('/fixtures?date='+day+'&part='+part+(part==='s'?'':'&size='+FIXTURE_PART_SIZE));
+  if(j&&Number(j.partSize)===FIXTURE_PART_SIZE&&Number.isInteger(j.parts)&&j.parts>PARTS&&j.parts<=20)PARTS=j.parts;
+  return j;
 }
 async function prefetchFixtureDay(day){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day||''))||hasFixtureDayCache(day)||fixturePrefetching.has(day))return;
@@ -1952,7 +1954,10 @@ const trVal=(k,v)=>{
 
 /* ---------- Maç listesi ---------- */
 let loadSeq=0,refreshQueued=false,refreshQueuedDay='',homeRefreshTimer=null;
-const PARTS=4;                                  // sunucudaki ESPN lig grubu sayısı (worker.js ile aynı); 's' = SportScore
+// Sunucudaki ESPN lig grubu sayısı; 's' = SportScore. 20'lik parçalar: 40'lık parça Cloudflare'in 50 alt istek sınırına
+// dayanıyordu (45–47). Sunucu daha fazla parça bildirirse sonraki yüklemelerde o sayı kullanılır.
+const FIXTURE_PART_SIZE=20;
+let PARTS=8;
 /* Aynı maç iki kaynaktan gelirse ESPN'inkini tut (lig adı/ülke/sıralama daha iyi); eşleştirme: takım adları + başlama saati */
 const teamAliasKey=value=>{
   let x=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -11752,7 +11757,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
         let rows=[];
         if(type==='match'){
           const date=$('#skModSearchDate',body)?.value||localDateInput();
-          const parts=await Promise.all([0,1].map(part=>api('/fixtures?date='+encodeURIComponent(date)+'&part='+part)));
+          const parts=await Promise.all([...Array(PARTS).keys()].map(part=>fetchFixturePart(encodeURIComponent(date),part).catch(()=>({response:[]}))));
           const fixtures=parts.flatMap(result=>Array.isArray(result.response)?result.response:[]);
           const normalize=value=>String(value||'').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ');
           const words=normalize(query).split(/\s+/).filter(Boolean);
