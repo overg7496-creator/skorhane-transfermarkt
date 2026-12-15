@@ -7672,7 +7672,7 @@ function openScouting(){
   }).catch(error=>{if(cur===view){view.loading=false;view.error=error&&error.message||'77 liglik katalog alınamadı.';renderScouting()}});
 }
 
-function scoutingMetricLabel(metric){return ({rating:'Ortalama maç puanı',goals:'Gol',assists:'Asist',keypasses:'Kilit pas',xg:'Beklenen gol (xG)',xa:'Beklenen asist (xA)',shots:'Toplam şut',shotsOnTarget:'İsabetli şut',dribbles:'Başarılı dripling',tackles:'Müdahale',interceptions:'Araya girme',clearances:'Uzaklaştırma',recoveries:'Top kazanma',duels:'Kazanılan ikili mücadele',aerials:'Kazanılan hava topu',saves:'Kaleci kurtarışları',appearances:'Oynanan maç',minutes:'Dakika',yellow:'Sarı kart',red:'Kırmızı kart'})[metric]||'Performans'}
+function scoutingMetricLabel(metric){return ({rating:'Ortalama maç puanı',goals:'Gol',assists:'Asist',keypasses:'Kilit pas',xg:'Beklenen gol (xG)',xa:'Beklenen asist (xA)',shots:'Toplam şut',shotsOnTarget:'İsabetli şut',dribbles:'Başarılı dripling',tackles:'Müdahale',interceptions:'Araya girme',clearances:'Uzaklaştırma',recoveries:'Top kazanma',duels:'Kazanılan ikili mücadele',aerials:'Kazanılan hava topu',saves:'Kaleci kurtarışları',appearances:'Oynanan maç',minutes:'Dakika',touches:'Topla buluşma',passes:'Pas',accuratePasses:'İsabetli pas',fouls:'Yapılan faul',fouled:'Maruz kalınan faul',yellow:'Sarı kart',red:'Kırmızı kart'})[metric]||'Performans'}
 
 function scoutMarketValueLabel(value){
   const n=Number(value);if(!Number.isFinite(n)||n<0)return "";
@@ -7724,7 +7724,7 @@ function renderScouting(){
   const leagueChoices=selectedLeague&&!visibleLeagues.some(item=>item.code===view.code)?[selectedLeague,...visibleLeagues]:visibleLeagues;
   const leagueOptions='<option value="__all_leagues__" '+(view.code==='__all_leagues__'?'selected':'')+'>Tümü · '+(Number(view.totalLeagues)||77)+' Lig</option>'+leagueChoices.map(item=>'<option value="'+esc(item.code)+'" '+(item.code===view.code?'selected':'')+'>'+esc(item.name)+(item.country?' · '+esc(item.country):'')+(item.available===false?' · şu an taranamıyor':'')+'</option>').join('');
   const years=Array.from({length:Math.max(1,currentTeamSeason()-2021+1)},(_,i)=>currentTeamSeason()-i);
-  const metrics=[['rating','Maç puanı'],['goals','Gol'],['assists','Asist'],['keypasses','Kilit pas'],['xg','xG'],['xa','xA'],['shots','Şut'],['shotsOnTarget','İsabetli şut'],['dribbles','Başarılı dripling'],['tackles','Müdahale'],['interceptions','Araya girme'],['clearances','Uzaklaştırma'],['recoveries','Top kazanma'],['duels','Kazanılan ikili mücadele'],['aerials','Kazanılan hava topu'],['saves','Kaleci kurtarışları'],['appearances','Oynanan maç'],['minutes','Dakika'],['yellow','Sarı kart'],['red','Kırmızı kart']];
+  const metrics=[['rating','Maç puanı'],['goals','Gol'],['assists','Asist'],['keypasses','Kilit pas'],['xg','xG'],['xa','xA'],['shots','Şut'],['shotsOnTarget','İsabetli şut'],['dribbles','Başarılı dripling'],['tackles','Müdahale'],['interceptions','Araya girme'],['clearances','Uzaklaştırma'],['recoveries','Top kazanma'],['duels','Kazanılan ikili mücadele'],['aerials','Kazanılan hava topu'],['saves','Kaleci kurtarışları'],['appearances','Oynanan maç'],['minutes','Dakika'],['touches','Topla buluşma'],['passes','Pas'],['accuratePasses','İsabetli pas'],['fouls','Yapılan faul'],['fouled','Maruz kalınan faul'],['yellow','Sarı kart'],['red','Kırmızı kart']];
   const positions=[['GK','Kaleci'],['CB','Stoper'],['LB','Sol Bek'],['RB','Sağ Bek'],['LWB','Sol Kanat Bek'],['RWB','Sağ Kanat Bek'],['DM','Ön Libero'],['CM','Merkez Orta Saha'],['AM','On Numara'],['LM','Sol Orta Saha'],['RM','Sağ Orta Saha'],['LW','Sol Kanat'],['RW','Sağ Kanat'],['CF','Santrafor'],['SS','İkinci Forvet']];
   const minAge=Number(view.ageMin??16),maxAge=Number(view.ageMax??40),minValue=view.minMarketValue==null?'all':String(view.minMarketValue),maxValue=view.maxMarketValue==null?'all':String(view.maxMarketValue),selectedPositions=Array.isArray(view.positions)?view.positions:[];
   const query=String(view.query||'').trim().toLocaleLowerCase('tr-TR');
@@ -7745,7 +7745,7 @@ function renderScouting(){
   const visibleRows=view.showAll?rows:rows.slice(0,15);
   const isDec=view.metric==='rating'||view.metric==='xg'||view.metric==='xa';
   const topValue=rows.reduce((m,row)=>Math.max(m,Number(row.value)||0),0)||1;
-  const unitShort=({rating:'Puan',goals:'Gol',assists:'Asist',keypasses:'Kilit pas',xg:'xG',xa:'xA',shots:'Şut',shotsOnTarget:'İsabetli',dribbles:'Dripling',tackles:'Müdahale',interceptions:'Araya girme',clearances:'Uzaklaştırma',recoveries:'Top kazanma',duels:'İkili',aerials:'Hava topu',saves:'Kurtarış',appearances:'Maç',minutes:'Dakika',yellow:'Sarı',red:'Kırmızı'})[view.metric]||'';
+  const unitShort=({rating:'Puan',goals:'Gol',assists:'Asist',keypasses:'Kilit pas',xg:'xG',xa:'xA',shots:'Şut',shotsOnTarget:'İsabetli',dribbles:'Dripling',tackles:'Müdahale',interceptions:'Araya girme',clearances:'Uzaklaştırma',recoveries:'Top kazanma',duels:'İkili',aerials:'Hava topu',saves:'Kurtarış',appearances:'Maç',minutes:'Dakika',touches:'Buluşma',passes:'Pas',accuratePasses:'İsabetli',fouls:'Faul',fouled:'Faul',yellow:'Sarı',red:'Kırmızı'})[view.metric]||'';
   const bodyRows=rows.length?visibleRows.map((row,index)=>{
     const value=isDec?Number(row.value).toFixed(2):Number(row.value||0).toLocaleString('tr-TR');
     const positionCode=scoutPositionCode(row.position),positionText=positionCode?scoutPositionLabel(positionCode):(row.position||scoutPositionLabel(row.positionGroup));
@@ -7793,6 +7793,7 @@ function renderScouting(){
       +(rows.length>15?'<button type="button" class="scx-more" data-scout-show-more>'+(view.showAll?'İlk 15 oyuncuyu göster':'Tüm '+rows.length+' oyuncuyu göster')+'</button>':'')
     +'</section>'
     +(view.loading&&view.rows.length?'<div class="scx-note">Tarama sürüyor. Toplamlar şu ana kadar işlenen maçlardan güncelleniyor; tüm maçlar bitince kesin sezon toplamı oluşacak.</div>':'')
+    +(['touches','passes','accuratePasses','fouls','fouled','yellow','red'].includes(view.metric)?'<div class="scx-note">Bu ölçüt 15 Aralık 2026 sonrasında işlenen maçlardan itibaren kaydediliyor; daha önceki maçlarda sağlayıcı verisi depoya alınmadığı için toplamlar o maçları içermez (sıfır sayılmaz).</div>':'')
     +(view.unavailableMatches?'<div class="scx-note">'+Number(view.unavailableMatches)+' maçta seçilen gelişmiş metrik sağlayıcı tarafından yayımlanmamış; bu maçlar sıfır kabul edilmedi.</div>':'')
     +(view.failedPageRequests?'<div class="scx-note err">'+Number(view.failedPageRequests)+' lig/maç sayfası isteği alınamadı; bunlar tamamlanmamış maç olarak sayılmadı.</div>':'')
     +(view.failedMatches?'<div class="scx-note err">'+Number(view.failedMatches)+' maçın oyuncu verisi alınamadı; tarama sonucu kısmi olarak işaretlendi.</div>':'')

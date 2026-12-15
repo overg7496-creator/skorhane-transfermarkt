@@ -1,0 +1,9 @@
+-- Canlıya MCP ile uygulandı (15 Ara 2026). Kayıt amaçlı özet:
+-- 1) pitch_leaders_new_metrics_20261215: sk_pitch_leaders yeni ölçütler (28 touches, 29 passes, 30 accuratePasses, 31 fouls, 32 fouled)
+--    ve matchesWithExtendedStats alanı. EXECUTE anon/authenticated/public için kapalı.
+-- 2) pitch_fix_same_name_false_starters_20261215: iki takımda aynı adlı farklı oyuncu nedeniyle yanlış "ilk 11" işaretlenen
+--    7 maç düzeltildi. Yedek: sk_pitch_matches_lines_backup_20261215b.
+-- 3) pitch_merge_name_variant_duplicates_20261215 + pitch_merge_name_variant_fix_multi_20261215: aynı oyuncunun kısa/tam adla
+--    ve farklı kimlikle iki satır olarak kaydedildiği 50 maçta 57 yinelenen satır birleştirildi (gelişmiş metrikler korunarak).
+--    Yedek: sk_pitch_matches_lines_backup_20261215c. Geri dönüş: update sk_pitch_matches m set lines=b.lines from <yedek> b where b.match_id=m.match_id;
+--    Yardımcı fonksiyon: public.sk_name_variant(text,text) (EXECUTE kapalı).
