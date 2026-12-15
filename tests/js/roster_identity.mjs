@@ -15,7 +15,13 @@ resp = { team: { displayName: 'Kayserispor' }, athletes: [{ displayName: 'X' }] 
 try { await rosterEspn('tur.1', '15', 'Galatasaray'); out.wrongTeamRejected = false; } catch (e) { out.wrongTeamRejected = /eşleşmedi/.test(e.message); }
 resp = { team: { displayName: 'Fenerbahçe SK' }, athletes: [{ displayName: 'Y' }] };
 out.diacriticsOk = (await rosterEspn('tur.1', '436', 'Fenerbahce')).length === 1;
-const route = src.slice(src.indexOf('p === "/roster"'), src.indexOf('p === "/roster"') + 1500);
+const route = src.slice(src.indexOf('p === "/roster"'), src.indexOf('p === "/roster"') + 6000);
 out.onlyNumericIdToEspn = /\/\^\\d\{1,9\}\$\/\.test\(rawId\)/.test(route);
-out.afLookupInsideCache = route.indexOf('resolveApiFootballTeam') > route.indexOf('cached("roster:v9');
+out.afLookupInsideCache = route.indexOf('resolveApiFootballTeam') > route.indexOf('cached("roster:v10');
+// 16 Ara: kaynaklar paralel ve süre sınırlı; Transfermarkt DB'de olmayan takımda PitchAPI maç kadrosu yedeği (ad doğrulamalı).
+out.parallelSources = /Promise\.allSettled\(\[\s*within\(afTask, 8000\)/.test(route) && /within\(tsdbTeamRoster\(name, tsdb\), 7000\)/.test(route);
+out.pitchFallbackChecked = route.includes('sk_pitch_team_roster') && route.includes('rosterTeamNameOk(pr.team, name)');
+const okSrc = grab('function rosterTeamNameOk(');
+const rosterTeamNameOk = new Function('teamSearchKey', okSrc + ';return rosterTeamNameOk;')(norm);
+out.nameGuard = rosterTeamNameOk('Malmö FF', 'Malmo FF') && !rosterTeamNameOk('Arsenal Tula', 'Galatasaray');
 console.log(JSON.stringify(out));
