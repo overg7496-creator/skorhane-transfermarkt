@@ -170,6 +170,24 @@ class StaleLiveCrossCheckTests(unittest.TestCase):
         self.assertTrue(r["final_seen"])
 
 
+class CronQueueTests(unittest.TestCase):
+    def test_cron_pointer_moves_only_past_processed_leagues(self):
+        r = node_json("cron_queue.mjs", WORKER, playwright=False)
+        self.assertTrue(r["allVisitedWorstCase"], r)
+        self.assertEqual(r["ticksWorstCase"], 77)
+        self.assertTrue(r["allVisitedNoIngest"], r)
+        self.assertEqual(r["ticksNoIngest"], 20)
+        self.assertTrue(r["backlogNotDuplicated"])
+        self.assertEqual(r["wrap"], 0)
+
+    def test_legacy_rows_refresh_safely_and_unknown_cards_are_not_zero(self):
+        w = open(WORKER, encoding="utf-8").read()
+        self.assertIn('"sk_pitch_legacy"', w)
+        self.assertIn("if (after < Math.ceil(before * 0.8)) { rows.splice(k, 1); refreshSkipped++; }", w)
+        self.assertIn('metric("yellow_cards", "Yellow cards", l.length > 28 ? num(l[10]) : null)', w)
+        self.assertIn("if (rrPos.has(code)) state.i = rrPos.get(code);", w)
+
+
 class FixturePartBudgetTests(unittest.TestCase):
     def test_small_fixture_parts_stay_under_half_the_cloudflare_limit(self):
         r = node_json("fixtures_subrequests.mjs", WORKER, playwright=False)
