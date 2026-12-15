@@ -26,14 +26,15 @@ const file=process.argv[2];
       const lg=new Map();for(const m of rows){const k=(m.league&&(m.league.code||m.league.id))+'|'+(m.league&&m.league.name);lg.set(k,(lg.get(k)||0)+1);}
       const order=[...document.querySelectorAll('#list .lgh')].map(x=>x.innerText.replace(/\s+/g,' ').trim().slice(0,40)).slice(0,14);
       const fin=rows.filter(m=>['FT','AET','PEN'].includes(m.fixture&&m.fixture.status&&m.fixture.status.short)).map(m=>({id:String(m.fixture.id),lg:m.league&&(m.league.code||m.league.name),h:m.teams.home.name,a:m.teams.away.name}));
-      return {n:rows.length,leagues:[...lg.entries()].map(([k,v])=>k+':'+v).slice(0,60),order,fin};
+      const cupRe=/cup|kupa|copa|coppa|pokal|coupe|ta[cç]a|trophy|shield/i;const cups=[...lg.entries()].filter(([k])=>cupRe.test(k)).map(([k,v])=>k+':'+v);
+      return {n:rows.length,leagues:cups,espnLeagues:[...lg.keys()].filter(k=>!k.startsWith('s:')).slice(0,40),order,fin};
     });
-    out.home.push({date:d,ms,n:info.n,leagues:info.leagues,order:info.order});
+    out.home.push({date:d,ms,n:info.n,cups:info.leagues,espn:info.espnLeagues,order:info.order});
     finished.push(...info.fin.map(x=>({...x,date:d})));
   }
   // B) Maç istatistikleri: farklı liglerden en çok 30 bitmiş maç
   if(only.includes('B')){
-    const seen=new Set(),picks=[];for(const f of finished){if(picks.length>=30)break;const k=f.lg;if(seen.has(k)&&picks.filter(p=>p.lg===k).length>=2)continue;seen.add(k);picks.push(f);}
+    const seen=new Set(),picks=[];for(const f of finished){if(picks.length>=30)break;const k=String(f.lg||'');if(!/^[a-z]{3}\.[a-z0-9_.]+$/.test(k))continue;if(picks.filter(p=>p.lg===k).length>=2)continue;picks.push(f);}
     for(const f of picks){
       await pg.evaluate(d=>{state.date=new Date(d+'T12:00');},f.date);
       await pg.evaluate(()=>{window.__errs=[]});
@@ -66,8 +67,9 @@ const file=process.argv[2];
       await pg.evaluate(([n,c])=>openLeague(n,c),[name,code]);
       await waitFor(()=>!!(cur&&cur.data&&cur.data.tables&&cur.data.tables.length),25000);
       await pg.waitForTimeout(6000);
-      const r=await pg.evaluate(()=>{const t=(document.getElementById('shBody')||{}).innerText||'';const lines=t.split('\n').map(x=>x.trim()).filter(Boolean);const hits=[];lines.forEach((x,i)=>{if(/maç|Maç|oynan|Oynan|fikstür|Fikstür|Toplam/.test(x)&&x.length<80)hits.push(x+' ⟨'+(lines[i-1]||'').slice(0,30)+' | '+(lines[i+1]||'').slice(0,30)+'⟩')});return {tab:cur.tab,hits:hits.slice(0,25)}});
+      const r=await pg.evaluate(()=>{const t=(document.getElementById('shBody')||{}).innerText||'';return {tab:cur.tab,has270:/\b270\b/.test(t),text:t.replace(/\s+/g,' ').slice(0,2500)}});
       out.league.push({code,...r});
+      for(const lt of ['istat','stats','istatistik']){const ok=await pg.evaluate(t=>{const el=document.querySelector('[data-ltab="'+t+'"]');if(el){el.click();return true}return false},lt);if(ok){await pg.waitForTimeout(7000);const r2=await pg.evaluate(()=>{const t=(document.getElementById('shBody')||{}).innerText||'';return {tab:cur.tab,has270:/\b270\b/.test(t),text:t.replace(/\s+/g,' ').slice(0,3000)}});out.league.push({code,stats:true,...r2});break;}}
     }
   }
   out.pageErrors=pageErrors.slice(0,10);
