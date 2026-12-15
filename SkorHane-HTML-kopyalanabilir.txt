@@ -555,6 +555,27 @@ body.drawer-open{overflow:hidden}
 .team-season-sw li span{font-size:11px;min-width:0}.team-season-sw li b{font-size:12px}.team-season-sw li small{grid-column:1/-1;font-size:10px;color:var(--mut,#91a096)}
 .team-season-sw p{font-size:11px;color:var(--mut,#91a096);margin:4px 0}
 @media(max-width:420px){.team-season-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.team-season-sw{grid-template-columns:1fr}}
+.team-mx-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 10px 6px}
+.team-mx-filter button{border:1px solid var(--line,#29372e);background:var(--card,#151d18);color:inherit;border-radius:10px;padding:8px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.team-mx-filter button small{margin-left:6px;font-size:10px;color:var(--mut,#91a096);font-weight:600}
+.team-mx-filter button.on{background:#1f7a45;border-color:#2bc15f;color:#fff}.team-mx-filter button.on small{color:#d8f5e2}
+.team-mx-month{margin:12px 12px 4px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut,#91a096)}
+#shBody .team-mx-row{display:grid!important;grid-template-columns:56px minmax(0,1fr) auto 26px;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;border-radius:12px;margin:5px 10px!important;padding:9px 10px!important;border:1px solid var(--line,#29372e);background:var(--card,#151d18);width:auto!important}
+.team-mx-row.rw{box-shadow:inset 3px 0 0 #1fa463}.team-mx-row.rl{box-shadow:inset 3px 0 0 #d64545}.team-mx-row.rd{box-shadow:inset 3px 0 0 #7d8a83}
+.team-mx-date b{display:block;font-size:12px}.team-mx-date small{display:block;font-size:10px;color:var(--mut,#91a096);margin-top:2px}
+.team-mx-teams{min-width:0}.team-mx-teams .tm{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}.team-mx-teams .tm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-mx-teams .tm.w{font-weight:800}.team-mx-league{display:block;font-size:10px;color:var(--mut,#91a096);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-mx-res{text-align:center;width:26px}.team-mx-row .sc{margin:0!important}.team-mx-badge{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:7px;font-style:normal;font-weight:900;font-size:11px;color:#fff;padding:0 4px}
+.team-mx-badge.w{background:#1fa463}.team-mx-badge.l{background:#d64545}.team-mx-badge.d{background:#7d8a83}.team-mx-badge.live{background:#e0a400;font-size:8px}
+.team-sq-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px}
+.team-sq-summary span{background:var(--card,#151d18);border:1px solid var(--line,#29372e);border-radius:10px;padding:7px 4px;text-align:center;font-size:10px;color:var(--mut,#91a096)}
+.team-sq-summary b{display:block;font-size:16px;color:var(--fg,#eaf2ec)}
+.team-sq-head{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.team-sq-head b{font-size:13px}.team-sq-head small{font-size:10px;color:var(--mut,#91a096)}
+.team-sq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 10px}
+#shBody .team-sq-card{display:flex!important;margin:0!important;align-items:center;gap:9px;padding:9px!important;border:1px solid var(--line,#29372e);border-radius:12px;background:var(--card,#151d18);min-width:0;cursor:pointer}
+.team-sq-photo{position:relative;flex:none}.team-sq-photo i{position:absolute;right:-4px;bottom:-4px;min-width:18px;height:18px;border-radius:9px;background:#1f7a45;color:#fff;font-style:normal;font-size:10px;font-weight:800;display:grid;place-items:center;padding:0 4px;border:2px solid var(--card,#151d18)}
+.team-sq-meta{min-width:0}.team-sq-meta b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.team-sq-meta small{display:block;font-size:10.5px;color:var(--mut,#91a096);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:340px){.team-sq-grid{grid-template-columns:1fr}}
 </style>
 <style id="iddaa-picker-visible-fix">
 .m{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:pointer}
@@ -7538,11 +7559,26 @@ function renderTeam(){
       const allMatches=[...new Map(d.groups.flatMap(group=>group.matches||[]).map(m=>[String(m.fixture&&m.fixture.id||[m.fixture&&m.fixture.date,m.teams.home.name,m.teams.away.name].join('|')),m])).values()],gi=cur.comp;
       h+='<div class="chips"><div class="chip '+(gi===-1?'on':'')+'" data-tc="-1">Tümü</div>'+d.groups.map((x,i)=>`<div class="chip ${i===gi?'on':''}" data-tc="${i}">${esc(lgT({id:'x',name:x.name}).name)}</div>`).join('')+'</div>';
       const shownMatches=gi===-1?allMatches:(d.groups[Math.max(0,Math.min(gi,d.groups.length-1))]?.matches||[]);
-      h+=shownMatches.map(m=>{
-        const gl=m.goals,lv=isLive(m),rc=teamResultCls(m,team);
-        const dt=new Date(m.fixture.date).toLocaleDateString('tr-TR',{day:'2-digit',month:'short'});
+      // Modern maç listesi: Son / Yaklaşan / Tümü filtresi, aya göre gruplama, G-B-M rozeti. Satır sınıfı (.m) ve data-* öznitelikleri
+      // korunur; maç detayına geçiş ve uzun basma (İddaa) aynı çalışır. Filtre takım değişse de kalıcıdır (cur.teamMatchFilter).
+      const mf=cur.teamMatchFilter||'all',nowMs=Date.now();
+      const isUpcoming=m=>NS.includes(stat(m))||isLive(m);
+      const filtered=shownMatches.filter(m=>mf==='all'?true:mf==='upcoming'?isUpcoming(m):!isUpcoming(m));
+      const ordered=filtered.slice().sort((x,y)=>{const a=Date.parse(x.fixture&&x.fixture.date||0)||0,b=Date.parse(y.fixture&&y.fixture.date||0)||0;return mf==='upcoming'?a-b:b-a;});
+      const counts={recent:shownMatches.filter(m=>!isUpcoming(m)).length,upcoming:shownMatches.filter(isUpcoming).length,all:shownMatches.length};
+      h+='<div class="team-mx-filter">'+[['recent','Son maçlar'],['upcoming','Yaklaşan'],['all','Tümü']].map(([k,l])=>'<button type="button" class="'+(mf===k?'on':'')+'" data-team-mf="'+k+'">'+l+'<small>'+counts[k]+'</small></button>').join('')+'</div>';
+      if(!ordered.length)h+='<div class="empty">'+(mf==='upcoming'?'Açıklanmış yaklaşan maç yok.':'Bu filtrede maç yok.')+'</div>';
+      let lastMonth='';
+      h+=ordered.map(m=>{
+        const gl=m.goals,lv=isLive(m),rc=teamResultCls(m,team),d0=new Date(m.fixture.date);
+        const month=d0.toLocaleDateString('tr-TR',{month:'long',year:'numeric'});
+        const head=month!==lastMonth?'<div class="team-mx-month">'+esc(month)+'</div>':'';lastMonth=month;
+        const dt=d0.toLocaleDateString('tr-TR',{day:'2-digit',month:'short'}),wd=d0.toLocaleDateString('tr-TR',{weekday:'short'});
         const hw=gl.home!=null&&gl.home>gl.away,aw=gl.away!=null&&gl.away>gl.home;
-        return `<div class="m team-match-row" ${matchOddsAttrs(m)}><div class="st" style="font-size:11px">${esc(dt)}<br>${NS.includes(stat(m))?new Date(m.fixture.date).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):lv?'Canlı':'MS'}</div><div><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}${esc(m.teams.home.name)}</div><div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}${esc(m.teams.away.name)}</div></div><div class="sc ${lv?'live':''} ${rc}"><div>${gl.home==null?'-':gl.home}</div><div>${gl.away==null?'-':gl.away}</div></div><div></div></div>`;
+        const badge=rc==='rw'?'<i class="team-mx-badge w">G</i>':rc==='rl'?'<i class="team-mx-badge l">M</i>':rc==='rd'?'<i class="team-mx-badge d">B</i>':lv?'<i class="team-mx-badge live">CANLI</i>':'';
+        const when=NS.includes(stat(m))?d0.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):lv?(m.fixture.status&&m.fixture.status.elapsed?esc(m.fixture.status.elapsed)+"'":'Canlı'):esc(stat(m)==='FT'?'MS':stat(m)||'MS');
+        const lg=m.league&&m.league.name?esc(lgT({id:'x',name:m.league.name}).name):'';
+        return head+`<div class="m team-match-row team-mx-row ${rc}" ${matchOddsAttrs(m)}><div class="team-mx-date"><b>${esc(dt)}</b><small>${esc(wd)} · ${when}</small></div><div class="team-mx-teams"><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}<span>${esc(m.teams.home.name)}</span></div><div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}<span>${esc(m.teams.away.name)}</span></div>${lg?`<small class="team-mx-league">${lg}</small>`:''}</div><div class="sc ${lv?'live':''} ${rc}"><div>${gl.home==null?'-':gl.home}</div><div>${gl.away==null?'-':gl.away}</div></div><div class="team-mx-res">${badge}</div></div>`;
       }).join('');
     }
   }else if(cur.tab==='kadro'){
@@ -7554,7 +7590,9 @@ function renderTeam(){
       
       const GN=['Kaleciler','Defans','Orta Saha','Forvet','Mevki Bilgisi Yok'];
       const gr=[[],[],[],[],[]];cur.roster.forEach((p,i)=>{const group=posGrp(p.pos);gr[group>=0&&group<4?group:4].push({...p,i})});
-      gr.forEach((arr,gi)=>{if(!arr.length)return;arr.sort((a,b)=>(+a.number||99)-(+b.number||99));h+=`<div class="sec">${GN[gi]}</div>`+arr.map(p=>`<div class="pr team-roster-player" data-roster="${p.i}" data-pitch-code="${esc(d.code||cur.code||'')}">${avatar(p.photos&&p.photos.length?p.photos:p.photo,p.name)}<div>${esc(trPlayerName(p.name))}<small>${esc([p.number?'#'+p.number:'',posTR(p.pos),p.age?p.age+' yaş':''].filter(Boolean).join(' · '))}</small></div><span class="go">›</span></div>`).join('')});
+      // Modern kadro: mevki grupları (sayısıyla), 2 sütunlu oyuncu kartları, forma numarası rozeti. data-roster korunur (profil geçişi).
+      h+='<div class="team-sq-summary">'+GN.slice(0,4).map((g,gi)=>'<span><b>'+gr[gi].length+'</b>'+g+'</span>').join('')+'</div>';
+      gr.forEach((arr,gi)=>{if(!arr.length)return;arr.sort((a,b)=>(+a.number||99)-(+b.number||99));h+=`<div class="team-sq-head"><b>${GN[gi]}</b><small>${arr.length} oyuncu</small></div><div class="team-sq-grid">`+arr.map(p=>`<div class="pr team-roster-player team-sq-card" data-roster="${p.i}" data-pitch-code="${esc(d.code||cur.code||'')}"><div class="team-sq-photo">${avatar(p.photos&&p.photos.length?p.photos:p.photo,p.name)}${p.number?`<i>${esc(p.number)}</i>`:''}</div><div class="team-sq-meta"><b>${esc(trPlayerName(p.name))}</b><small>${esc([posTR(p.pos),p.age?p.age+' yaş':''].filter(Boolean).join(' · '))}</small></div></div>`).join('')+'</div>'});
     }
   }else if(cur.tab==='puan'){
     const comps=teamCompetitionOptions(d);
@@ -10618,6 +10656,7 @@ document.addEventListener('click',e=>{
   if(tstat&&cur&&cur.kind==='team'){cur.teamStatsMode=tstat.dataset.tstat;renderTeam();return}
   const tplayerSort=e.target.closest('[data-tplayersort]');
   if(tplayerSort&&cur&&cur.kind==='team'){cur.teamPlayerSort=tplayerSort.dataset.tplayersort||'all';renderTeam();return}
+  const tmf=e.target.closest('[data-team-mf]');if(tmf&&cur&&cur.kind==='team'){cur.teamMatchFilter=tmf.dataset.teamMf;renderTeam();return;}
   const tc=e.target.closest('[data-tc]');
   if(tc&&cur&&cur.kind==='team'){cur.comp=+tc.dataset.tc;renderTeam();return}
   const ro=e.target.closest('[data-roster]');
@@ -12431,6 +12470,24 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
 .sk-form label{display:block;font-size:11px;color:#9aab9f;margin:10px 0 4px}
 .sk-form input,.sk-form select{width:100%;box-sizing:border-box;background:#101712;border:1px solid #3a5241;color:#f1f6f2;border-radius:10px;padding:11px;font:inherit}
 .sk-form input[readonly]{opacity:.6}
+.sk-prof2{padding:2px 12px 14px}
+.sk-prof2 .sk-hero{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:16px;margin:6px 0 12px;border-radius:18px;background:radial-gradient(120% 140% at 0% 0%,#1f7a45 0%,#123222 45%,#0e1712 100%);border:1px solid #2f5a3f;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.sk-prof2 .sk-hero-id{min-width:0}.sk-prof2 .sk-hero-id b{display:block;font-size:19px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-prof2 .sk-hero-id span{display:block;color:#9ff0bd;font-size:12px;font-weight:700;margin-top:2px}
+.sk-prof2 .sk-hero-id small{display:block;color:#a9c3b1;font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-prof2 .sk-hero-id em{display:inline-block;margin-top:6px;font-style:normal;font-size:11px;font-weight:800;color:#0f1a13;background:#8fe9ad;border-radius:999px;padding:3px 9px}
+.sk-prof2 .sk-hero-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.sk-prof2 .sk-hero-actions .sk-btn{flex:1;min-width:120px}
+.sk-ava{overflow:hidden}.sk-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.sk-ava-xl{width:72px;height:72px;font-size:30px;border:3px solid rgba(143,233,173,.55)}.sk-ava-lg{width:64px;height:64px;font-size:26px}
+.sk-prof2 .sk-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.sk-prof2 .sk-chip{background:#111814;border:1px solid #29372e;border-radius:12px;padding:9px 6px;text-align:center;min-width:0}
+.sk-prof2 .sk-chip b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sk-prof2 .sk-chip small{display:block;font-size:10px;color:#8fa395;margin-top:2px}
+.sk-prof2 .sk-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sk-prof2 .sk-card .sk-big{font-size:16px;word-break:break-word}
+.sk-prof2 .sk-box h4{text-transform:uppercase;letter-spacing:.06em;font-size:10.5px}
+.sk-edit-head small{display:block;color:#8fa395;font-size:11px;margin-top:-4px}
+.sk-edit-ava{display:flex;align-items:center;gap:12px;margin:12px 0 4px}.sk-edit-ava>div:not(.sk-ava){display:flex;flex-wrap:wrap;gap:6px;align-items:center}.sk-edit-ava small{flex-basis:100%}
+.sk-file{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+@media(max-width:380px){.sk-prof2 .sk-chips{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-prof2 .sk-grid2{grid-template-columns:1fr}}
 </style>
 <div id="skAuth" role="dialog" aria-modal="true" aria-label="Giriş yap veya kayıt ol">
   <div class="sk-bg">
@@ -12604,6 +12661,25 @@ function skBindPickers(root){
     if(pl){e.preventDefault();const it=skPlItems[Number(pl.dataset.skp)];if(!it)return;togglePlayerFavorite(it);scheduleCloud();root.querySelector('#skPlList').innerHTML=skPlayerListHTML()}
   });
 }
+const SK_LOCAL_PROFILE_KEY='skorhane.profile.local.v1';
+function skProfileData(){
+  // Giriş yapılmışsa hesap (Supabase kullanıcı metaverisi, tüm cihazlarda aynı); misafirde yalnız bu cihaz.
+  if(user()){const m=meta();return {avatar:typeof m.avatar_data==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(m.avatar_data)?m.avatar_data:'',username:m.username||'',favTeam:m.fav_team||''};}
+  const l=read(SK_LOCAL_PROFILE_KEY,{});return {avatar:typeof l.avatar==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(l.avatar)?l.avatar:'',username:l.username||'',favTeam:l.favTeam||''};
+}
+function skAvatarHTML(pf,size){
+  const letter=esc(String(displayName()||'?').slice(0,1).toUpperCase());
+  return '<div class="sk-ava sk-ava-'+(size||'md')+'">'+(pf&&pf.avatar?'<img src="'+esc(pf.avatar)+'" alt="Profil fotoğrafı">':letter)+'</div>';
+}
+function skResizeAvatar(file){
+  return new Promise((resolve,reject)=>{
+    if(!file||!/^image\//.test(file.type||''))return reject(new Error('Bir görsel dosyası seç.'));
+    if(file.size>15*1024*1024)return reject(new Error('Dosya çok büyük (en fazla 15 MB).'));
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{try{const S=96,c=document.createElement('canvas');c.width=S;c.height=S;const g=c.getContext('2d');const m=Math.min(img.width,img.height);g.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,S,S);URL.revokeObjectURL(url);resolve(c.toDataURL('image/jpeg',0.72));}catch(e){reject(e)}};
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Görsel okunamadı.'))};img.src=url;
+  });
+}
 window.SKAUTH={
   noteFav(kind,key){ // kind: 'league'|'team'
     if(!key)return;const s=read(STATS_KEY,{league:{},team:{}});s[kind][key]=(s[kind][key]||0)+1;write(STATS_KEY,s);scheduleCloud();
@@ -12615,9 +12691,14 @@ window.SKAUTH={
     const tl=top(stats.league),tt=top(stats.team);
     const week=Object.entries(usage.days||{}).sort().slice(-7).reduce((a,[,v])=>a+v,0);
     if(view==='account'&&loggedIn){
-      return '<div class="drawer-page sk-prof sk-form"><button class="drawer-item" data-sk="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button><h3>Üyelik bilgilerim</h3>'
-        +'<label>Ad Soyad</label><input id="skAccName" value="'+esc(displayName())+'" autocomplete="name">'
-        +'<label>E-posta (Gmail)</label><input id="skAccMail" value="'+esc(user().email||'')+'" readonly>'
+      const pf=skProfileData();
+      return '<div class="drawer-page sk-prof sk-form sk-prof2"><button class="drawer-item" data-sk="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button>'
+        +'<div class="sk-edit-head"><h3>Profili düzenle</h3><small>Değişiklikler hesabına kaydedilir; başka cihazda giriş yaptığında da görünür.</small></div>'
+        +'<div class="sk-edit-ava">'+skAvatarHTML(pf,'lg')+'<div><label class="sk-btn ghost sk-file">Fotoğraf seç<input id="skAccPhoto" type="file" accept="image/*" hidden></label>'+(pf.avatar?'<button type="button" class="sk-btn ghost" data-sk="rmPhoto">Kaldır</button>':'')+'<small class="sk-mut">Fotoğraf 96×96 boyutuna küçültülür.</small></div></div>'
+        +'<label>Ad Soyad</label><input id="skAccName" value="'+esc(displayName())+'" autocomplete="name" maxlength="60">'
+        +'<label>Kullanıcı adı</label><input id="skAccUser" value="'+esc(pf.username||'')+'" maxlength="24" placeholder="ör. skorhane_fan" autocomplete="username">'
+        +'<label>Tuttuğun takım</label><input id="skAccTeam" value="'+esc(pf.favTeam||'')+'" maxlength="40" placeholder="ör. Galatasaray">'
+        +'<label>E-posta</label><input id="skAccMail" value="'+esc(user().email||'')+'" readonly>'
         +'<label>Yeni şifre</label><input id="skAccPass" type="password" autocomplete="new-password" placeholder="Değiştirmek istemiyorsan boş bırak">'
         +'<div class="sk-msg" id="skAccMsg" style="display:none;margin-top:10px"></div>'
         +'<button class="sk-btn" data-sk="saveAccount" style="width:100%;margin-top:14px">Kaydet</button></div>';
@@ -12634,24 +12715,40 @@ window.SKAUTH={
       for(const m of state.data){const k=leagueFavKey(m.league);if(!seen.has(k)&&!state.favLeagues.has(k))seen.set(k,m.league.name)}
       return [...seen.entries()].map(([k,n])=>'<option value="'+esc(k)+'">'+esc(n)+'</option>').join('');
     })();
-    return '<div class="drawer-page sk-prof"><button class="drawer-item" data-drawer-action="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button><h3>Profil</h3>'
-      +'<div class="sk-prof-head"><div class="sk-ava">'+esc(displayName().slice(0,1).toUpperCase())+'</div><div><b>'+esc(loggedIn?displayName():'Misafir')+'</b><small>'+esc(loggedIn?(user().email||''):'Giriş yapmadın')+'</small></div></div>'
-      +(loggedIn?'<button class="drawer-item" data-sk="account"><span class="ico">'+DRAWER_ICONS["👤"]+'</span><span>Üyelik bilgilerim<small>Ad soyad, e-posta, şifre</small></span></button>':'<button class="sk-btn" data-sk="login" style="width:100%;margin-bottom:10px">Giriş yap / Kayıt ol</button>')
-      +'<div class="sk-box"><h4>EN ÇOK FAVORİYE ALINAN LİG</h4>'+(tl?'<div class="sk-big">'+esc(String(tl[0]).split('|').pop())+'</div><div class="sk-mut">'+tl[1]+' kez favorilendi</div>':'<div class="sk-mut">Henüz yok. Ligleri ★ ile favorile.</div>')+'</div>'
-      +'<div class="sk-box"><h4>EN ÇOK FAVORİYE ALINAN TAKIMIN MAÇI</h4>'+(tt?'<div class="sk-big">'+esc(tt[0])+'</div><div class="sk-mut">'+tt[1]+' maçı favorilendi · '+topTeamMatch+'</div>':'<div class="sk-mut">Henüz yok. Maçları ★ ile favorile.</div>')+'</div>'
-      +'<div class="sk-box"><h4>UYGULAMADA GEÇİRDİĞİN SÜRE</h4><div class="sk-big">'+fmtDur(usage.seconds)+'</div><div class="sk-mut">Son 7 gün: '+fmtDur(week)+'</div></div>'
-      +'<div class="sk-box"><h4>FAVORİ OYUNCULARIM</h4>'+(favPlayers.length?favPlayers.map(p=>'<div class="sk-row sk-fav">'+(p.photo?'<img class="sk-fimg" src="'+esc(p.photo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span class="sk-fimg sk-fini">'+esc(String(p.name||'?').slice(0,1))+'</span>')+'<span class="sk-fname"><b>'+esc(p.name||'')+'</b>'+(p.team?'<small>'+esc(p.team)+'</small>':'')+'</span><button class="sk-x" data-sk="rmPlayer" data-id="'+esc(p.id)+'">Kaldır</button></div>').join(''):'<div class="sk-mut">Favori oyuncun yok.</div>')+'<button class="sk-btn ghost" data-sk="addPlayer" style="width:100%;margin-top:8px">+ Favori oyuncu ekle</button></div>'
-      +'<div class="sk-box"><h4>FAVORİ LİGLERİM</h4>'+(favLeagues.length?favLeagues.map(k=>{const n=String(k).split("|").pop(),r=skCatalogRows().find(x=>favLgName(x.name)===favLgName(n));return '<div class="sk-row sk-fav">'+skLogo(r,n)+'<span class="sk-fname"><b>'+esc(n)+'</b>'+(r&&r.country?'<small>'+esc(r.country)+'</small>':'')+'</span><button class="sk-x" data-sk="rmLeague" data-key="'+esc(k)+'">Kaldır</button></div>'}).join(''):'<div class="sk-mut">Favori ligin yok.</div>')+'<button class="sk-btn ghost" data-sk="addLeague" style="width:100%;margin-top:8px">+ Favori lig ekle</button></div>'
+    const pf=skProfileData(),created=loggedIn&&user().created_at?new Date(user().created_at):null;
+    const since=created&&!isNaN(created)?created.toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):'';
+    const chip=(n,l)=>'<div class="sk-chip"><b>'+n+'</b><small>'+l+'</small></div>';
+    return '<div class="drawer-page sk-prof sk-prof2"><button class="drawer-item" data-drawer-action="back"><span class="ico">'+DRAWER_ICONS["←"]+'</span><span>Geri</span></button>'
+      +'<section class="sk-hero">'+skAvatarHTML(pf,'xl')+'<div class="sk-hero-id"><b>'+esc(loggedIn?displayName():'Misafir')+'</b>'+(pf.username?'<span>@'+esc(pf.username)+'</span>':'')+'<small>'+esc(loggedIn?(user().email||''):'Misafir · bu cihazda saklanır')+'</small>'+(pf.favTeam?'<em>♥ '+esc(pf.favTeam)+'</em>':'')+(since?'<small>Üyelik: '+esc(since)+'</small>':'')+'</div>'
+      +'<div class="sk-hero-actions">'+(loggedIn?'<button class="sk-btn" data-sk="account">Profili düzenle</button>':'<button class="sk-btn" data-sk="login">Giriş yap / Kayıt ol</button><label class="sk-btn ghost sk-file">Fotoğraf<input id="skGuestPhoto" type="file" accept="image/*" hidden></label>')+'</div></section>'
+      +'<div class="sk-chips">'+chip(favLeagues.length,'Favori lig')+chip(favPlayers.length,'Favori oyuncu')+chip(esc(fmtDur(usage.seconds)),'Toplam süre')+chip(esc(fmtDur(week)),'Son 7 gün')+'</div>'
+      +'<div class="sk-grid2">'
+      +'<div class="sk-box sk-card"><h4>En çok favorilenen lig</h4>'+(tl?'<div class="sk-big">'+esc(String(tl[0]).split('|').pop())+'</div><div class="sk-mut">'+tl[1]+' kez favorilendi</div>':'<div class="sk-mut">Henüz yok. Ligleri ★ ile favorile.</div>')+'</div>'
+      +'<div class="sk-box sk-card"><h4>En çok favorilenen takım</h4>'+(tt?'<div class="sk-big">'+esc(tt[0])+'</div><div class="sk-mut">'+tt[1]+' maç · '+topTeamMatch+'</div>':'<div class="sk-mut">Henüz yok. Maçları ★ ile favorile.</div>')+'</div>'
+      +'</div>'
++'<div class="sk-box"><h4>FAVORİ OYUNCULARIM</h4>'+(favPlayers.length?favPlayers.map(p=>'<div class="sk-row sk-fav">'+(p.photo?'<img class="sk-fimg" src="'+esc(p.photo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span class="sk-fimg sk-fini">'+esc(String(p.name||'?').slice(0,1))+'</span>')+'<span class="sk-fname"><b>'+esc(p.name||'')+'</b>'+(p.team?'<small>'+esc(p.team)+'</small>':'')+'</span><button class="sk-x" data-sk="rmPlayer" data-id="'+esc(p.id)+'">Kaldır</button></div>').join(''):'<div class="sk-mut">Favori oyuncun yok.</div>')+'<button class="sk-btn ghost" data-sk="addPlayer" style="width:100%;margin-top:8px">+ Favori oyuncu ekle</button></div>'
++'<div class="sk-box"><h4>FAVORİ LİGLERİM</h4>'+(favLeagues.length?favLeagues.map(k=>{const n=String(k).split("|").pop(),r=skCatalogRows().find(x=>favLgName(x.name)===favLgName(n));return '<div class="sk-row sk-fav">'+skLogo(r,n)+'<span class="sk-fname"><b>'+esc(n)+'</b>'+(r&&r.country?'<small>'+esc(r.country)+'</small>':'')+'</span><button class="sk-x" data-sk="rmLeague" data-key="'+esc(k)+'">Kaldır</button></div>'}).join(''):'<div class="sk-mut">Favori ligin yok.</div>')+'<button class="sk-btn ghost" data-sk="addLeague" style="width:100%;margin-top:8px">+ Favori lig ekle</button></div>'
       +(loggedIn?'<button class="sk-btn ghost" data-sk="logout" style="width:100%;margin-top:6px">Çıkış yap</button>':'')+'</div>';
   },
   bind(root){
     if(view==='addLeague'||view==='addPlayer')skBindPickers(root);
+    const photoInput=root.querySelector('#skAccPhoto')||root.querySelector('#skGuestPhoto');
+    if(photoInput)photoInput.addEventListener('change',async()=>{
+      const msg=root.querySelector('#skAccMsg'),say=(t,ok)=>{if(msg){msg.style.display='block';msg.className='sk-msg '+(ok?'ok':'err');msg.textContent=t}else if(!ok)alert(t)};
+      try{
+        const data=await skResizeAvatar(photoInput.files&&photoInput.files[0]);
+        if(user()){const token=await freshToken();if(!token)return say('Oturum süresi doldu. Tekrar giriş yap.');const u=await call('/auth/v1/user',{method:'PUT',body:{data:{...meta(),avatar_data:data}},token});session.user=u;write(SESSION_KEY,session);say('Profil fotoğrafı kaydedildi.',true);}
+        else{const l=read(SK_LOCAL_PROFILE_KEY,{});l.avatar=data;write(SK_LOCAL_PROFILE_KEY,l);}
+        window.renderDrawer();
+      }catch(err){say(trErr(err&&err.message||String(err)))}
+    });
     root.querySelectorAll('[data-sk]').forEach(b=>b.addEventListener('click',async()=>{
       const act=b.dataset.sk;
       if(act==='account'){view='account';window.renderDrawer();}
       else if(act==='back'){view='main';window.renderDrawer();}
       else if(act==='login'){closeDrawerSafe();openAuth();setMode('login')}
       else if(act==='logout'){await signOut();closeDrawerSafe()}
+      else if(act==='rmPhoto'){try{if(user()){const token=await freshToken();if(token){const m={...meta()};delete m.avatar_data;const u=await call('/auth/v1/user',{method:'PUT',body:{data:{...m,avatar_data:null}},token});session.user=u;write(SESSION_KEY,session);}}else{const l=read(SK_LOCAL_PROFILE_KEY,{});delete l.avatar;write(SK_LOCAL_PROFILE_KEY,l);}}catch(_){}window.renderDrawer()}
       else if(act==='rmPlayer'){const id=b.dataset.id,list=readPlayerFavorites().filter(r=>String(r.id)!==String(id));try{localStorage.setItem(PLAYER_FAV_STORAGE_KEY,JSON.stringify(list))}catch(_){}scheduleCloud();window.renderDrawer()}
       else if(act==='rmLeague'){removeFavLeagueKey(b.dataset.key);saveFavLeagues();scheduleCloud();render();window.renderDrawer()}
       else if(act==='addLeague'){view='addLeague';window.renderDrawer()}
@@ -12663,7 +12760,9 @@ window.SKAUTH={
         if(pass&&pass.length<6)return say('Şifre en az 6 karakter olmalı.');
         try{
           const token=await freshToken();if(!token)return say('Oturum süresi doldu. Tekrar giriş yap.');
-          const body={data:{...meta(),full_name:name}};if(pass)body.password=pass;
+          const username=($('#skAccUser')&&$('#skAccUser').value||'').trim(),favTeam=($('#skAccTeam')&&$('#skAccTeam').value||'').trim();
+          if(username&&!/^[A-Za-z0-9_.ğüşıöçĞÜŞİÖÇ-]{3,24}$/.test(username))return say('Kullanıcı adı 3-24 karakter olmalı; harf, rakam, nokta, alt çizgi kullanabilirsin.');
+          const body={data:{...meta(),full_name:name,username,fav_team:favTeam}};if(pass)body.password=pass;
           const u=await call('/auth/v1/user',{method:'PUT',body,token});
           session.user=u;write(SESSION_KEY,session);say('Bilgilerin güncellendi.',true);
         }catch(err){say(trErr(err.message))}
