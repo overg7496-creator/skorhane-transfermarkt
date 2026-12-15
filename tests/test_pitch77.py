@@ -29,8 +29,9 @@ class Pitch77Tests(unittest.TestCase):
         tmp = Path("/tmp/skorhane-cron77.mjs")
         tmp.write_text(self.w, encoding="utf-8")
         r = node("tests/js/cron77.mjs", str(tmp))
-        self.assertEqual(r["leagueCount"], 77)
-        self.assertGreaterEqual(r["coveredLeagues"], 76)
+        # Kullanıcı kararı (15 Ara 2026): yalnız 15 Aralık öncesinde verisi olan 49 lig işlenir (yeni lig yok).
+        self.assertEqual(r["leagueCount"], 49)
+        self.assertEqual(r["coveredLeagues"], 49)
         self.assertLessEqual(r["ticksToCoverAll"], 45)
         self.assertLess(r["maxSubrequestsPerTick"], 45)  # Cloudflare ücretsiz plan sınırı 50
 
