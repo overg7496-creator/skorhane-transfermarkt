@@ -395,3 +395,40 @@ class PeerAnalysisTests(unittest.TestCase):
         self.assertIn('<span class="sk-cr-text"><b>', src)
         self.assertIn("['detailMatches','Ayrıntılı istatistikli maç']", src)
         self.assertIn("matchesSource:appearances!=null?'Transfermarkt · tüm turnuvalar'", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class HomeCupOrderTests(unittest.TestCase):
+    """Görev 13: Türkiye Kupası en üstte, sonra diğer ulusal kupalar (saat sırası), sonra diğerleri (simülasyon)."""
+
+    def test_cup_order(self):
+        r = node_json("home_cups.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["order"][:5], ["tur.cup", "s:Japanese Emperor's Cup", "s:Polish Cup", "ita.coppa_italia", "eng.league_cup"])
+        self.assertEqual(r["badges"], r["order"][:5])
+        self.assertNotIn("s:Women's FA Cup", r["badges"])
+        self.assertFalse(r["noCupHasBadge"])
+        self.assertEqual(r["noCup"], ["uefa.champions", "tur.1", "eng.1"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class LeagueCountTests(unittest.TestCase):
+    """Görev 5: lig özeti — çift gelen tablo 270 yerine 135; benzersiz maç kimliği; fikstür/kalan/ertelenen ayrı (simülasyon)."""
+
+    def test_counts(self):
+        r = node_json("league_counts.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["noFixturesPlayed"], "135")
+        self.assertEqual((r["played"], r["total"], r["remaining"], r["postponed"], r["goals"]), ("3", "5", "1", "1", "8"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class MatchStatsShapeTests(unittest.TestCase):
+    """Görev 10: İstatistik sekmesi farklı veri biçimlerinde ve kısmi maç önü verisinde çökmez (simülasyon)."""
+
+    def test_shapes(self):
+        r = node_json("match_stats_shapes.js", HTML)
+        self.assertEqual(r.pop("errors"), [])
+        for k, v in r.items():
+            self.assertTrue(v.get("ok"), (k, v))
+            self.assertFalse(v.get("obj", False), k)
