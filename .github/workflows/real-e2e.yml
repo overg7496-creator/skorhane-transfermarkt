@@ -18,6 +18,14 @@ jobs:
         with: { ref: "${{ steps.ref.outputs.ref }}", path: app }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - name: Curl probes
+        run: |
+          for u in $(cat probe/curl_urls.txt 2>/dev/null); do
+            echo "CURL_URL $u"
+            curl -sS -o /tmp/b.txt -D /tmp/h.txt -w "CURL_STATUS %{http_code} %{time_total}s\n" "https://skor3.overg7496.workers.dev$u" || true
+            grep -i "x-subrequests\|x-cache\|cf-ray" /tmp/h.txt | sed 's/^/CURL_H /'
+            head -c 400 /tmp/b.txt | tr '\n' ' ' | sed 's/^/CURL_BODY /'; echo
+          done
       - name: Install Playwright
         run: cd probe && npm i --no-save playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
       - name: Run
