@@ -27,24 +27,27 @@ const file=process.argv[2];
     const ms=await waitFor(()=>!/yükleniyor/i.test((document.getElementById('sheet')||{}).innerText||''),8000);
     const txt=await sheetText();out.teamTabs.push({tab,ms,len:txt.length,loading:/yükleniyor/i.test(txt),sample:txt.slice(0,0)});
   }
+  try{
   // Karşılaştırma araması (Osimhen profilinden)
   await pg.evaluate(()=>openPlayer({name:'Victor Osimhen',tm:'401923',team:'Galatasaray'}));
   await waitFor(()=>!!(cur&&cur.info),15000);
   await pg.evaluate(()=>openComparisonPicker('player'));
+  out.compareOverlay=await pg.evaluate(()=>({overlay:!!document.getElementById('skCompareOverlay'),input:!!document.querySelector('.sk-compare-search'),curKind:cur&&cur.kind}));
   for(const q of ['Fıratcan','Firatcan','Icardi','Kerem Aktürkoğlu','Ødegaard']){
     const s=Date.now();
-    await pg.fill('.sk-compare-search','');await pg.type('.sk-compare-search',q,{delay:40});
+    await pg.evaluate(v=>{const i=document.querySelector('.sk-compare-search');if(!i)throw new Error('arama kutusu yok');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));},q);
     const ms=await waitFor(()=>{const r=document.querySelector('.sk-compare-results');return r&&r.innerText.trim().length>0;},15000);
     const res=await pg.evaluate(()=>{const r=document.querySelector('.sk-compare-results');return {n:r?r.querySelectorAll('button').length:0,text:r?r.innerText.slice(0,120):''}});
     out.compare.push({q,ms,...res});
   }
   // Seç: ilk sonuç ve karşılaştırma tablosu
-  await pg.fill('.sk-compare-search','');await pg.type('.sk-compare-search','Icardi',{delay:40});
+  await pg.evaluate(v=>{const i=document.querySelector('.sk-compare-search');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));},'Icardi');
   await waitFor(()=>document.querySelectorAll('.sk-compare-results button').length>0,15000);
   await pg.evaluate(()=>{const btn=document.querySelector('.sk-compare-results button');if(btn)btn.click();});
   const cms=await waitFor(()=>!!document.querySelector('.compare-metric-table'),25000);
   out.compareTable={ms:cms,rows:await pg.evaluate(()=>document.querySelectorAll('.compare-metric-row').length),sections:await pg.evaluate(()=>[...document.querySelectorAll('.compare-metric-section')].map(x=>x.innerText))};
   await pg.evaluate(()=>closeComparisonPicker());
+  }catch(e){out.compareError=String(e&&e.message||e).slice(0,200);}
   // Lig: sezon seçenekleri, geçmiş sezon, tarihçe
   for(const [name,code] of [['Süper Lig','tur.1'],['Allsvenskan','swe.1'],['Premier Lig','eng.1']]){
     const L={};const s0=Date.now();
