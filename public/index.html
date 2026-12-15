@@ -1439,7 +1439,9 @@ function isNationalCupLeague(L){
   if(/^(uefa|fifa|afc|caf|conmebol|concacaf)\./.test(c))return false;
   const t=scoutNormText(leagueCupText(L));
   if(!/\b(cup|kupa|kupasi|copa|coppa|pokal|coupe|taca|beker|pokalen|cupen)\b/.test(t)&&!/emperor s cup|fa cup|league cup/.test(t))return false;
-  return !/\b(women|woman|w|kadin|femenil|feminin|ladies|u\d{2}|youth|junior|futsal|beach|world|asian|asia|africa|african|club championship|champions|nations|gold|friendly|libertadores|sudamericana|concacaf|afc|caf|uefa|fifa|asean|shopee|reserve|reserves|amateur|university|college|regional|cosafa|gulf|arab)\b/.test(t);
+  // Canlı doğrulama (15 Ara): "Premier League International Cup" (U21 kulüp turnuvası) ve "Qatar-UAE Super Cup" (iki ülke) ulusal kupa sayılmıştı.
+  if(/\b(qatar uae|uae qatar)\b/.test(t))return false;
+  return !/\b(women|woman|w|kadin|femenil|feminin|ladies|u\d{2}|youth|junior|futsal|beach|world|asian|asia|africa|african|club championship|champions|nations|gold|friendly|libertadores|sudamericana|concacaf|afc|caf|uefa|fifa|asean|shopee|reserve|reserves|amateur|university|college|regional|cosafa|gulf|arab|international|intercontinental|premier league international)\b/.test(t);
 }
 function isFavLeagueKey(k){for(const x of state.favLeagues)if(sameFavLeague(x,k))return true;return false}
 function removeFavLeagueKey(k){[...state.favLeagues].forEach(x=>{if(sameFavLeague(x,k))state.favLeagues.delete(x)})}

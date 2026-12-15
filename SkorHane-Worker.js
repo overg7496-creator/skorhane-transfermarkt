@@ -4719,7 +4719,8 @@ async function tmTeamRoster(env, teamName) {
     select: "tm_id,name,team_name,position,photo_url,profile_payload",
     team_name: "ilike.*" + term + "*",
     is_active: "eq.true",
-    last_squad_seen_at: "gte." + new Date(Date.now() - 14 * 86400000).toISOString(),
+    // Transfermarkt kadro eşitlemesi düzensiz çalıştığı için (son çalışma 14 Ara) 14 günlük pencere çoğu takımda boş dönüyordu.
+    last_squad_seen_at: "gte." + new Date(Date.now() - 30 * 86400000).toISOString(),
     order: "name.asc",
     limit: "120"
   });
@@ -13109,7 +13110,11 @@ async function pitchSeasonStatsStep(env, state) {
   const year = Number(state.leagues[code].year);
   let extra = [];
   const r2code = PITCH_TO_R2_ARCHIVE[code];
-  if (r2code) {
+  // R2 dizini büyük (11 bin oyuncu); her tikte işlemek CPU süresini aşıyordu. R2 adaylarıyla eşleştirme lig başına günde bir kez
+  // yapılır; aradaki tiklerde mevcut bağlantılar korunur (silinmez), yalnız sezon toplamları yenilenir.
+  ss.r2done = ss.r2done && typeof ss.r2done === "object" ? ss.r2done : {};
+  if (r2code && !(ss.r2done[code] && Date.now() - Date.parse(ss.r2done[code]) < 24 * 3600e3)) {
+    ss.r2done[code] = new Date().toISOString();
     try {
       const map = await r2ArchivePlayerMap(env);
       for (const [id, entries] of Object.entries(map || {})) for (const e of entries || []) if (e && e.l === r2code && e.n) extra.push({ tm_id: String(id), name: String(e.n), club: String(e.cn || "") });
@@ -13186,11 +13191,14 @@ async function pitchCronTick(env) {
       state.remaining[code] = 0; state.lastError = code + ": " + st.error;
     }
   }
-  // Oyuncu sezon toplamları (1 veritabanı çağrısı; R2 dizini önbellekten). Alt istek bütçesi kalmadıysa bu tik atlanır.
-  if (used() <= BUDGET - 3) { try { await pitchSeasonStatsStep(env, state); } catch (_) {} }
   state.leagueCount = codes.length;
   state.seenCount = codes.filter(c => state.leagues[c] && state.leagues[c].at).length;
+  // Canlı denetim (15 Ara 14:58–15:10): sezon adımı tikin sonunda çalışırken görev süre sınırına takılıp kesildiğinde maç işleme
+  // durumu hiç kaydedilmiyordu. Artık önce durum kaydedilir, sezon adımı ondan sonra ve yalnız tek tiklerde çalışır.
   try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
+  if (state.tick % 2 === 1 && used() <= BUDGET - 3) {
+    try { await pitchSeasonStatsStep(env, state); await persistPut(env, key, state, 7 * 86400); } catch (_) {}
+  }
 }
 
 export default {
@@ -13660,7 +13668,8 @@ export default {
         const rawId = String(q.get("id") || "").trim(), code = q.get("code") || "", id = /^\d{1,9}$/.test(rawId) ? rawId : "", afRequested = (q.get("af") || "").replace(/\D/g, ""), tsdb = (q.get("tsdb") || "").replace(/\D/g, ""), name = (q.get("name") || "").slice(0, 80), year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]*$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım sezonu" }, 400);
         if (!name && !(code && id) && !afRequested && !tsdb) return json({ error: "Takım belirtilmedi." }, 400);
-        res = await cached("roster:v9:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
+        // Kaynakların hiçbiri kadro vermezse genel 502 yerine gerçek neden döner (istemci anlamlı mesaj gösterir).
+        try { res = await cached("roster:v9:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
           let resolvedAf = afRequested;
           if (!resolvedAf && apiFootballKey(env) && name) { try { const found = await resolveApiFootballTeam(env, name); if (found) resolvedAf = found.id; } catch (_) {} }
           let afRosterError = "", data = null, players = [];
@@ -13684,7 +13693,10 @@ export default {
           }
           if (afRosterError) throw new Error(afRosterError);
           throw new Error(apiFootballKey(env) ? "Bu takım ve sezon için sağlayıcı geçmiş kadro verisi sunmuyor." : "Geçmiş sezon kadrosu için Worker'a API_FOOTBALL_KEY secret'ı eklenmeli. Geçmiş sezonun tamamı için sağlayıcı kapsaması gerekir.");
-        });
+        }); } catch (e) {
+          const msg = String(e && e.message || e).slice(0, 200);
+          return json({ error: msg, players: [] }, /bulunamad|sunmuyor/i.test(msg) ? 404 : 503, { "Cache-Control": "no-store" });
+        }
       } else if (p === "/pitch-fixtures") {
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const rawYear = q.get("season") || String(seasonStartYear());
@@ -13779,7 +13791,8 @@ export default {
           }
           posts.sort((a, b) => Date.parse(b.time || 0) - Date.parse(a.time || 0));
           const blocked = first.appLevel ? { reason: first.err, code: first.code } : null;
-          return { body: { posts: posts.slice(0, 160), failed, stale, blocked, error: blocked ? "ig_app_blocked" : undefined, updated: new Date().toISOString() }, ttl: blocked ? 900 : 300 };
+          // "error" alanı kullanılmaz: istemci api() hata alanı olan yanıtı hata sayıp açıklamayı hiç göstermiyordu (canlı doğrulamada görüldü).
+          return { body: { posts: posts.slice(0, 160), failed, stale, blocked, status: blocked ? "ig_app_blocked" : "ok", updated: new Date().toISOString() }, ttl: blocked ? 900 : 300 };
         });
       } else if (p === "/pitch-day-cards") {
         const date = (q.get("date") || "").trim();

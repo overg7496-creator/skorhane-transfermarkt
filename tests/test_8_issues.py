@@ -347,6 +347,9 @@ class SeasonStatsBackgroundTests(unittest.TestCase):
         self.assertIn('p === "/player-season-pitch"', src)
         self.assertIn('p === "/version"', src)
         self.assertIn("await pitchSeasonStatsStep(env, state)", src)
+        tick = src[src.index("async function pitchCronTick(env)"):]
+        self.assertLess(tick.index("try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}\n  if (state.tick % 2 === 1"), tick.index("await pitchSeasonStatsStep(env, state)"))
+        self.assertIn("ss.r2done[code]", src)
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -496,3 +499,23 @@ class GamesPlaythroughTests(unittest.TestCase):
             self.assertTrue(g["ended"], g["id"])
             self.assertEqual(g["newErrors"], [], g["id"])
             self.assertFalse(g["overflow"], g["id"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class DiscoverBlockedTests(unittest.TestCase):
+    """Görev 1: Instagram uygulama düzeyi engelinde Keşfet doğru açıklamayı gösterir (yanıt sahte)."""
+
+    def test_blocked_message(self):
+        r = node_json("discover_blocked.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertTrue(r["blocked"], r["text"])
+
+    def test_feed_has_no_top_level_error_key(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('status: blocked ? "ig_app_blocked" : "ok"', src)
+        self.assertNotIn('error: blocked ? "ig_app_blocked"', src)
+
+    def test_cup_exclusions(self):
+        src = HTML.read_text(encoding="utf-8")
+        self.assertIn("premier league international", src)
+        self.assertIn("qatar uae", src)
