@@ -57,7 +57,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          command: deploy --var BUILD_SHA:${{ github.sha }}
           secrets: ${{ (secrets.FELIPE_API_BASE != '' || secrets.TRANSFERMARKT_API_BASE != '') && 'FELIPE_API_BASE' || '' }}
         env:
           FELIPE_API_BASE: ${{ secrets.FELIPE_API_BASE || secrets.TRANSFERMARKT_API_BASE }}
@@ -83,6 +83,17 @@ jobs:
           else
             echo "::warning::No Transfermarkt API proxy secret is configured; achievement lookups will use the API-Football fallback."
           fi
+
+      - name: Verify live Worker commit
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do
+            live=$(curl -fsS -H 'Cache-Control: no-cache' "https://skor3.overg7496.workers.dev/version?t=$(date +%s)" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha") or "")' || true)
+            echo "Canlı Worker commit: ${live:-yok} / beklenen: ${GITHUB_SHA}"
+            [ "$live" = "$GITHUB_SHA" ] && exit 0
+            sleep 10
+          done
+          echo "::error::Canlı Worker beklenen commit'te değil"; exit 1
 
       - name: Smoke test production Worker endpoints
         run: |
