@@ -1,0 +1,25 @@
+name: SkorHane real-data E2E
+# Gerçek veriyle uçtan uca ekran testi (canlı Worker + Supabase). Yalnız okuma. Masaüstü Chromium mobil boyut taklidi.
+on:
+  push:
+    branches: ["probe/**"]
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, path: app }
+      - uses: actions/checkout@v4
+        with: { path: probe }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install Playwright
+        run: cd probe && npm i --no-save playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - name: Run
+        run: |
+          cd probe
+          for s in ${E2E_SCRIPTS:-real_player_flow.js}; do
+            if [ -f tests/js/$s ]; then echo "E2E_START $s"; timeout 600 node tests/js/$s $GITHUB_WORKSPACE/app/public/index.html | sed 's/^/E2E|/'; fi
+          done
