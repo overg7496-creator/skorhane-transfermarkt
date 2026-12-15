@@ -8394,7 +8394,7 @@ async function pitchTeamRosterPhotoMap(env, teamName, leagueCode, seasonYear) {
       const relevant = matches.filter(match => {
         const home = match && match.home_team || {}, away = match && match.away_team || {};
         return pitchTeamNameMatches(teamName, home.name) || pitchTeamNameMatches(teamName, away.name);
-      }).sort((a,b) => String(pitchDateString(b)).localeCompare(String(pitchDateString(a)))).slice(0,20);
+      }).sort((a,b) => String(pitchDateString(b)).localeCompare(String(pitchDateString(a)))).slice(0,8); // 20 → 8: istek ve CPU yükü
       const settled = await Promise.allSettled(relevant.map(async match => {
         const id = String(match && (match.id || match.match_id) || "");
         if (!id) return [];
@@ -8492,6 +8492,11 @@ async function pitchTeamRosterPhotoMapFromLeague(env, teamName, leagueRef) {
 }
 async function pitchApplyRosterPhotos(env, players, teamName, leagueCode, seasonYear) {
   if (!Array.isArray(players) || !players.length || !leagueCode || !teamName) return players || [];
+  // Canlı ölçüm (16 Ara): kadro isteği soğukken PitchAPI'den 20 maçın oyuncu listesini indirip ayrıştırıyordu; ücretsiz planda
+  // CPU sınırına takılan istek CORS başlığı olmadan düşüyor, uygulamada "Failed to fetch" görünüyordu (Trabzonspor, GS, FB aralıklı).
+  // Oyuncuların büyük çoğunluğunun fotoğrafı zaten varsa (Transfermarkt DB / ESPN) bu pahalı adım atlanır.
+  const withPhoto = players.filter(p => p && typeof p.photo === "string" && /^https?:\/\//i.test(p.photo)).length;
+  if (withPhoto >= Math.ceil(players.length * 0.8)) return players;
   const map = await pitchTeamRosterPhotoMap(env, teamName, leagueCode, seasonYear);
   if (!Object.keys(map).length) return players;
   return players.map(player => {

@@ -38,5 +38,6 @@ out.nameGuard = rosterTeamNameOk('Malmö FF', 'Malmo FF') && !rosterTeamNameOk('
   out.tsdbMenTeamOk = (await tsdbTeamRoster('Malmö FF')).length === 2;
 }
 out.tmDiacriticsBoth = src.includes('team_name.ilike.*" + asciiFold(term) + "*');
+out.photoStepSkippedWhenPhotosExist = src.includes('if (withPhoto >= Math.ceil(players.length * 0.8)) return players;');
 out.triedReported = src.includes('notFound.tried = tried;') && src.includes('tried: e && e.tried || undefined');
 console.log(JSON.stringify(out));
