@@ -1,0 +1,21 @@
+// Görev 3: ESPN kadrosu yalnız yanıttaki takım adı istenen takımla eşleşirse kullanılır (yanlış takım kadrosu gösterilmez).
+// ESPN yanıtı sahte (simülasyon). /roster yalnız tamamen sayısal kimliği ESPN'e gönderir.
+import fs from 'fs';
+const src = fs.readFileSync(process.argv[2], 'utf8');
+function grab(name) { const i = src.indexOf(name); let d = 0, k = src.indexOf('{', src.indexOf(')', i)); for (;; k++) { if (src[k] == '{') d++; else if (src[k] == '}') { d--; if (!d) break; } } return src.slice(i, k + 1); }
+const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+let resp = null;
+const ctx = { getJSON: async () => resp, SITE: 'x/', wikiPhotos: async () => ({}), normalizeRosterPos: x => x,
+  pitchTeamNameMatches: (a, b) => norm(a) === norm(b) || norm(b).includes(norm(a)), teamSearchKey: norm };
+const rosterEspn = new Function(...Object.keys(ctx), grab('async function rosterEspn(') + ';return rosterEspn;')(...Object.values(ctx));
+const out = {};
+resp = { team: { displayName: 'Galatasaray' }, athletes: [{ displayName: 'Osimhen', jersey: '45', position: { abbreviation: 'F' } }] };
+out.sameTeam = (await rosterEspn('tur.1', '432', 'Galatasaray')).length === 1;
+resp = { team: { displayName: 'Kayserispor' }, athletes: [{ displayName: 'X' }] };
+try { await rosterEspn('tur.1', '15', 'Galatasaray'); out.wrongTeamRejected = false; } catch (e) { out.wrongTeamRejected = /eşleşmedi/.test(e.message); }
+resp = { team: { displayName: 'Fenerbahçe SK' }, athletes: [{ displayName: 'Y' }] };
+out.diacriticsOk = (await rosterEspn('tur.1', '436', 'Fenerbahce')).length === 1;
+const route = src.slice(src.indexOf('p === "/roster"'), src.indexOf('p === "/roster"') + 1500);
+out.onlyNumericIdToEspn = /\/\^\\d\{1,9\}\$\/\.test\(rawId\)/.test(route);
+out.afLookupInsideCache = route.indexOf('resolveApiFootballTeam') > route.indexOf('cached("roster:v9');
+console.log(JSON.stringify(out));

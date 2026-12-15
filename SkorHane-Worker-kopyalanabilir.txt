@@ -12188,8 +12188,14 @@ async function tsdbTeamRoster(name, knownTeamId = "") {
     return { name: p.strPlayer, tsdb: String(p.idPlayer || ""), pos: normalizeRosterPos(p.strPosition || ""), nat: p.strNationality || "", photo: photos[0] || "", photos };
   });
 }
-async function rosterEspn(code, id) {
+async function rosterEspn(code, id, expectName = "") {
   const j = await getJSON(SITE + code + "/teams/" + id + "/roster");
+  // Görev 3: ESPN takım kimliği yalnız sayısal ESPN kimliği olarak gelmelidir; yine de yanıttaki takım adı istenen takımla
+  // eşleşmiyorsa (ör. PitchAPI "t_15…" kimliğinden rakam ayıklanınca başka kulüp) kadro KULLANILMAZ — yanlış takım gösterilmez.
+  const espnTeamName = String(j && j.team && (j.team.displayName || j.team.name || j.team.shortDisplayName) || "");
+  if (expectName && espnTeamName && !pitchTeamNameMatches(expectName, espnTeamName) && teamSearchKey(expectName) !== teamSearchKey(espnTeamName)) {
+    throw new Error("ESPN kadro takımı eşleşmedi: " + espnTeamName.slice(0, 40));
+  }
   let list = j.athletes || [];
   if (list.length && list[0] && Array.isArray(list[0].items)) list = list.flatMap((g) => g.items || []);
   const names = list.map(a => a.displayName || a.fullName || "").filter(Boolean);
@@ -13411,6 +13417,14 @@ export default {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
         if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
         return await getPlayerProfileWithEdgeCache(request.url, env, tmId, executionCtx);
+      } else if (p === "/player-peer-profile") {
+        // Görev 7: oyuncunun bu sezon aynı lig ve aynı mevki grubundaki oyunculara göre yüzdelik değerleri (90 dk başına).
+        const tmId = String(q.get("tm") || "").replace(/\D/g, "");
+        if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
+        res = await cached("player-peer-profile:v1:" + tmId, async () => {
+          const out = await profileDbRpc(env, "sk_player_peer_profile_tm", { p_tm_id: tmId });
+          return { body: out && typeof out === "object" ? out : { available: false, reason: "empty" }, ttl: 1800 };
+        });
       } else if (p === "/player-season-pitch") {
         // Kariyer sekmesi: güncel sezonun PitchAPI maç verisinden hesaplanan toplamları (arka planda güncellenir).
         const tmId = String(q.get("tm") || "").replace(/\D/g, "");
@@ -13626,11 +13640,15 @@ export default {
       } else if (p === "/league-logos") {
         res = await cached("league-logos:v11", async () => { const body = await leagueLogos(env); return { body, ttl: body.pending > 0 ? 5 : 86400 }; });
       } else if (p === "/roster") {
-        const code = q.get("code") || "", id = (q.get("id") || "").replace(/\D/g, ""), afRequested = (q.get("af") || "").replace(/\D/g, ""), tsdb = (q.get("tsdb") || "").replace(/\D/g, ""), name = (q.get("name") || "").slice(0, 80), year = Number(q.get("season")) || seasonStartYear();
+        // Görev 3 kök neden: istemci PitchAPI ("t_…") veya Transfermarkt kimliğini de "id" olarak gönderiyordu; rakamlar ayıklanıp
+        // ESPN takım kimliği sanılıyordu (başka takımın kadrosu ya da hata). Artık yalnız tamamen sayısal kimlik ESPN'e gider ve
+        // ESPN yanıtındaki takım adı doğrulanır. API-Football takım araması da önbelleğin içine alındı (her istekte kota harcamaz).
+        const rawId = String(q.get("id") || "").trim(), code = q.get("code") || "", id = /^\d{1,9}$/.test(rawId) ? rawId : "", afRequested = (q.get("af") || "").replace(/\D/g, ""), tsdb = (q.get("tsdb") || "").replace(/\D/g, ""), name = (q.get("name") || "").slice(0, 80), year = Number(q.get("season")) || seasonStartYear();
         if (!/^[a-z0-9._-]*$/i.test(code) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım sezonu" }, 400);
-        let resolvedAf = afRequested;
-        if (!resolvedAf && apiFootballKey(env) && name) { try { const found = await resolveApiFootballTeam(env, name); if (found) resolvedAf = found.id; } catch (_) {} }
-        res = await cached("roster:v8:" + [code,id,resolvedAf,tsdb,year].join(":"), async () => {
+        if (!name && !(code && id) && !afRequested && !tsdb) return json({ error: "Takım belirtilmedi." }, 400);
+        res = await cached("roster:v9:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
+          let resolvedAf = afRequested;
+          if (!resolvedAf && apiFootballKey(env) && name) { try { const found = await resolveApiFootballTeam(env, name); if (found) resolvedAf = found.id; } catch (_) {} }
           let afRosterError = "", data = null, players = [];
           if (resolvedAf && apiFootballKey(env)) {
             try { data = year === seasonStartYear() ? await apiFootballCurrentSquad(env, resolvedAf, name) : await apiFootballRoster(env, resolvedAf, year, name); players = data.players || []; }
@@ -13638,7 +13656,7 @@ export default {
           }
           if (year === seasonStartYear()) {
             let tmRosterCount = 0;
-            if (code && id) { try { players = mergeRosterPhotoSources(players, await rosterEspn(code, id)); } catch (_) {} }
+            if (code && id) { try { players = mergeRosterPhotoSources(players, await rosterEspn(code, id, name)); } catch (_) {} }
             if (name || tsdb) { try { players = mergeRosterPhotoSources(players, await tsdbTeamRoster(name, tsdb)); } catch (_) {} }
             if (name) { try { const tmRows = await tmTeamRoster(env, name); tmRosterCount = tmRows.length; players = mergeRosterPhotoSources(players, tmRows); } catch (_) {} }
             if (players.length && name && code) players = await pitchApplyRosterPhotos(env, players, name, code, year);
