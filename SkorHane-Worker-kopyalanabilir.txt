@@ -2354,13 +2354,38 @@ async function pitchApiJSON(env, path) {
   // Uygulama verisi olmayan yanıtlar (planda olmayan lig, analiz yayımlanmamış, 404) kesinti sayılmaz.
   return monTimed("pitchapi", path, () => pitchApiJSONRaw(env, path), error => !(error && (error.status === 404 || error.code === "PLAN_UPGRADE_REQUIRED" || error.code === "ANALYTICS_UNAVAILABLE")));
 }
+// Devre kesici (isolate içi): 429 alınınca Retry-After (yoksa 30 sn, en çok 5 dk) boyunca PitchAPI'ye istek gönderilmez;
+// 60 sn içinde art arda 5 sunucu hatası (5xx/zaman aşımı) olursa 30 sn beklenir. Böylece hız sınırı veya kesinti sırasında
+// aynı istek körlemesine tekrarlanmaz ve alt istek bütçesi boşa harcanmaz. 400/404 devreyi açmaz (isteğe özgü hatalar).
+const PITCH_BREAKER = { until: 0, reason: "", fails: [] };
+function pitchBreakerError() {
+  const e = new Error(PITCH_BREAKER.reason === "429" ? "Futbol verisi geçici olarak yoğun." : "Futbol verisi şu anda alınamadı.");
+  e.status = PITCH_BREAKER.reason === "429" ? 429 : 503; e.code = "CIRCUIT_OPEN"; e.retryAfter = String(Math.ceil((PITCH_BREAKER.until - Date.now()) / 1000));
+  return e;
+}
+function pitchBreakerRecord(status) {
+  const now = Date.now();
+  if (status === 429) { return; }
+  if (status >= 500 || status === 0) {
+    PITCH_BREAKER.fails = PITCH_BREAKER.fails.filter(t => now - t < 60e3); PITCH_BREAKER.fails.push(now);
+    if (PITCH_BREAKER.fails.length >= 5) { PITCH_BREAKER.until = now + 30e3; PITCH_BREAKER.reason = "5xx"; PITCH_BREAKER.fails = []; }
+  } else if (status >= 200 && status < 300) PITCH_BREAKER.fails = [];
+}
 async function pitchApiJSONRaw(env, path) {
   const key = pitchApiKey(env);
   if (!key) throw new Error("PitchAPI için PITCH_API_KEY gizli değişkeni gerekli.");
-  const r = await fetch(PITCH_API_BASE + path, {
-    headers: { "X-API-KEY": key, Accept: "application/json" },
-    signal: AbortSignal.timeout(18000),
-  });
+  if (PITCH_BREAKER.until > Date.now()) throw pitchBreakerError();
+  let r;
+  try {
+    r = await fetch(PITCH_API_BASE + path, {
+      headers: { "X-API-KEY": key, Accept: "application/json" },
+      signal: AbortSignal.timeout(18000),
+    });
+  } catch (e) { pitchBreakerRecord(0); throw e; }
+  if (r.status === 429) {
+    const ra = Number(r.headers && r.headers.get ? r.headers.get("Retry-After") : NaN);
+    PITCH_BREAKER.until = Date.now() + Math.min(300, Math.max(5, Number.isFinite(ra) && ra > 0 ? ra : 30)) * 1000; PITCH_BREAKER.reason = "429";
+  } else pitchBreakerRecord(r.status);
   try {
     // Kota bilgisi başlıklarda yayınlanıyorsa saklanır (değer uydurulmaz).
     const q = {}; if (r.headers && r.headers.forEach) r.headers.forEach((v, k) => { if (/ratelimit|quota|x-requests/i.test(k)) q[k] = String(v).slice(0, 40); });
