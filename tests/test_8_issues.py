@@ -565,3 +565,13 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertIn("r.comps.push({ id: rawCompId", src)
         self.assertIn("tmCompId: tmCompetitionIdForCode(r && r.league)", src)
         self.assertIn("if (TM_CALENDAR_COMPS.has(rawCompId)) se = se.slice(0, 4);", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class CronHistoryTests(unittest.TestCase):
+    """Bölüm 8: cron iş geçmişi (başlangıç/bitiş, aşama, hata, sınır) — sahte veritabanıyla (simülasyon)."""
+
+    def test_history(self):
+        r = node_json("cron_history.mjs", WORKER, playwright=False)
+        for k, v in r.items():
+            self.assertTrue(v, k)
