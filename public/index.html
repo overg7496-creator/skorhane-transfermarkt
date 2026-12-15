@@ -594,6 +594,10 @@ body.drawer-open{overflow:hidden}
 #shBody .ts3-mv{display:grid;gap:4px;margin-top:10px}#shBody .ts3-mv>div{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:7px;align-items:center;font-size:11px;padding:5px 0;border-top:1px solid #1f2b23;cursor:pointer}#shBody .ts3-mv .avw,#shBody .ts3-mv .avt{width:26px!important;height:26px!important;min-width:26px;border-radius:50%;overflow:hidden;display:block}#shBody .ts3-mv .avw img,#shBody .ts3-mv .avw svg{width:100%!important;height:100%!important;object-fit:cover}#shBody .ts3-mv b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#shBody .ts3-mv strong{color:#39e58a}
 #shBody .ts3-trophies{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}#shBody .ts3-trophies>div{background:#18231c;border:1px solid #2b3d30;border-radius:12px;padding:9px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-width:0}#shBody .ts3-trophies svg{width:22px;height:22px;color:#f2c94c}#shBody .ts3-trophies b{font-size:18px}#shBody .ts3-trophies small{font-size:10px;color:#a4b6a9;line-height:1.25;overflow-wrap:anywhere}
 @media(max-width:400px){#shBody .ts3-leads{grid-template-columns:1fr}#shBody .ts3-value strong{font-size:22px}}
+#shBody .ps2-head{display:flex;flex-direction:column;gap:3px;margin:2px 2px 10px}#shBody .ps2-head b{font-size:17px}#shBody .ps2-head small{font-size:12px;color:var(--mut);line-height:1.4}
+#shBody .ps2-bar{position:relative;display:flex;align-items:center}#shBody .ps2-bar .ps2-ic{position:absolute;left:12px;width:18px;height:18px;color:var(--mut);pointer-events:none}#shBody .ps2-bar #psq{padding-left:38px!important;padding-right:38px!important;width:100%}#shBody .ps2-clear{position:absolute;right:8px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--tx);font-size:13px;display:grid;place-items:center}
+#shBody .ps2-state{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 12px;color:var(--tx)}#shBody .ps2-state small{color:var(--mut);font-size:12px;line-height:1.4}#shBody .ps2-state.err b{color:#f2bc55}
+#shBody .ps2-row{border-radius:12px}#shBody .ps2-meta{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}#shBody .ps2-meta b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#shBody .ps2-meta small{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#shBody .ps2-meta em{font-style:normal;font-size:11px;color:#6fe29c}
 </style>
 <style id="iddaa-picker-visible-fix">
 .m{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:pointer}
@@ -8823,29 +8827,42 @@ function renderSearch(){
   if(!cur||cur.kind!=='search')return;
   $('#shTitle').textContent='Arama';
   if(!$('#psq')){
-    $('#shBody').innerHTML='<div class="psb"><input id="psq" class="search" type="search" placeholder="Oyuncunun adını yazmaya başla…" autocomplete="off"></div><div id="pst"></div><div id="psr"></div>';
+    // Görev 12: arama kutusu bir kez oluşturulur (yazarken yeniden kurulmaz, klavye kapanmaz); temizle düğmesi; türe göre açıklama.
+    $('#shBody').innerHTML='<div class="ps2-head" id="psh"></div><div class="psb ps2-bar"><svg class="ps2-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="psq" class="search" type="search" placeholder="Oyuncunun adını yazmaya başla…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button type="button" class="ps2-clear" id="psclr" aria-label="Aramayı temizle" hidden>✕</button></div><div id="pst"></div><div id="psr"></div>';
     $('#psq').value=cur.q;
     $('#psq').addEventListener('input',e=>{
       cur.q=e.target.value.trim();clearTimeout(psTimer);psSeq++;
       cur.items=null;cur.fastItems=[];cur.err='';cur.raw=null;cur.partial=false;
       if(cur.q.length<1){cur.loading=false;renderSearch();return}
       cur.loading=true;renderSearch();
-      psTimer=setTimeout(doSearch,65);
+      psTimer=setTimeout(doSearch,180);
     });
+    $('#psclr').addEventListener('click',()=>{const i=$('#psq');if(!i)return;i.value='';clearTimeout(psTimer);psSeq++;cur.q='';cur.items=null;cur.fastItems=[];cur.err='';cur.loading=false;cur.partial=false;renderSearch();i.focus();});
     if(!cur.q)setTimeout(()=>{const i=$('#psq');if(i)i.focus()},60);
   }
   const T=cur.type;
   const labels={player:'Futbolcu',coach:'Teknik Direktör',team:'Takım',league:'Ligler'};
-  const input=$('#psq');if(input)input.placeholder=(labels[T]||'Arama')+' adı yazmaya başla…';
+  const info={player:['Oyuncu Arama','Ad, soyad veya eksik yazımla ara. Türkçe karakter gerekmez (ör. "guler", "osimhen").','Oyuncu adı veya soyadı…'],
+    coach:['Teknik Direktör Arama','Teknik direktörün adı veya soyadıyla ara; sonuçlar teknik direktör profiline açılır.','Teknik direktör adı…'],
+    team:['Takım Arama','Takım adı, kısaltma veya şehirle ara. Aynı adlı takımlar ülke ve ligle ayrılır.','Takım adı veya şehir…'],
+    league:['Lig Arama','Lig adı veya ülkeyle ara (ör. "Süper Lig", "İngiltere", "Bundesliga").','Lig adı veya ülke…']}[T]||['Arama','',''];
+  const head=$('#psh');if(head)head.innerHTML='<b>'+esc(info[0])+'</b><small>'+esc(info[1])+'</small>';
+  const input=$('#psq');if(input)input.placeholder=info[2]||((labels[T]||'Arama')+' adı yazmaya başla…');
+  const clr=$('#psclr');if(clr)clr.hidden=!cur.q;
   const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML();
   $('#pst').innerHTML='<div class="search-type-grid">'+ST_TYPES.map(([k,l])=>'<button type="button" class="search-type-btn '+(T===k?'on':'')+'" data-st="'+k+'" title="'+l+'" aria-label="'+l+'">'+SEARCH_TYPE_ICONS[k]+'<small>'+l+'</small></button>').join('')+'</div>'+showcase;
   const nm={player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig'}[T];
   let h;
-  if(cur.loading&&cur.items==null)h='<div class="empty">Hızlı sonuçlar aranıyor…</div>';
-  else if(cur.err&&!cur.items?.length)h='<div class="empty">'+nice(cur.err)+'</div>';
-  else if(cur.items==null)h='<div class="empty">Bir '+nm+' adı yaz.<br><small>Yazdıkça sonuçlar görünür.</small></div>';
-  else if(!cur.items.length)h=cur.partial?'<div class="empty">Arama devam ediyor…</div>':'<div class="empty">Şu anda eşleşen sonuç yok.</div>';
-  else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
+  if(cur.loading&&cur.items==null)h='<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Aranıyor…</b><small>"'+esc(cur.q)+'" için sonuçlar getiriliyor.</small></div>';
+  else if(cur.err&&!cur.items?.length)h='<div class="ps2-state err"><b>Arama şu anda tamamlanamadı.</b><small>Bağlantını kontrol edip tekrar dene.</small><button type="button" class="btn" data-ps-retry>Tekrar dene</button></div>';
+  else if(cur.items==null)h='<div class="ps2-state"><b>Bir '+nm+' adı yaz.</b><small>Yazdıkça sonuçlar görünür.</small></div>';
+  else if(!cur.items.length)h=cur.partial?'<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Arama devam ediyor…</b></div>':'<div class="ps2-state"><b>"'+esc(cur.q)+'" için '+nm+' bulunamadı.</b><small>Yazımı kontrol et, daha kısa yaz ya da üstten başka arama türü seç.</small></div>';
+  else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';
+    // Görev 12: sonuç kartı ad, takım/kulüp, mevki ve ülkeyi ayrı satırlarda gösterir (bilgi kaynakta yoksa boş bırakılır).
+    const meta=T==='player'?[p.team?trTeam(p.team):'',p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[p.team?trTeam(p.team):'','Teknik direktör']:T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
+    if(T==='player')return `<div class="pr player-search-row ps2-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta ps2-meta"><b>${esc(trPlayerName(p.name))}</b><small>${esc(meta.join(' · ')||country||'')}</small>${country&&meta.length?`<em>${esc(trC(country))}</em>`:''}</div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`;
+    return `<div class="pr ps2-row" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div class="ps2-meta"><b>${esc(T==='team'?trTeam(p.name):p.name)}</b><small>${esc(meta.join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`;
+    return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
   $('#psr').innerHTML=h;
   if(cur.q)loadSearchTransfermarktPhotos(cur);
   else if(T==='player')loadSearchShowcasePlayers(cur);
@@ -10800,6 +10817,7 @@ document.addEventListener('click',e=>{
   const hs=e.target.closest('[data-hs]');
   if(hs&&cur&&cur.kind==='match'){cur.heatSide=hs.dataset.hs;cur.heatPlayerId='';renderMatch();return}
   if(e.target.closest('[data-match-tab-reload]')&&cur&&cur.kind==='match'){cur.matchStatsAttempted=false;cur.matchStatsLoading=false;renderMatch();return}
+  if(e.target.closest('[data-ps-retry]')&&cur&&cur.kind==='search'){cur.err='';doSearch();return}
   if(e.target.closest('[data-roster-retry]')&&cur&&cur.kind==='team'){cur.rerr='';cur.roster=null;cur.rosterLoading=false;ensureTeamRoster(cur);renderTeam();return}
   if(e.target.closest('[data-team-retry]')&&cur&&cur.kind==='team'){cur.err='';cur.teamLoadRetryCount=0;cur.data=null;renderTeam();loadTeamData(cur);return}
   const heatChip=e.target.closest('[data-heat-chip]');
