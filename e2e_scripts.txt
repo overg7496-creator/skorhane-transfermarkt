@@ -1,1 +1,1 @@
-real_cors_dbg.js
+none.js
