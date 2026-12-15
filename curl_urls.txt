@@ -1,4 +1,1 @@
-/pitch-team-stats?code=tur.1&season=2026&team=Fenerbah%C3%A7e&offset=0&limit=20
-/pitch-team-stats?code=eng.1&season=2026&team=Arsenal&offset=0&limit=20
-/roster?code=eng.1&id=359&af=&tsdb=&name=Arsenal&season=2026
-/roster?code=swe.1&id=2720&af=&tsdb=&name=Malm%C3%B6%20FF&season=2026
+/version
