@@ -347,6 +347,9 @@ class SeasonStatsBackgroundTests(unittest.TestCase):
         self.assertIn('p === "/player-season-pitch"', src)
         self.assertIn('p === "/version"', src)
         self.assertIn("await pitchSeasonStatsStep(env, state)", src)
+        tick = src[src.index("async function pitchCronTick(env)"):]
+        self.assertLess(tick.index("try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}\n  if (state.tick % 2 === 1"), tick.index("await pitchSeasonStatsStep(env, state)"))
+        self.assertIn("ss.r2done[code]", src)
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

@@ -13110,7 +13110,11 @@ async function pitchSeasonStatsStep(env, state) {
   const year = Number(state.leagues[code].year);
   let extra = [];
   const r2code = PITCH_TO_R2_ARCHIVE[code];
-  if (r2code) {
+  // R2 dizini büyük (11 bin oyuncu); her tikte işlemek CPU süresini aşıyordu. R2 adaylarıyla eşleştirme lig başına günde bir kez
+  // yapılır; aradaki tiklerde mevcut bağlantılar korunur (silinmez), yalnız sezon toplamları yenilenir.
+  ss.r2done = ss.r2done && typeof ss.r2done === "object" ? ss.r2done : {};
+  if (r2code && !(ss.r2done[code] && Date.now() - Date.parse(ss.r2done[code]) < 24 * 3600e3)) {
+    ss.r2done[code] = new Date().toISOString();
     try {
       const map = await r2ArchivePlayerMap(env);
       for (const [id, entries] of Object.entries(map || {})) for (const e of entries || []) if (e && e.l === r2code && e.n) extra.push({ tm_id: String(id), name: String(e.n), club: String(e.cn || "") });
@@ -13187,11 +13191,14 @@ async function pitchCronTick(env) {
       state.remaining[code] = 0; state.lastError = code + ": " + st.error;
     }
   }
-  // Oyuncu sezon toplamları (1 veritabanı çağrısı; R2 dizini önbellekten). Alt istek bütçesi kalmadıysa bu tik atlanır.
-  if (used() <= BUDGET - 3) { try { await pitchSeasonStatsStep(env, state); } catch (_) {} }
   state.leagueCount = codes.length;
   state.seenCount = codes.filter(c => state.leagues[c] && state.leagues[c].at).length;
+  // Canlı denetim (15 Ara 14:58–15:10): sezon adımı tikin sonunda çalışırken görev süre sınırına takılıp kesildiğinde maç işleme
+  // durumu hiç kaydedilmiyordu. Artık önce durum kaydedilir, sezon adımı ondan sonra ve yalnız tek tiklerde çalışır.
   try { await persistPut(env, key, state, 7 * 86400); } catch (_) {}
+  if (state.tick % 2 === 1 && used() <= BUDGET - 3) {
+    try { await pitchSeasonStatsStep(env, state); await persistPut(env, key, state, 7 * 86400); } catch (_) {}
+  }
 }
 
 export default {
