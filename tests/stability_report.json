@@ -1,0 +1,92 @@
+{
+ "mac_olaylari": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 0.99,
+  "p95_sn": 1.01,
+  "hatalar": []
+ },
+ "worker_olay_durum": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 0.03,
+  "p95_sn": 0.03,
+  "hatalar": []
+ },
+ "futbol_mantigi": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 0.97,
+  "p95_sn": 1.03,
+  "hatalar": []
+ },
+ "coklu_lig_kesif": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 5.69,
+  "p95_sn": 5.83,
+  "hatalar": []
+ },
+ "ai_temiz_acilis": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 2.63,
+  "p95_sn": 2.79,
+  "hatalar": []
+ },
+ "oyuncu_profili_yaris": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 7.71,
+  "p95_sn": 7.75,
+  "hatalar": []
+ },
+ "milli_takim": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 2.12,
+  "p95_sn": 2.15,
+  "hatalar": []
+ },
+ "reels": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 18.09,
+  "p95_sn": 18.12,
+  "hatalar": []
+ },
+ "lig_sayfasi": {
+  "tekrar": 15,
+  "basarili": 15,
+  "basarisiz": 0,
+  "ilk_sonuc": "geçti",
+  "kararsiz": false,
+  "ort_sn": 3.84,
+  "p95_sn": 3.88,
+  "hatalar": []
+ }
+}
