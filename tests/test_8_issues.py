@@ -212,6 +212,16 @@ class FixturePartBudgetTests(unittest.TestCase):
         self.assertTrue(all(x["parts"] == 8 and x["sub"] < 30 for x in r["small"]), r["small"])
         self.assertEqual(r["outOfRange"]["sub"], 0)
 
+    def test_home_page_loads_eight_parts_and_survives_one_failing(self):
+        r = node_json("home_parts.js", HTML)
+        self.assertEqual(r["partCount"], 9)
+        self.assertTrue(r["allSized"])
+        self.assertEqual(r["dupOnce"], 1)
+        self.assertTrue(r["failedPartMissing"])
+        self.assertTrue(r["othersShown"])
+        self.assertFalse(r["overflow"])
+        self.assertEqual(r["errors"], [])
+
     def test_client_requests_twenty_league_parts_everywhere(self):
         html = open(HTML, encoding="utf-8").read()
         self.assertIn("const FIXTURE_PART_SIZE=20;", html)
