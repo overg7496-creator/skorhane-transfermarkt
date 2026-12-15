@@ -13172,6 +13172,9 @@ async function pitchSeasonStatsStep(env, state) {
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
   const key = "pitch:cron-state:v2";
+  // Bölüm 8 teşhis: her tetiklemenin başlangıcı ayrı, küçük bir kayıtla işaretlenir (dakika başına 1 satır, 1 gün saklanır).
+  // Başlayan tetikleme sayısı ile durum kaydına ulaşan tik sayısı karşılaştırılarak kayıp oran ölçülür.
+  try { await persistPut(env, "pitch:cron-start:" + new Date().toISOString().slice(0, 16), { at: new Date().toISOString() }, 86400); } catch (_) {}
   let state = null;
   try { const st = await persistGet(env, key); state = st && st.body; } catch (_) {}
   if (!state || typeof state !== "object") state = { remaining: {}, i: 0, leagues: {} };
@@ -13188,7 +13191,7 @@ async function pitchCronTick(env) {
   const hist = Array.isArray(state.history) ? state.history : (state.history = []);
   const prevRun = hist[hist.length - 1];
   if (prevRun && prevRun.endAt && Date.parse(prevRun.endAt) > Date.parse(run.startAt)) state.overlaps = (Number(state.overlaps) || 0) + 1;
-  const pushRun = () => { if (hist[hist.length - 1] !== run) hist.push(run); if (hist.length > 90) hist.splice(0, hist.length - 90); };
+  const pushRun = () => { if (hist[hist.length - 1] !== run) hist.push(run); if (hist.length > 60) hist.splice(0, hist.length - 60); };
   if (state.tick % 2 === 0) queue.push(...backlog.slice(0, 1));
   // Sıra imleci yalnız gerçekten işlenen lig için ilerler. Eskiden 4 lig sıraya alınıp imleç 4 ilerliyordu; ilk lig maç işleyip
   // döngüden çıkınca kalan 3 lig hiç denenmeden atlanıyordu. Gerçek veri (15 Ara 08:40): 77 ligden yalnız 35'i bu durumda
@@ -13220,7 +13223,8 @@ async function pitchCronTick(env) {
     try {
       const year = await pitchCronSeasonYear(env, code);
       // Maç başına ~3 PitchAPI isteği (+ olası yeniden deneme); kalan bütçeye göre maç sayısı sınırlanır.
-      const room = Math.max(1, Math.min(6, Math.floor((BUDGET - used() - 6) / 4)));
+      // Error 1102 (CPU sınırı): bir tikte en fazla 3 maç ayrıştırılır (önceden 6). Canlı ölçümde tiklerin ~%35'i kayıt bırakmıyordu.
+      const room = Math.max(1, Math.min(3, Math.floor((BUDGET - used() - 6) / 4)));
       const r = await pitchIngestLeague(env, code, year, room);
       Object.assign(st, { year, season: r.season, completed: r.completed, stored: r.stored, ingested: r.ingested, remaining: r.remaining, failed: r.failed, error: r.failed ? (r.errors || [])[0] || "" : "" });
       if (r.ingested > 0) st.lastIngestAt = st.at;

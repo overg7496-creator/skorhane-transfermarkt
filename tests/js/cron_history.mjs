@@ -7,13 +7,13 @@ function grab(name) {
   let d = 0, k = src.indexOf('{', src.indexOf(')', i)); for (;; k++) { if (src[k] == '{') d++; else if (src[k] == '}') { d--; if (!d) break; } }
   return src.slice(i, k + 1);
 }
-let stored = null, dbBytes = 400e6, ingestFail = false, saves = 0;
+let stored = null, dbBytes = 400e6, ingestFail = false, saves = 0, starts = 0;
 const MON = { calls: 0 };
 const ctx = {
   MON, PITCH_DB_STOP_BYTES: 460e6,
   pitchApiKey: () => 'k',
   persistGet: async () => (stored ? { body: JSON.parse(JSON.stringify(stored)) } : null),
-  persistPut: async (env, key, value) => { saves++; stored = JSON.parse(JSON.stringify(value)); },
+  persistPut: async (env, key, value) => { if (String(key).startsWith('pitch:cron-start:')) { starts++; return; } saves++; stored = JSON.parse(JSON.stringify(value)); },
   pitchCronLeagueCodes: () => ['tur.1', 'eng.1'],
   pitchCronFillQueue: (queue, codes, i) => { const m = new Map(); const c = codes[(Number(i) || 0) % codes.length]; queue.push(c); m.set(c, (Number(i) || 0) + 1); return m; },
   profileDbRpc: async (env, fn) => (fn === 'sk_db_size' ? dbBytes : null),
@@ -29,7 +29,7 @@ ingestFail = true; await tick({}); // tik 2 (çift): ingest hatası, sezon adım
 const t2 = { ...stored.history[1] };
 ingestFail = false;
 for (let i = 0; i < 95; i++) await tick({});
-const capped = stored.history.length === 90 && stored.history[89].tick === 97;
+const capped = stored.history.length === 60 && stored.history[59].tick === 97;
 dbBytes = 470e6; stored.dbSizeAt = null; await tick({});
 const last = stored.history[stored.history.length - 1];
 console.log(JSON.stringify({
@@ -37,5 +37,6 @@ console.log(JSON.stringify({
   tick2: t2.tick === 2 && t2.stage === 'ingest' && t2.ok === false && /PitchAPI 503/.test(t2.error),
   capped,
   storageStop: last.stage === 'storage_stop' && last.ok === true && stored.storageStop != null,
-  noOverlap: !stored.overlaps
+  noOverlap: !stored.overlaps,
+  startMarked: starts === 98, starts
 }));
