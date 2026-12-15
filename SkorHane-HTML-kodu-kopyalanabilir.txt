@@ -7366,13 +7366,20 @@ function loadPitchTeamHistory(my){
     renderTeam();
   });
 }
-function teamTab(t){
-  cur.tab=t;const my=cur,d=my.data,season=Number(my.season)||currentTeamSeason();
-  if(d&&t==='kadro'&&!my.roster&&!my.rerr&&!my.rosterLoading){
+// Kök neden (gerçek veri E2E, 15 Ara): kadro henüz yokken Özet çizimi teamTab('ozet') çağırıyor, o da kadroyu yalnız
+// 'kadro' sekmesinde yüklediği için tekrar renderTeam() çağırıyordu → sonsuz döngü ("Maximum call stack size exceeded"),
+// takım sayfası donuyordu. Kadro yüklemesi artık ayrı ve tek seferlik; çizim fonksiyonu yeniden çizim tetiklemez.
+function ensureTeamRoster(my){
+  const d=my&&my.data,season=Number(my&&my.season)||currentTeamSeason();
+  if(d&&!my.roster&&!my.rerr&&!my.rosterLoading){
     const tid=d.team&&d.team.id,cd=d.code||my.code,af=d.afTeamId||my.af||'',token=(my.rosterReqToken||0)+1;my.rosterReqToken=token;my.rosterLoading=true;
     if((!tid||!cd)&&!af){my.rosterLoading=false;my.rerr='Kadro bilgisi şu anda görüntülenemiyor.'}
     else api('/roster?code='+encodeURIComponent(cd||'')+'&id='+encodeURIComponent(tid||'')+'&af='+encodeURIComponent(af)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&season='+encodeURIComponent(season)).then(j=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.roster=j.players||[];my.rosterLimited=!!j.limited;my.rosterNote=j.note||'';my.rosterLoading=false;renderTeam()}}).catch(e=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.rerr=e.message||String(e);my.rosterLoading=false;renderTeam()}});
   }
+}
+function teamTab(t){
+  cur.tab=t;const my=cur,d=my.data,season=Number(my.season)||currentTeamSeason();
+  if(d&&t==='kadro')ensureTeamRoster(my);
   if(d&&t==='puan'){
     const options=teamCompetitionOptions(d),selected=options.find(x=>x.code===my.stComp)||options[0];
     if(selected){my.stComp=selected.code;my.stCompName=selected.name;const key=selected.code+':'+season;
@@ -7517,7 +7524,7 @@ function renderTeam(){
     else if(championshipCount!=null&&championshipCount!=='')h+='<div class="team-summary-achievements-list"><div><b>'+esc(championshipCount)+'</b><small>Şampiyonluk</small></div></div>';
     else h+='<div class="team-summary-achievements-empty">Bu takım için doğrulanmış başarı kayıtları henüz kaynakta bulunmuyor.</div>';
     h+='</section>';
-    if(!cur.roster&&!cur.rosterLoading)teamTab('ozet');
+    if(!cur.roster&&!cur.rosterLoading&&!cur.rerr)ensureTeamRoster(cur);
   }else if(cur.tab==='maclar'){
 
     
