@@ -1,1 +1,1 @@
-real_roster_dbg.js
+real_cors_dbg.js
