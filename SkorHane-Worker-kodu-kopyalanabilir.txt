@@ -5314,7 +5314,8 @@ function wikiCareerBaseRows(rows) {
 // başlık (Manager/Player) ve grup (kulüp, Individual) korunur. 7 gün önbellek; en çok 2 Wikipedia isteği.
 function wikiHonoursParse(html) {
   const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
-  const roleOf = t => /^(as an? )?(manager|head coach|coach|teknik direkt[öo]r)s?$/i.test(t) ? "manager" : /^(as an? )?(player|oyuncu)s?$/i.test(t) ? "player" : "";
+  // Yardımcı antrenörlük dönemi (Mourinho: Porto/Barcelona 1990'lar) teknik direktör kupası sayılmaz; ayrı rol.
+  const roleOf = t => /assistant|yard[ıi]mc[ıi]/i.test(t) ? "assistant" : /^(as an? )?(manager|head coach|coach|teknik direkt[öo]r)s?$/i.test(t) ? "manager" : /^(as an? )?(player|oyuncu)s?$/i.test(t) ? "player" : "";
   const groups = []; let role = "", group = "", cur = null;
   // Gerçek sayfalarda (Guardiola, Mourinho, Sergen Yalçın) grup başlığı <p><b>…</b> ile kapanmadan sürebiliyor ya da h4 olarak
   // geliyor; "Player"/"Manager" bazen kalın paragraf. Grup yakalaması liste/paragraf sınırını aşmaz.
@@ -5335,6 +5336,10 @@ function wikiHonoursParse(html) {
     const title = (ci > 0 ? li.slice(0, ci) : li.replace(/[\d–\-, ]+$/, "")).trim();
     const tail = ci > 0 ? li.slice(ci + 1) : li.slice(title.length);
     if (!title || title.length < 3) continue;
+    // Kupa olmayan uzun rekor cümleleri (yılsız, 70+ karakter) alınmaz.
+    if (title.length > 70 && !/\b(?:18|19|20)\d{2}\b/.test(tail)) continue;
+    const titlePlace = /runners?-up|second place|third place|finalist/i.test(title) ? (/third/i.test(title) ? "third" : "runner-up") : "";
+    const cleanTitle = titlePlace ? title.replace(/\s*(runners?-up|second place|third place|finalist)\s*/ig, " ").trim() : title;
     const yearsOf = t => (String(t).match(/\b(?:18|19|20)\d{2}(?:\s*[–-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
     const individual = /individual|orders|decorations|bireysel|records/i.test(group);
     if (!cur || cur.group !== group || cur.role !== role) { cur = { role: role || "unknown", group, individual, items: [] }; groups.push(cur); }
@@ -5342,14 +5347,15 @@ function wikiHonoursParse(html) {
     const segs = tail.split(/;/), main = segs.shift() || "";
     const mainPlace = /^\s*(runner|finalist|second|third)/i.test(main);
     const years = yearsOf(main);
-    if (mainPlace) cur.items.push({ title, place: /third/i.test(main) ? "third" : "runner-up", years });
+    if (titlePlace) cur.items.push({ title: cleanTitle, place: titlePlace, years });
+    else if (mainPlace) cur.items.push({ title, place: /third/i.test(main) ? "third" : "runner-up", years });
     else cur.items.push({ title, years, ...(years.length ? {} : { note: main.trim().slice(0, 80) }) });
     for (const seg of segs) { const y = yearsOf(seg); if (y.length && /runner|finalist|second|third/i.test(seg)) cur.items.push({ title, place: /third/i.test(seg) ? "third" : "runner-up", years: y }); }
   }
   return groups.filter(g => g.items.length).slice(0, 30).map(g => ({ ...g, items: g.items.slice(0, 40) }));
 }
 async function wikiHonours(title) {
-  return (await cached("wiki-honours:v2:" + nkp(title), async () => {
+  return (await cached("wiki-honours:v3:" + nkp(title), async () => {
     const base = WIKI + "action=parse&redirects=1&page=" + encodeURIComponent(String(title || "").replace(/ /g, "_"));
     const sj = await getJSON(base + "&prop=sections", 2);
     const secs = (sj.parse && sj.parse.sections) || [];

@@ -883,3 +883,8 @@ console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.items.map(x=>x.title
         path.write_text(script, encoding="utf-8")
         out = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), [["manager", "Barcelona", ["La Liga|2008–09,2009–10", "Copa del Rey|2008–09,2011–12", "Copa del Rey(runner-up)|2010–11"]], ["manager", "Bayern Munich", ["Bundesliga|2013–14"]], ["player", "Beşiktaş", ["Süper Lig|1991–92"]], ["player", "Porto", ["UEFA Cup|2002–03"]]])
+        html2 = '<h3>Assistant manager</h3><h4>Porto</h4><ul><li>Primeira Divisão: 1994–95</li></ul><h3>Manager</h3><p><b>AC Milan</b></p><ul><li>Intercontinental Cup runner-up: 2003</li><li>Coach of the team that scored 5 goals in the first half of a match in the Süper Lig in Beşiktaş history.</li></ul>'
+        script2 = script.replace(script[script.index("const html='"):script.index("console.log")], "const html=" + json.dumps(html2) + ";\n")
+        path.write_text(script2, encoding="utf-8")
+        out2 = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out2), [["assistant", "Porto", ["Primeira Divisão|1994–95"]], ["manager", "AC Milan", ["Intercontinental Cup(runner-up)|2003"]]])
