@@ -1,0 +1,3 @@
+/pitch-match-data?code=uefa.europa&date=2026-12-10&home=Anderlecht&away=TSG+Hoffenheim&season=2026
+/pitch-team-player-photos?team=Kairat+Almaty&code=uefa.europa.conf&season=2026
+/pitch-team-player-photos?team=Universitatea+Craiova&code=uefa.europa.conf&season=2026

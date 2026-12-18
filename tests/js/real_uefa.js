@@ -4,11 +4,12 @@ const {chromium}=require('playwright');
 const file=process.argv[2];
 (async()=>{
   const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:412,height:900}});const pg=await ctx.newPage();
+  await ctx.addInitScript(()=>{window.__errs=[];const o=console.error;console.error=function(...a){try{window.__errs.push(a.map(x=>x&&x.stack?String(x.stack).slice(0,400):String(x)).join(' | ').slice(0,600))}catch(_){}return o.apply(this,a)}});
   const reqs=[];pg.on('response',r=>{const u=r.url();if(/workers\.dev/.test(u))reqs.push({u:u.replace(/^https:\/\/[^/]+/,'').slice(0,150),s:r.status()})});
   await pg.goto('file://'+file);await pg.waitForTimeout(2500);await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();});
   const waitFor=async(fn,limit)=>{const s=Date.now();while(Date.now()-s<limit){if(await pg.evaluate(fn))return true;await pg.waitForTimeout(300);}return false;};
   const out={reds:[],uefa:[]};
-  for(const d of ['2026-12-13','2026-12-14','2026-12-17']){
+  for(const d of ['2026-12-18']){
     await pg.evaluate(d=>{state.date=new Date(d+'T12:00');renderDates();load();},d);
     await waitFor(()=>Array.isArray(state.data)&&state.data.length>0&&!state.loading,30000);await pg.waitForTimeout(2000);
     out.reds.push(await pg.evaluate(d=>({d,withList:state.data.filter(m=>m.teams.home.listRedCards!=null).length,listReds:state.data.filter(m=>(m.teams.home.listRedCards||0)+(m.teams.away.listRedCards||0)>0).map(m=>m.league.code+' '+m.teams.home.name+' '+(m.teams.home.listRedCards||0)+'-'+(m.teams.away.listRedCards||0)+' '+m.teams.away.name),badges:document.querySelectorAll('#list .match-red-card-badge').length}),d));
@@ -26,7 +27,7 @@ const file=process.argv[2];
           kadroText:((document.getElementById('shBody')||{}).innerText||'').replace(/\s+/g,' ').slice(0,200)}});
       await pg.evaluate(()=>switchMatchTab('stat'));await pg.waitForTimeout(6000);
       r.statText=await pg.evaluate(()=>((document.querySelector('#shBody .match-tab-pane')||{}).innerText||'').replace(/\s+/g,' ').slice(0,700));
-      r.reqs=reqs.filter(x=>/pitch|match/.test(x.u)).slice(0,25);
+      r.errs=await pg.evaluate(()=>window.__errs.slice(0,4));r.reqs=reqs.filter(x=>/pitch|match/.test(x.u)).slice(0,25);
       out.uefa.push({...f,...r});
       await pg.evaluate(()=>hideSheet());
     }
