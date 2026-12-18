@@ -1,1 +1,1 @@
-real_coach_dbg.js
+real_coach_ui.js
