@@ -10598,11 +10598,22 @@ function playerHTML(it,j,loadingStats,tab,f){
     h+=renderPlayerMetricDetailsHTML(cur.pitchRecentMetricSummary||playerMetricSummaryFromMatches(recent),recent.length);
     if(cur.pitchRecentLoading)h+='<div class="player-analysis-disclaimer">Gelişmiş maç verileri güncelleniyor; tamamlandığında bölüm otomatik yenilenir.</div>';
     }else if(tab==='maclar'&&!coach){
-    const recent=Array.isArray(cur.pitchRecentMatches)?cur.pitchRecentMatches:[];
-    const compName=match=>{let n=String(match.league||'').trim();if(!n||/^(diğer|other|unknown|bilinmeyen)$/i.test(n))return 'Diğer müsabakalar';try{n=String(trLeague?trLeague(n):n)}catch(e){}n=n.replace(/UEFA\s+Champions\s+League/gi,'Şampiyonlar Ligi').replace(/UEFA\s+Europa\s+League/gi,'Avrupa Ligi').replace(/UEFA\s+Europa\s+Conference\s+League|UEFA\s+Conference\s+League/gi,'Konferans Ligi').replace(/\s*[-–]?\s*Qualifying|\s*[-–]?\s*Qualification/gi,' Eleme').replace(/\s+/g,' ').trim();return n||'Diğer müsabakalar'};
+    // Madde 15 (18 Ara): "[object Object]" kök nedeni: bazı kaynaklarda (oyuncu istatistiği/profil son maçları) "league" alanı
+    // nesne ({name, code…}) geliyordu; String(nesne) başlık oldu. Artık ad nesneden ya da lig kodundan okunur. Adı hiçbir kaynakta
+    // olmayan maçlar için "Diğer müsabakalar" gibi anlamsız başlık açılmaz. Sekme yalnız aktif sezonda gerçekten oynanan maçları
+    // (dakikası 0 olmayan ya da ilk 11'de başlayan) gösterir.
+    const seasonStartFor=code=>{const y=new Date().getFullYear(),m=new Date().getMonth();if(isCalendarSeasonLeague(code))return y+'-01-01';return (m>=6?y:y-1)+'-07-01'};
+    const playedIn=match=>{const mins=match.minutes==null||match.minutes===''?null:Number(match.minutes);if(mins===0&&!match.started&&!match.starter)return false;return true};
+    const inSeason=match=>{const d=String(match.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return true;const L=match.league;const code=String(match.leagueCode||(L&&typeof L==='object'&&L.code)||'');return d>=seasonStartFor(code)};
+    const recent=(Array.isArray(cur.pitchRecentMatches)?cur.pitchRecentMatches:[]).filter(m=>m&&playedIn(m)&&inSeason(m));
+    const compName=match=>{const L=match.league,code=String(match.leagueCode||(L&&typeof L==='object'&&L.code)||'');let n=L&&typeof L==='object'?(L.name||L.title||L.competition||''):String(L||'');n=String(n||match.leagueName||match.competitionName||match.competition_name||(typeof match.competition==='string'?match.competition:'')||'').trim();
+      if(!n||/^\[object/i.test(n)||/^(diğer|other|others|unknown|bilinmeyen|-)$/i.test(n)){n=code?String(resolveLeagueName('',code)||''):'';if(!n||n===code||n==='Lig')return '';}
+      try{n=String(trLeague?trLeague(n):n)}catch(e){}n=n.replace(/UEFA\s+Champions\s+League/gi,'Şampiyonlar Ligi').replace(/UEFA\s+Europa\s+League/gi,'Avrupa Ligi').replace(/UEFA\s+Europa\s+Conference\s+League|UEFA\s+Conference\s+League/gi,'Konferans Ligi').replace(/\s*[-–]?\s*Qualifying|\s*[-–]?\s*Qualification/gi,' Eleme').replace(/\s+/g,' ').trim();return n||'Diğer müsabakalar'};
+
     const compKey=match=>compName(match).toLocaleLowerCase('tr');
     const compMap=new Map();recent.forEach(match=>{const k=compKey(match);const o=compMap.get(k)||{code:k,name:compName(match),count:0};o.count++;compMap.set(k,o)});
-    const competitions=[...compMap.values()].sort((a,b)=>(a.name==='Diğer müsabakalar')-(b.name==='Diğer müsabakalar')||b.count-a.count||a.name.localeCompare(b.name,'tr'));
+    compMap.delete('');
+    const competitions=[...compMap.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'tr'));
     const selectedCompetition=compMap.has(String(cur.pitchRecentCompetition||''))?String(cur.pitchRecentCompetition):'all';
     const filteredRecent=selectedCompetition==='all'?recent:recent.filter(match=>compKey(match)===selectedCompetition);
     const rated=filteredRecent.filter(x=>x.rating!=null&&Number.isFinite(Number(x.rating)));
@@ -10610,7 +10621,7 @@ function playerHTML(it,j,loadingStats,tab,f){
     if(filteredRecent.length){const avg=rated.length?(rated.reduce((a,x)=>a+Number(x.rating),0)/rated.length).toFixed(1):'—';h+='<section class="player-form-card player-match-form-summary"><div class="player-match-average"><b>'+avg+'</b><span><strong>Ortalama maç puanı</strong><small>'+rated.length+' maçtan hesaplandı</small></span></div><div class="player-form-chart">'+filteredRecent.slice(0,13).reverse().map((match,index)=>{const value=match.rating==null?null:Number(match.rating),height=value==null?4:Math.max(8,Math.min(100,value*10));const oppT=match.isHome?(match.away||{}):(match.home||{});return `<div class="player-form-bar-wrap" title="${esc(oppT.name||'')}"><b>${value==null?'—':value.toFixed(1)}</b><span class="player-form-bar ${playerRatingBarClass(value)}" style="height:${height}%"></span><small class="pf-opp">${oppT.logo?`<img src="${esc(oppT.logo)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${esc(String(oppT.name||'?').slice(0,1))}'}))">`:`<i>${esc(String(oppT.name||'?').slice(0,1))}</i>`}</small></div>`}).join('')+'</div></section>';
       if(rated.length<filteredRecent.length)h+='<div class="pitch-source-note">Maç kayıtları Supabase’den gösteriliyor. Puanı kayıtlı olmayan maçlarda puan alanı boş bırakıldı.</div>';
       const groups=new Map();for(const match of filteredRecent){const key=compKey(match);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(match)}
-      for(const [key,matches] of groups){const league=compName(matches[0]),leagueCode=String(matches[0].leagueCode||'');const leagueLogo=LEAGUE_PNGS[leagueCode]||LEAGUE_LOGOS[leagueCode]||'';h+='<div class="player-match-league-title">'+avatarT(leagueLogo,league)+'<b>'+esc(league)+'</b></div><div class="player-match-list">'+matches.map(match=>playerRecentMatchCard(match)).join('')+'</div>'}
+      for(const [key,matches] of groups){const league=compName(matches[0]),leagueCode=String(matches[0].leagueCode||'');const leagueLogo=LEAGUE_PNGS[leagueCode]||LEAGUE_LOGOS[leagueCode]||'';h+=(league?'<div class="player-match-league-title">'+avatarT(leagueLogo,league)+'<b>'+esc(league)+'</b></div>':'')+'<div class="player-match-list">'+matches.map(match=>playerRecentMatchCard(match)).join('')+'</div>'}
     }else if(cur.pitchRecentLoading||cur.pitchRecentRequestPending||(!cur.pitchRecentEnrichmentAttempted&&!cur.pitchRecentError))h+='<div class="empty">Maç performansı yükleniyor…</div>';else if(!recent.length&&cur.pitchRecentError)h+='<div class="empty">'+esc(cur.pitchRecentError)+'</div>';else if(recent.length)h+='<div class="empty">Seçilen müsabakada kayıtlı maç bulunmuyor.</div>';else if(cur.pitchRecentError)h+='<div class="empty">Maç performansı şu anda alınamıyor.</div>';
 
   }else if(tab==='basarilar'&&!coach){
