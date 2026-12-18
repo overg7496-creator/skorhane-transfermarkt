@@ -1,6 +1,10 @@
 // İzleme sistemi testi: Worker'ın gerçek kodu, taklit ESPN / PitchAPI / Supabase ile çalıştırılır.
 const file=process.argv[2];
-const sc={live:'67',espnDown:false,pitchStatus:200};const rpc=[];let realNow=Date.now,offset=0;Date.now=()=>realNow()+offset;
+const sc={live:'67',espnDown:false,pitchStatus:200};const rpc=[];let offset=0;
+// Saat sabitlenir (İstanbul öğlen): test gece yarısı (UTC 21:00) civarında gün değişimine takılıp rastgele başarısız oluyordu.
+const RealDate=Date,BASE=RealDate.parse('2026-12-16T09:00:00Z'),START=RealDate.now();
+globalThis.Date=class extends RealDate{constructor(...a){a.length?super(...a):super(BASE+(RealDate.now()-START)+offset)}static now(){return BASE+(RealDate.now()-START)+offset}};
+let realNow=()=>BASE+(RealDate.now()-START);
 const nowIso=new Date().toISOString();
 const ev=(code,id,clock,hs,as)=>({id,date:nowIso,status:{type:{state:'in',name:'STATUS_SECOND_HALF'},displayClock:clock},competitions:[{competitors:[{homeAway:'home',team:{id:'h'+id,displayName:'Home '+code},score:hs},{homeAway:'away',team:{id:'a'+id,displayName:'Away '+code},score:as}]}]});
 globalThis.fetch=async(url,opt)=>{const u=String(url);
