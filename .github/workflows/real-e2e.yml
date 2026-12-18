@@ -26,8 +26,6 @@ jobs:
             grep -i "x-subrequests\|x-cache\|cf-ray" /tmp/h.txt | sed 's/^/CURL_H /'
             head -c 400 /tmp/b.txt | tr '\n' ' ' | sed 's/^/CURL_BODY /'; echo
           done
-      - name: Burst
-        run: bash probe/burst.sh || true
       - name: Install Playwright
         run: cd probe && npm i --no-save playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
       - name: Run
