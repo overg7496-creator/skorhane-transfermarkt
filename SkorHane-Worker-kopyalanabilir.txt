@@ -1408,6 +1408,29 @@ async function transfermarktPlayerAchievements(env, tmId) {
     message:achievements.length?"":"Transfermarkt bu oyuncu için doğrulanmış kupa veya bireysel ödül kaydı yayımlamıyor."
   };
 }
+async function playerWikipediaHonours(env, name, teamHint) {
+  if (!name) return null;
+  const title = await wikiTitle(name).catch(() => "");
+  if (!title) return null;
+  const hon = await wikiHonours(title);
+  if (!hon || !hon.available) return null;
+  const groups = hon.groups.filter(g => g.role !== "manager" && g.role !== "assistant");
+  if (!groups.length) return null;
+  if (teamHint) {
+    const clubs = groups.map(g => g.group).filter(Boolean);
+    let ok = clubs.some(c => pitchTeamNameMatches(teamHint, c) || pitchNorm(c).includes(pitchNorm(teamHint).split(" ")[0] || "#"));
+    if (!ok) { try { const ib = await wikiInfobox(title); ok = !!(ib["Şu Anki Takım"] && pitchTeamNameMatches(teamHint, ib["Şu Anki Takım"])); } catch (_) {} }
+    if (!ok) return null;
+  }
+  const trophies = [];
+  for (const g of groups) for (const it of g.items) {
+    if (!it.years.length) continue;
+    trophies.push({ title: it.title, team: g.individual ? "" : g.group, season: it.years.join(", "), count: it.place ? null : it.years.length,
+      type: it.place ? (it.place === "third" ? "Üçüncü" : "İkinci") : g.individual ? "Bireysel ödül" : "" });
+  }
+  if (!trophies.length) return null;
+  return { available: true, trophies, achievements: trophies, source: "Wikipedia", sourceUrl: hon.url || "" };
+}
 async function playerAchievementsWithFallback(env, playerName, tmId="", afId="", teamHint="", posHint="") {
   const name=String(playerName||"").trim().slice(0,100);
   let resolvedTmId=String(tmId||"").split("").filter(ch=>ch>="0"&&ch<="9").join("");
@@ -1430,6 +1453,13 @@ async function playerAchievementsWithFallback(env, playerName, tmId="", afId="",
   }else{
     transfermarktEmpty="Transfermarkt oyuncu kimliği güvenilir biçimde eşleştirilemedi.";
   }
+  // Madde 18 (19 Ara): Transfermarkt'ta kayıt yoksa ücretsiz Wikipedia "Honours" bölümü denenir (API-Football kotası harcanmaz).
+  // Kimlik: Wikipedia araması futbolcu sayfası ister; takım ipucu varsa başarı gruplarında ya da bilgi kutusundaki kulüpte o takım
+  // geçmezse veri alınmaz (yanlış kişiye başarı yazılmaz).
+  try{
+    const wiki=await playerWikipediaHonours(env,name,teamHint);
+    if(wiki&&wiki.available)return {...wiki,player:{id:resolvedTmId||"",name}};
+  }catch(_){}
   const fallback=await apiFootballPlayerTrophies(env,name,afId,teamHint,posHint);
   const fallbackRows=Array.isArray(fallback&&fallback.trophies)?fallback.trophies:[];
   if(fallback&&fallback.available)return {...fallback,achievements:fallbackRows};
