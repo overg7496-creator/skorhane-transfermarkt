@@ -4613,7 +4613,10 @@ function matchPlayerPanel(m){
   return `<div class="match-player-detail mp2">${hero}${tiles?`<div class="mp2-tiles">${tiles}</div>`:''}${body}${shotSec}${!pitchPlayerStatItems(p||{}).length&&all.length?'<div class="pitch-source-note">Bu temel değerler maç olaylarından hesaplandı; sağlayıcının ayrıntılı oyuncu verileri henüz gelmedi.</div>':''}${cur.matchPlayerLoading?'<div class="pitch-source-note">Ek maç verileri güncelleniyor…</div>':''}</div>`;
 }
 function pitchArray(v,key){const x=pitchUnwrapClient(v);if(Array.isArray(x))return x;if(Array.isArray(x[key]))return x[key];if(Array.isArray(x.data&&x.data[key]))return x.data[key];return []}
-function pitchAnalyticsNote(m,key){const pitch=m.pitch||{},errors=pitch.analyticsErrors||{};if(pitch.analyticsLive&&errors[key])return `<div class="pitch-source-note">PitchAPI yanıtı: ${esc(String(errors[key]))}</div>`;if(pitch.analyticsLive)return '<div class="pitch-source-note">Canlı analiz verisi kontrol edildi; sağlayıcı henüz bu bölüm için veri yayımlamamış olabilir.</div>';return "<div class=\"pitch-source-note\">Canlı analiz PitchAPI’den isteniyor…</div>"}
+function pitchAnalyticsNote(m,key){const pitch=m.pitch||{},errors=pitch.analyticsErrors||{};if(pitch.analyticsLive&&errors[key])return `<div class="pitch-source-note">PitchAPI yanıtı: ${esc(String(errors[key]))}</div>`;if(pitch.analyticsLive)return '<div class="pitch-source-note">Canlı analiz verisi kontrol edildi; sağlayıcı henüz bu bölüm için veri yayımlamamış olabilir.</div>';// Madde 10: bitmiş maçta PitchAPI eşleşmesi başarısızsa "isteniyor…" yerine gerçek durum yazılır (sahte bekleme gösterilmez).
+if(cur&&cur.kind==='match'&&cur.pitchErr&&!cur.pitchLoaded&&DONE.includes(stat(m)))return "<div class=\"pitch-source-note\">Bu maç için PitchAPI analiz verisi şu an alınamadı. Yeniden denemek için maçı yenileyin.</div>";
+if(cur&&cur.kind==='match'&&!cur.pitchLoading&&!liveS(stat(m))&&pitch.analyticsChecked)return "<div class=\"pitch-source-note\">Sağlayıcı bu maç için bu analizi yayımlamadı.</div>";
+return "<div class=\"pitch-source-note\">Canlı analiz PitchAPI’den isteniyor…</div>"}
 
 function skPitchSVG(inner,extra){
   const stripes=Array.from({length:8},(_,i)=>`<rect x="0" y="${i*13.125}" width="68" height="13.125" fill="${i%2?'#1c5a38':'#1f6340'}"/>`).join('');

@@ -8160,6 +8160,14 @@ function pitchTeamNameVariants(value) {
     .replace(/\s+/g, " ")
     .trim();
   const variants = new Set([normalized, base]);
+  // UEFA maçı (18 Ara, gerçek veri): ESPN "TSG Hoffenheim", PitchAPI "Hoffenheim" yazıyordu; eşleşme yapılamadığı için maç
+  // verisi 502 dönüyor, kadro puanları ve tüm analizler boş kalıyordu. Kulüp türü ön ekleri (TSG, SV, VfB, RSC, AS…) ve kuruluş
+  // yılı ayrı bir varyant olarak da denenir. Yaş/rezerv/kadın ekleri (U19, II, B, W) asla silinmez.
+  const clubPrefix = /^(?:tsg|sv|vfb|vfl|fsv|tsv|rsc|rcd|ssc|as|ac|ss|us|fk|nk|sk|pfc|kaa|krc|rc)\s+(?=\S{3,})/;
+  for (const item of [...variants]) {
+    const stripped = item.replace(clubPrefix, "").replace(/\b(?:18|19|20)\d{2}\b/g, " ").replace(/\s+/g, " ").trim();
+    if (stripped && stripped !== item && stripped.length >= 4) variants.add(stripped);
+  }
   for (const item of [...variants]) {
     variants.add(item.replace(/\bmunchen\b/g, "munich"));
     variants.add(item.replace(/\bmunich\b/g, "munchen"));
@@ -14682,7 +14690,10 @@ export default {
       const route=String(p||"unknown").slice(0,100);
       const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2,8);
       console.error("[SkorHane Worker] route failure",JSON.stringify({route,requestId,message:String(e&&e.message||e).slice(0,500),status:e&&e.status||null}));
-      return json({error:"İstek şu anda tamamlanamadı. Lütfen yeniden deneyin.",route,requestId},502,{"X-SkorHane-Request-Id":requestId});
+      // Teşhis (18 Ara, UEFA maçı 502): kullanıcıya genel mesaj, ayrıca gizli bilgi içermeyecek biçimde temizlenmiş kısa neden.
+      // Adresler/sorgu dizeleri ve uzun belirteç benzeri diziler silinir; sır, anahtar veya kişisel veri yazılmaz.
+      const detail=String(e&&e.message||e||"").replace(/https?:\/\/\S+/g,"[adres]").replace(/\?\S*/g,"").replace(/[A-Za-z0-9_\-]{24,}/g,"…").slice(0,160);
+      return json({error:"İstek şu anda tamamlanamadı. Lütfen yeniden deneyin.",route,requestId,detail},502,{"X-SkorHane-Request-Id":requestId});
     }
   },
 };
