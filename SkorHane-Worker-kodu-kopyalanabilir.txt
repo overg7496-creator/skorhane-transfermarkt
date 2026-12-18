@@ -13504,8 +13504,10 @@ export default {
         // Görev 7: oyuncunun bu sezon aynı lig ve aynı mevki grubundaki oyunculara göre yüzdelik değerleri (90 dk başına).
         const tmId = String(q.get("tm") || "").replace(/\D/g, "");
         if (!tmId) return json({ error: "Transfermarkt oyuncu kimliği gerekli." }, 400);
-        res = await cached("player-peer-profile:v1:" + tmId, async () => {
-          const out = await profileDbRpc(env, "sk_player_peer_profile_tm", { p_tm_id: tmId });
+        const pos = String(q.get("pos") || "").trim().slice(0, 40);
+        res = await cached("player-peer-profile:v2:" + tmId + ":" + pos, async () => {
+          // Mevki Supabase'te yoksa (R2 oyuncuları) istemcinin bildiği mevki kullanılır (iki argümanlı fonksiyon).
+          const out = pos ? await profileDbRpc(env, "sk_player_peer_profile_tm", { p_tm_id: tmId, p_position: pos }) : await profileDbRpc(env, "sk_player_peer_profile_tm", { p_tm_id: tmId });
           return { body: out && typeof out === "object" ? out : { available: false, reason: "empty" }, ttl: 1800 };
         });
       } else if (p === "/player-season-pitch") {
@@ -13848,6 +13850,22 @@ export default {
             out = { status: r.status, xfo: r.headers.get("x-frame-options") || "", frameAncestors: ((r.headers.get("content-security-policy") || "").match(/frame-ancestors[^;]*/) || [""])[0], coop: r.headers.get("cross-origin-opener-policy") || "", corp: r.headers.get("cross-origin-resource-policy") || "", len: t.length, broken, hasVideo: /video_url|EmbeddedMediaVideo|data-video|\.mp4/i.test(t), hasMedia: /EmbeddedMedia|embedded-media/i.test(t), sample: t.slice(0, 200).replace(/\s+/g, " ") };
           } catch (e) { out = { error: String(e && e.message || e) }; }
           return { body: out, ttl: 21600 };
+        });
+      } else if (p === "/ig-diagnose") {
+        // Keşfet teşhisi: 18 hesabın her biri tek tek denenir ve Meta'nın döndürdüğü kod / alt kod / mesaj hesap bazında listelenir.
+        // Gizli bilgi içermez; 30 dk önbelleklidir (en fazla 18 Meta isteği / 30 dk).
+        if (!env.IG_ACCESS_TOKEN) return json({ error: "ig_not_configured", accounts: [] }, 200);
+        res = await cached("ig:diag:v1", async () => {
+          const accounts = [];
+          for (let i = 0; i < IG_SOURCES.length; i += 6) {
+            accounts.push(...await Promise.all(IG_SOURCES.slice(i, i + 6).map(async ([u, n]) => {
+              try { const posts = await igFetchAccount(env, u); return { account: u, name: n, ok: true, posts: Array.isArray(posts) ? posts.length : 0 }; }
+              catch (e) { return { account: u, name: n, ok: false, code: e && e.igCode || 0, subcode: e && e.igSub || 0, type: e && e.igType || "", appLevel: !!(e && e.appLevel), error: monSafeText(e && e.message || e, 160) }; }
+            })));
+          }
+          const okCount = accounts.filter(a => a.ok).length, codes = {};
+          for (const a of accounts) if (!a.ok) { const k = a.code + (a.subcode ? "/" + a.subcode : ""); codes[k] = (codes[k] || 0) + 1; }
+          return { body: { checkedAt: new Date().toISOString(), total: accounts.length, ok: okCount, failed: accounts.length - okCount, errorCodes: codes, allAppLevel: accounts.length > 0 && accounts.every(a => !a.ok && a.appLevel), accounts }, ttl: 1800 };
         });
       } else if (p === "/ig-feed") {
         if (!env.IG_ACCESS_TOKEN || (!env.IG_USER_ID && !/^IG/.test(String(env.IG_ACCESS_TOKEN)))) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);

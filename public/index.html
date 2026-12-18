@@ -9592,7 +9592,9 @@ function loadPlayerPeerProfile(my){
   const tm=String(playerCacheTmId(playerTmValue(my.it))||(my.info&&my.info.tmId)||'').replace(/\D/g,'');
   if(!tm||my.peerProfileTm===tm)return;
   my.peerProfileTm=tm;my.peerProfile={loading:true};
-  api('/player-peer-profile?tm='+encodeURIComponent(tm)).then(j=>{if(my.peerProfileTm!==tm)return;my.peerProfile=j&&typeof j==='object'?j:{available:false};if(cur===my&&my.tab==='ozet')renderPlayer();})
+  // Mevki Supabase'te yoksa (R2 oyuncuları) profilde bilinen mevki gönderilir; sunucu yine kendi kaydını önceler.
+  const pos=String((my.info&&my.info.bio&&my.info.bio['Mevki'])||(my.it&&my.it.pos)||'').slice(0,40);
+  api('/player-peer-profile?tm='+encodeURIComponent(tm)+(pos?'&pos='+encodeURIComponent(pos):'')).then(j=>{if(my.peerProfileTm!==tm)return;my.peerProfile=j&&typeof j==='object'?j:{available:false};if(cur===my&&my.tab==='ozet')renderPlayer();})
     .catch(()=>{if(my.peerProfileTm!==tm)return;my.peerProfile={available:false,reason:'network'};my.peerProfileTm='';if(cur===my&&my.tab==='ozet')renderPlayer();});
 }
 function playerPeerTraits(pp){
@@ -10254,7 +10256,8 @@ function playerPitchMetricsHTML(groups){
 }
 function playerHTML(it,j,loadingStats,tab,f){
   const pl=(j&&j.player)||{},coach=it.role==='coach';
-  const sub=[it.team,posTR(it.pos)].filter(Boolean).join(' · ');
+  // Teknik direktörde "Mevki bilinmiyor" yerine görevi yazılır.
+  const sub=[it.team,coach?'Teknik Direktör':posTR(it.pos)].filter(Boolean).join(' · ');
   const bio=j.bio||{},se=j.seasons||[],nat=j.national||[];
   const photoSource=(pl.photos&&pl.photos.length?pl.photos:pl.logo||cur.pitchPhoto||it.logo);
   const playerIsFav=isPlayerFavorite(it);

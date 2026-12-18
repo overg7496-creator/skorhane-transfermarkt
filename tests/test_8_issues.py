@@ -641,3 +641,24 @@ class Error1102Tests(unittest.TestCase):
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("function teamCardText(p,key)", html)
         self.assertIn("if(apps>0&&known===0)return '—';", html)
+
+
+class OpenItemsDec18Tests(unittest.TestCase):
+    """Teknik direktör başlığı, gelişim analizi mevki parametresi, Keşfet hesap bazında teşhis ucu."""
+
+    def test_coach_header(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("coach?'Teknik Direktör':posTR(it.pos)", html)
+
+    def test_peer_position_param(self):
+        html = HTML.read_text(encoding="utf-8")
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn("'&pos='+encodeURIComponent(pos)", html)
+        self.assertIn('{ p_tm_id: tmId, p_position: pos }', src)
+
+    def test_ig_diagnose(self):
+        src = WORKER.read_text(encoding="utf-8")
+        route = src[src.index('p === "/ig-diagnose"'):src.index('p === "/ig-feed"')]
+        self.assertIn('cached("ig:diag:v1"', route)
+        self.assertIn("ttl: 1800", route)
+        self.assertNotIn("IG_ACCESS_TOKEN,", route.split("accounts")[0][200:])
