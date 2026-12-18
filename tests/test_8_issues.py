@@ -733,3 +733,27 @@ class HomeAndMatchDec18Tests(unittest.TestCase):
         self.assertIn("Number(team.listRedCards||0)", html)
         self.assertIn("match-ht-score", html)
         self.assertIn("minuteParts?`<b>${minuteParts[1]}</b><i>+${minuteParts[2]}</i><b>'</b>`", html)
+
+
+class UefaMatchLookupDec18Tests(unittest.TestCase):
+    """Madde 10: UEFA maçında ESPN 'TSG Hoffenheim' ↔ PitchAPI 'Hoffenheim' eşleşmesi; yaş/kadın ekleri korunur."""
+
+    def test_team_name_variants(self):
+        script = r"""
+import fs from 'fs';
+const src=fs.readFileSync(process.argv[2],'utf8');
+const grab=name=>{const i=src.indexOf('function '+name+'(');let depth=0,j=src.indexOf('{',i);for(let k=j;k<src.length;k++){if(src[k]==='{')depth++;else if(src[k]==='}'){depth--;if(!depth)return src.slice(i,k+1)}}};
+let code='';for(const n of ['pitchTeamTextNorm','pitchTeamNameVariants','pitchTeamNameMatches'])code+=grab(n)+'\n';
+const f=new Function(code+'return pitchTeamNameMatches;')();
+const cases=[['TSG Hoffenheim','Hoffenheim'],['TSG 1899 Hoffenheim','Hoffenheim'],['VfB Stuttgart','Stuttgart'],['Galatasaray','Galatasaray U19'],['Hoffenheim','Hoffenheim II'],['RSC Anderlecht','Anderlecht'],['AC Milan','Inter Milan'],['FK Austria Wien','SK Austria Klagenfurt'],['Hoffenheim Women','Hoffenheim'],['Wolfsburg W','VfL Wolfsburg']];
+console.log(JSON.stringify(cases.map(([a,b])=>f(a,b))));
+"""
+        path = ROOT / "tests" / "js" / "team_name_variants.mjs"
+        path.write_text(script, encoding="utf-8")
+        out = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), [True, True, True, False, False, True, False, False, False, False])
+
+    def test_error_detail_sanitized(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('replace(/https?:\\/\\/\\S+/g,"[adres]")', src)
+        self.assertIn("route,requestId,detail},502", src)
