@@ -1,0 +1,5 @@
+-- Kariyer senkron tablosunda "TM satırı yok" nedeni ayrıştırıldı (canlıya DO bloğuyla uygulandı):
+--  tm_in_r2        : lig R2'de (aus.1, cze.1, den.1, cro.1, isr.1, mex.1, pol.1, rou.1, gre.1, ger.2); TM sezon satırları Supabase'te değil R2'de.
+--  tm_never_synced : oyuncunun Supabase'te hiç Transfermarkt sezon istatistiği yok (TM'den hiç çekilmemiş).
+--  tm_row_missing  : diğer.
+-- Ölçüm (18 Ara): tm_in_r2 2.654, tm_never_synced 336 (eng.2 dahil), tm_row_missing 1.
