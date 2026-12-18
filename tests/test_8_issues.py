@@ -827,3 +827,13 @@ class PositionAttributesDec18Tests(unittest.TestCase):
         self.assertEqual(r["roles"], ["GK", "CB", "FB", "DM", "CM", "AM", "AM", "ST", "CB", "AM"])
         self.assertTrue(r["lowEmpty"])
         self.assertEqual(r["gk"], ["Şut kurtarma", "Hava topları", "Pas ve oyun kurma"])
+
+
+class ProfilePollEndDec18Tests(unittest.TestCase):
+    """Madde 13: hazır profili olmayan kimlikte 5 yoklamadan sonra bekleme notu kalkar."""
+
+    def test_poll_end(self):
+        r = node_json("profile_poll_end.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual((r["calls"], r["pending"], r["exhausted"]), (5, False, True))
+        self.assertIn("hazır profil paketi şu an yok", r["note"])
