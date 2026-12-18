@@ -888,3 +888,26 @@ console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.items.map(x=>x.title
         path.write_text(script2, encoding="utf-8")
         out2 = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out2), [["assistant", "Porto", ["Primeira Divisão|1994–95"]], ["manager", "AC Milan", ["Intercontinental Cup(runner-up)|2003"]]])
+
+
+class PlayerWikiHonoursDec19Tests(unittest.TestCase):
+    """Madde 18: Transfermarkt'ta kayıt yoksa Wikipedia başarıları; takım tutmazsa veri alınmaz (simülasyon)."""
+
+    def test_player_wikipedia_honours(self):
+        script = r"""
+import fs from 'fs';
+const src=fs.readFileSync(process.argv[2],'utf8');
+const i=src.indexOf('async function playerWikipediaHonours('),j=src.indexOf('async function playerAchievementsWithFallback(');
+const groups=[{role:'player',group:'Galatasaray',individual:false,items:[{title:'Süper Lig',years:['2022–23','2023–24']},{title:'Turkish Cup',place:'runner-up',years:['2024']}]},{role:'player',group:'Individual',individual:true,items:[{title:'Süper Lig top scorer',years:['2023–24']}]},{role:'manager',group:'X',individual:false,items:[{title:'Y',years:['2030']}]}];
+const pitchNorm=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const f=new Function('wikiTitle','wikiHonours','wikiInfobox','pitchTeamNameMatches','pitchNorm',src.slice(i,j)+';return playerWikipediaHonours;')(async()=> 'Mauro Icardi',async()=>({available:true,groups,url:'u'}),async()=>({}),(a,b)=>pitchNorm(a)===pitchNorm(b),pitchNorm);
+const ok=await f({},'Mauro Icardi','Galatasaray');const bad=await f({},'Mauro Icardi','Fenerbahçe');const noTeam=await f({},'Mauro Icardi','');
+console.log(JSON.stringify({ok:ok&&ok.trophies.map(t=>[t.title,t.team,t.count,t.type]),bad,noTeam:!!(noTeam&&noTeam.available)}));
+"""
+        path = ROOT / "tests" / "js" / "player_wiki_honours.mjs"
+        path.write_text(script, encoding="utf-8")
+        out = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
+        r = json.loads(out)
+        self.assertEqual(r["ok"], [["Süper Lig", "Galatasaray", 2, ""], ["Turkish Cup", "Galatasaray", None, "İkinci"], ["Süper Lig top scorer", "", 1, "Bireysel ödül"]])
+        self.assertIsNone(r["bad"])
+        self.assertTrue(r["noTeam"])
