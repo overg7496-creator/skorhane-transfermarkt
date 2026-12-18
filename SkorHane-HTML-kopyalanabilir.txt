@@ -10100,6 +10100,9 @@ function schedulePlayerProfilePoll(my){
   if(!tm)return;
   const delays=[4000,8000,15000,25000,30000];
   const attempt=Math.max(0,Number(my.profilePollAttempts)||0);
+  // Madde 13 (18 Ara, gerçek veri): veritabanında karşılığı olmayan bir Transfermarkt kimliğinde profil sonsuza dek "hazırlanıyor"
+  // görünüyordu (5 yoklama, ~82 sn). Son yoklamadan sonra bekleme notu kaldırılır; elde olan bilgiler gösterilir, açık durum yazılır.
+  if(attempt>=delays.length){my.profilePending=false;my.profileUnavailable=true;my.profilePollExhausted=true;renderPlayer();return;}
   const delay=delays[Math.min(attempt,delays.length-1)];
   my.profilePollTimer=setTimeout(async()=>{
     my.profilePollTimer=null;
@@ -10929,7 +10932,7 @@ function renderPlayer(){
   else if(cur.profilePending&&cur.profileFetchFailed)h='<div class="player-profile-load-note">Profil sunucusuna şu anda ulaşılamadı. Bilinen temel bilgiler gösteriliyor; birkaç saniye içinde otomatik olarak yeniden denenecek.</div>'+h;
   else if(cur.profilePending)h='<div class="player-profile-load-note">Temel bilgiler hazır. Kariyer, piyasa değeri, transfer ve sakatlık geçmişi arka planda hazırlanıyor; profil otomatik yenilenecek.</div>'+h;
   else if(cur.profileResolving)h='<div class="player-profile-load-note">Oyuncu eşleşmesi arka planda yapılıyor; temel kart hazır.</div>'+h;
-  else if(cur.profileUnavailable)h='<div class="player-profile-load-note">Bu oyuncu için doğrulanmış Transfermarkt profili eşleştirilemedi.</div>'+h;
+  else if(cur.profileUnavailable)h='<div class="player-profile-load-note">'+(cur.profilePollExhausted?'Bu oyuncunun hazır profil paketi şu an yok. Maç verileri ve bilinen temel bilgiler gösteriliyor; profil hazır olduğunda bir sonraki açılışta görünür.':'Bu oyuncu için doğrulanmış Transfermarkt profili eşleştirilemedi.')+'</div>'+h;
   if(cur.serr&&!t)h+='<div class="empty"><small>İstatistikler şu anda görüntülenemiyor.</small></div>';
   if(cur.err&&!i)h+='<div class="empty"><small>Bu bölüm şu anda görüntülenemiyor.</small></div>';
   $('#shBody').innerHTML=h;
