@@ -9912,8 +9912,11 @@ function pitchEventToApp(event, teams) {
   const eventTime=source.time&&typeof source.time==="object"?source.time:{};
   const teamOut=team?{id:team.id,name:team.name}:(source.team&&typeof source.team==="object"?{id:String(source.team.id||teamId),name:source.team.name||source.team_name||""}:{id:teamId,name:source.team_name||""});
   const num=v=>v==null||v===""||!Number.isFinite(Number(v))?null:Number(v);
-  const preHome=num(source.score_home??source.scoreHome??(source.score&&typeof source.score==="object"?(source.score.home??source.score.home_score??source.score.homeScore):null));
-  const preAway=num(source.score_away??source.scoreAway??(source.score&&typeof source.score==="object"?(source.score.away??source.score.away_score??source.score.awayScore):null));
+  // Zaten dönüştürülmüş olay (score_basis "after") yeniden işlenirse golden önceki skor score_before'dan okunur; aksi halde
+  // golden sonraki skora bir kez daha +1 eklenip 1-0 golü 2-0 görünüyordu (maça tekrar girişte).
+  const alreadyAfter=source.score_basis==="after",beforeObj=alreadyAfter&&source.score_before&&typeof source.score_before==="object"?source.score_before:null;
+  const preHome=alreadyAfter?num(beforeObj&&beforeObj.home):num(source.score_home??source.scoreHome??(source.score&&typeof source.score==="object"?(source.score.home??source.score.home_score??source.score.homeScore):null));
+  const preAway=alreadyAfter?num(beforeObj&&beforeObj.away):num(source.score_away??source.scoreAway??(source.score&&typeof source.score==="object"?(source.score.away??source.score.away_score??source.score.awayScore):null));
   // Denetim (8 sorun, gerçek veriyle doğrulandı): PitchAPI gol olayındaki skor GOLDEN ÖNCEKİ skordur
   // (Gaziantep–Beşiktaş m_4EXqjt: 74' 0-0, 78' 0-1, 87' 0-2, 90+3' 1-2; son skor 1-3). Uygulama bu değeri "golden sonraki
   // skor" sanıyordu: goller bir önceki gole göre taraf değiştiriyor, 2-0 golü 3-0 görünüyordu. Ayrıca PitchAPI'de (ESPN'de de)

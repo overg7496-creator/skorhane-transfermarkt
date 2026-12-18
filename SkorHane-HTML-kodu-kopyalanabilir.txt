@@ -3531,8 +3531,37 @@ function trEventText(value){
   for(const [re,tr] of EVENT_TEXT_TR)if(re.test(key))return tr;
   return '';
 }
+// Maç olayları kök neden (18 Ara, gerçek veri: Gaziantep FK–Beşiktaş e:tur.1:401888228): ESPN bazen golleri oyuncu adı
+// olmadan veriyor (69', 87', 93'). Adsız gol, PitchAPI'nin adlı golüyle "aynı olay" diye birleştirilemiyor (adsız iki golü
+// birleştirmek iki ayrı golü silebilir); toplam gol sayısı son skoru aşınca skor zinciri bozuluyor, 1-3 maç "1–4" gösteriyor ve
+// maça tekrar girince (önbellek değişince) satırlar/skorlar değişiyordu. Sağlayıcının gol başına skor alanından kurulan zincir
+// (0-0'dan başlayıp her golde tek tarafı 1 artıran, kesintisiz) tutarlıysa ve son skoru karşılıyorsa, adsız ve kimliksiz gol
+// olayları bu zincirin gölge kopyası sayılır ve gösterimden çıkarılır (veri silinmez; yalnız görünüm).
+function matchDropShadowGoals(events,match){
+  const list=Array.isArray(events)?events:[];
+  const failed=e=>/miss|saved|disallow|cancel|void|no goal|ruled out|overturned/i.test(String([e&&e.detail,e&&e.comments,e&&e.description].filter(Boolean).join(' ')));
+  const isGoal=e=>matchEventCanonicalType(e)==='goal'&&!failed(e);
+  const named=e=>{const p=e&&e.player;const n=p&&typeof p==='object'?(p.name||p.full_name||p.short_name||''):(typeof p==='string'?p:'');return !!String(n||e&&e.player_name||e&&e.scorer_name||'').trim()};
+  const num=v=>v==null||v===''?NaN:Number(v);
+  const minuteOf=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute);if(typeof raw==='string'&&/\+/.test(raw)){const b=raw.split('+').map(Number);return b[0]+(b[1]||0)}return (Number(raw)||0)+(Number(t.extra)||0)};
+  const chain=list.filter(e=>isGoal(e)&&named(e)&&e.score_basis==='after'&&e.score_before&&e.score).map((e,i)=>({e,i,m:minuteOf(e)})).sort((a,b)=>a.m-b.m||a.i-b.i);
+  if(!chain.length)return list;
+  let prev={home:0,away:0};
+  for(const {e} of chain){
+    const b={home:num(e.score_before.home),away:num(e.score_before.away)},a={home:num(e.score.home),away:num(e.score.away)};
+    if(b.home!==prev.home||b.away!==prev.away)return list;
+    const dh=a.home-b.home,da=a.away-b.away;
+    if(!((dh===1&&da===0)||(dh===0&&da===1)))return list;
+    prev=a;
+  }
+  const g=match&&match.goals||{},fh=num(g.home),fa=num(g.away);
+  // Son skor biliniyorsa zincir onu karşılamalı; zincirin kaçırdığı gerçek bir gol varsa adsız olay korunur.
+  if(Number.isFinite(fh)&&Number.isFinite(fa)&&prev.home+prev.away<fh+fa)return list;
+  const shadow=new Set(list.filter(e=>isGoal(e)&&!named(e)&&e.score_basis!=='after'&&!String(e&&(e.eventId||e.event_id||e.id)||'').trim()));
+  return shadow.size?list.filter(e=>!shadow.has(e)):list;
+}
 function evHTML(m,view){
-  const E=mergeMatchEventHistory([],m.events||[]),home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
+  const E=matchDropShadowGoals(mergeMatchEventHistory([],m.events||[]),m),home=m.teams&&m.teams.home||{},away=m.teams&&m.teams.away||{};
   const eventMinute=e=>{const t=e&&e.time||{},raw=t.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const n=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(n)?Math.max(0,Math.min(120,n)):null};
   // Sorun 2: olay dakikası da aynı biçimde: sağlayıcı uzatmayı ayrı verirse 90+3; mutlak 93 verirse ve maç uzatmaya
   // gitmediyse yine 90+3 gösterilir (gerçek dakika verisi değişmez).
@@ -3613,14 +3642,19 @@ function evHTML(m,view){
     const isSubEv=t==='subst',p=actor(isSubEv?(e.sub_out_player||e.player_out||e.player||e.scorer):(e.player||e.scorer)),assist=actor(e.assist||e.assist_player||e.assisted_by||e.assistPlayer),incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player||(isSubEv?e.assist:null));
     const name=actorName(p),assistName=actorName(assist),incomingName=actorName(incoming),goalIndex=t==='goal'&&!isFailedGoalEvent(e)?goalItems.findIndex(goal=>goal.e===e):-1;
     let title='',sub='',displayActor=p,displayName=name;
-    if(t==='goal'){title=link(name,team,p.position,'event-player-white')+(ownGoal?'<span class="own-goal-tag">(K.K)</span>':'');sub=assistName?`Asist · ${link(assistName,team,assist.position,'event-player-white')}`:'';if((e.detail||'').toLowerCase().includes('missed'))sub='Kaçan penaltı';}
+    if(t==='goal'){title=link(name,team,p.position,'event-player-white')+(ownGoal?'<span class="own-goal-tag">(K.K)</span>':'');
+      // Golcünün altında her zaman asist satırı: sağlayıcı asist vermişse oyuncu, kendi kalesine golde / penaltıda açıklama,
+      // aksi halde "Asist bilgisi yok" (asist oyuncusu uydurulmaz).
+      const penaltyGoal=/penalty/i.test(String(e.detail||''))&&!/missed|saved/i.test(String(e.detail||''));
+      sub=ownGoal?'Kendi kalesine gol':assistName?`Asist · ${link(assistName,team,assist.position,'event-player-white')}`:penaltyGoal?'Penaltı golü':'<span class="match-event-noassist">Asist bilgisi yok</span>';
+      if((e.detail||'').toLowerCase().includes('missed'))sub='Kaçan penaltı';}
     else if(t==='subst'){const sameSubName=incomingName&&name&&matchPlayerKey(incomingName)===matchPlayerKey(name);displayActor=incomingName?incoming:p;displayName=actorName(displayActor);title=link(displayName,team,displayActor.position,'event-sub-in')+(name&&incomingName&&!sameSubName?`<small class="event-sub-out">↓ ${link(name,team,p.position,'event-sub-out-link')}</small>`:'');sub=incomingName&&name&&!sameSubName?'Oyuncu değişikliği':(incomingName?'Oyuna girdi':'Oyundan çıktı');}
     else if(t==='card'){const kind=matchEventCardKind(e),label=kind==='second-yellow'?'İkinci Sarı Kart':kind==='red'?'Kırmızı Kart':kind==='yellow'?'Sarı Kart':'Kart',reasonTR=trEventText(e.reason||e.comments||'');title=link(name,team,p.position,'event-player-white')||esc(label);sub=esc(label+(reasonTR&&reasonTR!==label?' · '+reasonTR:''));}
     else {const detail=eventDetailTR(e.detail||e.reason||e.comments||e.type||e.event_type||'')||'Maç olayı';title=link(name,team,p.position,'')||esc(detail);sub=name?esc(eventDetailTR(e.detail||e.reason||e.comments||'')):'';}
     const photo=eventPhoto(displayActor,displayName),half=item.minute!=null&&wentToExtraTime&&item.minute>105?'Uzatma · 2. Devre':item.minute!=null&&wentToExtraTime&&item.minute>90?'Uzatma · 1. Devre':item.minute!=null&&item.minute>45?'İkinci Yarı':'İlk Yarı';
     let separator='';if(half!==currentHalf){currentHalf=half;separator=`<div class="match-half-divider"><span>${half}</span></div>`;}
     const eventMarker=evIcon(e),scoreBadge=t==='goal'&&item.scoreText&&!isFailedGoalEvent(e)?`<strong class="match-goal-score">${esc(item.scoreText)}</strong>`:'',goalAction=goalIndex>=0?` data-goal-open-index="${goalIndex}" role="button" tabindex="0" aria-label="Gol organizasyonunu aç: ${esc(name||'Gol')}"`:'';
-    return separator+`<div class="match-event-row ${side} ${t}"${goalAction}><span class="match-event-minute">${minute}'</span><span class="match-event-icon">${eventMarker}</span>${photo}<div class="match-event-copy"><b>${title||'—'}${scoreBadge}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
+    return separator+`<div class="match-event-row ${side} ${t}"${goalAction}><span class="match-event-minute">${minute}'</span><span class="match-event-icon">${eventMarker}</span>${photo}<div class="match-event-copy"><b class="match-event-line"><span class="match-event-name">${title||'—'}</span>${scoreBadge}</b>${sub?`<small class="match-event-sub">${sub}</small>`:''}</div></div>`;
   }).join('');
   return pressure+timeline+`<section class="match-reference-events"><div class="match-events-heading"><h3>Maç Olayları</h3><div><b>${esc(home.name||'')}</b><span>·</span><b>${esc(away.name||'')}</b></div></div>${rows}</section>`;
 }
@@ -5219,7 +5253,7 @@ function matchEventGoalSides(match,event){
   const side=feedSide||actorSide;return {displaySide:side,creditSide:side,playerSide:actorSide||side,explicit:!!explicitSide};
 }
 function matchGoalScoreTimeline(match,events){
-  const list=Array.isArray(events)?events:mergeMatchEventHistory([],match&&match.events||[]);
+  const list=Array.isArray(events)?events:matchDropShadowGoals(mergeMatchEventHistory([],match&&match.events||[]),match);
   const current=match&&match.goals||{},finalHome=Number(current.home),finalAway=Number(current.away);
   if(current.home==null||current.away==null||!Number.isInteger(finalHome)||!Number.isInteger(finalAway)||finalHome<0||finalAway<0)return null;
   const minuteOf=e=>{const time=e&&e.time||{},raw=time.elapsed??(e&&e.elapsed)??(e&&e.minute)??null;const value=typeof raw==='string'?Number(String(raw).split('+')[0]):Number(raw);return Number.isFinite(value)?value:999;};
@@ -5694,7 +5728,11 @@ function pitchClientEventToApp(source,match){
   const sideTeam=side&&match&&match.teams&&match.teams[side]?{id:match.teams[side].id,name:match.teams[side].name}:{id:teamId,name:String(teamRaw.name||'')};
   const time=source.time&&typeof source.time==='object'?source.time:{};
   const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
-  const pre={home:num(source.score_home??source.scoreHome??(source.score&&source.score.home)),away:num(source.score_away??source.scoreAway??(source.score&&source.score.away))};
+  // Maç olayları kök neden (18 Ara): bu dönüştürücü daha önce dönüştürülmüş bir olayı (score_basis='after') yeniden işlerse
+  // "golden sonraki" skoru "golden önceki" sanıp bir kez daha +1 ekliyordu; maça tekrar girince 1-0 golü 2-0 görünüyordu.
+  // Artık zaten dönüştürülmüş olayda golden önceki skor score_before'dan okunur (işlem tekrarlanınca sonuç değişmez).
+  const already=source&&source.score_basis==='after',before=already&&source.score_before&&typeof source.score_before==='object'?source.score_before:null;
+  const pre=already?{home:num(before&&before.home),away:num(before&&before.away)}:{home:num(source.score_home??source.scoreHome??(source.score&&source.score.home)),away:num(source.score_away??source.scoreAway??(source.score&&source.score.away))};
   let type='other',detail=String(source.detail||source.description||raw||'');
   const colour=norm([typeKey,detailText,source.card,source.card_type,source.color].filter(Boolean).join(' '));
   if(isGoal){type='Goal';detail=missed?'Missed Penalty':ownGoal?'Own Goal':flag(source.is_penalty)||/penalty/.test(typeKey+' '+detailText)?'Penalty':'Normal Goal';}
@@ -5861,7 +5899,7 @@ async function loadMatchGoalShots(view){
 }
 
 function matchGoalOrganizationHTML(m,view){
-  const events=mergeMatchEventHistory([],Array.isArray(m&&m.events)?m.events:[]);
+  const events=matchDropShadowGoals(mergeMatchEventHistory([],Array.isArray(m&&m.events)?m.events:[]),m);
   const failed=event=>/miss|saved|failed|disallow|cancel|void|no goal|missed penalty|penalty saved|ruled out|overturned/i.test(String([event&&event.detail,event&&event.comments,event&&event.description].filter(Boolean).join(' ')));
   const goals=events.filter(event=>matchEventCanonicalType(event)==='goal'&&!failed(event));if(!goals.length)return '';
   const minute=event=>{const time=event&&event.time||{};return time.elapsed??event.elapsed??event.minute??'—'};
@@ -13297,6 +13335,17 @@ body.sg-open{overflow:hidden}
 .sg-act button[disabled]{opacity:.38;filter:grayscale(.6)}
 .sg-howto{margin:0 0 14px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:13px;line-height:1.5;color:#dbe4ee}
 .sg-howto b{display:block;margin-bottom:4px;font-size:13px;letter-spacing:.4px}
+</style>
+<style id="skorhane-match-events-20261218">
+/* Maç olayları: uzun ad skoru aşağı itmez; ad en fazla 2 satır, skor ayrı ve sabit; asist küçük ve soluk. */
+.match-event-copy{min-width:0}
+.match-event-copy>b.match-event-line{display:flex!important;align-items:center;gap:6px;min-width:0;justify-content:flex-end}
+.match-event-row.away .match-event-copy>b.match-event-line{justify-content:flex-start}
+.match-event-line .match-event-name{min-width:0;flex:0 1 auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.2}
+.match-event-line .match-goal-score{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.match-event-copy>small.match-event-sub{font-size:10.5px!important;color:#8d9b91!important;font-weight:500;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.match-event-sub .p-link{font-weight:600!important;color:#a9c6b2!important}
+.match-event-noassist{opacity:.75}
 </style>
 <script id="skorhane-games-script-20261211">
 (function(){

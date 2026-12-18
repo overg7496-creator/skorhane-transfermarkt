@@ -662,3 +662,22 @@ class OpenItemsDec18Tests(unittest.TestCase):
         self.assertIn('cached("ig:diag:v1"', route)
         self.assertIn("ttl: 1800", route)
         self.assertNotIn("IG_ACCESS_TOKEN,", route.split("accounts")[0][200:])
+
+
+class MatchEventsDec18Tests(unittest.TestCase):
+    """Maç olayları: gol başına skor (gölge adsız goller, tekrar dönüştürme), uzun ad hizası, asist satırı."""
+
+    def test_goal_scores_layout_assist(self):
+        data = node_json("match_events.js", HTML)
+        for width, r in data["widths"].items():
+            self.assertEqual(r["errors"], [], width)
+            self.assertFalse(r["overflow"], width)
+            self.assertEqual(r["once"], ["1-0", "2-0", "2-1", "3-1"])
+            self.assertEqual(r["twice"], r["once"])
+            self.assertEqual(r["thrice"], r["once"])
+            self.assertEqual([x["score"] for x in r["layout"]], ["1–0", "2–0", "2–1", "3–1"])
+            self.assertTrue(all(x["scoreCenteredOnName"] for x in r["layout"]))
+            self.assertLessEqual(max(x["nameLines"] for x in r["layout"]), 2)
+            self.assertEqual([x["sub"] for x in r["layout"]], ["Asist · Lucas Torreira", "Asist bilgisi yok", "Penaltı golü", "Asist · Barış Alper Yılmaz"])
+            self.assertEqual(r["gaz"], ["0–1", "0–2", "1–2", "1–3"])
+            self.assertEqual(r["keptAnon"], 7)
