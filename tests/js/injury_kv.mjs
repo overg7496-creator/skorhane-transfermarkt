@@ -1,0 +1,79 @@
+// Madde 31: sakatlık sistemi simülasyonu (sahte KV + sahte API-Football; gerçek canlı test değildir).
+// Doğrulananlar: merkezi kota (diğer kullanımlar 40'ın altına inemez, sakatlık 8'in altına inemez), değişiklik odaklı yazma,
+// iyileşmede "completed", yeniden sakatlanmada yeni kayıt, mükerrer kayıt yok, boş yanıt mevcut veriyi silmez, isimle arama.
+import fs from 'fs';
+const src = fs.readFileSync(process.argv[2], 'utf8');
+function grabFn(name) {
+  const i = src.indexOf(name); if (i < 0) throw new Error('yok: ' + name);
+  let d = 0, k = src.indexOf('{', src.indexOf(')', i)); for (;; k++) { if (src[k] == '{') d++; else if (src[k] == '}') { d--; if (!d) break; } }
+  return src.slice(i, k + 1);
+}
+const startI = src.indexOf('const AF_RESERVE'), endI = src.indexOf('async function apiFootballJSON(');
+const quotaBlock = src.slice(startI, endI);
+const injStart = src.indexOf('const INJ_STATE_KEY'), injEnd = src.indexOf('async function apiFootballPaged(');
+const injBlock = src.slice(injStart, injEnd);
+const store = new Map(); let puts = 0;
+const KV = { get: async (k, t) => store.has(k) ? JSON.parse(store.get(k)) : null, put: async (k, v) => { puts++; store.set(k, v); } };
+let remaining = 60, calls = [], fixturesDay = [], injuriesResp = [], sidelinedResp = [];
+const fetchFake = async (url) => {
+  calls.push(url); remaining--;
+  const u = new URL(url); let body = { response: [] };
+  if (u.pathname.endsWith('/fixtures')) body.response = fixturesDay;
+  if (u.pathname.endsWith('/injuries')) body.response = injuriesResp;
+  if (u.pathname.endsWith('/sidelined')) body.response = sidelinedResp;
+  return { ok: true, status: 200, headers: { get: h => h === 'x-ratelimit-requests-remaining' ? String(remaining) : h === 'x-ratelimit-requests-limit' ? '100' : null }, json: async () => body };
+};
+const META = { 'tur.1': ['tur.1', 203, 'Süper Lig', 'Türkiye'], 'eng.1': ['eng.1', 39, 'Premier Lig', 'İngiltere'] };
+const pitchNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+const pitchTeamNameMatches = (a, b) => pitchNorm(a) === pitchNorm(b);
+const apiFootballKey = () => 'k';
+const API_FOOTBALL_BASE = 'https://v3.football.api-sports.io';
+const factory = new Function('fetch', 'META', 'pitchNorm', 'pitchTeamNameMatches', 'apiFootballKey', 'API_FOOTBALL_BASE', 'AbortSignal',
+  quotaBlock + grabFn('async function apiFootballJSON(') + injBlock + ';return {apiFootballJSON,injuryCronTick,injuryLookup,AF_Q,injKvGet};');
+const M = factory(fetchFake, META, pitchNorm, pitchTeamNameMatches, apiFootballKey, API_FOOTBALL_BASE, { timeout: () => undefined });
+const env = { SKORHANE_KV: KV };
+const out = {};
+// 1) Kota: kalan 41'de "diğer" kullanım 1 istek yapar (kalan 40 olur), sonra durur; sakatlık kullanımı devam eder.
+remaining = 41; M.AF_Q.day = '';
+await M.apiFootballJSON(env, '/players', {});
+let otherBlocked = false; try { await M.apiFootballJSON(env, '/players', {}); } catch (e) { otherBlocked = !!e.quota; }
+const injuryAllowed = await M.apiFootballJSON(env, '/sidelined', { player: 1 }).then(() => true, () => false);
+out.quota = { otherBlocked, injuryAllowed, persisted: !!store.get('af:quota:' + new Date().toISOString().slice(0, 10)) };
+// 2) Cron: fikstürler → eksikler → geçmiş
+remaining = 60; M.AF_Q.remaining = null; M.AF_Q.loadedAt = Date.now(); store.delete('af:quota:' + new Date().toISOString().slice(0, 10));
+fixturesDay = [{ fixture: { id: 1001 }, league: { id: 203 }, teams: { home: { id: 645 }, away: { id: 611 } } }, { fixture: { id: 1002 }, league: { id: 999999 }, teams: { home: { id: 1 }, away: { id: 2 } } }];
+injuriesResp = [
+  { player: { id: 50, name: 'Victor Osimhen', type: 'Missing Fixture', reason: 'Knee Injury' }, team: { id: 645, name: 'Galatasaray' }, fixture: { id: 1001, date: '2026-12-20T17:00:00+03:00' } },
+  { player: { id: 51, name: 'Mauro Icardi', type: 'Questionable', reason: 'Muscle Injury' }, team: { id: 645, name: 'Galatasaray' }, fixture: { id: 1001, date: '2026-12-20T17:00:00+03:00' } }];
+sidelinedResp = [{ id: 50, sidelined: [{ type: 'Knee Injury', start: '2026-12-15', end: '2027-01-10' }, { type: 'Hamstring', start: '2025-03-01', end: '2025-03-20' }] }];
+const r1 = await M.injuryCronTick(env); // fikstür (2 istek)
+const r2 = await M.injuryCronTick(env); // eksikler (1) + eksikler kuyruğu boş → sidelined (1)
+const r3 = await M.injuryCronTick(env); // bitti
+const p50 = JSON.parse(store.get('inj:p:50')), p51 = JSON.parse(store.get('inj:p:51'));
+out.cron = { r1, r2, r3, fixtureFilter: calls.filter(c => /injuries/.test(c)).every(c => /ids=1001(&|$)/.test(c)), p50: p50.records.map(r => [r.status, r.start, r.source]), p51: p51.records.map(r => [r.status, r.source]) };
+// 3) Ertesi gün: aynı veriler → yazma yok (değişiklik odaklı)
+const st = JSON.parse(store.get('inj:state:v1')); st.day = '2000-01-01'; store.set('inj:state:v1', JSON.stringify(st));
+const before = puts;
+sidelinedResp = [];
+await M.injuryCronTick(env); await M.injuryCronTick(env); await M.injuryCronTick(env);
+const stateWrites = 3;
+out.noChangeWrites = puts - before - stateWrites; // yalnız durum kaydı yazılmalı (0 oyuncu yazması)
+// 4) Iyileşme: Icardi artık listede değil ama takım başka eksik bildirdi → completed; boş yanıt silmez
+const st2 = JSON.parse(store.get('inj:state:v1')); st2.day = '2000-01-02'; store.set('inj:state:v1', JSON.stringify(st2));
+injuriesResp = [injuriesResp[0]];
+await M.injuryCronTick(env); await M.injuryCronTick(env); await M.injuryCronTick(env);
+out.recovered = JSON.parse(store.get('inj:p:51')).records.map(r => [r.status, r.end ? 'end' : '']);
+const st3 = JSON.parse(store.get('inj:state:v1')); st3.day = '2000-01-03'; store.set('inj:state:v1', JSON.stringify(st3));
+injuriesResp = [];
+await M.injuryCronTick(env); await M.injuryCronTick(env);
+out.emptyKeeps = JSON.parse(store.get('inj:p:50')).records.length;
+// 5) Yeniden sakatlanma (aynı neden 30 gün sonra) → yeni kayıt
+const st4 = JSON.parse(store.get('inj:state:v1')); st4.day = '2000-01-04'; store.set('inj:state:v1', JSON.stringify(st4));
+injuriesResp = [{ player: { id: 51, name: 'Mauro Icardi', type: 'Missing Fixture', reason: 'Muscle Injury' }, team: { id: 645, name: 'Galatasaray' }, fixture: { id: 1001, date: '2027-02-20T17:00:00+03:00' } }, injuriesResp[0] || { player: { id: 50, name: 'Victor Osimhen', type: 'Missing Fixture', reason: 'Knee Injury' }, team: { id: 645, name: 'Galatasaray' }, fixture: { id: 1001, date: '2027-02-20T17:00:00+03:00' } }];
+await M.injuryCronTick(env); await M.injuryCronTick(env);
+const p51b = JSON.parse(store.get('inj:p:51'));
+out.reinjury = p51b.records.map(r => [r.status, r.start]);
+// 6) Arama
+out.lookup = await M.injuryLookup(env, 'Victor Osimhen', 'Galatasaray').then(r => ({ matched: r.matched, n: r.records.length }));
+out.lookupWrongTeam = await M.injuryLookup(env, 'Victor Osimhen', 'Fenerbahçe').then(r => r.matched);
+console.log(JSON.stringify(out));
