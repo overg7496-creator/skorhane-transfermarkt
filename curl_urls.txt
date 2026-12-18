@@ -1,2 +1,1 @@
-/player?name=Okan%20Buruk&role=coach&part=all&team=Galatasaray
-/player?name=Pep%20Guardiola&role=coach&part=all&team=Manchester%20City
+/version
