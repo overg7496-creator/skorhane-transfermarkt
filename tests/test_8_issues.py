@@ -402,16 +402,23 @@ class PeerAnalysisTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
 class HomeCupOrderTests(unittest.TestCase):
-    """Görev 13: Türkiye Kupası en üstte, sonra diğer ulusal kupalar (saat sırası), sonra diğerleri (simülasyon)."""
+    """Madde 4 (18 Ara): Süper Lig en üstte, sonra Premier Lig, büyük ligler, UEFA, Türkiye Kupası, Suudi; önemsiz kupalar altta (simülasyon)."""
 
     def test_cup_order(self):
         r = node_json("home_cups.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["order"][:5], ["tur.cup", "s:Japanese Emperor's Cup", "s:Polish Cup", "ita.coppa_italia", "eng.league_cup"])
-        self.assertEqual(r["badges"], r["order"][:5])
+        self.assertEqual(r["order"][:8], ["tur.1", "eng.1", "ger.1", "uefa.champions", "tur.cup", "ksa.1", "ita.coppa_italia", "eng.league_cup"])
+        # Tayland ve Bulgaristan kupaları Süper Lig'in ve Bulgaristan liginin üstüne çıkmaz.
+        self.assertLess(r["order"].index("bul.1"), r["order"].index("bul.cup"))
+        self.assertGreater(r["order"].index("s:Thai FA Cup"), r["order"].index("ksa.1"))
+        self.assertEqual(r["order"][-2:], ["s:Women's FA Cup", "s:UEFA Youth League"])
+        self.assertIn("tur.cup", r["badges"])
         self.assertNotIn("s:Women's FA Cup", r["badges"])
         self.assertFalse(r["noCupHasBadge"])
-        self.assertEqual(r["noCup"], ["uefa.champions", "tur.1", "eng.1"])
+        self.assertEqual(r["noCup"], ["tur.1", "eng.1", "uefa.champions"])
+        # Önemli lig yokken önemli kupa üste çıkar, önemsiz kupa birinci olmaz.
+        self.assertEqual(r["cupDay"][0], "ita.coppa_italia")
+        self.assertLess(r["cupDay"].index("bul.1"), r["cupDay"].index("bul.cup"))
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -681,3 +688,48 @@ class MatchEventsDec18Tests(unittest.TestCase):
             self.assertEqual([x["sub"] for x in r["layout"]], ["Asist · Lucas Torreira", "Asist bilgisi yok", "Penaltı golü", "Asist · Barış Alper Yılmaz"])
             self.assertEqual(r["gaz"], ["0–1", "0–2", "1–2", "1–3"])
             self.assertEqual(r["keptAnon"], 7)
+
+
+class HomeAndMatchDec18Tests(unittest.TestCase):
+    """18 Ara görevi: ilk açılış sırası (5), kırmızı kart (6), kayan sekmeler (7), dakika rozeti (8), Türkçe eksikler (9)."""
+
+    def test_first_paint_and_day_switch(self):
+        r = node_json("home_first_paint.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["first"][0].split(",")[:2], ["tur.1", "eng.1"])
+        self.assertTrue(all(x.startswith("tur.1") for x in r["first"]))
+        self.assertTrue(all(i.endswith("2026-12-21") for i in r["ids21"]))
+        self.assertEqual(r["final21"][:2], ["tur.1", "eng.1"])
+
+    def test_match_tabs_swipe(self):
+        r = node_json("match_tabs_swipe.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertTrue(r["ghostDuring"]) ; self.assertTrue(r["paneMoving"])
+        self.assertEqual(r["tabAfterTap"], "kadro")
+        self.assertFalse(r["ghostAfter"])
+        self.assertTrue(r["headSameNode"]) ; self.assertFalse(r["headMoved"])
+        self.assertTrue(r["inkOnActive"])
+        self.assertEqual((r["afterSwipeLeft"], r["afterSwipeRight"], r["afterVertical"], r["afterSmall"]), ("stat", "kadro", "kadro", "kadro"))
+        self.assertFalse(r["overflow"])
+
+    def test_absence_reasons_turkish(self):
+        r = node_json("absence_tr.js", HTML)
+        res = r["res"]
+        self.assertEqual(res["minor knock"], "Hafif darbe")
+        self.assertEqual(res["torn lateral ankle ligament"], "Ayak bileği dış bağı yırtığı")
+        self.assertEqual(res["Yellow card suspension"], "Sarı kart cezası")
+        self.assertEqual(res["some totally new english thing"], "Sakatlık")
+        import re
+        for k, v in res.items():
+            self.assertFalse(re.search(r"\b(injury|problems?|torn|broken|bruise|ankle|knee|card|suspension|virus|minor)\b", v, re.I), (k, v))
+        self.assertIn("P1 Cezalı", r["html"])
+
+    def test_red_cards_and_minutes_source(self):
+        src = WORKER.read_text(encoding="utf-8")
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("listRedCards: listReds.home", src)
+        self.assertIn('d.redCard === true || /red card|second yellow/i.test(text)', src)
+        self.assertIn("country: m.country || \"\"", src)
+        self.assertIn("Number(team.listRedCards||0)", html)
+        self.assertIn("match-ht-score", html)
+        self.assertIn("minuteParts?`<b>${minuteParts[1]}</b><i>+${minuteParts[2]}</i><b>'</b>`", html)

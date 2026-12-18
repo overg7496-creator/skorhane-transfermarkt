@@ -504,13 +504,26 @@ function listMatch(code, ev) {
     || weekValues.find(x => /week|matchday|round|hafta/i.test(String(x))) || weekValues[0];
   const round = weekValue == null ? "" : (/^\d+$/.test(String(weekValue).trim()) ? "Hafta " + String(weekValue).trim() : String(weekValue).trim());
   const matchdayRaw = weekValues.find(x => /^\d+$/.test(String(x).trim())) || "";
+  // Madde 6 (18 Ara): ana sayfa kırmızı kart göstergesi tüm ESPN liglerinde çalışsın. Scoreboard "details" içindeki kırmızı kartlar
+  // (doğrudan kırmızı ve ikinci sarıdan kırmızı; ESPN ikisinde de redCard=true verir) takım kimliğine göre sayılır. "details" yoksa
+  // alan hiç eklenmez (bilinmiyor; 0 yazılmaz).
+  let listReds = null;
+  if (Array.isArray(c.details)) {
+    listReds = { home: 0, away: 0 };
+    for (const d of c.details) {
+      const text = String(d && d.type && d.type.text || "");
+      if (!(d && (d.redCard === true || /red card|second yellow/i.test(text)))) continue;
+      const tid = String(d.team && d.team.id || "");
+      if (tid && tid === String(h.team.id)) listReds.home++; else if (tid && tid === String(a.team.id)) listReds.away++;
+    }
+  }
   return {
     matchday: matchdayRaw ? Number(matchdayRaw) : null,
     fixture: { id: "e:" + code + ":" + ev.id, date: ev.date, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) } },
     league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round, logo: "" },
     teams: {
-      home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "" },
-      away: { id: a.team.id, name: a.team.displayName || a.team.name, logo: a.team.logo || "" },
+      home: { id: h.team.id, name: h.team.displayName || h.team.name, logo: h.team.logo || "", ...(listReds ? { listRedCards: listReds.home } : {}) },
+      away: { id: a.team.id, name: a.team.displayName || a.team.name, logo: a.team.logo || "", ...(listReds ? { listRedCards: listReds.away } : {}) },
     },
     goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
   };
@@ -2932,7 +2945,8 @@ function ssMatch(m) {
   const s = ssStatus(m);
   return {
     fixture: { id: "s:" + k.slug + ":" + k.id, date: m.time, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) } },
-    league: { id: "s:" + (m.competition || "Diğer"), code: "", name: m.competition || "Diğer", country: "", logo: m.competition_logo || "" },
+    // Madde 4: SportScore ülke adını da veriyor; ana sayfa sıralaması ülke önceliğini kullanabilsin (eskiden boş geçiliyordu).
+    league: { id: "s:" + (m.competition || "Diğer"), code: "", name: m.competition || "Diğer", country: m.country || "", logo: m.competition_logo || "", ...(m.competition_popular ? { popular: true } : {}) },
     teams: { home: { id: "h", name: m.home, logo: m.home_logo || "" }, away: { id: "a", name: m.away, logo: m.away_logo || "" } },
     goals: { home: ssScore(m.home_score, s.short), away: ssScore(m.away_score, s.short) },
   };

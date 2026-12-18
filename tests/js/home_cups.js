@@ -1,4 +1,4 @@
-// Görev 13: ana sayfada kupa sıralama kuralı (Türkiye Kupası → diğer ulusal kupalar (saat sırası) → diğerleri).
+// Madde 4 (18 Ara): ana sayfa sıralaması önem derecesine göre; kupalar otomatik en üste çıkmaz (Görev 13 kuralının yerine).
 // Örnek maçlar sahte (simülasyon); organizasyon adları 9–15 Ara gerçek ana sayfa verisinden alındı. Masaüstü Chromium.
 const {chromium}=require('playwright');
 (async()=>{
@@ -19,14 +19,22 @@ const {chromium}=require('playwright');
       mk('8','tur.1','Süper Lig','Türkiye','16:00','Fenerbahçe','Göztepe'),
       mk('9','s:Japanese Emperor\'s Cup','Japanese Emperor\'s Cup','','10:00','Kobe','Urawa'),
       mk('10','s:Asean Club Championship Shopee Cup','Asean Club Championship Shopee Cup','','11:00','X','Y'),
-      mk('11',"s:Women's FA Cup","Women's FA Cup",'','09:00','W1','W2')
+      mk('11',"s:Women's FA Cup","Women's FA Cup",'','09:00','W1','W2'),
+      mk('12','s:Thai FA Cup','Thai FA Cup','Thailand','08:00','Buriram','Port'),
+      mk('13','bul.cup','Bulgarian Cup','Bulgaria','08:30','Levski','CSKA'),
+      mk('14','ksa.1','Suudi Pro Lig','Suudi Arabistan','18:00','Al Hilal','Al Nassr'),
+      mk('15','ger.1','Bundesliga','Almanya','19:30','Bayern','Dortmund'),
+      mk('16','bul.1','Bulgarian First League','Bulgaria','12:00','Ludogorets','Botev')
     ];
     state.data=data;state.tab='all';state.q='';state.date=new Date('2026-12-16T12:00');render();
     const order=[...document.querySelectorAll('#list .lgh')].map(x=>x.getAttribute('data-lg'));
     const badges=[...document.querySelectorAll('#list .lg-cup .lgh')].map(x=>x.getAttribute('data-lg'));
     state.data=[data[0],data[7],data[1]];render();
-    const noCup=[...document.querySelectorAll('#list .lgh')].map(x=>x.getAttribute('data-lg'));
-    return {order,badges,noCupHasBadge:!!document.querySelector('#list .lg-cup'),noCup};
+    const noCup=[...document.querySelectorAll('#list .lgh')].map(x=>x.getAttribute('data-lg'));const noCupHasBadge=!!document.querySelector('#list .lg-cup');
+    // Önemli lig yoksa önemli kupa üste çıkar; önemsiz kupa yine birinci olmaz.
+    state.data=[data[11],data[12],data[2],data[15]];render();
+    const cupDay=[...document.querySelectorAll('#list .lgh')].map(x=>x.getAttribute('data-lg'));
+    return {order,badges,noCupHasBadge,noCup,cupDay,dbg:data.map(x=>[x.league.code,homeLeagueOrder(x.league),homeCountryTier(x.league),rank(x.league)])};
   });
   out.errors=errors;console.log(JSON.stringify(out));await b.close();
 })();
