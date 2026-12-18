@@ -5313,29 +5313,43 @@ function wikiCareerBaseRows(rows) {
 // Madde 19 (18 Ara): Wikipedia "Honours" bölümü → kupalar (takım başarıları) ve bireysel ödüller. Yalnız kaynakta yazılanlar alınır;
 // başlık (Manager/Player) ve grup (kulüp, Individual) korunur. 7 gün önbellek; en çok 2 Wikipedia isteği.
 function wikiHonoursParse(html) {
-  const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+  const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+  const roleOf = t => /^(as an? )?(manager|head coach|coach|teknik direkt[öo]r)s?$/i.test(t) ? "manager" : /^(as an? )?(player|oyuncu)s?$/i.test(t) ? "player" : "";
   const groups = []; let role = "", group = "", cur = null;
-  const re = /<h([2-5])[^>]*>([\s\S]*?)<\/h\1>|<p>\s*<b>([\s\S]*?)<\/b>\s*<\/p>|<dt>([\s\S]*?)<\/dt>|<li>([\s\S]*?)<\/li>/g;
+  // Gerçek sayfalarda (Guardiola, Mourinho, Sergen Yalçın) grup başlığı <p><b>…</b> ile kapanmadan sürebiliyor ya da h4 olarak
+  // geliyor; "Player"/"Manager" bazen kalın paragraf. Grup yakalaması liste/paragraf sınırını aşmaz.
+  const re = /<h([2-5])[^>]*>([\s\S]*?)<\/h\1>|<p>\s*<b>((?:(?!<\/b>|<ul|<li|<\/p>|<p>)[\s\S])*)<\/b>|<dt>((?:(?!<\/dt>|<ul|<li)[\s\S])*)<\/dt>|<li>([\s\S]*?)<\/li>/g;
   let m;
   while ((m = re.exec(html))) {
-    if (m[2] != null) { const t = strip(m[2]); if (/manag|coach|head coach|teknik/i.test(t)) role = "manager"; else if (/player|playing|oyuncu/i.test(t)) role = "player"; else if (/individual|bireysel/i.test(t)) { group = "Individual"; cur = null; continue; } group = ""; cur = null; continue; }
+    if (m[2] != null) {
+      const t = strip(m[2]), r = roleOf(t);
+      if (r) { role = r; group = ""; cur = null; continue; }
+      if (/^(individual|bireysel)$/i.test(t)) { group = "Individual"; cur = null; continue; }
+      group = Number(m[1]) >= 3 ? t : ""; cur = null; continue;
+    }
     const g = m[3] != null ? strip(m[3]) : m[4] != null ? strip(m[4]) : null;
-    if (g != null) { group = g.replace(/:$/, ""); cur = null; continue; }
+    if (g != null) { const r = roleOf(g.replace(/:$/, "")); if (r) { role = r; group = ""; } else group = g.replace(/:$/, "").slice(0, 60); cur = null; continue; }
     const li = strip(m[5].replace(/<ul[\s\S]*$/, ""));
     if (!li || li.length > 220) continue;
     const ci = li.indexOf(":");
     const title = (ci > 0 ? li.slice(0, ci) : li.replace(/[\d–\-, ]+$/, "")).trim();
     const tail = ci > 0 ? li.slice(ci + 1) : li.slice(title.length);
-    const years = (tail.match(/\b(?:18|19|20)\d{2}(?:\s*[–-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
     if (!title || title.length < 3) continue;
+    const yearsOf = t => (String(t).match(/\b(?:18|19|20)\d{2}(?:\s*[–-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
     const individual = /individual|orders|decorations|bireysel|records/i.test(group);
     if (!cur || cur.group !== group || cur.role !== role) { cur = { role: role || "unknown", group, individual, items: [] }; groups.push(cur); }
-    cur.items.push({ title, years, ...(years.length ? {} : { note: tail.trim().slice(0, 80) }) });
+    // "Copa del Rey: 2008–09, 2011–12; runner-up: 2010–11" → kazanılan yıllar ve ikincilik ayrı satır (ikincilik kupa sayılmaz).
+    const segs = tail.split(/;/), main = segs.shift() || "";
+    const mainPlace = /^\s*(runner|finalist|second|third)/i.test(main);
+    const years = yearsOf(main);
+    if (mainPlace) cur.items.push({ title, place: /third/i.test(main) ? "third" : "runner-up", years });
+    else cur.items.push({ title, years, ...(years.length ? {} : { note: main.trim().slice(0, 80) }) });
+    for (const seg of segs) { const y = yearsOf(seg); if (y.length && /runner|finalist|second|third/i.test(seg)) cur.items.push({ title, place: /third/i.test(seg) ? "third" : "runner-up", years: y }); }
   }
   return groups.filter(g => g.items.length).slice(0, 30).map(g => ({ ...g, items: g.items.slice(0, 40) }));
 }
 async function wikiHonours(title) {
-  return (await cached("wiki-honours:v1:" + nkp(title), async () => {
+  return (await cached("wiki-honours:v2:" + nkp(title), async () => {
     const base = WIKI + "action=parse&redirects=1&page=" + encodeURIComponent(String(title || "").replace(/ /g, "_"));
     const sj = await getJSON(base + "&prop=sections", 2);
     const secs = (sj.parse && sj.parse.sections) || [];
