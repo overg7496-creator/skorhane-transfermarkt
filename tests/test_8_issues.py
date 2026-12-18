@@ -801,3 +801,14 @@ class SearchIconDec18Tests(unittest.TestCase):
         self.assertEqual(r["byCountry"], 1)
         self.assertEqual(r["opened"], "e:eng.1:2")
         self.assertFalse(r["overflow"])
+
+
+class PlayerMatchesTabDec18Tests(unittest.TestCase):
+    """Madde 15: Maçlar sekmesinde [object Object] yok (trLeague nesnesi), 'Diğer müsabakalar' yok, aynı lig tek başlık."""
+
+    def test_source(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("try{const t=trLeague(n);n=String(t&&typeof t==='object'?(t.name||n):(t||n))}catch(e){}", html)
+        self.assertNotIn("return 'Diğer müsabakalar'", html)
+        self.assertIn("if(code)return 'code:'+code;return codeKeyByName.get(compNorm(nm))", html)
+        self.assertIn("filter(m=>m&&playedIn(m)&&inSeason(m))", html)
