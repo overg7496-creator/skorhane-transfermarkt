@@ -6,6 +6,7 @@
   "workers_dev": true,
   "keep_vars": true,
   "r2_buckets": [{ "binding": "R2_ARCHIVE", "bucket_name": "skorhane-test" }],
+  "kv_namespaces": [{ "binding": "SKORHANE_KV", "id": "b1bf6c2c462e4493920cf0ecc959f420" }],
   "triggers": { "crons": ["* * * * *"] },
   "assets": {
     "directory": "./public",

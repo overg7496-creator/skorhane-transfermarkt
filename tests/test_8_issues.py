@@ -757,3 +757,32 @@ console.log(JSON.stringify(cases.map(([a,b])=>f(a,b))));
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn('replace(/https?:\\/\\/\\S+/g,"[adres]")', src)
         self.assertIn("route,requestId,detail},502", src)
+
+
+class InjuryArchiveDec18Tests(unittest.TestCase):
+    """Madde 31: API-Football merkezi kota, KV sakatlık arşivi (simülasyon) ve Sakatlıklar sekmesi birleştirmesi."""
+
+    def test_injury_kv_simulation(self):
+        out = subprocess.run(["node", str(ROOT / "tests" / "js" / "injury_kv.mjs"), str(WORKER)], capture_output=True, text=True, check=True).stdout
+        r = json.loads(out.strip().splitlines()[-1])
+        self.assertEqual(r["quota"], {"otherBlocked": True, "injuryAllowed": True, "persisted": True})
+        self.assertTrue(r["cron"]["fixtureFilter"])
+        self.assertEqual(r["cron"]["r1"]["calls"], 2)
+        self.assertLessEqual(max(r["cron"][k]["calls"] for k in ("r1", "r2", "r3")), 2)
+        self.assertEqual(r["cron"]["p50"], [["active", "2026-12-15", "sidelined"], ["completed", "2025-03-01", "sidelined"]])
+        self.assertEqual(r["noChangeWrites"], 0)
+        self.assertEqual(r["recovered"], [["completed", "end"]])
+        self.assertEqual(r["emptyKeeps"], 2)
+        self.assertEqual(r["reinjury"], [["active", "2027-02-20"], ["completed", "2026-12-20"]])
+        self.assertEqual(r["lookup"], {"matched": True, "n": 2})
+        self.assertFalse(r["lookupWrongTeam"])
+
+    def test_profile_does_not_call_provider(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertNotIn('apiFootballJSON(env, "/sidelined", { player: playerId })', src)
+        self.assertIn('"kv_namespaces"', (ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
+
+    def test_injury_tab_merge(self):
+        r = node_json("injury_tab.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual((r["n"], r["first"], r["firstActive"], r["dupSkipped"]), (2, "Knee Injury", "active", 1))

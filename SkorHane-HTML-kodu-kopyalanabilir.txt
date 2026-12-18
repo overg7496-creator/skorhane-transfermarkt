@@ -10272,6 +10272,29 @@ function playerHistoryDate(value){
   const m=String(value||'').match(/([0-9]{4})-([0-9]{2})-([0-9]{2})/);
   return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]))).toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'numeric'}):String(value||'');
 }
+// Madde 31: ortak sakatlık arşivi (Worker KV, API-Football kaynaklı). Profil açılışında sağlayıcıya istek yapılmaz; Worker
+// yalnız kendi arşivini okur. Arşiv kaydı Transfermarkt satırıyla aynı sakatlığı anlatıyorsa (başlangıç ±10 gün) tekrar eklenmez.
+async function loadPlayerInjuryArchive(view){
+  if(!view||view.kind!=='player'||view.injuryArchiveLoading||view.injuryArchiveLoaded)return;
+  const bio=view.info&&view.info.bio||{},name=String(view.info&&view.info.name||view.it&&view.it.name||'').trim();
+  const team=String(view.info&&view.info.currentTeamName||bio['Şu Anki Takım']||view.it&&view.it.team||'').trim();
+  if(!name)return;
+  view.injuryArchiveLoading=true;
+  try{const j=await api('/player-injuries?'+new URLSearchParams({name,team}).toString(),12000);if(cur!==view)return;view.injuryArchive=j&&j.matched?j:null;}
+  catch(_){if(cur===view)view.injuryArchive=null;}
+  finally{if(cur===view){view.injuryArchiveLoading=false;view.injuryArchiveLoaded=true;if(view.tab==='sakatliklar')renderPlayer();}}
+}
+function mergeInjuryArchive(tmRows,archive){
+  const out=tmRows.slice(),recs=archive&&Array.isArray(archive.records)?archive.records:[];
+  const dayOf=v=>{const t=Date.parse(String(v||'').slice(0,10)+'T12:00:00Z');return Number.isFinite(t)?t:null};
+  for(const r of recs){
+    const s=dayOf(r.start);
+    const dup=out.some(x=>{const xs=dayOf(x.from_date||x.start);return s!=null&&xs!=null&&Math.abs(xs-s)<=10*86400e3});
+    if(dup)continue;
+    out.push({injury:r.reason||r.type,from_date:r.start||'',until_date:r.status==='completed'?(r.end||''):'',archiveStatus:r.status,archiveExpectedEnd:r.status==='active'?(r.end||''):'',fromArchive:true});
+  }
+  return out.sort((a,b)=>String(b.from_date||b.start||'').localeCompare(String(a.from_date||a.start||'')));
+}
 function playerInjuryDays(item){
   const n=Number(item&&item.days);if(item&&item.days!=null&&item.days!==''&&Number.isFinite(n))return Math.max(0,Math.round(n));
   const a=new Date(String(item&&item.from_date||'').slice(0,10)+'T12:00:00Z'),b=new Date(String(item&&item.until_date||'').slice(0,10)+'T12:00:00Z');
@@ -10599,18 +10622,22 @@ function playerHTML(it,j,loadingStats,tab,f){
     const nationalRows=Array.isArray(j.nationalCareer)?j.nationalCareer:Array.isArray(nat)?nat:[];
     if(nationalRows.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Milli Takım Kariyeri</b><small>Kaynakta bulunan milli takım kayıtları</small></div>'+nationalRows.slice(0,15).map(row=>'<article class="player-history-row"><span class="player-history-mark">🌍</span><div><b>'+esc(row.team||row.country||row.national_team||row.competition||'Milli takım')+'</b><small>'+esc([row.season||row.year||'',row.matches!=null?row.matches+' maç':'',row.goals!=null?row.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+'</section>';
   }else if(tab==='sakatliklar'&&!coach){
-    const injuries=Array.isArray(j.injuries)?j.injuries:[];
+    if(!cur.injuryArchiveLoaded&&!cur.injuryArchiveLoading)setTimeout(()=>loadPlayerInjuryArchive(cur),0);
+    const injuries=mergeInjuryArchive(Array.isArray(j.injuries)?j.injuries:[],cur.injuryArchive);
     const normalized=injuries.map(x=>({...x,_season:playerHistorySeasonLabel(x.season||x.season_id,x.from_date||x.fromDate||x.start),_days:playerInjuryDays(x)}));
     const seasons=[...new Set(normalized.map(x=>x._season).filter(Boolean))].sort((a,b)=>Number(b.slice(0,2))-Number(a.slice(0,2)));
     const selected=String(cur.injurySeason||'all');
     const visible=selected==='all'?normalized:normalized.filter(x=>x._season===selected);
-    h+='<section class="player-history-section"><div class="player-summary-title"><b>Sakatlık Geçmişi</b><small>Transfermarkt kayıtları</small></div>';
+    h+='<section class="player-history-section"><div class="player-summary-title"><b>Sakatlık Geçmişi</b><small>Yeniden eskiye</small></div>';
     h+='<div class="player-injury-filter"><label for="playerInjurySeason">Sezon</label><select id="playerInjurySeason" data-injury-season><option value="all" '+(selected==='all'?'selected':'')+'>Tümü</option>'+seasons.map(s=>'<option value="'+esc(s)+'" '+(selected===s?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></div>';
     if(visible.length)h+=visible.map(x=>{
       const days=x._days,missed=x.games_missed==null||x.games_missed===''?null:Number(x.games_missed);
       const dates=[x.from_date||x.start||'',x.until_date||x.end||''].filter(Boolean).map(playerHistoryDate);
-      const details=[dates.join(' – '),x._season?'Sezon '+x._season:''].filter(Boolean).join(' · ');
-      return '<article class="player-history-row player-injury-row sev-'+(days==null?'n':days>=90?'h':days>=30?'m':'l')+'"><span class="player-history-mark injury-mark">+</span><div class="player-injury-main"><b>'+esc(playerInjuryTitle(x.injury||x.reason||x.type))+'</b><small>'+esc(details)+'</small></div><div class="player-injury-badges"><span class="injury-pill"><b>'+(days==null?'—':days)+'</b><small>gün</small></span><span class="injury-pill"><b>'+(missed==null?'—':missed)+'</b><small>maç</small></span></div></article>';
+      const details=[dates.join(' – '),x.archiveExpectedEnd?'Tahmini dönüş '+playerHistoryDate(x.archiveExpectedEnd):'',x._season?'Sezon '+x._season:''].filter(Boolean).join(' · ');
+      const todayIso=new Date().toISOString().slice(0,10),until=String(x.until_date||x.end||'').slice(0,10);
+      const status=x.fromArchive?(x.archiveStatus==='active'?'active':'done'):until?(until<todayIso?'done':'active'):'';
+      const statusPill=status?'<span class="injury-status '+status+'">'+(status==='active'?'Devam ediyor':'Tamamlandı')+'</span>':'';
+      return '<article class="player-history-row player-injury-row sev-'+(days==null?'n':days>=90?'h':days>=30?'m':'l')+'"><span class="player-history-mark injury-mark">+</span><div class="player-injury-main"><b>'+esc(playerInjuryTitle(x.injury||x.reason||x.type))+'</b>'+statusPill+'<small>'+esc(details)+'</small></div><div class="player-injury-badges"><span class="injury-pill"><b>'+(days==null?'—':days)+'</b><small>gün</small></span><span class="injury-pill"><b>'+(missed==null?'—':missed)+'</b><small>maç</small></span></div></article>';
     }).join('');
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış sakatlık kaydı bulunamadı.':'Sakatlık kaydı henüz alınmadı.'))+'</div>';
     if(selected!=='all'&&visible.length){
@@ -11157,7 +11184,7 @@ document.addEventListener('click',e=>{
   const ro=e.target.closest('[data-roster]');
   if(ro&&cur&&cur.kind==='team'&&cur.roster){const p=cur.roster[+ro.dataset.roster];if(p)openPlayer({name:p.name,team:cur.name,pos:p.pos,pitchId:p.pitchId||p.id||'',logo:p.photo,photos:p.photos||[],pitchCode:ro.dataset.pitchCode||cur.code||'',af:p.afPlayerId||p.af||'',espn:p.espnPlayerId||p.espn||'',tsdb:p.tsdbPlayerId||p.tsdb||'',tm:p.tm||'',slug:p.slug||''});return}
   const pt=e.target.closest('[data-pt]');
-  if(pt&&cur&&cur.kind==='player'){cur.tab=pt.dataset.pt;if(cur.tab==='maclar'||cur.tab==='ozet'){if(!loadPitchPlayerRecent(cur))renderPlayer();}else{renderPlayer();if(cur.tab==='kariyer')maybeStartPitchPlayerCareer(cur,cur.info);if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur);}return}
+  if(pt&&cur&&cur.kind==='player'){cur.tab=pt.dataset.pt;if(cur.tab==='maclar'||cur.tab==='ozet'){if(!loadPitchPlayerRecent(cur))renderPlayer();}else{renderPlayer();if(cur.tab==='kariyer')maybeStartPitchPlayerCareer(cur,cur.info);if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur);if(cur.tab==='sakatliklar')loadPlayerInjuryArchive(cur);}return}
   const achievementRetry=e.target.closest('[data-player-achievement-retry]');
   if(achievementRetry&&cur&&cur.kind==='player'){cur.playerAchievementsLoaded=false;loadPlayerAchievements(cur,true);return}
   const pf=e.target.closest('[data-pf]');
@@ -13500,6 +13527,10 @@ html body #shBody .match-reference-events .match-event-row.goal .match-event-min
 #shBody .match-tab-pane{will-change:transform}
 #shBody .match-tab-ghost{position:absolute;top:0;left:0;width:100%;pointer-events:none}
 #shBody>.match-tab-viewport>.match-tab-pane>section{margin-left:10px!important;margin-right:10px!important}
+.injury-status{display:inline-block;margin:3px 0 0 0;padding:1px 8px;border-radius:9px;font-size:10.5px;font-weight:800;letter-spacing:.01em}
+.injury-status.active{background:#3a1f22;color:#ff9a9a;border:1px solid #ff6b6b44}
+.injury-status.done{background:#17301f;color:#8fe0a8;border:1px solid #3fd37f44}
+.player-injury-main>.injury-status+small{display:block}
 .match-ht-score{font-style:normal;margin-left:8px;padding:1px 7px;border-radius:8px;background:#1d3a28;color:#bfeccd;letter-spacing:.02em}
 </style>
 <script id="skorhane-games-script-20261211">

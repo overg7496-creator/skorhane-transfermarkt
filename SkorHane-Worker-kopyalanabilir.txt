@@ -1041,11 +1041,55 @@ async function tsdbPremiumJSON(env, path) {
 }
 const API_FOOTBALL_BASE = "https://v3.football.api-sports.io";
 const apiFootballKey = env => env && (env.API_FOOTBALL_KEY || env.APISPORTS_KEY || env.API_KEY || "");
-async function apiFootballJSON(env, path, params = {}) {
+// ---------- API-Football merkezi kota (18 Ara görevi, madde 31) ----------
+// Ücretsiz plan günde 100 istek (UTC 00:00'da sıfırlanır). Sağlayıcı her yanıtta kalan günlük hakkı
+// "x-ratelimit-requests-remaining" başlığıyla bildirir; bu değer tüm Worker örneklerinin ortak gördüğü KV kaydında tutulur.
+// Kural: sakatlık sistemi dışındaki eski kullanımlar (arama, hakem, kupa fikstürü…) kalan hak 40'ın altına inince durur;
+// sakatlık sistemi de 8 isteklik güvenlik payının altına inmez. Böylece 100 sınırı aşılmaz, sakatlık sistemine her gün yer kalır.
+const AF_RESERVE = 8, AF_OTHER_FLOOR = 40, AF_UNKNOWN_LOCAL_CAP = 12;
+const AF_Q = { day: "", remaining: null, limit: null, localUsed: 0, loadedAt: 0, savedAt: 0, savedRemaining: null };
+const afUtcDay = () => new Date().toISOString().slice(0, 10);
+function afQuotaCategory(path) { return /^\/(injuries|sidelined)\b/.test(String(path || "")) ? "injury" : "other"; }
+async function afQuotaSync(env) {
+  const day = afUtcDay();
+  if (AF_Q.day !== day) { AF_Q.day = day; AF_Q.remaining = null; AF_Q.limit = null; AF_Q.localUsed = 0; AF_Q.loadedAt = 0; AF_Q.savedRemaining = null; }
+  if (env && env.SKORHANE_KV && Date.now() - AF_Q.loadedAt > 30000) {
+    AF_Q.loadedAt = Date.now();
+    try {
+      const v = await env.SKORHANE_KV.get("af:quota:" + day, "json");
+      if (v && Number.isFinite(Number(v.remaining)) && (AF_Q.remaining == null || Number(v.remaining) < AF_Q.remaining)) { AF_Q.remaining = Number(v.remaining); AF_Q.limit = v.limit ?? AF_Q.limit; }
+    } catch (_) {}
+  }
+}
+function afQuotaGuard(category) {
+  const floor = category === "injury" ? AF_RESERVE : AF_OTHER_FLOOR;
+  if (AF_Q.remaining != null && AF_Q.remaining <= floor) {
+    const e = new Error("API-Football günlük kota koruması: kalan hak " + AF_Q.remaining + " (" + (category === "injury" ? "güvenlik payı" : "sakatlık sistemine ayrılan pay") + " korunuyor). Yarın UTC 00:00'da sıfırlanır.");
+    e.quota = true; throw e;
+  }
+  if (AF_Q.remaining == null && AF_Q.localUsed >= AF_UNKNOWN_LOCAL_CAP) { const e = new Error("API-Football kalan hakkı henüz bilinmiyor; bu örnekte güvenli sınıra ulaşıldı."); e.quota = true; throw e; }
+}
+async function afQuotaRecord(env, r, exhausted) {
+  AF_Q.localUsed++;
+  let rem = r && r.headers ? Number(r.headers.get("x-ratelimit-requests-remaining")) : NaN;
+  const lim = r && r.headers ? Number(r.headers.get("x-ratelimit-requests-limit")) : NaN;
+  if (exhausted) rem = 0;
+  if (Number.isFinite(lim) && lim > 0) AF_Q.limit = lim;
+  if (!Number.isFinite(rem)) return;
+  AF_Q.remaining = AF_Q.remaining == null ? rem : Math.min(AF_Q.remaining, rem);
+  if (env && env.SKORHANE_KV && (AF_Q.savedRemaining == null || AF_Q.remaining < AF_Q.savedRemaining) && (Date.now() - AF_Q.savedAt > 15000 || AF_Q.remaining <= AF_OTHER_FLOOR)) {
+    AF_Q.savedAt = Date.now(); AF_Q.savedRemaining = AF_Q.remaining;
+    try { await env.SKORHANE_KV.put("af:quota:" + AF_Q.day, JSON.stringify({ remaining: AF_Q.remaining, limit: AF_Q.limit, at: new Date().toISOString() }), { expirationTtl: 172800 }); } catch (_) {}
+  }
+}
+async function apiFootballJSON(env, path, params = {}, opts = null) {
   const key = apiFootballKey(env);
   if (!key) throw new Error("API_FOOTBALL_KEY tanımlı değil");
+  await afQuotaSync(env);
+  afQuotaGuard(opts && opts.category || afQuotaCategory(path));
   const url = API_FOOTBALL_BASE + path + "?" + new URLSearchParams(params);
   const r = await fetch(url, { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+  await afQuotaRecord(env, r, false);
   if (!r.ok) {
     if (r.status === 429) throw new Error("API-Football dakikalık istek sınırı doldu; biraz bekleyip yeniden deneyin");
     throw new Error("API-Football HTTP " + r.status);
@@ -1061,9 +1105,233 @@ async function apiFootballJSON(env, path, params = {}) {
     if (/too many requests|exceeded the limit of requests per minute|rateLimit/i.test(detail)) {
       throw new Error("API-Football dakikalık istek sınırı doldu; en az 60 saniye bekleyip yeniden deneyin");
     }
+    if (/request limit for the day/i.test(detail)) { await afQuotaRecord(env, null, true); AF_Q.localUsed--; const e = new Error("API-Football günlük istek hakkı doldu (UTC 00:00'da sıfırlanır)."); e.quota = true; throw e; }
     throw new Error("API-Football: " + detail);
   }
   return data;
+}
+// ---------- Sakatlık geçmişi sistemi (18 Ara görevi, madde 31) ----------
+// Kaynak: API-Football /injuries (yaklaşan maçların eksikleri, 20 fikstür/istek) ve /sidelined (oyuncunun sakatlık geçmişi,
+// 20 oyuncu/istek). Veriler Supabase veya R2'ye değil, ücretsiz Workers KV ad alanına (SKORHANE_KV) yazılır; ücretsiz planda
+// günde 1.000 yazma / 100.000 okuma / 1 GB sınırı vardır, sınır aşılırsa işlem hata verir (ücret çıkmaz).
+// Kurallar: kullanıcı profil açınca API-Football'a istek yok (yalnız KV okunur); yazma yalnız değişiklik olunca; eski kayıt
+// silinmez; iyileşen kayıt "completed" işaretlenir; yeniden sakatlanma yeni kayıt açar; aynı kayıt ikinci kez eklenmez.
+const INJ_STATE_KEY = "inj:state:v1", INJ_MAX_INJ_REQ = 10, INJ_MAX_SIDE_REQ = 12, INJ_MAX_KV_WRITES = 600, INJ_SIDELINED_REFRESH_DAYS = 30;
+const injNameKey = v => pitchNorm(String(v || "")).replace(/\s+/g, " ").trim();
+const injReasonKey = v => pitchNorm(String(v || "")).replace(/\b(injury|problems?)\b/g, "").replace(/\s+/g, " ").trim() || "unknown";
+const injIstDay = (offset = 0) => new Date(Date.now() + 3 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
+function injSupportedLeagueIds() {
+  const order = ["tur.1", "eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "ksa.1", "por.1", "ned.1", "tur.2", "bel.1", "eng.2"];
+  const ids = [];
+  for (const code of order) { const id = Number((META[code] || [])[1]); if (Number.isFinite(id) && id > 0 && !ids.includes(id)) ids.push(id); }
+  for (const m of Object.values(META)) { const id = Number(m && m[1]); if (Number.isFinite(id) && id > 0 && !ids.includes(id)) ids.push(id); }
+  return ids;
+}
+async function injKvGet(env, key) { try { return await env.SKORHANE_KV.get(key, "json"); } catch (_) { return null; } }
+async function injKvPut(env, state, key, value) {
+  if (state.writes >= INJ_MAX_KV_WRITES) throw Object.assign(new Error("Sakatlık sistemi günlük KV yazma sınırına (" + INJ_MAX_KV_WRITES + ") ulaştı."), { kvCap: true });
+  state.writes++;
+  await env.SKORHANE_KV.put(key, JSON.stringify(value));
+}
+function injSortRecords(records) {
+  return records.sort((a, b) => String(b.start || b.firstSeen || "").localeCompare(String(a.start || a.firstSeen || "")));
+}
+// Mevcut bir oyuncu kaydına yeni gözlemleri işler; değişiklik olursa true döner.
+function injMergeCurrent(rec, item, day) {
+  const p = item.player || {}, reasonRaw = String(p.reason || item.reason || "").trim(), type = String(p.type || item.type || "").trim();
+  const rk = injReasonKey(reasonRaw || type);
+  const fixtureDate = String(item.fixture && item.fixture.date || "").slice(0, 10) || day;
+  let changed = false;
+  if (p.name && rec.name !== p.name) { rec.name = p.name; changed = true; }
+  const team = item.team || {};
+  if (team.id && String(rec.teamId || "") !== String(team.id)) { rec.teamId = String(team.id); rec.team = String(team.name || ""); changed = true; }
+  const active = rec.records.find(r => r.status === "active" && injReasonKey(r.reason || r.type) === rk);
+  if (active) {
+    if (type && active.availability !== type) { active.availability = type; changed = true; }
+    return changed;
+  }
+  // Aynı neden geçmişte "completed" ise ve son 7 gün içinde kapandıysa aynı sakatlığın devamıdır (yeni kayıt açılmaz).
+  const recent = rec.records.find(r => r.status === "completed" && injReasonKey(r.reason || r.type) === rk && r.end && (Date.parse(fixtureDate) - Date.parse(r.end)) <= 7 * 86400e3 && (Date.parse(fixtureDate) - Date.parse(r.end)) >= -86400e3);
+  if (recent && recent.source === "injuries") { recent.status = "active"; delete recent.end; delete recent.completedAt; changed = true; return changed; }
+  rec.records.push({ key: "cur:" + rk + ":" + fixtureDate, reason: reasonRaw || type || "Sakatlık", type, availability: type, start: fixtureDate, status: "active", source: "injuries", firstSeen: day });
+  injSortRecords(rec.records);
+  return true;
+}
+function injMergeSidelined(rec, rows, today) {
+  let changed = false;
+  for (const row of rows || []) {
+    const start = String(row.start || "").slice(0, 10), end = String(row.end || "").slice(0, 10), type = String(row.type || "").trim();
+    if (!start && !type) continue;
+    const key = "sl:" + start + ":" + injReasonKey(type);
+    const status = end && end < today ? "completed" : "active";
+    let r = rec.records.find(x => x.key === key);
+    if (!r) {
+      // Cron'un "cur" kaydı aynı sakatlığı anlatıyorsa (aynı neden, başlangıç ±21 gün) birleştir; yeni satır açma.
+      r = rec.records.find(x => x.source === "injuries" && injReasonKey(x.reason || x.type) === injReasonKey(type) && Math.abs(Date.parse(x.start) - Date.parse(start)) <= 21 * 86400e3);
+      if (r) { r.key = key; r.source = "sidelined"; r.start = start; r.type = type; changed = true; }
+    }
+    if (!r) { rec.records.push({ key, reason: type || "Sakatlık", type, start, ...(end ? { end } : {}), status, source: "sidelined", firstSeen: today }); changed = true; continue; }
+    if (end && r.end !== end) { r.end = end; changed = true; }
+    if (r.status !== status) { r.status = status; if (status === "completed") r.completedAt = today; changed = true; }
+  }
+  if (changed) injSortRecords(rec.records);
+  return changed;
+}
+async function injAfCall(env, path, params) {
+  const j = await apiFootballJSON(env, path, params, { category: "injury" });
+  return Array.isArray(j && j.response) ? j.response : [];
+}
+// Cron adımı: her çağrıda en çok 2 API-Football isteği. Günün işi bitince hiçbir şey yazmaz.
+async function injuryCronTick(env) {
+  if (!env.SKORHANE_KV || !apiFootballKey(env)) return { skipped: "kv-or-key-missing" };
+  const day = afUtcDay(), today = injIstDay(0);
+  let state = await injKvGet(env, INJ_STATE_KEY);
+  if (!state || state.day !== day) {
+    state = { day, phase: "fixtures", fixtureQueue: [], sideQueue: [], injReq: 0, sideReq: 0, writes: 0, fixturesChecked: 0, playersUpdated: 0, newInjuries: 0, completed: 0, errors: [], prevDay: state && state.day || null, idsMode: state && state.idsMode || "ids", playersMode: state && state.playersMode || "players" };
+  }
+  if (state.phase === "done") return { done: true };
+  const out = { calls: 0 };
+  const logErr = e => { state.errors = [String(e && e.message || e).slice(0, 160), ...(state.errors || [])].slice(0, 8); };
+  try {
+    for (let step = 0; step < 2; step++) {
+      if (state.phase === "fixtures") {
+        const leagueIds = new Set(injSupportedLeagueIds());
+        const prio = injSupportedLeagueIds();
+        const seen = new Set();
+        const list = [];
+        for (const d of [today, injIstDay(1)]) {
+          const rows = await injAfCall(env, "/fixtures", { date: d, timezone: "Europe/Istanbul" }); out.calls++;
+          for (const f of rows) {
+            const lid = Number(f && f.league && f.league.id), fid = String(f && f.fixture && f.fixture.id || "");
+            if (!fid || seen.has(fid) || !leagueIds.has(lid)) continue;
+            seen.add(fid); list.push({ id: fid, p: prio.indexOf(lid), home: String(f.teams && f.teams.home && f.teams.home.id || ""), away: String(f.teams && f.teams.away && f.teams.away.id || "") });
+          }
+        }
+        list.sort((a, b) => a.p - b.p);
+        state.fixtureQueue = list.slice(0, INJ_MAX_INJ_REQ * 20).map(x => [x.id, x.home, x.away]);
+        state.phase = "injuries";
+        break;
+      }
+      if (state.phase === "injuries") {
+        if (!state.fixtureQueue.length || state.injReq >= INJ_MAX_INJ_REQ) { state.phase = "sidelined"; continue; }
+        const batch = state.fixtureQueue.slice(0, state.idsMode === "ids" ? 20 : 1);
+        let rows;
+        try {
+          rows = state.idsMode === "ids" ? await injAfCall(env, "/injuries", { ids: batch.map(x => x[0]).join("-") }) : await injAfCall(env, "/injuries", { fixture: batch[0][0] });
+        } catch (e) {
+          if (state.idsMode === "ids" && /ids/i.test(String(e && e.message))) { state.idsMode = "single"; logErr(e); continue; }
+          throw e;
+        }
+        out.calls++; state.injReq++;
+        state.fixtureQueue = state.fixtureQueue.slice(batch.length);
+        state.fixturesChecked += batch.length;
+        await injApplyFixtureInjuries(env, state, rows, batch, today);
+        continue;
+      }
+      if (state.phase === "sidelined") {
+        if (!state.sideQueue.length || state.sideReq >= INJ_MAX_SIDE_REQ) { state.phase = "done"; break; }
+        const ids = state.sideQueue.slice(0, state.playersMode === "players" ? 20 : 1);
+        let rows;
+        try {
+          rows = state.playersMode === "players" ? await injAfCall(env, "/sidelined", { players: ids.join("-") }) : await injAfCall(env, "/sidelined", { player: ids[0] });
+        } catch (e) {
+          if (state.playersMode === "players" && /players/i.test(String(e && e.message))) { state.playersMode = "single"; logErr(e); continue; }
+          throw e;
+        }
+        out.calls++; state.sideReq++;
+        state.sideQueue = state.sideQueue.slice(ids.length);
+        await injApplySidelined(env, state, rows, ids, today);
+        continue;
+      }
+      break;
+    }
+  } catch (e) {
+    logErr(e);
+    state.errorCount = (state.errorCount || 0) + 1;
+    // Kota/KV sınırı ya da üst üste 3 hata: o gün durur (aynı hatayla her 5 dakikada kota harcanmaz).
+    if (e && (e.quota || e.kvCap) || state.errorCount >= 3) state.phase = "done";
+  }
+  state.lastRun = new Date().toISOString();
+  try { await env.SKORHANE_KV.put(INJ_STATE_KEY, JSON.stringify(state)); state.writes++; } catch (e) { out.stateWriteError = String(e && e.message || e).slice(0, 120); }
+  return { ...out, phase: state.phase };
+}
+async function injLoadPlayer(env, id) {
+  return (await injKvGet(env, "inj:p:" + id)) || { id: String(id), name: "", teamId: "", team: "", records: [] };
+}
+async function injApplyFixtureInjuries(env, state, rows, batch, today) {
+  const byPlayer = new Map(), teamsReported = new Map();
+  for (const item of rows || []) {
+    const pid = String(item && item.player && item.player.id || "");
+    if (!pid) continue;
+    byPlayer.set(pid, item);
+    const tid = String(item.team && item.team.id || "");
+    if (tid) { if (!teamsReported.has(tid)) teamsReported.set(tid, new Set()); teamsReported.get(tid).add(pid); }
+  }
+  for (const [pid, item] of byPlayer) {
+    const rec = await injLoadPlayer(env, pid);
+    const before = rec.records.filter(r => r.status === "active").length;
+    const isNew = !rec.records.length;
+    if (!injMergeCurrent(rec, item, today)) continue;
+    rec.updatedAt = new Date().toISOString();
+    if (rec.records.filter(r => r.status === "active").length > before) state.newInjuries++;
+    await injKvPut(env, state, "inj:p:" + pid, rec); state.playersUpdated++;
+    if (isNew) {
+      const nk = "inj:n:" + injNameKey(rec.name);
+      const list = (await injKvGet(env, nk)) || [];
+      if (!list.includes(pid)) { list.push(pid); await injKvPut(env, state, nk, list); }
+    }
+    if (!rec.sidelinedAt || (Date.now() - Date.parse(rec.sidelinedAt)) > INJ_SIDELINED_REFRESH_DAYS * 86400e3) {
+      if (!state.sideQueue.includes(pid)) state.sideQueue.push(pid);
+    }
+  }
+  // İyileşme: yalnız takımın bu fikstürde başka eksikleri bildirildiyse (kapsam kanıtı) listede olmayan aktif kayıtlar kapanır.
+  for (const [tid, pids] of teamsReported) {
+    const tk = "inj:t:" + tid;
+    const prev = (await injKvGet(env, tk)) || [];
+    const now = [...pids];
+    for (const oldPid of prev) {
+      if (pids.has(oldPid)) continue;
+      const rec = await injKvGet(env, "inj:p:" + oldPid);
+      if (!rec) continue;
+      let changed = false;
+      for (const r of rec.records) if (r.status === "active" && r.source === "injuries") { r.status = "completed"; r.end = today; r.completedAt = today; changed = true; }
+      if (changed) { rec.updatedAt = new Date().toISOString(); await injKvPut(env, state, "inj:p:" + oldPid, rec); state.completed++; }
+    }
+    if (JSON.stringify([...prev].sort()) !== JSON.stringify(now.sort())) await injKvPut(env, state, tk, now);
+  }
+}
+async function injApplySidelined(env, state, rows, ids, today) {
+  const groups = new Map();
+  for (const item of rows || []) {
+    if (item && Array.isArray(item.sidelined)) groups.set(String(item.id || item.player && item.player.id || ""), item.sidelined);
+  }
+  if (!groups.size && ids.length === 1) groups.set(String(ids[0]), rows || []);
+  // Gruplu yanıtta adı geçmeyen oyuncu = sağlayıcıda geçmiş kaydı yok (boş liste); mevcut kayıtlar yine silinmez.
+  else if (groups.size) for (const pid of ids) if (!groups.has(String(pid))) groups.set(String(pid), []);
+  for (const pid of ids) {
+    if (!groups.has(String(pid))) continue;  // sağlayıcı bu oyuncu için yanıt vermediyse mevcut veri korunur
+    const rec = await injLoadPlayer(env, pid);
+    const changed = injMergeSidelined(rec, groups.get(String(pid)), today);
+    rec.sidelinedAt = new Date().toISOString();
+    // sidelinedAt her durumda yazılır ki oyuncu 30 gün boyunca yeniden sorgulanmasın (kota korunur).
+    if (changed) rec.updatedAt = rec.sidelinedAt;
+    await injKvPut(env, state, "inj:p:" + pid, rec); state.playersUpdated++;
+  }
+}
+async function injuryRecordForPlayer(env, afId) {
+  if (!env.SKORHANE_KV || !afId) return null;
+  return await injKvGet(env, "inj:p:" + String(afId));
+}
+async function injuryLookup(env, name, team) {
+  if (!env.SKORHANE_KV) return { available: false, records: [], message: "Sakatlık arşivi henüz bağlı değil." };
+  const ids = (await injKvGet(env, "inj:n:" + injNameKey(name))) || [];
+  if (!ids.length) return { available: true, records: [], matched: false };
+  const recs = (await Promise.all(ids.slice(0, 6).map(id => injKvGet(env, "inj:p:" + id)))).filter(Boolean);
+  // Aynı adı taşıyan birden fazla oyuncu varsa yalnız takım adı eşleşen kabul edilir; eşleşme yoksa veri gösterilmez (yanlış kişi olmasın).
+  let pick = recs.length === 1 && (!team || !recs[0].team || pitchTeamNameMatches(team, recs[0].team)) ? recs[0] : null;
+  if (!pick && team) { const t = recs.filter(r => r.team && pitchTeamNameMatches(team, r.team)); if (t.length === 1) pick = t[0]; }
+  if (!pick) return { available: true, records: [], matched: false, ambiguous: recs.length > 1 };
+  return { available: true, matched: true, player: { id: pick.id, name: pick.name, team: pick.team }, records: pick.records, updatedAt: pick.updatedAt || null, source: "API-Football" };
 }
 async function apiFootballPaged(env, path, params = {}, maxPages = 8) {
   const first = await apiFootballJSON(env, path, { ...params, page: "1" });
@@ -1344,14 +1612,8 @@ async function apiFootballPlayerCareer(env, name, knownPlayerId = "", teamHint =
     const teamName = team => typeof team === "string" ? team : team && team.name || "";
     return { date, from: teamName(outgoing), to: teamName(incoming), kind, fee, rawType };
   }).filter(x => x.date || x.from || x.to).sort((a,b) => String(b.date).localeCompare(String(a.date)));
-  const sidelinedData = await cached("af-player-sidelined:v1:" + playerId, async () => ({
-    body: await apiFootballJSON(env, "/sidelined", { player: playerId }), ttl: 86400,
-  })).catch(() => ({ body: { response: [] } }));
-  const injuries = (sidelinedData.body.response || []).map(item => {
-    const type = String(item.type || item.reason || "").trim();
-    const reason = String(item.reason || item.type || "Sakatlık kaydı").trim();
-    return { type, reason, start: String(item.start || item.date || ""), end: String(item.end || item.until || ""), season: item.season || null };
-  }).filter(x => x.start || x.end || x.reason).sort((a,b) => String(b.start).localeCompare(String(a.start)));
+  // Madde 31: profil açılışında API-Football'a istek yapılmaz; sakatlık geçmişi gece/saatlik cron'un ortak KV kaydından okunur.
+  const injuries = (await injuryRecordForPlayer(env, playerId).catch(() => null) || { records: [] }).records.map(x => ({ type: x.type, reason: x.reason, start: x.start, end: x.end, season: x.season || null, status: x.status }));
   for (const move of transfers) {
     const rawDate = move.date || move.date_transfer || move.timestamp || "";
     const rawStamp = String(rawDate).trim();
@@ -13290,7 +13552,11 @@ async function pitchCronTick(env) {
 export default {
   async scheduled(event, env, executionCtx) {
     MON.env = env; CUR_CTX = executionCtx || null;
-    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
+    // Madde 31: sakatlık adımı 5 dakikada bir, PitchAPI adımından SONRA ve en çok 2 API-Football isteğiyle çalışır.
+    const minute = new Date(event && event.scheduledTime || Date.now()).getUTCMinutes();
+    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env))
+      .then(() => minute % 5 === 2 ? injuryCronTick(env).catch(() => {}) : null)
+      .finally(() => monMaybeFlush(true)));
   },
   async fetch(request, env, executionCtx) {
     CUR_CTX = executionCtx || null; MON.env = env;
@@ -13831,6 +14097,20 @@ export default {
           // Takvim haftasını lig maç haftası gibi göstermek 1, 10, 2 sıralaması ve hatalı tur üretirdi.
           return { body:{ code, league:league.name, season:league.season, fixtures, source:"PitchAPI", roundFallback:false }, ttl:600 };
         });
+      } else if (p === "/player-injuries") {
+        // Madde 31: ortak sakatlık arşivi (KV). API-Football'a istek yapmaz; 50.000 kullanıcı aynı anda açsa da kota harcanmaz.
+        const name = String(q.get("name") || "").slice(0, 80), team = String(q.get("team") || "").slice(0, 80), afId = String(q.get("af") || "").replace(/\D/g, "");
+        if (!name && !afId) return json({ error: "Oyuncu adı gerekli." }, 400);
+        res = await cached("player-injuries:v1:" + (afId || injNameKey(name) + ":" + injNameKey(team)), async () => {
+          if (afId) { const r = await injuryRecordForPlayer(env, afId); return { body: r ? { available: true, matched: true, player: { id: r.id, name: r.name, team: r.team }, records: r.records, updatedAt: r.updatedAt || null, source: "API-Football" } : { available: true, matched: false, records: [] }, ttl: 600 }; }
+          return { body: await injuryLookup(env, name, team), ttl: 600 };
+        });
+      } else if (p === "/injury-status") {
+        // Herkese açık özet (gizli bilgi yok): API-Football günlük kalan hak ve sakatlık cron durumu.
+        await afQuotaSync(env);
+        const st = env.SKORHANE_KV ? await injKvGet(env, INJ_STATE_KEY) : null;
+        return json({ kvBound: !!env.SKORHANE_KV, quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
+          cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode } : null }, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-match-data") {
         const code = q.get("code") || "", date = q.get("date") || "", home = q.get("home") || "", away = q.get("away") || "";
         if (!code || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !home || !away) return json({error:"PitchAPI maç eşleştirmesi için lig, tarih ve iki takım gerekli."},400);
