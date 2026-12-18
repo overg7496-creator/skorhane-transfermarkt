@@ -5310,6 +5310,43 @@ function wikiCareerBaseRows(rows) {
     return copy;
   });
 }
+// Madde 19 (18 Ara): Wikipedia "Honours" bölümü → kupalar (takım başarıları) ve bireysel ödüller. Yalnız kaynakta yazılanlar alınır;
+// başlık (Manager/Player) ve grup (kulüp, Individual) korunur. 7 gün önbellek; en çok 2 Wikipedia isteği.
+function wikiHonoursParse(html) {
+  const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+  const groups = []; let role = "", group = "", cur = null;
+  const re = /<h([2-5])[^>]*>([\s\S]*?)<\/h\1>|<p>\s*<b>([\s\S]*?)<\/b>\s*<\/p>|<dt>([\s\S]*?)<\/dt>|<li>([\s\S]*?)<\/li>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[2] != null) { const t = strip(m[2]); if (/manag|coach|head coach|teknik/i.test(t)) role = "manager"; else if (/player|playing|oyuncu/i.test(t)) role = "player"; else if (/individual|bireysel/i.test(t)) { group = "Individual"; cur = null; continue; } group = ""; cur = null; continue; }
+    const g = m[3] != null ? strip(m[3]) : m[4] != null ? strip(m[4]) : null;
+    if (g != null) { group = g.replace(/:$/, ""); cur = null; continue; }
+    const li = strip(m[5].replace(/<ul[\s\S]*$/, ""));
+    if (!li || li.length > 220) continue;
+    const ci = li.indexOf(":");
+    const title = (ci > 0 ? li.slice(0, ci) : li.replace(/[\d–\-, ]+$/, "")).trim();
+    const tail = ci > 0 ? li.slice(ci + 1) : li.slice(title.length);
+    const years = (tail.match(/\b(?:18|19|20)\d{2}(?:\s*[–-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
+    if (!title || title.length < 3) continue;
+    const individual = /individual|orders|decorations|bireysel|records/i.test(group);
+    if (!cur || cur.group !== group || cur.role !== role) { cur = { role: role || "unknown", group, individual, items: [] }; groups.push(cur); }
+    cur.items.push({ title, years, ...(years.length ? {} : { note: tail.trim().slice(0, 80) }) });
+  }
+  return groups.filter(g => g.items.length).slice(0, 30).map(g => ({ ...g, items: g.items.slice(0, 40) }));
+}
+async function wikiHonours(title) {
+  return (await cached("wiki-honours:v1:" + nkp(title), async () => {
+    const base = WIKI + "action=parse&redirects=1&page=" + encodeURIComponent(String(title || "").replace(/ /g, "_"));
+    const sj = await getJSON(base + "&prop=sections", 2);
+    const secs = (sj.parse && sj.parse.sections) || [];
+    const sec = secs.find(x => /^honou?rs$/i.test(String(x.line || "").trim())) || secs.find(x => /honou?rs/i.test(String(x.line || "")));
+    if (!sec) return { body: { available: false, groups: [], source: "Wikipedia", title }, ttl: 604800 };
+    const hj = await getJSON(base + "&prop=text&disableeditsection=1&section=" + sec.index, 2);
+    const html = String(hj.parse && hj.parse.text && (hj.parse.text["*"] || hj.parse.text) || "");
+    const groups = wikiHonoursParse(html);
+    return { body: { available: groups.length > 0, groups, source: "Wikipedia", title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_")) }, ttl: 604800 };
+  })).body;
+}
 async function wikiManagerStats(title, lang) {
   return (await wikiSections(title, lang || "en", /manage|coach|statistic|record|teknik|antren/i, "manager")).manager;
 }
@@ -8149,6 +8186,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
       if (w.status === "fulfilled") { out.wk = w.value; st.wikipedia = "ok"; } else st.wikipedia = "hata: " + (w.reason && w.reason.message);
       out.trAbout = tr.status === "fulfilled" ? tr.value : "";
       try { out.wbio = await wikiInfobox(t); st.wikipedia_profil = Object.keys(out.wbio).length ? "ok" : "bilgi kutusu boş"; } catch (e) { st.wikipedia_profil = "hata: " + (e.message || e); }
+      try { out.honours = await wikiHonours(t); st.wikipedia_basarilar = out.honours.available ? "ok " + out.honours.groups.length : "bölüm yok"; } catch (e) { st.wikipedia_basarilar = "hata: " + (e.message || e); }
     } catch (e) { st.wikipedia = "hata: " + (e.message || e); }
   })());
   if (wantStats && coach) {
@@ -8336,7 +8374,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     if(executionCtx&&typeof executionCtx.waitUntil==="function")executionCtx.waitUntil(logoTask);
     await Promise.race([logoTask,new Promise(resolve=>setTimeout(resolve,120))]);
   }
-  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.tm && out.tm.pitchCode || out.pitchCode || pitchCode || "", pitchYear: out.tm && out.tm.pitchYear || out.pitchYear || pitchYear || "", currentTeamName: (out.tm && out.tm.currentTeamName) || bio["Şu Anki Takım"] || out.currentTeamName || "", currentTeamId: out.tm && out.tm.currentTeamId || "", currentTeamLogo: out.tm && out.tm.currentTeamLogo || "", clubDirectory: Array.isArray(out.tm && out.tm.clubDirectory) ? out.tm.clubDirectory : [], player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
+  return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.tm && out.tm.pitchCode || out.pitchCode || pitchCode || "", pitchYear: out.tm && out.tm.pitchYear || out.pitchYear || pitchYear || "", currentTeamName: (out.tm && out.tm.currentTeamName) || bio["Şu Anki Takım"] || out.currentTeamName || "", currentTeamId: out.tm && out.tm.currentTeamId || "", currentTeamLogo: out.tm && out.tm.currentTeamLogo || "", clubDirectory: Array.isArray(out.tm && out.tm.clubDirectory) ? out.tm.clubDirectory : [], player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], honours: out.honours || null, transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
 }
 
 // ---------- PitchAPI: seçilen oyuncunun erişilebilir geçmiş sezonlarını maç maç birleştir ----------
