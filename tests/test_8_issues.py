@@ -563,7 +563,7 @@ class CareerInRowMergeTests(unittest.TestCase):
     def test_render(self):
         r = self.r["render"]
         self.assertFalse(r["separateCard"])
-        self.assertTrue(r["syncNote"])
+        self.assertFalse(r["syncNote"])  # Madde 16: teknik kaynak metni arayüzde gösterilmez
         self.assertTrue(r["has20"])
         self.assertEqual(r["err"], "")
 
