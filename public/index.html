@@ -10598,8 +10598,8 @@ function playerHTML(it,j,loadingStats,tab,f){
     h+=renderPlayerMetricDetailsHTML(cur.pitchRecentMetricSummary||playerMetricSummaryFromMatches(recent),recent.length);
     if(cur.pitchRecentLoading)h+='<div class="player-analysis-disclaimer">Gelişmiş maç verileri güncelleniyor; tamamlandığında bölüm otomatik yenilenir.</div>';
     }else if(tab==='maclar'&&!coach){
-    // Madde 15 (18 Ara): "[object Object]" kök nedeni: bazı kaynaklarda (oyuncu istatistiği/profil son maçları) "league" alanı
-    // nesne ({name, code…}) geliyordu; String(nesne) başlık oldu. Artık ad nesneden ya da lig kodundan okunur. Adı hiçbir kaynakta
+    // Madde 15 (18 Ara): "[object Object]" kök nedeni (gerçek veriyle bulundu, 8 oyuncunun hepsinde): trLeague() bir nesne
+    // ({name, country}) döndürüyor, kod onu String() ile metne çeviriyordu. Ayrıca bazı kaynaklarda "league" alanı nesne geliyor. Artık ad nesneden ya da lig kodundan okunur. Adı hiçbir kaynakta
     // olmayan maçlar için "Diğer müsabakalar" gibi anlamsız başlık açılmaz. Sekme yalnız aktif sezonda gerçekten oynanan maçları
     // (dakikası 0 olmayan ya da ilk 11'de başlayan) gösterir.
     const seasonStartFor=code=>{const y=new Date().getFullYear(),m=new Date().getMonth();if(isCalendarSeasonLeague(code))return y+'-01-01';return (m>=6?y:y-1)+'-07-01'};
@@ -10608,7 +10608,7 @@ function playerHTML(it,j,loadingStats,tab,f){
     const recent=(Array.isArray(cur.pitchRecentMatches)?cur.pitchRecentMatches:[]).filter(m=>m&&playedIn(m)&&inSeason(m));
     const compName=match=>{const L=match.league,code=String(match.leagueCode||(L&&typeof L==='object'&&L.code)||'');let n=L&&typeof L==='object'?(L.name||L.title||L.competition||''):String(L||'');n=String(n||match.leagueName||match.competitionName||match.competition_name||(typeof match.competition==='string'?match.competition:'')||'').trim();
       if(!n||/^\[object/i.test(n)||/^(diğer|other|others|unknown|bilinmeyen|-)$/i.test(n)){n=code?String(resolveLeagueName('',code)||''):'';if(!n||n===code||n==='Lig')return '';}
-      try{n=String(trLeague?trLeague(n):n)}catch(e){}n=n.replace(/UEFA\s+Champions\s+League/gi,'Şampiyonlar Ligi').replace(/UEFA\s+Europa\s+League/gi,'Avrupa Ligi').replace(/UEFA\s+Europa\s+Conference\s+League|UEFA\s+Conference\s+League/gi,'Konferans Ligi').replace(/\s*[-–]?\s*Qualifying|\s*[-–]?\s*Qualification/gi,' Eleme').replace(/\s+/g,' ').trim();return n||'Diğer müsabakalar'};
+      try{const t=trLeague(n);n=String(t&&typeof t==='object'?(t.name||n):(t||n))}catch(e){}n=n.replace(/UEFA\s+Champions\s+League/gi,'Şampiyonlar Ligi').replace(/UEFA\s+Europa\s+League/gi,'Avrupa Ligi').replace(/UEFA\s+Europa\s+Conference\s+League|UEFA\s+Conference\s+League/gi,'Konferans Ligi').replace(/\s*[-–]?\s*Qualifying|\s*[-–]?\s*Qualification/gi,' Eleme').replace(/\s+/g,' ').trim();return n||'Diğer müsabakalar'};
 
     const compKey=match=>compName(match).toLocaleLowerCase('tr');
     const compMap=new Map();recent.forEach(match=>{const k=compKey(match);const o=compMap.get(k)||{code:k,name:compName(match),count:0};o.count++;compMap.set(k,o)});
