@@ -786,3 +786,18 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         r = node_json("injury_tab.js", HTML)
         self.assertEqual(r["errors"], [])
         self.assertEqual((r["n"], r["first"], r["firstActive"], r["dupSkipped"]), (2, "Knee Injury", "active", 1))
+
+
+class SearchIconDec18Tests(unittest.TestCase):
+    """Madde 12: üst menüde yalnız büyüteç, ana sayfa arama kutusu gizli, 'Maçlar' arama türü."""
+
+    def test_search_icon_and_match_search(self):
+        r = node_json("search_icon.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual((r["btnW"], r["btnH"]), (38, 38))
+        self.assertTrue(r["qHidden"])
+        self.assertEqual(len(r["rows"]), 1)
+        self.assertIn("Galatasaray", r["rows"][0])
+        self.assertEqual(r["byCountry"], 1)
+        self.assertEqual(r["opened"], "e:eng.1:2")
+        self.assertFalse(r["overflow"])

@@ -1277,7 +1277,7 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
     <button class="ibtn top-menu" id="menuBtn" aria-label="Menü" title="Menü">☰</button>
     <div class="logo">Skor<b>Hane</b></div>
     <div class="sp"></div>
-    <button class="top-searchbar" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><span>Ara…</span></button>
+    <button class="top-searchbar" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><span class="sr-only">Ara</span></button>
     <button class="top-ailogo" id="skAiHomeOpen" title="SkorHane AI" aria-label="SkorHane AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z" fill="currentColor"/><circle cx="19" cy="18.5" r="2.2" fill="currentColor"/></svg><b>AI</b></button>
   </div>
 </header>
@@ -8516,7 +8516,16 @@ const SEARCH_TYPE_ICONS={
   league:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v3c0 4-1.5 6-4 6s-4-2-4-6zM8 5H4v2c0 3 2 4 5 4M16 5h4v2c0 3-2 4-5 4M12 12v5M8 21h8M10 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   referee:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h7v5H5zM12 7h5l3 3-3 3h-5M9 10v9M6 19h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>'
 };
-const ST_TYPES=[['player','Futbolcu'],['coach','Teknik Direktör'],['team','Takım'],['league','Ligler']];
+const ST_TYPES=[['player','Futbolcu'],['coach','Teknik Direktör'],['team','Takım'],['league','Ligler'],['match','Maçlar']];
+SEARCH_TYPE_ICONS.match='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 7.5 3.6 2.6-1.4 4.2H9.8l-1.4-4.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+// Madde 12 (18 Ara): ana sayfadaki sürekli açık arama kutusu kaldırıldı; seçili günün maçlarında arama artık arama ekranındaki
+// "Maçlar" türünde ve sunucuya istek yapmadan (yüklü liste üzerinde) yapılır.
+function localMatchSearch(q){
+  const n=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('tr-TR').replace(/ı/g,'i').replace(/[^a-z0-9]+/g,' ').trim();
+  const words=n(q).split(' ').filter(Boolean);if(!words.length)return [];
+  return (Array.isArray(state.data)?state.data:[]).filter(m=>{const t=lgT(m.league||{});const hay=n([m.teams&&m.teams.home&&m.teams.home.name,m.teams&&m.teams.away&&m.teams.away.name,trTeam(m.teams&&m.teams.home&&m.teams.home.name||''),trTeam(m.teams&&m.teams.away&&m.teams.away.name||''),t.name,t.country,m.league&&m.league.name].join(' '));return words.every(w=>hay.includes(w))})
+    .sort((a,b)=>homeLeagueOrder(a.league)-homeLeagueOrder(b.league)||new Date(a.fixture.date)-new Date(b.fixture.date)).slice(0,60);
+}
 const SEARCH_SHOWCASE_PLAYER_CACHE=new Map();
 const SEARCH_SHOWCASE_PLAYER_ALIASES={
   trossard:{query:'Leandro Trossard',tm:'144028'},
@@ -9056,18 +9065,22 @@ function renderSearch(){
   const info={player:['Oyuncu Arama','Ad, soyad veya eksik yazımla ara. Türkçe karakter gerekmez (ör. "guler", "osimhen").','Oyuncu adı veya soyadı…'],
     coach:['Teknik Direktör Arama','Teknik direktörün adı veya soyadıyla ara; sonuçlar teknik direktör profiline açılır.','Teknik direktör adı…'],
     team:['Takım Arama','Takım adı, kısaltma veya şehirle ara. Aynı adlı takımlar ülke ve ligle ayrılır.','Takım adı veya şehir…'],
-    league:['Lig Arama','Lig adı veya ülkeyle ara (ör. "Süper Lig", "İngiltere", "Bundesliga").','Lig adı veya ülke…']}[T]||['Arama','',''];
+    league:['Lig Arama','Lig adı veya ülkeyle ara (ör. "Süper Lig", "İngiltere", "Bundesliga").','Lig adı veya ülke…'],
+    match:['Maç Arama',(()=>{const d=state.date instanceof Date?state.date.toLocaleDateString('tr-TR',{day:'numeric',month:'long'}):'';return (d?d+' tarihli':'Seçili günün')+' maçlarında takım, lig veya ülke ara.'})(),'Takım, lig veya ülke…']}[T]||['Arama','',''];
   const head=$('#psh');if(head)head.innerHTML='<b>'+esc(info[0])+'</b><small>'+esc(info[1])+'</small>';
   const input=$('#psq');if(input)input.placeholder=info[2]||((labels[T]||'Arama')+' adı yazmaya başla…');
   const clr=$('#psclr');if(clr)clr.hidden=!cur.q;
   const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML();
   $('#pst').innerHTML='<div class="search-type-grid">'+ST_TYPES.map(([k,l])=>'<button type="button" class="search-type-btn '+(T===k?'on':'')+'" data-st="'+k+'" title="'+l+'" aria-label="'+l+'">'+SEARCH_TYPE_ICONS[k]+'<small>'+l+'</small></button>').join('')+'</div>'+showcase;
-  const nm={player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig'}[T];
+  const nm={player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig',match:'maç'}[T];
   let h;
   if(cur.loading&&cur.items==null)h='<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Aranıyor…</b><small>"'+esc(cur.q)+'" için sonuçlar getiriliyor.</small></div>';
   else if(cur.err&&!cur.items?.length)h='<div class="ps2-state err"><b>Arama şu anda tamamlanamadı.</b><small>Bağlantını kontrol edip tekrar dene.</small><button type="button" class="btn" data-ps-retry>Tekrar dene</button></div>';
   else if(cur.items==null)h='<div class="ps2-state"><b>Bir '+nm+' adı yaz.</b><small>Yazdıkça sonuçlar görünür.</small></div>';
   else if(!cur.items.length)h=cur.partial?'<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Arama devam ediyor…</b></div>':'<div class="ps2-state"><b>"'+esc(cur.q)+'" için '+nm+' bulunamadı.</b><small>Yazımı kontrol et, daha kısa yaz ya da üstten başka arama türü seç.</small></div>';
+  else if(T==='match')h=cur.items.map((m,i)=>{const t=lgT(m.league||{}),g=m.goals||{},s=stat(m),lv=isLive(m),done=DONE.includes(s);
+      const time=lv?esc(String(m.fixture.status.elapsed||'')+"'"):done?'MS':new Date(m.fixture.date).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+      return `<div class="pr ps2-row ps2-match" data-pr="${i}"><span class="ps2-match-time${lv?' live':''}">${time}</span><div class="ps2-meta"><b>${esc(m.teams.home.name)} <span class="ps2-match-score">${g.home==null?'–':g.home+' - '+g.away}</span> ${esc(m.teams.away.name)}</b><small>${esc([t.country,t.name].filter(Boolean).join(' · '))}</small></div></div>`;}).join('');
   else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';
     // Görev 12: sonuç kartı ad, takım/kulüp, mevki ve ülkeyi ayrı satırlarda gösterir (bilgi kaynakta yoksa boş bırakılır).
     const meta=T==='player'?[p.team?trTeam(p.team):'',p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[p.team?trTeam(p.team):'','Teknik direktör']:T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
@@ -9075,7 +9088,8 @@ function renderSearch(){
     return `<div class="pr ps2-row" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div class="ps2-meta"><b>${esc(T==='team'?trTeam(p.name):p.name)}</b><small>${esc(meta.join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`;
     return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
   $('#psr').innerHTML=h;
-  if(cur.q)loadSearchTransfermarktPhotos(cur);
+  if(T==='match'){}
+  else if(cur.q)loadSearchTransfermarktPhotos(cur);
   else if(T==='player')loadSearchShowcasePlayers(cur);
   else loadSearchShowcaseEntities(cur);
   scheduleVisiblePlayerPrefetch(cur);
@@ -9137,6 +9151,7 @@ function dedupeSearchItems(items,type){
 }
 async function doSearch(){
   if(!cur||cur.kind!=='search'||!cur.q)return;
+  if(cur.type==='match'){cur.items=localMatchSearch(cur.q);cur.fastItems=[];cur.loading=false;cur.partial=false;cur.err='';renderSearch();return;}
   const my=cur,q=my.q,type=my.type,seq=++psSeq;
   my.loading=true;my.partial=false;my.err='';renderSearch();
   const path='/search?q='+encodeURIComponent(q)+'&type='+encodeURIComponent(type);
@@ -11192,7 +11207,7 @@ document.addEventListener('click',e=>{
   const pr=e.target.closest('[data-pr]');
   const sty=e.target.closest('[data-st]');
   if(sty&&cur&&cur.kind==='search'){psSeq++;cur.type=sty.dataset.st;cur.items=null;cur.fastItems=[];cur.err='';cur.raw=null;cur.partial=false;cur.loading=!!cur.q;if(cur.type==='league')loadLeagueLogos();if(cur.q.length>=1)doSearch();else renderSearch();return}
-  if(pr&&cur&&cur.kind==='search'&&cur.items){const it=cur.items[+pr.dataset.pr];if(!it)return;if(cur.type==='team')openTeam(JSON.stringify([it.id||'',it.code||'',it.name,trTeam(it.name),it.tsdb||'',it.af||'']));else if(cur.type==='league')openLeague(it.name,it.code,it);else if(cur.type==='referee')openRefereeProfile(it);else openPlayer(cur.type==='coach'?{...it,role:'coach'}:it);return}
+  if(pr&&cur&&cur.kind==='search'&&cur.items){const it=cur.items[+pr.dataset.pr];if(!it)return;if(cur.type==='match'){openMatch(String(it.fixture.id));return;}if(cur.type==='team')openTeam(JSON.stringify([it.id||'',it.code||'',it.name,trTeam(it.name),it.tsdb||'',it.af||'']));else if(cur.type==='league')openLeague(it.name,it.code,it);else if(cur.type==='referee')openRefereeProfile(it);else openPlayer(cur.type==='coach'?{...it,role:'coach'}:it);return}
   const goalOpenButton=e.target.closest('[data-goal-open-index]');
   if(goalOpenButton&&cur&&cur.kind==='match'){cur.goalOrgIndex=Number(goalOpenButton.dataset.goalOpenIndex);cur.goalOrgOpen=true;renderMatch();$('#sheet').scrollTop=0;return;}
   const goalBackButton=e.target.closest('[data-goal-analysis-back]');
@@ -13531,6 +13546,15 @@ html body #shBody .match-reference-events .match-event-row.goal .match-event-min
 .injury-status.active{background:#3a1f22;color:#ff9a9a;border:1px solid #ff6b6b44}
 .injury-status.done{background:#17301f;color:#8fe0a8;border:1px solid #3fd37f44}
 .player-injury-main>.injury-status+small{display:block}
+/* Madde 12: üst menüde yalnız büyüteç; ana sayfadaki geniş arama kutusu kaldırıldı (arama ekranında "Maçlar" türü var). */
+header .top .top-searchbar{flex:0 0 38px!important;width:38px!important;max-width:38px!important;min-width:38px!important;height:38px!important;padding:0!important;justify-content:center!important;border-radius:11px!important;margin-left:auto}
+header .top .top-searchbar svg{width:19px!important;height:19px!important;color:var(--tx,#e8f0e9)}
+header .top .top-searchbar .sr-only,.sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.subhead #q{display:none!important}
+.ps2-match{align-items:center}
+.ps2-match-time{flex:0 0 44px;text-align:center;font-size:12px;font-weight:800;color:#a9b9ae;background:#16211b;border-radius:8px;padding:5px 0}
+.ps2-match-time.live{color:#ff6b6b;background:#2e1717}
+.ps2-match-score{display:inline-block;margin:0 4px;padding:0 6px;border-radius:6px;background:#1d3a28;color:#dff5e6;font-variant-numeric:tabular-nums}
 .match-ht-score{font-style:normal;margin-left:8px;padding:1px 7px;border-radius:8px;background:#1d3a28;color:#bfeccd;letter-spacing:.02em}
 </style>
 <script id="skorhane-games-script-20261211">
