@@ -812,3 +812,18 @@ class PlayerMatchesTabDec18Tests(unittest.TestCase):
         self.assertNotIn("return 'Diğer müsabakalar'", html)
         self.assertIn("if(code)return 'code:'+code;return codeKeyByName.get(compNorm(nm))", html)
         self.assertIn("filter(m=>m&&playedIn(m)&&inSeason(m))", html)
+
+
+class PositionAttributesDec18Tests(unittest.TestCase):
+    """Madde 14: mevkiye özel özellikler, akran yüzdelik dilimlerinden; ölçülemeyenler puanlanmaz."""
+
+    def test_position_attributes(self):
+        r = node_json("position_attrs.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual([x[0] for x in r["rows"]], ["Bitiricilik", "Şut", "Pozisyon alma (xG)", "Hava topu", "Fizik (ikili mücadele)"])
+        self.assertEqual(r["rows"][0][1], "99")
+        self.assertIn("gol, isabetli şut", r["rows"][0][2])
+        self.assertIn("Topsuz koşu", r["missing"])
+        self.assertEqual(r["roles"], ["GK", "CB", "FB", "DM", "CM", "AM", "AM", "ST", "CB", "AM"])
+        self.assertTrue(r["lowEmpty"])
+        self.assertEqual(r["gk"], ["Şut kurtarma", "Hava topları", "Pas ve oyun kurma"])

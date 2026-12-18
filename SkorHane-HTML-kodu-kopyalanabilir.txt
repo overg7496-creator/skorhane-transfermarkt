@@ -9816,6 +9816,41 @@ function playerPeerTraits(pp){
   const weak=rows.filter(m=>m.percentile<=25).sort((a,b)=>a.percentile-b.percentile).slice(0,3).map(item);
   return {strong,weak,rows:rows.length,peers:Number(pp.peers)||0,minutes:Number(pp.minutes)||0,group:pp.group,code:pp.code,season:pp.season};
 }
+// Madde 14 (18 Ara): mevkiye özel oyuncu özellikleri. Her özellik, oyuncunun aynı ligde aynı mevki grubundaki oyunculara göre
+// (bu sezon, 90 dakika başına) yüzdelik dilimlerinin ortalamasıdır; hangi istatistiklerden hesaplandığı her satırda yazar.
+// Sağlayıcıda karşılığı olmayan özellikler (hız, dayanıklılık, refleks…) puanlanmaz, "ölçülemiyor" olarak listelenir.
+const POS_ATTR_LABEL={goals:'gol',assists:'asist',key_passes:'kilit pas',xg:'xG',xa:'xA',shots:'şut',shots_on_target:'isabetli şut',dribbles:'çalım',tackles:'top çalma',interceptions:'top kesme',clearances:'uzaklaştırma',recoveries:'top kazanma',duels:'ikili mücadele',aerials:'hava topu',saves:'kurtarış',touches:'topla buluşma',passes:'pas',pass_accuracy:'pas isabeti'};
+const POS_ATTRS={
+  GK:{label:'Kaleci',attrs:[['Şut kurtarma',['saves']],['Hava topları',['aerials']],['Pas ve oyun kurma',['pass_accuracy','passes']]],missing:['Refleks','Pozisyon alma','Bire bir performansı']},
+  CB:{label:'Stoper',attrs:[['Müdahale',['tackles','interceptions']],['Hava topu',['aerials']],['Savunma pozisyonu',['clearances','interceptions']],['Güç (ikili mücadele)',['duels']],['Pas kalitesi',['pass_accuracy','passes']]],missing:['Markaj']},
+  FB:{label:'Bek / kanat bek',attrs:[['Savunma katkısı',['tackles','interceptions','recoveries']],['Hücum katkısı',['key_passes','xa','assists']],['Top taşıma',['dribbles','touches']]],missing:['Hız','Dayanıklılık','Orta']},
+  DM:{label:'Defansif orta saha',attrs:[['Top kazanma',['recoveries','tackles','interceptions']],['Pas',['pass_accuracy','passes']],['İkili mücadele',['duels','aerials']]],missing:['Pozisyon alma','Baskı altında oyun']},
+  CM:{label:'Merkez orta saha',attrs:[['Pas',['pass_accuracy','passes']],['Oyun görüşü (pas yaratıcılığı)',['key_passes','xa']],['Top kontrolü',['touches','dribbles']],['Şut',['shots','shots_on_target','xg']],['Top kazanma',['recoveries','tackles','interceptions']]],missing:['Tempo']},
+  AM:{label:'Ofansif orta saha / kanat',attrs:[['Dripling ve adam eksiltme',['dribbles']],['Yaratıcılık',['key_passes','xa','assists']],['Pas',['pass_accuracy','passes']],['Şut',['shots','shots_on_target','xg']]],missing:['Hız']},
+  ST:{label:'Santrfor',attrs:[['Bitiricilik',['goals','shots_on_target']],['Şut',['shots','shots_on_target']],['Pozisyon alma (xG)',['xg']],['Hava topu',['aerials']],['Fizik (ikili mücadele)',['duels']]],missing:['Topsuz koşu']}
+};
+function playerRoleFromPosition(pos,group){
+  const t=String(pos||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ı/g,'i');
+  if(/kaleci|goalkeeper|\bgk\b/.test(t))return 'GK';
+  if(/stoper|centre.?back|center.?back|\bcb\b/.test(t))return 'CB';
+  if(/bek|full.?back|wing.?back|left.?back|right.?back|\b(lb|rb|lwb|rwb)\b/.test(t))return 'FB';
+  if(/defansif orta|defensive mid|\bdm\b|\bcdm\b/.test(t))return 'DM';
+  if(/ofansif orta|attacking mid|kanat|winger|\b(am|cam|lw|rw|lm|rm)\b|left mid|right mid|sol orta|sag orta/.test(t))return 'AM';
+  if(/santrfor|forvet|centre.?forward|center.?forward|striker|second striker|ikinci forvet|\b(st|cf)\b/.test(t))return 'ST';
+  if(/orta saha|midfield|\bcm\b/.test(t))return 'CM';
+  return {GK:'GK',DEF:'CB',MID:'CM',FWD:'ST'}[String(group||'')]||'';
+}
+function positionAttributesHTML(pp,pos){
+  if(!pp||!pp.available||!Array.isArray(pp.metrics)||!(Number(pp.minutes)>=450))return '';
+  const role=playerRoleFromPosition(pos||pp.position,pp.group),def=POS_ATTRS[role];if(!def)return '';
+  const byKey=new Map(pp.metrics.filter(m=>m&&Number(m.peersWithData)>=8&&m.percentile!=null&&Number.isFinite(Number(m.percentile))).map(m=>[m.key,m]));
+  const rows=def.attrs.map(([label,keys])=>{const ms=keys.map(k=>byKey.get(k)).filter(Boolean);if(!ms.length)return null;const pct=Math.round(ms.reduce((a,m)=>a+Number(m.percentile),0)/ms.length);return {label,pct,keys:ms.map(m=>m.key)}}).filter(Boolean);
+  if(!rows.length)return '';
+  const lg=resolveLeagueName('',pp.code),tone=p=>p>=75?'hi':p>=40?'mid':'lo';
+  return '<section class="player-overview-traits-card pos-attrs"><div class="player-overview-section-head"><div><b>Oyuncu Özellikleri · '+esc(def.label)+'</b><small>'+esc(lg)+' '+esc(String(pp.season||''))+' · aynı mevki grubundaki '+Number(pp.peers)+' oyuncuya göre yüzdelik dilim (90 dk başına; pas isabeti oran) · '+Number(pp.minutes).toLocaleString('tr-TR')+' dk</small></div><span class="player-overview-section-icon">◎</span></div>'
+    +'<div class="pos-attr-list">'+rows.map(r=>'<div class="pos-attr '+tone(r.pct)+'"><div class="pos-attr-top"><span>'+esc(r.label)+'</span><b>'+r.pct+'</b></div><div class="pos-attr-bar"><i style="width:'+Math.max(4,r.pct)+'%"></i></div><small>Hesap: '+esc(r.keys.map(k=>POS_ATTR_LABEL[k]||k).join(', '))+'</small></div>').join('')+'</div>'
+    +(def.missing.length?'<div class="pos-attr-missing">Ölçülemeyen: '+esc(def.missing.join(', '))+' — sağlayıcı bu özellikler için ölçülebilir veri yayımlamıyor; puan verilmedi.</div>':'')+'</section>';
+}
 function renderPeerAnalysisHTML(pp,fallbackHTML){
   const t=playerPeerTraits(pp);
   if(!t)return fallbackHTML;
@@ -10565,7 +10600,9 @@ function playerHTML(it,j,loadingStats,tab,f){
       }
     }
     const pickedMetrics=metricRows.slice(0,6);
-    if(pickedMetrics.length){
+    const posAttrs=positionAttributesHTML(cur.peerProfile,bio['Mevki']||it.pos);
+    if(posAttrs){h+=posAttrs;}
+    else if(pickedMetrics.length){
       const metricMax=Math.max(1,...pickedMetrics.map(m=>Math.abs(Number(m.average))));
       const metricValue=m=>{const value=Number(m.average),type=String(m.type||'').toLowerCase();return /percentage|fractionwithpercentage/.test(type)?(Math.abs(value)<=1?(value*100).toFixed(1)+'%':value.toFixed(1)+'%'):(Math.abs(value)>=100?value.toFixed(0):value.toFixed(2).replace(/0+$/,'').replace(/[.]$/,''));};
       const metricPoint=(index,ratio)=>{const angle=-Math.PI/2+(Math.PI*2*index/Math.max(3,pickedMetrics.length));return (100+Math.cos(angle)*68*ratio).toFixed(1)+','+(100+Math.sin(angle)*68*ratio).toFixed(1)};
@@ -13579,6 +13616,14 @@ header .top .top-searchbar .sr-only,.sr-only{position:absolute!important;width:1
 .ps2-match-time{flex:0 0 44px;text-align:center;font-size:12px;font-weight:800;color:#a9b9ae;background:#16211b;border-radius:8px;padding:5px 0}
 .ps2-match-time.live{color:#ff6b6b;background:#2e1717}
 .ps2-match-score{display:inline-block;margin:0 4px;padding:0 6px;border-radius:6px;background:#1d3a28;color:#dff5e6;font-variant-numeric:tabular-nums}
+.pos-attr-list{display:grid;gap:10px;margin-top:6px}
+.pos-attr-top{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
+.pos-attr-top b{font-size:15px;font-variant-numeric:tabular-nums}
+.pos-attr-bar{height:6px;border-radius:4px;background:#ffffff14;margin:4px 0 3px;overflow:hidden}
+.pos-attr-bar i{display:block;height:100%;border-radius:4px;background:#5fd38d}
+.pos-attr.mid .pos-attr-bar i{background:#e8c25a}.pos-attr.lo .pos-attr-bar i{background:#e8786c}
+.pos-attr small{color:#8d9b91;font-size:10.5px}
+.pos-attr-missing{margin-top:10px;font-size:11px;color:#8d9b91;border-top:1px dashed #ffffff1f;padding-top:8px}
 .career-nat-flag{width:28px;height:20px;object-fit:cover;border-radius:4px;box-shadow:0 0 0 1px #ffffff26;flex:none;vertical-align:middle;margin-right:6px}
 .match-ht-score{font-style:normal;margin-left:8px;padding:1px 7px;border-radius:8px;background:#1d3a28;color:#bfeccd;letter-spacing:.02em}
 </style>
