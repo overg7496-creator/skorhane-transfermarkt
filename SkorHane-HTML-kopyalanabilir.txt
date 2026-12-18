@@ -1443,6 +1443,46 @@ function isNationalCupLeague(L){
   if(/\b(qatar uae|uae qatar)\b/.test(t))return false;
   return !/\b(women|woman|w|kadin|femenil|feminin|ladies|u\d{2}|youth|junior|futsal|beach|world|asian|asia|africa|african|club championship|champions|nations|gold|friendly|libertadores|sudamericana|concacaf|afc|caf|uefa|fifa|asean|shopee|reserve|reserves|amateur|university|college|regional|cosafa|gulf|arab|international|intercontinental|premier league international)\b/.test(t);
 }
+// Ana sayfa sıralaması (18 Ara görevi, madde 4): kupalar artık otomatik en üste çıkmaz. Sıra, lig/turnuvanın önem derecesi,
+// ülke önceliği ve organizasyon türüne göre hesaplanır (küçük değer = üstte). Süper Lig her zaman ilk, sonra Premier Lig,
+// sonra diğer büyük dört lig, sonra UEFA kulüp ve büyük millî takım turnuvaları, Ziraat Türkiye Kupası, Suudi Pro Lig ve
+// diğer değerli ligler; büyük ülkelerin kupaları bunların ardından; önemsiz ülke kupaları aynı ülke seviyesindeki liglerin
+// altında kalır. Kullanıcının favori ligleri (kendi seçimi) yine en üsttedir. "Yalnız önemliler" filtresi rank() ile aynı kalır.
+const HOME_COUNTRY_TIER=[['turkiye','turkey'],['ingiltere','england'],['ispanya','spain'],['almanya','germany'],['italya','italy'],['fransa','france'],
+  ['suudi','saudi'],['portekiz','portugal'],['hollanda','netherlands'],['belcika','belgium'],['brezilya','brazil'],['arjantin','argentina'],['abd','usa','united states'],
+  ['iskocya','scotland'],['yunanistan','greece'],['avusturya','austria'],['isvicre','switzerland'],['danimarka','denmark'],['hirvatistan','croatia'],['sirbistan','serbia'],
+  ['cekya','czech'],['polonya','poland'],['romanya','romania'],['meksika','mexico'],['japonya','japan'],['guney kore','korea'],['rusya','russia'],['ukrayna','ukraine'],
+  ['kolombiya','colombia'],['uruguay'],['sili','chile'],['katar','qatar'],['bae','emirates','uae'],['misir','egypt'],['fas','morocco'],['isvec','sweden'],['norvec','norway']];
+function homeCountryTier(L){
+  const country=nk(L&&(L.country||L.country_name||L.countryName)||'');if(!country)return 99;
+  const i=HOME_COUNTRY_TIER.findIndex(list=>list.some(x=>country===x||country.includes(x)));return i<0?60:i;
+}
+function homeLeagueOrder(L){
+  const code=String(L&&(L.code||L.slug)||'').toLowerCase(),name=nk(L&&L.name||''),hay=code+' '+name+' '+nk(L&&(L.country||'')||'');
+  const fixed={'tur.1':0,'eng.1':10,'esp.1':20,'ger.1':21,'ita.1':22,'fra.1':23};
+  if(fixed[code]!=null)return fixed[code];
+  const r=rank(L);
+  // Kod gelmeyen kayıtlar (ör. SportScore) ad/ülke eşleşmesiyle aynı yere düşer.
+  if(r===0)return 0;
+  const byRank={2:10,3:20,4:21,5:22,6:23};if(byRank[r]!=null&&!isNationalCupLeague(L))return byRank[r];
+  const uk=uefaKind(L);if(uk)return {ucl:30,uel:31,uecl:32}[uk];
+  if(/fifa\.world|\bworld cup\b|dunya kupasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d|club/.test(hay))return 29;
+  if(/uefa\.euro\b|european championship|avrupa sampiyonasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d/.test(hay))return 29;
+  if(isTurkishCupLeague(L))return 33;
+  if(code==='ksa.1'||r===10)return 40;
+  if(code==='por.1'||r===7)return 41;
+  if(code==='ned.1'||r===8)return 42;
+  if(/nations league|uluslar ligi/.test(hay))return 43;
+  if(code==='tur.2'||r===1)return 44;
+  if(/libertadores|club world cup|kulupler dunya/.test(hay))return 45;
+  const tier=homeCountryTier(L),cup=isNationalCupLeague(L);
+  // Büyük beş lig ülkesinin ulusal kupaları (FA Cup, Copa del Rey, DFB-Pokal, Coppa Italia, Coupe de France)
+  if(cup&&tier>=1&&tier<=5)return 46;
+  if(code==='bel.1'||r===9)return 47;
+  // Diğerleri: ülke seviyesine göre; aynı ülke seviyesinde lig kupadan önce gelir; bilinmeyen ülke/kupa en altta.
+  const minor=/\b(women|womens|woman|kadin|kadinlar|u ?\d\d|youth|genclik|junior|reserve|reserves|friendly|hazirlik|futsal|amateur)\b/.test(hay.replace(/'/g,' '))?80:0;
+  return 100+tier*2+(cup?1:0)+minor;
+}
 function isFavLeagueKey(k){for(const x of state.favLeagues)if(sameFavLeague(x,k))return true;return false}
 function removeFavLeagueKey(k){[...state.favLeagues].forEach(x=>{if(sameFavLeague(x,k))state.favLeagues.delete(x)})}
 function leagueFavKey(L){const t=lgT(L||{});return (t.country||'')+'|'+t.name}
@@ -2170,6 +2210,16 @@ async function load(silent){
     $('#list').innerHTML='<div class="empty">Dünyadaki maçlar yükleniyor…</div>';renderTabs();$('#cnt').textContent='';
   }
   const fails=[],progressive=[];
+  // Madde 5 (18 Ara): Aşamalı çizim, öncelikli ligleri (Süper Lig, Premier Lig…) taşıyan 0. parça gelmeden başlamaz; aksi halde
+  // önce hızlı gelen alt lig/kupa parçaları çiziliyor, sonra büyük ligler üste eklenip liste sıçrıyordu. 0. parça 3,5 sn içinde
+  // gelmezse (yavaş kaynak) gelenler yine gösterilir; boş ekranda beklenmez. Eski günün geç yanıtları loadSeq ile atılır.
+  let primaryArrived=false,progressiveTimer=null;
+  const paintProgressive=()=>{
+    if(my!==loadSeq||!progressive.length||ymd(state.date)!==day)return;
+    state.data=dedupe(progressive);state.loadedAt=Date.now();state.partial=0;
+    syncLiveMinutes(state.data);render();dismissSplash();
+  };
+  if(!cachedEntry&&!silent)progressiveTimer=setTimeout(()=>{progressiveTimer=null;if(!primaryArrived)paintProgressive();},3500);
   // Parça bazlı yenileme: her parçanın son satırları tutulur. Sessiz (otomatik) yenilemede yalnızca canlı /
   // başlamak üzere maç içeren parçalar her seferinde, diğerleri dakikada bir istenir.
   if(state.partDay!==day){state.partDay=day;state.partRows={};state.partAt={};}
@@ -2193,10 +2243,10 @@ async function load(silent){
         }
         state.partRows[i]=out.slice();state.partAt[i]=Date.now();
         // Aşamalı gösterim: ilk gelen kaynak hemen çizilir, yavaş kaynaklar beklenmez.
-        if(!cachedEntry&&!silent&&out.length){
-          progressive.push(...out);
-          state.data=dedupe(progressive);state.loadedAt=Date.now();state.partial=0;
-          syncLiveMinutes(state.data);render();dismissSplash();
+        if(!cachedEntry&&!silent){
+          if(i===0)primaryArrived=true;
+          if(out.length)progressive.push(...out);
+          if(primaryArrived||!progressiveTimer)paintProgressive();
         }
         return out;
       }catch(error){
@@ -2206,6 +2256,7 @@ async function load(silent){
         usedPrevForFail=false;return null;
       }
     }));
+    if(progressiveTimer){clearTimeout(progressiveTimer);progressiveTimer=null;}
     if(my!==loadSeq)return;
     state.loading=false;
     const ok=res.filter(Boolean);
@@ -2419,16 +2470,15 @@ function render(){
   const lgKey=L=>{const t=lgT(L);return (t.country||'')+'|'+t.name};
   const lgOf=arr=>(arr.find(m=>m.league.code)||arr[0]).league;   // ESPN kaydı varsa onu kullan (puan durumu bağlantısı, sıralama)
   ms.forEach(m=>{scrubMatchPlaceholders(m);const k=lgKey(m.league);(groups[k]=groups[k]||[]).push(m)});
-  // Görev 13 sıralama kuralı: 1) Ziraat Türkiye Kupası  2) diğer ülkelerin resmî ulusal kupaları (en erken başlama saatine göre)
-  // 3) geri kalan her şey eski düzeninde (favori ligler, UEFA, ligler). Seçili her tarihte aynı kural uygulanır.
-  const cupTier=k=>{const L=lgOf(groups[k]);return isTurkishCupLeague(L)?0:isNationalCupLeague(L)?1:2};
+  // Madde 4 (18 Ara): kupalar otomatik en üste çıkmaz; favori ligler, sonra homeLeagueOrder (önem derecesi) belirler.
   const firstKick=k=>Math.min(...groups[k].map(m=>Date.parse(m.fixture&&m.fixture.date)||Infinity));
+  const orderOf={};for(const k of Object.keys(groups))orderOf[k]=homeLeagueOrder(lgOf(groups[k]));
   const keys=Object.keys(groups).sort((a,b)=>{
-    const ca=cupTier(a),cb=cupTier(b);if(ca!==cb)return ca-cb;
-    if(ca===1){const d=firstKick(a)-firstKick(b);if(d)return d;}
     const fa=isFavLeagueKey(a)?0:1,fb=isFavLeagueKey(b)?0:1;if(fa!==fb)return fa-fb;
+    const oa=orderOf[a],ob=orderOf[b];if(oa!==ob)return oa-ob;
     const A=lgOf(groups[a]),B=lgOf(groups[b]),ra=rank(A),rb=rank(B);
     if(ra!==rb)return ra-rb;
+    {const d=firstKick(a)-firstKick(b);if(d)return d;}
     const ta=lgT(A),tb=lgT(B);return ((ta.country||'~')+ta.name).localeCompare((tb.country||'~')+tb.name,'tr');
   });
   $('#cnt').textContent=ms.length+' maç · '+Object.keys(groups).length+' lig';
@@ -3652,9 +3702,12 @@ function evHTML(m,view){
     else if(t==='card'){const kind=matchEventCardKind(e),label=kind==='second-yellow'?'İkinci Sarı Kart':kind==='red'?'Kırmızı Kart':kind==='yellow'?'Sarı Kart':'Kart',reasonTR=trEventText(e.reason||e.comments||'');title=link(name,team,p.position,'event-player-white')||esc(label);sub=esc(label+(reasonTR&&reasonTR!==label?' · '+reasonTR:''));}
     else {const detail=eventDetailTR(e.detail||e.reason||e.comments||e.type||e.event_type||'')||'Maç olayı';title=link(name,team,p.position,'')||esc(detail);sub=name?esc(eventDetailTR(e.detail||e.reason||e.comments||'')):'';}
     const photo=eventPhoto(displayActor,displayName),half=item.minute!=null&&wentToExtraTime&&item.minute>105?'Uzatma · 2. Devre':item.minute!=null&&wentToExtraTime&&item.minute>90?'Uzatma · 1. Devre':item.minute!=null&&item.minute>45?'İkinci Yarı':'İlk Yarı';
-    let separator='';if(half!==currentHalf){currentHalf=half;separator=`<div class="match-half-divider"><span>${half}</span></div>`;}
+    // Madde 8: ikinci yarı başlığında devre arası skoru (yalnız ilk yarı golleri eksiksiz çözüldüyse; aksi halde skor yazılmaz).
+    let separator='';if(half!==currentHalf){const htText=half==='İkinci Yarı'&&currentHalf==='İlk Yarı'&&!scoreBroken?(()=>{const fh=goalItems.filter(g=>g.minute!=null&&g.minute<=45);if(fh.some(g=>!g.scoreText))return '';const last=fh[fh.length-1];return last?last.scoreText:'0–0'})():'';currentHalf=half;separator=`<div class="match-half-divider"><span>${half}${htText?` <em class="match-ht-score">İY ${esc(htText)}</em>`:''}</span></div>`;}
     const eventMarker=evIcon(e),scoreBadge=t==='goal'&&item.scoreText&&!isFailedGoalEvent(e)?`<strong class="match-goal-score">${esc(item.scoreText)}</strong>`:'',goalAction=goalIndex>=0?` data-goal-open-index="${goalIndex}" role="button" tabindex="0" aria-label="Gol organizasyonunu aç: ${esc(name||'Gol')}"`:'';
-    return separator+`<div class="match-event-row ${side} ${t}"${goalAction}><span class="match-event-minute">${minute}'</span><span class="match-event-icon">${eventMarker}</span>${photo}<div class="match-event-copy"><b class="match-event-line"><span class="match-event-name">${title||'—'}</span>${scoreBadge}</b>${sub?`<small class="match-event-sub">${sub}</small>`:''}</div></div>`;
+        // Madde 8: dakika ana sayı ve uzatma ayrı gösterilir (90+3 → "90'" ve yeşil "+3").
+    const minuteParts=String(minute).match(/^(\d+)\+(\d+)$/),minuteHTML=minuteParts?`<b>${minuteParts[1]}</b><i>+${minuteParts[2]}</i><b>'</b>`:minute==='—'?'<b>—</b>':`<b>${esc(minute)}'</b>`;
+    return separator+`<div class="match-event-row ${side} ${t}"${goalAction}><span class="match-event-minute${minuteParts?' has-extra':''}" aria-label="${esc(minuteParts?minuteParts[1]+'. dakika, uzatma '+minuteParts[2]:minute+'. dakika')}">${minuteHTML}</span><span class="match-event-icon">${eventMarker}</span>${photo}<div class="match-event-copy"><b class="match-event-line"><span class="match-event-name">${title||'—'}</span>${scoreBadge}</b>${sub?`<small class="match-event-sub">${sub}</small>`:''}</div></div>`;
   }).join('');
   return pressure+timeline+`<section class="match-reference-events"><div class="match-events-heading"><h3>Maç Olayları</h3><div><b>${esc(home.name||'')}</b><span>·</span><b>${esc(away.name||'')}</b></div></div>${rows}</section>`;
 }
@@ -5656,15 +5709,32 @@ async function loadMatchAbsences(view){
   }
 }
 
+// Madde 9 (18 Ara): Maç önü eksik/cezalı nedenleri tamamen Türkçe. Önce tam eşleşme sözlüğü, sonra "parça + tür" kalıpları
+// (kırık, yırtık, sakatlık, ameliyat…). Çeviride İngilizce sözcük kalırsa yanlış/yarım çeviri gösterilmez: hastalıksa
+// "Hastalık", değilse "Sakatlık" yazılır (gerçek neden uydurulmaz, yanlış çevrilmez).
+const ABSENCE_EXACT={"missing fixture":"Maça çıkamayacak","questionable":"Belirsiz","doubtful":"Şüpheli","inactive":"Kadro dışı","not in squad":"Kadro dışı","suspended":"Cezalı","suspension":"Cezalı","yellow cards":"Sarı kart cezası","yellow card":"Sarı kart cezası","yellow card suspension":"Sarı kart cezası","accumulated yellow cards":"Sarı kart cezası","red card":"Kırmızı kart cezası","red card suspension":"Kırmızı kart cezası","second yellow":"İkinci sarıdan ceza","second yellow card":"İkinci sarıdan ceza","injury":"Sakatlık","injured":"Sakatlık","unknown injury":"Sakatlık","other":"Diğer","coach's decision":"Teknik karar","coaches decision":"Teknik karar","coach decision":"Teknik karar","national team":"Millî takım görevi","international duty":"Millî takım görevi","personal reasons":"Kişisel nedenler","family reasons":"Ailevi nedenler","rest":"Dinlendirme","virus":"Virüs","surgery":"Ameliyat","fitness":"Kondisyon eksikliği","lack of fitness":"Kondisyon eksikliği","lack of match fitness":"Kondisyon eksikliği","illness":"Hastalık","ill":"Hastalık","sick":"Hastalık","knock":"Darbe","minor knock":"Hafif darbe","concussion":"Beyin sarsıntısı","cruciate ligament rupture":"Çapraz bağ kopması","cruciate ligament tear":"Çapraz bağ kopması","torn cruciate ligament":"Çapraz bağ kopması","cruciate ligament injury":"Çapraz bağ sakatlığı","torn muscle fiber":"Kas lifi yırtığı","torn muscle bundle":"Kas demeti yırtığı","muscle fatigue":"Kas yorgunluğu","muscular problems":"Kas problemi","muscle problems":"Kas problemi","bruise":"Ezilme","fracture":"Kırık","covid-19":"Koronavirüs","corona virus":"Koronavirüs","coronavirus":"Koronavirüs","influenza":"Grip","flu":"Grip","quarantine":"Karantina","cold":"Soğuk algınlığı","stomach flu":"Mide gribi","infection":"Enfeksiyon","tonsillitis":"Bademcik iltihabı","pneumonia":"Zatürre","angina":"Boğaz enfeksiyonu","appendicitis":"Apandisit","appendectomy":"Apandisit ameliyatı","intestinal virus":"Bağırsak virüsü","mononucleation":"Mononükleoz","mononucleosis":"Mononükleoz","fever":"Ateş","dead leg":"Uyluk darbesi","strain":"Zorlanma","sprain":"Burkulma","contracture":"Kas kasılması","lumbago":"Bel tutulması","pubalgia":"Pubalji","tendonitis":"Tendinit","tendinitis":"Tendinit","inguinal hernia":"Kasık fıtığı","hernia":"Fıtık","bone edema":"Kemik ödemi","cut":"Kesik","laceration wound":"Kesik yara","laceration":"Kesik yara","overstretching":"Aşırı gerilme","sore muscles":"Kas ağrısı","muscle stiffness":"Kas sertliği","fatigue fracture":"Stres kırığı","stress fracture":"Stres kırığı","stress reaction of the bone":"Kemikte stres reaksiyonu","dental surgery":"Diş ameliyatı","nose surgery":"Burun ameliyatı","arthroscopy":"Artroskopi","heart problems":"Kalp problemi","acromioclavicular joint dislocation":"Omuz eklemi çıkığı","dislocation":"Çıkık","dislocated shoulder":"Omuz çıkığı","shoulder dislocation":"Omuz çıkığı","ligament stretching":"Bağ gerilmesi","inner ligament stretch of the knee":"Diz iç bağ gerilmesi","inflammation":"İltihap","inflammation of pubic bone":"Kasık kemiği iltihabı","pubic bone irritation":"Kasık kemiği tahrişi","stomach problems":"Mide problemi","abdominal problems":"Karın problemi","capsular injury":"Eklem kapsülü sakatlığı","cartilage damage":"Kıkırdak hasarı","meniscus damage":"Menisküs hasarı","bone bruise":"Kemik ezilmesi","heel spur":"Topuk dikeni","calf stiffness":"Baldır sertliği","hairline crack in foot":"Ayakta kılcal çatlak","hairline crack":"Kılcal çatlak","muscle injury":"Kas sakatlığı","muscle contusion":"Kas darbesi","edema in the knee":"Dizde ödem","inner knee ligament tear":"Diz iç bağ yırtığı","knee medial ligament tear":"Diz iç bağ yırtığı","inner ankle ligament tear":"Ayak bileği iç bağ yırtığı","syndesmosis ligament tear":"Sindesmoz bağı yırtığı","internal ligament strain":"İç bağ zorlanması","internal ligament tear":"İç bağ yırtığı","collateral ligament injury":"Yan bağ sakatlığı","knee collateral ligament strain":"Diz yan bağ zorlanması","knee collateral ligament tear":"Diz yan bağ yırtığı","double ligament tear":"Çift bağ yırtığı","torn muscle fiber in the adductor area":"Kasık bölgesinde kas lifi yırtığı","strain in the thigh and gluteal muscles":"Uyluk ve kalça kası zorlanması","lower leg fracture":"Alt bacak kırığı","capsule rupture":"Eklem kapsülü yırtığı","allergic reaction":"Alerjik reaksiyon","food poisoning":"Gıda zehirlenmesi","bronchitis":"Bronşit","herniated disc":"Bel fıtığı","toothache":"Diş ağrısı","malaria":"Sıtma","whiplash":"Boyun incinmesi","bursitis":"Bursit","pneumothorax":"Akciğer sönmesi","achilles heel problems":"Aşil problemi","flesh wound":"Yüzeysel yara","sciatica problems":"Siyatik problemi","circulation problems":"Dolaşım problemi","traffic accident":"Trafik kazası","bone marrow swelling":"Kemik iliği ödemi","herniated disk":"Bel fıtığı","partial damage to the cruciate ligament":"Çapraz bağda kısmi hasar","dislocation of the kneecap":"Diz kapağı çıkığı","overstretching of the syndesmotic ligament":"Sindesmoz bağı gerilmesi","physical discomfort":"Fiziksel rahatsızlık","exhaustion":"Yorgunluk","fatigue":"Yorgunluk","burnout":"Tükenmişlik","depression":"Psikolojik sorun","mental health":"Psikolojik sorun","doping ban":"Doping cezası","ban":"Ceza","club suspension":"Kulüp cezası","disciplinary":"Disiplin cezası"};
+const ABSENCE_PART=[["lateral ankle ligament","Ayak bileği dış bağı"],["ankle ligaments","Ayak bileği bağları"],["ankle ligament","Ayak bileği bağı"],["lateral knee ligament","Diz dış bağı"],["medial knee ligament","Diz iç bağı"],["knee ligaments","Diz bağları"],["knee ligament","Diz bağı"],["cruciate ligament","Çapraz bağ"],["collateral ligament","Yan bağ"],["medial ligament","İç bağ"],["internal ligament","İç bağ"],["syndesmosis ligament","Sindesmoz bağı"],["ankle joint","Ayak bileği eklemi"],["shoulder joint","Omuz eklemi"],["knee joint","Diz eklemi"],["toe joint","Ayak parmağı eklemi"],["kneecap","Diz kapağı"],["shinbone","Kaval kemiği"],["lower leg","Alt bacak"],["cervical spine","Boyun omurgası"],["plantar fascia","Ayak tabanı zarı"],["peroneus tendon","Peroneus tendonu"],["biceps tendon","Biseps tendonu"],["outer ligament","Dış bağ"],["inner ligament","İç bağ"],["syndesmotic ligament","Sindesmoz bağı"],["muscle fiber","Kas lifi"],["muscle bundle","Kas demeti"],["achilles tendon","Aşil tendonu"],["patellar tendon","Patella tendonu"],["hip flexor","Kalça fleksörü"],["pubic bone","Kasık kemiği"],["abdominal muscles","Karın kasları"],["abdominal muscle","Karın kası"],["gluteal muscles","Kalça kasları"],["thigh muscle","Uyluk kası"],["hamstring muscle","Arka adale"],["calf muscle","Baldır kası"],["adductor muscle","Kasık kası"],["sole of the foot","Ayak tabanı"],["lumbar vertebra","Bel omuru"],["lateral meniscus","Dış menisküs"],["medial meniscus","İç menisküs"],["nose bone","Burun kemiği"],["eye socket","Göz çukuru"],["tibia and fibula","Kaval ve baldır kemiği"],["metatarsal","Tarak kemiği"],["metacarpal","El tarak kemiği"],["fibula","Fibula"],["tibia","Kaval kemiği"],["collarbone","Köprücük kemiği"],["cheekbone","Elmacık kemiği"],["scaphoid","Skafoid kemiği"],["vertebra","Omur"],["spine","Omurga"],["pelvis","Leğen kemiği"],["pelvic","Leğen kemiği"],["meniscus","Menisküs"],["cartilage","Kıkırdak"],["ligaments","Bağlar"],["ligament","Bağ"],["tendon","Tendon"],["muscles","Kaslar"],["muscle","Kas"],["muscular","Kas"],["hamstring","Arka adale"],["ankle","Ayak bileği"],["knee","Diz"],["thigh","Uyluk"],["groin","Kasık"],["adductor","Kasık"],["calf","Baldır"],["back","Sırt"],["lower back","Bel"],["hip","Kalça"],["foot","Ayak"],["toe","Ayak parmağı"],["shoulder","Omuz"],["head","Kafa"],["achilles","Aşil"],["quadriceps","Ön adale"],["ribs","Kaburga"],["rib","Kaburga"],["wrist","El bileği"],["hand","El"],["finger","Parmak"],["thumb","Başparmak"],["elbow","Dirsek"],["arm","Kol"],["forearm","Ön kol"],["leg","Bacak"],["eye","Göz"],["neck","Boyun"],["heel","Topuk"],["shin","Kaval kemiği"],["nose","Burun"],["jaw","Çene"],["face","Yüz"],["facial","Yüz"],["chest","Göğüs"],["abdominal","Karın"],["stomach","Mide"],["heart","Kalp"],["arch","Ayak kemeri"],["bone","Kemik"],["joint","Eklem"],["skull","Kafatası"],["lung","Akciğer"],["kidney","Böbrek"],["hamstrings","Arka adale"]];
+const ABSENCE_KIND={injury:"sakatlığı",injuries:"sakatlığı",problem:"problemi",problems:"problemi",surgery:"ameliyatı",operation:"ameliyatı",strain:"zorlanması",sprain:"burkulması",tear:"yırtığı",torn:"yırtığı",rupture:"kopması",ruptured:"kopması",contusion:"darbesi",bruise:"ezilmesi",bruised:"ezilmesi",fracture:"kırığı",broken:"kırığı",fractured:"kırığı",pain:"ağrısı",inflammation:"iltihabı",irritation:"tahrişi",stiffness:"sertliği",edema:"ödemi",damage:"hasarı",knock:"darbesi",dislocation:"çıkığı",dislocated:"çıkığı",stretch:"gerilmesi",stretching:"gerilmesi",laceration:"kesiği",cut:"kesiği",spasm:"spazmı",cramp:"krampı",fatigue:"yorgunluğu",swelling:"şişliği",infection:"enfeksiyonu",crack:"çatlağı"};
 function trAbsenceReason(text){
   const v=String(text||"").trim();if(!v)return "";
-  const body={knee:"Diz",ankle:"Ayak bileği",hamstring:"Arka adale",thigh:"Uyluk",groin:"Kasık",calf:"Baldır",muscle:"Kas",muscular:"Kas",back:"Sırt",hip:"Kalça",foot:"Ayak",toe:"Ayak parmağı",shoulder:"Omuz",head:"Kafa",achilles:"Aşil",adductor:"Kasık",quadriceps:"Ön adale",rib:"Kaburga",wrist:"Bilek",hand:"El",elbow:"Dirsek",leg:"Bacak",eye:"Göz",neck:"Boyun",heel:"Topuk",shin:"Kaval kemiği",cruciate:"Çapraz bağ",ligament:"Bağ",tendon:"Tendon",meniscus:"Menisküs",knock:"Darbe",illness:"Hastalık",ill:"Hastalık",fever:"Ateş",concussion:"Beyin sarsıntısı",broken:"Kırık",fracture:"Kırık",unknown:"Bilinmeyen",torn:"Yırtık"};
-  const exact={"missing fixture":"Maça çıkamayacak","questionable":"Belirsiz","doubtful":"Şüpheli","inactive":"Kadro dışı","suspended":"Cezalı","suspension":"Ceza","yellow cards":"Sarı kart cezası","yellow card":"Sarı kart cezası","red card":"Kırmızı kart cezası","second yellow":"İkinci sarıdan ceza","injury":"Sakatlık","injured":"Sakatlık","other":"Diğer","coach's decision":"Teknik kararı","coaches decision":"Teknik kararı","national team":"Milli takımda","international duty":"Milli takım görevi","personal reasons":"Kişisel nedenler","rest":"Dinlendirme","virus":"Virüs","surgery":"Ameliyat","fitness":"Form eksikliği","illness":"Hastalık","knock":"Darbe","concussion":"Beyin sarsıntısı","cruciate ligament rupture":"Çapraz bağ kopması","cruciate ligament tear":"Çapraz bağ kopması","torn muscle fiber":"Kas lifi yırtığı","muscle fatigue":"Kas yorgunluğu","bruise":"Ezik","fracture":"Kırık","covid-19":"COVID-19"};
-  const k=v.toLowerCase();if(exact[k])return exact[k];
-  const m=k.match(/^(.+?)\s+(injury|problems?|surgery|strain|sprain|tear|contusion|rupture|pain|fracture|inflammation|bruise)$/);
-  if(m){const kind={injury:"sakatlığı",problem:"problemi",problems:"problemi",surgery:"ameliyatı",strain:"zorlanması",sprain:"burkulması",tear:"yırtığı",contusion:"darbesi",rupture:"kopması",pain:"ağrısı",fracture:"kırığı",inflammation:"iltihabı",bruise:"ezik"}[m[2]];const parts=m[1].split(/\s+/).map(w=>body[w]||"").filter(Boolean);if(parts.length&&kind)return parts.join(" ")+" "+kind;}
-  if(body[k])return body[k]+" sakatlığı";
-  return /^[\x00-\x7f]+$/.test(v)&&/[a-z]{3}/i.test(v)?v.split(/\s+/).map(w=>body[w.toLowerCase()]||w).join(" "):v;
+  if(/[çğıöşüÇĞİÖŞÜ]/.test(v))return v;
+  const k0=v.toLowerCase().replace(/[’`]/g,"'").replace(/\s+/g," ").trim();if(ABSENCE_EXACT[k0])return ABSENCE_EXACT[k0];
+  const k=k0.replace(/^(left|right|minor|slight|mild|severe|partial|small)\s+/g,"").replace(/^(left|right|minor|slight)\s+/,"").trim();
+  if(ABSENCE_EXACT[k])return ABSENCE_EXACT[k];
+  const partOf=str=>{const t=String(str||"").replace(/^(the|a|an|his|left|right|lower|upper|inner|outer)\s+/g,"").replace(/^(left|right)\s+/,"").trim();const hit=ABSENCE_PART.find(([en])=>t===en);return hit?hit[1]:""};
+  const cap=s=>s?s.charAt(0).toLocaleUpperCase("tr-TR")+s.slice(1):s;
+  let m;
+  // "torn ankle ligaments", "broken nose bone", "bruised ribs"
+  if((m=k.match(/^(torn|broken|bruised|fractured|ruptured|dislocated)\s+(.+)$/))){const p=partOf(m[2]);if(p)return cap(p+" "+ABSENCE_KIND[m[1]]);}
+  // "injury to the ankle", "inflammation of the knee", "strain in the thigh", "tear of the lateral meniscus", "bruise on ankle"
+  if((m=k.match(/^(injury|inflammation|strain|tear|bruise|edema|irritation|pain|problems?|fracture|surgery|contusion|stretch)\s+(?:to|of|in|on)\s+(?:the\s+)?(.+)$/))){const p=partOf(m[2]);if(p)return cap(p+" "+ABSENCE_KIND[m[1]]);}
+  // "<part> injury|problems|fracture|…" (en uzun parça önce)
+  for(const [en,tr] of ABSENCE_PART){
+    if(k.startsWith(en+" ")){const rest=k.slice(en.length+1).trim();const kind=rest.split(/\s+/);if(kind.length<=2){const last=kind[kind.length-1];const adj=kind.length===2?kind[0]:"";if(ABSENCE_KIND[last]&&(!adj||ABSENCE_KIND[adj]||adj==="muscle"))return cap(tr+(adj==="muscle"?" kası":"")+" "+ABSENCE_KIND[last]);}}
+  }
+  if(/suspen|\bban\b|banned|card|disciplin|sperre/.test(k))return /second yellow|yellow.?red/.test(k)?"İkinci sarıdan ceza":/yellow/.test(k)?"Sarı kart cezası":/red/.test(k)?"Kırmızı kart cezası":"Cezalı";
+  const ill=/(virus|flu\b|influenza|\bcold\b|fever|\bill\b|illness|sick|infection|covid|corona|pneumonia|angina|tonsil|stomach|intestin|bronch|gastro|appendic|disease|cancer|tumou?r|malaria|poison|allerg|toothache|dental)/.test(k);
+  return ill?"Hastalık":"Sakatlık";
 }
 function matchPreMatchAvailabilityHTML(m,view){
   if(!NS.includes(stat(m)))return "";
@@ -5674,7 +5744,7 @@ function matchPreMatchAvailabilityHTML(m,view){
   const side=(label,rows)=>"<div class=\"match-pre-absence-side\"><b>"+label+"</b>"+(rows&&rows.length?rows.map(row=>{
     const suspended=row.status==="suspended";
     const mark=suspended?'<svg viewBox="0 0 16 20" aria-hidden="true"><rect x="2" y="1" width="12" height="18" rx="2" fill="#e64b4b"/></svg>':'<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#ed6a74"/><path d="M9 4v10M4 9h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
-    return "<div class=\"match-pre-absence-player\">"+mark+"<span><b>"+esc(row.name)+"</b><small>"+esc(trAbsenceReason(row.reason)|| (suspended?"Cezalı":"Sakatlık"))+"</small></span></div>";
+    return "<div class=\"match-pre-absence-player\">"+mark+"<span><b>"+esc(row.name)+"</b><small>"+esc((r=>suspended&&/^(Sakatlık|Hastalık|)$/.test(r)?"Cezalı":r||"Sakatlık")(trAbsenceReason(row.reason)))+"</small></span></div>";
   }).join(""):"<small>Bu takım için doğrulanmış eksik kaydı yok.</small>")+"</div>";
   return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"match-pre-absence-grid\">"+side(m.teams.home.name,data.home||[])+side(m.teams.away.name,data.away||[])+"</div><small class=\"match-pre-absence-note\">Kaynak: Transfermarkt oyuncu sakatlık ve ceza kayıtları.</small></section>";
 }
@@ -5981,7 +6051,8 @@ function skMorphAttrs(a,b){
   for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
 }
 function skMorphChildren(from,to){
-  const fk=[...from.childNodes],tk=[...to.childNodes];
+  // Sekme geçişindeki çıkan içerik kopyası (match-tab-ghost) canlı yenilemelerde silinmez; animasyon bitince kendisi kaldırılır.
+  const fk=[...from.childNodes].filter(n=>!(n.nodeType===1&&n.classList&&n.classList.contains('match-tab-ghost'))),tk=[...to.childNodes];
   const n=Math.max(fk.length,tk.length);
   for(let i=0;i<n;i++){
     const a=fk[i],b=tk[i];
@@ -6002,6 +6073,80 @@ function skPatchHTML(el,html){
   const tpl=document.createElement('template');tpl.innerHTML=html;
   try{skMorphChildren(el,tpl.content)}catch(_){el.innerHTML=html}
 }
+// Madde 7 (18 Ara): maç sekmeleri yatay ve animasyonlu geçer. Skor başlığı sabit kalır; yalnız sekme çubuğu (seçili sekme
+// görünür alana kayar, alt çizgi aynı yönde hareket eder) ve sekme içeriği kayar. Parmakla sağa/sola kaydırarak da sekme
+// değişir; dikey kaydırma ve içerideki yatay kaydırılabilir alanlar (saha, tablolar) bundan etkilenmez.
+const MATCH_TABS=[['ozet','Özet'],['kadro','Kadro'],['stat','İstatistik'],['iddaa','İddaa'],['h2h','İkili Rekabet'],['bilgi','Maç Bilgisi'],['puan','Puan Durumu']];
+const reduceMotion=()=>{try{return window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches}catch(_){return false}};
+function placeMatchTabInk(animate){
+  const bar=document.querySelector('#shBody .match-tabs');if(!bar)return;
+  const ink=bar.querySelector('.match-tab-ink'),on=bar.querySelector('[data-mt].on');if(!ink||!on)return;
+  if(!animate)ink.style.transition='none';
+  ink.style.width=on.offsetWidth+'px';ink.style.transform='translateX('+on.offsetLeft+'px)';if(cur)cur.inkPos={x:on.offsetLeft,w:on.offsetWidth};
+  if(!animate){void ink.offsetWidth;ink.style.transition='';}
+  const target=Math.max(0,on.offsetLeft-(bar.clientWidth-on.offsetWidth)/2);
+  if(Math.abs(bar.scrollLeft-target)>2){try{bar.scrollTo({left:target,behavior:animate&&!reduceMotion()?'smooth':'auto'})}catch(_){bar.scrollLeft=target}}
+}
+function afterMatchTabChange(){
+  if(!cur||cur.kind!=='match')return;
+  if(cur.tab==='h2h'&&!hasMatchH2HData(((cur.data||cur.base||{}).pitch||{}).h2h)&&!hasMatchH2HData(cur.h2h)&&!cur.h2hLoaded)loadMatchH2H(cur);
+  if(cur.tab==='stat'&&(cur.data||cur.base)){
+    const statMatch=cur.data||cur.base;
+    if((NS.includes(stat(statMatch))&&!cur.matchPreviewLoaded)||!matchHasPublishedStatistics(statMatch))loadMatchStatistics(cur,true);
+  }
+}
+function switchMatchTab(next,opts){
+  if(!cur||cur.kind!=='match'||cur.goalOrgOpen)return;
+  const keys=MATCH_TABS.map(x=>x[0]),from=keys.indexOf(cur.tab),to=keys.indexOf(next);if(to<0||next===cur.tab)return;
+  const dir=to>from?1:-1,viewport=document.querySelector('#shBody .match-tab-viewport'),oldPane=viewport&&viewport.querySelector('.match-tab-pane');
+  const offset=opts&&Number.isFinite(opts.offset)?opts.offset:0;
+  const ghost=oldPane&&!reduceMotion()?oldPane.cloneNode(true):null;
+  if(ghost){ghost.classList.add('match-tab-ghost');ghost.removeAttribute('data-pane');ghost.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));}
+  const startH=viewport?viewport.offsetHeight:0;
+  cur.tab=next;
+  if(cur.tab==='puan'&&cur.matchStErr){cur.matchStErr='';cur.matchStLoadedKey='';}
+  cur.inkSwitching=true;try{renderMatch();}finally{cur.inkSwitching=false;}
+  requestAnimationFrame(()=>placeMatchTabInk(true));
+  const vp=document.querySelector('#shBody .match-tab-viewport'),pane=vp&&vp.querySelector('.match-tab-pane');
+  if(ghost&&vp&&pane&&pane.animate){
+    vp.style.minHeight=Math.min(startH,window.innerHeight*1.5)+'px';
+    ghost.style.transform='translateX('+offset+'px)';
+    vp.appendChild(ghost);
+    const w=vp.clientWidth||window.innerWidth,dur=Math.max(160,280-Math.abs(offset)/w*120),ease='cubic-bezier(.22,.7,.2,1)';
+    const a1=ghost.animate([{transform:'translateX('+offset+'px)'},{transform:'translateX('+(-dir*w)+'px)'}],{duration:dur,easing:ease,fill:'forwards'});
+    pane.animate([{transform:'translateX('+(dir*w+offset)+'px)'},{transform:'translateX(0)'}],{duration:dur,easing:ease});
+    const done=()=>{ghost.remove();vp.style.minHeight='';};
+    a1.onfinish=done;setTimeout(done,dur+120);
+  }
+  afterMatchTabChange();
+}
+(function initMatchTabSwipe(){
+  const body=document.getElementById('shBody');if(!body||body.dataset.swipeInit)return;body.dataset.swipeInit='1';
+  let st=null;
+  const scrollableX=el=>{for(let n=el;n&&n!==body;n=n.parentElement){if(n.classList&&n.classList.contains('match-tab-viewport'))return false;if(n.scrollWidth>n.clientWidth+2){const ox=getComputedStyle(n).overflowX;if(ox==='auto'||ox==='scroll')return true}}return false};
+  body.addEventListener('touchstart',e=>{
+    st=null;if(!cur||cur.kind!=='match'||cur.goalOrgOpen||e.touches.length!==1)return;
+    const vp=e.target.closest&&e.target.closest('.match-tab-viewport');if(!vp||scrollableX(e.target))return;
+    const t=e.touches[0];st={x:t.clientX,y:t.clientY,t:Date.now(),axis:'',pane:vp.querySelector('.match-tab-pane'),dx:0};
+  },{passive:true});
+  body.addEventListener('touchmove',e=>{
+    if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(!st.axis){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;st.axis=Math.abs(dx)>Math.abs(dy)*1.25?'x':'y';}
+    if(st.axis!=='x')return;
+    e.preventDefault();
+    const keys=MATCH_TABS.map(x=>x[0]),i=keys.indexOf(cur.tab),edge=(dx>0&&i===0)||(dx<0&&i===keys.length-1);
+    st.dx=edge?dx/4:dx;if(st.pane)st.pane.style.transform='translateX('+st.dx+'px)';
+  },{passive:false});
+  const end=()=>{
+    if(!st)return;const s=st;st=null;if(s.axis!=='x'){return}
+    const keys=MATCH_TABS.map(x=>x[0]),i=keys.indexOf(cur.tab),w=(s.pane&&s.pane.parentElement&&s.pane.parentElement.clientWidth)||window.innerWidth;
+    const fast=Math.abs(s.dx)/Math.max(1,Date.now()-s.t)>0.45&&Math.abs(s.dx)>30;
+    const go=(Math.abs(s.dx)>w*0.22||fast)?(s.dx<0?i+1:i-1):i;
+    if(go!==i&&go>=0&&go<keys.length){if(s.pane)s.pane.style.transform='';switchMatchTab(keys[go],{offset:s.dx});}
+    else if(s.pane){const p=s.pane;if(p.animate&&s.dx)p.animate([{transform:'translateX('+s.dx+'px)'},{transform:'translateX(0)'}],{duration:180,easing:'ease-out'});p.style.transform='';}
+  };
+  body.addEventListener('touchend',end,{passive:true});body.addEventListener('touchcancel',end,{passive:true});
+})();
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
   const bodyEl=$('#shBody');
@@ -6029,7 +6174,7 @@ function renderMatch(){
     <div class="sb-s ${lv?'live':''}"><div class="big">${g.home==null?'-':g.home} - ${g.away==null?'-':g.away}</div>${htScore?`<div class="sb-ht">İY(${htScore.home}-${htScore.away})</div>`:''}<div class="sm">${esc(statusConfirmed?stText(s,m.fixture.date,m.fixture.id):'Durum doğrulanıyor…')}</div></div>
     <div class="sb-t" data-team="${esc(teamKey(m,'away'))}">${img(m.teams.away.logo)}<div>${esc(m.teams.away.name)}${redCardBadge(matchRedCardCount(m,'away'))}</div>${coachLine('away')}</div></div>
     ${belowScore}</div>`;
-  const tabs=cur.goalOrgOpen?'':[['ozet','Özet'],['kadro','Kadro'],['stat','İstatistik'],['iddaa','İddaa'],['h2h','İkili Rekabet'],['bilgi','Maç Bilgisi'],['puan','Puan Durumu']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-mt="${k}">${l}</div>`).join('');
+  const tabs=cur.goalOrgOpen?'':MATCH_TABS.map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-mt="${k}">${l}</div>`).join('')+'<i class="match-tab-ink" aria-hidden="true"'+(cur.inkPos?' style="width:'+cur.inkPos.w+'px;transform:translateX('+cur.inkPos.x+'px)"':'')+'></i>';
   let body='';
   try{
   if(!cur.data)body='<div class="empty">'+(cur.err?nice(cur.err):'Detaylar yükleniyor…')+'</div>';
@@ -6046,7 +6191,8 @@ function renderMatch(){
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   }catch(err){try{console.error('match tab render',cur.tab,err)}catch(_){}body='<div class="empty"><b>Bu sekme şu anda açılamadı.</b><p>Veri biçimi beklenmedik geldi.</p><button type="button" class="btn team-retry" data-match-tab-reload>Yeniden dene</button></div>'}
-  skPatchHTML(bodyEl,head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+body);
+  skPatchHTML(bodyEl,head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+'<div class="match-tab-viewport"><div class="match-tab-pane" data-pane="'+esc(cur.goalOrgOpen?'goal':cur.tab)+'">'+body+'</div></div>');
+  if(!cur.inkSwitching)placeMatchTabInk(false);
   if(cur.data&&!cur.stPrefetchStarted)setTimeout(()=>prefetchMatchStandings(cur),600);
   if(cur.goalOrgOpen&&cur.data)loadMatchGoalShots(cur);
   if(lv)startPitchLiveStream(cur);else stopPitchLiveStream(cur);
@@ -6584,7 +6730,7 @@ function openLeague(name,code,meta=null){
 function matchRedCardCount(m,side){
   const team=side==='home'?m&&m.teams&&m.teams.home:m&&m.teams&&m.teams.away;
   if(!team)return 0;
-  const fromTeam=Number(team.redCards||team.red_cards||0)||0;
+  const fromTeam=Math.max(Number(team.redCards||team.red_cards||0)||0,Number(team.listRedCards||0)||0);
   const events=Array.isArray(m&&m.events)?m.events:[];
   let fromEvents=0;
   for(const event of events){
@@ -11025,15 +11171,8 @@ document.addEventListener('click',e=>{
   if(retryMatchStats&&cur&&cur.kind==='match'){cur.matchStatsError='';loadMatchStatistics(cur,true);return;}
   const mt=e.target.closest('[data-mt]');
   if(mt&&cur&&cur.kind==='match'){
-    cur.tab=mt.dataset.mt;
-    if(cur.tab==='h2h'&&!hasMatchH2HData(((cur.data||cur.base||{}).pitch||{}).h2h)&&!hasMatchH2HData(cur.h2h)&&!cur.h2hLoaded)loadMatchH2H(cur);
-    if(cur.tab==='puan'&&cur.matchStErr){cur.matchStErr='';cur.matchStLoadedKey='';}
-    renderMatch();
-    if(cur.tab==='stat'&&(cur.data||cur.base)){
-      const statMatch=cur.data||cur.base;
-      if((NS.includes(stat(statMatch))&&!cur.matchPreviewLoaded)||!matchHasPublishedStatistics(statMatch))loadMatchStatistics(cur,true);
-    }
-    return;
+    if(mt.dataset.mt===cur.tab)return;
+    switchMatchTab(mt.dataset.mt,{viaTap:true});return;
   }
   const lhr=e.target.closest('[data-lhist-retry]');if(lhr&&cur&&cur.kind==='league'){cur.historyError='';loadLeagueHistory(cur);renderLeague();return}
   const leagueTab=e.target.closest('[data-ltab]');if(leagueTab&&cur&&cur.kind==='league'){cur.tab=leagueTab.dataset.ltab;renderLeague();if(cur.tab==='hafta'&&cur.pitchFixturesLoaded){const fs=cur.pitchFixtures||cur.data&&cur.data.fixtures||[],key=leagueSelectedWeek(fs);if(key&&cur.pitchWeekTeamKey!==key)loadPitchWeekTeam(cur,key)}return}
@@ -13346,6 +13485,19 @@ body.sg-open{overflow:hidden}
 .match-event-copy>small.match-event-sub{font-size:10.5px!important;color:#8d9b91!important;font-weight:500;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .match-event-sub .p-link{font-weight:600!important;color:#a9c6b2!important}
 .match-event-noassist{opacity:.75}
+/* Madde 8: dakika rozeti belirgin; uzatma dakikası ayrı renkte. */
+html body #shBody .match-reference-events .match-event-row .match-event-minute{display:inline-flex;align-items:baseline;gap:1px;font-size:12.5px!important;font-weight:800!important;color:#e9f3ec!important;background:#13201a!important;border:1px solid #ffffff1a;border-radius:9px;padding:1px 6px!important;line-height:1.35;letter-spacing:.01em;white-space:nowrap}
+html body #shBody .match-reference-events .match-event-row .match-event-minute b{font-weight:800}
+html body #shBody .match-reference-events .match-event-row .match-event-minute i{font-style:normal;font-size:10.5px;font-weight:800;color:#5fe08f}
+html body #shBody .match-reference-events .match-event-row.goal .match-event-minute{border-color:#3fd37f55}
+/* Madde 7: kayan sekmeler */
+#shBody .match-tabs{position:relative}
+#shBody .match-tabs .match-tab-ink{position:absolute;left:0;bottom:3px;height:3px;border-radius:3px;background:var(--acc,#35d662);transition:transform .28s cubic-bezier(.22,.7,.2,1),width .28s cubic-bezier(.22,.7,.2,1);pointer-events:none;width:0}
+#shBody .match-tab-viewport{position:relative;overflow:hidden;touch-action:pan-y pinch-zoom}
+#shBody .match-tab-pane{will-change:transform}
+#shBody .match-tab-ghost{position:absolute;top:0;left:0;width:100%;pointer-events:none}
+#shBody>.match-tab-viewport>.match-tab-pane>section{margin-left:10px!important;margin-right:10px!important}
+.match-ht-score{font-style:normal;margin-left:8px;padding:1px 7px;border-radius:8px;background:#1d3a28;color:#bfeccd;letter-spacing:.02em}
 </style>
 <script id="skorhane-games-script-20261211">
 (function(){
