@@ -850,6 +850,7 @@ class CoachProfileDec19Tests(unittest.TestCase):
         self.assertTrue(r["warn"])
         self.assertIn("159 maç · 127 G · 20 B · 12 M", r["total"])
         self.assertIn("Süper Lig 3×", r["kupalar"])
+        self.assertIn("Türkiye Süper Kupası 1×", r["kupalar"])
         self.assertNotIn("1992–93", r["kupalar"])
         self.assertIn("Futbolculuk dönemi", r["basarilar"])
         self.assertIn("Sezonun Teknik Direktörü", r["basarilar"])
@@ -867,3 +868,18 @@ console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.individual,g.items.m
         path.write_text(script, encoding="utf-8")
         out = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), [["player", "Galatasaray", False, ["Süper Lig|1992–93,1993–94"]], ["manager", "Galatasaray", False, ["Süper Lig|2022–23,2023–24", "Turkish Super Cup|2023"]], ["manager", "Individual", True, ["Süper Lig Manager of the Season|2022–23"]]])
+
+    def test_honours_real_shapes(self):
+        # Gerçek sayfa biçimleri (Guardiola/Mourinho/Sergen Yalçın): kapanmayan <p><b>, h4 kulüp başlığı, "Player" kalın paragraf, ikincilik.
+        script = r"""
+import fs from 'fs';
+const src=fs.readFileSync(process.argv[2],'utf8');
+const i=src.indexOf('function wikiHonoursParse(html)'),j=src.indexOf('async function wikiHonours(title)');
+const f=new Function(src.slice(i,j)+';return wikiHonoursParse;')();
+const html='<div class="mw-heading3"><h3>Manager</h3></div><p><b><a>Barcelona</a></b><br></p><ul><li>La Liga: 2008–09, 2009–10</li><li>Copa del Rey: 2008–09, 2011–12; runner-up: 2010–11</li></ul><p><b>Bayern Munich</b></p><ul><li>Bundesliga: 2013–14</li></ul><p><b>Player</b></p><p><b>Beşiktaş</b></p><ul><li>Süper Lig: 1991–92</li></ul><div class="mw-heading4"><h4>Porto</h4></div><ul><li>UEFA Cup: 2002–03</li></ul>';
+console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.items.map(x=>x.title+(x.place?'('+x.place+')':'')+'|'+x.years.join(','))])));
+"""
+        path = ROOT / "tests" / "js" / "honours_parse2.mjs"
+        path.write_text(script, encoding="utf-8")
+        out = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), [["manager", "Barcelona", ["La Liga|2008–09,2009–10", "Copa del Rey|2008–09,2011–12", "Copa del Rey(runner-up)|2010–11"]], ["manager", "Bayern Munich", ["Bundesliga|2013–14"]], ["player", "Beşiktaş", ["Süper Lig|1991–92"]], ["player", "Porto", ["UEFA Cup|2002–03"]]])
