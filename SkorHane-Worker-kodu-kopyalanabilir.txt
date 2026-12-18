@@ -12236,8 +12236,10 @@ async function rosterEspn(code, id, expectName = "") {
   }
   let list = j.athletes || [];
   if (list.length && list[0] && Array.isArray(list[0].items)) list = list.flatMap((g) => g.items || []);
-  const names = list.map(a => a.displayName || a.fullName || "").filter(Boolean);
-  const ph = await wikiPhotos(names);
+  // Error 1102: ESPN kimliği olan oyuncunun ESPN portresi zaten var; Wikipedia araması (oyuncu başına ayrı istek ve ayrıştırma)
+  // yalnız ESPN kimliği olmayanlar için yapılır.
+  const names = list.filter(a => a && a.id == null && !(a.headshot && a.headshot.href)).map(a => a.displayName || a.fullName || "").filter(Boolean);
+  const ph = names.length ? await wikiPhotos(names) : {};
   return list.map(a => {
     const name = a.displayName || a.fullName || "", espnPhoto = (a.headshot && a.headshot.href) || (a.id ? "https://a.espncdn.com/i/headshots/soccer/players/full/" + a.id + ".png" : ""), photo = espnPhoto || ph[name] || "";
       return { name, number: a.jersey || "", pos: normalizeRosterPos((a.position && (a.position.abbreviation || a.position.displayName)) || ""), age: a.age || "", nat: a.citizenship || "", espnPlayerId: a.id == null ? "" : String(a.id), photo, photos: [espnPhoto, ph[name]].filter((x,i,a)=>x&&a.indexOf(x)===i) };
@@ -13170,6 +13172,9 @@ async function pitchSeasonStatsStep(env, state) {
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
   const key = "pitch:cron-state:v2";
+  // Bölüm 8 teşhis: her tetiklemenin başlangıcı ayrı, küçük bir kayıtla işaretlenir (dakika başına 1 satır, 1 gün saklanır).
+  // Başlayan tetikleme sayısı ile durum kaydına ulaşan tik sayısı karşılaştırılarak kayıp oran ölçülür.
+  try { await persistPut(env, "pitch:cron-start:" + new Date().toISOString().slice(0, 16), { at: new Date().toISOString() }, 86400); } catch (_) {}
   let state = null;
   try { const st = await persistGet(env, key); state = st && st.body; } catch (_) {}
   if (!state || typeof state !== "object") state = { remaining: {}, i: 0, leagues: {} };
@@ -13186,7 +13191,7 @@ async function pitchCronTick(env) {
   const hist = Array.isArray(state.history) ? state.history : (state.history = []);
   const prevRun = hist[hist.length - 1];
   if (prevRun && prevRun.endAt && Date.parse(prevRun.endAt) > Date.parse(run.startAt)) state.overlaps = (Number(state.overlaps) || 0) + 1;
-  const pushRun = () => { if (hist[hist.length - 1] !== run) hist.push(run); if (hist.length > 90) hist.splice(0, hist.length - 90); };
+  const pushRun = () => { if (hist[hist.length - 1] !== run) hist.push(run); if (hist.length > 60) hist.splice(0, hist.length - 60); };
   if (state.tick % 2 === 0) queue.push(...backlog.slice(0, 1));
   // Sıra imleci yalnız gerçekten işlenen lig için ilerler. Eskiden 4 lig sıraya alınıp imleç 4 ilerliyordu; ilk lig maç işleyip
   // döngüden çıkınca kalan 3 lig hiç denenmeden atlanıyordu. Gerçek veri (15 Ara 08:40): 77 ligden yalnız 35'i bu durumda
@@ -13218,7 +13223,8 @@ async function pitchCronTick(env) {
     try {
       const year = await pitchCronSeasonYear(env, code);
       // Maç başına ~3 PitchAPI isteği (+ olası yeniden deneme); kalan bütçeye göre maç sayısı sınırlanır.
-      const room = Math.max(1, Math.min(6, Math.floor((BUDGET - used() - 6) / 4)));
+      // Error 1102 (CPU sınırı): bir tikte en fazla 3 maç ayrıştırılır (önceden 6). Canlı ölçümde tiklerin ~%35'i kayıt bırakmıyordu.
+      const room = Math.max(1, Math.min(3, Math.floor((BUDGET - used() - 6) / 4)));
       const r = await pitchIngestLeague(env, code, year, room);
       Object.assign(st, { year, season: r.season, completed: r.completed, stored: r.stored, ingested: r.ingested, remaining: r.remaining, failed: r.failed, error: r.failed ? (r.errors || [])[0] || "" : "" });
       if (r.ingested > 0) st.lastIngestAt = st.at;
@@ -14384,7 +14390,20 @@ export default {
         const rawOffset=Number(q.get("offset")||0),offset=Number.isInteger(rawOffset)&&rawOffset>=0?rawOffset:-1,rawLimit=Number(q.get("limit")||20),limit=Number.isInteger(rawLimit)&&rawLimit>=1&&rawLimit<=20?rawLimit:-1;
         if(!code||!team||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||offset<0||limit<0)return json({error:"Geçersiz takım istatistiği isteği."},400);
         const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
-        res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>{const body=await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:300}});
+        // Error 1102 kök neden (16 Ara canlı ölçüm: 24 eşzamanlı istekte 22'si 1102): bu uç her maç için PitchAPI'den 3 yanıt
+        // indirip Worker'da ayrıştırıyordu. Önce depodaki maç satırlarından PostgreSQL'de hesaplanmış sonuç kullanılır
+        // (sk_pitch_team_player_stats, ~0,2 sn, Worker'da yalnız aktarma). Depoda takımın maçı yoksa eski yola düşülür.
+        if(offset===0){
+          let stored=null;
+          try{stored=(await cached("pitch:team-stats-store:v1:"+code+":"+year+":"+pitchNorm(team),async()=>({body:await profileDbRpc(env,"sk_pitch_team_player_stats",{p_code:code,p_year:year,p_team:team}),ttl:300}))).body;}catch(_){stored=null}
+          if(stored&&Number(stored.totalMatches)>0&&Array.isArray(stored.players)){
+            let coverage=null;
+            try{const st=await persistGet(env,"pitch:cron-state:v2");const x=st&&st.body&&st.body.leagues&&st.body.leagues[code];if(x&&Number(x.year)===year)coverage={stored:Number(x.stored)||null,completed:Number(x.completed)||null};}catch(_){}
+            const meta=META[code];const total=Number(stored.totalMatches)||0;
+            res={state:"STORE",body:{league:String(meta&&meta[2]||code),season:year+"/"+(year+1),leagueMatchCount:Number(stored.leagueMatchCount)||0,totalMatches:total,offset:0,nextOffset:total,done:true,team:stored.team,players:stored.players,failedMatches:0,source:"store",storeCoverage:coverage,computedAt:stored.computedAt||""}};
+          }
+        }
+        if(!res)res=await cached("pitch:team-stats:v17:"+code+":"+year+":"+pitchNorm(team)+":"+offset+":"+limit+":"+refreshToken,async()=>{const body=await pitchTeamStatsBatch(env,code,year,team,offset,limit,refreshToken);return {body,ttl:Number(body&&body.failedMatches)>0?1:year===seasonStartYear()?15:300}});
       } else if (p === "/pitch-player-photo") {
         const name=(q.get("name")||"").trim().slice(0,100),team=(q.get("team")||"").trim().slice(0,100),player=(q.get("player")||"").trim(),pos=(q.get("pos")||"").trim().slice(0,40),code=canonicalPitchLeagueCode(q.get("code")||""),season=Number(q.get("season")||seasonStartYear());
         if(!name||!team)return json({photo:"",message:"Fotoğraf eşleştirmesi için oyuncu ve takım gerekli."},400);
