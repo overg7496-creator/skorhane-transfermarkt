@@ -257,3 +257,48 @@ class FifaFullRankingTests(unittest.TestCase):
             self.assertFalse(r["fifaOverflow"])
             self.assertEqual(r["ntCall"], "/national-team?name=Turkey")
             self.assertEqual(r["ntCurrent"], "Güncel FIFA sırası 33. (25 Kasım 2026 itibarıyla, 1.556,22 puan)")
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class InfoboxCareerAndProfileTimingTests(unittest.TestCase):
+    """Madde 32 (Wikipedia bilgi kutusu kulüp kariyeri) ve Madde 13 (millî takım arşivi tek okuma, Server-Timing)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("infobox_career.mjs", WORKER, playwright=False)
+
+    def test_real_infobox_rows_with_loans_and_open_spell(self):
+        c = self.r["career"]
+        self.assertEqual([(x["team"], x["years"], x["loan"], x["apps"], x["goals"]) for x in c], [
+            ("Trabzonspor", "2015–2019", False, 87, 20), ("Lille", "2019–2024", False, 96, 15),
+            ("CSKA Moscow", "2022", True, 10, 8), ("Trabzonspor", "2022–2023", True, 13, 3),
+            ("Olympiacos", "2024–", False, 21, 2)])
+        self.assertEqual((c[4]["from"], c[4]["to"]), ("2024", ""))
+        self.assertEqual(self.r["none"], [])
+
+    def test_national_archive_read_once_and_edge_hit_skips_r2(self):
+        self.assertEqual(self.r["first"], {"checked": True, "national": None, "r2": 1})
+        self.assertEqual(self.r["second"], {"same": True, "r2": 1})
+        self.assertEqual(self.r["edge"]["r2"], 0)
+        self.assertEqual(self.r["edge"]["cache"], "HIT")
+        self.assertIn("edge;dur=", self.r["edge"]["timing"])
+        self.assertIn("national;dur=", self.r["edge"]["timing"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class TransferCareerUiTests(unittest.TestCase):
+    def test_missing_fee_wiki_year_and_club_career_at_360(self):
+        r = node_json("transfer_career_ui.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["transfers"][0], "⇄ Lille → Olympiacos 2024 (yıl: Wikipedia) · Transfer Bedel bilgisi kaynakta yok")
+        # Trabzonspor bilgi kutusunda iki kez geçiyor: yıl tahmin edilmez
+        self.assertEqual(r["transfers"][1], "⇄ Lille → Trabzonspor Tarih yok · Kiralık Bedel bilgisi kaynakta yok")
+        self.assertEqual(r["transfers"][2], "⇄ Trabzonspor → Lille 01 Tem 2019 · Transfer 16,5 mil. €")
+        self.assertEqual(r["noneClass"], [True, True, False])
+        self.assertEqual(r["titles"], ["Transfer Geçmişi", "Kulüp Kariyeri"])
+        self.assertEqual(r["career"][0], "⇄ Olympiacos 2024 – devam · 21 maç · 2 gol")
+        self.assertEqual(r["career"][1], "↪ Trabzonspor kiralık 2022–2023 · 13 maç · 3 gol")
+        self.assertEqual(r["loanTags"], 2)
+        self.assertTrue(r["source"])
+        self.assertEqual(r["calls"], 1)
+        self.assertFalse(r["overflow"])

@@ -621,6 +621,8 @@ body.drawer-open{overflow:hidden}
 .hub-video-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:8px 2px 0}.hub-video-actions button{border:1px solid var(--line,#2a3140);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px}.hub-video-hint{display:block;opacity:.7;font-size:11.5px;padding:6px 2px 0;line-height:1.35}a.hub-video{text-decoration:none;color:inherit}
 
 .iddaa-picker-source{border:1px solid var(--line,#2a3140);border-radius:12px;padding:8px 10px;margin:0 0 10px;display:flex;flex-direction:column;gap:2px}.iddaa-picker-source small{opacity:.75;font-size:11.5px;line-height:1.35}.iddaa-picker-tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.iddaa-picker-tabs .iddaa-picker-tab{flex:0 0 auto;white-space:nowrap}
+
+.player-transfer-fee.none{font-size:11px;opacity:.7;font-weight:500;text-align:right;max-width:92px;line-height:1.25}.loan-tag{font-style:normal;font-size:10.5px;font-weight:700;border:1px solid var(--line,#2a3140);border-radius:999px;padding:1px 6px;margin-left:4px;opacity:.85}
 </style>
 <style id="iddaa-picker-visible-fix">
 .m{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:pointer}
@@ -10818,6 +10820,9 @@ function playerBirthISO(v){
   m=t.match(/^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);if(m&&mon(m[1])>=0)return m[3]+'-'+String(mon(m[1])+1).padStart(2,'0')+'-'+m[2].padStart(2,'0');
   return '';
 }
+function transferFeeMissing(fee){const f=String(fee==null?'':fee).trim();return !f||/^[-–—?]+$/.test(f)||/^(unknown|bilinmiyor|n\/a)$/i.test(f);}
+// Transfermarkt satırında tarih yoksa, hedef kulübün Wikipedia bilgi kutusundaki başlangıç yılı "(yıl: Wikipedia)" olarak gösterilir.
+function transferWikiYear(x){const ibx=cur&&cur.wikiBio&&Array.isArray(cur.wikiBio.infoboxCareer)?cur.wikiBio.infoboxCareer:[];const hit=ibx.filter(c=>c.from&&x&&x.to&&(typeof sameTeamName==='function'?sameTeamName(c.team,x.to):nk(c.team)===nk(x.to)));return hit.length===1?hit[0].from+' (yıl: Wikipedia)':'';}
 async function loadPlayerWikiBio(view){
   if(!view||view.kind!=='player'||view.wikiBioLoading||view.wikiBioLoaded)return;
   const name=String(view.info&&view.info.player&&view.info.player.name||view.it&&view.it.name||'').trim();if(!name)return;
@@ -11225,11 +11230,15 @@ function playerHTML(it,j,loadingStats,tab,f){
   }else if(tab==='transferler'&&!coach){
     const transfers=Array.isArray(j.transfers)?j.transfers:[];
     h+='<section class="player-history-section"><div class="player-summary-title"><b>Transfer Geçmişi</b><small>Transfermarkt kayıtları</small></div>';
-    if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+avatarT(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.from||'Bilinmeyen takım'))+'</b><span>→</span>'+avatarT(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.to||'Bilinmeyen takım'))+'</b></div><small>'+esc([playerHistoryDate(x.date||'Tarih yok'),x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee">'+esc(x.fee||'—')+'</div></article>').join('');
+    if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+avatarT(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.from||'Bilinmeyen takım'))+'</b><span>→</span>'+avatarT(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.to||'Bilinmeyen takım'))+'</b></div><small>'+esc([x.date?playerHistoryDate(x.date):transferWikiYear(x)||'Tarih yok',x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee'+(transferFeeMissing(x.fee)?' none':'')+'">'+esc(transferFeeMissing(x.fee)?'Bedel bilgisi kaynakta yok':x.fee)+'</div></article>').join('');
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış transfer kaydı bulunamadı.':'Transfer kaydı henüz alınmadı.'))+'</div>';
     h+='</section>';
+    // Madde 32 (19 Ara): Wikipedia bilgi kutusu kulüp kariyeri (yıl, takım, lig maçı/golü, kiralık) her zaman ayrı bölümde.
+    if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
+    const ibx=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.infoboxCareer)?cur.wikiBio.infoboxCareer:[];
+    if(ibx.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Kulüp Kariyeri</b><small>Wikipedia bilgi kutusu · lig maçı ve golü · bedel bilgisi içermez</small></div>'+ibx.slice().reverse().map(c=>'<article class="player-history-row"><span class="player-history-mark transfer-mark">'+(c.loan?'↪':'⇄')+'</span><div><b>'+esc(trTeam(c.team))+(c.loan?' <em class="loan-tag">kiralık</em>':'')+'</b><small>'+esc([String(c.years||'').replace(/[–-]\s*$/,' – devam'),c.apps!=null?c.apps+' maç':'',c.goals!=null?c.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+(cur.wikiBio.infoboxUrl?'<div class="pnote">Kaynak: <a href="'+esc(cur.wikiBio.infoboxUrl)+'" target="_blank" rel="noopener">Wikipedia</a>. Kimlik Wikidata kaydıyla (doğum tarihi) doğrulandı.</div>':'')+'</section>';
     // Madde 32 (19 Ara): Transfermarkt'ta transfer kaydı yoksa Wikidata kulüp geçmişi (P54; yıllar, maç ve gol yalnız kaynakta varsa).
-    if(!transfers.length){
+    if(!transfers.length&&!ibx.length){
       if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
       const clubs=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.clubs)?cur.wikiBio.clubs:[];
       if(clubs.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Kulüp Geçmişi</b><small>Wikidata kayıtları · transfer bedeli içermez</small></div>'+clubs.map(c=>'<article class="player-history-row"><span class="player-history-mark transfer-mark">'+(c.national?'🏳':'⇄')+'</span><div><b>'+esc(c.team)+'</b><small>'+esc([c.from||c.to?(c.from||'?')+' – '+(c.to||'devam'):'Tarih bilgisi yok',c.apps!=null?c.apps+' maç':'',c.goals!=null?c.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+'</section>';

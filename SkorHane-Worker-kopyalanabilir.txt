@@ -920,6 +920,28 @@ const wdHeightCm = (h) => !h ? null : /Q174728/.test(String(h.unit)) ? Math.roun
 // Madde 17: oyuncu biyografisi Wikidata + Wikipedia. Kimlik doğrulaması: Wikidata kaydı "futbolcu" (P106 = Q937857) olmalı ve
 // Transfermarkt doğum tarihi biliniyorsa birebir tutmalı; bilinmiyorsa ad birebir eşleşen tek kayıt kabul edilir. Aksi hâlde boş döner.
 const WD_FOOTBALLER = "Q937857";
+// Madde 32 (19 Ara): İngilizce Wikipedia oyuncu bilgi kutusunun "Senior career" bölümü (Years | Team | Apps | (Gls)).
+// Kiralık satırları "→ Kulüp (loan)" biçimindedir. Bedel bilgisi bilgi kutusunda yoktur; uydurulmaz.
+function wikiInfoboxSeniorCareer(html) {
+  const src = String(html || ""), i = src.search(/infobox-header[^>]*>\s*Senior career/i);
+  if (i < 0) return [];
+  const rest = src.slice(src.indexOf("</tr>", i) + 5), end = rest.search(/class="infobox-header"/);
+  const block = end >= 0 ? rest.slice(0, end) : rest.slice(0, 20000);
+  const clean = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#8594;|&rarr;/g, "→").replace(/\s+/g, " ").trim();
+  const out = [];
+  for (const m of block.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const th = (m[1].match(/<th[^>]*>([\s\S]*?)<\/th>/) || [])[1], tds = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => clean(x[1]));
+    const years = clean(th);
+    if (!years || /^years$/i.test(years) || !tds.length || !/\d{4}/.test(years)) continue;
+    let team = tds[0] || ""; const loan = /^→|\(loan\)/i.test(team);
+    team = team.replace(/^→\s*/, "").replace(/\s*\(loan\)\s*$/i, "").trim();
+    const y = years.match(/(\d{4})\s*(?:[–-]\s*(\d{4})?)?/) || [];
+    const n = v => { const x = String(v || "").replace(/[()]/g, "").trim(); return /^\d+$/.test(x) ? Number(x) : null; };
+    if (team) out.push({ years, from: y[1] || "", to: y[2] || (/[–-]\s*$/.test(years) ? "" : y[1] || ""), team, loan, apps: n(tds[1]), goals: n(tds[2]) });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
 async function wikidataPlayerBio(nameIn, bornIn) {
   const name = String(nameIn || "").trim().slice(0, 100), born = String(bornIn || "").match(/^\d{4}-\d{2}-\d{2}$/) ? String(bornIn) : "";
   if (name.length < 2) return { matched: false, message: "Oyuncu adı gerekli." };
@@ -945,7 +967,8 @@ async function wikidataPlayerBio(nameIn, bornIn) {
   const labels = {};
   for (let i = 0; i < labelIds.length; i += 50) Object.assign(labels, await wdEntities(labelIds.slice(i, i + 50), "labels").catch(() => ({})));
   const tr = pick.sitelinks && pick.sitelinks.trwiki && pick.sitelinks.trwiki.title, en = pick.sitelinks && pick.sitelinks.enwiki && pick.sitelinks.enwiki.title;
-  const about = await wikiBestSummary(tr, en);
+  const [about, careerHtml] = await Promise.all([wikiBestSummary(tr, en), en ? wikiParseSection(en, 0).catch(() => "") : Promise.resolve("")]);
+  const infoboxCareer = wikiInfoboxSeniorCareer(careerHtml);
   const awardMap = new Map();
   for (const c of awardClaims) {
     const title = wdLabel(labels[c.id]); if (!title) continue;
@@ -960,7 +983,8 @@ async function wikidataPlayerBio(nameIn, bornIn) {
     return { id: c.id, team: name, from: wdDate(c.q.P580) ? String(wdDate(c.q.P580)).slice(0, 4) : "", to: wdDate(c.q.P582) ? String(wdDate(c.q.P582)).slice(0, 4) : "", apps: num(c.q.P1350), goals: num(c.q.P1351), national: /mill[iî]|national|U-?\d{2}\b/i.test(name) };
   }).filter(Boolean).sort((a, b) => (a.from || "9999").localeCompare(b.from || "9999"));
   return { matched: true, qid: pick.id, verifiedBy: born ? "birthDate" : "name", birthPlace: wdLabel(labels[birthPlace]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
-    heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", awards, clubs, source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
+    heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", awards, clubs,
+    infoboxCareer, infoboxUrl: en ? "https://en.wikipedia.org/wiki/" + encodeURIComponent(en.replace(/ /g, "_")) : "", source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
 }
 // ---------- Madde 23: takım başarıları (Wikipedia "Honours" bölümü; kulüp kimliği Wikidata ile) ----------
 // Kimlik: Wikidata'da "futbol kulübü" (P31 = Q476028) kaydı; ad Pitch ad varyantlarıyla eşleşmeli, lig kodundan gelen ülke
@@ -14505,7 +14529,7 @@ async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
 }
 async function refreshPlayerProfileEdgeEntry(env, key, tmId) {
   try {
-    const body = await loadPreparedPlayerProfile(env, tmId, null);
+    const body = await attachNationalCareer(env, tmId, await loadPreparedPlayerProfile(env, tmId, null));
     if (!body || !body.profileReady) return;
     await caches.default.put(key, new Response(JSON.stringify(body), {
       status: 200,
@@ -14552,42 +14576,55 @@ async function r2NationalCareerRows(env, tmId, leagueIds) {
   });
   return got && got.body || null;
 }
+// Madde 13 (19 Ara): millî takım arşivi (R2) yalnız bir kez okunur; sonuç (boş da olsa) gövdede işaretlenir ve kenar önbelleğine
+// bu işaretle yazılır. Önceden millî kaydı olmayan her oyuncu için her önbellek isabetinde R2 okunuyordu.
 async function attachNationalCareer(env, tmId, body) {
-  if (!body || typeof body !== "object" || (Array.isArray(body.national) && body.national.length)) return body;
+  if (!body || typeof body !== "object" || (Array.isArray(body.national) && body.national.length) || body.nationalChecked) return body;
   try {
     const comp = tmCompetitionIdForCode(body.pitchCode || "");
     const nat = await r2NationalCareerRows(env, tmId, [comp]);
-    if (nat && nat.rows.length) return { ...body, national: nat.rows, nationalSource: "Transfermarkt milli takım kaydı (arşiv)", nationalUpdatedAt: nat.updatedAt, nationalFields: ["Maç", "Gol", "İlk maç", "Son maç"] };
+    if (nat && nat.rows.length) return { ...body, nationalChecked: true, national: nat.rows, nationalSource: "Transfermarkt milli takım kaydı (arşiv)", nationalUpdatedAt: nat.updatedAt, nationalFields: ["Maç", "Gol", "İlk maç", "Son maç"] };
+    return { ...body, nationalChecked: true };
   } catch (_) {}
   return body;
 }
 async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx = null) {
+  // Madde 13 (19 Ara): aşama süreleri Server-Timing başlığında (edge, persist, snapshot, national) ölçülür.
+  const T = {}, mark = (k, s) => { T[k] = (T[k] || 0) + (Date.now() - s); };
+  const timed = r => { try { r.headers.set("Server-Timing", Object.entries(T).map(([k, v]) => k + ";dur=" + v).join(", ")); } catch (_) {} return r; };
   const key = profileEdgeKey(requestUrl, tmId);
   const edgeCache = typeof caches !== "undefined" && caches.default ? caches.default : null;
   if (edgeCache) {
+    let s0 = Date.now();
     const hit = await edgeCache.match(key);
+    mark("edge", s0);
     if (hit) {
       const storedAt = Number(hit.headers.get("X-Profile-Cached-At") || 0);
       const age = storedAt > 0 ? Date.now() - storedAt : PROFILE_EDGE_STALE_MS + 1;
-      if (age <= PROFILE_EDGE_FRESH_MS) return profileHttpResponse(await attachNationalCareer(env, tmId, await hit.json()), "HIT");
       if (age <= PROFILE_EDGE_STALE_MS) {
-        if (executionCtx && typeof executionCtx.waitUntil === "function") executionCtx.waitUntil(refreshPlayerProfileEdgeEntry(env, key, tmId));
-        return profileHttpResponse(await attachNationalCareer(env, tmId, await hit.json()), "STALE");
+        if (age > PROFILE_EDGE_FRESH_MS && executionCtx && typeof executionCtx.waitUntil === "function") executionCtx.waitUntil(refreshPlayerProfileEdgeEntry(env, key, tmId));
+        s0 = Date.now(); const b = await attachNationalCareer(env, tmId, await hit.json()); mark("national", s0);
+        return timed(profileHttpResponse(b, age <= PROFILE_EDGE_FRESH_MS ? "HIT" : "STALE"));
       }
     }
   }
-  let body;
+  let body, s1 = Date.now();
   try {
     const pk = "player-profile:v3:" + String(tmId).replace(/\D/g, "");
     const got = await cachedPersist(env, pk, async () => {
+      const s2 = Date.now();
       const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+      mark("snapshot", s2);
       return { body: fresh, ttl: fresh && fresh.profileReady ? 1800 : 5 };
     });
     body = got.body;
   } catch (_) {
     body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
   }
+  mark("persist", s1);
+  s1 = Date.now();
   body = await attachNationalCareer(env, tmId, body);
+  mark("national", s1);
   if (edgeCache && body && body.profileReady) {
     // Kenar önbelleğine yazım yanıtı bekletmez (waitUntil); çağrılamazsa eskisi gibi beklenir.
     const putTask = edgeCache.put(key, new Response(JSON.stringify(body), {
@@ -14601,7 +14638,7 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
     }));
     if (executionCtx && typeof executionCtx.waitUntil === "function") executionCtx.waitUntil(putTask.catch(() => {})); else await putTask.catch(() => {});
   }
-  return profileHttpResponse(body, body && body.profileReady ? "MISS" : "PENDING");
+  return timed(profileHttpResponse(body, body && body.profileReady ? "MISS" : "PENDING"));
 }
 async function buildPlayerProfileBatch(env, ids, executionCtx = null) {
   const uniqueIds = [...new Set((ids || []).map(value => String(value || "").replace(/\D/g, "")).filter(Boolean))].slice(0, 8);
@@ -15164,7 +15201,7 @@ export default {
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
-        res=await cached("player-wiki-bio:v2:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?86400:3600};});
+        res=await cached("player-wiki-bio:v3:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?86400:3600};});
       } else if (p === "/referee-profile") {
         const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100);
         if(!qid&&!name)return json({error:"Hakem adı ya da Wikidata kimliği gerekli."},400);
