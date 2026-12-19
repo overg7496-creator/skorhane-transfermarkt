@@ -7289,11 +7289,13 @@ async function wikidataLeagueQid(code) {
 async function wikidataLeagueWinners(code) {
   const qid = await wikidataLeagueQid(code);
   if (!qid) return { available: false, qid: "", seasons: [], message: "Bu organizasyon için Wikidata eşlemesi yok." };
-  const sparql = `SELECT ?s ?sLabel ?w ?wLabel ?rank ?start ?pit WHERE {
+  // Madde 25 (19 Ara ikinci tarama): ?tm SELECT'te yoktu, P7223 hiç dönmüyordu; aynı kulüp Türkçe/İngilizce ad farkıyla ("FC Bayern Münih" /
+  // "FC Bayern Munich") çelişki sayılıyordu. Kazanan bir "kulüp sezonu" öğesiyse kulübün kimliği P5138 üzerinden alınır.
+  const sparql = `SELECT ?s ?sLabel ?w ?wLabel ?rank ?start ?pit ?tm ?tm2 WHERE {
   { ?s wdt:P3450 wd:${qid} } UNION { ?s wdt:P31 wd:${qid} }
   ?s p:P1346 ?st . ?st ps:P1346 ?w . FILTER NOT EXISTS { ?st wikibase:rank wikibase:DeprecatedRank }
-  OPTIONAL { ?st pq:P1352 ?rank } OPTIONAL { ?s wdt:P580 ?start } OPTIONAL { ?s wdt:P585 ?pit } OPTIONAL { ?w wdt:P7223 ?tm }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "tr,en". }
+  OPTIONAL { ?st pq:P1352 ?rank } OPTIONAL { ?s wdt:P580 ?start } OPTIONAL { ?s wdt:P585 ?pit } OPTIONAL { ?w wdt:P7223 ?tm } OPTIONAL { ?w wdt:P5138/wdt:P7223 ?tm2 }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,tr". }
 } LIMIT 900`;
   // Madde 25 (19 Ara canlı): WDQS, Cloudflare çıkışına aralıklı 504/429 veriyor (aynı sorgu kapsayıcıdan 0,5 sn). SPARQL düşerse aynı veri
   // Wikidata'nın normal API'sinden (haswbstatement araması + wbgetentities) okunur: 3–8 alt istek.
@@ -7309,7 +7311,7 @@ async function wikidataLeagueWinners(code) {
     const y = wdSeasonYear(label, r.start && r.start.value, r.pit && r.pit.value);
     if (!y) continue;
     const o = bySeason.get(sid) || { year: y, label, winners: [] };
-    o.winners.push({ id: String(r.w.value).split("/").pop(), name: r.wLabel && r.wLabel.value || "", rank: r.rank ? Number(r.rank.value) : null, tm: r.tm && /^\d+$/.test(r.tm.value) ? r.tm.value : "" });
+    o.winners.push({ id: String(r.w.value).split("/").pop(), name: r.wLabel && r.wLabel.value || "", rank: r.rank ? Number(r.rank.value) : null, tm: r.tm && /^\d+$/.test(r.tm.value) ? r.tm.value : r.tm2 && /^\d+$/.test(r.tm2.value) ? r.tm2.value : "" });
     bySeason.set(sid, o);
   }
   return wdWinnersFromSeasons(qid, [...bySeason.values()], "SPARQL");
@@ -7337,7 +7339,12 @@ async function wikidataLeagueWinnersViaApi(qid) {
   }
   const wl = {}, ids = [...winnerIds];
   for (let i = 0; i < ids.length; i += 50) Object.assign(wl, await wdEntities(ids.slice(i, i + 50), "labels|claims"));
-  for (const o of bySeason) for (const w of o.winners) { const e = wl[w.id]; w.name = wdLabel(e) || ""; const tm = wdClaimVal(e, "P7223"); w.tm = typeof tm === "string" && /^\d+$/.test(tm) ? tm : ""; }
+  // Kazanan "kulüp sezonu" öğesiyse (P7223 yok) kulübün kendisi P5138 ile tek ek okumada alınır.
+  const clubOf = {}, clubIds = [];
+  for (const id of ids) { const e = wl[id]; if (e && !wdClaimVal(e, "P7223")) { const c = wdClaimIds(e, "P5138")[0]; if (c) { clubOf[id] = c; clubIds.push(c); } } }
+  const cl = {}; for (let i = 0; i < clubIds.length && i < 100; i += 50) { try { Object.assign(cl, await wdEntities(clubIds.slice(i, i + 50), "claims")); } catch (_) {} }
+  const enLabel = e => (e && e.labels && ((e.labels.en && e.labels.en.value) || (e.labels.tr && e.labels.tr.value))) || wdLabel(e) || "";
+  for (const o of bySeason) for (const w of o.winners) { const e = wl[w.id]; w.name = enLabel(e); const tm = wdClaimVal(e, "P7223") || (clubOf[w.id] ? wdClaimVal(cl[clubOf[w.id]], "P7223") : ""); w.tm = typeof tm === "string" && /^\d+$/.test(tm) ? tm : ""; }
   return wdWinnersFromSeasons(qid, bySeason, "API");
 }
 function wdWinnersFromSeasons(qid, seasonList, via) {
@@ -7355,7 +7362,7 @@ function wdWinnersFromSeasons(qid, seasonList, via) {
   return { available: list.length > 0, qid, seasons: list, source: "Wikidata", via, message: list.length ? "" : "Wikidata'da bu organizasyonun sezon şampiyonu kaydı yok." };
 }
 // Madde 25: kulüp adlarının dil/yazım farkları (Nuremberg/Nürnberg, Vienna/Wien, Haifa/Hayfa, Wisla/Wisła) çelişki sayılmaz.
-const LH_EXONYM = [["nuremberg", "nurnberg"], ["vienna", "wien"], ["haifa", "hayfa"], ["munich", "munchen"], ["cologne", "koln"], ["lisbon", "lisboa"], ["belgrade", "beograd"], ["prague", "praha"], ["moscow", "moskva"], ["beer sheva", "beersheba"], ["coruna", "la coruna"]];
+const LH_EXONYM = [["nuremberg", "nurnberg"], ["vienna", "wien"], ["haifa", "hayfa"], ["munich", "munchen"], ["munih", "munchen"], ["prag", "praha"], ["viyana", "wien"], ["cologne", "koln"], ["lisbon", "lisboa"], ["belgrade", "beograd"], ["prague", "praha"], ["moscow", "moskva"], ["beer sheva", "beersheba"], ["coruna", "la coruna"]];
 function leagueHistoryNorm(v) {
   let x = String(v || "").replace(/ł/g, "l").replace(/Ł/g, "L").replace(/ø/g, "o").replace(/ß/g, "ss").replace(/æ/g, "ae").replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/ı/g, "i").replace(/['’`]/g, "").replace(/\([^)]*\)/g, " ");
@@ -7370,7 +7377,7 @@ function leagueHistorySameName(a, b) {
   return ty.length > 0 && ty.filter(t => tx.has(t)).length >= Math.min(tx.size, ty.length) && Math.min(tx.size, ty.length) > 0;
 }
 async function wikidataLeagueWinnersCached(env, code) {
-  const got = await cachedPersist(env, "league-winners-wd:v2:" + code, async () => {
+  const got = await cachedPersist(env, "league-winners-wd:v3:" + code, async () => {
     let b;
     try { b = await wikidataLeagueWinners(code); } catch (_) { await new Promise(r => setTimeout(r, 1500)); b = await wikidataLeagueWinners(code); }
     return { body: b, ttl: b.available ? 86400 : 3600 };
@@ -16261,7 +16268,7 @@ export default {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v6:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? 43200 : 600 }; });
+        res = await cachedPersist(env, "league-history:v7:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? 43200 : 600 }; });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);

@@ -7,12 +7,16 @@ fs.writeFileSync(f, fs.readFileSync(process.argv[2], 'utf8') + '\nexport { leagu
 const RealDate = Date; const fixed = new RealDate('2026-12-19T12:00:00Z').getTime();
 globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [fixed])); } static now() { return fixed; } };
 const sb = { 'bra.1': [[2024, 614, 'CR Flamengo'], [2023, 537, 'Botafogo de Futebol e Regatas'], [2022, 1023, 'Sociedade Esportiva Palmeiras'], [2021, 1023, 'Sociedade Esportiva Palmeiras'], [2020, 330, 'Clube Atlético Mineiro']],
-  'aut.1': [[2013, 409, 'Red Bull Salzburg'], [2012, 140, 'Austria Vienna']], 'kor.1': [] };
+  'aut.1': [[2013, 409, 'Red Bull Salzburg'], [2012, 140, 'Austria Vienna']], 'kor.1': [],
+  // 19 Ara ikinci tarama: aynı kulüp farklı dilde adla (Münih/Munich, Internazionale/Inter Milan) çelişki sayılıyordu.
+  'ger.1': [[2025, 27, 'FC Bayern Munich'], [2023, 15, 'Bayer 04 Leverkusen'], [2022, 27, 'FC Bayern Munich'], [2021, 27, 'FC Bayern Munich']] };
 const b = (y, champ, tm, extra = {}) => ({ s: { value: 'http://www.wikidata.org/entity/S' + y + champ.length }, sLabel: { value: extra.label || (y + ' season') }, w: { value: 'http://www.wikidata.org/entity/W' + champ.replace(/\W/g, '') }, wLabel: { value: champ }, rank: { value: '1' }, ...(extra.pit ? { pit: { value: extra.pit } } : { start: { value: y + '-03-01T00:00:00Z' } }), ...(tm ? { tm: { value: String(tm) } } : {}) });
 const wdq = { 'Q155223': [b(2019, 'Clube de Regatas do Flamengo', 614), b(2020, 'Clube de Regatas do Flamengo', 614), b(2021, 'Atlético Mineiro', 330), b(2022, 'SE Palmeiras', 1023), b(2023, 'SE Palmeiras', 1023), b(2024, 'Botafogo FR', 537), b(2025, 'Clube de Regatas do Flamengo', 614)],
   'Q697': [b(2012, 'FK Austria Wien', ''), b(2013, 'SK Rapid Wien', 170), b(1990, 'FC Tirol Innsbruck', '', { label: '1989–90 Austrian Football Bundesliga', pit: '1990-05-30T00:00:00Z' })],
+  // Kulüp sezonu öğesi (P7223 yok) → kulübün kimliği ?tm2 (P5138/P7223) ile gelir; gerçek farklı şampiyon (2021) yine işaretlenir.
+  'Q82595': [b(2025, 'FC Bayern Münih', 27), { ...b(2022, 'FC Bayern München', ''), tm2: { value: '27' } }, b(2023, 'Bayer 04 Leverkusen', 15), b(2021, 'Borussia Dortmund', 16)],
   'Q2386334': [b(2024, 'Ulsan HD FC', 3535), b(2023, 'Ulsan HD FC', 3535), b(2022, 'Ulsan Hyundai', 3535)] };
-const qids = { 'Campeonato Brasileiro Série A': 'Q155223', 'Austrian Football Bundesliga': 'Q697', 'K League 1': 'Q2386334', 'Besta deild karla': 'Q210836' };
+const qids = { 'Campeonato Brasileiro Série A': 'Q155223', 'Austrian Football Bundesliga': 'Q697', 'K League 1': 'Q2386334', 'Bundesliga': 'Q82595', 'Besta deild karla': 'Q210836' };
 // Wikidata API yolu (WDQS 504): sezon varlıkları P1346 + P1352 niteleyicisi, kazanan varlıkları etiket + P7223
 const qty = n => ({ amount: '+' + n, unit: '1' });
 const claim = (id, quals = {}) => ({ rank: 'normal', mainsnak: { datavalue: { value: { id } } }, qualifiers: Object.fromEntries(Object.entries(quals).map(([k, v]) => [k, [{ datavalue: { value: v } }]])) });
@@ -44,5 +48,7 @@ out.espnKor = espn;
 out.wdqsCalls = wdqsCalls;
 out.isl = pick(await w.leagueHistoryData(env, 'isl.1'));
 out.apiCalls = apiCalls;
-out.names = [['Wisla Kraków', 'Wisła Kraków'], ['1.FC Nuremberg', '1. FC Nürnberg (football)'], ['Maccabi Haifa', 'Maccabi Hayfa FC'], ['Hapoel Beer Sheva', "Hapoel Be'er Sheva FC"], ['FC Lugano', 'Grasshopper Club Zürich'], ['Racing Club de France', 'Stade de Reims']].map(([a, c]) => w.leagueHistorySameName(a, c));
+out.ger = pick(await w.leagueHistoryData(env, 'ger.1'));
+out.sparqlSelectsTm = /SELECT[^{]*\?tm \?tm2/.test(fs.readFileSync(process.argv[2], 'utf8'));
+out.names = [['Wisla Kraków', 'Wisła Kraków'], ['1.FC Nuremberg', '1. FC Nürnberg (football)'], ['Maccabi Haifa', 'Maccabi Hayfa FC'], ['Hapoel Beer Sheva', "Hapoel Be'er Sheva FC"], ['FC Lugano', 'Grasshopper Club Zürich'], ['Racing Club de France', 'Stade de Reims'], ['FC Bayern Munich', 'FC Bayern Münih'], ['SK Slavia Prague', 'SK Slavia Prag']].map(([a, c]) => w.leagueHistorySameName(a, c));
 console.log(JSON.stringify(out));
