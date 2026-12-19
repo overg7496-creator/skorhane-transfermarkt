@@ -1058,6 +1058,18 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertIn("2022", r["awNote"])
         self.assertEqual(r["awTitle"], "Ballon d'Or")
         self.assertEqual(r["opened"], "Rodri")
+        self.assertEqual(r["rec"], ["1 Cristiano Ronaldo aktif 2002–günümüz 985 gol", "3 Pelé 1957–1977 762 gol"])
+        self.assertEqual(r["recMeta"], "Resmî maçlarda 500+ gol · 31 Ekim 2026 itibarıyla")
+        self.assertEqual(r["intl"], ["1 Cristiano Ronaldo aktif Portekiz · 234 maç 146 gol"])
+
+    def test_worker_records(self):
+        r = node_json("records_parse.mjs", WORKER)
+        self.assertTrue(r["g"])
+        self.assertEqual(r["asOf"], "31 October 2026")
+        self.assertEqual(r["g0"], {"rank": 1, "player": "Cristiano Ronaldo", "active": True, "total": 985, "span": "2002–present", "extra": ""})
+        self.assertEqual(r["an"], 11)
+        self.assertEqual(r["a0"]["total"], 1445)
+        self.assertFalse(r["bad"])
 
     def test_worker_national_awards(self):
         r = node_json("national_awards.mjs", WORKER)
@@ -1066,4 +1078,5 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["coach"], "Vincenzo Montella")
         self.assertIn({"group": "FIFA ranking", "label": "Current", "value": "25 (20 July 2026)"}, r["box"])
         self.assertEqual(r["aw"], [[2024, "Rodri", "Manchester City"], [2023, "Lionel Messi", ""]])
+        self.assertEqual(r["at"], [[2023, "Lionel Messi", "Inter Miami"], [2019, "Lionel Messi", "Barcelona"], [2018, "Luka Modrić", "Real Madrid"], [2017, "Cristiano Ronaldo", "Real Madrid"], [2016, "Cristiano Ronaldo", "Real Madrid"], [1956, "Stanley Matthews", "Blackpool"]])
         self.assertFalse(r["bad"])
