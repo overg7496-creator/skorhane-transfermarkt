@@ -968,6 +968,7 @@ async function wikidataPlayerBio(nameIn, bornIn) {
 const WD_CLUB = "Q476028";
 async function wikidataClubEntity(nameIn, countryIn) {
   const name = String(nameIn || "").trim().slice(0, 80), country = pitchNorm(countryIn || "");
+  wikidataClubEntity.lastDebug = null;
   if (name.length < 2) return null;
   const [full, prefix] = await Promise.all([
     getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P31=" + WD_CLUB, srlimit: "10", srnamespace: "0" }), 2).catch(() => null),
@@ -976,7 +977,8 @@ async function wikidataClubEntity(nameIn, countryIn) {
   const ids = [...new Set([...((full && full.query && full.query.search) || []).map(x => x.title), ...((prefix && prefix.search) || []).map(x => x.id)].filter(x => /^Q\d+$/.test(x)))].slice(0, 20);
   if (!ids.length) return null;
   const ents = await wdEntities(ids, "labels|claims|sitelinks|aliases");
-  const clubs = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").includes(WD_CLUB));
+  // Futbol kulübü (Q476028) ya da çok branşlı spor kulübü (Q847017; ör. bazı Türk kulüpleri) kabul edilir.
+  const clubs = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").some(x => x === WD_CLUB || x === "Q847017"));
   const names = e => [e.labels && e.labels.tr && e.labels.tr.value, e.labels && e.labels.en && e.labels.en.value, ...((e.aliases && e.aliases.en) || []).map(a => a.value), ...((e.aliases && e.aliases.tr) || []).map(a => a.value)].filter(Boolean);
   const clubKey = v => pitchNorm(String(v || "").replace(/\([^)]*\)/g, " ")).split(" ").filter(w => w && !/^(fc|sk|jk|fk|cf|afc|sc|ac|as|ss|cd|ud|sd|rc|rcd|club|clube|de|del|futbol|football|calcio|spor|kulubu|a|s|k|sa|ssc|bk|if|ff)$/.test(w)).join(" ");
   const key = clubKey(name);
@@ -984,11 +986,15 @@ async function wikidataClubEntity(nameIn, countryIn) {
   if (country && cands.length) {
     const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17")))];
     const cl = cids.length ? await wdEntities(cids, "labels") : {};
-    const inCountry = cands.filter(e => wdClaimIds(e, "P17").some(id => { const l = cl[id] && cl[id].labels || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && pitchNorm(v) === country); }));
+    // İngiltere/İskoçya/Galler/Kuzey İrlanda kulüplerinde Wikidata ülkesi çoğunlukla "Birleşik Krallık".
+    const accept = new Set([country, ...(/^(ingiltere|iskocya|galler|kuzey irlanda|england|scotland|wales|northern ireland)$/.test(country) ? ["birlesik krallik", "united kingdom"] : [])]);
+    const inCountry = cands.filter(e => wdClaimIds(e, "P17").some(id => { const l = cl[id] && cl[id].labels || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && accept.has(pitchNorm(v))); }));
     cands = inCountry;
   }
   if (cands.length > 1) { const withWiki = cands.filter(e => e.sitelinks && e.sitelinks.enwiki); if (withWiki.length === 1) cands = withWiki; }
-  return cands.length === 1 ? cands[0] : null;
+  if (cands.length === 1) return cands[0];
+  wikidataClubEntity.lastDebug = { searched: ids.length, clubs: clubs.map(e => ({ id: e.id, label: wdLabel(e), p31: wdClaimIds(e, "P31").slice(0, 3), p17: wdClaimIds(e, "P17").slice(0, 2) })).slice(0, 8), remaining: cands.length };
+  return null;
 }
 // Kulüp sayfalarında başarılar çoğunlukla tablo (Tür | Turnuva | Kupa sayısı | Sezonlar), bazen liste olarak gelir.
 function wikiClubHonoursTables(html) {
@@ -1015,7 +1021,7 @@ async function wikiClubHonours(nameIn, code) {
   const meta = META[canonicalPitchLeagueCode ? canonicalPitchLeagueCode(code || "") : code] || META[code] || null;
   const country = meta ? meta[3] : "";
   const ent = await wikidataClubEntity(nameIn, /^(uefa|fifa|afc|caf|conmebol|concacaf)/i.test(String(code || "")) ? "" : country);
-  if (!ent) return { available: false, message: "Kulüp Wikidata'da güvenilir biçimde eşleştirilemedi; başarı listesi gösterilmiyor." };
+  if (!ent) return { available: false, message: "Kulüp Wikidata'da güvenilir biçimde eşleştirilemedi; başarı listesi gösterilmiyor.", debug: wikidataClubEntity.lastDebug || null };
   const title = ent.sitelinks && ent.sitelinks.enwiki && ent.sitelinks.enwiki.title;
   if (!title) return { available: false, qid: ent.id, message: "Kulübün İngilizce Wikipedia sayfası yok." };
   const base = WIKI + "action=parse&redirects=1&page=" + encodeURIComponent(String(title).replace(/ /g, "_"));
@@ -14107,7 +14113,7 @@ export default {
       } else if (p === "/team-honours") {
         const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
         if(!name)return json({error:"Takım adı gerekli."},400);
-        res=await cached("team-honours:v1:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
+        res=await cached("team-honours:v2:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
