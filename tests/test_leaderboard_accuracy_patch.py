@@ -237,7 +237,10 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("const membershipSelect =", team_reader)
         self.assertIn("&club_name=ilike.", team_reader)
         self.assertIn("if (!memberships.length)", team_reader)
-        self.assertIn("membershipSelect + baseFilter + \"&order=club_name.asc,shirt_number.asc.nullslast\"", team_reader)
+        # 19 Ara: bulanık geri dönüş artık önce yalnız kulüp adlarını tarar (payload'suz), sonra eşleşen kulübün satırlarını okur.
+        self.assertIn("tm_profile_seed_memberships?select=club_id,club_name\" + baseFilter", team_reader)
+        self.assertIn("membershipSelect + baseFilter + \"&club_name=\" + encodeURIComponent(inList)", team_reader)
+        self.assertLess(team_reader.index("&club_name=ilike."), team_reader.index("select=club_id,club_name"))
         self.assertIn("teamSearchKey(group.name)===nameKey", team_reader)
 
 
