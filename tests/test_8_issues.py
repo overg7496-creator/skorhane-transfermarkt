@@ -1100,3 +1100,40 @@ class MediaDec19Tests(unittest.TestCase):
         self.assertEqual(len(r["videos"]), 1)
         self.assertTrue(r["iframe"].startswith("https://www.youtube-nocookie.com/embed/AAAAAAAAAAA?"))
         self.assertTrue(r["closed"])
+
+
+class OddsQuotaDec19Tests(unittest.TestCase):
+    """Madde 44: OddsPapi ücretsiz ayda 250 istek; KV sayaç, günlük pay, 240 güvenlik sınırı, 429 kilidi."""
+
+    def test_quota(self):
+        r = node_json("odds_quota.mjs", WORKER)
+        self.assertEqual(r["afterOne"], ["1", "1"])
+        self.assertEqual(r["freeNotCounted"], "1")
+        self.assertEqual(r["at239"], "ok")
+        self.assertEqual(r["at240"], "quota")
+        self.assertTrue(r["noCallAt240"])
+        self.assertEqual(r["limit"], "quota")
+        self.assertTrue(r["lockedAfterLimit"])
+
+
+class BasketballDec19Tests(unittest.TestCase):
+    """Madde 46-48: branş değiştirme, basketbol listesi; SportScore günlük koruması sunucuda."""
+
+    def test_client(self):
+        r = node_json("basketball_home.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["initial"], "football")
+        self.assertEqual((r["sport"], r["saved"]), ("basketball", "basketball"))
+        self.assertEqual(r["leagues"], ["NBA", "EuroLeague", "Basketbol Süper Ligi"])
+        self.assertIn("3. Çeyrek Fenerbahçe Beko 61 Real Madrid 58", r["rows"])
+        self.assertEqual(r["live"], 1)
+        self.assertTrue(r["credit"])
+        self.assertFalse(r["overflow"])
+        self.assertEqual(r["back"], "football")
+        self.assertTrue(r["bbGone"])
+
+    def test_worker_source(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('const SS_CAP = { football: 8500, basketball: 7500 };', src)
+        self.assertIn('ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300})', src)
+        self.assertIn('monRecord("sportscore"', src)

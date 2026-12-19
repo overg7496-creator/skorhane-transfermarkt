@@ -1282,6 +1282,7 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
   </div>
 </header>
 <div class="subhead">
+  <div class="sport-switch" id="sportSwitch" role="tablist" aria-label="Branş"><button type="button" data-sport="football" role="tab">⚽ Futbol</button><button type="button" data-sport="basketball" role="tab">🏀 Basketbol</button></div>
   <input class="search" id="q" type="search" placeholder="Maç, takım, lig veya ülke ara…" aria-label="Ana sayfada maç ara" autocomplete="off">
   <div class="dates" id="dates"></div>
   <div class="tabs" id="tabs"></div>
@@ -2196,6 +2197,7 @@ function loadPitchRedCards(day){
   }).catch(()=>{PITCH_REDS_FETCHED.set(day,0)});
 }
 async function load(silent){
+  if(state.sport==='basketball'){return loadBasketball(silent);}
   const day=ymd(state.date);
   if(state.requesting&&state.requestingDay===day){refreshQueued=true;refreshQueuedDay=day;return;}
   const my=++loadSeq;
@@ -2464,7 +2466,50 @@ function trackedPicksHTML(){
 function updateTrackedCountdowns(){
   const now=Date.now();document.querySelectorAll('[data-pick-countdown]').forEach(el=>{const p=trackedPicks.find(x=>String(x.id)===el.dataset.pickCountdown);if(!p)return;const ms=Date.parse(p.kickoff)-now;if(ms<=0){el.textContent='Başlama zamanı geldi';return;}const sec=Math.floor(ms/1000),d=Math.floor(sec/86400),hh=Math.floor(sec%86400/3600),mm=Math.floor(sec%3600/60),ss=sec%60;el.textContent='Başlamasına '+(d?d+'g ':'')+[hh,mm,ss].map(v=>String(v).padStart(2,'0')).join(':');});
 }
+// ===== Madde 46-48 (19 Ara): branş değiştirme ve basketbol maç listesi (SportScore; günlük istek koruması sunucuda) =====
+try{state.sport=localStorage.getItem('skorhane.sport')==='basketball'?'basketball':'football'}catch(_){state.sport='football'}
+const BB={data:null,day:'',loading:false,err:'',seq:0};
+function renderSportSwitch(){const el=document.getElementById('sportSwitch');if(!el)return;el.querySelectorAll('[data-sport]').forEach(b=>{const on=b.dataset.sport===state.sport;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false')});}
+function setSport(sport){
+  if(sport!=='football'&&sport!=='basketball')return;if(state.sport===sport)return;
+  state.sport=sport;try{localStorage.setItem('skorhane.sport',sport)}catch(_){}
+  renderSportSwitch();
+  if(sport==='basketball'){BB.data=null;BB.day='';render();loadBasketball(false);}else{render();load(false);}
+}
+async function loadBasketball(silent){
+  const day=ymd(state.date);
+  if(silent&&BB.day===day&&Date.now()-(BB.at||0)<60000)return;
+  const my=++BB.seq;BB.at=Date.now();
+  if(!silent||BB.day!==day){BB.loading=true;BB.err='';if(BB.day!==day)BB.data=null;BB.day=day;render();}
+  try{const j=await api('/basketball?date='+day,20000);if(my!==BB.seq||state.sport!=='basketball')return;BB.data=j||{items:[]};BB.err=j&&j.quotaLimited?(j.message||'Günlük basketbol veri sınırına ulaşıldı.'):'';}
+  catch(e){if(my!==BB.seq)return;if(!BB.data)BB.err='Basketbol maçları şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
+  BB.loading=false;if(state.sport==='basketball')render();
+  try{dismissSplash()}catch(_){}
+}
+function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Çeyrek').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return 'Ert.';if(st==='CANC')return 'İptal';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):'';}
+function renderBasketball(){
+  const tabs=[['all','Tümü'],['live','Canlı'],['done','Biten'],['soon','Başlayacak']];
+  const items=(BB.data&&Array.isArray(BB.data.items)?BB.data.items:[]);
+  const liveN=items.filter(m=>m.status==='LIVE'||m.status==='HT').length;
+  $('#tabs').innerHTML=tabs.map(([k,l])=>`<div class="t ${state.tab===k?'on':''}" data-k="${k}">${l}${k==='live'&&liveN?'<span class="n">'+liveN+'</span>':''}</div>`).join('');
+  const f=items.filter(m=>state.tab==='live'?(m.status==='LIVE'||m.status==='HT'):state.tab==='done'?/^(FT|AET)$/.test(m.status):state.tab==='soon'?m.status==='NS':true);
+  let h='';
+  if(BB.loading&&!BB.data)h='<div class="empty">Basketbol maçları yükleniyor…</div>';
+  else if(BB.err&&!items.length)h='<div class="empty">'+esc(BB.err)+'</div>';
+  else if(!f.length)h='<div class="empty">'+(items.length?'Bu filtrede maç yok.':'Bu tarihte listelenen basketbol maçı yok.')+'</div>';
+  else{
+    const groups=new Map();for(const m of f){const k=(m.league.country||'')+'|'+m.league.name;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
+    const rank=k=>{const g=groups.get(k)[0].league,n=(g.name||'').toLowerCase(),c=(g.country||'').toLowerCase();return /nba/.test(n)?0:/euroleague/.test(n)?1:/(turkey|türkiye)/.test(c)?2:/eurocup|champions/.test(n)?3:g.popular?4:10;};
+    const keys=[...groups.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'tr'));
+    h=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return '<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v);return '<div class="bb-row'+(live?' live':'')+'"><span class="bb-st">'+esc(bbStatusText(m))+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span>'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span>'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>';}).join('');
+    h+='<div class="pnote">Basketbol verileri: <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a></div>';
+  }
+  $('#list').innerHTML=h;
+  const c=$('#cnt');if(c)c.textContent=items.length?items.length+' maç':'';
+}
 function render(){
+  renderSportSwitch();
+  if(state.sport==='basketball'){renderBasketball();return;}
   renderTabs();
   const ms=filtered(),groups={};
   const lgKey=L=>{const t=lgT(L);return (t.country||'')+'|'+t.name};
@@ -8148,7 +8193,8 @@ function renderHub(){
     // Madde 28 (19 Ara): millî takım profili. Bilgi kutusundaki alanlar Türkçe etiketle gösterilir; kaynakta olmayan alan yazılmaz.
     const d=v.data,box=Array.isArray(d.infobox)?d.infobox:[];
     const get=(g,l)=>{const row=box.find(r=>r.label.toLowerCase()===l.toLowerCase()&&(!g||String(r.group||'').toLowerCase().includes(g.toLowerCase())));return row?row.value:''};
-    const facts=NT_LABELS.map(([g,l,tr])=>[tr,l==='Head coach'&&d.coach?d.coach:l==='Captain'&&d.captain?d.captain:get(g,l)]).filter(x=>x[1]);
+    // Canlı: Wikidata teknik direktör/kaptan değerleri eski olabiliyor (Fatih Terim / Arda Turan); güncel bilgi kutusu önceliklidir.
+    const facts=NT_LABELS.map(([g,l,tr])=>{let v=get(g,l);if(!v&&l==='Head coach')v=d.coach;if(!v&&l==='Captain')v=d.captain;if(l==='Current')v=String(v||'').replace(/^(\d+)\s+\d+(\s*\()/,'$1$2');return [tr,v];}).filter(x=>x[1]);
     h='<section class="referee-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+(d.logo?'<img src="'+esc(d.logo)+'" alt="" style="object-fit:contain;padding:8px" referrerpolicy="no-referrer" onerror="this.remove()">':hubFlag(v.ntName))+'</div><div><h2>'+esc(v.ntName)+'</h2><small>'+esc(d.name||'A Millî Takımı')+'</small></div></div>';
     const vTR=t=>enDateTR(t).replace(/\bChampions\b/g,'Şampiyon').replace(/\bRunners?-up\b/gi,'İkinci').replace(/\bThird place\b/gi,'Üçüncü').replace(/\bFourth place\b/gi,'Dördüncü').replace(/\bSemi-?finals?\b/gi,'Yarı final').replace(/\bQuarter-?finals?\b/gi,'Çeyrek final').replace(/\bRound of 16\b/gi,'Son 16').replace(/\bGroup stage\b/gi,'Grup aşaması').replace(/\bfirst in (\d{4})\b/gi,'ilki $1').replace(/\bin (\d{4})\b/g,'$1');
     if(facts.length)h+='<div class="referee-bio">'+facts.map(f=>'<div><small>'+esc(f[0])+'</small><b>'+esc(vTR(f[1]))+'</b></div>').join('')+'</div>';
@@ -8165,6 +8211,7 @@ function renderHub(){
     // Madde 35-39 (19 Ara): resmî kanal videoları yalnız YouTube'un kendi oynatıcısıyla açılır; indirme/saklama yok.
     const d=v.data;
     h=hubMediaChips(v)+'<div class="hub-media-grid">'+d.items.map(it=>'<button type="button" class="hub-video" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(it.title)+'"><span class="hub-video-thumb"><img src="'+esc(it.thumb)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><i>▶</i></span><b>'+esc(it.title)+'</b><small>'+esc([it.channel,it.published?new Date(it.published).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+'</small></button>').join('')+'</div>';
+    if(d.via==='organizer')h+='<div class="pnote">Bu organizasyonun kendi kanal kaydı bulunmadığı için düzenleyen kurumun (federasyon) resmî kanalı gösteriliyor.</div>';
     h+='<div class="pnote">Videolar ilgili kurumun resmî YouTube kanalından (Wikidata\'daki resmî kanal kaydı) listelenir ve YouTube oynatıcısıyla açılır. SkorHane video indirmez veya barındırmaz.</div>';
   }else if(v.page==='awards'){
     // Madde 29 (19 Ara): ödül geçmişi Wikidata'dan (ödül + yıl). Kazanana dokununca oyuncu profili açılır.
@@ -11634,6 +11681,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-scout-lg-apply]')&&cur&&cur.kind==='scout'){clearTimeout(scoutApplyTimer);applyScoutLeagueSelection(cur);return;}
   const scoutPositionClear=e.target.closest('[data-scout-position-clear]');
   if(scoutPositionClear&&cur&&cur.kind==='scout'){cur.positions=[];renderScouting();return;}
+  const sportBtn=e.target.closest('[data-sport]');if(sportBtn&&sportBtn.closest('#sportSwitch')){setSport(sportBtn.dataset.sport);return;}
   const refOpen=e.target.closest('[data-referee-open]');
   if(refOpen){e.preventDefault();openRefereeProfile({name:refOpen.dataset.refereeOpen||''});return;}
   const sample=e.target.closest('[data-search-sample]');
@@ -11870,6 +11918,15 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 #shBody .search-type-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:12px 8px 6px}
 #shBody .search-type-btn{height:auto;min-height:54px;padding:6px 2px;gap:3px;align-content:center}
 #shBody .search-type-btn small{white-space:normal;text-align:center;font-size:9.5px;line-height:1.1;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.sport-switch{display:flex;gap:6px;margin:0 0 8px}
+.sport-switch button{flex:1;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.sport-switch button.on{color:var(--acc);border-color:var(--acc);background:rgba(30,180,90,.12)}
+.bb-lg .lh{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}.bb-lg .lh img{width:20px;height:20px;object-fit:contain}.bb-lg .lh small{color:var(--mut);margin-left:auto;font-size:11.5px}
+.bb-row{display:grid;grid-template-columns:54px 1fr;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line)}
+.bb-row.live .bb-st{color:#e5534b;font-weight:800}
+.bb-st{font-size:12px;color:var(--mut);text-align:center;line-height:1.2}
+.bb-teams>div{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:6px;font-size:13.5px;min-height:22px}
+.bb-teams img{width:18px;height:18px;object-fit:contain}.bb-teams span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bb-teams b{font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
 .hub-hero{padding:14px 14px 4px}.hub-hero h2{margin:4px 0 6px;font-size:21px}.hub-hero p{margin:0;color:var(--mut);font-size:13px;line-height:1.5}
 .hub-grid{display:flex;flex-direction:column;gap:8px;padding:12px}
 .hub-card{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:10px;text-align:left;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;cursor:pointer}

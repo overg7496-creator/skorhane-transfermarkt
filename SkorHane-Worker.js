@@ -1335,12 +1335,17 @@ async function mediaFeed(code, team) {
   if (team) { const ent = await wikidataClubEntity(team, META[code] ? META[code][3] : ""); qid = ent ? ent.id : ""; subject = "team"; }
   else { qid = await wikidataLeagueQid(code); subject = "league"; }
   if (!qid) return { available: false, items: [], message: subject === "team" ? "Kulüp Wikidata'da doğrulanamadı." : "Bu organizasyon için eşleme yok." };
-  const channels = await wdYoutubeChannels(qid);
-  if (!channels.length) return { available: false, qid, items: [], message: "Wikidata'da resmî YouTube kanalı kaydı yok." };
+  let channels = await wdYoutubeChannels(qid), via = subject;
+  // Canlı: Süper Lig kaydında kanal yok. Bu durumda organizatörün (P664, ör. federasyon) resmî kanalı denenir.
+  if (!channels.length) {
+    const e = (await wdEntities([qid], "claims"))[qid];
+    for (const org of wdClaimIds(e, "P664").slice(0, 2)) { channels = await wdYoutubeChannels(org); if (channels.length) { via = "organizer"; break; } }
+  }
+  if (!channels.length) return { available: false, qid, items: [], message: "Wikidata'da resmî YouTube kanalı kaydı yok (organizatör kaydında da yok)." };
   const feeds = await Promise.allSettled(channels.map(youtubeChannelFeed));
   const items = feeds.filter(f => f.status === "fulfilled").flatMap(f => f.value.items).sort((a, b) => String(b.published).localeCompare(String(a.published))).slice(0, 20);
   const errors = feeds.filter(f => f.status === "rejected").map(f => String(f.reason && f.reason.message || f.reason).slice(0, 80));
-  return { available: items.length > 0, qid, channels, items, errors, source: "YouTube (resmî kanal RSS)", message: items.length ? "" : "Kanal akışı şu anda boş ya da alınamadı." };
+  return { available: items.length > 0, qid, channels, via, items, errors, source: "YouTube (resmî kanal RSS)", message: items.length ? "" : "Kanal akışı şu anda boş ya da alınamadı." };
 }
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
@@ -3737,12 +3742,36 @@ async function pitchLeaderBatch(env, code, year, offset, refreshToken="") {
 
 // ---------- İkinci kaynak: SportScore (anahtarsız; sayfada "Powered by SportScore" bağlantısı zorunlu) ----------
 const SS = "https://sportscore.com/api/";
+// Madde 48 (19 Ara): SportScore günlük 10.000 istek sınırı aşılmaz; hedef ≤ 8.500. Her çağrı izleme tablosuna "sportscore" olarak
+// yazılır (dakikalık kova, tek RPC). Günlük toplam 5 dakikada bir izleme tablosundan okunur + bu isolate'in henüz yazılmamış
+// sayısı eklenir. Basketbol 7.500'de, futbol 8.500'de durur (futbol canlı skor önceliklidir).
+const SS_CAP = { football: 8500, basketball: 7500 };
+const SS_Q = { day: "", base: 0, local: 0, at: 0 };
+async function ssDailyUsed(env) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (SS_Q.day !== day) { SS_Q.day = day; SS_Q.base = 0; SS_Q.local = 0; SS_Q.at = 0; }
+  if (Date.now() - SS_Q.at > 300000) {
+    SS_Q.at = Date.now();
+    try {
+      const rows = await profileDbRows(env, "sk_provider_stats?select=ok,fail&provider=eq.sportscore&bucket=gte." + day + "T00:00:00Z&limit=2000");
+      const total = (rows || []).reduce((a, r) => a + (Number(r.ok) || 0) + (Number(r.fail) || 0), 0);
+      SS_Q.base = total; SS_Q.local = 0;
+    } catch (_) {}
+  }
+  return SS_Q.base + SS_Q.local;
+}
 async function ssGet(env, path, params) {
+  const sport = String(params && params.sport || "football");
+  const used = await ssDailyUsed(env);
+  if (used >= (SS_CAP[sport] || SS_CAP.football)) { const e = new Error("SportScore günlük istek koruması: bugün " + used + " istek kullanıldı (sınır " + (SS_CAP[sport] || SS_CAP.football) + ")."); e.quota = true; throw e; }
+  SS_Q.local++;
+  const t0 = Date.now();
   const r = await fetch(SS + path + "?" + new URLSearchParams(params), {
     headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {},   // isteğe bağlı: dakikada 6000 istek
   });
+  monRecord("sportscore", Date.now() - t0, r.ok || r.status === 404, path + (sport !== "football" ? ":" + sport : ""), r.ok ? null : new Error("SportScore HTTP " + r.status));
   if (!r.ok) {
-    if (r.status >= 500 || r.status === 429) { await sleep(700); const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {} }); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
+    if (r.status >= 500 || r.status === 429) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {} }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
     throw new Error("SportScore HTTP " + r.status);
   }
   return r.json();
@@ -13385,13 +13414,47 @@ async function apiFootballH2HByNames(env,homeName,awayName){
 }
 
 // OddsPapi: maç önü İddaa marketleri ve canlı maçlarda yalnızca maç önü tarihsel market görünümü. Secret adı ODDSPAPI_API_KEY (alternatif: ODDSPAPI_KEY).
+// Madde 44 (19 Ara): OddsPapi ücretsiz planı ayda 250 istek (her UTC ayının 1'inde sıfırlanır; /historical-odds ve /account
+// sayılmaz). Merkezî sayaç Workers KV'de tutulur: ayda en çok 240 (güvenlik payı) ve kalan hakkın kalan günlere eşit bölünmesiyle
+// günlük üst sınır. Sınıra gelince istek atılmaz; ekranda dürüst mesaj gösterilir. KV yoksa yalnız isolate sayacı kullanılır.
+const OP_MONTH_SAFE=240, OP_FREE_PATHS=/^(historical-odds|account)$/;
+const OP_Q={month:'',day:'',m:0,d:0,loadedAt:0};
+function opDayParts(){const n=new Date();return {month:n.toISOString().slice(0,7),day:n.toISOString().slice(0,10),daysLeft:new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth()+1,0)).getUTCDate()-n.getUTCDate()+1};}
+async function opQuotaLoad(env){
+  const t=opDayParts();
+  if(OP_Q.month!==t.month||OP_Q.day!==t.day||Date.now()-OP_Q.loadedAt>60000){
+    let m=0,d=0;
+    if(env&&env.SKORHANE_KV){try{m=Number(await env.SKORHANE_KV.get('op:m:'+t.month))||0;d=Number(await env.SKORHANE_KV.get('op:d:'+t.day))||0;}catch(_){}}
+    OP_Q.m=Math.max(OP_Q.month===t.month?OP_Q.m:0,m);OP_Q.d=Math.max(OP_Q.day===t.day?OP_Q.d:0,d);OP_Q.month=t.month;OP_Q.day=t.day;OP_Q.loadedAt=Date.now();
+  }
+  const dailyCap=Math.max(1,Math.floor((OP_MONTH_SAFE-OP_Q.m+OP_Q.d)/t.daysLeft));
+  return {...t,used:OP_Q.m,today:OP_Q.d,dailyCap,monthSafe:OP_MONTH_SAFE};
+}
+async function opQuotaGuard(env,path){
+  if(OP_FREE_PATHS.test(path))return;
+  const q=await opQuotaLoad(env);
+  if(q.used>=OP_MONTH_SAFE){const e=new Error('Oran sağlayıcısının aylık ücretsiz kotası doldu ('+q.used+'/250). Ayın 1\'inde yenilenir.');e.quota=true;throw e;}
+  if(q.today>=q.dailyCap){const e=new Error('Bugünkü oran isteği payı doldu ('+q.today+'/'+q.dailyCap+'); aylık ücretsiz kota korunuyor. Yarın yenilenir.');e.quota=true;throw e;}
+}
+async function opQuotaCount(env,path){
+  if(OP_FREE_PATHS.test(path))return;
+  const t=opDayParts();if(OP_Q.month!==t.month){OP_Q.month=t.month;OP_Q.m=0;}if(OP_Q.day!==t.day){OP_Q.day=t.day;OP_Q.d=0;}
+  OP_Q.m++;OP_Q.d++;
+  if(env&&env.SKORHANE_KV){try{await env.SKORHANE_KV.put('op:m:'+t.month,String(OP_Q.m),{expirationTtl:40*86400});await env.SKORHANE_KV.put('op:d:'+t.day,String(OP_Q.d),{expirationTtl:3*86400});}catch(_){}}
+}
 async function oddsPapiJSON(env,path,params={}){
   const key=String(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY||'').trim();
   if(!key)throw new Error('ODDSPAPI_API_KEY (veya ODDSPAPI_KEY) gizli değişkeni tanımlı değil.');
+  const pathName=String(path||'').replace(/^\/+/,'');
+  await opQuotaGuard(env,pathName);
   const url=new URL('https://api.oddspapi.io/v4/'+String(path||'').replace(/^\/+/,''));
   for(const [k,v] of Object.entries(params||{}))if(v!==undefined&&v!==null&&v!=='')url.searchParams.set(k,String(v));
   url.searchParams.set('apiKey',key);
   const response=await fetch(url.toString(),{headers:{'Accept':'application/json'},signal:AbortSignal.timeout(12000)});
+  await opQuotaCount(env,pathName);
+  if(response.status===429){let detail='';try{detail=(await response.text()).slice(0,300)}catch(_){}
+    if(/REQUEST_LIMIT_EXCEEDED/i.test(detail)){OP_Q.m=Math.max(OP_Q.m,OP_MONTH_SAFE);if(env&&env.SKORHANE_KV){try{await env.SKORHANE_KV.put('op:m:'+opDayParts().month,String(OP_Q.m),{expirationTtl:40*86400});}catch(_){}}const e=new Error('Oran sağlayıcısının aylık ücretsiz kotası doldu.');e.quota=true;throw e;}
+    const e=new Error('Oran sağlayıcısı kısa süreli istek sınırına ulaştı; biraz sonra yeniden deneyin.');e.rateLimit=true;throw e;}
   if(!response.ok){let detail='';try{detail=(await response.text()).slice(0,300)}catch(_){}throw new Error('OddsPapi HTTP '+response.status+(detail?' · '+detail:''));}
   const body=await response.json();
   if(body&&body.error)throw new Error(body.error.message||body.error.code||'OddsPapi veri hatası');
@@ -13425,8 +13488,9 @@ async function oddsPapiFixtureForMatch(env,home,away,date,includeLive=false){
     const params={sportId:10,from,to,language:'en'};
     if(mode!=='broad'){params.statusId=0;params.hasOdds=true;}
     if(mode==='iddaa')params.bookmakers='iddaa';
-    const result=await cached(key,async()=>({
-      body:oddsPapiArray(await oddsPapiJSON(env,'fixtures',params)),ttl:180
+    // Madde 44: fikstür listesi tüm kullanıcılar için ortak ve kalıcı önbellekte 6 saat tutulur (eskiden isolate başına 3 dk).
+    const result=await cachedPersist(env,key,async()=>({
+      body:oddsPapiArray(await oddsPapiJSON(env,'fixtures',params)),ttl:21600
     }));
     return result.body||[];
   };
@@ -13452,7 +13516,7 @@ async function oddsPapiFixtureForMatch(env,home,away,date,includeLive=false){
   return best;
 }
 async function oddsPapiMarketsCatalog(env){
-  const result=await cached('oddspapi:markets:v2:football',async()=>({body:oddsPapiArray(await oddsPapiJSON(env,'markets',{sportId:10,language:'en'})),ttl:86400}));
+  const result=await cachedPersist(env,'oddspapi:markets:v2:football',async()=>({body:oddsPapiArray(await oddsPapiJSON(env,'markets',{sportId:10,language:'en'})),ttl:604800}));
   return (result.body||[]).filter(m=>Number(m.sportId)===10);
 }
 function oddsPapiTurkishMarketName(definition){
@@ -13724,7 +13788,7 @@ async function oddsPapiIddaaOddsForMatch(env,home,away,date,status){
   const historical=/^(FT|AET|PEN|FINISHED|FULL_TIME|AWD|WO|WALKOVER|CANC|CANCELLED|CANCELED|PST|POSTPONED|ABD|ABANDONED|DELAYED|INTERRUPTED)$/.test(statusCode);
   if(live||historical)return oddsPapiArchivedPrematch(env,home,away,date,statusCode);
   const cacheKey='oddspapi:iddaa:match:v3:'+oddsPapiNorm(home)+':'+oddsPapiNorm(away)+':'+date;
-  return (await cached(cacheKey,async()=>{
+  return (await cachedPersist(env,cacheKey,async()=>{
     const matched=await oddsPapiFixtureForMatch(env,home,away,date);
     if(!matched)return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive:false,markets:[],updatedAt:new Date().toISOString(),message:'OddsPapi fikstürlerinde bu karşılaşma güvenli biçimde eşleştirilemedi. İddaa bu maça oran sağlamıyor olabilir.'},ttl:180};
     const fixture=matched.fixture;
@@ -14513,10 +14577,27 @@ export default {
         const key=(q.get("key")||"").trim().slice(0,20);
         if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
         res=await cachedPersist(env,"awards:v2:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
+      } else if (p === "/basketball") {
+        // Madde 46-48: basketbol maç listesi (SportScore). Canlıda 90 sn, diğer günlerde 30 dk ortak önbellek; günlük koruma ssGet'te.
+        const date=/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
+        const today=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
+        try{
+          res=await cachedPersist(env,"basketball:v1:"+date,async()=>{
+            const j=await ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300});
+            const rows=Array.isArray(j)?j:(j.fixtures||j.matches||j.results||j.data||[]);
+            const items=rows.map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);return {id:k?k.slug+":"+k.id:String(m.id||""),time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
+            const live=items.some(x=>x.status==="LIVE"||x.status==="HT");
+            return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?90:600):date<today?21600:1800};
+          });
+        }catch(e){if(e&&e.quota)return json({date,source:"SportScore",items:[],quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":"no-store"});throw e;}
+      } else if (p === "/odds-status") {
+        // Herkese açık özet: oran sağlayıcısı aylık/günlük kullanım (gizli bilgi yok).
+        const qq=await opQuotaLoad(env);
+        return json({provider:"OddsPapi",plan:"Ücretsiz (ayda 250 istek)",month:qq.month,used:qq.used,today:qq.today,dailyCap:qq.dailyCap,monthSafe:qq.monthSafe,daysLeft:qq.daysLeft,keyConfigured:!!(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY)},200,{"Cache-Control":"no-store"});
       } else if (p === "/media") {
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80);
         if(!code&&!team)return json({error:"Lig kodu ya da takım gerekli."},400);
-        res=await cached("media:v1:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team).catch(e=>({available:false,items:[],message:"Medya akışı alınamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?1800:600};});
+        res=await cached("media:v2:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team).catch(e=>({available:false,items:[],message:"Medya akışı alınamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?1800:600};});
       } else if (p === "/records") {
         const key=(q.get("key")||"").trim().slice(0,20);
         res=await cachedPersist(env,"records:v2:"+key,async()=>{const b=await wikiRecordList(key).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
@@ -15484,7 +15565,10 @@ export default {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100),date=(q.get("date")||"").trim(),status=(q.get("status")||"NS").trim().toUpperCase();
         if(!home||!away||!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({error:"İddaa maçı için ev/deplasman adı veya tarih geçersiz."},400);
         if(!env.ODDSPAPI_KEY&&!env.ODDSPAPI_API_KEY)return json({source:"iddaa",provider:"OddsPapi",available:false,sourceConfigured:false,markets:[],message:"OddsPapi erişimi için Cloudflare Worker Secrets bölümüne ODDSPAPI_API_KEY (veya ODDSPAPI_KEY) eklenmeli.",officialUrl:"https://www.iddaa.com/program/futbol"});
-        const odds=await oddsPapiIddaaOddsForMatch(env,home,away,date,status);res={body:{...odds,sourceConfigured:true,officialUrl:"https://www.iddaa.com/program/futbol"},state:"MISS"};
+        let odds;
+        try{odds=await oddsPapiIddaaOddsForMatch(env,home,away,date,status);}
+        catch(e){if(e&&(e.quota||e.rateLimit))return json({source:"iddaa",provider:"OddsPapi",available:false,sourceConfigured:true,quotaLimited:true,markets:[],message:String(e.message||e),officialUrl:"https://www.iddaa.com/program/futbol"},200,{"Cache-Control":"no-store"});throw e;}
+        res={body:{...odds,sourceConfigured:true,officialUrl:"https://www.iddaa.com/program/futbol"},state:"MISS"};
       } else if (p === "/pitch-team-season") {
         // Takım sezon istatistikleri (oyuncu istatistiği değil): G/B/M, atılan/yenilen, iç saha/deplasman, maç başı şut/xG ve
         // ligdeki sıralamaya göre güçlü/gelişime açık yönler. Yalnız depodaki gerçek maçlardan; veri yoksa uydurulmaz.
