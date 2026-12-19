@@ -26,7 +26,9 @@ const server = http.createServer((req, res) => {
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.fulfill({ status: 204, body: '' }));
   await page.goto(base + '/lig/super-lig');
   await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(() => {});
-  await page.reload(); await page.waitForTimeout(500);
+  await page.reload();
+  // Sayfanın önbelleğe yazılmasını bekle (sabit süre yerine): CI makineleri yavaş olabilir.
+  await page.waitForFunction(async () => !!(await caches.match(location.href)), null, { timeout: 15000, polling: 100 }).catch(() => {});
   const controlled = await page.evaluate(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller));
   await page.goto(base + '/'); const appOk = await page.locator('#app').count() === 1;
   await page.evaluate(() => fetch('/fixtures').then(r => r.json()));

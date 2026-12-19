@@ -127,6 +127,7 @@ class SiteStaticFilesTests(unittest.TestCase):
         self.assertTrue((ROOT / "public" / "icons" / "og.jpg").stat().st_size < 100_000)
         sw = (ROOT / "public" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("/cevrimdisi", sw)
+        self.assertIn("e.waitUntil(caches.open(V).then(c => c.put(req, copy)", sw)
         headers = (ROOT / "public" / "_headers").read_text(encoding="utf-8")
         self.assertIn("/sw.js", headers)
 
@@ -179,7 +180,7 @@ class SiteServiceWorkerTests(unittest.TestCase):
         self.assertTrue(r["appOk"])
         self.assertTrue(r["appHits"])
         self.assertEqual(r["apiHits"], 1, "API istekleri hizmet çalışanına takılmadan sunucuya gitmeli")
-        self.assertTrue(r["cachedOffline"]["marked"] and r["cachedOffline"]["banner"] and r["cachedOffline"]["title"])
+        self.assertEqual(r["cachedOffline"], {"marked": True, "banner": True, "title": True})
         self.assertTrue(r["neverOpened"])
         self.assertTrue(r["manifest"]["maskable"])
 

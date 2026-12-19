@@ -2,7 +2,7 @@
 // /hakem, /merkez) ve kendi simgelerini ele alır; uygulama (/) ve API istekleri hiç karışmadan ağdan gider.
 // Sayfalar önce ağdan istenir (her zaman taze veri). Ağ yoksa en son kaydedilen sürüm "çevrimdışı – güncel değil" işaretiyle
 // gösterilir; o da yoksa çevrimdışı sayfası. Canlı skor eski hâliyle gerçekmiş gibi sunulmaz.
-const V = "sh-site-v1";
+const V = "sh-site-v2";
 const SITE = /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez)(\/|$)/;
 const STATIC = ["/cevrimdisi", "/icons/icon.svg", "/icons/icon-192.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(STATIC)).then(() => self.skipWaiting())); });
@@ -29,7 +29,8 @@ self.addEventListener("fetch", e => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === "navigate" && SITE.test(url.pathname)) {
     e.respondWith(fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(V).then(c => c.put(req, copy).then(() => trim(c))).catch(() => {}); }
+      // Kayıt waitUntil içinde: tarayıcı hizmet çalışanını yazma bitmeden durdurmasın (yoksa çevrimdışı kopya kaybolur).
+      if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(V).then(c => c.put(req, copy).then(() => trim(c))).catch(() => {})); }
       return res;
     }).catch(() => offlineCopy(req)));
     return;
