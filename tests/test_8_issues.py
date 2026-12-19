@@ -976,3 +976,19 @@ class PlayerWikiBioDec19Tests(unittest.TestCase):
         self.assertEqual(r["clubs"][0], "⇄ Fenerbahçe 2021 – 2023 · 51 maç · 9 gol")
         self.assertEqual(r["clubs"][1], "⇄ Real Madrid 2023 – devam")
         self.assertEqual(r["calls"], 1)
+
+
+class TeamHonoursDec19Tests(unittest.TestCase):
+    """Madde 23: takım başarıları Wikipedia tablosundan; kulüp kimliği Wikidata (futbol kulübü + lig ülkesi)."""
+
+    def test_worker(self):
+        r = node_json("team_honours.mjs", WORKER)
+        self.assertTrue(r["tr"]["ok"])
+        self.assertEqual(r["tr"]["qid"], "Q1")
+        self.assertEqual(r["tr"]["groups"][0]["items"][0], {"title": "Süper Lig", "count": 25, "years": ["1961–62", "1962–63", "2023–24", "2024–25"]})
+        self.assertEqual(r["tr"]["groups"][1]["group"], "Continental")
+        self.assertFalse(r["noCountryAmbiguous"])
+
+    def test_client_source(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("api('/team-honours?'+new URLSearchParams({name:view.name||'',code:view.code||''})", html)

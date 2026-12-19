@@ -7977,7 +7977,19 @@ function renderTeam(){
       return '<div><b>'+esc(item.count==null?'—':item.count)+'</b><small>'+esc(item.title)+(details.length?' · '+esc(details.join(' / ')):'')+'</small></div>';
     }).join('')+'</div>';
     else if(championshipCount!=null&&championshipCount!=='')h+='<div class="team-summary-achievements-list"><div><b>'+esc(championshipCount)+'</b><small>Şampiyonluk</small></div></div>';
-    else h+='<div class="team-summary-achievements-empty">'+esc(d.team&&d.team.achievementMessage||'Transfermarkt kulüp başarı kayıtları henüz senkronize edilmedi. Eksik bilgiler tahmin edilmez.')+'</div>';
+    else{
+      // Madde 23 (19 Ara): Transfermarkt kaydı yoksa Wikipedia "Honours" bölümü (kulüp kimliği Wikidata + ülke ile doğrulanır).
+      const view=cur;
+      if(!view.wikiHonoursLoaded&&!view.wikiHonoursLoading){view.wikiHonoursLoading=true;api('/team-honours?'+new URLSearchParams({name:view.name||'',code:view.code||''}).toString(),20000).then(r=>{if(cur===view)view.wikiHonours=r||null;}).catch(()=>{if(cur===view)view.wikiHonours={available:false,message:'Wikipedia başarı listesi şu anda alınamadı.'};}).finally(()=>{if(cur!==view)return;view.wikiHonoursLoading=false;view.wikiHonoursLoaded=true;if(view.tab==='basarilar')teamTab('basarilar');});}
+      const wh=view.wikiHonours;
+      if(view.wikiHonoursLoading)h+='<div class="team-summary-achievements-empty">Wikipedia başarı listesi yükleniyor…</div>';
+      else if(wh&&wh.available){
+        const gName=g=>{const t=String(g||'').trim();return ({domestic:'Yurt içi',national:'Yurt içi',continental:'Kıta',european:'Avrupa',international:'Uluslararası',worldwide:'Dünya',regional:'Bölgesel',other:'Diğer',friendly:'Özel turnuvalar'})[t.toLowerCase()]||t};
+        h+=wh.groups.map(g=>'<div class="team-honour-group">'+(g.group?'<h4>'+esc(gName(g.group))+'</h4>':'')+'<div class="team-summary-achievements-list">'+g.items.map(it=>'<div><b>'+esc(it.count)+'</b><small>'+esc(honourTitleTR(it.title))+(it.years&&it.years.length?' · '+esc(it.years.length>6?it.years.slice(-6).join(', ')+' …':it.years.join(', ')):'')+'</small></div>').join('')+'</div></div>').join('');
+        h+='<div class="pnote">Kaynak: <a href="'+esc(wh.url||'')+'" target="_blank" rel="noopener">Wikipedia</a> (İngilizce sayfa, kupa adları Türkçeleştirildi)</div>';
+      }
+      else h+='<div class="team-summary-achievements-empty">'+esc(wh&&wh.message||d.team&&d.team.achievementMessage||'Kulüp başarı kaydı bulunamadı. Eksik bilgiler tahmin edilmez.')+'</div>';
+    }
     h+='</section>';
   }
   $('#shBody').innerHTML=h;
@@ -11710,6 +11722,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 #shBody .search-type-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:12px 8px 6px}
 #shBody .search-type-btn{height:auto;min-height:54px;padding:6px 2px;gap:3px;align-content:center}
 #shBody .search-type-btn small{white-space:normal;text-align:center;font-size:9.5px;line-height:1.1;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.team-honour-group h4{margin:10px 0 6px;font-size:13px;color:var(--mut);font-weight:800}
 .player-wiki-link{color:var(--acc);font-weight:700;text-decoration:none;font-size:12px;white-space:nowrap}
 .referee-profile{padding:12px 12px 24px;display:flex;flex-direction:column;gap:14px}
 .referee-profile-head{display:flex;align-items:center;gap:14px}
