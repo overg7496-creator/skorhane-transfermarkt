@@ -814,3 +814,12 @@ class MatchPreviewSpeedTests(unittest.TestCase):
     def test_prefetch_scheduled_only_for_not_started(self):
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("if(cur.data&&!cur.previewPrefetchStarted&&NS.includes(stat(cur.data))){cur.previewPrefetchStarted=true;", html)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class IddaaSharedCacheTests(unittest.TestCase):
+    """19 Ara: maç önü İddaa yanıtı kalıcı kopyanın kalan süresi kadar kenarda paylaşılır (OddsPapi kotası harcanmaz)."""
+
+    def test_prematch_shared_live_not(self):
+        r = node_json("iddaa_shared_cache.mjs", WORKER, playwright=False)
+        self.assertEqual(r, {"nsShared": True, "maxAgeOk": True, "leak": False, "markets": 1, "oddsCalls": 0, "liveShared": False})

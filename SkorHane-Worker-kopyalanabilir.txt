@@ -14438,7 +14438,7 @@ async function oddsPapiIddaaOddsForMatch(env,home,away,date,status){
   const historical=/^(FT|AET|PEN|FINISHED|FULL_TIME|AWD|WO|WALKOVER|CANC|CANCELLED|CANCELED|PST|POSTPONED|ABD|ABANDONED|DELAYED|INTERRUPTED)$/.test(statusCode);
   if(live||historical)return oddsPapiArchivedPrematch(env,home,away,date,statusCode);
   const cacheKey='oddspapi:iddaa:match:v3:'+oddsPapiNorm(home)+':'+oddsPapiNorm(away)+':'+date;
-  return (await cachedPersist(env,cacheKey,async()=>{
+  const out=await cachedPersist(env,cacheKey,async()=>{
     const matched=await oddsPapiFixtureForMatch(env,home,away,date);
     if(!matched)return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive:false,markets:[],updatedAt:new Date().toISOString(),message:'OddsPapi fikstürlerinde bu karşılaşma güvenli biçimde eşleştirilemedi. İddaa bu maça oran sağlamıyor olabilir.'},ttl:180};
     const fixture=matched.fixture;
@@ -14451,7 +14451,12 @@ async function oddsPapiIddaaOddsForMatch(env,home,away,date,status){
     const archived=await oddsPapiArchivedPrematch(env,home,away,date,statusCode);
     if(archived&&archived.markets&&archived.markets.length)return {body:archived,ttl:archived.historicalSnapshot?86400:180};
     return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive:false,fixtureId:String(fixture.fixtureId),home,away,markets:[],totalMarkets:0,updatedAt:oddsBody.updatedAt||new Date().toISOString(),message:archived&&archived.message||'Bu karşılaşma için İddaa maç önü marketi bulunamadı.'},ttl:180};
-  })).body;
+  });
+  // Paylaşılan önbellek (19 Ara): kalan süre yanıta değil, sayılmayan bir alana yazılır; rota bunu Cache-Control'a çevirir.
+  // Kopya üzerinde: bellek önbelleğindeki gövde değişmez. OddsPapi kotası harcanmaz (yalnız aynı yanıt kenarda paylaşılır).
+  const body=out&&out.body&&typeof out.body==='object'?{...out.body}:out&&out.body;
+  if(body&&typeof body==='object')Object.defineProperties(body,{__left:{value:Number(out.left)||0},__state:{value:String(out.state||'')}});
+  return body;
 }
 
 // ---------- Madde 40/41/45 (19 Ara): yedek oran sağlayıcıları (OddsPapi birincil; sonra dino.markets, sonra The Odds API) ----------
@@ -16484,7 +16489,10 @@ const WORKER_DEF = {
         try{odds=await oddsPapiIddaaOddsForMatch(env,home,away,date,status);}
         catch(e){if(e&&(e.quota||e.rateLimit)){const base={source:"iddaa",provider:"OddsPapi",available:false,sourceConfigured:true,quotaLimited:true,retryAt:e.retryAt||"",markets:[],message:String(e.message||e),officialUrl:"https://www.iddaa.com/program/futbol"};return json(await altFallback(base),200,{"Cache-Control":"no-store"});}throw e;}
         if(odds&&!odds.available&&!(odds.markets||[]).length)odds=await altFallback(odds);
-        res={body:{...odds,sourceConfigured:true,officialUrl:"https://www.iddaa.com/program/futbol"},state:"MISS"};
+        // Maç önü OddsPapi yanıtı kalıcı önbellekteki kalan süre kadar kenarda paylaşılır (kota harcamaz); yedek sağlayıcı,
+        // canlı/bitmiş maç ve kota yanıtları eskisi gibi paylaşılmaz.
+        const oddsLeft=odds&&odds.__left||0,oddsState=odds&&odds.__state||"";
+        res={body:{...odds,sourceConfigured:true,officialUrl:"https://www.iddaa.com/program/futbol"},state:oddsLeft&&/^(HIT|DB-HIT|MISS)$/.test(oddsState)?oddsState:"MISS",left:oddsLeft&&odds.provider==="OddsPapi"?oddsLeft:undefined};
       } else if (p === "/pitch-team-season") {
         // Takım sezon istatistikleri (oyuncu istatistiği değil): G/B/M, atılan/yenilen, iç saha/deplasman, maç başı şut/xG ve
         // ligdeki sıralamaya göre güçlü/gelişime açık yönler. Yalnız depodaki gerçek maçlardan; veri yoksa uydurulmaz.
