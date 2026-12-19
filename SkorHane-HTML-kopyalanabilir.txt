@@ -5025,7 +5025,11 @@ function pitchH2HHTML(m,override){
 }
 async function loadProbableXI(view){
   if(!view||view!==cur||view.kind!=='match'||!view.data||view.probableLoading||view.probableLoaded||Number(view.probableAttempts||0)>=3||Date.now()<Number(view.probableRetryAt||0))return;
-  const m=view.data;view.probableLoading=true;view.probableAttempts=(Number(view.probableAttempts)||0)+1;
+  const m=view.data;
+  // Ligi kod listemizde olmayan maçlarda (ör. yalnız SportScore'da bulunan alt lig maçı) muhtemel 11 hesaplanamaz:
+  // Worker 400 dönüyor, konsola hata düşüyor ve 3 kez yeniden deneniyordu. İstek atılmaz; kadro sekmesi kendi boş durumunu gösterir.
+  if(!matchLeagueCode(m)){view.probable={available:false};view.probableLoaded=true;return;}
+  view.probableLoading=true;view.probableAttempts=(Number(view.probableAttempts)||0)+1;
   try{
     const abs=view.absences&&view.absences.available?[...(view.absences.home||[]),...(view.absences.away||[])].map(r=>r&&r.name).filter(Boolean):[];
     const hid=String(m.teams.home.id||''),aid=String(m.teams.away.id||'');

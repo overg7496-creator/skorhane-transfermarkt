@@ -16,11 +16,11 @@ HTML = ROOT / "public" / "index.html"
 WORKER = ROOT / "SkorHane-Worker.js"
 
 
-def node_json(script, target, *, playwright=True):
+def node_json(script, target, *, playwright=True, args=()):
     env = dict(os.environ)
     if playwright:
         env["NODE_PATH"] = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
-    out = subprocess.run(["node", str(ROOT / "tests" / "js" / script), str(target)], capture_output=True, text=True,
+    out = subprocess.run(["node", str(ROOT / "tests" / "js" / script), str(target), *args], capture_output=True, text=True,
                          timeout=600, check=True, env=env).stdout
     return json.loads(out.strip().splitlines()[-1])
 
@@ -832,3 +832,38 @@ class TeamDataLightScanTests(unittest.TestCase):
         r = node_json("tm_team_data_light_scan.mjs", WORKER, playwright=False)
         self.assertEqual(r["near"], {"status": 200, "found": True, "roster": 20, "otherClub": False, "payloadScans": 0, "lightScans": 1, "inList": 1})
         self.assertEqual(r["missing"], {"status": 200, "found": False, "roster": 0, "otherClub": False, "payloadScans": 0, "lightScans": 1, "inList": 0})
+
+
+class TheSportsDbBudgetTests(unittest.TestCase):
+    """19 Ara canlı gezgin: kodu bilinmeyen maçta İstatistik sekmesi 9,1 sn bekliyordu (TheSportsDB 429 → 12 alt istek)."""
+
+    def test_rate_limit_cools_down_and_policy_message_hidden(self):
+        r = node_json("tsdb_cooldown.mjs", WORKER, playwright=False)
+        self.assertEqual(r["rate"], {"tsdbCalls": 1, "fast": True, "available": False, "policyMsg": False, "afCalls": 0})
+        self.assertEqual(r["cooling"], {"tsdbCalls": 0, "fast": True})
+
+    def test_slow_event_search_has_time_budget(self):
+        r = node_json("tsdb_cooldown.mjs", WORKER, playwright=False, args=("slow",))
+        self.assertEqual(r["slow"], {"tsdbCalls": 3, "withinBudget": True, "available": False})
+
+    def test_api_football_guard_runs_before_quota_sync(self):
+        src = WORKER.read_text(encoding="utf-8")
+        start = src.index("async function apiFootballJSON(env, path, params = {}, opts = null) {")
+        body = src[start:start + 2000]
+        self.assertLess(body.index('if (category !== "injury") throw'), body.index("await afQuotaSync(env);"))
+
+
+class ProbableXiNoLeagueTests(unittest.TestCase):
+    """19 Ara canlı gezgin: ligi bilinmeyen maçta /probable-xi?code= 400 alıp 3 kez yeniden deneniyordu."""
+
+    def test_no_request_without_league_code(self):
+        r = node_json("probable_xi_no_code.js", HTML, playwright=False)
+        self.assertEqual(r, {"noCode": {"calls": 0, "loaded": True, "available": False}, "withCode": {"calls": 1, "codeInUrl": True}})
+
+
+class SportScoreQuotaReplyCacheTests(unittest.TestCase):
+    """19 Ara: basketbol listesi kota korumasındayken no-store dönüyordu; her açılış ~0,8 sn bekliyordu."""
+
+    def test_quota_reply_is_shared_briefly(self):
+        r = node_json("ss_quota_cache.mjs", WORKER, playwright=False)
+        self.assertEqual(r, {"quotaLimited": True, "cc": "public, max-age=120", "items": 0, "ssCalls": 0})

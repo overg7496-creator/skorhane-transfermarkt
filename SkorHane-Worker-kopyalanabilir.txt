@@ -452,9 +452,14 @@ async function igFetchAccount(env, username) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJSON(url, tries = 2) {
   // Geçici hatalarda (429 / 5xx) kısa beklemeyle tekrar dener.
+  // TheSportsDB (ücretsiz anahtar, dakikada ~30 istek): 429 aldıktan sonra 1,5 sn bekleyip yeniden denemek sınırı daha da
+  // zorluyordu; maç istatistiği/ilk 11 için 6 olay araması × 2 deneme = 12 alt istek, ~9 sn (19 Ara canlı ölçüm). 429'da
+  // 60 sn soğuma: bu sürede TheSportsDB'ye gidilmez, çağıran boş sonuçla devam eder (uydurma veri yok).
+  const tsdb = url.includes("thesportsdb.com");
+  if (tsdb && Date.now() < TSDB_COOL_UNTIL) throw new Error("TheSportsDB kısa süreli istek sınırında");
   for (let i = 0; ; i++) {
     try { return await getJSON1(url); }
-    catch (e) { if (i >= tries - 1 || !(/fly\.dev|onrender|transfermarkt|thesportsdb/.test(url) ? /HTTP (429|5\d\d)/ : /HTTP 5\d\d/).test(String(e.message))) throw e; await sleep(/fly\.dev|onrender|transfermarkt|thesportsdb/.test(url) ? 1500 : 400); }
+    catch (e) { if (tsdb && /HTTP 429/.test(String(e && e.message))) { TSDB_COOL_UNTIL = Date.now() + 60000; throw e; } if (i >= tries - 1 || !(/fly\.dev|onrender|transfermarkt|thesportsdb/.test(url) ? /HTTP (429|5\d\d)/ : /HTTP 5\d\d/).test(String(e.message))) throw e; await sleep(/fly\.dev|onrender|transfermarkt|thesportsdb/.test(url) ? 1500 : 400); }
   }
 }
 const BROWSER_H = { Accept: "application/json, text/plain, */*", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Referer: "https://www.espn.com/", Origin: "https://www.espn.com" };
@@ -2022,12 +2027,12 @@ async function afQuotaRecord(env, r, exhausted) {
 async function apiFootballJSON(env, path, params = {}, opts = null) {
   const key = apiFootballKey(env);
   if (!key) throw new Error("API_FOOTBALL_KEY tanımlı değil");
-  await afQuotaSync(env);
   const category = opts && opts.category || afQuotaCategory(path);
   // Değişmez kural (19 Ara canlı ölçüm): API-Football yalnız sakatlık için kullanılır. Bugün sakatlık dışı yollar (maç ayrıntısı,
   // hakem, form, puan) 128 /fixtures isteği yaptı ve günlük 100'lük kotayı sakatlık senkronu başlamadan tüketti. Sakatlık dışı
   // hiçbir istek ağa çıkmaz; çağıranlar bu hatayı kota hatası gibi ele alıp diğer kaynaklara düşer (önbellekteki eski yanıtlar kalır).
   if (category !== "injury") throw Object.assign(new Error("API-Football yalnız sakatlık verisi için kullanılıyor; bu istek gönderilmedi (günlük kota sakatlık senkronuna ayrıldı)."), { quota: true, policy: true });
+  await afQuotaSync(env); // sakatlık dışı istek ağa çıkmadığı için kota eşitlemesi (KV okuması) da yalnız burada yapılır
   const season = params && params.season ? String(params.season) : "";
   if (season) {
     if (env && env.SKORHANE_KV && Date.now() - AF_NOSEASON.loadedAt > 600000) {
@@ -4643,7 +4648,10 @@ async function tsdbFindEvent(home, away, date, exhaustive = true) {
   const day = String(date || "").slice(0, 10);
   const days = /^\d{4}-\d{2}-\d{2}$/.test(day) ? (exhaustive ? [day, addDays(day, -1), addDays(day, 1)] : [day]) : [];
   const pairs = [[home, away], [away, home]];
+  // Süre bütçesi: en çok 6 arama sırayla yapılır; ekran bunu beklediği için toplam ~3,5 sn'yi aşınca kalanlar atlanır.
+  const deadline = Date.now() + 3500;
   for (const [first, second] of pairs) for (const d of days) {
+    if (Date.now() > deadline || Date.now() < TSDB_COOL_UNTIL) return null;
     try {
       const eventData = await cached("tsdb-event:" + d + ":" + nkw(first) + ":" + nkw(second), async () => ({ body: await getJSON(TSDB + "searchevents.php?" + new URLSearchParams({ e: fmt(first) + "_vs_" + fmt(second), d, s: "Soccer" })), ttl: 21600 }));
       const event = (eventData.body.events || []).find(x => {
@@ -6174,6 +6182,9 @@ async function resolvePlayerPortraits(env, item, options = {}) {
 // TheSportsDB ücretsiz anahtarı dakika başı sınırlı (HTTP 429). getJSON 429'da 1,5 sn bekleyip yeniden dener; arama
 // yolunda bu, her aramaya ~1,5 sn ekliyordu. Arama çağrıları tek deneme yapar ve 429 sonrası 60 sn bu isolate'te
 // TheSportsDB'ye gidilmez (sonuç boş döner; diğer kaynaklar sonucu verir, sağlayıcı kotası zorlanmaz).
+// SportScore günlük koruma yanıtı (basketbol listesi/maçı): veri değil, "koruma açık" bilgisidir. no-store iken her açılış
+// Supabase önbellek + sayaç okuması yapıp ~0,7–0,9 sn bekliyordu; 120 sn kenarda paylaşılır (gün dönümünde en çok 2 dk gecikme).
+const SS_QUOTA_CACHE = "public, max-age=120";
 let TSDB_COOL_UNTIL = 0;
 async function tsdbSearchGet(url) {
   if (Date.now() < TSDB_COOL_UNTIL) throw new Error("TheSportsDB kısa süreli istek sınırında");
@@ -15466,7 +15477,7 @@ const WORKER_DEF = {
             const live=items.some(x=>x.status==="LIVE"||x.status==="HT");
             return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?90:600):date<today?21600:1800};
           });
-        }catch(e){if(e&&e.quota)return json({date,source:"SportScore",items:[],quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":"no-store"});throw e;}
+        }catch(e){if(e&&e.quota)return json({date,source:"SportScore",items:[],quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":SS_QUOTA_CACHE});throw e;}
       } else if (p === "/bb-team") {
         // Madde 47: basketbol takım profili (SportScore takım + Wikidata/Wikipedia). Kimlik doğrulanamazsa available:false.
         const slug=(q.get("slug")||"").trim().slice(0,80),name=(q.get("name")||"").trim().slice(0,80),country=(q.get("country")||"").trim().slice(0,60);
@@ -15485,7 +15496,7 @@ const WORKER_DEF = {
         const slug=(q.get("slug")||"").trim().slice(0,160),home=(q.get("home")||"").slice(0,80),away=(q.get("away")||"").slice(0,80),date=(q.get("date")||"").slice(0,10);
         if(!slug)return json({error:"Maç gerekli."},400);
         try{res=await cachedPersist(env,"bb-match:v1:"+slug+":"+date,async()=>{const b=await basketballMatchDetail(env,{slug,home,away,date});const live=b.status==="LIVE"||b.status==="HT";return {body:b,ttl:!b.available?600:live?30:/^(FT|AET)$/.test(b.status)?7*86400:600};});}
-        catch(e){if(e&&e.quota)return json({available:false,quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":"no-store"});return json({available:false,message:"Maç ayrıntısı şu anda alınamadı."},200,{"Cache-Control":"no-store"});}
+        catch(e){if(e&&e.quota)return json({available:false,quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":SS_QUOTA_CACHE});return json({available:false,message:"Maç ayrıntısı şu anda alınamadı."},200,{"Cache-Control":"no-store"});}
       } else if (p === "/odds-status") {
         // Herkese açık özet: oran sağlayıcısı aylık/günlük kullanım (gizli bilgi yok).
         const qq=await opQuotaLoad(env);
@@ -16353,11 +16364,11 @@ const WORKER_DEF = {
             }catch(error){errorText=error&&error.message||String(error);}
           }
           if(statRowsQuality(statistics)<12&&validApiFixture&&apiFootballKey(env)){
-            const direct=await apiFootballMatchStatsById(env,apiFixtureId,home,away,live?45:21600).catch(error=>{errorText=error&&error.message||String(error);return [];});
+            const direct=await apiFootballMatchStatsById(env,apiFixtureId,home,away,live?45:21600).catch(error=>{if(!(error&&error.policy))errorText=error&&error.message||String(error);return [];});
             if(statRowsQuality(direct)>statRowsQuality(statistics)){statistics=direct;source="API-Football (doğrudan maç kimliği)";}
           }
           if(statRowsQuality(statistics)<12&&apiFootballKey(env)){
-            const fallback=await apiFootballMatchStatsForMatch(env,home,away,date,live?45:21600).catch(error=>{errorText=error&&error.message||String(error);return [];});
+            const fallback=await apiFootballMatchStatsForMatch(env,home,away,date,live?45:21600).catch(error=>{if(!(error&&error.policy))errorText=error&&error.message||String(error);return [];});
             if(statRowsQuality(fallback)>statRowsQuality(statistics)){statistics=fallback;source="API-Football";}
           }
           if(statRowsQuality(statistics)<12){
