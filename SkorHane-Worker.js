@@ -1205,6 +1205,7 @@ async function injuryCronTick(env) {
   const logErr = e => { state.errors = [String(e && e.message || e).slice(0, 160), ...(state.errors || [])].slice(0, 8); };
   try {
     for (let step = 0; step < 2; step++) {
+      if (step > 0 && (state.phase === "injuries" || state.phase === "sidelined") && out.calls > 0) break;  // tik başına tek eksik/geçmiş isteği (işlemci sınırı)
       if (state.phase === "fixtures") {
         const leagueIds = new Set(injSupportedLeagueIds());
         const prio = injSupportedLeagueIds();
@@ -1219,13 +1220,13 @@ async function injuryCronTick(env) {
           }
         }
         list.sort((a, b) => a.p - b.p);
-        state.fixtureQueue = list.slice(0, INJ_MAX_INJ_REQ * 20).map(x => [x.id, x.home, x.away]);
+        state.fixtureQueue = list.slice(0, INJ_MAX_INJ_REQ * 10).map(x => [x.id, x.home, x.away]);
         state.phase = "injuries";
         break;
       }
       if (state.phase === "injuries") {
         if (!state.fixtureQueue.length || state.injReq >= INJ_MAX_INJ_REQ) { state.phase = "sidelined"; continue; }
-        const batch = state.fixtureQueue.slice(0, state.idsMode === "ids" ? 20 : 1);
+        const batch = state.fixtureQueue.slice(0, state.idsMode === "ids" ? 10 : 1);
         let rows;
         try {
           rows = state.idsMode === "ids" ? await injAfCall(env, "/injuries", { ids: batch.map(x => x[0]).join("-") }) : await injAfCall(env, "/injuries", { fixture: batch[0][0] });
@@ -13656,9 +13657,14 @@ export default {
     MON.env = env; CUR_CTX = executionCtx || null;
     // Madde 31: sakatlık adımı 5 dakikada bir, PitchAPI adımından SONRA ve en çok 2 API-Football isteğiyle çalışır.
     const minute = new Date(event && event.scheduledTime || Date.now()).getUTCMinutes();
-    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env))
-      .then(() => minute % 5 === 2 ? injuryCronTick(env).catch(() => {}) : null)
-      .finally(() => monMaybeFlush(true)));
+    // Canlı doğrulama (19 Ara 02:17 UTC): sakatlık adımı PitchAPI adımıyla aynı çağrıda çalışınca ücretsiz plandaki işlemci
+    // sınırına takılıp durum kaydı yazılamadan kesiliyordu (istek harcandı, veri işlenmedi). Artık 5 dakikada bir o dakikanın
+    // çağrısı YALNIZ sakatlık adımına ayrılır (PitchAPI adımı saatte 12 tikin 1'ini atlar).
+    if (minute % 5 === 2 && env.SKORHANE_KV) {
+      executionCtx.waitUntil(injuryCronTick(env).catch(() => {}).finally(() => monMaybeFlush(true)));
+      return;
+    }
+    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
   },
   async fetch(request, env, executionCtx) {
     CUR_CTX = executionCtx || null; MON.env = env;
