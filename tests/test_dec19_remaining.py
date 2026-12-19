@@ -135,8 +135,8 @@ class ApiFootballUsageTests(unittest.TestCase):
         self.assertIn("policy: true", body)
 
     def test_search_does_not_call_api_football(self):
-        start = self.src.index("async function searchAll(env, term, type, fast = false) {")
-        body = self.src[start:start + 6000]
+        start = self.src.index("async function searchAll(env, term, type, fast = false, opts = {}) {")
+        body = self.src[start:start + 7500]
         self.assertNotIn("apiFootballPlayerSearch(env, term)", body)
         self.assertNotIn("apiFootballTeamSearch(env, term)", body)
         self.assertNotIn("apiFootballLeagueSearch(env, term)", body)
@@ -670,3 +670,73 @@ class NationalTeamAmbiguityTests(unittest.TestCase):
         r = node_json("national_team_ambiguity.mjs", WORKER, playwright=False)
         self.assertEqual(r["brazil"], {"ok": True, "qid": "Q1", "msg": ""})
         self.assertEqual(r["twoReal"], {"ok": True, "qid": "Q1"})
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class SearchSpeedTests(unittest.TestCase):
+    """19 Ara: /search hızlı geçişi yavaş sağlayıcıyı beklemez; eksik sonuç kısa paylaşılır; R2 arşivi eşleşir."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("search_speed.mjs", WORKER, playwright=False)
+
+    def test_all_returns_before_slow_provider_and_marks_partial(self):
+        self.assertLess(self.r["allMs"], 1300)
+        self.assertTrue(self.r["allPartial"])
+        self.assertEqual(self.r["allCC"], "public, max-age=60")
+        self.assertEqual(self.r["allPlayers"], ["Arda Güler"])
+
+    def test_timed_out_provider_finishes_in_background_and_is_reused(self):
+        self.assertEqual(self.r["tsdbCallsAfterWarm"], 0)
+        self.assertLess(self.r["fastMs"], 500)
+        self.assertLess(self.r["fullMs"], 1000)
+        self.assertEqual(self.r["fastSources"]["transfermarkt"], "ok 1")
+
+    def test_fast_pass_skips_archive_and_full_pass_reads_r2_array_entries(self):
+        self.assertFalse(self.r["fastTouchedArchive"])
+        self.assertTrue(self.r["r2Found"])
+        self.assertEqual(self.r["fastR2"], 0)
+
+    def test_norm_index_migration_present(self):
+        sql = (ROOT / "supabase" / "migrations" / "20261219200000_tm_player_norm_trgm_index.sql").read_text(encoding="utf-8")
+        self.assertIn("gin (public.sk_norm(name) gin_trgm_ops)", sql)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class TeamMediaPrefetchAndWarmTests(unittest.TestCase):
+    """19 Ara: takım Medya sekmesi boşta bir kez önceden istenir; dağıtım sonrası bugünün listesi ısıtılır."""
+
+    def test_media_prefetch_once_and_not_after_leaving(self):
+        r = node_json("team_media_prefetch.js", HTML, playwright=False)
+        self.assertEqual(r["scheduledOnce"], 1)
+        self.assertEqual(r["afterFirst"], 1)
+        self.assertTrue(r["hasMedia"])
+        self.assertEqual(r["leftPage"], 0)
+        self.assertEqual(r["url"], "/media?team=Galatasaray&code=tur.1")
+
+    def test_deploy_warms_same_urls_as_app(self):
+        wf = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.yml").read_text(encoding="utf-8")
+        step = wf.split("Warm shared cache for today's fixtures", 1)[1]
+        self.assertIn("continue-on-error: true", step)
+        self.assertIn("part=$p&size=20", step)
+        self.assertIn("part=s", step)
+        self.assertIn("TZ=Europe/Istanbul", step)
+        self.assertIn("const FIXTURE_PART_SIZE=20;", HTML.read_text(encoding="utf-8"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class PitchMatchPayloadTests(unittest.TestCase):
+    """19 Ara: /pitch-match-data yanıtındaki ~400 KB'lık match.pitch kopyası çıkarıldı; ön yüz body.pitch okur."""
+
+    def test_dedupe_helper(self):
+        r = node_json("pitch_body_dedupe.mjs", WORKER, playwright=False)
+        self.assertEqual(r, {"hasTop": True, "matchHasPitch": False, "keepsTeams": "Atalanta", "keepsLineups": 1,
+                             "status": "FT", "smaller": True, "inputUntouched": True, "keepsWhenNoTop": True, "nullSafe": True})
+
+    def test_routes_and_frontend_contract(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertEqual(src.count("pitchMatchBodyDedupe(await pitchMatch"), 2)
+        self.assertEqual(src.count("body:pitchMatchBodyDedupe(out.body)"), 2)
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("my.data.pitch=j.pitch;", html)
+        self.assertIn("pitch=payload&&payload.pitch||pm&&pm.pitch", html)

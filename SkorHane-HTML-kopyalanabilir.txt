@@ -8158,6 +8158,7 @@ function renderTeam(){
     else h+='<div class="ts3-empty">Bu takım için doğrulanmış başarı kaydı kaynakta bulunmuyor.</div>';
     h+='</section>';
     if(!cur.roster&&!cur.rosterLoading&&!cur.rerr)ensureTeamRoster(cur);
+    scheduleTeamMediaPrefetch(cur);
   }else if(cur.tab==='maclar'){
 
     
@@ -8389,6 +8390,14 @@ function teamMediaHTML(view){
   const d=view.media;if(!d)return '';
   if(!d.available||!(d.items||[]).length)return '<div class="empty">'+esc(d.message||'Bu kulüp için doğrulanmış resmî YouTube kanalı bulunamadı.')+'<br><small>Kulübün resmî kanalı Wikidata kaydında olmadığında video gösterilmez; tahminle kanal eşleştirilmez.</small></div>';
   return mediaGridHTML(d.items)+mediaSourceNote(d);
+}
+// Medya sekmesi (dış akış, soğuk ~2 sn) takım açıldıktan sonra boşta bir kez önceden istenir; sekmeye basınca hazır olur.
+// Takım başına tek istek; Worker yanıtı 30 dk ortak önbellekte. Kullanıcı başka sayfaya geçtiyse istek yapılmaz.
+function scheduleTeamMediaPrefetch(view){
+  if(!view||view.kind!=='team'||view.mediaPrefetchScheduled||view.media||view.mediaLoading)return;
+  view.mediaPrefetchScheduled=true;
+  const go=()=>{if(cur===view&&!view.media&&!view.mediaLoading&&!view.mediaErr)loadTeamMedia(view);};
+  setTimeout(()=>{if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(go,{timeout:3000});else go();},1500);
 }
 async function loadTeamMedia(view,force=false){
   if(!view||view.kind!=='team'||view.mediaLoading||(view.media&&!force))return;
