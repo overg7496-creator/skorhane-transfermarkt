@@ -7984,7 +7984,7 @@ function renderTeam(){
       const wh=view.wikiHonours;
       if(view.wikiHonoursLoading)h+='<div class="team-summary-achievements-empty">Wikipedia başarı listesi yükleniyor…</div>';
       else if(wh&&wh.available){
-        const gName=g=>{const t=String(g||'').trim();return ({domestic:'Yurt içi',national:'Yurt içi',continental:'Kıta',european:'Avrupa',international:'Uluslararası',worldwide:'Dünya',regional:'Bölgesel',other:'Diğer',friendly:'Özel turnuvalar',leagues:'Ligler',league:'Lig',cups:'Kupalar',cup:'Kupa',europe:'Avrupa',intercontinental:'Kıtalar arası',minor:'Diğer',youth:'Altyapı'})[t.toLowerCase()]||t};
+        const gName=g=>{const t=String(g||'').trim().replace(/\s+(competitions|titles|honours|trophies)$/i,'');return ({domestic:'Yurt içi',national:'Yurt içi',continental:'Kıta',european:'Avrupa',international:'Uluslararası',worldwide:'Dünya',regional:'Bölgesel',other:'Diğer',friendly:'Özel turnuvalar',leagues:'Ligler',league:'Lig',cups:'Kupalar',cup:'Kupa',europe:'Avrupa',intercontinental:'Kıtalar arası',minor:'Diğer',youth:'Altyapı'})[t.toLowerCase()]||t};
         h+=wh.groups.map(g=>'<div class="team-honour-group">'+(g.group?'<h4>'+esc(gName(g.group))+'</h4>':'')+'<div class="team-summary-achievements-list">'+g.items.map(it=>'<div><b>'+esc(it.count)+'</b><small>'+esc(honourTitleTR(it.title))+(it.years&&it.years.length?' · '+esc(it.years.length>6?it.years.slice(-6).join(', ')+' …':it.years.join(', ')):'')+'</small></div>').join('')+'</div></div>').join('');
         h+='<div class="pnote">Kaynak: <a href="'+esc(wh.url||'')+'" target="_blank" rel="noopener">Wikipedia</a> (İngilizce sayfa, kupa adları Türkçeleştirildi)</div>';
       }
