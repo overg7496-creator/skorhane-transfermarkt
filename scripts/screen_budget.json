@@ -1,0 +1,31 @@
+{
+  "_not": "Gerileme eşikleri (ms). Canlı API'ye karşı ölçülür; ağ değişkenliği için 19 Aralık 2026 ölçümlerinin yaklaşık 2-3 katı. Brief hedefleri 'targets' altında raporlanır (ayrı).",
+  "failOn": ["jsErrors", "badText"],
+  "default": { "firstMs": 1500 },
+  "rules": [
+    { "screen": "home", "tab": "açılış", "run": "soğuk", "dataMs": 5000 },
+    { "screen": "home", "tab": "açılış", "run": "sıcak", "dataMs": 1500 },
+    { "screen": "home", "tab": "sekme", "dataMs": 700 },
+    { "screen": "home", "tab": "tarih", "run": "sıcak", "dataMs": 900 },
+    { "screen": "match", "tab": "", "firstMs": 600 },
+    { "screen": "player", "tab": "açılış", "run": "sıcak", "dataMs": 3000 },
+    { "screen": "team", "tab": "açılış", "run": "sıcak", "dataMs": 3500 },
+    { "screen": "search", "tab": "ara", "dataMs": 3500 },
+    { "screen": "hub", "tab": "", "firstMs": 800 }
+  ],
+  "targets": [
+    { "screen": "home", "tab": "açılış", "run": "sıcak", "dataMs": 1000 },
+    { "screen": "home", "tab": "açılış", "run": "soğuk", "dataMs": 2000 },
+    { "screen": "home", "tab": "sekme", "dataMs": 150 },
+    { "screen": "home", "tab": "tarih", "run": "sıcak", "dataMs": 150 },
+    { "screen": "match", "tab": "", "firstMs": 100 },
+    { "screen": "player", "tab": "açılış", "run": "sıcak", "dataMs": 500 },
+    { "screen": "player", "tab": "açılış", "run": "soğuk", "dataMs": 1500 },
+    { "screen": "team", "tab": "açılış", "run": "sıcak", "dataMs": 500 },
+    { "screen": "team", "tab": "açılış", "run": "soğuk", "dataMs": 1500 },
+    { "screen": "league", "tab": "açılış", "run": "sıcak", "dataMs": 500 },
+    { "screen": "search", "tab": "ara", "dataMs": 300 },
+    { "screen": "hub", "tab": "", "run": "sıcak", "dataMs": 300 },
+    { "screen": "hub", "tab": "", "run": "soğuk", "dataMs": 1500 }
+  ]
+}

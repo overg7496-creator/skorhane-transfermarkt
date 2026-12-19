@@ -1539,23 +1539,28 @@ const readFixtureDayEntry=day=>{
 };
 const hasFixtureDayCache=day=>!!readFixtureDayEntry(day);
 const readFixtureDayCache=day=>{const entry=readFixtureDayEntry(day);return entry?entry.rows:[]};
-const writeFixtureDayCache=(day,rows)=>{
-  if(!day||!Array.isArray(rows))return;
+// Ekran denetimi (19 Ara): günlerin toplamı 1,8 MB'ı aşınca localStorage yazımı başarısız oluyor ve bellek önbelleği de güncellenmiyordu;
+// "Bugün"e dönüşte liste ağdan bekleniyordu (ölçüm 1,1–1,6 sn). Artık gün listesi önce bellekte tutulur (anında çizim); kalıcı kayıt
+// boşta ve gecikmeli yapılır, sığmazsa önce bugünün listesi korunur. Büyük JSON yazımı dokunmaya yanıtı bekletmez.
+let fixtureDayPersistTimer=null,fixtureDayPersistedAt=0;
+function persistFixtureDayCache(){
+  fixtureDayPersistTimer=null;fixtureDayPersistedAt=Date.now();
   try{
-    const now=Date.now(),cache=fixtureDayCache(),previous=cache[day];
-    // Polls that finish within 15 seconds of the last cache commit should not
-    // serialize and synchronously write the same multi-day fixture bundle again.
-    if(previous&&now-Number(previous.savedAt||0)<15000)return;
-    cache[day]={savedAt:now,rows};
+    const cache=fixtureDayCache(),today=ymd(new Date());
     let entries=Object.entries(cache).filter(([,entry])=>entry&&Date.now()-Number(entry.savedAt||0)<FIXTURE_DAY_CACHE_TTL)
-      .sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,21);
+      .sort((a,b)=>(b[0]===today)-(a[0]===today)||(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,21);
     let payload=JSON.stringify(Object.fromEntries(entries));
     while(payload.length>1800000&&entries.length>1){entries.pop();payload=JSON.stringify(Object.fromEntries(entries));}
-    if(payload.length<=1800000){
-      localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
-      fixtureDayCacheMemory=Object.fromEntries(entries);
-    }
+    if(payload.length<=1800000)localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
   }catch(_){}
+}
+const writeFixtureDayCache=(day,rows)=>{
+  if(!day||!Array.isArray(rows))return;
+  fixtureDayCache()[day]={savedAt:Date.now(),rows};
+  // Kalıcı kayıt en çok 15 sn'de bir (otomatik yenilemeler her seferinde çok günlük paketi yeniden yazmasın).
+  if(fixtureDayPersistTimer)return;
+  const wait=Math.max(2000,15000-(Date.now()-fixtureDayPersistedAt));
+  fixtureDayPersistTimer=setTimeout(()=>{if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(persistFixtureDayCache,{timeout:4000});else persistFixtureDayCache();},wait);
 };
 const fixtureRetryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function fetchFixturePart(day,part){
@@ -2105,7 +2110,7 @@ let loadSeq=0,refreshQueued=false,refreshQueuedDay='',homeRefreshTimer=null;
 const FIXTURE_PART_SIZE=20;
 let PARTS=8;
 /* Aynı maç iki kaynaktan gelirse ESPN'inkini tut (lig adı/ülke/sıralama daha iyi); eşleştirme: takım adları + başlama saati */
-const teamAliasKey=value=>{
+const teamAliasKeyRaw=value=>{
   let x=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ıøđłßæœ]/g,c=>({'ı':'i','ø':'o','đ':'d','ł':'l','ß':'ss','æ':'ae','œ':'oe'})[c]);
   const women=/\b(women|womens|ladies|femenino|feminino|frauen)\b/.test(x);
   x=x.replace(/\b(women'?s?|ladies|femenino|feminino|frauen)\b/g,' ')
@@ -2120,21 +2125,27 @@ const teamAliasKey=value=>{
   };
   return (aliases[x]||x)+(women?' women':'');
 };
+// Ekran denetimi (19 Ara, profil): 560 maçlık günde dedupe() 848 ms sürüyordu; takım adı normalleştirmesi her karşılaştırmada
+// yeniden yapılıyordu (~600 bin çağrı). Ad → anahtar, anahtar → kelimeler/yedek takım bayrağı saf fonksiyonlar: bellekte tutulur.
+const TEAM_ALIAS_MEMO=new Map(),TEAM_KEY_INFO=new Map();
+const teamAliasKey=value=>{const k=String(value||'');let v=TEAM_ALIAS_MEMO.get(k);if(v===undefined){v=teamAliasKeyRaw(k);if(TEAM_ALIAS_MEMO.size>20000)TEAM_ALIAS_MEMO.clear();TEAM_ALIAS_MEMO.set(k,v)}return v};
+const TEAM_RESERVE_RE=/\b(women|u\d{2}|ii|iii|b|castilla|reserves?|youth|academy|jong|primavera|amateur)\b/;
+const teamKeyInfo=k=>{let v=TEAM_KEY_INFO.get(k);if(!v){v={reserve:TEAM_RESERVE_RE.test(k),tokens:String(k||'').split(' ').filter(Boolean)};if(TEAM_KEY_INFO.size>20000)TEAM_KEY_INFO.clear();TEAM_KEY_INFO.set(k,v)}return v};
 const teamTokens=k=>String(k||'').split(' ').filter(Boolean);
 const tokenPartner=(t,list)=>list.some(u=>u===t||(Math.min(t.length,u.length)>=4&&(u.startsWith(t)||t.startsWith(u))));
 function sameTeamName(a,b){
   const x=teamAliasKey(a),y=teamAliasKey(b);
   if(!x||!y)return false;
   if(x===y)return true;
-  const reserve=/\b(women|u\d{2}|ii|iii|b|castilla|reserves?|youth|academy|jong|primavera|amateur)\b/;
-  if(reserve.test(x)!==reserve.test(y))return false;
+  const ix=teamKeyInfo(x),iy=teamKeyInfo(y);
+  if(ix.reserve!==iy.reserve)return false;
   if(Math.min(x.length,y.length)>=6&&(x.includes(y)||y.includes(x)))return true;
   // Kelime bazlı eşleşme: "Bayer 04 Leverkusen" = "Bayern Leverkusen", "Union St. Gilloise" = "Union Saint-Gilloise".
-  const ta=teamTokens(x),tb=teamTokens(y);
+  const ta=ix.tokens,tb=iy.tokens;
   if(ta.length!==tb.length||ta.length<1)return false;
   return ta.every(t=>tokenPartner(t,tb))&&tb.every(t=>tokenPartner(t,ta));
 }
-function shareTeamToken(a,b){const ta=teamTokens(teamAliasKey(a)),tb=teamTokens(teamAliasKey(b));return ta.some(t=>t.length>=4&&tokenPartner(t,tb))}
+function shareTeamToken(a,b){const ta=teamKeyInfo(teamAliasKey(a)).tokens,tb=teamKeyInfo(teamAliasKey(b)).tokens;return ta.some(t=>t.length>=4&&tokenPartner(t,tb))}
 const simT=(a,b)=>{if(sameTeamName(a,b))return true;const x=teamAliasKey(a),y=teamAliasKey(b);return !!x&&!!y&&(x===y||(x.length>=7&&y.length>=7&&(x.includes(y)||y.includes(x))))};
 function fixtureQuality(m){
   const f=m&&m.fixture||{},g=m&&m.goals||{},l=m&&m.lineups||[],st=f.status||{};
@@ -2166,14 +2177,14 @@ function dedupe(list){
     const id=String(m.fixture.id||'');if(!id)continue;
     const old=unique.get(id);if(!old)unique.set(id,m);else unique.set(id,fixtureQuality(m)>fixtureQuality(old)?mergeFixtureProgress(m,old):mergeFixtureProgress(old,m));
   }
-  const out=[];
+  const out=[],outDates=[];
   const sameTeam=sameTeamName;
   for(const m of unique.values()){
     const date=Date.parse(m.fixture.date),home=String(m.teams.home.name||''),away=String(m.teams.away.name||'');
     let duplicateIndex=-1;
     if(Number.isFinite(date)){
       for(let i=0;i<out.length;i++){
-        const old=out[i],oldDate=Date.parse(old.fixture.date);
+        const old=out[i],oldDate=outDates[i];
         if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>6*60*60*1000)continue;
         const oldHome=String(old.teams.home.name||''),oldAway=String(old.teams.away.name||'');
         if((sameTeam(home,oldHome)&&sameTeam(away,oldAway))||(sameTeam(home,oldAway)&&sameTeam(away,oldHome))){duplicateIndex=i;break;}
@@ -2181,7 +2192,7 @@ function dedupe(list){
         if(Math.abs(date-oldDate)<=2*60*60*1000&&((sameTeam(home,oldHome)&&shareTeamToken(away,oldAway))||(sameTeam(away,oldAway)&&shareTeamToken(home,oldHome)))){duplicateIndex=i;break;}
       }
     }
-    if(duplicateIndex<0)out.push(m);
+    if(duplicateIndex<0){out.push(m);outDates.push(date);}
     else{
       const old=out[duplicateIndex],oldId=String(old.fixture.id),newId=String(m.fixture.id);
       const oldFav=state.favs.has(oldId),newFav=state.favs.has(newId);
@@ -2194,6 +2205,7 @@ function dedupe(list){
         favoriteSoundSnapshots.delete(droppedId);
       }
       out[duplicateIndex]=keepNew?mergeFixtureProgress(m,old):mergeFixtureProgress(old,m);
+      outDates[duplicateIndex]=Date.parse(out[duplicateIndex].fixture.date);
     }
   }
   return out.sort((a,b)=>{const d=Date.parse(a.fixture.date)-Date.parse(b.fixture.date);if(d)return d;const l=String(a.league&&a.league.name||'').localeCompare(String(b.league&&b.league.name||''),'tr');if(l)return l;const home=String(a.teams.home.name||'').localeCompare(String(b.teams.home.name||''),'tr');return home||String(a.fixture.id).localeCompare(String(b.fixture.id));});

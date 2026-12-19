@@ -4,10 +4,14 @@ import json
 import os
 import shutil
 import subprocess
+import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_audit_regressions import extract_function  # noqa: E402
 HTML = ROOT / "public" / "index.html"
 WORKER = ROOT / "SkorHane-Worker.js"
 
@@ -140,6 +144,127 @@ class ApiFootballUsageTests(unittest.TestCase):
 
     def test_league_mode_falls_back_on_turkish_season_error(self):
         self.assertIn("e.seasonBlocked || /date|league|season|sezon|parameter/i", self.src)
+
+
+
+class ScreenAuditDay1FixTests(unittest.TestCase):
+    """Ekran denetimi (19 Ara): ana sayfa dedupe hızı, gün önbelleği, bugünün fikstür TTL'i, hakem istatistiği, arama önbelleği."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = HTML.read_text(encoding="utf-8")
+        cls.src = WORKER.read_text(encoding="utf-8")
+
+    def test_dedupe_identical_and_fast_on_real_day(self):
+        r = node_json("dedupe_perf.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual((r["input"], r["out"]), (652, 560))
+        self.assertTrue(r["identical"])
+        self.assertTrue(r["stable"])
+        self.assertEqual(r["pairDiff"], 0)
+        # Önce ~800 ms (aynı makinede referans); bellekli sürüm referansın en az 4 katı hızlı olmalı.
+        self.assertLess(r["fastMs"] * 4, r["refMs"])
+
+    def test_day_cache_kept_in_memory_even_if_storage_full(self):
+        start = self.html.index("const writeFixtureDayCache=(day,rows)=>{")
+        body = self.html[start:start + 700]
+        self.assertIn("fixtureDayCache()[day]={savedAt:Date.now(),rows};", body)
+        self.assertNotIn("localStorage.setItem", body)
+        self.assertIn("(b[0]===today)-(a[0]===today)", self.html)
+
+    def test_today_ttl_follows_content(self):
+        js = textwrap.dedent("""
+        const fixturesListTtl = %s;
+        const now = Date.now(), m = (s, dt) => ({ fixture: { status: { short: s }, date: new Date(now + dt).toISOString() } });
+        console.log(JSON.stringify({
+          live: fixturesListTtl([m("2H", -3600e3), m("NS", 7200e3)], "T", "T", false),
+          done: fixturesListTtl([m("FT", -9000e3)], "T", "T", false),
+          soon: fixturesListTtl([m("NS", 120e3)], "T", "T", false),
+          later: fixturesListTtl([m("NS", 5 * 3600e3)], "T", "T", false),
+          late: fixturesListTtl([m("NS", -60e3)], "T", "T", false),
+          incomplete: fixturesListTtl([m("FT", -9000e3)], "T", "T", true)
+        }));
+        """) % extract_function(self.src, "fixturesListTtl")
+        r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r["live"], 7)
+        self.assertEqual(r["done"], 600)
+        self.assertTrue(100 <= r["soon"] <= 120)
+        self.assertEqual(r["later"], 300)
+        self.assertEqual(r["late"], 15)
+        self.assertEqual(r["incomplete"], 20)
+
+    def test_referee_stats_is_honest_200_without_network(self):
+        start = self.src.index('p === "/referee-stats"')
+        body = self.src[start:start + 900]
+        self.assertNotIn("apiFootballRefereeStats", body)
+        self.assertIn("available:false", body)
+        self.assertIn("ücretsiz ve izinli bir kaynak yok", body)
+
+    def test_shared_cache_policy(self):
+        js = textwrap.dedent("""
+        %s
+        %s
+        %s
+        const q = s => new URLSearchParams(s);
+        const out = {
+          miss: sharedCacheControl({ state: "MISS", left: 7000 }, q("date=x")),
+          hit: sharedCacheControl({ state: "HIT", left: 3400 }, q("")),
+          capped: sharedCacheControl({ state: "MISS", left: 99999e3 }, q("")),
+          stale: sharedCacheControl({ state: "STALE", left: 5000 }, q("")),
+          swr: sharedCacheControl({ state: "DB-STALE-SWR", left: 5000 }, q("")),
+          noLeft: sharedCacheControl({ state: "HIT" }, q("")),
+          tiny: sharedCacheControl({ state: "HIT", left: 400 }, q("")),
+          debug: sharedCacheControl({ state: "MISS", left: 9000 }, q("debug=1")),
+          refresh: sharedCacheControl({ state: "MISS", left: 9000 }, q("refresh=1")),
+        };
+        const a = withCachePolicy(new Response("x", { status: 404 }));
+        const b = withCachePolicy(new Response("x", { headers: { "Cache-Control": "public, max-age=60" } }));
+        const priv = withCachePolicy(new Response("x", { headers: { "Cache-Control": "public, max-age=600", "Cloudflare-CDN-Cache-Control": "public, max-age=600" } }), new Request("https://x/ig-embed-check", { headers: { "x-skorhane-ingest": "t" } }));
+        out.plain = a.headers.get("Cache-Control"); out.kept = b.headers.get("Cache-Control");
+        out.priv = priv.headers.get("Cache-Control"); out.privCdn = priv.headers.get("Cloudflare-CDN-Cache-Control");
+        console.log(JSON.stringify(out));
+        """) % ("const SHARED_CACHE_MAX = 21600; const PRIVATE_REQUEST_HEADERS = [\"x-skorhane-ingest\", \"x-admin-token\", \"authorization\", \"cookie\"];", extract_function(self.src, "sharedCacheControl"), extract_function(self.src, "withCachePolicy"))
+        r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r["miss"], "public, max-age=7")
+        self.assertEqual(r["hit"], "public, max-age=3")
+        self.assertEqual(r["capped"], "public, max-age=21600")
+        self.assertIsNone(r["privCdn"])
+        for k in ("stale", "swr", "noLeft", "tiny", "debug", "refresh", "plain", "priv"):
+            self.assertEqual(r[k], "no-store", k)
+        self.assertEqual(r["kept"], "public, max-age=60")
+
+    def test_every_worker_response_gets_explicit_cache_control(self):
+        # Workers Caching açıkken başlıksız 200 yanıtları 2 saat saklanırdı: her yol açık Cache-Control almalı.
+        self.assertIn('"cache": { "enabled": true }', (ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
+        self.assertIn("return withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);", self.src)
+        self.assertNotIn('return json(res.body, 200, { "X-Cache": res.state });', self.src)
+        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 6)
+        self.assertNotIn("no-cache, no-transform", self.src)  # canlı akış (SSE) önbelleğe girmemeli
+        self.assertNotIn("cachedEdge", self.src)  # Cache API workers.dev'de etkisiz
+        js = textwrap.dedent("""
+        const m = await import(%s);
+        const w = m.default, env = {};
+        const ctx = { waitUntil() {}, passThroughOnException() {} };
+        const res = {};
+        for (const [k, u, method] of [["version", "https://x/version", "GET"], ["unknown", "https://x/__nope", "GET"], ["options", "https://x/fixtures", "OPTIONS"], ["badDate", "https://x/fixtures?date=bad", "GET"]]) {
+          const r = await w.fetch(new Request(u, { method }), env, ctx);
+          res[k] = [r.status, r.headers.get("Cache-Control")];
+        }
+        console.log(JSON.stringify(res));
+        """) % json.dumps((Path(self.tmp) / "w.mjs").as_uri())
+        r = json.loads(subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True, timeout=60).stdout)
+        self.assertEqual(r["version"], [200, "no-store"])
+        self.assertEqual(r["unknown"], [404, "no-store"])
+        self.assertEqual(r["options"][1], "no-store")
+        self.assertEqual(r["badDate"], [400, "no-store"])
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        shutil.copy(WORKER, Path(self.tmp) / "w.mjs")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

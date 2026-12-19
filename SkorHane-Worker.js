@@ -135,14 +135,14 @@ const MEM = new Map();
 // first one and trigger "promise created by a request that has since ended".
 async function cached(key, producer) {
   const hit = MEM.get(key);
-  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
+  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
   try {
     // Resolve the producer inside this request only. Completed values, not
     // request-bound promises, are the only objects shared across requests.
     const out = await producer(); // { body, ttl (saniye) }
     MEM.set(key, { body: out.body, at: Date.now(), ttl: Math.max(1, Number(out.ttl) || 1) * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
-    return { body: out.body, state: hit ? "REFRESH" : "MISS" };
+    return { body: out.body, state: hit ? "REFRESH" : "MISS", left: Math.max(1, Number(out.ttl) || 1) * 1000 };
   } catch (error) {
     // Keep an expired response as a stale fallback so temporary upstream failures
     // never turn an already-renderable profile or fixture into a blank screen.
@@ -339,12 +339,12 @@ function backgroundTask(promise) {
 }
 async function cachedPersist(env, key, producer) {
   const hit = MEM.get(key);
-  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
+  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
   let stored = null;
   try { stored = await persistGet(env, key); } catch (_) { stored = null; }
   if (stored && stored.remainingMs > 0) {
     MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
-    return { body: stored.body, state: "DB-HIT" };
+    return { body: stored.body, state: "DB-HIT", left: Math.max(1000, Math.min(stored.remainingMs, 120000)) };
   }
   try {
     const out = await producer(); // { body, ttl (saniye) }
@@ -352,7 +352,7 @@ async function cachedPersist(env, key, producer) {
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
     if (ttl >= PERSIST_MIN_TTL) { const pending = backgroundTask(persistPut(env, key, out.body, ttl)); if (pending) await pending; }
-    return { body: out.body, state: "MISS" };
+    return { body: out.body, state: "MISS", left: ttl * 1000 };
   } catch (error) {
     if (stored) return { body: stored.body, state: "DB-STALE" };
     if (hit) return { body: hit.body, state: "STALE" };
@@ -367,7 +367,7 @@ async function cachedPersist(env, key, producer) {
 const SWR_REFRESHING = new Set();
 async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
   const hit = MEM.get(key);
-  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT" };
+  if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
   let stored = null;
   try { stored = await persistGet(env, key); } catch (_) { stored = null; }
   const run = async () => {
@@ -381,7 +381,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
   };
   if (stored && stored.remainingMs > 0) {
     MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
-    return { body: stored.body, state: "DB-HIT" };
+    return { body: stored.body, state: "DB-HIT", left: Math.max(1000, Math.min(stored.remainingMs, 120000)) };
   }
   if (stored && -stored.remainingMs < staleMaxMs) {
     if (!SWR_REFRESHING.has(key)) {
@@ -392,7 +392,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
     const body = stored.body && typeof stored.body === "object" && !Array.isArray(stored.body) ? { ...stored.body, cacheState: "stale-refreshing" } : stored.body;
     return { body, state: "DB-STALE-SWR" };
   }
-  try { const out = await run(); return { body: out.body, state: "MISS" }; }
+  try { const out = await run(); return { body: out.body, state: "MISS", left: Math.max(1, Number(out.ttl) || 1) * 1000 }; }
   catch (error) { if (stored) return { body: stored.body, state: "DB-STALE" }; if (hit) return { body: hit.body, state: "STALE" }; throw error; }
 }
 // ---------- Keşfet: Instagram (resmî Meta Graph API · Business Discovery) ----------
@@ -764,9 +764,19 @@ function fixturesListTtl(list, date, todayTR, incomplete) {
   if (incomplete) return 20;
   const LIVE_SET = ["1H","2H","HT","BT","ET","P","LIVE","INT","SUSP"], DONE_SET = ["FT","AET","PEN","AWD","WO","CANC","ABD","PST"];
   const rows = Array.isArray(list) ? list : [];
-  if (date === todayTR || rows.some(m => LIVE_SET.includes(String(m && m.fixture && m.fixture.status && m.fixture.status.short || "").toUpperCase()))) return 7;
+  if (rows.some(m => LIVE_SET.includes(String(m && m.fixture && m.fixture.status && m.fixture.status.short || "").toUpperCase()))) return 7;
   const now = Date.now();
   const open = rows.filter(m => !DONE_SET.includes(String(m && m.fixture && m.fixture.status && m.fixture.status.short || "").toUpperCase()));
+  if (date === todayTR) {
+    // Ekran denetimi (19 Ara): bugünün tüm parçaları canlı maç olmasa da 7 sn tutuluyordu; ana sayfa her açılışta 9 parçayı
+    // yeniden hesaplatıyor (MISS), ESPN alt istekleri ve CPU sınırı (1102) buradan geliyordu. Canlı maç içeren parça yine 7 sn;
+    // başlama saati geçmiş ama "başlamadı" görünen maç varsa 15 sn; yoksa bir sonraki başlama anına kadar (30–300 sn);
+    // parçadaki her maç bitmişse 600 sn. Böylece maç başlar başlamaz liste yenilenir, bitmiş skorlar boşuna yeniden çekilmez.
+    if (!open.length) return 600;
+    const kick = open.map(m => Date.parse(m.fixture.date || "")).filter(Number.isFinite);
+    if (!kick.length || kick.some(k => k <= now)) return 15;
+    return Math.max(30, Math.min(300, Math.floor((Math.min(...kick) - now) / 1000)));
+  }
   if (date < todayTR) {
     // Gece yarısını geçen maçlar: başlamış ama bitmemiş görünen maç varsa dün listesi de kısa süreli tutulur.
     const recent = open.some(m => { const k = Date.parse(m.fixture.date || ""); return Number.isFinite(k) && now - k < 5 * 3600e3; });
@@ -14547,6 +14557,8 @@ function profileHttpResponse(body, cacheState = "MISS") {
     ...CORS,
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": ready ? "public, max-age=86400, stale-while-revalidate=604800" : "public, max-age=3, stale-if-error=30",
+    // Workers Caching (paylaşılan yanıt önbelleği) için daha kısa üst sınır: hazır profil en çok 1 saat + 1 saat arkada yenileme.
+    "Cloudflare-CDN-Cache-Control": ready ? "public, max-age=3600, stale-while-revalidate=3600" : "no-store",
     "X-Profile-Cache": cacheState
   });
   if (body && body.snapshotAt) headers.set("X-Profile-Snapshot-At", String(body.snapshotAt));
@@ -15056,7 +15068,36 @@ async function pitchCronTick(env) {
   }
 }
 
-export default {
+// ---------- Paylaşılan yanıt önbelleği (Cloudflare Workers Caching, ücretsiz) ----------
+// Ekran denetimi (19 Ara): 24 saatte 226 istek CPU sınırına takıldı (1102 / exceededResources; CPU p99 406 ms). Aynı veriyi
+// her isolate yeniden hesaplıyordu (MEM tek isolate'te yaşar; Cache API workers.dev'de çalışmaz). wrangler.jsonc'de
+// cache.enabled açıkken Cloudflare, Cache-Control'ü public/max-age olan GET yanıtlarını Worker'ı HİÇ çalıştırmadan verir
+// (CPU harcanmaz; istek sayısı değişmez; aynı anda gelen istekler tek çalıştırmada birleşir). Kural:
+//  - Önbellek yardımcısından gelen yanıt: max-age = o kaydın KALAN süresi (canlı maç içeren fikstür parçası en çok 7 sn;
+//    yani canlı skor bugünkünden daha bayat sunulmaz). Eski (STALE / SWR) yanıtlar paylaşılan önbelleğe yazılmaz.
+//  - Cache-Control vermeyen diğer her yanıt (hatalar, yönetim uçları, 4xx/5xx) no-store alır; Cloudflare'in başlıksız
+//    200 yanıtları 2 saat saklama varsayılanı böylece hiçbir yanıta uygulanmaz.
+const SHARED_CACHE_MAX = 21600;
+function sharedCacheControl(res, q) {
+  if (!res || q.get("debug") === "1" || q.get("refresh")) return "no-store";
+  const state = String(res.state || "");
+  if (/STALE/.test(state)) return "no-store";
+  const left = Math.floor(Number(res.left) / 1000);
+  if (!Number.isFinite(left) || left < 1) return "no-store";
+  return "public, max-age=" + Math.min(SHARED_CACHE_MAX, left);
+}
+// Yetkili (gizli başlıklı) isteklerin yanıtı ASLA paylaşılan önbelleğe girmez: önbellek anahtarı başlığa bakmaz; yoksa
+// anahtarla üretilmiş bir yanıt anahtarsız isteğe de verilebilirdi.
+const PRIVATE_REQUEST_HEADERS = ["x-skorhane-ingest", "x-admin-token", "authorization", "cookie"];
+function withCachePolicy(response, request) {
+  if (!response || response.webSocket) return response;
+  const isPrivate = !!(request && request.headers && PRIVATE_REQUEST_HEADERS.some(h => request.headers.has(h)));
+  if (!isPrivate && response.headers.has("Cache-Control")) return response;
+  const set = r => { r.headers.set("Cache-Control", "no-store"); r.headers.delete("Cloudflare-CDN-Cache-Control"); return r; };
+  try { return set(response); }
+  catch (_) { return set(new Response(response.body, response)); }
+}
+const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
     MON.env = env; CUR_CTX = executionCtx || null;
     // Madde 31: sakatlık adımı 5 dakikada bir, PitchAPI adımından SONRA ve en çok 2 API-Football isteğiyle çalışır.
@@ -15071,6 +15112,9 @@ export default {
     executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
   },
   async fetch(request, env, executionCtx) {
+    return withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);
+  },
+  async routeFetch(request, env, executionCtx) {
     CUR_CTX = executionCtx || null; MON.env = env;
     const subreqStart = SUBREQ.n;
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -15208,12 +15252,12 @@ export default {
         const sm = (q.get("id") || "").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);
         if (sm) {
           res = await ssDetailC(env, sm[1], sm[2]);
-          return json(res.body, 200, { "X-Cache": res.state });
+          return json(res.body, 200, { "X-Cache": res.state, "Cache-Control": sharedCacheControl(res, q) });
         }
         const tm = (q.get("id") || "").match(/^t:(\d+)$/i);
         if (tm) {
           res = await cached("m:t:" + tm[1], async () => { const body=await tsdbMatchDetail(tm[1]); const s=body.match.fixture.status.short; return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?30:["FT","AET","PEN"].includes(s)?21600:nsMatchTtl(body.match,(body.match.lineups||[]).length?300:60) }; });
-          return json(res.body, 200, { "X-Cache": res.state });
+          return json(res.body, 200, { "X-Cache": res.state, "Cache-Control": sharedCacheControl(res, q) });
         }
         const am = (q.get("id") || "").match(/^a:(\d+)$/i);
         if (am) {
@@ -15224,7 +15268,7 @@ export default {
             const s=body.match.fixture.status.short;
             return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?(fast?5:12):["FT","AET","PEN"].includes(s)?21600:nsMatchTtl(body.match,(body.match.lineups||[]).length?300:60) };
           });
-          return json(res.body, 200, { "X-Cache": res.state });
+          return json(res.body, 200, { "X-Cache": res.state, "Cache-Control": sharedCacheControl(res, q) });
         }
         const fm = (q.get("id") || "").match(/^fd:(\d+)$/i);
         if (fm) {
@@ -15232,7 +15276,7 @@ export default {
             const body = await footballDataMatchDetail(env, fm[1]), s = body.match.fixture.status.short;
             return { body, ttl:["1H","2H","HT","ET","P"].includes(s)?20:["FT","AET","PEN"].includes(s)?21600:nsMatchTtl(body.match,(body.match.lineups||[]).length?300:60) };
           });
-          return json(res.body, 200, { "X-Cache": res.state });
+          return json(res.body, 200, { "X-Cache": res.state, "Cache-Control": sharedCacheControl(res, q) });
         }
         const m = (q.get("id") || "").match(/^e:([a-z0-9._-]+):(\d+)$/i);
         if (!m) return json({ error: "Geçersiz maç numarası" }, 400);
@@ -15261,7 +15305,7 @@ export default {
         const type = ["coach", "team", "league", "referee", "basketball", "all"].includes(q.get("type")) ? q.get("type") : "player";
         const fast = q.get("fast") === "1";
         if (term.length < 1) return json({ error: "Aramak için en az 1 harf yaz" }, 400);
-        res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLowerCase(), async () => {
+        res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLocaleLowerCase("tr-TR").replace(/\s+/g, " "), async () => {
           if(type==="all"){
             // Madde 11: "Tümü" — futbolcu, takım ve lig hızlı aramaları tek istekte (API-Football harcanmaz). Her bölüm en çok 5 sonuç.
             const [pl,tm,lg]=await Promise.all(["player","team","league"].map(t=>searchAll(env,term,t,true).catch(()=>({items:[],allFailed:true}))));
@@ -15360,7 +15404,9 @@ export default {
       } else if (p === "/referee-stats") {
         const name=(q.get("name")||"").trim().slice(0,100);
         if(!name)return json({error:"Hakem adı gerekli."},400);
-        res=await cached("referee-stats-route:v1:"+pitchNorm(name),async()=>({body:await apiFootballRefereeStats(env,name),ttl:21600}));
+        // Ekran denetimi (19 Ara): API-Football yalnız sakatlık için kullanıldığından (#178) bu uç her hakemde 502 dönüyordu.
+        // Kart/penaltı istatistiği için ücretsiz ve izinli başka kaynak yok: ağa çıkmadan dürüst bir 200 yanıtı verilir.
+        return json({available:false,name,source:"",message:"Hakemin kart ve penaltı istatistikleri için ücretsiz ve izinli bir kaynak yok; bu veri gösterilmiyor."},200,{"Cache-Control":"public, max-age=86400","X-Cache":"STATIC"});
       } else if (p === "/probable-xi") {
         const home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100),code=(q.get("code")||"").trim();
         if(!home||!away||!code)return json({error:"Muhtemel 11 için lig ve iki takım gerekli."},400);
@@ -15477,7 +15523,7 @@ export default {
             const body = { team, code: pitchCode, afTeamId: "", groups, tables, seasons: recentSeasonYears(20), season: year, source: "PitchAPI", limited: false, warning: groups.length ? "" : "Bu sezon için sağlayıcı bu takımın maçını yayımlamadı." };
             return { body, ttl: year === seasonStartYear() ? 120 : 1800 };
           });
-          return json(res.body, 200, { "X-Cache": res.state });
+          return json(res.body, 200, { "X-Cache": res.state, "Cache-Control": sharedCacheControl(res, q) });
         }
         // Takım kimliği çözümleme zinciri (ESPN doğrulama/arama/dizin + API-Football) en fazla ~7 alt istek
         // harcıyordu ve her açılışta tekrarlanıyordu; sonuç artık kalıcı önbellekte tutulur.
@@ -15959,7 +16005,7 @@ export default {
           method: "GET", headers: { "X-API-KEY": key, "Accept": "text/event-stream" }, cache: "no-store"
         });
         const headers = new Headers(CORS);
-        headers.set("Cache-Control", "no-cache, no-transform");
+        headers.set("Cache-Control", "no-store, no-transform");
         headers.set("X-Accel-Buffering", "no");
         headers.set("Content-Type", upstream.headers.get("content-type") || (upstream.ok ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8"));
         if (!upstream.ok) return new Response(await upstream.text(), { status: upstream.status, headers });
@@ -16594,7 +16640,7 @@ export default {
       } else {
         return json({ error: "Bilinmeyen adres" }, 404);
       }
-      return json(res.body, 200, { "X-Cache": res.state, "X-Subrequests": String(SUBREQ.n - subreqStart) });
+      return json(res.body, 200, { "X-Cache": res.state, "X-Subrequests": String(SUBREQ.n - subreqStart), "Cache-Control": sharedCacheControl(res, q) });
     } catch (e) {
       const route=String(p||"unknown").slice(0,100);
       const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2,8);
@@ -16606,3 +16652,4 @@ export default {
     }
   },
 };
+export default WORKER_DEF;
