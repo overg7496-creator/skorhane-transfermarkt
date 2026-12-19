@@ -16693,11 +16693,14 @@ const WORKER_DEF = {
         const statsScope = String(q.get("scope") || "all").toLowerCase() === "competition" ? "competition" : "all";
         const statsCompetitionCode = String(q.get("statsCompetition") || "").trim().slice(0,80);
         if (!/^[a-z0-9._-]+$/i.test(code) || !name || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz Transfermarkt takımı veya sezon" }, 400);
-        res = await cached("tm-team-data:v10:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async () => {
+        // Kalıcı önbellek (19 Ara): soğuk isolate'te MISS 2,2–3,3 sn sürüyordu (maç önü İstatistik sekmesi iki takım için
+        // bunu bekliyordu). Veri Supabase'e Transfermarkt senkronuyla (en sık günde bir) gelir: güncel sezon 30 dk tutulur.
+        res = await cachedPersist(env, "tm-team-data:v10:" + code + ":" + year + ":" + statsScope + ":" + statsCompetitionCode + ":" + teamSearchKey(name), async (stored) => {
           const body=await tmTeamData(env, code, year, name, statsScope, statsCompetitionCode);
+          // Boş yanıt doğru veriyi ezmez: yeniden hesap "bulunamadı" derse son doğru kopya (DB-STALE, paylaşılmaz) verilir.
+          if(body&&body.found===false&&stored&&stored.body&&stored.body.found)throw new Error("Transfermarkt takım verisi boş döndü; son doğru kopya korunuyor.");
           const hasAchievements=!!(body&&body.team&&Array.isArray(body.team.achievements)&&body.team.achievements.length);
-          // Veri Supabase'e periyodik senkronla gelir; 20 sn'de bir yeniden hesaplamak gereksizdi.
-          return {body,ttl:hasAchievements?3600:body&&body.found===false?120:year===seasonStartYear()?300:3600};
+          return {body,ttl:hasAchievements?3600:body&&body.found===false?120:year===seasonStartYear()?1800:3600};
         });
       } else if (p === "/league") {
         const code = q.get("code") || "", year = Number(q.get("season")) || seasonStartYear();

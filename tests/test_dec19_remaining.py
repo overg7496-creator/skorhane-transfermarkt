@@ -796,3 +796,21 @@ class SearchProviderLatencyTests(unittest.TestCase):
         self.assertLess(r["tsdbMs"], 300)
         self.assertEqual(r["tsdbCallsFirst"], 1)
         self.assertEqual(r["tsdbCallsSecond"], 0)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class MatchPreviewSpeedTests(unittest.TestCase):
+    """19 Ara: başlamamış maçta İstatistik sekmesi /tm-team-data'yı (MISS 2,2–3,3 sn) iki takım için bekliyordu."""
+
+    def test_tm_team_data_is_persisted_and_empty_does_not_override(self):
+        r = node_json("tm_team_data_persist.mjs", WORKER, playwright=False)
+        self.assertEqual(r["fresh"], {"found": True, "matches": 16, "x": "DB-HIT", "dataCalls": 0})
+        self.assertEqual(r["expiredEmpty"], {"found": True, "matches": 16, "x": "DB-STALE", "shared": False, "recomputed": True, "puts": 0})
+
+    def test_prefetch_and_tab_share_one_request(self):
+        r = node_json("match_preview_prefetch.js", HTML, playwright=False)
+        self.assertEqual(r, {"same": True, "calls": 2, "loaded": True, "hasPreview": True, "error": "", "promiseCleared": True})
+
+    def test_prefetch_scheduled_only_for_not_started(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("if(cur.data&&!cur.previewPrefetchStarted&&NS.includes(stat(cur.data))){cur.previewPrefetchStarted=true;", html)

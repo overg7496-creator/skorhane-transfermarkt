@@ -5200,7 +5200,14 @@ function matchPreviewHTML(m,view){
   const summary=(team,label)=>(team=asTeam(team),'<div class="preview-summary-card"><b>'+esc(label)+'</b><div class="preview-summary-grid"><span>Oynanan maç <strong>'+(team.matches??'—')+'</strong></span><span>Atılan gol <strong>'+(team.goalsFor??'—')+'</strong></span><span>Yenilen gol <strong>'+(team.goalsAgainst??'—')+'</strong></span><span>Galibiyet <strong>'+(team.wins??'—')+'</strong></span><span>Beraberlik <strong>'+(team.draws??'—')+'</strong></span><span>Mağlubiyet <strong>'+(team.losses??'—')+'</strong></span><span>Penaltı golü <strong>'+(team.penaltyEventsAllKnown?team.penaltyGoals:'—')+'</strong></span><span>Gol/maç <strong>'+(team.matches?((team.goalsFor||0)/team.matches).toFixed(2):'—')+'</strong></span></div></div>');
   return '<div class="match-preview"><div class="preview-heading"><b>Maç öncesi istatistikleri</b></div><div class="preview-columns">'+card(data.home,mh.name||'Ev sahibi',mh.logo)+card(data.away,ma.name||'Deplasman',ma.logo)+'</div><h4 class="preview-section-title">Takım karşılaştırması</h4><div class="preview-columns">'+summary(data.home,(mh.name||'Ev sahibi'))+summary(data.away,(ma.name||'Deplasman'))+'</div>'+(data.partial?'<div class="pnote">Bazı takım verileri şu anda alınamadı; bulunan bilgiler gösteriliyor.</div>':'')+'</div>';
 }
-async function loadMatchPreviewStats(view){
+// Önceden istek (boşta) sürerken İstatistik sekmesi açılırsa aynı istek beklenir; ikinci çağrı "alınamadı" hatası vermez.
+function loadMatchPreviewStats(view){
+  if(view&&view.matchPreviewLoading&&view.matchPreviewPromise)return view.matchPreviewPromise;
+  const task=loadMatchPreviewStatsOnce(view);
+  if(view&&view.matchPreviewLoading){view.matchPreviewPromise=task;task.finally(()=>{if(view.matchPreviewPromise===task)view.matchPreviewPromise=null;}).catch(()=>{});}
+  return task;
+}
+async function loadMatchPreviewStatsOnce(view){
   const m=view&&(view.data||view.base);
   if(!m||view.matchCacheHydrated===false||view.matchPreviewLoading||view.matchPreviewLoaded||Number(view.matchPreviewAttempts||0)>=2||Date.now()<Number(view.matchPreviewRetryAt||0))return;
   const saved=readMatchExtra('preview',m,6*3600000);
@@ -6476,6 +6483,8 @@ function renderMatch(){
   skPatchHTML(bodyEl,head+(tabs?'<div class="stabs match-tabs">'+tabs+'</div>':'')+'<div class="match-tab-viewport"><div class="match-tab-pane" data-pane="'+esc(cur.goalOrgOpen?'goal':cur.tab)+'">'+body+'</div></div>');
   if(!cur.inkSwitching)placeMatchTabInk(false);
   if(cur.data&&!cur.stPrefetchStarted)setTimeout(()=>prefetchMatchStandings(cur),600);
+  // Başlamamış maçta İstatistik sekmesi iki takımın sezon verisini (soğuk 1–3 sn) bekliyordu: boşta bir kez önceden istenir.
+  if(cur.data&&!cur.previewPrefetchStarted&&NS.includes(stat(cur.data))){cur.previewPrefetchStarted=true;const pv=cur;setTimeout(()=>{const go=()=>{if(cur===pv&&!pv.matchPreviewLoaded&&!pv.matchPreviewLoading)loadMatchPreviewStats(pv);};if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(go,{timeout:3000});else go();},1200);}
   if(cur.goalOrgOpen&&cur.data)loadMatchGoalShots(cur);
   if(lv)startPitchLiveStream(cur);else stopPitchLiveStream(cur);
   if(cur.data)loadMatchLineupPhotos(cur);

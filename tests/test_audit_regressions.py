@@ -159,7 +159,7 @@ empty:scoreboardTtl([],"2026-01-02","2026-01-02"),past:scoreboardTtl([m("FT",-9e
 
     def test_team_data_resolves_domestic_league_first(self):
         self.assertIn("async function tmDomesticCompetitionsForClub(", WORKER)
-        self.assertIn("year===seasonStartYear()?300:3600", WORKER)
+        self.assertIn("year===seasonStartYear()?1800:3600", WORKER)
 
     def test_match_sheet_is_patched_not_rebuilt(self):
         self.assertIn("function skPatchHTML(el,html)", HTML)
