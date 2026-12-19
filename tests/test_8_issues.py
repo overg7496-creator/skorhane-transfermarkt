@@ -1021,3 +1021,19 @@ class ArchiveChampionsDec19Tests(unittest.TestCase):
         self.assertFalse(r["overflow"])
         self.assertEqual(r["opened"], ["Süper Lig", "tur.1"])
         self.assertEqual(r["tab"], "tarihce")
+
+
+class RankingsDec19Tests(unittest.TestCase):
+    """Madde 26-27: UEFA katsayıları ve FIFA sıralaması Wikipedia tablolarından (çok satırlı başlık)."""
+
+    def test_parse(self):
+        r = node_json("rankings_parse.mjs", WORKER)
+        self.assertTrue(r["ua"])
+        self.assertEqual(r["asOf"], "5 November 2026")
+        self.assertEqual(r["a0"]["name"], "England")
+        self.assertEqual(r["a0"]["total"], 100)
+        self.assertEqual(r["na"], 25)
+        self.assertEqual(r["c0"], {"rank": 1, "name": "Bayern Munich", "country": "Germany", "total": 133.5})
+        self.assertEqual(r["f0"], {"rank": 1, "team": "Spain", "points": 1995.98, "change": 1})
+        self.assertEqual(r["f2"], 0)
+        self.assertEqual(r["fAsOf"], "20 July 2026")
