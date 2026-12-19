@@ -6751,10 +6751,15 @@ async function searchProviderMemo(name, term, f) {
   return got.body;
 }
 async function searchAll(env, term, type, fast = false, opts = {}) {
-  const st = {}, lists = {};
+  const st = {}, lists = {}, timings = {};
   const fastMs = Math.max(300, Math.min(1600, Number(opts.fastMs) || 1600));
   let partial = false;
   const run = async (k, f) => {
+    // Tanı: sağlayıcı başına süre (ms) yanıtta "timings" olarak döner (yavaş kaynağı canlıda görmek için).
+    const t0 = Date.now();
+    try { await runInner(k, f); } finally { timings[k] = Date.now() - t0; }
+  };
+  const runInner = async (k, f) => {
     try {
       if (fast) {
         const TIMEOUT = Symbol("fast-timeout");
@@ -6966,7 +6971,7 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
     if(fast){for(const item of items){const tmPhoto=String(item.tmPhoto||"").trim();item.photos=tmPhoto?[tmPhoto]:[];item.photo=tmPhoto;item.logo=tmPhoto||"";if(tmPhoto)item.photoSource="Transfermarkt";}}
     else await pitchHydratePlayerSearchPhotos(env,items);
   }
-  return { items, sources: st, raw, type, partial, allFailed: Object.values(st).every((v) => /^hata/.test(v)) };
+  return { items, sources: st, timings, raw, type, partial, allFailed: Object.values(st).every((v) => /^hata/.test(v)) };
 }
 // Understat: asist verisi (yalnızca Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1 ve Rusya Ligi; lig asistleri)
 async function usJSON(path) {
@@ -15401,7 +15406,7 @@ const WORKER_DEF = {
             const sections={player:(pl.items||[]).slice(0,5),team:(tm.items||[]).slice(0,5),league:(lg.items||[]).slice(0,5)};
             const n=sections.player.length+sections.team.length+sections.league.length;
             const partial=!!(pl.partial||tm.partial||lg.partial);
-            return {body:{sections,items:[],count:n,partial,allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:partial?60:n?900:60};
+            return {body:{sections,items:[],count:n,partial,timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{}},allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:partial?60:n?900:60};
           }
           if(type==="basketball"){
             const items=await wikidataBasketballPlayerSearch(term).catch(()=>[]);

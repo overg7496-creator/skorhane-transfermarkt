@@ -765,3 +765,20 @@ class MatchAbsencesClubMatchTests(unittest.TestCase):
         self.assertIn("side(m.teams.home.name,data.home||[],data.homeMatched)", html)
         self.assertIn('<b>"+esc(label)+"</b>"', html)
         self.assertIn('match-absences-transfermarkt:v6:', WORKER.read_text(encoding="utf-8"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class SearchUiAndTimingTests(unittest.TestCase):
+    """19 Ara: arama çubuğunda tek temizle düğmesi (44 px), "Tümü" başlığı tekrarlanmaz; Worker sağlayıcı süresi döner."""
+
+    def test_search_bar_in_chromium(self):
+        r = node_json("search_ui.js", HTML)
+        self.assertEqual(r["chromium"], {"title": "Arama", "head": "Tümünde Ara", "clearVisible": True,
+                                         "clearW": 44, "clearH": 44, "errors": 0})
+
+    def test_native_cancel_hidden_and_timings_returned(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("#shBody .ps2-bar #psq::-webkit-search-cancel-button,#shBody .ps2-bar #psq::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}", html)
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn("return { items, sources: st, timings, raw, type, partial, allFailed: ", src)
+        self.assertIn("timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{}}", src)
