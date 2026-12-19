@@ -343,6 +343,12 @@ class LeagueArchiveScanFixTests(unittest.TestCase):
         self.assertLessEqual(self.r["espnKor"], 36)
         self.assertGreater(self.r["espnKor"], 0)
 
+    def test_sparql_timeout_falls_back_to_wikidata_api(self):
+        i = self.r["isl"]
+        self.assertEqual(i["err"], "")
+        self.assertEqual(i["rows"], [[2024, "2024", "Breiðablik", "Wikidata", None], [2023, "2023", "Víkingur Reykjavík", "Wikidata", None]])
+        self.assertLessEqual(self.r["apiCalls"], 8)
+
     def test_name_variants_are_not_conflicts(self):
         self.assertEqual(self.r["names"], [True, True, True, True, False, False])
 
@@ -353,3 +359,41 @@ class LeagueArchiveScanFixTests(unittest.TestCase):
         self.assertEqual(r["headers"], ["2013/14", "2012/13"])
         self.assertEqual(r["braHeaders"], ["2025", "2024"])
         self.assertFalse(r["overflow"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class OddsMarketNamesLiveSampleTests(unittest.TestCase):
+    """Madde 43: canlı OddsPapi yanıtında yarım çevrilen pazar adları ve oyuncu/takım 'ilk gol' karışıklığı."""
+
+    def test_names(self):
+        r = node_json("odds_market_names.mjs", WORKER, playwright=False)
+        self.assertEqual(r["Anytime Goal Scorer"], "Oyuncu Gol Atar")
+        self.assertEqual(r["First Goal Scorer"], "İlk Golü Atan Oyuncu")
+        self.assertEqual(r["First Goal"], "İlk Golü Atan Takım")
+        self.assertEqual(r["Bookings - 1X2"], "En Çok Kart (1-X-2)")
+        self.assertEqual(r["Bookings - Over Under Full Time"], "Toplam Kart Alt / Üst")
+        self.assertEqual(r["Corners - 1X2"], "En Çok Korner (1-X-2)")
+        self.assertEqual(r["Corners - Over Under Team 1"], "Ev Sahibi Korner Alt / Üst")
+        self.assertEqual(r["Corners - Over Under Full Time"], "Toplam Korner Alt / Üst")
+        self.assertEqual(r["Shots - Over Under Team 1"], "Ev Sahibi Şut Alt / Üst")
+        self.assertEqual(r["Team 2 To Win Both Halves"], "Deplasman İki Yarıyı da Kazanır")
+        self.assertEqual(r["Full Time Result"], "Maç Sonucu (1-X-2)")
+        self.assertEqual(r["Player Cards"], "Oyuncu Kart Görür")
+        for v in r.values():
+            self.assertNotRegex(v, r"Scorer|Bookings|Team [12]|Highest|Either|Both Halves")
+
+    def test_national_team_cache_version_bumped_for_fifa_field(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('"national-team:v4:"', src)
+        self.assertNotIn('"national-team:v3:"', src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class OddsPapiAccountNestedTests(unittest.TestCase):
+    def test_counter_read_from_subscription_and_no_secret_names(self):
+        r = node_json("oddspapi_account.mjs", WORKER, playwright=False)
+        self.assertEqual((r["used"], r["providerCount"], r["kvMonth"]), (37, 37, ["37"]))
+        self.assertIn("subscriptions.requests_used", r["fields"])
+        self.assertNotIn("subscriptions.api_key", r["fields"])
+        self.assertNotIn("subscriptions.subscription_id", r["fields"])
+        self.assertFalse(r["keyInFields"])
