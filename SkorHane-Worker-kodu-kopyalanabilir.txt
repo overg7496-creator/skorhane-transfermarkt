@@ -15215,6 +15215,641 @@ function withCachePolicy(response, request) {
   try { return set(response); }
   catch (_) { return set(new Response(response.body, response)); }
 }
+// ===== Web sitesi (Aşama 3, 19 Ara) =====
+// Sunucuda üretilen hafif sayfalar (SSR). Veri, uygulamanın kullandığı API uçlarından AYNI isolate içinde alınır
+// (ağ alt isteği yok, JSON'a çevir-geri çöz yok): önbellek, kota korumaları ve "boş yanıt doğru veriyi ezmez" kuralları
+// aynen geçerlidir. Sayfalar Workers Caching ile kenarda paylaşılır; kenardan verilen sayfa Worker'ı hiç çalıştırmaz.
+// Canlı maç içeren sayfalar en çok 15 sn paylaşılır ve "son güncelleme" saatiyle gösterilir; bayat (STALE) veriyle üretilen
+// sayfa "güncelleniyor" diye işaretlenir ve paylaşılmaz.
+const SITE_RE = /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|sitemap\.xml|robots\.txt)(\/|$)/;
+const SITE_INTERNAL = new WeakMap();
+const SITE_TOP = { "tur.1": "super-lig", "tur.2": "1-lig", "tur.cup": "turkiye-kupasi", "eng.1": "premier-lig", "esp.1": "la-liga", "ger.1": "bundesliga",
+  "ita.1": "serie-a", "fra.1": "ligue-1", "uefa.champions": "sampiyonlar-ligi", "uefa.europa": "avrupa-ligi", "uefa.europa.conf": "konferans-ligi",
+  "ned.1": "eredivisie", "por.1": "liga-portugal", "eng.2": "championship" };
+const SITE_NAV = ["tur.1", "tur.2", "eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "ned.1", "por.1"];
+const SITE_LIVE = new Set(["1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP"]);
+const SITE_DONE = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
+const SITE_POS = { GOALKEEPER: "Kaleci", "TORWART": "Kaleci", "ABWEHR": "Defans", "MITTELFELD": "Orta Saha", "STURM": "Forvet",
+  "CENTRE-FORWARD": "Santrfor", "CENTER-FORWARD": "Santrfor", "SECOND STRIKER": "İkinci Forvet", "LEFT WINGER": "Sol Kanat", "RIGHT WINGER": "Sağ Kanat",
+  "ATTACKING MIDFIELD": "Ofansif Orta Saha", "CENTRAL MIDFIELD": "Merkez Orta Saha", "DEFENSIVE MIDFIELD": "Ön Libero", "LEFT MIDFIELD": "Sol Orta Saha",
+  "RIGHT MIDFIELD": "Sağ Orta Saha", "LEFT-BACK": "Sol Bek", "RIGHT-BACK": "Sağ Bek", "CENTRE-BACK": "Stoper", "CENTER-BACK": "Stoper",
+  DEFENDER: "Defans", MIDFIELDER: "Orta Saha", FORWARD: "Forvet", ATTACKER: "Forvet", STRIKER: "Forvet", MIDFIELD: "Orta Saha", DEFENCE: "Defans", ATTACK: "Forvet",
+  G: "Kaleci", GK: "Kaleci", D: "Defans", M: "Orta Saha", F: "Forvet", CB: "Stoper", LB: "Sol Bek", RB: "Sağ Bek", LWB: "Sol Kanat Bek", RWB: "Sağ Kanat Bek",
+  DM: "Ön Libero", CDM: "Ön Libero", CM: "Merkez Orta Saha", AM: "Ofansif Orta Saha", CAM: "10 Numara", LM: "Sol Orta Saha", RM: "Sağ Orta Saha",
+  LW: "Sol Kanat", RW: "Sağ Kanat", ST: "Santrfor", CF: "Forvet", SS: "İkinci Forvet" };
+const SITE_STAT = { "Ball possession": "Topla oynama", "Total shots": "Toplam şut", "Shots on target": "İsabetli şut", "Shots off target": "İsabetsiz şut",
+  "Blocked shots": "Engellenen şut", "Shots inside box": "Ceza sahası içinden şut", "Shots outside box": "Ceza sahası dışından şut", "Hit woodwork": "Direkten dönen",
+  "Big chances": "Net gol fırsatı", "Big chances missed": "Kaçan net fırsat", "Corners": "Korner", "Offsides": "Ofsayt", "Fouls committed": "Faul",
+  "Yellow cards": "Sarı kart", "Red cards": "Kırmızı kart", "Passes": "Pas", "Accurate passes": "İsabetli pas", "Accurate long balls": "İsabetli uzun pas",
+  "Accurate crosses": "İsabetli orta", "Expected goals (xG)": "Gol beklentisi (xG)", "xG non-penalty": "Penaltısız xG", "xG on target (xGOT)": "İsabetli şut xG (xGOT)",
+  "xG open play": "Açık oyundan xG", "xG set play": "Duran toptan xG", "Keeper saves": "Kaleci kurtarışı", "Tackles": "Top kapma", "Interceptions": "Pas arası",
+  "Clearances": "Uzaklaştırma", "Blocks": "Blok", "Duels won": "Kazanılan ikili mücadele", "Aerial duels won": "Kazanılan hava topu", "Ground duels won": "Kazanılan yer topu",
+  "Successful dribbles": "Başarılı çalım", "Throws": "Taç atışı", "Touches in opposition box": "Rakip ceza sahasında topla buluşma", "Opposition half": "Rakip yarı sahada pas",
+  "Own half": "Kendi yarı sahasında pas", "Shots on Goal": "İsabetli şut", "Shots off Goal": "İsabetsiz şut", "Total Shots": "Toplam şut", "Ball Possession": "Topla oynama",
+  "Corner Kicks": "Korner", "Fouls": "Faul", "Goalkeeper Saves": "Kaleci kurtarışı", "Total passes": "Pas", "Passes accurate": "İsabetli pas", "Passes %": "Pas isabeti (%)",
+  "Yellow Cards": "Sarı kart", "Red Cards": "Kırmızı kart", "expected_goals": "Gol beklentisi (xG)" };
+const SITE_TR_MONTHS = { ocak: 1, şubat: 2, mart: 3, nisan: 4, mayıs: 5, haziran: 6, temmuz: 7, ağustos: 8, eylül: 9, ekim: 10, kasım: 11, aralık: 12 };
+let SITE_LG = null;
+function siteLeagues() {
+  if (SITE_LG) return SITE_LG;
+  const byCode = new Map(), bySlug = new Map();
+  for (const m of Object.values(META)) {
+    const code = m && m[0];
+    if (!code || byCode.has(code)) continue;
+    let slug = SITE_TOP[code] || siteSlug(m[2] + "-" + m[3]);
+    if (!slug || bySlug.has(slug)) slug = siteSlug(m[2] + "-" + m[3] + "-" + code);
+    const item = { code, slug, name: String(m[2] || code), country: String(m[3] || "") };
+    byCode.set(code, item); bySlug.set(slug, item);
+  }
+  SITE_LG = { byCode, bySlug };
+  return SITE_LG;
+}
+function siteSlug(s) {
+  return String(s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss").replace(/[øØ]/g, "o").replace(/æ/g, "ae").replace(/đ/g, "d").replace(/ł/g, "l").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+}
+function sx(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
+function siteNum(v) { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(n) ? "—" : String(n); }
+function siteCountry(v) { const s = String(v || "").trim(); return SITE_CT[s] || SITE_CODES[s] || s; }
+function siteWords(v) { let s = String(v || ""); for (const [re, to] of SITE_WORDS) s = s.replace(re, to); return s; }
+function sitePos(v) {
+  const s = String(v || "").trim(); if (!s) return "";
+  const u = s.toUpperCase();
+  if (SITE_POS[u]) return SITE_POS[u];
+  if (/keeper|torwart/i.test(s)) return "Kaleci";
+  if (/back|defen|abwehr/i.test(s)) return "Defans";
+  if (/midfield|mittelfeld/i.test(s)) return "Orta Saha";
+  if (/forward|wing|striker|sturm|attack/i.test(s)) return "Forvet";
+  return s;
+}
+function sitePosGroup(v) {
+  const t = sitePos(v);
+  if (/Kaleci/.test(t)) return 0;
+  if (/Stoper|Bek|Defans/.test(t)) return 1;
+  if (/Orta Saha|Libero|10 Numara/.test(t)) return 2;
+  if (/Forvet|Santrfor|Kanat/.test(t)) return 3;
+  return 4;
+}
+const SITE_TIME = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+const SITE_DAY = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "long", year: "numeric", weekday: "long" });
+const SITE_DAY_SHORT = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short" });
+const SITE_CLOCK = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function siteFmt(f, d) { const t = Date.parse(d); return Number.isFinite(t) ? f.format(new Date(t)) : ""; }
+function siteTrDate(ms) { return new Date(ms + 3 * 3600e3).toISOString().slice(0, 10); }
+function siteDateOf(iso) { const t = Date.parse(iso); return Number.isFinite(t) ? siteTrDate(t) : ""; }
+function siteLogo(url, alt, size = 24) {
+  const u = String(url || "");
+  if (!/^https:\/\//.test(u)) return `<span class="lg-ph" aria-hidden="true" style="width:${size}px;height:${size}px"></span>`;
+  return `<img src="${sx(u)}" alt="${sx(alt || "")}" width="${size}" height="${size}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
+}
+// ---- veri: aynı isolate içinde API ucunu çağırır; gövde nesnesi doğrudan alınır (ağ alt isteği ve JSON çevirisi yok) ----
+async function siteApi(ctx, path) {
+  const req = new Request(ctx.origin + path, { headers: { accept: "application/json" } });
+  SITE_INTERNAL.set(req, null);
+  let r;
+  try { r = await WORKER_DEF.routeFetch(req, ctx.env, ctx.exec); }
+  catch (e) { return { ok: false, status: 502, body: null }; }
+  const held = SITE_INTERNAL.get(req);
+  const cc = r.headers.get("Cache-Control") || "", st = r.headers.get("X-Cache") || "";
+  const m = cc.match(/max-age=(\d+)/);
+  if (m) ctx.ttls.push(Number(m[1])); else if (r.ok) ctx.noStoreSeen = true;
+  if (/STALE/.test(st)) ctx.stale = true;
+  let body = held ? held.body : null;
+  if (!held) { try { body = await r.json(); } catch (_) { body = null; } }
+  return { ok: r.ok, status: r.status, body, state: st };
+}
+// ---- düzen ----
+const SITE_CSS = `:root{--bg:#0b1220;--card:#111a2e;--card2:#16223b;--line:#26355a;--tx:#e8eef9;--mut:#aab7cf;--acc:#5aa8ff;--accbg:#1d62c4;--live:#ff6b81;--win:#3ccf84;--warn:#ffcf5a;color-scheme:dark}
+[data-theme=light]{--bg:#f3f5fa;--card:#fff;--card2:#f6f8fc;--line:#d9e0ec;--tx:#111827;--mut:#4a5568;--acc:#0a5fcc;--accbg:#0a5fcc;--live:#c4122f;--win:#11703f;--warn:#8a5a00;color-scheme:light}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:var(--acc)}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.skip{position:absolute;left:8px;top:-60px;background:var(--accbg);color:#fff;padding:10px 14px;border-radius:8px;z-index:9}.skip:focus{top:8px}
+.top{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}.bar{max-width:1320px;margin:0 auto;display:flex;gap:10px;align-items:center;padding:8px 12px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;color:var(--tx);text-decoration:none;min-height:44px}.brand svg{flex:none}
+.q{flex:1;min-width:0}.q input{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);padding:0 14px;font:inherit}
+.ic,.app{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:inherit;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;text-decoration:none;cursor:pointer}
+.tabs{max-width:1320px;margin:0 auto;display:flex;gap:4px;padding:0 8px;overflow-x:auto}.tabs a{display:flex;align-items:center;min-height:44px;padding:0 14px;color:var(--mut);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}.tabs a[aria-current=page]{color:var(--tx);border-color:var(--acc)}
+.grid{max-width:1320px;margin:0 auto;padding:12px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.side{display:none}
+@media(min-width:768px){.grid{grid-template-columns:minmax(0,1fr) 300px}.app{display:inline-flex}}
+@media(min-width:1200px){.grid{grid-template-columns:220px minmax(0,1fr) 320px}.side{display:block}}
+@media(max-width:480px){.app{display:none}.brand span{display:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 16px}.card>h2,.side h2{margin:0 0 10px;font-size:17px}
+h1{font-size:24px;line-height:1.25;margin:4px 0 12px}.mut{color:var(--mut)}.small{font-size:14px}
+.side ul,.list{list-style:none;margin:0;padding:0}.side a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border-radius:10px;color:var(--tx);text-decoration:none}.side a:hover,.row:hover{background:var(--card2)}
+.crumb{font-size:14px;color:var(--mut);margin:0 0 6px}.crumb a{color:var(--mut)}
+.lgh{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:16px}.lgh a{color:var(--tx);text-decoration:none;font-weight:700}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:52px;padding:8px;border-radius:10px;color:var(--tx);text-decoration:none;border-top:1px solid var(--line)}
+.tms,.scs{display:grid;gap:6px}.scs{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;min-width:22px}.tms .t{display:flex;align-items:center;gap:8px;min-width:0}.tms .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lose{color:var(--mut)}
+.list li:first-child .row{border-top:0}.row .st{font-size:14px;color:var(--mut);text-align:center;font-variant-numeric:tabular-nums}.row .st.live,.scs.live{color:var(--live);font-weight:700}
+.row .t{display:flex;align-items:center;gap:8px;min-width:0}.row .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row .t.a{justify-content:flex-start}.row .t.h{justify-content:flex-end;text-align:right}
+.row .sc{font-weight:800;font-variant-numeric:tabular-nums;min-width:52px;text-align:center}.lg-ph{display:inline-block;border-radius:50%;background:var(--card2);flex:none}
+.row img,.lgh img,.tbl img{flex:none;object-fit:contain}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;text-align:center}.hero .tm{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700}
+.hero .big{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}.hero .tm a{color:var(--tx)}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:14px;font-weight:600}.badge.live{color:var(--live);border-color:var(--live)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin-top:10px;font-size:14px;color:var(--mut)}
+.tblw{overflow-x:auto}.tbl{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}.tbl th,.tbl td{padding:8px 6px;border-top:1px solid var(--line);text-align:center}.tbl th{font-size:13px;color:var(--mut);font-weight:600}
+.tbl td.l,.tbl th.l{text-align:left}.tbl a{color:var(--tx);text-decoration:none;display:inline-flex;align-items:center;gap:8px;min-height:32px}.tbl a:hover{text-decoration:underline}.tbl .pts{font-weight:800}
+.zone{display:inline-block;width:4px;height:22px;border-radius:2px;vertical-align:middle;margin-right:4px}.z1{background:#2f80ed}.z2{background:#f2994a}.z3{background:#27ae60}.z4{background:#eb5757}
+.ev{list-style:none;margin:0;padding:0}.ev li{display:grid;grid-template-columns:1fr 54px 1fr;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ev .m{text-align:center;font-weight:700;color:var(--mut)}.ev .h{text-align:right}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.xi{list-style:none;margin:0;padding:0;font-size:15px}.xi li{padding:6px 0;border-top:1px solid var(--line);display:flex;gap:8px}.xi .no{min-width:26px;color:var(--mut);text-align:right}
+.bars{list-style:none;margin:0;padding:0}.bars li{padding:8px 0;border-top:1px solid var(--line)}.bars .lab{display:grid;grid-template-columns:auto 1fr auto;gap:8px;font-size:15px}.bars .lab span:nth-child(2){text-align:center;color:var(--mut)}
+.bar2{display:flex;gap:4px;margin-top:6px;height:6px}.bar2 i{display:block;border-radius:3px;background:var(--acc)}.bar2 i+i{background:var(--live)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600}
+.pf{display:flex;gap:14px;align-items:center}.pf img{border-radius:12px;background:var(--card2)}
+.note{border-left:4px solid var(--warn);background:var(--card2);padding:10px 12px;border-radius:8px;margin:0 0 16px}
+.days{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px}.days a{flex:none;min-height:44px;display:flex;align-items:center;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--tx);text-decoration:none;font-weight:600}.days a[aria-current=page]{background:var(--accbg);border-color:var(--accbg);color:#fff}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--accbg);color:#fff;text-decoration:none;font-weight:700}
+.links{display:flex;flex-wrap:wrap;gap:8px}.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);text-decoration:none}
+.offline{display:none;background:var(--warn);color:#111;padding:10px 14px;text-align:center;font-weight:700}[data-offline] .offline{display:block}
+footer{max-width:1320px;margin:0 auto;padding:16px 12px 40px;color:var(--mut);font-size:14px}footer a{color:var(--mut)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--tx);max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:rgba(0,0,0,.5)}kbd{border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--card2);font:inherit;font-size:14px}
+.row[data-sel],.tbl tr[data-sel]{outline:3px solid var(--acc);outline-offset:-3px}
+@media(prefers-reduced-motion:no-preference){.row,.side a{transition:background .15s}}`;
+const SITE_JS = `(function(){var d=document,r=d.documentElement;
+function setT(t){r.dataset.theme=t;try{localStorage.setItem('canliskor.theme',t)}catch(_){}}
+var tb=d.getElementById('tema');if(tb)tb.addEventListener('click',function(){setT(r.dataset.theme==='light'?'dark':'light')});
+var g=0,sel=-1;function rows(){return Array.prototype.slice.call(d.querySelectorAll('main [data-row]'))}
+function pick(n){var a=rows();if(!a.length)return;if(sel>=0&&a[sel])a[sel].removeAttribute('data-sel');sel=Math.max(0,Math.min(a.length-1,n));var e=a[sel];e.setAttribute('data-sel','');var f=e.matches('a')?e:e.querySelector('a');if(f)f.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}
+d.addEventListener('keydown',function(e){if(e.ctrlKey||e.metaKey||e.altKey)return;var t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;var k=e.key,dl=d.getElementById('kisayol');
+if(g){g=0;var to={m:'/maclar',l:'/ligler',h:'/merkez',a:'/'}[k];if(to){e.preventDefault();location.href=to}return}
+if(k==='/'){var q=d.getElementById('q');if(q){e.preventDefault();q.focus();q.select()}}else if(k==='t'){setT(r.dataset.theme==='light'?'dark':'light')}
+else if(k==='g'){g=1;setTimeout(function(){g=0},1200)}else if(k==='j'){e.preventDefault();pick(sel+1)}else if(k==='k'){e.preventDefault();pick(sel-1)}
+else if(k==='?'&&dl&&dl.showModal){e.preventDefault();dl.showModal()}});
+var cl=d.getElementById('kapat');if(cl)cl.addEventListener('click',function(){d.getElementById('kisayol').close()});
+if(d.body.hasAttribute('data-live')){setInterval(function(){if(d.hidden)return;fetch(location.href,{headers:{accept:'text/html'},cache:'no-store'}).then(function(x){return x.ok?x.text():null}).then(function(h){if(!h)return;var n=new DOMParser().parseFromString(h,'text/html').getElementById('canli'),o=d.getElementById('canli');if(n&&o)o.replaceWith(n)}).catch(function(){})},30000)}
+if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})})();`;
+const SITE_ICON = `<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0a5fcc"/><path d="M16 7l5 3.6-1.9 5.9h-6.2L11 10.6z" fill="#fff"/><path d="M16 7v-6M21 10.6l5.6-2M19.1 16.5l3.6 5M12.9 16.5l-3.6 5M11 10.6l-5.6-2" stroke="#fff" stroke-width="1.6" fill="none"/></svg>`;
+function siteLayout(ctx, o) {
+  const canon = ctx.origin + o.path, title = o.title + " · SkorHane";
+  const lg = siteLeagues();
+  const nav = SITE_NAV.map(c => lg.byCode.get(c)).filter(Boolean).map(l => `<li><a href="/lig/${l.slug}"${ctx.path === "/lig/" + l.slug ? ' aria-current="page"' : ""}>${sx(l.name)}<span class="sr"> (${sx(l.country)})</span></a></li>`).join("");
+  const tab = (href, label, on) => `<a href="${href}"${on ? ' aria-current="page"' : ""}>${label}</a>`;
+  const sec = o.section || "";
+  const ld = (o.jsonld || []).map(x => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("");
+  const crumbs = o.crumbs && o.crumbs.length ? `<nav class="crumb" aria-label="Konum">${o.crumbs.map(([n, h]) => h ? `<a href="${h}">${sx(n)}</a>` : `<span aria-current="page">${sx(n)}</span>`).join(" › ")}</nav>` : "";
+  const staleNote = ctx.stale ? `<p class="note" role="status">Bu sayfadaki verilerin bir kısmı önbellekten gösteriliyor; güncelleniyor.</p>` : "";
+  const updated = o.live ? `<p class="small mut" id="guncel">Son güncelleme: ${sx(SITE_CLOCK.format(new Date()))} (TSİ) · canlı veriler 30 sn'de bir yenilenir</p>` : "";
+  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${sx(title)}</title><meta name="description" content="${sx(o.desc)}"><link rel="canonical" href="${sx(canon)}">
+${o.noindex ? '<meta name="robots" content="noindex,follow">' : '<meta name="robots" content="index,follow,max-image-preview:large">'}
+<meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="${o.ogType || "website"}"><meta property="og:site_name" content="SkorHane"><meta property="og:locale" content="tr_TR"><meta property="og:title" content="${sx(o.title)}"><meta property="og:description" content="${sx(o.desc)}"><meta property="og:url" content="${sx(canon)}"><meta property="og:image" content="${sx(ctx.origin)}/icons/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">
+<script>try{var t=localStorage.getItem('canliskor.theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(_){document.documentElement.dataset.theme='dark'}</script>
+<style>${SITE_CSS}</style>${ld}</head><body${o.live ? " data-live" : ""}>
+<a class="skip" href="#icerik">İçeriğe geç</a><div class="offline" role="status">Çevrimdışısın: bu sayfa en son kaydedilen sürüm; skorlar ve dakikalar güncel olmayabilir.</div>
+<header class="top"><div class="bar"><a class="brand" href="/maclar" aria-label="SkorHane – bugünün maçları">${SITE_ICON}<span>SkorHane</span></a>
+<form class="q" role="search" action="/ara" method="get"><label for="q" class="sr">Oyuncu, takım veya lig ara</label><input id="q" name="q" type="search" placeholder="Oyuncu, takım, lig ara" value="${sx(o.q || "")}" autocomplete="off" enterkeyhint="search" maxlength="60"></form>
+<button type="button" class="ic" id="tema" aria-label="Açık ya da koyu temaya geç"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button><a class="app" href="${sx(o.appLink || "/")}">Uygulamada aç</a></div>
+<nav class="tabs" aria-label="Ana menü">${tab("/maclar", "Maçlar", sec === "maclar")}${tab("/ligler", "Ligler", sec === "ligler")}${tab("/merkez", "Futbol Merkezi", sec === "merkez")}</nav></header>
+<div class="grid"><nav class="side" aria-label="Popüler ligler"><h2>Popüler ligler</h2><ul>${nav}</ul><p><a href="/ligler">Tüm ligler</a></p></nav>
+<main id="icerik" tabindex="-1">${crumbs}${staleNote}<div id="canli">${updated ? (o.main.includes("</h1>") ? o.main.replace("</h1>", "</h1>" + updated) : updated + o.main) : o.main}</div></main><aside class="aside" aria-label="Ek bilgiler">${o.aside || ""}</aside></div>
+<footer><p>Veri kaynakları: ${sx(o.sources || "PitchAPI, ESPN, Transfermarkt, Wikidata")}. Saatler Türkiye saatiyle (TSİ) verilir. Kaynakta olmayan bilgi gösterilmez; "—" bilinmeyen değerdir.</p>
+<p><a href="/maclar">Maçlar</a> · <a href="/ligler">Ligler</a> · <a href="/merkez">Futbol Merkezi</a> · <a href="/">Uygulama</a> · <button type="button" class="ic" onclick="document.getElementById('kisayol').showModal()">Klavye kısayolları (?)</button></p></footer>
+<dialog id="kisayol" aria-labelledby="kisayol-b"><h2 id="kisayol-b">Klavye kısayolları</h2><dl class="kv"><dt><kbd>/</kbd></dt><dd>Aramaya git</dd><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>Listede sonraki / önceki satır</dd><dt><kbd>Enter</kbd></dt><dd>Seçili satırı aç</dd><dt><kbd>t</kbd></dt><dd>Açık / koyu tema</dd><dt><kbd>g</kbd> <kbd>m</kbd></dt><dd>Maçlar</dd><dt><kbd>g</kbd> <kbd>l</kbd></dt><dd>Ligler</dd><dt><kbd>g</kbd> <kbd>h</kbd></dt><dd>Futbol Merkezi</dd><dt><kbd>?</kbd></dt><dd>Bu pencere</dd></dl><p><button type="button" class="ic" id="kapat">Kapat</button></p></dialog>
+<script>${SITE_JS}</script></body></html>`;
+}
+function siteHtml(ctx, o) {
+  const status = o.status || 200;
+  let ttl;
+  if (status === 404) ttl = 300;
+  else if (status !== 200 || ctx.stale) ttl = 0;
+  else {
+    const pos = ctx.ttls.filter(n => n > 0);
+    ttl = Math.min(o.cap || 600, ...(pos.length ? pos : [o.cap || 600]));
+    if (o.live) ttl = Math.min(ttl, 15);
+    if (ctx.noStoreSeen && !pos.length) ttl = Math.min(ttl, 30);
+  }
+  const headers = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": ttl > 0 ? "public, max-age=" + ttl : "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" };
+  if (status === 503) headers["Retry-After"] = "60";
+  return new Response(siteLayout(ctx, o), { status, headers });
+}
+function siteNotFound(ctx, what) {
+  return siteHtml(ctx, { status: 404, title: "Sayfa bulunamadı", desc: "Aradığınız sayfa bulunamadı.", path: ctx.path, noindex: true,
+    main: `<h1>Sayfa bulunamadı</h1><p>${sx(what || "Aradığınız sayfa bulunamadı ya da kaynakta artık yer almıyor.")}</p><p class="links"><a href="/maclar">Bugünün maçları</a><a href="/ligler">Ligler</a><a href="/merkez">Futbol Merkezi</a></p>` });
+}
+function siteUnavailable(ctx, title, msg) {
+  return siteHtml(ctx, { status: 503, title, desc: msg, path: ctx.path, noindex: true,
+    main: `<h1>${sx(title)}</h1><p class="note" role="status">${sx(msg)}</p><p class="links"><a href="${sx(ctx.path)}">Yeniden dene</a><a href="/maclar">Bugünün maçları</a></p>` });
+}
+// ---- maç satırı ve yardımcılar ----
+function siteStatus(m) {
+  const st = String(m && m.fixture && m.fixture.status && m.fixture.status.short || "NS").toUpperCase();
+  const el = m && m.fixture && m.fixture.status && m.fixture.status.elapsed;
+  if (SITE_LIVE.has(st)) return { live: true, text: st === "HT" ? "İY" : el != null ? el + "'" : "Canlı", long: st === "HT" ? "Devre arası" : "Canlı" + (el != null ? " · " + el + ". dakika" : "") };
+  if (SITE_DONE.has(st)) return { done: true, text: st === "PEN" ? "Pen." : st === "AET" ? "UZ" : "MS", long: st === "PEN" ? "Penaltılarla bitti" : st === "AET" ? "Uzatmalarda bitti" : "Maç sonu" };
+  if (st === "PST") return { text: "Ert.", long: "Ertelendi" };
+  if (st === "CANC" || st === "ABD") return { text: "İpt.", long: "İptal / yarıda kaldı" };
+  return { ns: true, text: siteFmt(SITE_TIME, m && m.fixture && m.fixture.date) || "—", long: "Başlamadı" };
+}
+function siteMatchPath(code, m) {
+  const lg = siteLeagues().byCode.get(code);
+  const date = siteDateOf(m && m.fixture && m.fixture.date);
+  const h = siteSlug(m && m.teams && m.teams.home && (m.teams.home.raw || m.teams.home.name)), a = siteSlug(m && m.teams && m.teams.away && (m.teams.away.raw || m.teams.away.name));
+  if (!lg || !date || !h || !a) return "";
+  return `/mac/${lg.slug}/${date}/${h}-${a}`;
+}
+function siteScore(m) {
+  const g = m && m.goals || {};
+  const st = siteStatus(m);
+  if (st.ns || g.home == null || g.away == null) return "-";
+  return `${g.home} - ${g.away}`;
+}
+function siteMatchRow(code, m) {
+  const st = siteStatus(m), href = siteMatchPath(code, m);
+  const H = m.teams && m.teams.home || {}, A = m.teams && m.teams.away || {};
+  const label = `${H.name || "?"} - ${A.name || "?"}, ${st.long}${st.ns ? "" : ", skor " + siteScore(m)}`;
+  const g = m.goals || {}, shown = !st.ns && g.home != null && g.away != null;
+  const hl = st.done && shown && Number(g.home) < Number(g.away) ? " lose" : "", al = st.done && shown && Number(g.away) < Number(g.home) ? " lose" : "";
+  const inner = `<span class="st${st.live ? " live" : ""}">${sx(st.text)}</span><span class="tms"><span class="t${hl}">${siteLogo(H.logo, "", 20)}<span>${sx(H.name || "?")}</span></span><span class="t${al}">${siteLogo(A.logo, "", 20)}<span>${sx(A.name || "?")}</span></span></span><span class="scs${st.live ? " live" : ""}" aria-hidden="true">${shown ? `<b class="${hl.trim()}">${sx(g.home)}</b><b class="${al.trim()}">${sx(g.away)}</b>` : ""}</span>`;
+  return href ? `<li><a class="row" data-row href="${href}" aria-label="${sx(label)}">${inner}</a></li>` : `<li><div class="row" data-row aria-label="${sx(label)}">${inner}</div></li>`;
+}
+function siteDayLinks(day) {
+  const base = Date.parse(day + "T12:00:00Z");
+  const out = [];
+  for (let i = -2; i <= 2; i++) {
+    const d = new Date(base + i * 86400e3).toISOString().slice(0, 10);
+    const label = i === 0 && d === siteTrDate(Date.now()) ? "Bugün" : d === siteTrDate(Date.now() - 86400e3) ? "Dün" : d === siteTrDate(Date.now() + 86400e3) ? "Yarın" : siteFmt(SITE_DAY_SHORT, d + "T12:00:00Z");
+    out.push(`<a href="/maclar/${d}"${i === 0 ? ' aria-current="page"' : ""}>${sx(label)}</a>`);
+  }
+  return `<nav class="days" aria-label="Gün seçimi">${out.join("")}</nav>`;
+}
+function siteAppLink(params) { return "/?" + new URLSearchParams(params).toString(); }
+// ---- sayfalar ----
+async function siteMatches(ctx, day) {
+  if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return siteNotFound(ctx);
+  const today = siteTrDate(Date.now());
+  day = day || today;
+  const dt = Date.parse(day + "T12:00:00Z");
+  if (!Number.isFinite(dt) || Math.abs(dt - Date.now()) > 400 * 86400e3) return siteNotFound(ctx);
+  const r = await siteApi(ctx, "/fixtures?date=" + day + "&part=0&size=20");
+  if (!r.ok || !r.body) return siteUnavailable(ctx, "Maçlar şu anda alınamadı", "Maç listesi kaynağı şu anda yanıt vermiyor. Biraz sonra yeniden dene.");
+  const rows = Array.isArray(r.body.response) ? r.body.response : [];
+  const groups = new Map();
+  for (const m of rows) { const c = m && m.league && m.league.code || ""; if (!c) continue; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(m); }
+  const lg = siteLeagues();
+  const order = [...groups.keys()].sort((a, b) => { const ia = SITE_NAV.indexOf(a), ib = SITE_NAV.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); });
+  let live = false, liveCount = 0;
+  const sections = order.map(code => {
+    const L = lg.byCode.get(code);
+    const list = groups.get(code).slice().sort((a, b) => String(a.fixture && a.fixture.date).localeCompare(String(b.fixture && b.fixture.date)));
+    for (const m of list) if (siteStatus(m).live) { live = true; liveCount++; }
+    const head = L ? `<a href="/lig/${L.slug}">${sx(L.name)}</a> <span class="mut small">${sx(L.country)}</span>` : `<span>${sx(list[0].league && list[0].league.name || code)}</span>`;
+    return `<section class="card" aria-labelledby="lg-${sx(code.replace(/\W/g, "-"))}"><h2 class="lgh" id="lg-${sx(code.replace(/\W/g, "-"))}">${head}</h2><ul class="list">${list.map(m => siteMatchRow(code, m)).join("")}</ul></section>`;
+  }).join("");
+  const isToday = day === today;
+  const title = isToday ? "Bugünün maçları ve canlı skorlar" : siteFmt(SITE_DAY, day + "T12:00:00Z") + " maçları";
+  const incomplete = r.body.incomplete || (r.body.failedLeagues && r.body.failedLeagues.length);
+  const main = `<h1>${sx(title)}</h1>${siteDayLinks(day)}${incomplete ? `<p class="note" role="status">Bazı liglerin maçları şu anda alınamadı; liste tamamlanınca güncellenecek.</p>` : ""}${sections || `<p class="card">${isToday ? "Bugün" : "Bu tarihte"} öne çıkan liglerde maç yok.</p>`}<p class="small mut">Bu sayfada öne çıkan ligler listelenir; tüm ligler ve bildirimler için <a href="${siteAppLink({ ac: "maclar", t: day })}">uygulamayı aç</a>.</p>`;
+  const aside = `<section class="card"><h2>Özet</h2><dl class="kv"><dt>Maç</dt><dd>${rows.length}</dd><dt>Canlı</dt><dd>${liveCount}</dd><dt>Lig</dt><dd>${groups.size}</dd></dl></section>${siteAsideLeagues()}`;
+  return siteHtml(ctx, { title, desc: `${siteFmt(SITE_DAY, day + "T12:00:00Z")}: Süper Lig, Premier Lig, La Liga ve öne çıkan liglerde ${rows.length} maç; canlı skor, maç sonuçları ve saatleri.`,
+    path: "/maclar" + (isToday && ctx.path === "/maclar" ? "" : "/" + day), section: "maclar", main, aside, live, cap: isToday ? 60 : day < today ? 3600 : 600,
+    appLink: siteAppLink({ ac: "maclar", t: day }), sources: "PitchAPI, ESPN",
+    jsonld: [{ "@context": "https://schema.org", "@type": "ItemList", name: title, itemListElement: rows.slice(0, 50).map((m, i) => { const p = siteMatchPath(m.league && m.league.code, m); return p ? { "@type": "ListItem", position: i + 1, url: ctx.origin + p, name: `${m.teams.home.name} - ${m.teams.away.name}` } : null; }).filter(Boolean) }] });
+}
+function siteAsideLeagues() {
+  const lg = siteLeagues();
+  return `<section class="card"><h2>Ligler</h2><div class="links">${SITE_NAV.slice(0, 8).map(c => lg.byCode.get(c)).filter(Boolean).map(l => `<a href="/lig/${l.slug}">${sx(l.name)}</a>`).join("")}</div></section>`;
+}
+async function siteResolveMatch(ctx, L, day, pair) {
+  // Önce ligin sezon fikstürü (PitchAPI; tüm sezon önbellekte), olmazsa günün ana listesi.
+  const seasonYear = seasonStartYear();
+  const tryList = (list) => (list || []).find(m => siteDateOf(m && m.fixture && m.fixture.date) === day &&
+    siteSlug(m.teams && m.teams.home && (m.teams.home.raw || m.teams.home.name)) + "-" + siteSlug(m.teams && m.teams.away && (m.teams.away.raw || m.teams.away.name)) === pair);
+  const pf = await siteApi(ctx, "/pitch-fixtures?code=" + encodeURIComponent(L.code) + "&season=" + seasonYear);
+  let m = pf.ok && pf.body ? tryList(pf.body.fixtures) : null;
+  if (!m) {
+    const fx = await siteApi(ctx, "/fixtures?date=" + day + "&part=0&size=20");
+    m = fx.ok && fx.body ? tryList((fx.body.response || []).filter(x => x.league && x.league.code === L.code)) : null;
+  }
+  return m || null;
+}
+function siteEvents(match) {
+  const ev = Array.isArray(match.events) ? match.events : [];
+  const homeId = String(match.teams && match.teams.home && match.teams.home.id || ""), homeName = String(match.teams && match.teams.home && match.teams.home.name || "");
+  const items = ev.filter(e => e && /goal|card|subst/i.test(String(e.type || ""))).map(e => {
+    const t = Number(e.time && e.time.elapsed), x = Number(e.time && e.time.extra) || 0;
+    const isHome = (e.team && (String(e.team.id || "") === homeId || siteSlug(e.team.name) === siteSlug(homeName)));
+    const type = String(e.type || "").toLowerCase(), det = String(e.detail || "");
+    let icon = "", text = sx(e.player && e.player.name || e.player_name || "");
+    if (type === "goal") { icon = "⚽"; if (/own/i.test(det) || e.is_own_goal) text += " (k.k.)"; else if (/penalty/i.test(det)) text += " (pen.)"; if (e.assist && e.assist.name) text += ` <span class="mut small">asist: ${sx(e.assist.name)}</span>`; }
+    else if (type === "card") { icon = /red/i.test(det) ? "🟥" : /second|yellow red/i.test(det) ? "🟨🟥" : "🟨"; }
+    else { icon = "🔁"; const out = e.sub_out_player && e.sub_out_player.name || (e.assist && e.assist.name) || ""; text = `${sx(e.sub_in_player && e.sub_in_player.name || e.player && e.player.name || "")}${out ? ` <span class="mut small">çıkan: ${sx(out)}</span>` : ""}`; }
+    const label = type === "goal" ? "Gol" : type === "card" ? (/red/i.test(det) ? "Kırmızı kart" : "Sarı kart") : "Oyuncu değişikliği";
+    return { t: Number.isFinite(t) ? t : 999, x, html: `<li><span class="${isHome ? "h" : "a"}">${isHome ? `${text} <span aria-hidden="true">${icon}</span>` : ""}</span><span class="m">${Number.isFinite(t) ? t + (x ? "+" + x : "") + "'" : "—"}</span><span>${isHome ? "" : `<span aria-hidden="true">${icon}</span> ${text}`}</span><span class="sr">${label}</span></li>` };
+  }).sort((a, b) => a.t - b.t || a.x - b.x);
+  return items.length ? `<section class="card"><h2>Maç olayları</h2><ul class="ev">${items.map(i => i.html).join("")}</ul></section>` : "";
+}
+function siteLineups(match) {
+  const L = Array.isArray(match.lineups) ? match.lineups : [];
+  if (L.length < 2 || !L.every(x => Array.isArray(x.startXI) && x.startXI.length)) return "";
+  const col = side => `<div><h3 class="small">${sx(side.team && side.team.name || "")}${side.formation ? ` <span class="mut">(${sx(side.formation)})</span>` : ""}</h3><ul class="xi">${side.startXI.map(p => { const x = p.player || p; return `<li><span class="no">${sx(x.number || "")}</span><span><a href="/ara?q=${encodeURIComponent(x.name || "")}">${sx(x.name || "")}</a> <span class="mut small">${sx(sitePos(x.pos))}</span></span></li>`; }).join("")}</ul>${Array.isArray(side.substitutes) && side.substitutes.length ? `<p class="small mut">Yedekler: ${side.substitutes.map(p => sx((p.player || p).name || "")).join(", ")}</p>` : ""}${side.coach && side.coach.name ? `<p class="small">Teknik direktör: ${sx(side.coach.name)}</p>` : ""}</div>`;
+  const confirmed = L.every(x => x.confirmed !== false);
+  return `<section class="card"><h2>Kadrolar${confirmed ? "" : ' <span class="badge">Muhtemel</span>'}</h2><div class="two">${col(L[0])}${col(L[1])}</div></section>`;
+}
+function siteStats(match) {
+  const S = Array.isArray(match.statistics) ? match.statistics : [];
+  if (S.length < 2) return "";
+  const map = new Map();
+  for (const it of S[1].statistics || []) if (it && it.type) map.set(it.type, it.value);
+  const rows = (S[0].statistics || []).filter(it => it && it.type && it.type !== "image_url" && map.has(it.type) && it.value != null && map.get(it.type) != null).map(it => {
+    const h = it.value, a = map.get(it.type), hn = parseFloat(String(h)), an = parseFloat(String(a));
+    const tot = (Number.isFinite(hn) ? hn : 0) + (Number.isFinite(an) ? an : 0);
+    const hp = tot > 0 ? Math.round(hn / tot * 100) : 50;
+    const name = SITE_STAT[it.type] || it.type;
+    return `<li><div class="lab"><b>${sx(h)}</b><span>${sx(name)}</span><b>${sx(a)}</b></div><div class="bar2" aria-hidden="true"><i style="width:${hp}%"></i><i style="width:${100 - hp}%"></i></div></li>`;
+  });
+  return rows.length ? `<section class="card"><h2>İstatistikler</h2><ul class="bars">${rows.join("")}</ul></section>` : "";
+}
+async function siteMatch(ctx, slug, day, pair) {
+  const L = siteLeagues().bySlug.get(slug);
+  if (!L || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^[a-z0-9-]{3,170}$/.test(pair)) return siteNotFound(ctx);
+  const base = await siteResolveMatch(ctx, L, day, pair);
+  if (!base) return siteNotFound(ctx, "Bu maç kaynakta bulunamadı.");
+  const H = base.teams.home, A = base.teams.away;
+  const id = String(base.fixture && base.fixture.id || "");
+  const detailPath = /^p:m_[A-Za-z0-9]{6}$/.test(id) ? "/pitch-match-detail?id=" + encodeURIComponent(id.slice(2)) + "&code=" + encodeURIComponent(L.code)
+    : "/pitch-match-data?" + new URLSearchParams({ code: L.code, date: day, home: H.raw || H.name, away: A.raw || A.name, season: String(base.league && base.league.season || seasonStartYear()) }).toString();
+  const [det, st] = await Promise.all([siteApi(ctx, detailPath), siteApi(ctx, "/standings?league=" + encodeURIComponent(L.code))]);
+  const d = det.ok && det.body ? (det.body.match || det.body) : null;
+  const match = d && d.teams ? { ...base, ...d, teams: { home: { ...H, ...(d.teams.home || {}) }, away: { ...A, ...(d.teams.away || {}) } }, fixture: { ...(base.fixture || {}), ...(d.fixture || {}) }, goals: d.goals && d.goals.home != null ? d.goals : base.goals } : base;
+  const s = siteStatus(match);
+  const hp = siteTeamPath(L, match.teams.home.name), ap = siteTeamPath(L, match.teams.away.name);
+  const ref = String(match.referee || match.fixture && match.fixture.referee || "").trim();
+  const venue = String(match.stadium || match.fixture && match.fixture.venue && match.fixture.venue.name || "").trim();
+  const when = siteFmt(SITE_DAY, match.fixture.date) + " " + siteFmt(SITE_TIME, match.fixture.date);
+  const round = match.league && match.league.round ? match.league.round + ". hafta" : "";
+  const score = siteScore(match);
+  const hero = `<section class="card" aria-label="Skor"><div class="hero"><div class="tm">${siteLogo(match.teams.home.logo, "", 56)}${hp ? `<a href="${hp}">${sx(match.teams.home.name)}</a>` : sx(match.teams.home.name)}</div>
+<div><div class="big">${sx(score)}</div><p><span class="badge${s.live ? " live" : ""}">${sx(s.long)}</span></p></div><div class="tm">${siteLogo(match.teams.away.logo, "", 56)}${ap ? `<a href="${ap}">${sx(match.teams.away.name)}</a>` : sx(match.teams.away.name)}</div></div>
+<div class="meta"><span><a href="/lig/${L.slug}">${sx(L.name)}</a>${round ? " · " + sx(round) : ""}</span><span>${sx(when)}</span>${venue ? `<span>Stat: ${sx(venue)}</span>` : ""}${ref ? `<span>Hakem: <a href="/hakem/${siteSlug(ref)}">${sx(ref)}</a></span>` : ""}</div></section>`;
+  const detailNote = !d ? `<p class="note" role="status">Maç ayrıntıları (olaylar, kadrolar, istatistikler) şu anda alınamadı; temel bilgiler gösteriliyor.</p>` : "";
+  const pending = s.ns ? `<p class="card mut">Maç başlamadı. Kadrolar açıklandığında ve maç başladığında bu sayfa güncellenir.</p>` : "";
+  const main = `<h1>${sx(match.teams.home.name)} - ${sx(match.teams.away.name)}</h1>${hero}${detailNote}${pending}${siteEvents(match)}${siteLineups(match)}${siteStats(match)}`;
+  const aside = siteMiniTable(L, st.ok && st.body, [match.teams.home.name, match.teams.away.name]);
+  const title = `${match.teams.home.name} - ${match.teams.away.name}` + (s.ns ? ` · ${siteFmt(SITE_DAY_SHORT, match.fixture.date)}` : ` ${score}`);
+  const statusLd = s.done ? "https://schema.org/EventScheduled" : "https://schema.org/EventScheduled";
+  return siteHtml(ctx, { title, desc: `${L.name}: ${match.teams.home.name} - ${match.teams.away.name}, ${when} (TSİ). ${s.ns ? "Maç saati, kadrolar ve istatistikler." : "Skor " + score + ", goller, kartlar, kadrolar ve istatistikler."}`,
+    path: ctx.path, section: "maclar", main, aside, live: !!s.live, cap: s.done ? 3600 : s.live ? 15 : 300, ogType: "website",
+    crumbs: [["Maçlar", "/maclar/" + day], [L.name, "/lig/" + L.slug], [`${match.teams.home.name} - ${match.teams.away.name}`, ""]],
+    appLink: siteAppLink({ ac: "mac", id, t: day }), sources: "PitchAPI" + (det.body && det.body.match && det.body.match.statisticsSource ? ", " + det.body.match.statisticsSource : ""),
+    jsonld: [{ "@context": "https://schema.org", "@type": "SportsEvent", name: `${match.teams.home.name} - ${match.teams.away.name}`, sport: "Futbol", startDate: match.fixture.date, eventStatus: statusLd,
+      location: venue ? { "@type": "Place", name: venue } : undefined, homeTeam: { "@type": "SportsTeam", name: match.teams.home.name }, awayTeam: { "@type": "SportsTeam", name: match.teams.away.name },
+      superEvent: { "@type": "SportsEvent", name: L.name }, url: ctx.origin + ctx.path }] });
+}
+function siteTeamPath(L, name) { const s = siteSlug(name); return L && s ? `/takim/${L.slug}/${s}` : ""; }
+function siteZone(desc) {
+  const d = String(desc || "");
+  if (/champions/i.test(d)) return "z1";
+  if (/europa league|europa\b/i.test(d) && !/conference/i.test(d)) return "z2";
+  if (/conference|promotion|play-?off|qualif/i.test(d)) return "z3";
+  if (/relegation/i.test(d)) return "z4";
+  return "";
+}
+function siteTable(L, body, highlight, limit) {
+  const tables = body && Array.isArray(body.tables) ? body.tables : [];
+  if (!tables.length) return "";
+  const hl = new Set((highlight || []).map(siteSlug));
+  return tables.map(t => {
+    const rows = (t.rows || []).slice(0, limit || 999);
+    const legend = [...new Set((t.rows || []).map(r => r.desc).filter(Boolean))];
+    return `<div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><caption class="${tables.length > 1 ? "" : "sr"}">${sx(siteWords(t.name || L.name + " puan durumu"))}</caption><thead><tr><th scope="col">#</th><th scope="col" class="l">Takım</th><th scope="col"><abbr title="Oynanan maç">O</abbr></th>${limit ? "" : '<th scope="col"><abbr title="Galibiyet">G</abbr></th><th scope="col"><abbr title="Beraberlik">B</abbr></th><th scope="col"><abbr title="Mağlubiyet">M</abbr></th>'}<th scope="col"><abbr title="Averaj">AV</abbr></th><th scope="col"><abbr title="Puan">P</abbr></th></tr></thead><tbody>${rows.map(r => {
+      const team = r.team || {}, tp = siteTeamPath(L, team.name), z = siteZone(r.desc);
+      return `<tr data-row${hl.has(siteSlug(team.name)) ? ' aria-current="true" style="background:var(--card2)"' : ""}><td>${z ? `<span class="zone ${z}" title="${sx(siteWords(r.desc))}"></span>` : ""}${siteNum(r.rank)}</td><td class="l">${tp ? `<a href="${tp}">${siteLogo(team.logo, "", 22)}<span>${sx(team.name)}</span></a>` : sx(team.name)}</td><td>${siteNum(r.played)}</td>${limit ? "" : `<td>${siteNum(r.win)}</td><td>${siteNum(r.draw)}</td><td>${siteNum(r.lose)}</td>`}<td>${r.diff == null ? "—" : (r.diff > 0 ? "+" : "") + r.diff}</td><td class="pts">${siteNum(r.points)}</td></tr>`;
+    }).join("")}</tbody></table></div>${!limit && legend.length ? `<p class="small mut">${legend.map(d => `<span class="zone ${siteZone(d)}"></span>${sx(siteWords(d))}`).join(" · ")}</p>` : ""}`;
+  }).join("");
+}
+function siteMiniTable(L, body, highlight) {
+  const html = siteTable(L, body, highlight, 20);
+  return html ? `<section class="card"><h2><a href="/lig/${L.slug}">${sx(L.name)}</a> puan durumu</h2>${html}</section>` : "";
+}
+async function siteLeague(ctx, slug) {
+  const L = siteLeagues().bySlug.get(slug);
+  if (!L) return siteNotFound(ctx);
+  const year = seasonStartYear();
+  const [st, pf, sl] = await Promise.all([
+    siteApi(ctx, "/standings?league=" + encodeURIComponent(L.code)),
+    siteApi(ctx, "/pitch-fixtures?code=" + encodeURIComponent(L.code) + "&season=" + year),
+    siteApi(ctx, "/pitch-stat-leaders?code=" + encodeURIComponent(L.code) + "&season=" + year + "&metric=goals&offset=0&limit=10&top=100")
+  ]);
+  const table = siteTable(L, st.ok && st.body, [], 0);
+  const fx = pf.ok && pf.body && Array.isArray(pf.body.fixtures) ? pf.body.fixtures : [];
+  const now = Date.now();
+  const past = fx.filter(m => siteStatus(m).done).sort((a, b) => String(b.fixture.date).localeCompare(String(a.fixture.date))).slice(0, 10);
+  const live = fx.filter(m => siteStatus(m).live);
+  const next = fx.filter(m => siteStatus(m).ns && Date.parse(m.fixture.date) > now - 3 * 3600e3).sort((a, b) => String(a.fixture.date).localeCompare(String(b.fixture.date))).slice(0, 10);
+  const block = (title, list, dated) => list.length ? `<section class="card"><h2>${title}</h2><ul class="list">${list.map(m => dated ? siteMatchRow(L.code, m).replace('<span class="st', `<span class="sr">${sx(siteFmt(SITE_DAY_SHORT, m.fixture.date))} </span><span class="st`) : siteMatchRow(L.code, m)).join("")}</ul></section>` : "";
+  const leaders = sl.ok && sl.body && Array.isArray(sl.body.rows) ? sl.body.rows.slice(0, 10) : [];
+  const leadersHtml = leaders.length ? `<section class="card"><h2>Gol krallığı</h2><div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col">#</th><th scope="col" class="l">Oyuncu</th><th scope="col">Gol</th></tr></thead><tbody>${leaders.map(r => {
+    const p = r.tmId ? `/oyuncu/${siteSlug(r.player)}-${encodeURIComponent(r.tmId)}` : "";
+    return `<tr data-row><td>${siteNum(r.rank)}</td><td class="l">${p ? `<a href="${p}">${sx(r.player)}</a>` : sx(r.player)}<br><span class="small mut">${sx(r.team || "")}</span></td><td class="pts">${siteNum(r.value)}</td></tr>`;
+  }).join("")}</tbody></table></div></section>` : "";
+  const seasonLabel = pf.body && pf.body.season || (year + "/" + String(year + 1).slice(2));
+  const main = `<h1>${sx(L.name)} <span class="mut small">${sx(L.country)} · ${sx(seasonLabel)}</span></h1>${table ? `<section class="card"><h2>Puan durumu</h2>${table}</section>` : `<p class="card mut">${sx(st.body && st.body.message || "Bu yarışma için puan tablosu kaynakta yok.")}</p>`}${block("Canlı maçlar", live)}${block("Son maçlar", past, true)}${block("Gelecek maçlar", next, true)}`;
+  return siteHtml(ctx, { title: `${L.name} puan durumu, fikstür ve gol krallığı`, desc: `${L.name} (${L.country}) ${seasonLabel} sezonu puan durumu, son maç sonuçları, gelecek maçlar ve gol krallığı.`,
+    path: "/lig/" + L.slug, section: "ligler", main, aside: leadersHtml + siteAsideLeagues(), live: live.length > 0, cap: live.length ? 15 : 600,
+    crumbs: [["Ligler", "/ligler"], [L.name, ""]], appLink: siteAppLink({ ac: "lig", kod: L.code }), sources: "PitchAPI, ESPN, Transfermarkt",
+    jsonld: [{ "@context": "https://schema.org", "@type": "SportsOrganization", name: L.name, sport: "Futbol", url: ctx.origin + "/lig/" + L.slug, location: L.country ? { "@type": "Country", name: L.country } : undefined },
+      { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Ligler", item: ctx.origin + "/ligler" }, { "@type": "ListItem", position: 2, name: L.name, item: ctx.origin + "/lig/" + L.slug }] }] });
+}
+function siteLeaguesPage(ctx) {
+  const lg = siteLeagues();
+  const byCountry = new Map();
+  for (const l of lg.byCode.values()) { const c = l.country || "Diğer"; if (!byCountry.has(c)) byCountry.set(c, []); byCountry.get(c).push(l); }
+  const top = SITE_NAV.map(c => lg.byCode.get(c)).filter(Boolean);
+  const countries = [...byCountry.keys()].sort((a, b) => (a === "Türkiye" ? -1 : b === "Türkiye" ? 1 : a.localeCompare(b, "tr")));
+  const main = `<h1>Ligler ve turnuvalar</h1><section class="card"><h2>Popüler</h2><div class="links">${top.map(l => `<a href="/lig/${l.slug}">${sx(l.name)}</a>`).join("")}</div></section>${countries.map(c => `<section class="card"><h2>${sx(c)}</h2><ul class="list">${byCountry.get(c).map(l => `<li><a class="row" style="grid-template-columns:1fr" data-row href="/lig/${l.slug}">${sx(l.name)}</a></li>`).join("")}</ul></section>`).join("")}`;
+  return siteHtml(ctx, { title: "Ligler ve turnuvalar", desc: "Süper Lig, Premier Lig, La Liga, Bundesliga, Serie A, Şampiyonlar Ligi ve dünyadan " + lg.byCode.size + " yarışmanın puan durumu ve fikstürü.",
+    path: "/ligler", section: "ligler", main, cap: 21600, aside: "" });
+}
+async function siteTeam(ctx, lslug, tslug) {
+  const L = siteLeagues().bySlug.get(lslug);
+  if (!L || !/^[a-z0-9-]{2,80}$/.test(tslug)) return siteNotFound(ctx);
+  const st = await siteApi(ctx, "/standings?league=" + encodeURIComponent(L.code));
+  const tables = st.ok && st.body && Array.isArray(st.body.tables) ? st.body.tables : [];
+  let row = null;
+  for (const t of tables) for (const r of t.rows || []) if (!row && siteSlug(r.team && r.team.name) === tslug) row = r;
+  if (!row) return siteNotFound(ctx, "Bu takım bu ligin puan tablosunda bulunamadı.");
+  const name = row.team.name, year = seasonStartYear();
+  const td = await siteApi(ctx, "/tm-team-data?code=" + encodeURIComponent(L.code) + "&name=" + encodeURIComponent(name) + "&season=" + year);
+  const T = td.ok && td.body && td.body.found ? td.body : null;
+  const team = T && T.team || {};
+  const facts = [["Lig", `<a href="/lig/${L.slug}">${sx(L.name)}</a>`], ["Sıra", siteNum(row.rank) + "."], ["Puan", siteNum(row.points)], ["Maç", siteNum(row.played)], ["G / B / M", `${siteNum(row.win)} / ${siteNum(row.draw)} / ${siteNum(row.lose)}`], ["Gol", `${siteNum(row.goalsFor)} - ${siteNum(row.goalsAgainst)}`]];
+  if (team.coach) facts.push(["Teknik direktör", sx(team.coach)]);
+  if (team.stadium) facts.push(["Stat", sx(team.stadium) + (team.stadiumCapacity ? ` <span class="mut small">(${Number(team.stadiumCapacity).toLocaleString("tr-TR")} kişilik)</span>` : "")]);
+  if (team.founded) facts.push(["Kuruluş", sx(team.founded)]);
+  if (team.averageAge) facts.push(["Yaş ortalaması", sx(team.averageAge)]);
+  if (team.marketValue) facts.push(["Kadro değeri", "€" + (Number(team.marketValue) / 1e6).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + " mn"]);
+  const form = Array.isArray(team.form) && team.form.length ? team.form.map(x => x === "W" ? "G" : x === "L" ? "M" : "B").join(" ") : "";
+  if (form) facts.push(["Son 5 maç", `<span aria-label="Son beş maç: ${sx(form)}">${sx(form)}</span>`]);
+  const roster = T && Array.isArray(T.roster) ? T.roster : [];
+  const players = T && T.players || {};
+  const groups = [[], [], [], [], []];
+  for (const p of roster) groups[sitePosGroup(p.position || p.pos)].push(p);
+  const gName = ["Kaleciler", "Defans", "Orta saha", "Forvet", "Diğer"];
+  const squad = roster.length ? `<section class="card"><h2>Kadro</h2>${groups.map((g, i) => g.length ? `<h3 class="small mut">${gName[i]}</h3><div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col">No</th><th scope="col" class="l">Oyuncu</th><th scope="col"><abbr title="Maç">M</abbr></th><th scope="col"><abbr title="Gol">G</abbr></th><th scope="col"><abbr title="Asist">A</abbr></th></tr></thead><tbody>${g.map(p => {
+    const s = players[p.id] || {};
+    return `<tr data-row><td>${sx(p.number || "—")}</td><td class="l"><a href="/oyuncu/${siteSlug(p.name)}-${encodeURIComponent(p.id)}">${sx(p.name)}</a> <span class="small mut">${sx(sitePos(p.position || p.pos))}</span></td><td>${siteNum(s.apps)}</td><td>${siteNum(s.goals)}</td><td>${siteNum(s.assists)}</td></tr>`;
+  }).join("")}</tbody></table></div>` : "").join("")}<p class="small mut">Maç, gol ve asist sayıları bu sezonun tüm resmi maçlarıdır (Transfermarkt).</p></section>` : `<p class="card mut">${sx(td.body && td.body.error || "Bu takımın kadro bilgisi kaynakta bulunamadı.")}</p>`;
+  const recent = T && Array.isArray(T.teamMatches) ? T.teamMatches.slice(0, 8) : [];
+  const recentHtml = recent.length ? `<section class="card"><h2>Son maçlar</h2><ul class="list">${recent.map(g => `<li><div class="row" style="grid-template-columns:70px 1fr auto"><span class="st">${sx(siteFmt(SITE_DAY_SHORT, g.date + (String(g.date).length === 10 ? "T12:00:00Z" : "")))}</span><span>${g.venue === "away" ? "@ " : ""}${sx(g.opponent)} <span class="small mut">${sx(siteWords(g.competitionName || ""))}</span></span><b class="sc">${sx(g.clubGoals)} - ${sx(g.opponentGoals)}</b></div></li>`).join("")}</ul></section>` : "";
+  const logo = team.logo || row.team.logo;
+  const main = `<div class="pf">${siteLogo(logo, "", 64)}<h1>${sx(name)}</h1></div><section class="card"><h2>Genel bakış</h2><dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>${recentHtml}${squad}`;
+  return siteHtml(ctx, { title: `${name} kadrosu, maçları ve istatistikleri`, desc: `${name} (${L.name}): ${siteNum(row.rank)}. sırada, ${siteNum(row.points)} puan. Kadro, oyuncu istatistikleri ve son maçlar.`,
+    path: `/takim/${L.slug}/${tslug}`, section: "ligler", main, aside: siteMiniTable(L, st.body, [name]), cap: 1800,
+    crumbs: [["Ligler", "/ligler"], [L.name, "/lig/" + L.slug], [name, ""]], appLink: siteAppLink({ ac: "takim", kod: L.code, ad: name }), sources: "PitchAPI, ESPN, Transfermarkt",
+    jsonld: [{ "@context": "https://schema.org", "@type": "SportsTeam", name, sport: "Futbol", memberOf: { "@type": "SportsOrganization", name: L.name }, logo: /^https:/.test(logo || "") ? logo : undefined, coach: team.coach ? { "@type": "Person", name: team.coach } : undefined,
+      athlete: roster.slice(0, 40).map(p => ({ "@type": "Person", name: p.name, url: `${ctx.origin}/oyuncu/${siteSlug(p.name)}-${p.id}` })), url: ctx.origin + `/takim/${L.slug}/${tslug}` }] });
+}
+function siteIsoBirth(txt) {
+  const m = String(txt || "").trim().toLocaleLowerCase("tr").match(/^(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})$/);
+  if (!m || !SITE_TR_MONTHS[m[2]]) return /^\d{4}-\d{2}-\d{2}$/.test(String(txt || "")) ? String(txt) : undefined;
+  return `${m[3]}-${String(SITE_TR_MONTHS[m[2]]).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+async function sitePlayer(ctx, slugId) {
+  const m = String(slugId || "").match(/^(?:([a-z0-9-]{1,80})-)?(\d{1,9})$/);
+  if (!m) return siteNotFound(ctx);
+  const tm = m[2];
+  const r = await siteApi(ctx, "/player-profile?tm=" + tm);
+  const P = r.ok && r.body ? r.body : null;
+  const name = P && P.player && P.player.name || "";
+  if (!name) return r.status === 404 || (P && !P.player) ? siteNotFound(ctx, "Bu oyuncu profili bulunamadı.") : siteUnavailable(ctx, "Oyuncu profili şu anda alınamadı", "Profil kaynağı şu anda yanıt vermiyor. Biraz sonra yeniden dene.");
+  const canonical = `/oyuncu/${siteSlug(name)}-${tm}`;
+  if (ctx.path !== canonical) return Response.redirect(ctx.origin + canonical, 301);
+  const bio = P.bio || {};
+  const nat = String(bio["Uyruk"] || "").split(/,\s*/).filter(Boolean).map(siteCountry).join(", ");
+  const facts = [["Takım", sx(P.currentTeamName || bio["Şu Anki Takım"] || "")], ["Mevki", sx(sitePos(bio["Mevki"]))], ["Uyruk", sx(nat)], ["Doğum tarihi", sx(bio["Doğum Tarihi"] || "") + (bio["Yaş"] ? ` <span class="mut small">(${sx(bio["Yaş"])} yaşında)</span>` : "")],
+    ["Boy", bio["Boy"] ? sx(bio["Boy"]) + " cm" : ""], ["Ayak", sx(bio["Ayak"] || "")], ["Forma no", sx(String(bio["Forma No"] || "").replace(/^#/, ""))], ["Piyasa değeri", sx(String(bio["Piyasa Değeri"] || "").replace("Mn", "mn"))], ["Sözleşme bitişi", sx(bio["Sözleşme Bitişi"] || "")]].filter(([, v]) => v && v !== "undefined");
+  const seasons = Array.isArray(P.seasons) ? P.seasons.slice(0, 12) : [];
+  const seasonsHtml = seasons.length ? `<section class="card"><h2>Sezonlar</h2><div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col" class="l">Sezon</th><th scope="col" class="l">Takım</th><th scope="col"><abbr title="Maç">M</abbr></th><th scope="col"><abbr title="Gol">G</abbr></th><th scope="col"><abbr title="Asist">A</abbr></th><th scope="col"><abbr title="Dakika">Dk</abbr></th><th scope="col"><abbr title="Sarı kart">SK</abbr></th><th scope="col"><abbr title="Kırmızı kart">KK</abbr></th></tr></thead><tbody>${seasons.map(s => `<tr data-row><td class="l">${sx(s["Sezon"] || "")}</td><td class="l">${sx(s["Takım"] || "")}</td><td>${siteNum(s["Maç"])}</td><td>${siteNum(s["Gol"])}</td><td>${siteNum(s["Asist"])}</td><td>${siteNum(s["Toplam Dakika"])}</td><td>${siteNum(s["Sarı Kart"])}</td><td>${siteNum(s["Kırmızı Kart"])}</td></tr>`).join("")}</tbody></table></div><p class="small mut">Tüm resmi maçlar (lig, kupa, Avrupa). "—": kaynakta yok.</p></section>` : "";
+  const national = Array.isArray(P.national) ? P.national.slice(0, 6) : [];
+  const natHtml = national.length ? `<section class="card"><h2>Milli takım</h2><div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col" class="l">Takım</th><th scope="col"><abbr title="Maç">M</abbr></th><th scope="col"><abbr title="Gol">G</abbr></th></tr></thead><tbody>${national.map(n => `<tr><td class="l">${sx(siteCountry(String(n.team || n["Takım"] || "").replace(/\s+(U\d+)$/, "")) + (String(n.team || "").match(/\s(U\d+)$/) ? " " + String(n.team).match(/\s(U\d+)$/)[1] : ""))}</td><td>${siteNum(n.matches ?? n["Maç"])}</td><td>${siteNum(n.goals ?? n["Gol"])}</td></tr>`).join("")}</tbody></table></div></section>` : "";
+  const transfers = Array.isArray(P.transfers) ? P.transfers.slice(0, 8) : [];
+  const trHtml = transfers.length ? `<section class="card"><h2>Transferler</h2><ul class="list">${transfers.map(t => `<li><div class="row" style="grid-template-columns:96px 1fr auto"><span class="st">${sx(t.date || "")}</span><span>${sx(t.from || "?")} → <b>${sx(t.to || "?")}</b></span><span class="small">${sx(t.fee || t.kind || "")}</span></div></li>`).join("")}</ul></section>` : "";
+  const photo = P.player.logo || (P.player.photos || [])[0] || "";
+  const main = `<div class="pf">${/^https:/.test(photo) ? `<img src="${sx(photo)}" alt="${sx(name)}" width="96" height="124" fetchpriority="high" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : ""}<div><h1>${sx(name)}</h1><p class="mut">${sx([sitePos(bio["Mevki"]), P.currentTeamName].filter(Boolean).join(" · "))}</p></div></div>
+<section class="card"><h2>Profil</h2><dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>${seasonsHtml}${natHtml}${trHtml}`;
+  const birth = siteIsoBirth(bio["Doğum Tarihi"]);
+  return siteHtml(ctx, { title: `${name} – profil, istatistikler ve transferler`, desc: `${name}${P.currentTeamName ? " (" + P.currentTeamName + ")" : ""}: ${sitePos(bio["Mevki"]) || "futbolcu"}, ${nat || ""}. Sezon istatistikleri, milli takım, transferler ve piyasa değeri.`.replace(/, \./, "."),
+    path: canonical, section: "ligler", main, aside: siteAsideLeagues(), cap: 3600, ogType: "profile",
+    crumbs: [["Oyuncular", ""], [name, ""]].slice(1), appLink: siteAppLink({ ac: "oyuncu", tm, ad: name }), sources: "Transfermarkt, PitchAPI",
+    jsonld: [{ "@context": "https://schema.org", "@type": "Person", name, birthDate: birth, nationality: nat ? nat.split(", ").map(n => ({ "@type": "Country", name: n })) : undefined,
+      height: bio["Boy"] ? { "@type": "QuantitativeValue", value: Number(bio["Boy"]), unitCode: "CMT" } : undefined, affiliation: P.currentTeamName ? { "@type": "SportsTeam", name: P.currentTeamName } : undefined,
+      image: /^https:/.test(photo) ? photo : undefined, jobTitle: "Futbolcu", url: ctx.origin + canonical }] });
+}
+async function siteReferee(ctx, slug) {
+  const m = String(slug || "").match(/^([a-z0-9-]{2,90}?)(?:-(q\d{1,12}))?$/i);
+  if (!m) return siteNotFound(ctx);
+  const qid = m[2] ? m[2].toUpperCase() : "";
+  const r = await siteApi(ctx, "/referee-profile?" + new URLSearchParams(qid ? { qid } : { name: m[1].replace(/-/g, " ") }).toString());
+  const R = r.ok && r.body && r.body.available ? r.body : null;
+  if (!R || !R.name) return r.ok ? siteNotFound(ctx, "Bu hakem için doğrulanmış profil bulunamadı.") : siteUnavailable(ctx, "Hakem profili şu anda alınamadı", "Profil kaynağı şu anda yanıt vermiyor.");
+  const canonical = "/hakem/" + siteSlug(R.name) + (R.qid ? "-" + String(R.qid).toLowerCase() : "");
+  if (ctx.path !== canonical) return Response.redirect(ctx.origin + canonical, 301);
+  const facts = [["Doğum tarihi", R.born || ""], ["Doğum yeri", R.birthPlace || ""], ["Ülke", siteCountry(R.country || "")], ["Boy", R.heightCm ? R.heightCm + " cm" : ""]].filter(([, v]) => v);
+  const about = R.about ? `<section class="card"><h2>Hakkında</h2>${R.aboutLang && R.aboutLang !== "tr" ? `<p class="small mut">Vikipedi özeti (${R.aboutLang === "en" ? "İngilizce" : sx(R.aboutLang)}):</p>` : ""}<p lang="${sx(R.aboutLang || "tr")}">${sx(R.about)}</p>${R.wikiUrl ? `<p class="small"><a href="${sx(R.wikiUrl)}" rel="noopener">Kaynak: Vikipedi</a></p>` : ""}</section>` : "";
+  const photo = /^https:/.test(R.photo || "") ? R.photo : "";
+  const main = `<div class="pf">${photo ? `<img src="${sx(photo)}" alt="${sx(R.name)}" width="96" height="120" style="object-fit:cover" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : ""}<div><h1>${sx(R.name)}</h1><p class="mut">Futbol hakemi</p></div></div>${facts.length ? `<section class="card"><h2>Profil</h2><dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${sx(v)}</dd>`).join("")}</dl></section>` : ""}${about}<p class="small mut">Hakem kart ve penaltı istatistikleri için ücretsiz ve izinli bir kaynak bulunmadığından gösterilmiyor.</p>`;
+  return siteHtml(ctx, { title: `${R.name} – hakem profili`, desc: `${R.name}: futbol hakemi${R.country ? ", " + siteCountry(R.country) : ""}. Doğum tarihi, doğum yeri ve kısa biyografi.`,
+    path: canonical, section: "merkez", main, aside: siteAsideLeagues(), cap: 86400, ogType: "profile", appLink: siteAppLink({ ac: "hakem", ad: R.name, qid: R.qid || "" }), sources: "Wikidata, Vikipedi",
+    jsonld: [{ "@context": "https://schema.org", "@type": "Person", name: R.name, birthDate: /^\d{4}-\d{2}-\d{2}$/.test(R.born || "") ? R.born : undefined, jobTitle: "Futbol hakemi", image: photo || undefined, sameAs: R.qid ? ["https://www.wikidata.org/wiki/" + R.qid] : undefined, url: ctx.origin + canonical }] });
+}
+async function siteHub(ctx, part) {
+  part = part || "";
+  if (part && part !== "fifa" && part !== "uefa") return siteNotFound(ctx);
+  if (!part) {
+    const fifa = await siteApi(ctx, "/rankings?kind=fifa");
+    const rows = fifa.ok && fifa.body && Array.isArray(fifa.body.rows) ? fifa.body.rows.slice(0, 10) : [];
+    const main = `<h1>Futbol Merkezi</h1><section class="card"><h2>Bölümler</h2><div class="links"><a href="/merkez/fifa">FIFA dünya sıralaması</a><a href="/merkez/uefa">UEFA katsayıları</a><a href="/ligler">Ligler</a><a href="${siteAppLink({ ac: "merkez" })}">Rekorlar, ödüller ve medya (uygulamada)</a></div></section>${rows.length ? `<section class="card"><h2>FIFA sıralaması – ilk 10</h2>${siteFifaTable(rows)}<p><a href="/merkez/fifa">Tüm sıralama</a></p></section>` : ""}`;
+    return siteHtml(ctx, { title: "Futbol Merkezi", desc: "FIFA dünya sıralaması, UEFA ülke ve kulüp katsayıları ve ligler.", path: "/merkez", section: "merkez", main, aside: siteAsideLeagues(), cap: 21600, appLink: siteAppLink({ ac: "merkez" }), sources: "FIFA, UEFA (Vikipedi)" });
+  }
+  const r = await siteApi(ctx, "/rankings?kind=" + part);
+  const B = r.ok && r.body && r.body.available !== false ? r.body : null;
+  if (!B) return siteUnavailable(ctx, "Sıralama şu anda alınamadı", "Sıralama kaynağı şu anda yanıt vermiyor.");
+  let main, title, desc;
+  if (part === "fifa") {
+    title = "FIFA dünya sıralaması"; desc = `FIFA erkekler dünya sıralaması (${B.asOf || "güncel"}): sıra, puan ve değişim.`;
+    main = `<h1>${title}</h1><p class="mut">Güncelleme: ${sx(B.asOf || "—")}${B.next ? ` · Sonraki: ${sx(B.next)}` : ""}</p><section class="card">${siteFifaTable(B.rows || [])}</section>`;
+  } else {
+    title = "UEFA katsayıları"; desc = `UEFA ülke ve kulüp katsayı sıralaması (${B.asOf || "güncel"}).`;
+    const assoc = (B.associations || []).slice(0, 55), clubs = (B.clubs || []).slice(0, 50);
+    main = `<h1>${title}</h1><p class="mut">Güncelleme: ${sx(B.asOf || "—")}</p><section class="card"><h2>Ülke sıralaması</h2><div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col">#</th><th scope="col" class="l">Ülke</th><th scope="col">Puan</th></tr></thead><tbody>${assoc.map(a => `<tr data-row><td>${siteNum(a.rank)}</td><td class="l">${sx(siteCountry(a.name))}</td><td class="pts">${a.total == null ? "—" : Number(a.total).toLocaleString("tr-TR", { maximumFractionDigits: 3 })}</td></tr>`).join("")}</tbody></table></div></section><section class="card"><h2>Kulüp sıralaması</h2><div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col">#</th><th scope="col" class="l">Kulüp</th><th scope="col">Puan</th></tr></thead><tbody>${clubs.map(c => `<tr data-row><td>${siteNum(c.rank)}</td><td class="l">${sx(c.name)} <span class="small mut">${sx(siteCountry(c.country))}</span></td><td class="pts">${c.total == null ? "—" : Number(c.total).toLocaleString("tr-TR", { maximumFractionDigits: 3 })}</td></tr>`).join("")}</tbody></table></div></section>`;
+  }
+  return siteHtml(ctx, { title, desc, path: "/merkez/" + part, section: "merkez", main, aside: siteAsideLeagues(), cap: 21600, crumbs: [["Futbol Merkezi", "/merkez"], [title, ""]], appLink: siteAppLink({ ac: "merkez", s: part }), sources: B.source || (part === "fifa" ? "FIFA" : "UEFA") });
+}
+function siteFifaTable(rows) {
+  return `<div class="tblw" tabindex="0" role="region" aria-label="Kaydırılabilir tablo"><table class="tbl"><thead><tr><th scope="col">#</th><th scope="col" class="l">Ülke</th><th scope="col">Puan</th><th scope="col">Değişim</th></tr></thead><tbody>${rows.map(r => `<tr data-row><td>${siteNum(r.rank)}</td><td class="l">${sx(SITE_CODES[r.code] || siteCountry(r.team))}</td><td class="pts">${r.points == null ? "—" : Number(r.points).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td>${r.change ? (r.change > 0 ? `<span aria-label="${r.change} sıra yükseldi">▲ ${r.change}</span>` : `<span aria-label="${-r.change} sıra düştü">▼ ${-r.change}</span>`) : "–"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+async function siteSearch(ctx, q) {
+  q = String(q || "").trim().slice(0, 60);
+  let main = `<h1>Ara</h1>`;
+  if (q.length >= 2) {
+    const r = await siteApi(ctx, "/search?q=" + encodeURIComponent(q) + "&type=all");
+    const S = r.ok && r.body && r.body.sections ? r.body.sections : null;
+    const lg = siteLeagues();
+    const players = S && S.player || [], teams = S && S.team || [], leagues = S && S.league || [];
+    const pl = players.slice(0, 15).map(p => { const tm = String(p.tmId || p.tm || "").replace(/\D/g, ""); const href = tm ? `/oyuncu/${siteSlug(p.name)}-${tm}` : siteAppLink({ ac: "ara", q: p.name }); return `<li><a class="row" style="grid-template-columns:1fr" data-row href="${href}">${sx(p.name)} <span class="small mut">${sx([p.team, sitePos(p.pos || p.position)].filter(Boolean).join(" · "))}</span></a></li>`; }).join("");
+    const tl = teams.slice(0, 15).map(t => { const L = lg.byCode.get(String(t.code || "")); const href = L ? siteTeamPath(L, t.name) : siteAppLink({ ac: "ara", q: t.name }); return `<li><a class="row" style="grid-template-columns:auto 1fr" data-row href="${href}">${siteLogo(t.logo, "")}<span>${sx(t.name)}${L ? ` <span class="small mut">${sx(L.name)}</span>` : ""}</span></a></li>`; }).join("");
+    const ll = leagues.slice(0, 10).map(x => { const L = lg.byCode.get(String(x.code || "")); return L ? `<li><a class="row" style="grid-template-columns:1fr" data-row href="/lig/${L.slug}">${sx(L.name)} <span class="small mut">${sx(L.country)}</span></a></li>` : ""; }).join("");
+    main += !S ? `<p class="note" role="status">Arama şu anda yapılamadı. Biraz sonra yeniden dene.</p>` : (pl || tl || ll) ? `${r.body.partial ? `<p class="note" role="status">Bazı kaynaklar geç yanıt verdi; sonuçlar eksik olabilir.</p>` : ""}${pl ? `<section class="card"><h2>Oyuncular</h2><ul class="list">${pl}</ul></section>` : ""}${tl ? `<section class="card"><h2>Takımlar</h2><ul class="list">${tl}</ul></section>` : ""}${ll ? `<section class="card"><h2>Ligler</h2><ul class="list">${ll}</ul></section>` : ""}` : `<p class="card">“${sx(q)}” için sonuç bulunamadı.</p>`;
+  } else main += `<p class="mut">Oyuncu, takım ya da lig adını en az 2 harfle yaz.</p>`;
+  return siteHtml(ctx, { title: q ? `“${q}” arama sonuçları` : "Ara", desc: "SkorHane'de oyuncu, takım ve lig ara.", path: "/ara" + (q ? "?q=" + encodeURIComponent(q) : ""), noindex: true, q, main, aside: siteAsideLeagues(), cap: 600 });
+}
+function siteOffline(ctx) {
+  return siteHtml(ctx, { title: "Çevrimdışı", desc: "İnternet bağlantısı yok.", path: "/cevrimdisi", noindex: true, cap: 86400,
+    main: `<h1>Çevrimdışısın</h1><p>İnternet bağlantısı yok ve bu sayfanın kaydedilmiş bir sürümü bulunmuyor. Bağlantı gelince yeniden dene.</p><p><a class="btn" href="/maclar">Yeniden dene</a></p>` });
+}
+async function siteSitemap(ctx) {
+  const lg = siteLeagues(), today = siteTrDate(Date.now()), urls = [];
+  const add = (p, freq, pri) => urls.push(`<url><loc>${sx(ctx.origin + p)}</loc><changefreq>${freq}</changefreq><priority>${pri}</priority></url>`);
+  add("/maclar", "always", "1.0");
+  for (const d of [-1, 1]) add("/maclar/" + siteTrDate(Date.now() + d * 86400e3), "hourly", "0.6");
+  add("/ligler", "weekly", "0.7"); add("/merkez", "weekly", "0.5"); add("/merkez/fifa", "monthly", "0.5"); add("/merkez/uefa", "weekly", "0.5");
+  for (const l of lg.byCode.values()) add("/lig/" + l.slug, "daily", SITE_NAV.includes(l.code) ? "0.9" : "0.4");
+  // Takım ve maç adresleri yalnız öne çıkan ligler için (önbellekteki puan durumu ve günün ana listesi; ek sağlayıcı isteği gerekmez).
+  const tops = SITE_NAV.filter(c => !/^uefa\./.test(c)).slice(0, 9);
+  const [fx, ...tables] = await Promise.all([siteApi(ctx, "/fixtures?date=" + today + "&part=0&size=20"), ...tops.map(c => siteApi(ctx, "/standings?league=" + encodeURIComponent(c)))]);
+  tables.forEach((t, i) => { const L = lg.byCode.get(tops[i]); for (const tb of (t.body && t.body.tables) || []) for (const r of tb.rows || []) { const p = siteTeamPath(L, r.team && r.team.name); if (p) add(p, "daily", "0.6"); } });
+  for (const m of (fx.body && fx.body.response) || []) { const p = siteMatchPath(m.league && m.league.code, m); if (p) add(p, "hourly", "0.7"); }
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...new Set(urls)].join("")}</urlset>`;
+  return new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+}
+function siteRobots(ctx) {
+  return new Response(`User-agent: *\nAllow: /\nDisallow: /ara\nDisallow: /cevrimdisi\n\nSitemap: ${ctx.origin}/sitemap.xml\n`, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
+}
+async function siteRoute(request, env, exec, url) {
+  const ctx = { env, exec, origin: url.origin, path: url.pathname.replace(/\/+$/, "") || "/", ttls: [], stale: false, noStoreSeen: false };
+  const parts = ctx.path.split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (_) { return x; } });
+  try {
+    switch (parts[0]) {
+      case "maclar": return parts.length <= 2 ? await siteMatches(ctx, parts[1] || "") : siteNotFound(ctx);
+      case "mac": return parts.length === 4 ? await siteMatch(ctx, parts[1], parts[2], parts[3]) : siteNotFound(ctx);
+      case "lig": return parts.length === 2 ? await siteLeague(ctx, parts[1]) : siteNotFound(ctx);
+      case "ligler": return parts.length === 1 ? siteLeaguesPage(ctx) : siteNotFound(ctx);
+      case "takim": return parts.length === 3 ? await siteTeam(ctx, parts[1], parts[2]) : siteNotFound(ctx);
+      case "oyuncu": return parts.length === 2 ? await sitePlayer(ctx, parts[1]) : siteNotFound(ctx);
+      case "hakem": return parts.length === 2 ? await siteReferee(ctx, parts[1]) : siteNotFound(ctx);
+      case "merkez": return parts.length <= 2 ? await siteHub(ctx, parts[1] || "") : siteNotFound(ctx);
+      case "ara": return await siteSearch(ctx, url.searchParams.get("q"));
+      case "cevrimdisi": return siteOffline(ctx);
+      case "sitemap.xml": return await siteSitemap(ctx);
+      case "robots.txt": return siteRobots(ctx);
+    }
+    return siteNotFound(ctx);
+  } catch (e) {
+    console.error("[SkorHane site] render failure", JSON.stringify({ path: ctx.path, message: String(e && e.message || e).slice(0, 300) }));
+    return siteUnavailable(ctx, "Sayfa şu anda hazırlanamadı", "Geçici bir sorun oluştu. Biraz sonra yeniden dene.");
+  }
+}
+// Uygulamadaki (public/index.html) Türkçe ad eşlemlerinin kopyası: ülke adları, FIFA kodları, yarışma sözcükleri.
+const SITE_CT={'Turkey':'Türkiye','Türkiye':'Türkiye','England':'İngiltere','Spain':'İspanya','Germany':'Almanya','Italy':'İtalya','France':'Fransa','Netherlands':'Hollanda','Portugal':'Portekiz','Belgium':'Belçika','Scotland':'İskoçya','Wales':'Galler','Northern Ireland':'Kuzey İrlanda','Ireland':'İrlanda','Greece':'Yunanistan','Russia':'Rusya','Ukraine':'Ukrayna','Austria':'Avusturya','Switzerland':'İsviçre','Denmark':'Danimarka','Sweden':'İsveç','Norway':'Norveç','Finland':'Finlandiya','Iceland':'İzlanda','Poland':'Polonya','Czech Republic':'Çekya','Czechia':'Çekya','Croatia':'Hırvatistan','Serbia':'Sırbistan','Romania':'Romanya','Hungary':'Macaristan','Bulgaria':'Bulgaristan','Slovakia':'Slovakya','Slovenia':'Slovenya','Bosnia and Herzegovina':'Bosna Hersek','Bosnia':'Bosna Hersek','Albania':'Arnavutluk','North Macedonia':'Kuzey Makedonya','Macedonia':'Kuzey Makedonya','Montenegro':'Karadağ','Kosovo':'Kosova','Cyprus':'Kıbrıs','Israel':'İsrail','Georgia':'Gürcistan','Azerbaijan':'Azerbaycan','Armenia':'Ermenistan','Kazakhstan':'Kazakistan','Belarus':'Belarus','Moldova':'Moldova','Latvia':'Letonya','Lithuania':'Litvanya','Estonia':'Estonya','Malta':'Malta','Luxembourg':'Lüksemburg','Faroe Islands':'Faroe Adaları','Andorra':'Andorra','San Marino':'San Marino','Gibraltar':'Cebelitarık','Liechtenstein':'Lihtenştayn',
+'USA':'ABD','United States':'ABD','Canada':'Kanada','Mexico':'Meksika','Brazil':'Brezilya','Argentina':'Arjantin','Colombia':'Kolombiya','Chile':'Şili','Uruguay':'Uruguay','Paraguay':'Paraguay','Peru':'Peru','Ecuador':'Ekvador','Venezuela':'Venezuela','Bolivia':'Bolivya','Costa Rica':'Kosta Rika','Honduras':'Honduras','Guatemala':'Guatemala','El Salvador':'El Salvador','Panama':'Panama','Jamaica':'Jamaika','Trinidad and Tobago':'Trinidad ve Tobago','Haiti':'Haiti','Cuba':'Küba','Dominican Republic':'Dominik Cumhuriyeti','Nicaragua':'Nikaragua',
+'Japan':'Japonya','South Korea':'Güney Kore','Korea Republic':'Güney Kore','Korea':'Güney Kore','North Korea':'Kuzey Kore','China':'Çin','Hong Kong':'Hong Kong','Taiwan':'Tayvan','India':'Hindistan','Thailand':'Tayland','Vietnam':'Vietnam','Indonesia':'Endonezya','Malaysia':'Malezya','Singapore':'Singapur','Philippines':'Filipinler','Saudi Arabia':'Suudi Arabistan','United Arab Emirates':'BAE','UAE':'BAE','Qatar':'Katar','Iran':'İran','Iraq':'Irak','Jordan':'Ürdün','Kuwait':'Kuveyt','Bahrain':'Bahreyn','Oman':'Umman','Lebanon':'Lübnan','Syria':'Suriye','Uzbekistan':'Özbekistan','Australia':'Avustralya','New Zealand':'Yeni Zelanda',
+'Egypt':'Mısır','Morocco':'Fas','Tunisia':'Tunus','Algeria':'Cezayir','Nigeria':'Nijerya','South Africa':'Güney Afrika','Ghana':'Gana','Senegal':'Senegal','Cameroon':'Kamerun','Ivory Coast':'Fildişi Sahili',"Cote d'Ivoire":'Fildişi Sahili','Kenya':'Kenya','Tanzania':'Tanzanya','Uganda':'Uganda','Zambia':'Zambiya','Zimbabwe':'Zimbabve','Ethiopia':'Etiyopya','Sudan':'Sudan','Libya':'Libya','DR Congo':'Demokratik Kongo','Angola':'Angola','Mali':'Mali',
+'World':'Dünya','International':'Uluslararası','Europe':'Avrupa','Asia':'Asya','Africa':'Afrika','South America':'Güney Amerika','North America':'Kuzey Amerika','Oceania':'Okyanusya'};
+const SITE_CODES={ENG:'İngiltere',ESP:'İspanya',GER:'Almanya',ITA:'İtalya',FRA:'Fransa',NED:'Hollanda',POR:'Portekiz',BEL:'Belçika',SCO:'İskoçya',WAL:'Galler',IRL:'İrlanda',TUR:'Türkiye',GRE:'Yunanistan',RUS:'Rusya',UKR:'Ukrayna',AUT:'Avusturya',SUI:'İsviçre',DEN:'Danimarka',SWE:'İsveç',NOR:'Norveç',FIN:'Finlandiya',POL:'Polonya',CZE:'Çekya',CRO:'Hırvatistan',SRB:'Sırbistan',ROU:'Romanya',HUN:'Macaristan',BUL:'Bulgaristan',USA:'ABD',CAN:'Kanada',MEX:'Meksika',BRA:'Brezilya',ARG:'Arjantin',COL:'Kolombiya',CHI:'Şili',URU:'Uruguay',PAR:'Paraguay',PER:'Peru',ECU:'Ekvador',VEN:'Venezuela',BOL:'Bolivya',JPN:'Japonya',KOR:'Güney Kore',CHN:'Çin',AUS:'Avustralya',IND:'Hindistan',THA:'Tayland',IDN:'Endonezya',MAS:'Malezya',SAU:'Suudi Arabistan',UAE:'BAE',QAT:'Katar',IRN:'İran',EGY:'Mısır',MAR:'Fas',TUN:'Tunus',ALG:'Cezayir',NGA:'Nijerya',RSA:'Güney Afrika',GHA:'Gana'};
+const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bChampions League\b/gi,'Şampiyonlar Ligi'],[/\bEuropa Conference League\b|\bConference League\b/gi,'Konferans Ligi'],[/\bEuropa League\b/gi,'Avrupa Ligi'],[/\bNations League\b/gi,'Uluslar Ligi'],[/\bWorld Cup\b/gi,'Dünya Kupası'],[/\bSuper Cup\b/gi,'Süper Kupa'],[/\bLeague Cup\b/gi,'Lig Kupası'],[/\bPremier League\b/gi,'Premier Lig'],[/\bSuper League\b|\bSuper Lig\b|\bSuperliga\b/gi,'Süper Lig'],[/\bFirst Division\b|\bDivision 1\b|\bDivision One\b/gi,'1. Lig'],[/\bSecond Division\b|\bDivision 2\b|\bDivision Two\b/gi,'2. Lig'],[/\bThird Division\b|\bDivision 3\b/gi,'3. Lig'],[/\bFriendly\b|\bFriendlies\b/gi,'Hazırlık Maçları'],[/\bQualifiers?\b|\bQualification\b/gi,'Eleme'],[/\bPlay-?offs?\b/gi,'Play-off'],[/\bWomen'?s\b|\bWomen\b|\bFemenino\b|\bFeminino\b|\bFemminile\b|\bFrauen\b/gi,'Kadınlar'],[/\(W\)/g,'(K)'],[/\bYouth\b/gi,'Gençler'],[/\bReserves?\b/gi,'Yedek'],[/\bAmateur\b/gi,'Amatör'],[/\bLeague\b/gi,'Ligi'],[/\bCup\b/gi,'Kupası'],[/\bDivision\b/gi,'Lig'],[/\bGroup\b/gi,'Grup'],[/\bRegular Season\b/gi,'Normal Sezon'],[/\bRound\b/gi,'Tur'],[/\bPromotion\b/gi,'Yükselme']];
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
     MON.env = env; CUR_CTX = executionCtx || null;
@@ -15237,6 +15872,7 @@ const WORKER_DEF = {
     const subreqStart = SUBREQ.n;
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url), p = url.pathname, q = url.searchParams;
+    if ((request.method === "GET" || request.method === "HEAD") && SITE_RE.test(p) && !SITE_INTERNAL.has(request)) return await siteRoute(request, env, executionCtx, url);
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     try {
       let res;
@@ -16775,6 +17411,8 @@ const WORKER_DEF = {
       } else {
         return json({ error: "Bilinmeyen adres" }, 404);
       }
+      // Web sitesi iç çağrısı: gövde nesnesi doğrudan verilir (JSON'a çevirip geri çözmek işlemci süresi harcıyordu).
+      if (SITE_INTERNAL.has(request)) { SITE_INTERNAL.set(request, res); return new Response(null, { status: 200, headers: { "X-Cache": String(res.state || ""), "Cache-Control": sharedCacheControl(res, q) } }); }
       return json(res.body, 200, { "X-Cache": res.state, "X-Subrequests": String(SUBREQ.n - subreqStart), "Cache-Control": sharedCacheControl(res, q) });
     } catch (e) {
       const route=String(p||"unknown").slice(0,100);

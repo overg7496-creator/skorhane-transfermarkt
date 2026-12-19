@@ -1,0 +1,50 @@
+name: SkorHane web sitesi tarayıcı testleri
+
+# Web sitesi sayfaları Worker'ın kendisiyle (kayıtlı veriyle, ağsız) üretilir ve Chromium, Firefox, WebKit'te
+# telefon/tablet/masaüstü genişliğinde, açık/koyu temada denetlenir (taşma, dokunma hedefi, axe WCAG AA, klavye kısayolları).
+on:
+  pull_request:
+    paths:
+      - SkorHane-Worker.js
+      - public/**
+      - tests/js/site_*
+      - tests/fixtures/site/**
+      - .github/workflows/site-browsers.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and axe-core
+        run: |
+          npm install -g playwright@1.49.1 axe-core@4.10.2
+          "$(npm root -g)/playwright/cli.js" install --with-deps ${{ matrix.browser }}
+      - name: Render site pages from the Worker (recorded data, no network)
+        run: node tests/js/site_render.mjs SkorHane-Worker.js site-out > site-render.json
+      - name: Check pages in ${{ matrix.browser }}
+        run: |
+          NODE_PATH="$(npm root -g)" node tests/js/site_browser.cjs site-out ${{ matrix.browser }} | tee site-browser.json
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open("site-browser.json"))
+          if d.get("error"): print("::error::" + d["error"]); sys.exit(1)
+          k = d.get("keyboard") or {}
+          for p in d.get("problems", [])[:50]: print("::error::" + p)
+          bad = [x for x, v in k.items() if not v]
+          if bad: print("::error::klavye: " + ", ".join(bad))
+          print(f"{d['browser']}: {d['checks']} denetim, {len(d.get('problems', []))} sorun")
+          sys.exit(1 if d.get("problems") or bad or not k else 0)
+          PY
