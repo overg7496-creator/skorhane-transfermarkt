@@ -267,6 +267,130 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
+class HomeRenderSpeedTests(unittest.TestCase):
+    """Ana sayfa sekme değişimi (19 Ara): lig bilgisi çağrı başına bir kez; ilk ekran hemen, kalanı parça parça."""
+
+    def test_chunked_home_list_equals_full_render(self):
+        r = node_json("home_render_equiv.js", HTML)
+        self.assertEqual(r["errors"], [])
+        tabs = r["tabs"]
+        self.assertEqual(tabs["all"]["rows"], 560)
+        for name, t in tabs.items():
+            self.assertTrue(t["orderSame"], name)      # eski sıralama koduyla aynı lig sırası
+            self.assertTrue(t["syncSame"], name)       # parça parça eklenen son hâl == tek seferde yazılan
+            self.assertTrue(t["cancelled"], name)      # araya giren yazım eski parçaları iptal eder
+            self.assertEqual(t["domSections"], t["sections"], name)
+            if t["rows"] > 60:
+                self.assertTrue(t["busy"], name)
+                self.assertLessEqual(t["firstRows"], 60, name)
+        # 19 Ara eski HTML'e yalnız yıldızların role/tabindex/aria-pressed öznitelikleri eklenerek aynı veride üretilen liste
+        # ile birebir aynı (hash). Sıralama ve satır içeriği değişmedi.
+        self.assertEqual(tabs["all"]["hash"], "a971d055e7c561c0")
+        self.assertEqual(tabs["done"]["hash"], "e02ef61163e39d9b")
+
+    def test_event_photos_no_per_player_storm_when_team_map_fails(self):
+        r = node_json("event_photo_fallback.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["first"], {"perPlayer": 0, "teamMaps": 2, "mapsReset": True})
+        self.assertEqual(r["second"]["perPlayer"], 0)
+        self.assertEqual(r["second"]["teamMaps"], 2)
+        self.assertEqual(r["second"]["photos"], ["https://img.example/enis.png", "https://img.example/halil.png"])
+
+    def test_home_tabs_keyboard_and_roles(self):
+        r = node_json("a11y_tabs.js", HTML)
+        self.assertEqual(r["errors"], [])
+        b = r["before"]
+        self.assertEqual(b["tablist"], "tablist")
+        self.assertEqual(b["tabs"][0], ["all", "tab", "true", "0"])
+        self.assertTrue(all(t[1] == "tab" and t[3] == "-1" for t in b["tabs"][1:]))
+        self.assertEqual(b["favLabel"], "Favoriler")
+        self.assertEqual(b["dates"], "tablist|1")
+        self.assertEqual(b["star"], ["button", "0", "false"])
+        self.assertEqual(b["lgstar"], ["button", "0"])
+        self.assertEqual(r["focused"], "live")                      # → ok tuşu sonraki sekmeye odaklar
+        self.assertEqual(r["after"], {"tab": "live", "selected": ["live"]})  # Enter sekmeyi açar
+
+    def test_status_time_uses_single_formatter(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("const TR_HM_FMT=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});", html)
+        start = html.index("function statusCell(m){")
+        self.assertNotIn("toLocaleTimeString", html[start:start + 2000])
+        self.assertEqual(html.count("$('#list').innerHTML="), 0)  # her yazım homeListReset() üzerinden
+
+
+class FixturePartRecoveryTests(unittest.TestCase):
+    """ESPN 403 (19 Ara): hata veren ligler parçanın son TAM kalıcı kopyasından tamamlanır; diğer liglere dokunulmaz."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = WORKER.read_text(encoding="utf-8")
+
+    def run_js(self, body):
+        js = textwrap.dedent("""
+        const istDay = (iso) => new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 10);
+        const SB_LIVE = ["1H","2H","HT","ET","BT","P","LIVE","INT","SUSP"];
+        %s
+        %s
+        %s
+        """) % (extract_function(self.src, "markListStale"), extract_function(self.src, "recoverFailedLeagues"), body)
+        return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+
+    def test_recovery_rules(self):
+        r = self.run_js("""
+        const row = (code, st, id) => ({ fixture: { id, date: "2026-12-18T17:00:00Z", status: { short: st } }, league: { code } });
+        const fresh = [row("tur.1", "FT", "a")]; fresh.failedLeagues = 2; fresh.failedCodes = ["ger.2", "fra.2"];
+        const prevOk = { body: { incomplete: false, response: [row("tur.1", "FT", "a-old"), row("ger.2", "FT", "g"), row("fra.2", "NS", "f"), row("ita.2", "FT", "i")] }, updatedAt: Date.parse("2026-12-18T21:00:00Z") };
+        const a = recoverFailedLeagues(fresh, prevOk, "2026-12-18", "2026-12-19");
+        const prevBad = { body: { incomplete: true, response: prevOk.body.response } };
+        const b = recoverFailedLeagues(fresh, prevBad, "2026-12-18", "2026-12-19");
+        const none = [row("tur.1", "FT", "a")]; none.failedLeagues = 0; none.failedCodes = [];
+        const c = recoverFailedLeagues(none, prevOk, "2026-12-18", "2026-12-19");
+        console.log(JSON.stringify({
+          a: { ids: a.list.map(m => m.fixture.id), failed: a.failed, recovered: a.recovered, stale: a.list.map(m => !!m.fixture.dataStale), since: a.list[2].fixture.staleSince },
+          b: { ids: b.list.map(m => m.fixture.id), failed: b.failed, recovered: b.recovered },
+          c: { ids: c.list.map(m => m.fixture.id), recovered: c.recovered }
+        }));
+        """)
+        # yalnız hata veren ligler (ger.2, fra.2) eski kopyadan gelir; tur.1 yeni veriden, ita.2 hiç eklenmez
+        self.assertEqual(r["a"]["ids"], ["a", "g", "f"])
+        self.assertEqual((r["a"]["failed"], r["a"]["recovered"]), (0, 2))
+        self.assertEqual(r["a"]["stale"], [False, False, True])          # başlamamış satır "güncelleniyor"
+        self.assertEqual(r["a"]["since"], "2026-12-18T21:00:00.000Z")    # gerçek kopya zamanı
+        self.assertEqual(r["b"], {"ids": ["a"], "failed": 2, "recovered": 0})  # eksik kopya yedek sayılmaz
+        self.assertEqual(r["c"], {"ids": ["a"], "recovered": 0})
+
+    def test_wiring(self):
+        self.assertIn("const out = await producer(stored);", self.src)
+        self.assertIn("failedLeagues++; failedCodes.push(code);", self.src)
+        self.assertIn("const rec = recoverFailedLeagues(raw, prevStored, date, todayTR);", self.src)
+        self.assertIn('return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };', self.src)
+
+
+class SportScoreGuardTests(unittest.TestCase):
+    """19 Ara: SportScore günlük sayacı sınıra yaklaşınca 30 sn'de bir yeniden okunur (paralel isolate aşımı)."""
+
+    def test_refresh_cadence_near_cap(self):
+        src = WORKER.read_text(encoding="utf-8")
+        js = textwrap.dedent("""
+        const SS_CAP = { football: 8300, basketball: 7300 };
+        const SS_Q = { day: "", base: 0, local: 0, at: 0 };
+        let dbTotal = 1000, reads = 0, now = Date.parse("2026-12-19T12:00:00Z");
+        Date.now = () => now;
+        const profileDbRows = async () => { reads++; return [{ ok: dbTotal, fail: 0 }]; };
+        %s
+        (async () => {
+          const out = [];
+          await ssDailyUsed({}); now += 60e3; await ssDailyUsed({}); out.push(reads);     // uzakta: 5 dk dolmadan okunmaz
+          now += 250e3; await ssDailyUsed({}); out.push(reads);                          // 5 dk doldu → okur
+          dbTotal = 7000; now += 301e3; await ssDailyUsed({}); now += 31e3;
+          const used = await ssDailyUsed({}); out.push(reads, used);                      // yakında: 30 sn'de bir okur
+          console.log(JSON.stringify(out));
+        })();
+        """) % ("async " + extract_function(src, "ssDailyUsed"))
+        r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, [1, 2, 4, 7000])
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -325,7 +325,8 @@ async function persistGet(env, key) {
   const row = await profileDbRpc(env, "sk_cache_get", { p_key: String(key).slice(0, 300) });
   if (!row || typeof row !== "object" || row.body == null) return null;
   const expiresAt = Date.parse(row.expires_at || "");
-  return { body: row.body, remainingMs: Number.isFinite(expiresAt) ? expiresAt - Date.now() : 0 };
+  const updatedAt = Date.parse(row.updated_at || "");
+  return { body: row.body, remainingMs: Number.isFinite(expiresAt) ? expiresAt - Date.now() : 0, updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0 };
 }
 async function persistPut(env, key, body, ttlSeconds) {
   await profileDbRpc(env, "sk_cache_put", { p_key: String(key).slice(0, 300), p_body: body, p_ttl_seconds: Math.round(ttlSeconds) });
@@ -337,6 +338,21 @@ function backgroundTask(promise) {
   try { if (CUR_CTX && typeof CUR_CTX.waitUntil === "function") { CUR_CTX.waitUntil(promise.catch(() => {})); return null; } } catch (_) {}
   return promise.catch(() => {});
 }
+// Ekran denetimi (19 Ara): yoğun saatlerde ESPN bazı liglere HTTP 403 veriyor (sk_provider_stats: 15–17 UTC arası saatte
+// 260–630 hata). Lig başına yedek (SB_LAST) yalnız aynı isolate'in belleğindeydi; çoğu istekte yoktu ve dünün listesinden
+// ligler tamamen düşüyordu (ör. 18 Ara 3. parça: kalıcı kayıtta 1 maç, yeniden hesapta 0 maç + 5 hata). Parçanın kalıcı
+// kopyası (süresi dolmuş olsa da) TAM bir listeyse, yalnız şimdi hata veren liglerin satırları oradan alınır. Canlı/başlamamış
+// satırlar "güncelleniyor" (dataStale) olarak işaretlenir; biten maç skorları değişmez. Hata vermeyen liglere dokunulmaz.
+function recoverFailedLeagues(list, prevStored, date, todayTR) {
+  const codes = Array.isArray(list && list.failedCodes) ? list.failedCodes : [];
+  const failed = Number(list && list.failedLeagues || 0);
+  const prev = prevStored && prevStored.body && typeof prevStored.body === "object" ? prevStored.body : null;
+  if (!codes.length || !prev || prev.incomplete || !Array.isArray(prev.response)) return { list, failed, recovered: 0 };
+  const want = new Set(codes.map(String));
+  const back = prev.response.filter(m => m && m.league && want.has(String(m.league.code || "")) && istDay(m.fixture && m.fixture.date) === date);
+  const merged = list.concat(markListStale(back, prevStored.updatedAt || undefined));
+  return { list: merged, failed: Math.max(0, failed - want.size), recovered: want.size };
+}
 async function cachedPersist(env, key, producer) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
@@ -344,10 +360,10 @@ async function cachedPersist(env, key, producer) {
   try { stored = await persistGet(env, key); } catch (_) { stored = null; }
   if (stored && stored.remainingMs > 0) {
     MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
-    return { body: stored.body, state: "DB-HIT", left: Math.max(1000, Math.min(stored.remainingMs, 120000)) };
+    return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };
   }
   try {
-    const out = await producer(); // { body, ttl (saniye) }
+    const out = await producer(stored); // { body, ttl (saniye) }; süresi dolmuş kalıcı kayıt (varsa) yedek için verilir
     const ttl = Math.max(1, Number(out.ttl) || 1);
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
@@ -381,7 +397,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
   };
   if (stored && stored.remainingMs > 0) {
     MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
-    return { body: stored.body, state: "DB-HIT", left: Math.max(1000, Math.min(stored.remainingMs, 120000)) };
+    return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };
   }
   if (stored && -stored.remainingMs < staleMaxMs) {
     if (!SWR_REFRESHING.has(key)) {
@@ -692,7 +708,7 @@ async function dayList(env, date, part, partSize = PART_SIZE) {
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
   const budget = { left: SB_BUDGET, pending: slice.length };
-  let failedLeagues = 0, staleLeagues = 0; const failReasons = {};
+  let failedLeagues = 0, staleLeagues = 0; const failReasons = {}, failedCodes = [];
   const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
     .filter((m) => m && istDay(m.fixture.date) === date);
   const loadLeague = async (code) => {
@@ -727,7 +743,7 @@ async function dayList(env, date, part, partSize = PART_SIZE) {
       if (e && e.status === 404) return [];
       const prev = SB_LAST.get(lastKey);
       if (prev && Date.now() - prev.at < 6 * 3600e3) { staleLeagues++; return markListStale(prev.list, prev.at); }
-      failedLeagues++;
+      failedLeagues++; failedCodes.push(code);
       { const r = String(e && (e.budget ? "BUDGET:" : "") + (e && e.message || e)).slice(0, 60); failReasons[r] = (failReasons[r] || 0) + 1; }
       return [];
     }
@@ -756,6 +772,7 @@ async function dayList(env, date, part, partSize = PART_SIZE) {
   out.failedLeagues = failedLeagues;
   out.staleLeagues = staleLeagues;
   out.failReasons = failReasons;
+  out.failedCodes = failedCodes;
   return out;
 }
 // Fikstür listesi önbellek süresi: tarihe değil maçların durumuna göre.
@@ -4156,12 +4173,16 @@ const SS = "https://sportscore.com/api/";
 // Madde 48 (19 Ara): SportScore günlük 10.000 istek sınırı aşılmaz; hedef ≤ 8.500. Her çağrı izleme tablosuna "sportscore" olarak
 // yazılır (dakikalık kova, tek RPC). Günlük toplam 5 dakikada bir izleme tablosundan okunur + bu isolate'in henüz yazılmamış
 // sayısı eklenir. Basketbol 7.500'de, futbol 8.500'de durur (futbol canlı skor önceliklidir).
-const SS_CAP = { football: 8500, basketball: 7500 };
+// Ekran denetimi (19 Ara): toplam 5 dakikada bir okunduğu için paralel isolate'ler sınırı birlikte aşabiliyordu (19 Ara: 8.966
+// istek, basketbol sınırı 7.500 iken). Sınıra yaklaşınca (%80 üstü) toplam 30 sn'de bir yeniden okunur ve futbol 8.300'de durur
+// (8.500 hedefine ~200 istek pay: 30 sn'lik gecikme + dakikalık izleme yazım gecikmesi).
+const SS_CAP = { football: 8300, basketball: 7300 };
 const SS_Q = { day: "", base: 0, local: 0, at: 0 };
 async function ssDailyUsed(env) {
   const day = new Date().toISOString().slice(0, 10);
   if (SS_Q.day !== day) { SS_Q.day = day; SS_Q.base = 0; SS_Q.local = 0; SS_Q.at = 0; }
-  if (Date.now() - SS_Q.at > 300000) {
+  const near = SS_Q.base + SS_Q.local >= SS_CAP.basketball * 0.8;
+  if (Date.now() - SS_Q.at > (near ? 30000 : 300000)) {
     SS_Q.at = Date.now();
     try {
       const rows = await profileDbRows(env, "sk_provider_stats?select=ok,fail&provider=eq.sportscore&bucket=gte." + day + "T00:00:00Z&limit=2000");
@@ -15242,10 +15263,15 @@ const WORKER_DEF = {
           const partCount = Math.ceil(LEAGUES.length / partSize);
           if (!Number.isInteger(part) || part < 0 || part >= partCount) return json({ source: "ESPN", parts: partCount, partSize, response: [] });
           const partKey = partSize === PART_SIZE ? "f:v3:" + date + ":" + part : "f:v4:s" + partSize + ":" + date + ":" + part;
-          res = await cachedPersist(env, partKey, async () => {
-            const list = await dayList(env, date, part, partSize);
-            const incomplete = Number(list.failedLeagues || 0) > 0;
-            return { body: { source: "ESPN + API-Football", parts: partCount, partSize, response: list, incomplete, failedLeagues: Number(list.failedLeagues || 0), staleLeagues: Number(list.staleLeagues || 0), failReasons: list.failReasons || {} }, ttl: Number(list.staleLeagues || 0) > 0 ? Math.min(20, fixturesListTtl(list, date, todayTR, incomplete)) : fixturesListTtl(list, date, todayTR, incomplete) };
+          res = await cachedPersist(env, partKey, async (prevStored) => {
+            const raw = await dayList(env, date, part, partSize);
+            const rec = recoverFailedLeagues(raw, prevStored, date, todayTR);
+            const list = rec.list, failed = rec.failed, stale = Number(raw.staleLeagues || 0) + rec.recovered;
+            const incomplete = failed > 0;
+            let ttl = fixturesListTtl(list, date, todayTR, incomplete);
+            // Yedekten tamamlanan geçmiş gün: biten maçlar kesin sonuçtur; ESPN 10 dk sonra yeniden denenir. Bugün: 20 sn.
+            if (stale > 0) ttl = rec.recovered && date < todayTR && !incomplete ? Math.min(ttl, 600) : Math.min(20, ttl);
+            return { body: { source: "ESPN + API-Football", parts: partCount, partSize, response: list, incomplete, failedLeagues: failed, staleLeagues: stale, recoveredLeagues: rec.recovered, failReasons: raw.failReasons || {} }, ttl };
           });
         }
       } else if (p === "/match") {

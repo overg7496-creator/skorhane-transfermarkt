@@ -209,6 +209,11 @@ async function crawl(page, base, label) {
       await eachTab('player', '#shBody .stabs.player-reference-tabs > div', '#shBody', '#shBody .chips > *');
       await back();
     } else steps.push({ run: label, screen: 'player', tab: 'açılış', skipped: true, note: 'kadroda oyuncu bağlantısı bulunamadı' });
+    // Oyuncudan geri dönüş maç ekranını kapatmış olabilir: takım bağlantısı yoksa maçı yeniden aç.
+    if (!(await page.locator('#shBody [data-team]').count())) {
+      if (!(await page.locator('#sheet:not([hidden])').count())) await page.locator(`#list .m[data-m="${ft}"]`).first().click().catch(() => {});
+      await page.waitForFunction(() => document.querySelector('#shBody [data-team]'), null, { timeout: 15000 }).catch(() => {});
+    }
     if (await page.locator('#shBody [data-team]').count()) {
       await step('team', 'açılış', '#shBody', click('#shBody [data-team]'));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
