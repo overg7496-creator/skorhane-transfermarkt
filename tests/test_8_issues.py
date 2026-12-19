@@ -781,6 +781,7 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         self.assertEqual(len(r["league"]), 2)
         self.assertTrue(all("league=" in q and "season=2026" in q and "date=" in q for q in r["league"]))
         self.assertIn("league=203", r["league"][0])
+        self.assertEqual(r["abbr"], {"full": True, "noTeam": False, "wrongTeam": False, "otherInitial": False})
 
     def test_profile_does_not_call_provider(self):
         src = WORKER.read_text(encoding="utf-8")
