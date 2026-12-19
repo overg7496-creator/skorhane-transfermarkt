@@ -1197,7 +1197,7 @@ async function injuryCronTick(env) {
   // Eski sürümün kota yüzünden erken kapattığı gün (hiç istek yapılmamış) yeniden açılır.
   if (state && state.day === day && state.phase === "done" && !state.injReq && !state.sideReq && !state.fixturesChecked && (state.errors || []).every(x => /kota|hakk|dakikalık/i.test(x))) { state.phase = state.fixtureQueue && state.fixtureQueue.length ? "injuries" : "fixtures"; state.retryAfter = 0; state.errorCount = 0; }
   if (!state || state.day !== day) {
-    state = { day, phase: "fixtures", fixtureQueue: [], sideQueue: [], injReq: 0, sideReq: 0, writes: 0, fixturesChecked: 0, playersUpdated: 0, newInjuries: 0, completed: 0, errors: [], prevDay: state && state.day || null, idsMode: state && state.idsMode || "ids", playersMode: state && state.playersMode || "players" };
+    state = { day, phase: "fixtures", fixtureQueue: [], sideQueue: [], injReq: 0, sideReq: 0, writes: 0, fixturesChecked: 0, playersUpdated: 0, newInjuries: 0, completed: 0, errors: [], prevDay: state && state.day || null, idsMode: state && state.idsMode || "ids", playersMode: state && state.playersMode || "players", leagueMode: state && state.leagueMode, recent: state && state.recent || [] };
   }
   if (state.phase === "done") return { done: true };
   if (state.retryAfter && Date.now() < state.retryAfter) return { waiting: true };
@@ -1307,6 +1307,8 @@ async function injApplyFixtureInjuries(env, state, rows, batch, today) {
     rec.updatedAt = new Date().toISOString();
     if (rec.records.filter(r => r.status === "active").length > before) state.newInjuries++;
     await injKvPut(env, state, "inj:p:" + pid, rec); state.playersUpdated++;
+    // Doğrulama için son güncellenen birkaç oyuncu (yalnız ad + takım; halka açık bilgi).
+    state.recent = [[rec.name || "", rec.team || ""], ...(state.recent || []).filter(x => x[0] !== rec.name)].slice(0, 8);
     if (isNew) {
       const nk = "inj:n:" + injNameKey(rec.name);
       const list = (await injKvGet(env, nk)) || [];
@@ -14235,7 +14237,7 @@ export default {
         await afQuotaSync(env);
         const st = env.SKORHANE_KV ? await injKvGet(env, INJ_STATE_KEY) : null;
         return json({ kvBound: !!env.SKORHANE_KV, quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
-          cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode } : null }, 200, { "Cache-Control": "no-store" });
+          cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode, leagueMode: st.leagueMode === undefined ? null : st.leagueMode, leagueQueue: Array.isArray(st.leagueQueue) ? st.leagueQueue.length : null, recent: (st.recent || []).map(x => ({ name: x[0], team: x[1] })) } : null }, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-match-data") {
         const code = q.get("code") || "", date = q.get("date") || "", home = q.get("home") || "", away = q.get("away") || "";
         if (!code || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !home || !away) return json({error:"PitchAPI maç eşleştirmesi için lig, tarih ve iki takım gerekli."},400);
