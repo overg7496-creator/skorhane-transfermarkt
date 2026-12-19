@@ -5984,10 +5984,11 @@ async function tmSearchMain(env, term) {
   const params = new URLSearchParams({ select: "tm_id,name,team_name,position,photo_url", name: "ilike.*" + term + "*", order: "name.asc", limit: "50" });
   const got = await cached("tm-search-main:v1:" + term.toLocaleLowerCase("tr-TR"), async () => {
     // primaryOnly: eski Supabase'i tmSearch tam geçişi ayrıca tarar; burada boş ilike sonucu Tokyo'ya gitmez.
+    // Harf/aksan farkı (Firatcan ↔ Fıratcan, Odegaard ↔ Ødegaard) için normalleştirilmiş arama (sk_norm trigram dizini,
+    // ~20-60 ms) ilike ile PARALEL çalışır: ardışık iki tur yerine bir tur. ilike sonucu varsa o kullanılır (davranış aynı).
+    const altTask = pitchNorm(term).length >= 3 ? profileDbRpc(env, "sk_tm_player_search", { p_term: term, p_limit: 30 }).catch(() => null) : Promise.resolve(null);
     let rows = await profileDbRows(env, "tm_players?" + params.toString(), { primaryOnly: true });
-    // Harf/aksan farkı (Firatcan ↔ Fıratcan, Odegaard ↔ Ødegaard): ilike sonuç vermezse normalleştirilmiş arama
-    // (sk_norm ifadesi üzerinde trigram dizini: 20261219200000_tm_player_norm_trgm_index.sql).
-    if (!rows.length) { try { const alt = await profileDbRpc(env, "sk_tm_player_search", { p_term: term, p_limit: 30 }); if (Array.isArray(alt)) rows = alt; } catch (_) {} }
+    if (!rows.length) { const alt = await altTask; if (Array.isArray(alt)) rows = alt; }
     return { body: rows.map(x => ({ name: x.name || "", tm: String(x.tm_id || ""), team: x.team_name || "", pos: x.position || "", logo: x.photo_url || "", photos: x.photo_url ? [x.photo_url] : [] })).filter(x => x.name && x.tm), ttl: rows.length ? 1800 : 300 };
   });
   return { items: got.body || [], params };
@@ -6170,9 +6171,18 @@ async function resolvePlayerPortraits(env, item, options = {}) {
   // Actual image URLs first; ID-derived URLs are last-resort candidates only.
   return collectPhotoUrls(providerPhotos, fallbackPhotos, apiPhoto, espnGuess);
 }
+// TheSportsDB ücretsiz anahtarı dakika başı sınırlı (HTTP 429). getJSON 429'da 1,5 sn bekleyip yeniden dener; arama
+// yolunda bu, her aramaya ~1,5 sn ekliyordu. Arama çağrıları tek deneme yapar ve 429 sonrası 60 sn bu isolate'te
+// TheSportsDB'ye gidilmez (sonuç boş döner; diğer kaynaklar sonucu verir, sağlayıcı kotası zorlanmaz).
+let TSDB_COOL_UNTIL = 0;
+async function tsdbSearchGet(url) {
+  if (Date.now() < TSDB_COOL_UNTIL) throw new Error("TheSportsDB kısa süreli istek sınırında");
+  try { return await getJSON(url, 1); }
+  catch (e) { if (/HTTP 429/.test(String(e && e.message))) TSDB_COOL_UNTIL = Date.now() + 60000; throw e; }
+}
 async function tsdbSearch(q) {
   const queries = [...new Set([String(q || "").trim(), nkp(q)].filter(Boolean).map(value => value.replace(/\s+/g, "_")))];
-  const results = await Promise.allSettled(queries.map(query => getJSON(TSDB + "searchplayers.php?p=" + encodeURIComponent(query))));
+  const results = await Promise.allSettled(queries.map(query => tsdbSearchGet(TSDB + "searchplayers.php?p=" + encodeURIComponent(query))));
   const players = results.flatMap(result => result.status === "fulfilled" ? (result.value.player || []) : []);
   const unique = [...new Map(players.map(player => [String(player.idPlayer || (nkp(player.strPlayer) + "|" + nkw(player.strTeam))), player])).values()];
   return unique.filter((x) => /soccer|football/i.test(x.strSport || "Soccer")).slice(0, 15).map((x) => {
@@ -6577,7 +6587,7 @@ async function tsdbLeagueSearch(term) {
   });
   const urls = [TSDB + "search_all_leagues.php?l=" + encodeURIComponent(tsdbQuery)];
   if (countryHit) urls.push(TSDB + "search_all_leagues.php?" + new URLSearchParams({ c: countryHit[1], s: "Soccer" }));
-  const responses = await Promise.all(urls.map(url => getJSON(url).catch(() => ({ leagues: [] }))));
+  const responses = await Promise.all(urls.map(url => tsdbSearchGet(url).catch(() => ({ leagues: [] }))));
   const rows = [...new Map(responses.flatMap(data => data.leagues || []).map(x => [String(x.idLeague || nkw(x.strLeague) + "|" + nkw(x.strCountry)), x])).values()];
   const countryAliases = {
     ...Object.fromEntries(Object.entries(AF_COUNTRY_NAMES).map(([local, english]) => [nkw(english), local])),
