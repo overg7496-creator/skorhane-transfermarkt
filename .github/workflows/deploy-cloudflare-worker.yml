@@ -270,10 +270,12 @@ jobs:
               const quotaLimited = /request limit for the day|you have reached the request limit|too many requests|rate.?limit|istek sınırı doldu|dakikalık istek sınırı|günlük kota koruması|günlük istek hakkı doldu|HTTP 429|Free plans do not have access to this date/i.test(String(body.message || body.error || ""));
               // Değişmez kural (19 Ara): API-Football yalnız sakatlık için; bu maç istatistiği yalnız o sağlayıcıdan geliyordu. Uyarı olarak raporlanır,
               // istatistik varmış gibi kabul edilmez.
-              const policyBlocked = /yalnız sakatlık verisi için kullanılıyor/i.test(String(body.message || body.error || ""));
+              // 19 Ara (#189): kural gereği istenmeyen API-Football artık hata metnini ezmez; yanıt izin verilen sağlayıcının dürüst
+              // "henüz yayımlamadı" mesajıdır. İkisi de veri yok demektir: uyarı olarak raporlanır, istatistik varmış gibi kabul edilmez.
+              const policyBlocked = /yalnız sakatlık verisi için kullanılıyor|sağlayıcı henüz takım istatistiği yayımlamadı/i.test(String(body.message || body.error || ""));
               if (body.available !== true || count < 1) {
                 if (policyBlocked) {
-                  console.warn("::warning::" + label + ": API-Football yalnız sakatlık için kullanıldığından bu maç istatistiği sağlayıcıdan istenmedi (kural gereği). İstatistik varmış gibi kabul edilmedi.");
+                  console.warn("::warning::" + label + ": izin verilen sağlayıcılarda bu maçın takım istatistiği yok (API-Football kural gereği yalnız sakatlık için). İstatistik varmış gibi kabul edilmedi. Mesaj: " + String(body.message || ""));
                 } else if (quotaLimited) {
                   console.warn("::warning::" + label + " bu çalıştırmada doğrulanamadı: harici API-Football kotası dolu. İstatistik varmış gibi kabul edilmedi; dağıtım smoke testi yalnızca bu sağlayıcı-kota kontrolünü atlıyor.");
                 } else {
@@ -305,3 +307,63 @@ jobs:
             curl -sS -o /dev/null --max-time 30 -w "part $p: %{http_code} %{time_total}s\n" "$url" || true
           done
           echo "Isıtılan gün: $day · parça: $parts + s"
+
+      # Web sitesi (Aşama 3) duman testi: sunucuda üretilen sayfalar, site haritası, robots, PWA dosyaları. Veri sayfaları
+      # kaynak geçici yanıt vermezse dürüst 503 sayfası döner (kabul); veri gerektirmeyen sayfalar 200 olmalı.
+      # Bütçe: dağıtım başına 9 Worker isteği (statik dosyalar Worker'ı çalıştırmaz); sayfalar bu sırada kenarda ısınır.
+      - name: Smoke test website pages
+        run: |
+          set -uo pipefail
+          base="https://skor3.overg7496.workers.dev"
+          fail=0
+          check() { # yol, beklenen durumlar, beklenen içerik türü
+            local out code type
+            out=$(curl -sS -o /tmp/site.out -w "%{http_code} %{content_type} %{time_total}" --max-time 40 "$base$1" || echo "000 - -")
+            code=${out%% *}; type=$(echo "$out" | cut -d' ' -f2)
+            echo "$1 → $out"
+            if ! echo " $2 " | grep -q " $code "; then echo "::error::$1 durum $code (beklenen: $2)"; fail=1; fi
+            if ! echo "$type" | grep -qi "$3"; then echo "::error::$1 içerik türü $type"; fail=1; fi
+          }
+          check /ligler "200" text/html
+          check /robots.txt "200" text/plain
+          check /manifest.webmanifest "200" manifest
+          check /sw.js "200" javascript
+          check /icons/icon-192.png "200" image/png
+          check /maclar "200 503" text/html
+          check /lig/super-lig "200 503" text/html
+          check /merkez/fifa "200 503" text/html
+          check /sitemap.xml "200" xml
+          grep -q "<urlset" /tmp/site.out || { echo "::error::site haritası geçersiz"; fail=1; }
+          exit $fail
+
+      # Lighthouse (mobil ön ayarı: yavaş 4G + işlemci yavaşlatma) canlı sitede; yalnız rapor, dağıtımı durdurmaz.
+      # Sonuçlar iş özetine tablo olarak yazılır, JSON raporlar yüklenir. Bütçe: dağıtım başına 4 sayfa × ~2 Worker isteği.
+      - name: Lighthouse on live website
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          base="https://skor3.overg7496.workers.dev"
+          mkdir -p lighthouse
+          echo "| Sayfa | Performans | Erişilebilirlik | En iyi uygulamalar | SEO | LCP | CLS | TBT |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          for p in /maclar /lig/super-lig /takim/super-lig/galatasaray /merkez/fifa; do
+            curl -s -o /dev/null --max-time 40 "$base$p" || true
+            name=$(echo "$p" | tr '/' '_')
+            npx -y lighthouse@12.3.0 "$base$p" --quiet --output=json --output-path="lighthouse/$name.json" \
+              --only-categories=performance,accessibility,best-practices,seo --chrome-flags="--headless=new --no-sandbox" || continue
+            python3 - "$p" "lighthouse/$name.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[2])); c = r["categories"]; a = r["audits"]
+          s = lambda k: round(c[k]["score"] * 100) if c[k]["score"] is not None else "—"
+          print(f"| {sys.argv[1]} | {s('performance')} | {s('accessibility')} | {s('best-practices')} | {s('seo')} | {a['largest-contentful-paint']['displayValue']} | {a['cumulative-layout-shift']['displayValue']} | {a['total-blocking-time']['displayValue']} |")
+          PY
+          done
+
+      - name: Upload Lighthouse reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-${{ github.run_id }}
+          path: lighthouse/
+          if-no-files-found: ignore

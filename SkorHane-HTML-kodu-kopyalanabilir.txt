@@ -12033,7 +12033,28 @@ const languageObserver=new MutationObserver(records=>{
 languageObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
 translateTree();
 updateNotificationBadge();
+// Web sitesinden "Uygulamada aç" bağlantıları (19 Ara, Aşama 3): /?ac=mac|lig|takim|oyuncu|hakem|merkez|maclar|ara&…
+// Uygulamanın kendi ekranları açılır; adres çubuğu temizlenir (geri tuşu siteye değil uygulamaya döner).
+const DEEP_LINK=(()=>{try{const q=new URLSearchParams(location.search);const ac=q.get('ac');if(!ac)return null;const o={ac};for(const k of ['id','t','kod','ad','tm','qid','s','q'])o[k]=String(q.get(k)||'').slice(0,120);history.replaceState(history.state,'',location.pathname);return o}catch(_){return null}})();
+if(DEEP_LINK&&/^\d{4}-\d{2}-\d{2}$/.test(DEEP_LINK.t)&&(DEEP_LINK.ac==='mac'||DEEP_LINK.ac==='maclar')){const d=new Date(DEEP_LINK.t+'T12:00');if(!Number.isNaN(d.getTime()))state.date=d;}
+function handleDeepLink(){
+  const L=DEEP_LINK;if(!L)return;
+  try{
+    if(L.ac==='lig'&&/^[a-z0-9._-]+$/i.test(L.kod))openLeague('',L.kod);
+    else if(L.ac==='oyuncu'&&L.ad)openPlayer({name:L.ad,tm:/^\d+$/.test(L.tm)?L.tm:'',team:'',pos:''});
+    else if(L.ac==='takim'&&L.ad)openTeam(JSON.stringify(['',L.kod||'',L.ad,L.ad,'','',currentTeamSeason(),'']));
+    else if(L.ac==='hakem'&&L.ad)openRefereeProfile({name:L.ad,qid:/^Q\d+$/.test(L.qid)?L.qid:''});
+    else if(L.ac==='merkez')openHub(['fifa','uefa'].includes(L.s)?L.s:'home');
+    else if(L.ac==='ara')openSearch();
+    else if(L.ac==='mac'&&L.id){
+      const until=Date.now()+20000;
+      const tryOpen=()=>{if((state.data||[]).some(m=>String(m.fixture&&m.fixture.id)===L.id)){openMatch(L.id);return}if(Date.now()<until)setTimeout(tryOpen,400)};
+      tryOpen();
+    }
+  }catch(_){}
+}
 renderDates();renderTabs();load();loadLeagueLogos();
+handleDeepLink();
 window.__SKORHANE_READY__=true;
 
 // Ana sayfa İddaa düğmesi yukarıda, ilk satırlarda document capture ile bağlandı.

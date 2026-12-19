@@ -1,0 +1,25 @@
+{
+  "name": "SkorHane – Canlı Skor ve Futbol İstatistikleri",
+  "short_name": "SkorHane",
+  "description": "Canlı skorlar, puan durumları, kadrolar, oyuncu ve takım istatistikleri.",
+  "lang": "tr",
+  "dir": "ltr",
+  "id": "/maclar",
+  "start_url": "/maclar?kaynak=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "categories": ["sports", "news"],
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Bugünün maçları", "url": "/maclar" },
+    { "name": "Süper Lig", "url": "/lig/super-lig" },
+    { "name": "Futbol Merkezi", "url": "/merkez" }
+  ]
+}
