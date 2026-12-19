@@ -452,7 +452,7 @@ async function getJSON1(url) {
   let last;
   for (const [u, hd] of attempts) {
     try {
-      const h = /(?:wikipedia|wikimedia)\.org/i.test(u) ? { Accept: "application/json", "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" } : hd;
+      const h = /(?:wikipedia|wikimedia|wikidata)\.org/i.test(u) ? { Accept: "application/json", "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" } : hd;
       const r = await fetch(u, { signal: AbortSignal.timeout(/fly\.dev|onrender|transfermarkt|understat/.test(u) ? 15000 : 6000), headers: h });
       if (r.ok) return r.json();
       last = new Error((u.includes("espn") ? "ESPN" : "Sunucu") + " HTTP " + r.status);
@@ -860,6 +860,79 @@ function matchReferee(gameInfo, competition) {
   return "";
 }
 
+// ---------- Madde 11 / 20: hakem araması ve profili (Wikidata + Wikipedia, ücretsiz) ----------
+// Kaynak: Wikidata'da mesleği "futbol hakemi" (P106 = Q859528) olan kişiler. API-Football günlük 100 isteği sakatlık
+// arşivine ayrıldığı için hakem araması artık oradan yapılmaz. Bulunamayan bilgi boş bırakılır, tahmin edilmez.
+const WD_API = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
+const WD_REFEREE = "Q859528";
+const wdClaimIds = (e, p) => ((e && e.claims && e.claims[p]) || []).map(c => c && c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value).filter(Boolean).map(v => v.id || "").filter(Boolean);
+const wdClaimVal = (e, p) => { const c = ((e && e.claims && e.claims[p]) || []).find(x => x && x.mainsnak && x.mainsnak.datavalue); return c ? c.mainsnak.datavalue.value : null; };
+const wdLabel = (e) => (e && e.labels && ((e.labels.tr && e.labels.tr.value) || (e.labels.en && e.labels.en.value))) || "";
+const wdDate = (v) => { const m = String(v && v.time || "").match(/^\+?(\d{4})-(\d{2})-(\d{2})/); if (!m) return null; const prec = Number(v.precision || 0); return prec >= 11 ? m[1] + "-" + m[2] + "-" + m[3] : m[1]; };
+const wdImage = (file, w = 400) => file ? "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(String(file).replace(/ /g, "_")) + "?width=" + w : "";
+async function wdEntities(ids, props = "labels|claims|sitelinks") {
+  const list = [...new Set(ids.filter(x => /^Q\d+$/.test(x)))].slice(0, 50);
+  if (!list.length) return {};
+  const j = await getJSON(WD_API + new URLSearchParams({ action: "wbgetentities", ids: list.join("|"), props, languages: "tr|en", sitefilter: "trwiki|enwiki" }), 2);
+  return (j && j.entities) || {};
+}
+function wdIsReferee(e) { return wdClaimIds(e, "P106").includes(WD_REFEREE); }
+async function wikidataRefereeSearch(term) {
+  const q = String(term || "").trim().slice(0, 80);
+  if (q.length < 2) return [];
+  const [full, prefix] = await Promise.all([
+    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: q + " haswbstatement:P106=" + WD_REFEREE, srlimit: "12", srnamespace: "0" }), 2).catch(() => null),
+    getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: q, language: "tr", uselang: "tr", type: "item", limit: "20" }), 2).catch(() => null)
+  ]);
+  const ids = [...((full && full.query && full.query.search) || []).map(x => x.title), ...((prefix && prefix.search) || []).map(x => x.id)];
+  const uniq = [...new Set(ids.filter(x => /^Q\d+$/.test(x)))].slice(0, 30);
+  if (!uniq.length) return [];
+  const ents = await wdEntities(uniq, "labels|claims");
+  const refs = uniq.map(id => ents[id]).filter(e => e && wdIsReferee(e)).slice(0, 12);
+  const countryIds = refs.flatMap(e => wdClaimIds(e, "P1532").concat(wdClaimIds(e, "P27")).slice(0, 1));
+  const cl = countryIds.length ? await wdEntities(countryIds, "labels") : {};
+  return refs.map(e => {
+    const cid = (wdClaimIds(e, "P1532")[0] || wdClaimIds(e, "P27")[0] || "");
+    const born = wdDate(wdClaimVal(e, "P569"));
+    return { id: e.id, qid: e.id, name: wdLabel(e), country: wdLabel(cl[cid]), born: born ? String(born).slice(0, 4) : "", photo: wdImage(wdClaimVal(e, "P18"), 200), type: "referee", source: "Wikidata" };
+  }).filter(x => x.name);
+}
+async function wikiSummaryLang(lang, title) {
+  if (!title) return null;
+  const j = await getJSON("https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(String(title).replace(/ /g, "_")), 2).catch(() => null);
+  return j && j.extract ? { text: j.extract, url: (j.content_urls && j.content_urls.mobile && j.content_urls.mobile.page) || ("https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_"))), lang } : null;
+}
+async function wikidataRefereeProfile(qidIn, nameIn) {
+  let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
+  const name = String(nameIn || "").trim().slice(0, 100);
+  if (!qid && name) {
+    // Yalnız adla açılırsa (maç ekranı): ad birebir eşleşmeli ya da tek sonuç olmalı; yanlış kişi gösterilmez.
+    const found = await wikidataRefereeSearch(name);
+    const exact = found.filter(x => pitchNorm(x.name) === pitchNorm(name));
+    const pick = exact.length === 1 ? exact[0] : (found.length === 1 && !exact.length && pitchNorm(found[0].name).split(" ").pop() === pitchNorm(name).split(" ").pop() ? found[0] : null);
+    if (!pick) return { available: false, name, message: found.length > 1 ? "Bu adla birden fazla hakem bulundu; aramadan doğru kişiyi seçin." : "Bu hakem için Wikidata kaydı bulunamadı." };
+    qid = pick.qid;
+  }
+  if (!qid) return { available: false, name, message: "Hakem adı gerekli." };
+  const ents = await wdEntities([qid]);
+  const e = ents[qid];
+  if (!e || !wdIsReferee(e)) return { available: false, name, message: "Wikidata kaydı futbol hakemi olarak işaretli değil." };
+  const birthPlace = wdClaimIds(e, "P19")[0] || "", citizen = wdClaimIds(e, "P27"), sportCountry = wdClaimIds(e, "P1532")[0] || "";
+  const tournaments = wdClaimIds(e, "P1344").slice(0, 40);
+  const labels = await wdEntities([birthPlace, sportCountry, ...citizen, ...tournaments], "labels").catch(() => ({}));
+  const tr = e.sitelinks && e.sitelinks.trwiki && e.sitelinks.trwiki.title, en = e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title;
+  const about = (await wikiSummaryLang("tr", tr)) || (await wikiSummaryLang("en", en));
+  const height = wdClaimVal(e, "P2048");
+  return {
+    available: true, qid, name: wdLabel(e), photo: wdImage(wdClaimVal(e, "P18"), 500),
+    born: wdDate(wdClaimVal(e, "P569")), died: wdDate(wdClaimVal(e, "P570")), birthPlace: wdLabel(labels[birthPlace]),
+    country: wdLabel(labels[sportCountry]) || wdLabel(labels[citizen[0]]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
+    heightCm: height && /centimetre|Q174728/.test(String(height.unit)) ? Math.round(Number(height.amount)) : (height && /Q11573/.test(String(height.unit)) ? Math.round(Number(height.amount) * 100) : null),
+    tournaments: tournaments.map(id => wdLabel(labels[id])).filter(Boolean),
+    about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "",
+    sources: ["Wikidata"].concat(about ? ["Wikipedia (" + about.lang + ")"] : [])
+  };
+}
 async function apiFootballRefereeSearch(env, term) {
   const name=String(term||"").trim().slice(0,80);
   if(!name||!apiFootballKey(env))return [];
@@ -13887,8 +13960,8 @@ export default {
         if (term.length < 1) return json({ error: "Aramak için en az 1 harf yaz" }, 400);
         res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLowerCase(), async () => {
           if(type==="referee"){
-            const items=await apiFootballRefereeSearch(env,term);
-            return {body:{items,source:"API-Football",allFailed:!items.length},ttl:items.length?86400:300};
+            const items=await wikidataRefereeSearch(term).catch(()=>[]);
+            return {body:{items,source:"Wikidata",allFailed:!items.length},ttl:items.length?86400:300};
           }
           const r = await searchAll(env, term, type, fast);
           return { body: r, ttl: r.items.length ? 900 : r.allFailed ? 5 : 60 };
@@ -13900,6 +13973,10 @@ export default {
           const items = await tmSearch(env, term);
           return { body: { items, source: "Transfermarkt" }, ttl: items.length ? 3600 : 90 };
         });
+      } else if (p === "/referee-profile") {
+        const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100);
+        if(!qid&&!name)return json({error:"Hakem adı ya da Wikidata kimliği gerekli."},400);
+        res=await cached("referee-profile:v1:"+(qid||pitchNorm(name)),async()=>{const b=await wikidataRefereeProfile(qid,name);return {body:b,ttl:b.available?86400:900};});
       } else if (p === "/referee-stats") {
         const name=(q.get("name")||"").trim().slice(0,100);
         if(!name)return json({error:"Hakem adı gerekli."},400);
