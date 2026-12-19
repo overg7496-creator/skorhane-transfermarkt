@@ -8019,12 +8019,17 @@ async function tmTeamData(env, code, year, teamName, statsScope = "all") {
     );
   }
   if (!memberships.length) {
-    memberships = await profileDbRowsPaged(
-      env,
-      membershipSelect + baseFilter + "&order=club_name.asc,shirt_number.asc.nullslast",
-      1000,
-      6000
-    );
+    // Kök neden (19 Ara, canlıda Antalyaspor + tur.1 → HTTP 503 / CPU sınırı): ad tam eşleşmeyince ligin 6.000'e kadar
+    // kadro satırı payload JSON'uyla birlikte çekilip ayrıştırılıyordu. Önce yalnız kulüp adları taranır; aynı tam/yakın
+    // eşleşme kuralıyla seçilen kulüplerin satırları sonra tam alanlarla okunur (aşağıdaki gruplama aynı kalır).
+    const light = await profileDbRowsPaged(env, "tm_profile_seed_memberships?select=club_id,club_name" + baseFilter + "&order=club_name.asc", 1000, 6000);
+    const clubNames = [...new Set(light.map(row => String(row.club_name || "")).filter(Boolean))];
+    const exactNames = clubNames.filter(name => teamSearchKey(name) === nameKey);
+    const nearNames = exactNames.length ? exactNames : clubNames.filter(name => { const candidate = teamSearchKey(name); return candidate && nameKey && (candidate.includes(nameKey) || nameKey.includes(candidate)); });
+    if (nearNames.length) {
+      const inList = "in.(" + nearNames.slice(0, 6).map(name => '"' + name.replace(/["\\]/g, "") + '"').join(",") + ")";
+      memberships = await profileDbRowsPaged(env, membershipSelect + baseFilter + "&club_name=" + encodeURIComponent(inList) + "&order=club_name.asc,shirt_number.asc.nullslast", 1000, 2000);
+    }
   }
   const clubGroups = new Map();
   for (const row of memberships) {

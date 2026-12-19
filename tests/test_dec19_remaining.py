@@ -823,3 +823,12 @@ class IddaaSharedCacheTests(unittest.TestCase):
     def test_prematch_shared_live_not(self):
         r = node_json("iddaa_shared_cache.mjs", WORKER, playwright=False)
         self.assertEqual(r, {"nsShared": True, "maxAgeOk": True, "leak": False, "markets": 1, "oddsCalls": 0, "liveShared": False})
+
+
+class TeamDataLightScanTests(unittest.TestCase):
+    """19 Ara: /tm-team-data soğuk yolda (ad tam eşleşmeyince) ligin tüm kadro satırları payload ile çekiliyordu → canlıda 503 (CPU)."""
+
+    def test_name_scan_is_light_and_result_unchanged(self):
+        r = node_json("tm_team_data_light_scan.mjs", WORKER, playwright=False)
+        self.assertEqual(r["near"], {"status": 200, "found": True, "roster": 20, "otherClub": False, "payloadScans": 0, "lightScans": 1, "inList": 1})
+        self.assertEqual(r["missing"], {"status": 200, "found": False, "roster": 0, "otherClub": False, "payloadScans": 0, "lightScans": 1, "inList": 0})
