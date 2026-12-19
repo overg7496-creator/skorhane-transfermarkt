@@ -989,6 +989,7 @@ class TeamHonoursDec19Tests(unittest.TestCase):
         self.assertEqual(r["tr"]["groups"][1]["group"], "Continental")
         self.assertFalse(r["noCountryAmbiguous"])
         self.assertEqual(r["nested"], [{"group": "Leagues", "items": [{"title": "1. Lig", "count": 2, "years": ["1987–88", "2002–03"]}]}, {"group": "Cups", "items": [{"title": "Turkish Super Cup", "count": 1, "years": ["2017"]}]}])
+        self.assertEqual(r["dl"], [{"group": "Domestic competitions", "items": [{"title": "Süper Lig", "count": 19, "years": ["1959", "1960–61"]}]}])
 
     def test_client_source(self):
         html = HTML.read_text(encoding="utf-8")
