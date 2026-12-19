@@ -1,5 +1,5 @@
 // Madde 31: sakatlık sistemi simülasyonu (sahte KV + sahte API-Football; gerçek canlı test değildir).
-// Doğrulananlar: merkezi kota (diğer kullanımlar 40'ın altına inemez, sakatlık 8'in altına inemez), değişiklik odaklı yazma,
+// Doğrulananlar: merkezi kota (diğer kullanımlar 60ın altına inemez, sakatlık 8'in altına inemez), değişiklik odaklı yazma,
 // iyileşmede "completed", yeniden sakatlanmada yeni kayıt, mükerrer kayıt yok, boş yanıt mevcut veriyi silmez, isimle arama.
 import fs from 'fs';
 const src = fs.readFileSync(process.argv[2], 'utf8');
@@ -33,14 +33,14 @@ const factory = new Function('fetch', 'META', 'pitchNorm', 'pitchTeamNameMatches
 const M = factory(fetchFake, META, pitchNorm, pitchTeamNameMatches, apiFootballKey, API_FOOTBALL_BASE, { timeout: () => undefined });
 const env = { SKORHANE_KV: KV };
 const out = {};
-// 1) Kota: kalan 41'de "diğer" kullanım 1 istek yapar (kalan 40 olur), sonra durur; sakatlık kullanımı devam eder.
-remaining = 41; M.AF_Q.day = '';
+// 1) Kota (19 Ara: alt sınır 60): kalan 61de "diğer" kullanım 1 istek yapar (kalan 60 olur), sonra durur; sakatlık kullanımı devam eder.
+remaining = 61; M.AF_Q.day = '';
 await M.apiFootballJSON(env, '/players', {});
 let otherBlocked = false; try { await M.apiFootballJSON(env, '/players', {}); } catch (e) { otherBlocked = !!e.quota; }
 const injuryAllowed = await M.apiFootballJSON(env, '/sidelined', { player: 1 }).then(() => true, () => false);
 out.quota = { otherBlocked, injuryAllowed, persisted: !!store.get('af:quota:' + new Date().toISOString().slice(0, 10)) };
 // 2) Cron: fikstürler → eksikler → geçmiş
-remaining = 60; M.AF_Q.remaining = null; M.AF_Q.loadedAt = Date.now(); store.delete('af:quota:' + new Date().toISOString().slice(0, 10));
+remaining = 90; M.AF_Q.remaining = null; M.AF_Q.loadedAt = Date.now(); store.delete('af:quota:' + new Date().toISOString().slice(0, 10));
 fixturesDay = [{ fixture: { id: 1001 }, league: { id: 203 }, teams: { home: { id: 645 }, away: { id: 611 } } }, { fixture: { id: 1002 }, league: { id: 999999 }, teams: { home: { id: 1 }, away: { id: 2 } } }];
 injuriesResp = [
   { player: { id: 50, name: 'Victor Osimhen', type: 'Missing Fixture', reason: 'Knee Injury' }, team: { id: 645, name: 'Galatasaray' }, fixture: { id: 1001, date: '2026-12-20T17:00:00+03:00' } },
