@@ -6919,7 +6919,8 @@ function leagueOverviewIcon(type) {
 // sezon "2026" olarak gösterilir, "26-27" ya da "2026/27" değil.
 const CALENDAR_SEASON_RE=/^(swe|nor|fin|usa|bra|arg|jpn|kor|chn|chi|can|irl|isl|col|per|uru|par|ecu|bol|ven|ltu|lva|est|blr|kaz|geo|arm)\./;
 function isCalendarSeasonLeague(code){return CALENDAR_SEASON_RE.test(String(code||''))}
-function leagueSeasonText(code,y,style){y=Number(y);if(!Number.isFinite(y))return '';if(isCalendarSeasonLeague(code))return String(y);return style==='short'?String(y).slice(-2)+'-'+String(y+1).slice(-2):y+'/'+String(y+1).slice(-2)}
+const SINGLE_YEAR_TOURNAMENT_RE=/^(fifa\.(world|cwc)|uefa\.(euro|nations)$|conmebol\.america|afc\.asian\.cup|caf\.nations|concacaf\.(gold|nations))/;
+function leagueSeasonText(code,y,style){y=Number(y);if(!Number.isFinite(y))return '';if(isCalendarSeasonLeague(code)||SINGLE_YEAR_TOURNAMENT_RE.test(String(code||'')))return String(y);return style==='short'?String(y).slice(-2)+'-'+String(y+1).slice(-2):y+'/'+String(y+1).slice(-2)}
 function leagueHistorySeasonLabel(value) {
   const raw=String(value||"");
   const m=raw.match(/((?:19|20)\d{2})(?:\/(?:19|20)?(\d{2,4}))?/);
@@ -8070,13 +8071,33 @@ function openArchive(){
   $('#shTitle').textContent='Geçmiş Sezon Arşivi';renderArchive();
   if(!cur.archiveLeagues.length&&!cur.archiveLoading){const view=cur;view.archiveLoading=true;loadPitchLeagueCatalog().then(rows=>{if(cur!==view)return;view.archiveLeagues=rows;view.archiveLoading=false;renderArchive()}).catch(error=>{if(cur!==view)return;view.archiveLoading=false;view.archiveError=error.message||'Lig kataloğu alınamadı.';renderArchive()})}
 }
+// Madde 25 (19 Ara): seçili lig/turnuvanın şampiyonlar arşivi (Transfermarkt + ESPN + Wikidata; kaynak her satırda).
+function archiveChampionsHTML(view){
+  const code=view.archiveCode;
+  if(view.champCode!==code&&!view.champLoading){view.champLoading=true;view.champCode=code;view.champ=null;const my=view;api('/league-history?code='+encodeURIComponent(code),60000).then(r=>{if(cur===my&&my.champCode===code)my.champ=r||null;}).catch(()=>{if(cur===my&&my.champCode===code)my.champ={seasons:[],message:'Şampiyonlar arşivi şu anda alınamadı.'};}).finally(()=>{if(cur!==my)return;my.champLoading=false;renderArchive();});}
+  let h='<section class="data-lab-card archive-champ"><b>Şampiyonlar arşivi</b>';
+  const list=view.champ&&Array.isArray(view.champ.seasons)?view.champ.seasons.filter(e=>e.champion&&e.champion.name):[];
+  if(view.champLoading&&!view.champ)h+='<div class="data-lab-note">Şampiyonlar yükleniyor…</div>';
+  else if(!list.length)h+='<div class="data-lab-note">'+esc(view.champ&&view.champ.message||'Bu organizasyon için şampiyonluk kaydı bulunamadı.')+'</div>';
+  else{
+    const key=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ı/g,'i').replace(/\b(fc|sk|jk|fk|cf|afc|sc|kulubu|a s)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+    const counts=new Map();for(const e of list){const k=key(e.champion.name);const o=counts.get(k)||{name:e.champion.name,count:0,last:0};o.count++;o.last=Math.max(o.last,e.year);counts.set(k,o);}
+    const top=[...counts.values()].sort((a,b)=>b.count-a.count||b.last-a.last).slice(0,10);
+    const years=list.map(e=>e.year),src=[...new Set(list.map(e=>e.champion.source).filter(Boolean))];
+    h+='<small class="archive-champ-sub">'+list.length+' sezon · '+esc(leagueSeasonText(code,Math.min(...years)))+' – '+esc(leagueSeasonText(code,Math.max(...years)))+'</small>';
+    h+='<div class="archive-champ-list">'+top.map((t,i)=>'<div><i>'+(i+1)+'</i><span>'+esc(trTeam(t.name))+'</span><b>'+t.count+'</b></div>').join('')+'</div>';
+    h+='<div class="archive-champ-recent">'+list.slice(0,6).map(e=>'<span><small>'+esc(leagueSeasonText(code,e.year))+'</small>'+esc(trTeam(e.champion.name))+'</span>').join('')+'</div>';
+    h+='<button class="data-lab-primary" type="button" data-archive-history>Tüm sezonları gör <span>›</span></button><div class="data-lab-note">Kaynak: '+esc(src.join(', '))+'. Aynı kulüp farklı kaynaklarda farklı yazılmış olabilir.</div>';
+  }
+  return h+'</section>';
+}
 function renderArchive(){
   if(!cur||cur.kind!=='archive')return;
   const view=cur,rows=Array.isArray(view.archiveLeagues)&&view.archiveLeagues.length?view.archiveLeagues:STL.map(x=>({code:x[0],name:x[1],country:''}));
   $('#shTitle').textContent='Geçmiş Sezon Arşivi';
   const options=rows.map(item=>'<option value="'+esc(item.code)+'" '+(item.code===view.archiveCode?'selected':'')+'>'+esc(item.name)+(item.country?' · '+esc(item.country):'')+'</option>').join('');
   const years=Array.from({length:Math.max(1,currentTeamSeason()-2021+1)},(_,i)=>2021+i).reverse();
-  $('#shBody').innerHTML='<section class="data-lab-hero"><span class="data-lab-kicker">SKORHANE ARŞİV</span><h2>Geçmiş sezonları keşfet</h2><p>Desteklenen liglerde 2021 sezonundan itibaren puan durumlarını, fikstürleri ve oyuncu istatistiklerini incele. Kullanılabilir sezon aralığı lige göre değişebilir.</p></section><section class="data-lab-card"><label class="data-lab-label" for="archiveCode">Lig seç</label><select class="data-lab-select" id="archiveCode">'+options+'</select><label class="data-lab-label" for="archiveSeason">Sezon seç</label><select class="data-lab-select" id="archiveSeason">'+years.map(year=>'<option value="'+year+'" '+(year===Number(view.archiveSeason)?'selected':'')+'>'+year+'/'+String(year+1).slice(-2)+'</option>').join('')+'</select><button class="data-lab-primary" type="button" data-archive-open>Sezonu aç <span>›</span></button>'+(view.archiveLoading?'<div class="data-lab-note">77 liglik katalog yükleniyor…</div>':'')+(view.archiveError?'<div class="data-lab-error">'+esc(view.archiveError)+'</div>':'')+'</section><section class="data-lab-card"><b>Arşivde neler var?</b><div class="data-lab-feature-list"><span>• Sezon puan durumu ve sıralama</span><span>• Tamamlanmış maçlar ve skorlar</span><span>• Gol, asist ve oyuncu liderlikleri</span><span>• Mevcut olduğu maçlarda gelişmiş analizler</span></div></section>';
+  $('#shBody').innerHTML='<section class="data-lab-hero"><span class="data-lab-kicker">SKORHANE ARŞİV</span><h2>Geçmiş sezonları keşfet</h2><p>Desteklenen liglerde 2021 sezonundan itibaren puan durumlarını, fikstürleri ve oyuncu istatistiklerini incele. Kullanılabilir sezon aralığı lige göre değişebilir.</p></section><section class="data-lab-card"><label class="data-lab-label" for="archiveCode">Lig seç</label><select class="data-lab-select" id="archiveCode">'+options+'</select><label class="data-lab-label" for="archiveSeason">Sezon seç</label><select class="data-lab-select" id="archiveSeason">'+years.map(year=>'<option value="'+year+'" '+(year===Number(view.archiveSeason)?'selected':'')+'>'+year+'/'+String(year+1).slice(-2)+'</option>').join('')+'</select><button class="data-lab-primary" type="button" data-archive-open>Sezonu aç <span>›</span></button>'+(view.archiveLoading?'<div class="data-lab-note">77 liglik katalog yükleniyor…</div>':'')+(view.archiveError?'<div class="data-lab-error">'+esc(view.archiveError)+'</div>':'')+'</section>'+archiveChampionsHTML(view)+'<section class="data-lab-card"><b>Arşivde neler var?</b><div class="data-lab-feature-list"><span>• Sezon puan durumu ve sıralama</span><span>• Tamamlanmış maçlar ve skorlar</span><span>• Gol, asist ve oyuncu liderlikleri</span><span>• Mevcut olduğu maçlarda gelişmiş analizler</span></div></section>';
 }
 function openScouting(){
   stopPitchLiveStream(cur);showSheet();$('#sheet').scrollTop=0;$('#shBody').scrollTop=0;
@@ -11067,7 +11088,7 @@ document.addEventListener('change',e=>{
     else if(key==='maxMarketValue')cur.maxMarketValue=value;
     renderScouting();return;
   }
-  if(e.target.id==='archiveCode'&&cur&&cur.kind==='archive'){cur.archiveCode=e.target.value;return}
+  if(e.target.id==='archiveCode'&&cur&&cur.kind==='archive'){cur.archiveCode=e.target.value;renderArchive();return}
   if(e.target.id==='archiveSeason'&&cur&&cur.kind==='archive'){cur.archiveSeason=Number(e.target.value);return}
   if(e.target.matches('[data-heat-player]')&&cur&&cur.kind==='match'){cur.heatPlayerId=e.target.value||'';renderMatch();return}
   const playerCompetition=e.target.closest('[data-player-match-competition]');
@@ -11231,6 +11252,10 @@ document.addEventListener('click',e=>{
   const matchIddaaTab=e.target.closest('[data-match-iddaa-tab]');if(matchIddaaTab&&cur&&cur.kind==='match'){cur.matchIddaaCategory=matchIddaaTab.dataset.matchIddaaTab||'all';renderMatch();return}
   const matchIddaaCollapse=e.target.closest('[data-match-iddaa-collapse]');if(matchIddaaCollapse){const market=matchIddaaCollapse.closest('.match-iddaa-market');if(market){market.classList.toggle('collapsed');matchIddaaCollapse.textContent=market.classList.contains('collapsed')?'⌄':'⌃';}return}
   const playerSearchStar=e.target.closest('[data-player-search-star]');if(playerSearchStar&&cur&&cur.kind==='search'&&cur.items){const item=cur.items[Number(playerSearchStar.dataset.playerSearchStar)];if(item){const key='skorhane_player_favorites_v1';let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||'[]')}catch(_){}const id=String(item.af||item.espn||item.tsdb||item.name);const exists=saved.some(x=>String(x.id)===id);saved=exists?saved.filter(x=>String(x.id)!==id):[...saved,{id,name:item.name,team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||''}];localStorage.setItem(key,JSON.stringify(saved));playerSearchStar.classList.toggle('saved',!exists);playerSearchStar.textContent=exists?'☆':'★';playerSearchStar.setAttribute('aria-label',exists?'Favorilerden çıkar':'Favorilerden çıkar');}return}
+  if(e.target.closest('[data-archive-history]')&&cur&&cur.kind==='archive'){
+    const code=cur.archiveCode,league=(cur.archiveLeagues||[]).find(item=>item.code===code)||(STL.find(item=>item[0]===code)?{name:STL.find(item=>item[0]===code)[1]}:{name:code});
+    openLeague(league.name,code);if(cur&&cur.kind==='league'){cur.tab='tarihce';renderLeague();}return;
+  }
   if(e.target.closest('[data-archive-open]')&&cur&&cur.kind==='archive'){
     const code=$('#archiveCode')&&$('#archiveCode').value||cur.archiveCode,season=Number($('#archiveSeason')&&$('#archiveSeason').value||cur.archiveSeason);
     const league=(cur.archiveLeagues||[]).find(item=>item.code===code)||(STL.find(item=>item[0]===code)?{name:STL.find(item=>item[0]===code)[1]}:null);
@@ -11722,6 +11747,14 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 #shBody .search-type-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:12px 8px 6px}
 #shBody .search-type-btn{height:auto;min-height:54px;padding:6px 2px;gap:3px;align-content:center}
 #shBody .search-type-btn small{white-space:normal;text-align:center;font-size:9.5px;line-height:1.1;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.archive-champ-sub{display:block;color:var(--mut);margin:4px 0 8px}
+.archive-champ-list{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.archive-champ-list>div{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.03)}
+.archive-champ-list i{font-style:normal;color:var(--mut);font-size:12px}
+.archive-champ-list b{color:var(--acc)}
+.archive-champ-recent{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.archive-champ-recent span{display:flex;flex-direction:column;font-size:12.5px;font-weight:700;padding:6px 8px;border:1px solid var(--line);border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.archive-champ-recent small{color:var(--mut);font-weight:600}
 .team-honour-group h4{margin:10px 0 6px;font-size:13px;color:var(--mut);font-weight:800}
 .player-wiki-link{color:var(--acc);font-weight:700;text-decoration:none;font-size:12px;white-space:nowrap}
 .referee-profile{padding:12px 12px 24px;display:flex;flex-direction:column;gap:14px}
