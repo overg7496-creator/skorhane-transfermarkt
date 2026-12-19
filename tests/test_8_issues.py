@@ -1037,3 +1037,18 @@ class RankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["f0"], {"rank": 1, "team": "Spain", "points": 1995.98, "change": 1})
         self.assertEqual(r["f2"], 0)
         self.assertEqual(r["fAsOf"], "20 July 2026")
+
+
+class HubRankingsDec19Tests(unittest.TestCase):
+    """Madde 26-27: Futbol Merkezi girişi, FIFA/UEFA sıralama ekranları."""
+
+    def test_client(self):
+        r = node_json("hub_rankings.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["cards"][:3], ["Geçmiş Sezon Arşivi", "FIFA Dünya Sıralaması", "UEFA Katsayıları"])
+        self.assertEqual(r["fifa"][0], "1 İspanya ▲1 1.995,98")
+        self.assertEqual(r["fifaMeta"], "FIFA sıralaması · 20 Temmuz 2026 itibarıyla")
+        self.assertEqual(r["backKind"], "hub:home")
+        self.assertEqual(r["uefa"][1], "9 Türkiye 56,075")
+        self.assertEqual(r["me"], 1)
+        self.assertFalse(r["overflow"])
