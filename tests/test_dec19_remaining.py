@@ -65,6 +65,16 @@ class BasketballProfileWorkerTests(unittest.TestCase):
         self.assertTrue(self.r["ssCalls"])
         self.assertTrue(self.r["noAF"])
 
+    def test_live_findings_reserve_team_sitelinks_demonym_and_infobox_honours(self):
+        # 19 Ara canlı doğrulamada bulunan durumlar: Real Madrid (B takımıyla eşitlik), Toronto ("Canadian"), NBA başarıları.
+        self.assertEqual(self.r["realMadrid"], {"ok": True, "qid": "Q120"})
+        self.assertIsNone(self.r["realMadridB"])
+        self.assertEqual(self.r["maccabi"], "Q130")
+        t = self.r["toronto"]
+        self.assertEqual((t["ok"], t["qid"]), (True, "Q140"))
+        self.assertEqual(t["honours"][0], ["Şampiyonluk", 1, "2019"])
+        self.assertEqual(t["honours"][2][1], 7)
+
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
 class BasketballAndSearchUiTests(unittest.TestCase):
@@ -127,3 +137,123 @@ class ApiFootballUsageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AltOddsAndMediaWorkerTests(unittest.TestCase):
+    """Madde 36-37, 40-45: yedek oran sağlayıcıları ve doğrulanmış medya kanalları (ağ sahte)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("alt_odds_media.mjs", WORKER, playwright=False)
+
+    def test_dino_markets_maps_turkish_markets_and_hides_paused_and_half_lines(self):
+        g = self.r["gs"]
+        self.assertTrue(g["ok"])
+        self.assertEqual((g["provider"], g["source"]), ("dino.markets", "international"))
+        self.assertEqual(g["names"], ["Maç Sonucu (1-X-2)", "Toplam Gol Alt/Üst 2.5", "Karşılıklı Gol (KG Var/Yok)", "Handikap (Asya)"])
+        self.assertEqual(g["outs"][0], "1/X/2")
+        self.assertTrue(g["note"])
+
+    def test_reversed_request_swaps_sides(self):
+        self.assertEqual(self.r["reversed"], ["1=4.5", "X=3.6", "2=1.8"])
+
+    def test_one_shared_call_per_league_day_and_key_not_in_url(self):
+        self.assertEqual(self.r["dinoCalls"], 1)
+        self.assertIn("league=turkey_super_league", self.r["dinoUrl"])
+        self.assertFalse(self.r["keyInUrl"])
+        self.assertEqual(self.r["kvMonth"], "40")  # sağlayıcının x-requests-used başlığıyla eşitlendi
+
+    def test_unmatched_or_unknown_league_returns_no_fake_odds(self):
+        self.assertFalse(self.r["noMatch"]["available"])
+        self.assertIsNone(self.r["unknownLeague"])
+        self.assertIsNone(self.r["noKeys"])
+
+    def test_monthly_safety_limit_blocks_before_fetch_with_retry_time(self):
+        q = self.r["quota"]
+        self.assertTrue(q["quota"])
+        self.assertEqual(q["fetched"], 0)
+        self.assertTrue(q["retryAt"].endswith("-01T00:00:00.000Z"))
+
+    def test_the_odds_api_is_used_when_dino_quota_is_full(self):
+        fb = self.r["fallback"]
+        self.assertTrue(fb["ok"])
+        self.assertEqual(fb["provider"], "The Odds API")
+        self.assertEqual(fb["tried"], [["dino.markets", True, True]])
+        self.assertIn("regions=eu", fb["toaUrl"])
+        self.assertIn("markets=h2h%2Ctotals%2Cspreads", fb["toaUrl"])
+        self.assertEqual(self.r["toaKv"], "3")
+
+    def test_media_uses_verified_tff_channels_and_optional_embed_check(self):
+        self.assertEqual(self.r["media"]["channels"], ["UC8W51NTJvusqK0_BBVxqe8g"])
+        self.assertEqual(self.r["media"]["emb"], [None, None])
+        self.assertEqual(self.r["mediaKey"]["channels"], ["UCdenZo5WJsoVvP1YwRTcOKQ"])
+        self.assertEqual(self.r["mediaKey"]["emb"], [True, False])
+        self.assertEqual(self.r["mediaKey"]["ytCalls"], 1)
+        self.assertEqual(self.r["mediaKey"]["ytKv"], "1")
+        self.assertEqual(self.r["media2"], {"via": "organizer", "channels": ["UCVoNfzLtczc_TV8-xKjcmKg"]})
+
+
+class AltOddsAndMediaUiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("odds_media_ui.js", HTML)
+
+    def test_odds_picker_and_team_media_at_360_and_430(self):
+        for key in ("w360", "w430"):
+            r = self.r[key]
+            self.assertEqual(r["errors"], [])
+            self.assertIn("&code=tur.1", r["oddsCall"])
+            self.assertEqual(r["tabs"], ["Tümü", "Maç Sonucu", "Gol", "Handikap"])
+            self.assertIn("Kaynak: dino.markets", r["source"])
+            self.assertIn("İddaa'dan değil", r["source"])
+            self.assertEqual(r["handicapMarkets"], ["Handikap (Asya)"])
+            self.assertFalse(r["oddsShown"])
+            self.assertFalse(r["pickerOverflow"])
+            self.assertEqual(r["quota"], {"title": True, "retry": True, "tried": True})
+            self.assertEqual(r["teamTabs"][-1], "Medya")
+            self.assertEqual(r["mediaCall"], "/media?team=Galatasaray&code=tur.1")
+            self.assertEqual(r["videoButtons"], 1)
+            self.assertEqual(r["ytLink"], "https://www.youtube.com/watch?v=BBBBBBBBBBB")
+            self.assertFalse(r["teamOverflow"])
+            self.assertEqual(r["modal"], {"iframe": True, "full": True, "open": True})
+
+
+class FifaFullRankingTests(unittest.TestCase):
+    """Madde 27: tam FIFA sıralaması (Wikipedia veri modülü) ve millî takım profiliyle aynı tarih."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("fifa_module.mjs", WORKER, playwright=False)
+        cls.ui = node_json("odds_media_ui.js", HTML)
+
+    def test_module_parse_full_list_dates_and_codes(self):
+        f = self.r["full"]
+        self.assertTrue(f["ok"])
+        self.assertEqual(f["count"], 180)
+        self.assertEqual((f["asOf"], f["previous"], f["next"]), ("25 November 2026", "7 October 2026", "31 March 2027"))
+        self.assertTrue(f["trend"])
+        self.assertEqual(f["top"][2], [3, "Türkiye", -2, 1997, "TUR"])
+        self.assertEqual(self.r["calls"], 1)
+
+    def test_rank_lookup_by_alias_and_unknown(self):
+        self.assertEqual((self.r["tr"]["rank"], self.r["tr"]["asOf"]), (3, "25 November 2026"))
+        self.assertEqual(self.r["us"]["rank"], 4)
+        self.assertEqual(self.r["civ"]["rank"], 5)
+        self.assertIsNone(self.r["none"])
+
+    def test_inconsistent_movement_hides_trend_and_short_module_fails(self):
+        self.assertEqual(self.r["badTrend"], {"trend": False, "changes": [None]})
+        self.assertTrue(self.r["short"].startswith("FIFA modülü beklenen"))
+
+    def test_ranking_screen_and_profile_share_date(self):
+        for key in ("w360", "w430"):
+            r = self.ui[key]
+            self.assertEqual(r["fifaRows"], 211)
+            self.assertEqual(r["fifaMeta"], "FIFA sıralaması · 25 Kasım 2026 itibarıyla · 211 takım")
+            self.assertIn("▼2", r["trRow"])
+            self.assertEqual(r["usRow"], "16 ABD ▲1 1.984,00")
+            self.assertIn("Fildişi Sahili", r["civRow"])
+            self.assertIn("7 Ekim 2026 sıralamasına göre", r["fifaNote"])
+            self.assertFalse(r["fifaOverflow"])
+            self.assertEqual(r["ntCall"], "/national-team?name=Turkey")
+            self.assertEqual(r["ntCurrent"], "Güncel FIFA sırası 33. (25 Kasım 2026 itibarıyla, 1.556,22 puan)")

@@ -18,6 +18,15 @@ const ENT = {
   // Eşit puanlı iki "Partizan" kaydı (ikisi de etiket, ikisinde enwiki) → belirsiz
   Q110: team('Q110', 'KK Partizan', '', 'Q403', { sitelinks: { enwiki: { title: 'KK Partizan' } } }),
   Q111: team('Q111', 'Partizan', '', 'Q403', { sitelinks: { enwiki: { title: 'Partizan Belgrade basketball' } } }),
+  // 19 Ara canlı bulgu: "Real Madrid" ana takım ile B takımı eşit puan aldı → B takımı elenmeli
+  Q120: team('Q120', 'Real Madrid Baloncesto', '', 'Q29', { sitelinks: { enwiki: { title: 'Real Madrid Baloncesto' }, eswiki: {}, frwiki: {} } }),
+  Q121: team('Q121', 'Real Madrid Baloncesto B', '', 'Q29', { sitelinks: { enwiki: { title: 'Real Madrid Baloncesto B' }, eswiki: {} } }),
+  // Dil bağlantısı farkıyla eşitlik bozma (ana kayıt 2 katından fazla bağlantılı)
+  Q130: team('Q130', 'Maccabi Tel Aviv', '', 'Q801', { sitelinks: { enwiki: { title: 'Maccabi Tel Aviv B.C.' }, hewiki: {}, eswiki: {}, frwiki: {}, itwiki: {}, ruwiki: {} } }),
+  Q131: team('Q131', 'Maccabi Tel Aviv', '', 'Q801', { sitelinks: { enwiki: { title: 'Maccabi Tel Aviv (other)' } } }),
+  // SportScore ülkeyi sıfat olarak veriyor ("Canadian"); NBA sayfasında Honours yok, şampiyonluk bilgi kutusunda
+  Q140: team('Q140', 'Toronto Raptors', '', 'Q16', { sitelinks: { enwiki: { title: 'Toronto Raptors' } } }),
+  Q29: { id: 'Q29', labels: { en: { value: 'Spain' } } }, Q801: { id: 'Q801', labels: { en: { value: 'Israel' } } }, Q16: { id: 'Q16', labels: { en: { value: 'Canada' } } },
   Q43: { id: 'Q43', labels: { en: { value: 'Turkey' }, tr: { value: 'Türkiye' } } }, Q38: { id: 'Q38', labels: { en: { value: 'Italy' } } }, Q403: { id: 'Q403', labels: { en: { value: 'Serbia' } } }, Q30: { id: 'Q30', labels: { en: { value: 'United States' } } },
   Q500: { id: 'Q500', labels: { en: { value: 'Sinan Erdem Dome' } } }, Q501: { id: 'Q501', labels: { tr: { value: 'Basketbol Süper Ligi' } } }, Q502: { id: 'Q502', labels: { en: { value: 'Yakup Sekizkök' } } }, Q503: { id: 'Q503', labels: { en: { value: 'Eski Koç' } } }, Q504: { id: 'Q504', labels: { tr: { value: 'İstanbul' } } },
   // Oyuncular: aynı adlı iki basketbolcu (biri Galatasaray'da), bir futbolcu
@@ -27,9 +36,10 @@ const ENT = {
   Q210: { id: 'Q210', labels: { en: { value: 'P. J. Dozier' } }, claims: { P106: [c('Q3665646')], P27: [c('Q30')], P2048: [{ mainsnak: { datavalue: { value: { amount: '+198', unit: 'http://www.wikidata.org/entity/Q174728' } } } }] }, sitelinks: {} },
   Q600: { id: 'Q600', labels: { en: { value: 'Old Club' } } }, Q601: { id: 'Q601', labels: { tr: { value: 'Şutör guard' } } }, Q602: { id: 'Q602', labels: { en: { value: 'EuroLeague MVP' } } }, Q610: { id: 'Q610', labels: { en: { value: 'Other Club' } } }
 };
-const SEARCH = [[/partizan/i, ['Q110', 'Q111']], [/galatasaray/i, ['Q100', 'Q101', 'Q102']], [/john smith/i, ['Q200', 'Q201', 'Q202']], [/dozier/i, ['Q210']]];
+const SEARCH = [[/real madrid/i, ['Q120', 'Q121']], [/maccabi/i, ['Q130', 'Q131']], [/toronto|raptors/i, ['Q140']], [/partizan/i, ['Q110', 'Q111']], [/galatasaray/i, ['Q100', 'Q101', 'Q102']], [/john smith/i, ['Q200', 'Q201', 'Q202']], [/dozier/i, ['Q210']]];
 const SS = {
   'widget/team/:galatasaray-sk': { team: { name: 'Galatasaray MCT Technic', country: 'Turkey', logo: 'https://img/gs.png' }, squad: [{ name: 'John Smith', slug: 'john-smith', position: 'G', country: 'United States', height_cm: 198 }, { name: 'Pj Dozier', slug: 'pj-dozier', position: 'G', country: 'United States', height_cm: 198 }] },
+  'widget/team/:toronto-raptors': { team: { name: 'Toronto Raptors', country: 'Canadian' }, squad: [] },
   'widget/team/:partizan': { team: { name: 'Partizan Mozzart Bet Beograd', country: 'Serbia' }, squad: [] },
   'widget/team/:galatasaray-roma': { team: { name: 'Galatasaray MCT Technic', country: 'Spain' }, squad: [] },
   'widget/match/:medical-park-trabzonspor-vs-galatasaray-sk': { match: { home: 'Medical Park Trabzonspor', away: 'Galatasaray MCT Technic', home_score: '80', away_score: '78', status: 'finished', status_text: 'Finished', time: '2026-12-18T16:00:00+00:00', venue: 'Hayri Gür Spor Salonu', venue_city: 'Trabzon', home_slug: 'medical-park-trabzonspor', away_slug: 'galatasaray-sk',
@@ -47,6 +57,8 @@ globalThis.fetch = async (u) => {
     if (a === 'wbgetentities') { const ids = url.searchParams.get('ids').split('|'); return new Response(JSON.stringify({ entities: Object.fromEntries(ids.map(i => [i, ENT[i] || { id: i, missing: '' }])) })); }
   }
   if (/wikipedia\.org\/api\/rest_v1\/page\/summary/.test(u)) return new Response(JSON.stringify({ extract: 'Galatasaray Basketbol, İstanbul merkezli basketbol takımıdır. '.repeat(3), content_urls: { mobile: { page: 'https://tr.m.wikipedia.org/wiki/x' } } }));
+  if (/en\.wikipedia\.org\/w\/api\.php/.test(u) && /prop=sections/.test(u) && /Toronto_Raptors/.test(u)) return new Response(JSON.stringify({ parse: { sections: [{ line: 'History', index: '1' }, { line: 'Players', index: '2' }] } }));
+  if (/en\.wikipedia\.org\/w\/api\.php/.test(u) && /Toronto_Raptors/.test(u) && /section=0/.test(u)) return new Response(JSON.stringify({ parse: { text: { '*': '<table class="infobox vcard"><tr><th>Conference</th><td>Eastern</td></tr><tr><th class="infobox-label">Championships</th><td class="infobox-data"><b>1</b> (<a>2019</a>)</td></tr><tr><th>Conference titles</th><td>1 (2019)</td></tr><tr><th>Division titles</th><td>7 (2007, 2014, 2015, 2016, 2018, 2019, 2020)</td></tr></table>' } } }));
   if (/en\.wikipedia\.org\/w\/api\.php/.test(u) && /prop=sections/.test(u)) return new Response(JSON.stringify({ parse: { sections: [{ line: 'History', index: '1' }, { line: 'Honours', index: '5' }] } }));
   if (/en\.wikipedia\.org\/w\/api\.php/.test(u) && /section=5/.test(u)) return new Response(JSON.stringify({ parse: { text: { '*': '<h3>Domestic competitions</h3><ul><li><b>Turkish Super League</b><ul><li><b>Winners (5):</b> 1968–69, 1984–85, 1989–90, 2012–13</li><li><b>Runners-up (3):</b> 1970–71</li></ul></li></ul>' } } }));
   if (/sportscore\.com\/api\//.test(u)) { const key = url.pathname.replace('/api/', '') + ':' + url.searchParams.get('slug'); if (SS[key]) return new Response(JSON.stringify(SS[key])); return new Response('{}', { status: 404 }); }
@@ -62,6 +74,12 @@ out.wrongCountry = (await w.basketballTeamProfile(env, { slug: 'galatasaray-roma
 const pz = await w.basketballTeamProfile(env, { slug: 'partizan' });
 out.ambiguous = { ok: pz.available, msg: /birden fazla/.test(pz.message) };
 out.women = (await w.basketballTeamProfile(env, { name: 'Galatasaray W', country: 'Turkey' })).available;
+const rm = await w.basketballTeamProfile(env, { name: 'Real Madrid', country: 'Spain' });
+out.realMadrid = { ok: rm.available, qid: rm.qid };
+out.realMadridB = (await w.basketballTeamProfile(env, { name: 'Real Madrid B', country: 'Spain' })).qid || null;
+out.maccabi = (await w.basketballTeamProfile(env, { name: 'Maccabi Tel Aviv', country: 'Israel' })).qid || null;
+const tor = await w.basketballTeamProfile(env, { slug: 'toronto-raptors' });
+out.toronto = { ok: tor.available, qid: tor.qid, honours: tor.honours && tor.honours.available ? tor.honours.groups[0].items.map(i => [i.title, i.count, i.years.join(',')]) : tor.honours };
 out.noCountry = (await w.basketballTeamProfile(env, { name: 'Galatasaray MCT Technic' })).available;
 out.score = [w.bbNameScore('Galatasaray MCT Technic', ['Galatasaray Basketball']), w.bbNameScore('Anadolu Efes Istanbul', ['Anadolu Efes S.K.']), w.bbNameScore('Bayern Munchen', ['FC Bayern Munich']), w.bbNameScore('Real Madrid', ['Madrid Basket']), w.bbNameScore('Valencia Basket', ['Valencia Basket Club']), w.bbNameScore('Real Madrid', ['Real Madrid Baloncesto'])];
 // Oyuncu: kulüple doğrulama → Q200; kulüp yok, uyruk+boy → Q200 (198 cm) değil Q201 (206 cm)
