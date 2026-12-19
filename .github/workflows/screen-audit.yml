@@ -1,0 +1,54 @@
+name: SkorHane ekran gezgini ve hız ölçer
+
+# Her PR'da uygulama (public/index.html) canlı Worker API'sine karşı gezilir: ekranlar/sekmeler, süreler, hatalı metin,
+# JS hataları. Gerileme eşiği (scripts/screen_budget.json) aşılırsa iş başarısız olur. Bir tur yaklaşık 150 Worker isteği
+# yapar (iki tur ~300); günlük 100.000 sınırının yanında ihmal edilebilir. Gerçek Android cihaz testi DEĞİLDİR.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - public/index.html
+      - SkorHane-Worker.js
+      - scripts/screen_audit.cjs
+      - scripts/screen_budget.json
+      - .github/workflows/screen-audit.yml
+  workflow_dispatch:
+    inputs:
+      width:
+        description: "Ekran genişliği (px)"
+        default: "390"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install -g playwright@1.49.1
+          "$(npm root -g)/playwright/cli.js" install --with-deps chromium
+      - name: Ekranları gez ve ölç (390 px, koyu tema, Wi-Fi; soğuk + sıcak)
+        shell: bash
+        env:
+          WIDTH: ${{ github.event.inputs.width || '390' }}
+        run: |
+          mkdir -p screen-audit-out
+          NODE_PATH="$(npm root -g)" node scripts/screen_audit.cjs --width "$WIDTH" --runs 2 --budget scripts/screen_budget.json --out screen-audit-out | tee screen-audit-out/summary.md
+      - name: Raporu yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-audit-${{ github.run_id }}
+          path: screen-audit-out
+          retention-days: 14
