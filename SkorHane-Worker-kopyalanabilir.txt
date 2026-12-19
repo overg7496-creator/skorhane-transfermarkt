@@ -993,7 +993,7 @@ async function wikidataClubEntity(nameIn, countryIn) {
   }
   // Eşitlik bozma (canlı: Konyaspor futbol kulübü + çok branşlı Konyaspor + takma adı tutan başka kulüp): önce etiketi (takma ad değil)
   // birebir tutan ve futbol kulübü türündeki kayıt, sonra İngilizce Wikipedia sayfası olan kayıt.
-  if (cands.length > 1) { const lab = cands.filter(e => wdClaimIds(e, "P31").includes(WD_CLUB) && [e.labels && e.labels.tr && e.labels.tr.value, e.labels && e.labels.en && e.labels.en.value].some(n => n && (pitchTeamNameMatches(name, n) || clubKey(n) === key))); if (lab.length >= 1) cands = lab; }
+  if (cands.length > 1) { const lab = cands.filter(e => [e.labels && e.labels.tr && e.labels.tr.value, e.labels && e.labels.en && e.labels.en.value].some(n => n && (pitchTeamNameMatches(name, n) || clubKey(n) === key))); if (lab.length >= 1) cands = lab; }
   if (cands.length > 1) { const withWiki = cands.filter(e => e.sitelinks && e.sitelinks.enwiki); if (withWiki.length === 1) cands = withWiki; }
   if (cands.length === 1) return cands[0];
   wikidataClubEntity.lastDebug = { searched: ids.length, clubs: clubs.map(e => ({ id: e.id, label: wdLabel(e), p31: wdClaimIds(e, "P31").slice(0, 3), p17: wdClaimIds(e, "P17").slice(0, 2) })).slice(0, 8), remaining: cands.length };
@@ -1004,10 +1004,10 @@ function wikiClubHonoursTables(html) {
   const groups = [];
   for (const tm of String(html).matchAll(/<table[\s\S]*?<\/table>/g)) {
     const grid = wikiGrid(tm[0]);
-    const hi = grid.findIndex(r => r.some(x => /^(competition|tournament|title|turnuva)s?$/i.test(String(x).trim())) && r.some(x => /^(titles|wins|won|kupa|şampiyonluk|count|no\.?)$/i.test(String(x).trim())));
+    const hi = grid.findIndex(r => r.some(x => /^(competition|tournament|title|turnuva)s?$/i.test(String(x).trim())) && r.some(x => /^(titles|wins|won|winners|champions|kupa|şampiyonluk|count|no\.?)$/i.test(String(x).trim())));
     if (hi < 0) continue;
     const h = grid[hi].map(x => String(x).trim());
-    const ci = h.findIndex(x => /^(competition|tournament|title|turnuva)s?$/i.test(x)), ti = h.findIndex(x => /^(titles|wins|won|kupa|şampiyonluk|count|no\.?)$/i.test(x));
+    const ci = h.findIndex(x => /^(competition|tournament|title|turnuva)s?$/i.test(x)), ti = h.findIndex(x => /^(titles|wins|won|winners|champions|kupa|şampiyonluk|count|no\.?)$/i.test(x));
     const si = h.findIndex(x => /season|year|sezon|yıl/i.test(x)), ki = h.findIndex(x => /^(type|tür|level)$/i.test(x));
     for (const r of grid.slice(hi + 1)) {
       const title = String(r[ci] || "").replace(/\s+/g, " ").trim(), cnt = Number(String(r[ti] || "").replace(/[^\d]/g, ""));
@@ -1040,7 +1040,7 @@ async function wikiClubHonours(nameIn, code) {
     format = "list";
     groups = wikiHonoursParse(html).filter(g => !g.individual).map(g => ({ group: g.group, items: g.items.filter(i => !i.place && i.years.length).map(i => ({ title: i.title, count: i.years.length, years: i.years })) })).filter(g => g.items.length);
   }
-  return { available: groups.length > 0, qid: ent.id, title, url, format, groups, source: "Wikipedia", message: groups.length ? "" : "Başarılar bölümü okunamadı." };
+  return { available: groups.length > 0, qid: ent.id, title, url, format, groups, source: "Wikipedia", message: groups.length ? "" : "Başarılar bölümü okunamadı.", ...(groups.length ? {} : { sample: html.replace(/<(?!\/?(li|ul|b|h\d|th|td|tr|table|dt|dd|p)\b)[^>]+>/g, "").replace(/\s+/g, " ").slice(0, 1500) }) };
 }
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
@@ -14116,7 +14116,7 @@ export default {
       } else if (p === "/team-honours") {
         const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
         if(!name)return json({error:"Takım adı gerekli."},400);
-        res=await cached("team-honours:v3:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
+        res=await cached("team-honours:v4:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
