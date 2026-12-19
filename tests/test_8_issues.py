@@ -766,6 +766,7 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         out = subprocess.run(["node", str(ROOT / "tests" / "js" / "injury_kv.mjs"), str(WORKER)], capture_output=True, text=True, check=True).stdout
         r = json.loads(out.strip().splitlines()[-1])
         self.assertEqual(r["quota"], {"otherBlocked": True, "injuryAllowed": True, "persisted": True})
+        self.assertEqual(r["otherPolicy"], {"otherPolicy": True, "otherNetworkCalls": 0})
         self.assertTrue(r["cron"]["fixtureFilter"])
         self.assertEqual(r["cron"]["r1"]["calls"], 2)
         self.assertLessEqual(max(r["cron"][k]["calls"] for k in ("r1", "r2", "r3")), 2)
@@ -776,7 +777,7 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         self.assertEqual(r["reinjury"], [["active", "2027-02-20"], ["completed", "2026-12-20"]])
         self.assertEqual(r["lookup"], {"matched": True, "n": 2})
         self.assertFalse(r["lookupWrongTeam"])
-        self.assertEqual(r["reset"], {"blockedOther": True, "probe": True, "otherAfterReset": True, "remainingAfter": 95, "tooSoon": True, "legacyProbe": True})
+        self.assertEqual(r["reset"], {"blockedOther": True, "probe": True, "otherAfterReset": False, "remainingAfter": 95, "tooSoon": True, "legacyProbe": True})
         self.assertEqual(r["rate"], {"phase": "fixtures", "errorCount": 0, "retryInMin": 5})
         self.assertEqual(len(r["league"]), 2)
         self.assertTrue(all("league=" in q and "season=2026" in q and "date=" in q for q in r["league"]))

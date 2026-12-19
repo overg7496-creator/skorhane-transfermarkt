@@ -1996,6 +1996,10 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
   if (!key) throw new Error("API_FOOTBALL_KEY tanımlı değil");
   await afQuotaSync(env);
   const category = opts && opts.category || afQuotaCategory(path);
+  // Değişmez kural (19 Ara canlı ölçüm): API-Football yalnız sakatlık için kullanılır. Bugün sakatlık dışı yollar (maç ayrıntısı,
+  // hakem, form, puan) 128 /fixtures isteği yaptı ve günlük 100'lük kotayı sakatlık senkronu başlamadan tüketti. Sakatlık dışı
+  // hiçbir istek ağa çıkmaz; çağıranlar bu hatayı kota hatası gibi ele alıp diğer kaynaklara düşer (önbellekteki eski yanıtlar kalır).
+  if (category !== "injury") throw Object.assign(new Error("API-Football yalnız sakatlık verisi için kullanılıyor; bu istek gönderilmedi (günlük kota sakatlık senkronuna ayrıldı)."), { quota: true, policy: true });
   const season = params && params.season ? String(params.season) : "";
   if (season) {
     if (env && env.SKORHANE_KV && Date.now() - AF_NOSEASON.loadedAt > 600000) {
