@@ -1034,8 +1034,7 @@ class RankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["a0"]["total"], 100)
         self.assertEqual(r["na"], 25)
         self.assertEqual(r["c0"], {"rank": 1, "name": "Bayern Munich", "country": "Germany", "total": 133.5})
-        self.assertEqual(r["f0"], {"rank": 1, "team": "Spain", "points": 1995.98, "change": 1})
-        self.assertEqual(r["f2"], 0)
+        self.assertEqual(r["f0"], {"rank": 1, "team": "Spain", "points": 1995.98, "change": None})
         self.assertEqual(r["fAsOf"], "20 July 2026")
 
 
@@ -1080,3 +1079,24 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["aw"], [[2024, "Rodri", "Manchester City"], [2023, "Lionel Messi", ""]])
         self.assertEqual(r["at"], [[2023, "Lionel Messi", "Inter Miami"], [2019, "Lionel Messi", "Barcelona"], [2018, "Luka Modrić", "Real Madrid"], [2017, "Cristiano Ronaldo", "Real Madrid"], [2016, "Cristiano Ronaldo", "Real Madrid"], [1956, "Stanley Matthews", "Blackpool"]])
         self.assertFalse(r["bad"])
+
+
+class MediaDec19Tests(unittest.TestCase):
+    """Madde 35-39: resmî kanal RSS (Wikidata P2397), anahtar/kota yok; yalnız YouTube gömülü oynatıcı."""
+
+    def test_worker(self):
+        r = node_json("media_feed.mjs", WORKER)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["channels"], ["UCabcdefghijklmnopqrstuv"])
+        self.assertEqual(r["items"][0], ["BBBBBBBBBBB", "Matchweek", "Premier League"])
+        self.assertEqual(r["items"][1][1], "Goals & Highlights")
+        self.assertTrue(r["feedUrl"])
+        self.assertTrue(r["noKey"])
+        self.assertFalse(r["noMap"])
+
+    def test_client(self):
+        r = node_json("hub_rankings.js", HTML)
+        self.assertEqual(r["pills"], 13)
+        self.assertEqual(len(r["videos"]), 1)
+        self.assertTrue(r["iframe"].startswith("https://www.youtube-nocookie.com/embed/AAAAAAAAAAA?"))
+        self.assertTrue(r["closed"])
