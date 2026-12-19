@@ -617,7 +617,13 @@ body.drawer-open{overflow:hidden}
 .search-recent-item{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 2px;border:0;border-top:1px solid var(--line);background:none;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
 .search-recent-item:first-child{border-top:0}.search-recent-ic svg{width:18px;height:18px;color:var(--mut)}
 .search-recent-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:700}.search-recent-item small{color:var(--mut);font-size:11.5px}
-</style>
+
+.hub-video-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:8px 2px 0}.hub-video-actions button{border:1px solid var(--line,#2a3140);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px}.hub-video-hint{display:block;opacity:.7;font-size:11.5px;padding:6px 2px 0;line-height:1.35}a.hub-video{text-decoration:none;color:inherit}
+
+.iddaa-picker-source{border:1px solid var(--line,#2a3140);border-radius:12px;padding:8px 10px;margin:0 0 10px;display:flex;flex-direction:column;gap:2px}.iddaa-picker-source small{opacity:.75;font-size:11.5px;line-height:1.35}.iddaa-picker-tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.iddaa-picker-tabs .iddaa-picker-tab{flex:0 0 auto;white-space:nowrap}
+
+.player-transfer-fee.none{font-size:11px;opacity:.7;font-weight:500;text-align:right;max-width:92px;line-height:1.25}.loan-tag{font-style:normal;font-size:10.5px;font-weight:700;border:1px solid var(--line,#2a3140);border-radius:999px;padding:1px 6px;margin-left:4px;opacity:.85}
+.lh2-conflict{font-size:11.5px;line-height:1.35;margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:rgba(240,180,60,.12);border:1px solid rgba(240,180,60,.35);color:inherit}</style>
 <style id="iddaa-picker-visible-fix">
 .m{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:pointer}
 
@@ -5193,7 +5199,7 @@ async function requestIddaaOdds(m){
   const snapshot=iddaaReadPrematchSnapshot(m);
   if(snapshot)return snapshot;
   const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(m.fixture.date));
-  const q='/iddaa-odds?home='+encodeURIComponent(m.teams.home.name)+'&away='+encodeURIComponent(m.teams.away.name)+'&date='+encodeURIComponent(date)+'&status='+encodeURIComponent(stat(m));
+  const q='/iddaa-odds?home='+encodeURIComponent(m.teams.home.name)+'&away='+encodeURIComponent(m.teams.away.name)+'&date='+encodeURIComponent(date)+'&status='+encodeURIComponent(stat(m))+(m.league&&m.league.code?'&code='+encodeURIComponent(m.league.code):'');
   try{
     const data=await api(q,40000);
     if(data&&Array.isArray(data.markets)&&data.markets.length)iddaaSavePrematchSnapshot(m,data);
@@ -5239,7 +5245,10 @@ function iddaaMarketCategories(market){
   if(/combo|combined|combination|ht\s*\/\s*ft|half.?time.?\s*\/?.?full.?time|devre.*maç|maç.*devre|kombin|half.?time.?full.?time/.test(value))cats.add('combo');
   if(/correct score|exact score|scoreline|doğru skor|dogru skor|skor tahmini/.test(value))cats.add('score');
   if(/goal|goals|gol|over|under|alt.?üst|alt.?ust|btts|both teams|team total|to score|scorer|golcü|golcu|toplam gol|clean sheet|win to nil|penalty|penaltı/.test(value))cats.add('goals');
-  if(!isHalf&&(/1x2|match result|full.?time result|match winner|winner|moneyline|double chance|draw no bet|handicap|maç sonucu|mac sonucu|çifte şans|cifte sans|fulltime/.test(value)))cats.add('ms');
+  // Madde 43 (19 Ara): Handikap ve Oyuncu ayrı gruplar.
+  if(/handicap|handikap|spread/.test(value))cats.add('handicap');
+  if(/player|oyuncu|scorer|golcü|golcu|asist|assist|to be booked|shots on target|isabetli şut/.test(value)||market&&market.player)cats.add('player');
+  if(!isHalf&&!cats.has('handicap')&&(/1x2|match result|full.?time result|match winner|winner|moneyline|double chance|draw no bet|maç sonucu|mac sonucu|çifte şans|cifte sans|beraberlikte iade|fulltime/.test(value)))cats.add('ms');
   if(!cats.size)cats.add('other');
   return [...cats];
 }
@@ -5249,12 +5258,15 @@ function iddaaPickerHTML(m,view){
   if(view&&view.iddaaError&&!data)return `<div class="iddaa-picker-empty">${esc(view.iddaaError)}<p><button type="button" class="iddaa-picker-tab active" data-iddaa-retry>Yeniden dene</button></p></div>`;
   if(!data||!Array.isArray(data.markets)||!data.markets.length){
     const message=data&&data.message?data.message:'Bu karşılaşma için İddaa market bilgisi bulunamadı.';
-    return `<div class="iddaa-picker-empty"><b>İddaa marketleri</b><p>${esc(message)}</p></div>`;
+    const retry=data&&data.retryAt&&Number.isFinite(Date.parse(data.retryAt))?'Kota yenilenme zamanı: '+new Date(data.retryAt).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'.':'';
+    const tried=(data&&data.fallbackTried||[]).map(t=>[t.provider,t.error].filter(Boolean).join(': ')).filter(Boolean);
+    return `<div class="iddaa-picker-empty"><b>${data&&data.quotaLimited?'Oran kotası doldu':'İddaa marketleri'}</b><p>${esc(message)}</p>${retry?`<p>${esc(retry)}</p>`:''}${tried.length?`<p><small>Yedek kaynaklar: ${esc(tried.join(' · '))}</small></p>`:''}</div>`;
   }
   const category=oddsPickerCategory||'all';
   const filtered=data.markets.filter(market=>category==='all'||iddaaMarketCategories(market).includes(category));
-  if(!filtered.length)return '<div class="iddaa-picker-empty">Bu sekmede gösterilecek İddaa marketi bu maç için sağlanmamış.</div>';
-  return filtered.map(market=>{
+  if(!filtered.length)return '<div class="iddaa-picker-empty">Bu grupta pazar bu maç için yok.</div>';
+  const srcNote=data.source==='international'?`<div class="iddaa-picker-source"><b>Kaynak: ${esc(data.provider||'uluslararası sağlayıcı')}</b><small>${esc(data.bookmakerNote||'Bu pazarlar İddaa\'dan değil, uluslararası bahis şirketlerinden alındı.')}</small></div>`:'';
+  return srcNote+filtered.map(market=>{
     const marketName=String(market.name||'Bahis türü');
     const marketType=String(market.type||'').toLowerCase();
     const marketPeriod=String(market.period||'').toLowerCase();
@@ -5303,11 +5315,15 @@ function renderOddsPicker(){
   const m=oddsPickerMatch;if(!m){root.hidden=true;return false;}
   try{
     const view={iddaa:oddsPickerData,iddaaLoading:oddsPickerLoading,iddaaError:oddsPickerError};
-    const tabs=[['all','Tümü'],['ms','MS'],['goals','Gol'],['half','Devre'],['score','Skor'],['combo','Kombo'],['corners','Korner'],['cards','Kart']];
+    const allTabs=[['all','Tümü'],['ms','Maç Sonucu'],['goals','Gol'],['handicap','Handikap'],['half','Yarı'],['score','Skor'],['combo','Kombo'],['corners','Korner'],['cards','Kart'],['player','Oyuncu']];
+    // Bu maçta pazarı olmayan grup sekmesi gösterilmez (pazar listesi gelmeden yalnız "Tümü" ve ana gruplar görünür).
+    const mk=oddsPickerData&&Array.isArray(oddsPickerData.markets)?oddsPickerData.markets:null;
+    const present=new Set(mk?mk.flatMap(x=>iddaaMarketCategories(x)):['ms','goals','handicap','half','corners','cards']);
+    const tabs=allTabs.filter(([k])=>k==='all'||present.has(k)||oddsPickerCategory===k);
     const tabHtml=tabs.map(([key,label])=>`<button type="button" class="iddaa-picker-tab${oddsPickerCategory===key?' active':''}" data-iddaa-tab="${key}" aria-pressed="${oddsPickerCategory===key?'true':'false'}">${label}</button>`).join('');
     const short=String(m.fixture&&m.fixture.status&&m.fixture.status.short||'NS');
     const status=oddsPickerData&&oddsPickerData.preMatchSnapshot?'Maç öncesi kaydedilmiş marketler':liveS(short)||HT.includes(short)?'Canlı maç · yalnızca maç önü marketleri':'İddaa market sonuçları';
-    body.innerHTML=`<div class="odds-picker-head"><div><b>${esc(m.teams.home.name)} – ${esc(m.teams.away.name)}</b><small>İddaa marketleri · oranlar gösterilmez</small></div><button class="ibtn" data-iddaa-close aria-label="Kapat">×</button></div><nav class="iddaa-picker-tabs" aria-label="İddaa market kategorileri">${tabHtml}</nav><div class="iddaa-picker-scroll"><div class="iddaa-picker-status">${esc(status)}</div>${iddaaPickerHTML(m,view)}</div><p class="odds-picker-foot">Bu ekranda yalnızca bahis türleri ve sonuç seçenekleri gösterilir; oran değerleri gizlidir.</p>`;
+    body.innerHTML=`<div class="odds-picker-head"><div><b>${esc(m.teams.home.name)} – ${esc(m.teams.away.name)}</b><small>${oddsPickerData&&oddsPickerData.source==='international'?esc((oddsPickerData.provider||'Uluslararası')+' pazarları'):'İddaa marketleri'} · oranlar gösterilmez</small></div><button class="ibtn" data-iddaa-close aria-label="Kapat">×</button></div><nav class="iddaa-picker-tabs" aria-label="İddaa market kategorileri">${tabHtml}</nav><div class="iddaa-picker-scroll"><div class="iddaa-picker-status">${esc(status)}</div>${iddaaPickerHTML(m,view)}</div><p class="odds-picker-foot">Bu ekranda yalnızca bahis türleri ve sonuç seçenekleri gösterilir; oran değerleri gizlidir.</p>`;
     ensureOddsPickerVisible();root.hidden=false;return true;
   }catch(error){
     body.innerHTML=`<div class="odds-picker-head"><b>İddaa marketleri</b><button class="ibtn" data-iddaa-close aria-label="Kapat">×</button></div><div class="iddaa-picker-scroll"><div class="iddaa-picker-empty">Bu maçın market ekranı hazırlanırken bir hata oluştu. ${esc(String(error&&error.message||error).slice(0,160))}</div></div>`;
@@ -7177,7 +7193,7 @@ function leagueHistoryHTML(my){
   const nm=(my.data&&my.data.name)||my.name||'Lig';
   const medal={1:'#f4c542',2:'#c3ccd4',3:'#d08a52'};
   const chip=(t,pos)=>t?'<div class="lh2-podium" style="--m:'+medal[pos]+'">'+avatarT(t.logo,t.name)+'<span><i>'+pos+'</i>'+esc(t.name)+'</span></div>':'';
-  return '<div class="lh2">'+list.map(e=>'<article class="lh2-card"><header><b>'+esc(leagueSeasonText(my.code,e.year))+'</b><small>'+esc(nm)+'</small></header>'+(e.champion?'<div class="lh2-champ">'+avatarT(e.champion.logo,e.champion.name)+'<div><small>ŞAMPİYON</small><b>'+esc(e.champion.name)+'</b></div><span class="lh2-cup">🏆</span></div>':'<div class="lh2-champ none">Şampiyon bilgisi yok</div>')+'<div class="lh2-rest">'+chip(e.second,2)+chip(e.third,3)+'</div></article>').join('')+'</div>';
+  return '<div class="lh2">'+list.map(e=>'<article class="lh2-card"><header><b>'+esc(leagueSeasonText(my.code,e.year))+'</b><small>'+esc(nm)+'</small></header>'+(e.champion?'<div class="lh2-champ">'+avatarT(e.champion.logo,e.champion.name)+'<div><small>ŞAMPİYON</small><b>'+esc(e.champion.name)+'</b></div><span class="lh2-cup">🏆</span></div>'+(e.champion.conflict?'<div class="lh2-conflict">Kaynaklar farklı: '+esc(e.champion.source||'Transfermarkt')+' “'+esc(e.champion.name)+'”, '+esc(e.champion.conflict.source||'Wikidata')+' “'+esc(e.champion.conflict.name)+'” gösteriyor.</div>':''):'<div class="lh2-champ none">Şampiyon bilgisi yok</div>')+'<div class="lh2-rest">'+chip(e.second,2)+chip(e.third,3)+'</div></article>').join('')+'</div>';
 }
 async function loadLeagueHistory(my){
   if(!my||my!==cur||my.kind!=='league'||my.historyLoading||my.history)return;
@@ -7889,6 +7905,7 @@ function ensureTeamRoster(my){
 function teamTab(t){
   cur.tab=t;const my=cur,d=my.data,season=Number(my.season)||currentTeamSeason();
   if(d&&t==='kadro')ensureTeamRoster(my);
+  if(t==='medya')loadTeamMedia(my);
   if(d&&t==='puan'){
     const options=teamCompetitionOptions(d),selected=options.find(x=>x.code===my.stComp)||options[0];
     if(selected){my.stComp=selected.code;my.stCompName=selected.name;const key=selected.code+':'+season;
@@ -7963,7 +7980,7 @@ function renderTeam(){
   const countryLine=teamCountryFlag?'<img class="team-header-country-flag" src="'+esc(teamCountryFlag)+'" alt=""> '+esc(trC(teamCountry)):teamCountry?esc(trC(teamCountry)):'';
   const teamMeta=[countryLine,teamLeagueName?esc(lgT({id:'x',name:teamLeagueName}).name):'',teamFounded?'Kuruluş: '+esc(teamFounded):''].filter(Boolean).join(' · ');
   const head=`<div class="team-reference-head">${avatarT(d&&d.team&&d.team.logo||cur.logo,cur.name)}<div class="team-head-meta"><h2>${esc(cur.name)}</h2><small>${teamMeta||'Takım profili'}</small></div><div class="team-reference-actions"><button type="button" class="team-fav-star ${fav?'is-fav':''}" data-team-fav="${esc(cur.raw||cur.name)}" aria-label="${fav?'Takipten çık':'Takip et'}"><span>${fav?'★':'☆'}</span><small>${fav?'Takiptesin':'Takip Et'}</small></button><button type="button" class="profile-compare-btn" data-compare-team title="Takım karşılaştır">${comparisonIconSvg()}</button></div></div>`;
-  const tabs=`<div class="stabs team-reference-tabs">${[['ozet','Özet'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['kadro','Kadro'],['basarilar','Başarılar']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-tt="${k}">${l}</div>`).join('')}</div>`;
+  const tabs=`<div class="stabs team-reference-tabs">${[['ozet','Özet'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['kadro','Kadro'],['basarilar','Başarılar'],['medya','Medya']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-tt="${k}">${l}</div>`).join('')}</div>`;
   if(cur.err){$('#shBody').innerHTML=head+'<div class="empty">'+nice(cur.err)+'<br><button type="button" class="btn team-retry" data-team-retry>Tekrar dene</button></div>';return}
   if(!d){$('#shBody').innerHTML=head+tabs+'<div class="team-skel"><i></i><i></i><i></i><i></i></div>';return}
   // Denetim: sağlayıcı boş/eksik yanıt verdiğinde (team alanı yok) burada TypeError atılıyor ve sayfa iskelet
@@ -8171,6 +8188,7 @@ function renderTeam(){
     }
     h+='</section>';
   }
+  if(cur.tab==='medya')h+=teamMediaHTML(cur);
   $('#shBody').innerHTML=h;
   // Team summary data is loaded only when the relevant card approaches the viewport.
   // This avoids launching several expensive PitchAPI aggregations as soon as a team opens.
@@ -8253,7 +8271,7 @@ const HUB_PAGES={
   records:{title:'Rekorlar Merkezi'},
   media:{title:'Medya'}
 };
-const HUB_MEDIA=[['tur.1','Süper Lig'],['eng.1','Premier Lig'],['esp.1','La Liga'],['ger.1','Bundesliga'],['ita.1','Serie A'],['fra.1','Ligue 1'],['uefa.champions','Şampiyonlar Ligi'],['uefa.europa','Avrupa Ligi'],['uefa.europa.conf','Konferans Ligi'],['ned.1','Eredivisie'],['por.1','Liga Portugal'],['ksa.1','Suudi Pro Lig'],['fifa.world','FIFA'],['team:Galatasaray|tur.1','Galatasaray'],['team:Fenerbahçe|tur.1','Fenerbahçe'],['team:Beşiktaş|tur.1','Beşiktaş'],['team:Trabzonspor|tur.1','Trabzonspor']];
+const HUB_MEDIA=[['tur.1','Süper Lig'],['tur.nt','Millî Takımlar'],['tur.2','TFF 1. Lig (TFF)'],['eng.1','Premier Lig'],['esp.1','La Liga'],['ger.1','Bundesliga'],['ita.1','Serie A'],['fra.1','Ligue 1'],['uefa.champions','Şampiyonlar Ligi'],['uefa.europa','Avrupa Ligi'],['uefa.europa.conf','Konferans Ligi'],['ned.1','Eredivisie'],['por.1','Liga Portugal'],['ksa.1','Suudi Pro Lig'],['fifa.world','FIFA'],['team:Galatasaray|tur.1','Galatasaray'],['team:Fenerbahçe|tur.1','Fenerbahçe'],['team:Beşiktaş|tur.1','Beşiktaş'],['team:Trabzonspor|tur.1','Trabzonspor']];
 const HUB_RECORDS=[['goals','Kariyer golleri','Resmî maçlarda 500+ gol'],['apps','Kariyer maçları','En çok resmî maça çıkanlar'],['intl','Millî takım golleri','Her ülkenin millî takım gol rekortmeni']];
 const HUB_NT_QUICK=['Türkiye','Almanya','Fransa','İspanya','İngiltere','İtalya','Portekiz','Hollanda','Belçika','Hırvatistan','Brezilya','Arjantin','Uruguay','Fas','Japonya','ABD','Meksika','Kolombiya'];
 const HUB_NT_EN={'Türkiye':'Turkey','Almanya':'Germany','Fransa':'France','İspanya':'Spain','İngiltere':'England','İtalya':'Italy','Portekiz':'Portugal','Hollanda':'Netherlands','Belçika':'Belgium','Hırvatistan':'Croatia','Brezilya':'Brazil','Arjantin':'Argentina','Uruguay':'Uruguay','Fas':'Morocco','Japonya':'Japan','ABD':'United States','Meksika':'Mexico','Kolombiya':'Colombia'};
@@ -8265,11 +8283,41 @@ function openHub(page){
   renderHub();loadHubData(cur);
 }
 function hubMediaChips(v){return '<div class="hub-chips-row">'+HUB_MEDIA.map(([c,n])=>'<button type="button" class="hub-pill'+(c===v.mediaCode?' on':'')+'" data-hub-media="'+c+'">'+esc(n)+'</button>').join('')+'</div>';}
+// Madde 36-37 (19 Ara): video kartları ortak. Gömülemediği YouTube tarafından bildirilen video (embeddable=false) doğrudan
+// YouTube'da açılır; bilinmiyorsa SkorHane içinde YouTube oynatıcısı açılır ve altında her zaman "YouTube'da aç" bağlantısı olur.
+function mediaGridHTML(items){
+  return '<div class="hub-media-grid">'+(items||[]).map(it=>{
+    const meta='<b>'+esc(it.title)+'</b><small>'+esc([it.channel,it.published?new Date(it.published).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+(it.embeddable===false?' · yalnız YouTube\'da':'')+'</small>';
+    const thumb='<span class="hub-video-thumb"><img src="'+esc(it.thumb)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><i>'+(it.embeddable===false?'↗':'▶')+'</i></span>';
+    if(it.embeddable===false)return '<a class="hub-video" href="https://www.youtube.com/watch?v='+esc(it.id)+'" target="_blank" rel="noopener" aria-label="'+esc(it.title)+' — YouTube\'da aç">'+thumb+meta+'</a>';
+    return '<button type="button" class="hub-video" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(it.title)+'">'+thumb+meta+'</button>';
+  }).join('')+'</div>';
+}
+function mediaSourceNote(d){
+  const via=d&&d.via==='organizer'?'Bu organizasyonun kendi kanal kaydı bulunmadığı için düzenleyen kurumun (federasyon) resmî kanalı gösteriliyor. ':'';
+  const src=d&&d.channelSource?'Kanal kaynağı: '+d.channelSource+'. ':'Kanal kaynağı: Wikidata resmî kanal kaydı. ';
+  return '<div class="pnote">'+esc(via+src)+'Videolar YouTube oynatıcısıyla açılır; SkorHane video indirmez veya barındırmaz.'+(d&&d.latest?' Son video: '+esc(new Date(d.latest).toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'}))+'.':'')+'</div>';
+}
+function teamMediaHTML(view){
+  if(view.mediaLoading&&!view.media)return '<div class="team-skel"><i></i><i></i><i></i></div>';
+  if(view.mediaErr&&!view.media)return '<div class="empty">Medya akışı şu anda alınamadı.<br><button type="button" class="btn" data-team-media-retry>Tekrar dene</button></div>';
+  const d=view.media;if(!d)return '';
+  if(!d.available||!(d.items||[]).length)return '<div class="empty">'+esc(d.message||'Bu kulüp için doğrulanmış resmî YouTube kanalı bulunamadı.')+'<br><small>Kulübün resmî kanalı Wikidata kaydında olmadığında video gösterilmez; tahminle kanal eşleştirilmez.</small></div>';
+  return mediaGridHTML(d.items)+mediaSourceNote(d);
+}
+async function loadTeamMedia(view,force=false){
+  if(!view||view.kind!=='team'||view.mediaLoading||(view.media&&!force))return;
+  view.mediaLoading=true;view.mediaErr='';
+  const code=String(view.code||'').trim();
+  try{view.media=await api('/media?'+new URLSearchParams({team:view.raw||view.name,code}).toString(),25000);}
+  catch(e){view.mediaErr=String(e&&e.message||e);}
+  finally{view.mediaLoading=false;if(cur===view&&view.tab==='medya')renderTeam();}
+}
 function openHubVideo(id,title){
   if(!/^[\w-]{11}$/.test(id))return;
   let m=document.getElementById('hubVideoModal');if(m)m.remove();
   m=document.createElement('div');m.id='hubVideoModal';m.className='hub-video-modal';
-  m.innerHTML='<div class="hub-video-box"><div class="hub-video-head"><b>'+esc(title||'Video')+'</b><button type="button" data-hub-video-close aria-label="Kapat">✕</button></div><div class="hub-video-frame"><iframe src="https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&playsinline=1" title="'+esc(title||'Video')+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener">YouTube\'da aç</a></div>';
+  m.innerHTML='<div class="hub-video-box"><div class="hub-video-head"><b>'+esc(title||'Video')+'</b><button type="button" data-hub-video-close aria-label="Kapat">✕</button></div><div class="hub-video-frame"><iframe src="https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&playsinline=1" title="'+esc(title||'Video')+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen webkitallowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="hub-video-actions"><button type="button" data-hub-video-full>Tam ekran</button><a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener">YouTube\'da aç</a></div><small class="hub-video-hint">Video burada oynatılamıyorsa (kanal gömmeye izin vermiyorsa) "YouTube\'da aç" ile izleyebilirsin.</small></div>';
   document.body.appendChild(m);
 }
 function openNationalTeam(name){openHub('nt');cur.ntName=name;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);}
@@ -8287,6 +8335,8 @@ async function loadHubData(view){
 }
 function hubFlag(name){const u=countryFlagUrl(name)||countryFlagUrl(trC(name));return u?'<img class="hub-flag" src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'<span class="hub-flag"></span>';}
 function enDateTR(t){const M={january:'Ocak',february:'Şubat',march:'Mart',april:'Nisan',may:'Mayıs',june:'Haziran',july:'Temmuz',august:'Ağustos',september:'Eylül',october:'Ekim',november:'Kasım',december:'Aralık'};return String(t||'').replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/gi,m=>M[m.toLowerCase()]);}
+const FIFA_EN={'USA':'United States','IR Iran':'Iran','Korea Republic':'South Korea','Korea DPR':'North Korea',"Côte d'Ivoire":'Ivory Coast','China PR':'China','Czechia':'Czech Republic','Türkiye':'Turkey','Cabo Verde':'Cape Verde','Kyrgyz Republic':'Kyrgyzstan','Congo DR':'DR Congo','Chinese Taipei':'Taiwan','Brunei Darussalam':'Brunei','Hong Kong, China':'Hong Kong','Macau':'Macau','St. Kitts and Nevis':'Saint Kitts and Nevis','St. Lucia':'Saint Lucia','St. Vincent and the Grenadines':'Saint Vincent and the Grenadines','US Virgin Islands':'United States Virgin Islands','The Gambia':'Gambia','Timor-Leste':'East Timor'};
+function fifaEnName(n){return FIFA_EN[n]||n;}
 function hubIsTurkey(name){return /^(turkey|türkiye|turkiye)$/i.test(String(name||'').trim())}
 function renderHub(){
   if(!cur||cur.kind!=='hub')return;
@@ -8315,7 +8365,11 @@ function renderHub(){
   else if(!v.data||!v.data.available)h='<div class="empty">'+esc(v.data&&v.data.message||'Kaynakta veri bulunamadı.')+'</div>';
   else if(v.page==='fifa'){
     const d=v.data;
-    h='<div class="hub-meta">'+esc(d.asOf?'FIFA sıralaması · '+enDateTR(d.asOf)+' itibarıyla':'FIFA sıralaması')+'</div><div class="hub-table">'+d.rows.map(r=>'<div class="hub-row'+(hubIsTurkey(r.team)?' me':'')+'"><i>'+r.rank+'</i>'+hubFlag(r.team)+'<span>'+esc(trC(r.team))+'</span><small class="'+(r.change>0?'up':r.change<0?'down':'')+'">'+(r.change==null?'':r.change>0?'▲'+r.change:r.change<0?'▼'+Math.abs(r.change):'–')+'</small><b>'+(r.points==null?'—':Number(r.points).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}))+'</b></div>').join('')+'</div><div class="pnote">Kaynak: Wikipedia (FIFA Men\'s World Ranking). Kaynak sayfada yalnız ilk 20 takım yayımlanıyor; tam liste için resmî ve ücretsiz kullanım izni doğrulanmış bir kaynak bulunamadı.</div>';
+    // Madde 27 (19 Ara): 211 takımın tamamı; satıra dokununca millî takım profili açılır (aynı veri, aynı tarih).
+    const rowsHtml=d.rows.map(r=>{const en=fifaEnName(r.team),tr=trC(en);HUB_NT_EN[tr]=HUB_NT_EN[tr]||en;
+      return '<div class="hub-row'+(hubIsTurkey(en)?' me':'')+'" role="button" tabindex="0" data-hub-nt="'+esc(tr)+'"><i>'+r.rank+'</i>'+hubFlag(en)+'<span>'+esc(tr)+'</span><small class="'+(r.change>0?'up':r.change<0?'down':'')+'">'+(r.change==null?'':r.change>0?'▲'+r.change:r.change<0?'▼'+Math.abs(r.change):'–')+'</small><b>'+(r.points==null?'—':Number(r.points).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}))+'</b></div>';}).join('');
+    h='<div class="hub-meta">'+esc((d.asOf?'FIFA sıralaması · '+enDateTR(d.asOf)+' itibarıyla':'FIFA sıralaması')+(d.full&&d.count?' · '+d.count+' takım':''))+'</div><div class="hub-table">'+rowsHtml+'</div>';
+    h+='<div class="pnote">'+(d.full?'Kaynak: Wikipedia\'nın FIFA sıralama veri modülü (verinin kaynağı FIFA). Millî takım bilgi kutuları da bu veriyi kullanır. '+(d.trendReliable&&d.previous?'Oklar '+esc(enDateTR(d.previous))+' sıralamasına göre değişimi gösterir. ':'Önceki sıralamaya göre değişim güvenilir okunamadığı için ok gösterilmez. ')+(d.next?'Sonraki yayın: '+esc(enDateTR(d.next))+'.':''):'Kaynak: Wikipedia (FIFA Men\'s World Ranking). Tam liste şu anda alınamadı; yalnız ilk 20 takım gösteriliyor.')+'</div>';
   }else if(v.page==='uefa'){
     const d=v.data,list=v.sub==='club'?d.clubs:d.associations;
     h='<div class="stabs hub-tabs"><div class="'+(v.sub!=='club'?'on':'')+'" data-hub-sub="assoc">Ülke sıralaması</div><div class="'+(v.sub==='club'?'on':'')+'" data-hub-sub="club">Kulüp sıralaması</div></div>';
@@ -8328,7 +8382,7 @@ function renderHub(){
     const d=v.data,box=Array.isArray(d.infobox)?d.infobox:[];
     const get=(g,l)=>{const row=box.find(r=>r.label.toLowerCase()===l.toLowerCase()&&(!g||String(r.group||'').toLowerCase().includes(g.toLowerCase())));return row?row.value:''};
     // Canlı: Wikidata teknik direktör/kaptan değerleri eski olabiliyor (Fatih Terim / Arda Turan); güncel bilgi kutusu önceliklidir.
-    const facts=NT_LABELS.map(([g,l,tr])=>{let v=get(g,l);if(!v&&l==='Head coach')v=d.coach;if(!v&&l==='Captain')v=d.captain;if(l==='Current')v=String(v||'').replace(/^(\d+)\s+\d+(\s*\()/,'$1$2');return [tr,v];}).filter(x=>x[1]);
+    const facts=NT_LABELS.map(([g,l,tr])=>{let v=get(g,l);if(!v&&l==='Head coach')v=d.coach;if(!v&&l==='Captain')v=d.captain;if(l==='Current')v=d.fifa&&d.fifa.rank?d.fifa.rank+'. ('+enDateTR(d.fifa.asOf)+' itibarıyla, '+Number(d.fifa.points).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' puan)':String(v||'').replace(/^(\d+)\s+\d+(\s*\()/,'$1$2');return [tr,v];}).filter(x=>x[1]);
     h='<section class="referee-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+(d.logo?'<img src="'+esc(d.logo)+'" alt="" style="object-fit:contain;padding:8px" referrerpolicy="no-referrer" onerror="this.remove()">':hubFlag(v.ntName))+'</div><div><h2>'+esc(v.ntName)+'</h2><small>'+esc(d.name||'A Millî Takımı')+'</small></div></div>';
     const vTR=t=>enDateTR(t).replace(/\bChampions\b/g,'Şampiyon').replace(/\bRunners?-up\b/gi,'İkinci').replace(/\bThird place\b/gi,'Üçüncü').replace(/\bFourth place\b/gi,'Dördüncü').replace(/\bSemi-?finals?\b/gi,'Yarı final').replace(/\bQuarter-?finals?\b/gi,'Çeyrek final').replace(/\bRound of 16\b/gi,'Son 16').replace(/\bGroup stage\b/gi,'Grup aşaması').replace(/\bfirst in (\d{4})\b/gi,'ilki $1').replace(/\bin (\d{4})\b/g,'$1');
     if(facts.length)h+='<div class="referee-bio">'+facts.map(f=>'<div><small>'+esc(f[0])+'</small><b>'+esc(vTR(f[1]))+'</b></div>').join('')+'</div>';
@@ -8344,9 +8398,7 @@ function renderHub(){
   }else if(v.page==='media'){
     // Madde 35-39 (19 Ara): resmî kanal videoları yalnız YouTube'un kendi oynatıcısıyla açılır; indirme/saklama yok.
     const d=v.data;
-    h=hubMediaChips(v)+'<div class="hub-media-grid">'+d.items.map(it=>'<button type="button" class="hub-video" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(it.title)+'"><span class="hub-video-thumb"><img src="'+esc(it.thumb)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><i>▶</i></span><b>'+esc(it.title)+'</b><small>'+esc([it.channel,it.published?new Date(it.published).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+'</small></button>').join('')+'</div>';
-    if(d.via==='organizer')h+='<div class="pnote">Bu organizasyonun kendi kanal kaydı bulunmadığı için düzenleyen kurumun (federasyon) resmî kanalı gösteriliyor.</div>';
-    h+='<div class="pnote">Videolar ilgili kurumun resmî YouTube kanalından (Wikidata\'daki resmî kanal kaydı) listelenir ve YouTube oynatıcısıyla açılır. SkorHane video indirmez veya barındırmaz.</div>';
+    h=hubMediaChips(v)+mediaGridHTML(d.items)+mediaSourceNote(d);
   }else if(v.page==='awards'){
     // Madde 29 (19 Ara): ödül geçmişi Wikidata'dan (ödül + yıl). Kazanana dokununca oyuncu profili açılır.
     const d=v.data,a=HUB_AWARDS.find(x=>x[0]===v.awardKey)||['', v.awardKey,''];
@@ -10768,6 +10820,9 @@ function playerBirthISO(v){
   m=t.match(/^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);if(m&&mon(m[1])>=0)return m[3]+'-'+String(mon(m[1])+1).padStart(2,'0')+'-'+m[2].padStart(2,'0');
   return '';
 }
+function transferFeeMissing(fee){const f=String(fee==null?'':fee).trim();return !f||/^[-–—?]+$/.test(f)||/^(unknown|bilinmiyor|n\/a)$/i.test(f);}
+// Transfermarkt satırında tarih yoksa, hedef kulübün Wikipedia bilgi kutusundaki başlangıç yılı "(yıl: Wikipedia)" olarak gösterilir.
+function transferWikiYear(x){const ibx=cur&&cur.wikiBio&&Array.isArray(cur.wikiBio.infoboxCareer)?cur.wikiBio.infoboxCareer:[];const hit=ibx.filter(c=>c.from&&x&&x.to&&(typeof sameTeamName==='function'?sameTeamName(c.team,x.to):nk(c.team)===nk(x.to)));return hit.length===1?hit[0].from+' (yıl: Wikipedia)':'';}
 async function loadPlayerWikiBio(view){
   if(!view||view.kind!=='player'||view.wikiBioLoading||view.wikiBioLoaded)return;
   const name=String(view.info&&view.info.player&&view.info.player.name||view.it&&view.it.name||'').trim();if(!name)return;
@@ -11175,11 +11230,15 @@ function playerHTML(it,j,loadingStats,tab,f){
   }else if(tab==='transferler'&&!coach){
     const transfers=Array.isArray(j.transfers)?j.transfers:[];
     h+='<section class="player-history-section"><div class="player-summary-title"><b>Transfer Geçmişi</b><small>Transfermarkt kayıtları</small></div>';
-    if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+avatarT(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.from||'Bilinmeyen takım'))+'</b><span>→</span>'+avatarT(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.to||'Bilinmeyen takım'))+'</b></div><small>'+esc([playerHistoryDate(x.date||'Tarih yok'),x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee">'+esc(x.fee||'—')+'</div></article>').join('');
+    if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+avatarT(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.from||'Bilinmeyen takım'))+'</b><span>→</span>'+avatarT(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.to||'Bilinmeyen takım'))+'</b></div><small>'+esc([x.date?playerHistoryDate(x.date):transferWikiYear(x)||'Tarih yok',x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee'+(transferFeeMissing(x.fee)?' none':'')+'">'+esc(transferFeeMissing(x.fee)?'Bedel bilgisi kaynakta yok':x.fee)+'</div></article>').join('');
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış transfer kaydı bulunamadı.':'Transfer kaydı henüz alınmadı.'))+'</div>';
     h+='</section>';
+    // Madde 32 (19 Ara): Wikipedia bilgi kutusu kulüp kariyeri (yıl, takım, lig maçı/golü, kiralık) her zaman ayrı bölümde.
+    if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
+    const ibx=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.infoboxCareer)?cur.wikiBio.infoboxCareer:[];
+    if(ibx.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Kulüp Kariyeri</b><small>Wikipedia bilgi kutusu · lig maçı ve golü · bedel bilgisi içermez</small></div>'+ibx.slice().reverse().map(c=>'<article class="player-history-row"><span class="player-history-mark transfer-mark">'+(c.loan?'↪':'⇄')+'</span><div><b>'+esc(trTeam(c.team))+(c.loan?' <em class="loan-tag">kiralık</em>':'')+'</b><small>'+esc([String(c.years||'').replace(/[–-]\s*$/,' – devam'),c.apps!=null?c.apps+' maç':'',c.goals!=null?c.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+(cur.wikiBio.infoboxUrl?'<div class="pnote">Kaynak: <a href="'+esc(cur.wikiBio.infoboxUrl)+'" target="_blank" rel="noopener">Wikipedia</a>. Kimlik Wikidata kaydıyla (doğum tarihi) doğrulandı.</div>':'')+'</section>';
     // Madde 32 (19 Ara): Transfermarkt'ta transfer kaydı yoksa Wikidata kulüp geçmişi (P54; yıllar, maç ve gol yalnız kaynakta varsa).
-    if(!transfers.length){
+    if(!transfers.length&&!ibx.length){
       if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
       const clubs=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.clubs)?cur.wikiBio.clubs:[];
       if(clubs.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Kulüp Geçmişi</b><small>Wikidata kayıtları · transfer bedeli içermez</small></div>'+clubs.map(c=>'<article class="player-history-row"><span class="player-history-mark transfer-mark">'+(c.national?'🏳':'⇄')+'</span><div><b>'+esc(c.team)+'</b><small>'+esc([c.from||c.to?(c.from||'?')+' – '+(c.to||'devam'):'Tarih bilgisi yok',c.apps!=null?c.apps+' maç':'',c.goals!=null?c.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+'</section>';
@@ -11623,6 +11682,8 @@ document.addEventListener('click',e=>{
   const hubPerson=e.target.closest('[data-hub-person]');if(hubPerson&&cur&&cur.kind==='hub'){openPlayer({name:hubPerson.dataset.hubPerson});return}
   const hubMedia=e.target.closest('[data-hub-media]');if(hubMedia&&cur&&cur.kind==='hub'){cur.mediaCode=hubMedia.dataset.hubMedia;cur.data=null;cur.err='';cur.loading=false;renderHub();loadHubData(cur);return}
   const hubVideo=e.target.closest('[data-hub-video]');if(hubVideo){openHubVideo(hubVideo.dataset.hubVideo,hubVideo.dataset.hubVideoTitle);return}
+  if(e.target.closest('[data-hub-video-full]')){const f=document.querySelector('#hubVideoModal .hub-video-frame');const fn=f&&(f.requestFullscreen||f.webkitRequestFullscreen);if(fn){try{const r=fn.call(f);if(r&&r.catch)r.catch(()=>{});}catch(_){}}return}
+  if(e.target.closest('[data-team-media-retry]')&&cur&&cur.kind==='team'){loadTeamMedia(cur,true);renderTeam();return}
   if(e.target.closest('[data-hub-video-close]')||(e.target.id==='hubVideoModal')){const m=document.getElementById('hubVideoModal');if(m)m.remove();return}
   const hubRec=e.target.closest('[data-hub-rec]');if(hubRec&&cur&&cur.kind==='hub'){cur.recKey=hubRec.dataset.hubRec;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);return}
   const hubSub=e.target.closest('[data-hub-sub]');if(hubSub&&cur&&cur.kind==='hub'){cur.sub=hubSub.dataset.hubSub;renderHub();return}
@@ -12180,6 +12241,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .hub-video-head button{background:none;border:0;color:var(--txt);font-size:18px;cursor:pointer}
 .hub-video-frame{position:relative;aspect-ratio:16/9;background:#000}.hub-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .hub-video-box>a{padding:10px 12px;color:var(--acc);font-size:12.5px;font-weight:700;text-decoration:none}
+.hub-video-actions{padding:8px 12px 0}.hub-video-actions a{color:var(--acc);font-size:12.5px;font-weight:700;text-decoration:none}.hub-video-actions button{color:var(--txt)}.hub-video-hint{padding:6px 12px 10px!important}
 .hub-rec-row{grid-template-columns:28px 1fr auto;cursor:pointer}
 .hub-award-row{grid-template-columns:44px 1fr auto;cursor:pointer}
 .archive-champ-sub{display:block;color:var(--mut);margin:4px 0 8px}
