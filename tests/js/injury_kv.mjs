@@ -94,4 +94,10 @@ const st5=JSON.parse(store.get('inj:state:v1'));st5.day='2000-01-05';store.set('
 rate429=1;await M.injuryCronTick(env);
 const s5=JSON.parse(store.get('inj:state:v1'));
 out.rate={phase:s5.phase,errorCount:s5.errorCount||0,retryInMin:Math.round((s5.retryAfter-Date.now())/60000)};
+// 9) Lig+tarih modu: ücretsiz planda "ids" yok; maçı olan her öncelikli lig için tek istek.
+const st6=JSON.parse(store.get('inj:state:v1'));st6.day='2000-01-06';store.set('inj:state:v1',JSON.stringify(st6));
+fixturesDay=[{fixture:{id:2001},league:{id:203,season:2026},teams:{home:{id:645},away:{id:611}}},{fixture:{id:2002},league:{id:203,season:2026},teams:{home:{id:1},away:{id:2}}},{fixture:{id:2003},league:{id:39,season:2026},teams:{home:{id:3},away:{id:4}}}];
+injuriesResp=[];calls.length=0;
+for(let k=0;k<5;k++)await M.injuryCronTick(env);
+out.league=calls.filter(c=>/injuries/.test(c)).map(c=>new URL(c).search);
 console.log(JSON.stringify(out));

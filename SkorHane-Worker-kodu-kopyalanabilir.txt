@@ -1216,16 +1216,33 @@ async function injuryCronTick(env) {
           for (const f of rows) {
             const lid = Number(f && f.league && f.league.id), fid = String(f && f.fixture && f.fixture.id || "");
             if (!fid || seen.has(fid) || !leagueIds.has(lid)) continue;
-            seen.add(fid); list.push({ id: fid, p: prio.indexOf(lid), home: String(f.teams && f.teams.home && f.teams.home.id || ""), away: String(f.teams && f.teams.away && f.teams.away.id || "") });
+            seen.add(fid); list.push({ id: fid, p: prio.indexOf(lid), lid, season: Number(f.league && f.league.season) || null, date: d, home: String(f.teams && f.teams.home && f.teams.home.id || ""), away: String(f.teams && f.teams.away && f.teams.away.id || "") });
           }
         }
         list.sort((a, b) => a.p - b.p);
         state.fixtureQueue = list.slice(0, INJ_MAX_INJ_REQ * 10).map(x => [x.id, x.home, x.away]);
+        // Canlı doğrulama (19 Ara): ücretsiz plan "ids" parametresine izin vermiyor; maç başına istek kotaya sığmıyor. Lig + sezon +
+        // tarih ile tek istek o ligin o günkü bütün maçlarının eksiklerini verir: istek sayısı = o gün maçı olan öncelikli lig sayısı.
+        const lq = new Map();
+        for (const x of list) { if (!x.season) continue; const k = x.lid + ":" + x.date; if (!lq.has(k)) lq.set(k, [x.lid, x.season, x.date, x.p]); }
+        state.leagueQueue = [...lq.values()].sort((a, b) => a[3] - b[3]).slice(0, INJ_MAX_INJ_REQ).map(x => x.slice(0, 3));
         state.phase = "injuries";
         break;
       }
+      if (state.phase === "injuries" && !Array.isArray(state.leagueQueue) && state.leagueMode !== false) { state.phase = "fixtures"; continue; }  // eski durum: lig kuyruğu kur
+      if (state.phase === "injuries" && state.leagueMode !== false && Array.isArray(state.leagueQueue) && state.leagueQueue.length && state.injReq < INJ_MAX_INJ_REQ) {
+        const [lid, season, date] = state.leagueQueue[0];
+        let rows;
+        try { rows = await injAfCall(env, "/injuries", { league: String(lid), season: String(season), date }); }
+        catch (e) { if (/date|league|season|parameter/i.test(String(e && e.message)) && !e.quota && !e.rateLimit) { state.leagueQueue = []; state.leagueMode = false; logErr(e); continue; } throw e; }
+        out.calls++; state.injReq++; state.leagueMode = true;
+        state.leagueQueue = state.leagueQueue.slice(1);
+        state.fixturesChecked += new Set((rows || []).map(r => r && r.fixture && r.fixture.id)).size;
+        await injApplyFixtureInjuries(env, state, rows, [], today);
+        continue;
+      }
       if (state.phase === "injuries") {
-        if (!state.fixtureQueue.length || state.injReq >= INJ_MAX_INJ_REQ) { state.phase = "sidelined"; continue; }
+        if (!state.fixtureQueue.length || state.injReq >= INJ_MAX_INJ_REQ || state.leagueMode === true) { state.phase = "sidelined"; continue; }
         const batch = state.fixtureQueue.slice(0, state.idsMode === "ids" ? 10 : 1);
         let rows;
         try {
@@ -1263,7 +1280,7 @@ async function injuryCronTick(env) {
     // KV sınırı ya da üst üste 3 başka hata: o gün durur.
     if (e && e.quota) state.retryAfter = Date.now() + 60 * 60000;
     // Dakikalık sınır (ücretsiz plan; diğer kullanımlarla aynı dakikaya denk gelebiliyor): hata sayılmaz, 2 dk sonra devam.
-    else if (e && (e.rateLimit || /dakikalık istek sınırı/i.test(String(e.message)))) state.retryAfter = Date.now() + 2 * 60000;
+    else if (e && (e.rateLimit || /dakikalık istek sınırı/i.test(String(e.message)))) state.retryAfter = Date.now() + 5 * 60000;
     else { state.errorCount = (state.errorCount || 0) + 1; if (e && e.kvCap || state.errorCount >= 3) state.phase = "done"; }
   }
   state.lastRun = new Date().toISOString();
