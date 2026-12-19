@@ -289,3 +289,19 @@ jobs:
             console.log(label + ": HTTP " + response.status + " · " + Math.round(performance.now() - started) + " ms · CORS OK");
           }));
           JS
+
+      # Workers Caching anahtarı Worker sürümünü içerir: her dağıtımdan sonra ilk ziyaretçi bugünün maç listesini soğuk
+      # açar. Uygulamanın istediği URL'lerin aynısı (part=0..N&size=20 ve part=s) bir kez istenir. Bütçe: dağıtım başına
+      # en çok 21 Worker isteği; sağlayıcı çağrıları ilk ziyaretçinin zaten yapacağı çağrılardır (ek kota yok, bayat veri yok).
+      - name: Warm shared cache for today's fixtures
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          base="https://skor3.overg7496.workers.dev"
+          day=$(TZ=Europe/Istanbul date +%F)
+          parts=$(curl -fsS --max-time 30 "$base/fixtures?date=$day&part=0&size=20" | python3 -c 'import json,sys; p=json.load(sys.stdin).get("parts"); print(p if isinstance(p,int) and 1<=p<=20 else 1)' || echo 1)
+          for p in $(seq 1 $((parts-1))) s; do
+            if [ "$p" = "s" ]; then url="$base/fixtures?date=$day&part=s"; else url="$base/fixtures?date=$day&part=$p&size=20"; fi
+            curl -sS -o /dev/null --max-time 30 -w "part $p: %{http_code} %{time_total}s\n" "$url" || true
+          done
+          echo "Isıtılan gün: $day · parça: $parts + s"

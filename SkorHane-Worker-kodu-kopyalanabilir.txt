@@ -5,6 +5,7 @@
  // "tm-league-data:v7:"
  // pitch:team-standings:v8:
  // "standings:v11:"
+ // "match-absences-transfermarkt:v5:" (v6: kulüp eşleşmesi aksansız + şehir ekli; homeMatched/awayMatched)
 
 // Cloudflare Worker: ESPN ve SportScore'dan maç verisi çeker, kısa süre önbellekler.
 // İsteğe bağlı gizli değişkenler: PITCH_API_KEY (gol/asist sezon toplaması), ODDSPAPI_API_KEY (İddaa maç önü oranları ve maç önü tarihsel arşivi; alternatif ad: ODDSPAPI_KEY), SPORTSCORE_KEY, API_FOOTBALL_KEY (alias: APISPORTS_KEY veya API_KEY), SOCCER_DATA_KEY, THESPORTSDB_API_KEY, FOOTBALL_DATA_TOKEN.
@@ -5963,36 +5964,47 @@ function collectPhotoUrls(...values) {
   for (const value of values) visit(value);
   return out;
 }
-async function tmSearch(env, q) {
+// R2 arşivi isim dizini: harita (id -> [{l,n,c,cn}]) isolate başına bir kez normalleştirilir; her aramada 16 bin isim
+// yeniden normalleştirilmez (istek başına 10 ms CPU sınırı).
+let R2_NAME_IDX = { src: null, rows: [] };
+function r2ArchiveNameRows(map) {
+  if (R2_NAME_IDX.src === map) return R2_NAME_IDX.rows;
+  const rows = [];
+  for (const [id, entries] of Object.entries(map || {})) {
+    const first = Array.isArray(entries) ? entries.find(e => e && e.n) : (entries && entries.n ? entries : null);
+    if (first) rows.push([pitchNorm(first.n), id, first]);
+  }
+  R2_NAME_IDX = { src: map, rows };
+  return rows;
+}
+// Ana Transfermarkt dizini (ilike + aksansız RPC). Hızlı ve tam arama aynı sonucu isolate belleğinden paylaşır.
+async function tmSearchMain(env, term) {
+  const params = new URLSearchParams({ select: "tm_id,name,team_name,position,photo_url", name: "ilike.*" + term + "*", order: "name.asc", limit: "50" });
+  const got = await cached("tm-search-main:v1:" + term.toLocaleLowerCase("tr-TR"), async () => {
+    let rows = await profileDbRows(env, "tm_players?" + params.toString());
+    // Harf/aksan farkı (Firatcan ↔ Fıratcan, Odegaard ↔ Ødegaard): ilike sonuç vermezse normalleştirilmiş arama
+    // (sk_norm ifadesi üzerinde trigram dizini: 20261219200000_tm_player_norm_trgm_index.sql).
+    if (!rows.length) { try { const alt = await profileDbRpc(env, "sk_tm_player_search", { p_term: term, p_limit: 30 }); if (Array.isArray(alt)) rows = alt; } catch (_) {} }
+    return { body: rows.map(x => ({ name: x.name || "", tm: String(x.tm_id || ""), team: x.team_name || "", pos: x.position || "", logo: x.photo_url || "", photos: x.photo_url ? [x.photo_url] : [] })).filter(x => x.name && x.tm), ttl: rows.length ? 1800 : 300 };
+  });
+  return { items: got.body || [], params };
+}
+async function tmSearch(env, q, opts = {}) {
   const term = String(q || "").trim().replace(/[,*()]/g, " ").replace(/\s+/g, " ").slice(0, 60);
   if (!term) return [];
-  const params = new URLSearchParams({
-    select: "tm_id,name,team_name,position,photo_url",
-    name: "ilike.*" + term + "*",
-    order: "name.asc",
-    limit: "50"
-  });
-  let rows = await profileDbRows(env, "tm_players?" + params.toString());
-  // Harf/aksan farkı (Firatcan ↔ Fıratcan, Odegaard ↔ Ødegaard): ilike sonuç vermezse normalleştirilmiş arama.
-  if (!rows.length) { try { const alt = await profileDbRpc(env, "sk_tm_player_search", { p_term: term, p_limit: 30 }); if (Array.isArray(alt)) rows = alt; } catch (_) {} }
-  const out = rows.map(x => ({
-    name: x.name || "",
-    tm: String(x.tm_id || ""),
-    team: x.team_name || "",
-    pos: x.position || "",
-    logo: x.photo_url || "",
-    photos: x.photo_url ? [x.photo_url] : []
-  })).filter(x => x.name && x.tm);
-  // Ana veritabanında az sonuç varsa eski Supabase ve R2 arşivi ayrı kaynak olarak taranır (kopyalama yok).
+  const main = await tmSearchMain(env, term);
+  const out = main.items.map(x => ({ ...x, photos: [...x.photos] }));
+  // Hızlı geçiş yalnız ana dizini okur; eski Supabase ve R2 arşivi tam aramada ayrı kaynak olarak taranır (kopyalama yok).
+  if (opts.fast) return out;
   if (out.length < 15) {
     const seen = new Set(out.map(x => x.tm));
     const add = item => { if (item.name && item.tm && !seen.has(item.tm) && out.length < 15) { seen.add(item.tm); out.push(item); } };
     try {
-      for (const x of await oldProfileRows(env, "tm_players?" + params.toString())) add({ name: x.name || "", tm: String(x.tm_id || ""), team: x.team_name || "", pos: x.position || "", logo: x.photo_url || "", photos: x.photo_url ? [x.photo_url] : [] });
+      for (const x of await oldProfileRows(env, "tm_players?" + main.params.toString())) add({ name: x.name || "", tm: String(x.tm_id || ""), team: x.team_name || "", pos: x.position || "", logo: x.photo_url || "", photos: x.photo_url ? [x.photo_url] : [] });
       const needle = pitchNorm(term);
-      if (needle && env && env.R2_ARCHIVE) {
-        const map = await r2ArchivePlayerMap(env);
-        for (const [id, e] of Object.entries(map)) { if (out.length >= 15) break; if (pitchNorm(e.n).includes(needle)) add({ name: e.n, tm: id, team: e.cn || "", pos: "", logo: "", photos: [] }); }
+      if (needle.length >= 3 && env && env.R2_ARCHIVE && out.length < 15) {
+        // Harita değeri dizi: [{ l: lig, n: ad, c: kulüp kimliği, cn: kulüp adı }]. Eskiden e.n okunduğu için hiç eşleşmiyordu.
+        for (const [norm, id, e] of r2ArchiveNameRows(await r2ArchivePlayerMap(env))) { if (out.length >= 15) break; if (norm.includes(needle)) add({ name: e.n, tm: id, team: e.cn || "", pos: "", logo: "", photos: [] }); }
       }
     } catch (_) {}
   }
@@ -6726,14 +6738,32 @@ async function apiFootballCoachCareer(env, name, knownCoachId = "") {
   return { coach, career, photo: coach.photo || (coach.id ? "https://media.api-sports.io/football/coachs/" + coach.id + ".png" : ""),
     bio: { ...dateBio(birth), "Yaş": coach.age || "", "Uyruk": coach.nationality || "", "Şu Anki Takım": coach.team && coach.team.name || "" } };
 }
-async function searchAll(env, term, type, fast = false) {
+// Arama sağlayıcısı sonucu isolate belleğinde paylaşılır: hızlı geçiş ile hemen ardından gelen tam geçiş aynı ESPN /
+// TheSportsDB çağrısını iki kez yapmaz. Boş sonuç kısa (2 dk), dolu sonuç 30 dk tutulur; hata önbelleğe yazılmaz.
+async function searchProviderMemo(name, term, f) {
+  const got = await cached("sp1:" + name + ":" + String(term || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " "), async () => {
+    const value = await f();
+    return { body: Array.isArray(value) ? value : [], ttl: Array.isArray(value) && value.length ? 1800 : 120 };
+  });
+  return got.body;
+}
+async function searchAll(env, term, type, fast = false, opts = {}) {
   const st = {}, lists = {};
+  const fastMs = Math.max(300, Math.min(1600, Number(opts.fastMs) || 1600));
+  let partial = false;
   const run = async (k, f) => {
     try {
       if (fast) {
         const TIMEOUT = Symbol("fast-timeout");
-        const value = await Promise.race([f(), new Promise(resolve => setTimeout(() => resolve(TIMEOUT), 1600))]);
-        if (value === TIMEOUT) { lists[k] = []; st[k] = "hızlı arama zaman aşımı"; return; }
+        const pending = Promise.resolve().then(f);
+        let timer;
+        const value = await Promise.race([pending, new Promise(resolve => { timer = setTimeout(() => resolve(TIMEOUT), fastMs); })]);
+        clearTimeout(timer);
+        if (value === TIMEOUT) {
+          // Süresi dolan sağlayıcı arka planda tamamlanır ve paylaşılan bellek önbelleğini doldurur (tam geçiş bekletmez).
+          try { if (CUR_CTX && typeof CUR_CTX.waitUntil === "function") CUR_CTX.waitUntil(pending.catch(() => {})); } catch (_) {}
+          partial = true; lists[k] = []; st[k] = "hızlı arama zaman aşımı"; return;
+        }
         lists[k] = Array.isArray(value) ? value : []; st[k] = "ok " + lists[k].length;
       } else { lists[k] = await f(); st[k] = "ok " + lists[k].length; }
     } catch (e) { lists[k] = []; st[k] = "hata: " + (e.message || e); }
@@ -6742,7 +6772,7 @@ async function searchAll(env, term, type, fast = false) {
   const jobs = [];
   const ssq = () => ssGet(env, "v1/search/", { q: term, sport: "football", limit: 20, src: "canliskor" });
   if (type === "team") {
-    jobs.push(run("espn", () => espnTeamSearch(term)));
+    jobs.push(run("espn", () => searchProviderMemo("espn-team", term, () => espnTeamSearch(term))));
     // Madde 31: takım araması API-Football kotasını harcamaz (ESPN, TheSportsDB, SportScore, Wikipedia yeterli).
     st.api_football = "sakatlık kotasını korumak için kapalı";
     if (!fast) {
@@ -6754,7 +6784,7 @@ async function searchAll(env, term, type, fast = false) {
     jobs.push(run("catalog", async () => catalogLeagueSearch(term)));
     // Include real badge metadata in the fast pass too; the catalogue's generated
     // media URL is only a fallback and must not be the first visible logo.
-    jobs.push(run("thesportsdb", () => tsdbLeagueSearch(term)));
+    jobs.push(run("thesportsdb", () => searchProviderMemo("tsdb-league", term, () => tsdbLeagueSearch(term))));
     st.api_football = "sakatlık kotasını korumak için kapalı; kayıtlı lig kataloğu kullanıldı";
   } else if (type === "coach") {
     if (!fast) jobs.push(run("wikipedia", () => wikiSearch(term, "coach")));
@@ -6764,17 +6794,17 @@ async function searchAll(env, term, type, fast = false) {
   } else {
     // First pass is deliberately small/quick. The UI displays these matches and
     // then replaces them with the complete multi-provider search result.
-    jobs.push(run("espn", () => espnPlayerSearch(term)));
+    jobs.push(run("espn", () => searchProviderMemo("espn-player", term, () => espnPlayerSearch(term))));
     if (fast) {
       // First-pass player discovery includes the local Transfermarkt index.
       // This supplies the canonical TM ID and portrait before secondary providers.
-      jobs.push(run("transfermarkt", () => tmSearch(env, term)));
-      jobs.push(run("thesportsdb", () => tsdbSearch(term)));
+      jobs.push(run("transfermarkt", () => tmSearch(env, term, { fast: true })));
+      jobs.push(run("thesportsdb", () => searchProviderMemo("tsdb-player", term, () => tsdbSearch(term))));
     } else {
       jobs.push(run("sportscore", async () => { raw = await ssq(); return ssPlayers(raw); }));
       // Madde 31: oyuncu araması API-Football kotasını harcamaz (Transfermarkt dizini, ESPN, SportScore, TheSportsDB, Wikipedia).
       st.api_football = "sakatlık kotasını korumak için kapalı";
-      jobs.push(run("thesportsdb", () => tsdbSearch(term)));
+      jobs.push(run("thesportsdb", () => searchProviderMemo("tsdb-player", term, () => tsdbSearch(term))));
       if (term.length >= 2) {
         jobs.push(run("transfermarkt", () => tmSearch(env, term)));
         jobs.push(run("wikipedia", () => wikiSearch(term, "player")));
@@ -6933,7 +6963,7 @@ async function searchAll(env, term, type, fast = false) {
     if(fast){for(const item of items){const tmPhoto=String(item.tmPhoto||"").trim();item.photos=tmPhoto?[tmPhoto]:[];item.photo=tmPhoto;item.logo=tmPhoto||"";if(tmPhoto)item.photoSource="Transfermarkt";}}
     else await pitchHydratePlayerSearchPhotos(env,items);
   }
-  return { items, sources: st, raw, type, allFailed: Object.values(st).every((v) => /^hata/.test(v)) };
+  return { items, sources: st, raw, type, partial, allFailed: Object.values(st).every((v) => /^hata/.test(v)) };
 }
 // Understat: asist verisi (yalnızca Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1 ve Rusya Ligi; lig asistleri)
 async function usJSON(path) {
@@ -8606,17 +8636,36 @@ async function tmMatchAbsences(env, options={}) {
   const membershipBase="tm_profile_seed_memberships?select=tm_id,player_name,club_name,position,photo_url,competition_id,season_id&season_id=eq."+
     encodeURIComponent(season)+"&competition_id=in.("+allCompetitionIds.join(",")+")";
   const safeLike=value=>String(value||"").replace(/[,*()\\]/g," ").replace(/\s+/g," ").trim().slice(0,100);
-  const targetFilter="(club_name.ilike.*"+safeLike(home)+"*,club_name.ilike.*"+safeLike(away)+"*)";
+  // Transfermarkt kulüp adları çoğunlukla aksansız ve şehir ekli ("Genclerbirligi Ankara", "Corum FK"): aksanlı ve aksansız
+  // iki biçim birlikte aranır. Eskiden yalnız aksanlı biçim arandığından iki takım da bulunamayıp 6.000 satırlık tam taramaya
+  // düşülüyordu (CPU sınırı) ve "Gençlerbirliği" hiç eşleşmediği için ev sahibi eksik listesi boş görünüyordu.
+  const likeTerms=[...new Set([home,asciiFold(home),away,asciiFold(away)].map(safeLike).filter(Boolean))];
+  const targetFilter="("+likeTerms.map(term=>"club_name.ilike.*"+term+"*").join(",")+")";
+  // Kulüp anahtarı eşleşmesi: birebir aynı, ya da tek kelimelik ek farkı (şehir adı) olan TEK aday. Birden çok aday varsa
+  // eşleştirilmez (bir takımın oyuncusu başka takıma bağlanmaz).
+  const resolveSideKey=(target,rows)=>{
+    const keys=[...new Set(rows.map(row=>teamSearchKey(row.club_name||"")).filter(Boolean))];
+    if(!target)return "";
+    if(keys.includes(target))return target;
+    const tt=target.split(" ");
+    const near=keys.filter(key=>{
+      const kt=key.split(" "),[shorter,longer]=kt.length<=tt.length?[kt,tt]:[tt,kt];
+      return shorter.join(" ").length>=5&&longer.length-shorter.length===1&&shorter.every(word=>longer.includes(word));
+    });
+    return near.length===1?near[0]:"";
+  };
   let membershipRowsAll=await profileDbRowsPaged(env,membershipBase+"&or="+encodeURIComponent(targetFilter)+"&order=club_name.asc,tm_id.asc",1000,2000);
+  let homeKey=resolveSideKey(normalizedHome,membershipRowsAll),awayKey=resolveSideKey(normalizedAway,membershipRowsAll);
   let teamRows=membershipRowsAll.filter(row=>{
     const club=teamSearchKey(row.club_name||"");
-    return club===normalizedHome||club===normalizedAway;
+    return (homeKey&&club===homeKey)||(awayKey&&club===awayKey);
   });
   if(!teamRows.length){
     membershipRowsAll=await profileDbRowsPaged(env,membershipBase+"&order=club_name.asc,tm_id.asc",1000,6000);
+    homeKey=resolveSideKey(normalizedHome,membershipRowsAll);awayKey=resolveSideKey(normalizedAway,membershipRowsAll);
     teamRows=membershipRowsAll.filter(row=>{
       const club=teamSearchKey(row.club_name||"");
-      return club===normalizedHome||club===normalizedAway;
+      return (homeKey&&club===homeKey)||(awayKey&&club===awayKey);
     });
   }
   if(!teamRows.length)return {available:false,source:"Transfermarkt",date,home:[],away:[],
@@ -8628,7 +8677,7 @@ async function tmMatchAbsences(env, options={}) {
   const membershipRows=scopedRows.length?scopedRows:teamRows;
   const sideForClub=name=>{
     const key=teamSearchKey(name);
-    return key===normalizedHome?"home":key===normalizedAway?"away":"";
+    return homeKey&&key===homeKey?"home":awayKey&&key===awayKey?"away":"";
   };
   const ids=[...new Set(membershipRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
   const playerRows=[],injuryRows=[],idBatches=[];
@@ -8696,7 +8745,9 @@ async function tmMatchAbsences(env, options={}) {
   return {
     available:true,source:"Transfermarkt",date,competitionIds,rosterScope:"priority-seven-current-season",
     home:output.home,away:output.away,
-    message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı."
+    // Kadrosu eşleştirilemeyen taraf "eksik yok" gibi gösterilmez (ön yüz ayrı not yazar).
+    homeMatched:!!homeKey,awayMatched:!!awayKey,
+    message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":homeKey&&awayKey?"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı.":"Bir takımın Transfermarkt kadrosu eşleştirilemedi."
   };
 }
 async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
@@ -12593,6 +12644,13 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
   }
   return { match: app, pitch: app.pitch };
 }
+// /pitch-match-data yanıtında PitchAPI verisi hem body.pitch hem body.match.pitch olarak (aynı ~400 KB) iki kez yer alıyordu.
+// Ön yüz her zaman body.pitch'i kullanır (my.data.pitch=j.pitch); kopya çıkarılır: Worker JSON CPU'su ve kalıcı önbellek boyutu yarıya iner.
+function pitchMatchBodyDedupe(body) {
+  if (!body || typeof body !== "object" || !body.match || typeof body.match !== "object" || !body.pitch || !("pitch" in body.match)) return body;
+  const { pitch: _duplicate, ...match } = body.match;
+  return { ...body, match };
+}
 async function pitchMatchLookup(env, code, date, home, away, seasonYear, forceRefresh=false) {
   if (!pitchApiKey(env)) throw new Error("PitchAPI için Skor3 Worker ayarlarında PITCH_API_KEY Secret gerekli.");
   code = canonicalPitchLeagueCode(code);
@@ -15334,10 +15392,13 @@ const WORKER_DEF = {
         res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLocaleLowerCase("tr-TR").replace(/\s+/g, " "), async () => {
           if(type==="all"){
             // Madde 11: "Tümü" — futbolcu, takım ve lig hızlı aramaları tek istekte (API-Football harcanmaz). Her bölüm en çok 5 sonuç.
-            const [pl,tm,lg]=await Promise.all(["player","team","league"].map(t=>searchAll(env,term,t,true).catch(()=>({items:[],allFailed:true}))));
+            // Her sağlayıcıya 900 ms; süresi dolan sağlayıcı arka planda tamamlanıp belleğe yazılır. Eksik (partial) sonuç
+            // 15 dk değil 60 sn tutulur ki tam sonuç kısa sürede ortak önbelleğe girsin.
+            const [pl,tm,lg]=await Promise.all(["player","team","league"].map(t=>searchAll(env,term,t,true,{fastMs:900}).catch(()=>({items:[],allFailed:true,partial:true}))));
             const sections={player:(pl.items||[]).slice(0,5),team:(tm.items||[]).slice(0,5),league:(lg.items||[]).slice(0,5)};
             const n=sections.player.length+sections.team.length+sections.league.length;
-            return {body:{sections,items:[],count:n,allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:n?900:60};
+            const partial=!!(pl.partial||tm.partial||lg.partial);
+            return {body:{sections,items:[],count:n,partial,allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:partial?60:n?900:60};
           }
           if(type==="basketball"){
             const items=await wikidataBasketballPlayerSearch(term).catch(()=>[]);
@@ -15348,7 +15409,7 @@ const WORKER_DEF = {
             return {body:{items,source:"Wikidata",allFailed:!items.length},ttl:items.length?86400:300};
           }
           const r = await searchAll(env, term, type, fast);
-          return { body: r, ttl: r.items.length ? 900 : r.allFailed ? 5 : 60 };
+          return { body: r, ttl: r.allFailed ? 5 : r.partial ? 60 : r.items.length ? 900 : 60 };
         });
       } else if (p === "/tm-search") {
         const term = (q.get("q") || "").trim().slice(0, 60);
@@ -15444,7 +15505,7 @@ const WORKER_DEF = {
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
         if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return json({error:"Eksik oyuncu sorgusu için tarih ve takım bilgileri gerekli."},400);
         if(!code)return json({error:"Transfermarkt lig kodu gerekli."},400);
-        const key="match-absences-transfermarkt:v5:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
+        const key="match-absences-transfermarkt:v6:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
         res=await cached(key,async()=>({body:await tmMatchAbsences(env,{date,home,away,code,season}),ttl:1800}));
       } else if (p === "/player-profile") {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");
@@ -15805,14 +15866,17 @@ const WORKER_DEF = {
           const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
           const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||"");
           const make=async()=>{
-            const body=await pitchMatchLookup(env,code,date,home,away,year,forceRefresh);
+            const body=pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh));
             const st=statusOf(body),live=LIVE.includes(st),finished=["FT","AET","PEN"].includes(st);
             return { body, ttl:forceRefresh?10:live?12:finished?3600:300 };
           };
           // Biten/başlamamış maçlar Supabase'de kalıcı önbelleklenir: soğuk Worker'da bile 11+ istek tekrarlanmaz.
           if(forceRefresh)return await make();
           const out=await cachedPersist(env,"persist:"+key,make);
-          return { body:out.body, ttl:LIVE.includes(statusOf(out.body))?12:300 };
+          const st=statusOf(out.body);
+          // İki günden eski biten maç değişmez: kalıcı kopyayla aynı 1 saat paylaşılır (canlıda 12 sn, diğerlerinde 5 dk).
+          const settled=["FT","AET","PEN"].includes(st)&&date<new Date(Date.now()+3*3600e3-2*86400e3).toISOString().slice(0,10);
+          return { body:pitchMatchBodyDedupe(out.body), ttl:LIVE.includes(st)?12:settled?3600:300 };
         });
       } else if (p === "/pitch-match-fast") {
         const id = (q.get("id") || "").trim(), code = canonicalPitchLeagueCode(q.get("code") || ""), forceRefresh = q.get("refresh") === "1";
@@ -15938,13 +16002,13 @@ const WORKER_DEF = {
           const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
           const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||b&&b.fixture&&b.fixture.status&&b.fixture.status.short||"");
           const make=async()=>{
-            const body=await pitchMatchBundleById(env,id,code,null,forceRefresh);
+            const body=pitchMatchBodyDedupe(await pitchMatchBundleById(env,id,code,null,forceRefresh));
             const st=statusOf(body);
             return { body, ttl:forceRefresh?10:LIVE.includes(st)?10:["FT","AET","PEN"].includes(st)?3600:60 };
           };
           if(forceRefresh)return await make();
           const out=await cachedPersist(env,"persist:pitch:match-direct:"+PITCH_MATCH_CACHE_VERSION+":"+id,make);
-          return { body:out.body, ttl:LIVE.includes(statusOf(out.body))?10:120 };
+          return { body:pitchMatchBodyDedupe(out.body), ttl:LIVE.includes(statusOf(out.body))?10:120 };
         });
        } else if (p === "/pitch-match-photos") {
         const id=(q.get("id")||"").trim();
