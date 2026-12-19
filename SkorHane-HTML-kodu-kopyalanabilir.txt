@@ -8072,8 +8072,10 @@ const HUB_PAGES={
   uefa:{title:'UEFA Katsayıları'},
   nt:{title:'Millî Takımlar'},
   awards:{title:'Ödüller Merkezi'},
-  records:{title:'Rekorlar Merkezi'}
+  records:{title:'Rekorlar Merkezi'},
+  media:{title:'Medya'}
 };
+const HUB_MEDIA=[['tur.1','Süper Lig'],['eng.1','Premier Lig'],['esp.1','La Liga'],['ger.1','Bundesliga'],['ita.1','Serie A'],['fra.1','Ligue 1'],['uefa.champions','Şampiyonlar Ligi'],['uefa.europa','Avrupa Ligi'],['uefa.europa.conf','Konferans Ligi'],['ned.1','Eredivisie'],['por.1','Liga Portugal'],['ksa.1','Suudi Pro Lig'],['fifa.world','FIFA']];
 const HUB_RECORDS=[['goals','Kariyer golleri','Resmî maçlarda 500+ gol'],['apps','Kariyer maçları','En çok resmî maça çıkanlar'],['intl','Millî takım golleri','Her ülkenin millî takım gol rekortmeni']];
 const HUB_NT_QUICK=['Türkiye','Almanya','Fransa','İspanya','İngiltere','İtalya','Portekiz','Hollanda','Belçika','Hırvatistan','Brezilya','Arjantin','Uruguay','Fas','Japonya','ABD','Meksika','Kolombiya'];
 const HUB_NT_EN={'Türkiye':'Turkey','Almanya':'Germany','Fransa':'France','İspanya':'Spain','İngiltere':'England','İtalya':'Italy','Portekiz':'Portugal','Hollanda':'Netherlands','Belçika':'Belgium','Hırvatistan':'Croatia','Brezilya':'Brazil','Arjantin':'Argentina','Uruguay':'Uruguay','Fas':'Morocco','Japonya':'Japan','ABD':'United States','Meksika':'Mexico','Kolombiya':'Colombia'};
@@ -8084,13 +8086,22 @@ function openHub(page){
   cur={kind:'hub',page:page||'home',prev:cur&&cur.kind!=='menu'?cur:null,data:null,loading:false,err:'',sub:'assoc'};
   renderHub();loadHubData(cur);
 }
+function hubMediaChips(v){return '<div class="hub-chips-row">'+HUB_MEDIA.map(([c,n])=>'<button type="button" class="hub-pill'+(c===v.mediaCode?' on':'')+'" data-hub-media="'+c+'">'+esc(n)+'</button>').join('')+'</div>';}
+function openHubVideo(id,title){
+  if(!/^[\w-]{11}$/.test(id))return;
+  let m=document.getElementById('hubVideoModal');if(m)m.remove();
+  m=document.createElement('div');m.id='hubVideoModal';m.className='hub-video-modal';
+  m.innerHTML='<div class="hub-video-box"><div class="hub-video-head"><b>'+esc(title||'Video')+'</b><button type="button" data-hub-video-close aria-label="Kapat">✕</button></div><div class="hub-video-frame"><iframe src="https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&playsinline=1" title="'+esc(title||'Video')+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener">YouTube\'da aç</a></div>';
+  document.body.appendChild(m);
+}
 function openNationalTeam(name){openHub('nt');cur.ntName=name;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);}
 function openAward(key){openHub('awards');cur.awardKey=key;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);}
 function hubCard(icon,title,sub,attr){return '<button type="button" class="hub-card" '+attr+'><span class="hub-ico">'+icon+'</span><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><span class="go">›</span></button>';}
 async function loadHubData(view){
   if(!view||view.kind!=='hub'||view.page==='home'||view.loading||view.data)return;
   if(view.page==='records'&&!view.recKey)view.recKey='goals';
-  const url=view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
+  if(view.page==='media'&&!view.mediaCode)view.mediaCode='tur.1';
+  const url=view.page==='media'?'/media?code='+encodeURIComponent(view.mediaCode):view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
   view.loading=true;
   try{view.data=await api(url,30000);}catch(e){view.err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
   view.loading=false;if(cur===view)renderHub();
@@ -8110,11 +8121,16 @@ function renderHub(){
       +hubCard('🏳','Millî Takımlar','Teknik direktör, kaptan, rekorlar, turnuva geçmişi','data-hub-page="nt"')
       +hubCard('🏅','Ödüller Merkezi',"Ballon d'Or, Altın Ayakkabı, The Best ve diğerleri",'data-hub-page="awards"')
       +hubCard('📈','Rekorlar Merkezi','En çok gol, en çok maç, millî takım rekorları','data-hub-page="records"')
+      +hubCard('▶','Medya','Liglerin resmî YouTube kanallarından son videolar','data-hub-page="media"')
       +'</div>';
   }else if(v.page==='nt'&&!v.ntName){
     h='<div class="hub-meta">Bir millî takım seç</div><div class="hub-grid hub-grid-2">'+HUB_NT_QUICK.map(n=>'<button type="button" class="hub-chip" data-hub-nt="'+esc(n)+'">'+hubFlag(n)+'<span>'+esc(n)+'</span></button>').join('')+'</div>';
   }else if(v.page==='awards'&&!v.awardKey){
     h='<div class="hub-grid">'+HUB_AWARDS.map(a=>hubCard('🏅',a[1],a[2],'data-hub-award="'+a[0]+'"')).join('')+'</div>';
+  }else if(v.page==='media'&&v.loading&&!v.data){
+    h=hubMediaChips(v)+'<div class="empty">Videolar yükleniyor…</div>';
+  }else if(v.page==='media'&&(!v.data||!v.data.available)){
+    h=hubMediaChips(v)+'<div class="empty">'+esc(v.err||v.data&&v.data.message||'Bu lig için video bulunamadı.')+'</div>';
   }else if(v.loading&&!v.data)h='<div class="empty">Yükleniyor…</div>';
   else if(v.err&&!v.data)h='<div class="empty">'+esc(v.err)+'<br><button type="button" class="data-lab-secondary" data-hub-retry>Tekrar dene</button></div>';
   else if(!v.data||!v.data.available)h='<div class="empty">'+esc(v.data&&v.data.message||'Kaynakta veri bulunamadı.')+'</div>';
@@ -8145,6 +8161,11 @@ function renderHub(){
     h='<div class="stabs hub-tabs">'+HUB_RECORDS.map(x=>'<div class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'">'+esc(x[1])+'</div>').join('')+'</div><div class="hub-meta">'+esc(cfg[2]+(d.asOf?' · '+enDateTR(d.asOf)+' itibarıyla':''))+'</div>';
     h+='<div class="hub-table">'+d.rows.map(r=>'<div class="hub-row hub-rec-row" data-hub-person="'+esc(r.player)+'"><i>'+(r.rank||'')+'</i><span>'+esc(r.player)+(r.active?' <small class="up">aktif</small>':'')+'<em>'+esc([k==='intl'?trC(r.extra):k==='apps'?posTR(r.extra):'',k==='intl'?(r.span?r.span+' maç':''):String(r.span||'').replace(/present/i,'günümüz')].filter(Boolean).join(' · '))+'</em></span><b>'+(r.total==null?'—':esc(Number(r.total).toLocaleString('tr-TR')))+' <small>'+unit+'</small></b></div>').join('')+'</div>';
     h+='<div class="pnote">Kaynak: <a href="'+esc(d.url||'')+'" target="_blank" rel="noopener">Wikipedia</a>. Listeler topluluk tarafından güncellenir; resmî kayıtlarla küçük farklar olabilir.</div>';
+  }else if(v.page==='media'){
+    // Madde 35-39 (19 Ara): resmî kanal videoları yalnız YouTube'un kendi oynatıcısıyla açılır; indirme/saklama yok.
+    const d=v.data;
+    h=hubMediaChips(v)+'<div class="hub-media-grid">'+d.items.map(it=>'<button type="button" class="hub-video" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(it.title)+'"><span class="hub-video-thumb"><img src="'+esc(it.thumb)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><i>▶</i></span><b>'+esc(it.title)+'</b><small>'+esc([it.channel,it.published?new Date(it.published).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+'</small></button>').join('')+'</div>';
+    h+='<div class="pnote">Videolar ilgili kurumun resmî YouTube kanalından (Wikidata\'daki resmî kanal kaydı) listelenir ve YouTube oynatıcısıyla açılır. SkorHane video indirmez veya barındırmaz.</div>';
   }else if(v.page==='awards'){
     // Madde 29 (19 Ara): ödül geçmişi Wikidata'dan (ödül + yıl). Kazanana dokununca oyuncu profili açılır.
     const d=v.data,a=HUB_AWARDS.find(x=>x[0]===v.awardKey)||['', v.awardKey,''];
@@ -11348,6 +11369,9 @@ document.addEventListener('click',e=>{
   const hubNt=e.target.closest('[data-hub-nt]');if(hubNt&&cur&&cur.kind==='hub'){openNationalTeam(hubNt.dataset.hubNt);return}
   const hubAw=e.target.closest('[data-hub-award]');if(hubAw&&cur&&cur.kind==='hub'){openAward(hubAw.dataset.hubAward);return}
   const hubPerson=e.target.closest('[data-hub-person]');if(hubPerson&&cur&&cur.kind==='hub'){openPlayer({name:hubPerson.dataset.hubPerson});return}
+  const hubMedia=e.target.closest('[data-hub-media]');if(hubMedia&&cur&&cur.kind==='hub'){cur.mediaCode=hubMedia.dataset.hubMedia;cur.data=null;cur.err='';cur.loading=false;renderHub();loadHubData(cur);return}
+  const hubVideo=e.target.closest('[data-hub-video]');if(hubVideo){openHubVideo(hubVideo.dataset.hubVideo,hubVideo.dataset.hubVideoTitle);return}
+  if(e.target.closest('[data-hub-video-close]')||(e.target.id==='hubVideoModal')){const m=document.getElementById('hubVideoModal');if(m)m.remove();return}
   const hubRec=e.target.closest('[data-hub-rec]');if(hubRec&&cur&&cur.kind==='hub'){cur.recKey=hubRec.dataset.hubRec;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);return}
   const hubSub=e.target.closest('[data-hub-sub]');if(hubSub&&cur&&cur.kind==='hub'){cur.sub=hubSub.dataset.hubSub;renderHub();return}
   if(e.target.closest('[data-hub-retry]')&&cur&&cur.kind==='hub'){cur.err='';cur.data=null;renderHub();loadHubData(cur);return}
@@ -11862,6 +11886,22 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .hub-tabs{margin:8px 10px 0}
 .hub-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .hub-chip{display:flex;align-items:center;gap:8px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-weight:700;font-size:13.5px;text-align:left;cursor:pointer}
+.hub-chips-row{display:flex;gap:6px;overflow-x:auto;padding:10px 10px 4px;scrollbar-width:none}
+.hub-pill{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.hub-pill.on{border-color:var(--acc);color:var(--acc);background:rgba(30,180,90,.12)}
+.hub-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:8px 10px}
+.hub-video{display:flex;flex-direction:column;gap:5px;text-align:left;background:none;border:0;padding:0;color:var(--txt);font:inherit;cursor:pointer;min-width:0}
+.hub-video-thumb{position:relative;display:block;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:var(--card)}
+.hub-video-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.hub-video-thumb i{position:absolute;inset:auto 6px 6px auto;font-style:normal;font-size:11px;background:rgba(0,0,0,.7);color:#fff;border-radius:6px;padding:2px 6px}
+.hub-video b{font-size:12.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hub-video small{color:var(--mut);font-size:11px}
+.hub-video-modal{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:12px}
+.hub-video-box{width:100%;max-width:720px;background:var(--bg,#0d1117);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.hub-video-head{display:flex;align-items:center;gap:8px;padding:10px 12px}.hub-video-head b{flex:1;font-size:13px;line-height:1.3}
+.hub-video-head button{background:none;border:0;color:var(--txt);font-size:18px;cursor:pointer}
+.hub-video-frame{position:relative;aspect-ratio:16/9;background:#000}.hub-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.hub-video-box>a{padding:10px 12px;color:var(--acc);font-size:12.5px;font-weight:700;text-decoration:none}
 .hub-rec-row{grid-template-columns:28px 1fr auto;cursor:pointer}
 .hub-award-row{grid-template-columns:44px 1fr auto;cursor:pointer}
 .archive-champ-sub{display:block;color:var(--mut);margin:4px 0 8px}

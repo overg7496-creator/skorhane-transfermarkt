@@ -1119,7 +1119,8 @@ function fifaRankingFromHtml(html) {
     const ti = cols.findIndex(c => /^team$/i.test(c)), pi = cols.findIndex(c => /^points?$/i.test(c)), ci = cols.findIndex(c => /^change$/i.test(c));
     if (ti < 0 || pi < 0 || rows.length < 5) continue;
     const asOf = (tm[0].replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i) || html.replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i) || [])[1] || "";
-    return { available: true, asOf, source: "Wikipedia (FIFA Men's World Ranking)", rows: rows.map(r => ({ rank: Number(r[0]), team: (r[ti] || "").replace(/\s*\[.*?\]\s*/g, ""), points: wikiNum(r[pi]), change: ci >= 0 ? (/steady|—|^0$|^=$/i.test(r[ci] || "") ? 0 : wikiNum(r[ci])) : null })).filter(x => x.team) };
+    return { available: true, asOf, source: "Wikipedia (FIFA Men's World Ranking)", rows: rows.map(r => ({ rank: Number(r[0]), team: (r[ti] || "").replace(/\s*\[.*?\]\s*/g, ""), points: wikiNum(r[pi]), change: null })).filter(x => x.team) };
+    // Değişim sütununun yönü yalnız görsel (ok simgesi) ile veriliyor; metinden güvenilir okunamadığı için gösterilmez.
   }
   return null;
 }
@@ -1189,7 +1190,7 @@ async function nationalTeamProfile(nameIn) {
   const ents = await wdEntities(ids, "labels|claims|sitelinks");
   const want = pitchNorm(name);
   // Yalnız A millî erkek takımı: etikette kadın/women/U-yaş/B/olimpik/futsal/plaj geçmez; ülke (P17) etiketi aranan adla tutmalı.
-  const bad = /\b(kadin|women|womens|u ?\d{2}|under|b takimi|olimpik|olympic|futsal|beach|plaj|amateur|amator|youth|genc|ampute|amputee|deaf|isitme|blind|paralympic|cerebral|minifootball|rugby|american|bandy|hockey|basketball|basketbol)\b/;
+  const bad = /\b(kadin|women|womens|u ?\d{2}|under|b takimi|olimpik|olympic|futsal|beach|plaj|amateur|amator|youth|genc|ampute|amputee|deaf|isitme|blind|paralympic|cerebral|minifootball|rugby|american|bandy|hockey|basketball|basketbol|a2|kategori|category|template|sablon)\b/;
   const isNt = e => wdClaimIds(e, "P31").includes(WD_NATIONAL_TEAM) || /national (association )?(football|soccer) team$/i.test((e.labels && e.labels.en && e.labels.en.value) || "") || /mill[iî] futbol tak[ıi]m[ıi]$/i.test((e.labels && e.labels.tr && e.labels.tr.value) || "");
   const cands = ids.map(id => ents[id]).filter(e => e && isNt(e) && e.sitelinks && e.sitelinks.enwiki && !bad.test(pitchNorm([e.labels && e.labels.en && e.labels.en.value, e.labels && e.labels.tr && e.labels.tr.value].join(" "))));
   const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532"))))];
@@ -1299,13 +1300,47 @@ async function wikiRecordList(key) {
       for (const r of rows) {
         const player = String(r[pi] || "").replace(/\s*\[.*?\]\s*/g, "").replace(/[*†‡§]+$/g, "").trim();
         if (!player || seen.has(player)) continue; seen.add(player);
-        out.push({ rank: Number(r[0]), player, active: /\*$/.test(String(r[pi] || "").trim()) || /present|–\s*$/i.test(String(r[si] || "")), total: wikiNum(r[ti]), span: si >= 0 ? String(r[si] || "").trim() : "", extra: ei >= 0 ? String(r[ei] || "").replace(/\s*\[.*?\]\s*/g, "").trim() : "" });
+        out.push({ rank: Number(r[0]), player, active: /present|–\s*$/i.test(String(r[si] || "")), total: wikiNum(r[ti]), span: si >= 0 ? String(r[si] || "").trim() : "", extra: ei >= 0 ? String(r[ei] || "").replace(/\s*\[.*?\]\s*/g, "").trim() : "" });
         if (out.length >= 60) break;
       }
       return { available: out.length > 0, key, title: cfg.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(cfg.title.replace(/ /g, "_")), asOf, rows: out, source: "Wikipedia" };
     }
   }
   return { available: false, key, message: "Wikipedia rekor tablosu okunamadı." };
+}
+// ---------- Madde 35-39: medya (resmî YouTube kanallarının herkese açık RSS akışı; API anahtarı ve kota yok) ----------
+// Kanal kimliği Wikidata P2397'den (ligin/kulübün resmî kaydı) alınır; YouTube sayfası kazınmaz. Video indirilmez, saklanmaz,
+// yeniden yayımlanmaz: istemci yalnız YouTube'un kendi gömülü oynatıcısını (youtube-nocookie) açar. Önbellek 30 dk.
+async function wdYoutubeChannels(qid) {
+  if (!/^Q\d+$/.test(qid || "")) return [];
+  const e = (await wdEntities([qid], "claims"))[qid];
+  return ((e && e.claims && e.claims.P2397) || []).filter(c => c && c.rank !== "deprecated").map(c => c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value).filter(v => /^UC[\w-]{22}$/.test(String(v || ""))).slice(0, 2);
+}
+async function youtubeChannelFeed(channelId) {
+  return (await cached("yt-feed:v1:" + channelId, async () => {
+    const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + channelId, { signal: AbortSignal.timeout(6000), headers: { Accept: "application/atom+xml" } });
+    if (!r.ok) throw new Error("YouTube akışı HTTP " + r.status);
+    const xml = await r.text();
+    const dec = v => String(v || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    const channel = dec((xml.match(/<author>\s*<name>([\s\S]*?)<\/name>/) || [])[1]);
+    const items = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 15).map(m => {
+      const e = m[1], id = (e.match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/) || [])[1];
+      return id ? { id, title: dec((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]), published: (e.match(/<published>([^<]+)<\/published>/) || [])[1] || "", channel, channelId, thumb: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" } : null;
+    }).filter(Boolean);
+    return { body: { channel, items }, ttl: 1800 };
+  })).body;
+}
+async function mediaFeed(code, team) {
+  let qid = "", subject = "";
+  if (team) { const ent = await wikidataClubEntity(team, META[code] ? META[code][3] : ""); qid = ent ? ent.id : ""; subject = "team"; }
+  else { qid = await wikidataLeagueQid(code); subject = "league"; }
+  if (!qid) return { available: false, items: [], message: subject === "team" ? "Kulüp Wikidata'da doğrulanamadı." : "Bu organizasyon için eşleme yok." };
+  const channels = await wdYoutubeChannels(qid);
+  if (!channels.length) return { available: false, qid, items: [], message: "Wikidata'da resmî YouTube kanalı kaydı yok." };
+  const feeds = await Promise.allSettled(channels.map(youtubeChannelFeed));
+  const items = feeds.filter(f => f.status === "fulfilled").flatMap(f => f.value.items).sort((a, b) => String(b.published).localeCompare(String(a.published))).slice(0, 20);
+  const errors = feeds.filter(f => f.status === "rejected").map(f => String(f.reason && f.reason.message || f.reason).slice(0, 80));
+  return { available: items.length > 0, qid, channels, items, errors, source: "YouTube (resmî kanal RSS)", message: items.length ? "" : "Kanal akışı şu anda boş ya da alınamadı." };
 }
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
@@ -14473,17 +14508,21 @@ export default {
       } else if (p === "/national-team") {
         const name=(q.get("name")||"").trim().slice(0,60);
         if(!name)return json({error:"Ülke adı gerekli."},400);
-        res=await cachedPersist(env,"national-team:v2:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
+        res=await cachedPersist(env,"national-team:v3:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
       } else if (p === "/awards") {
         const key=(q.get("key")||"").trim().slice(0,20);
         if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
         res=await cachedPersist(env,"awards:v2:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
+      } else if (p === "/media") {
+        const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80);
+        if(!code&&!team)return json({error:"Lig kodu ya da takım gerekli."},400);
+        res=await cached("media:v1:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team).catch(e=>({available:false,items:[],message:"Medya akışı alınamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?1800:600};});
       } else if (p === "/records") {
         const key=(q.get("key")||"").trim().slice(0,20);
-        res=await cachedPersist(env,"records:v1:"+key,async()=>{const b=await wikiRecordList(key).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
+        res=await cachedPersist(env,"records:v2:"+key,async()=>{const b=await wikiRecordList(key).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
       } else if (p === "/rankings") {
         const kind=(q.get("kind")||"fifa")==="uefa"?"uefa":"fifa";
-        res=await cachedPersist(env,"rankings:v4:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
+        res=await cachedPersist(env,"rankings:v5:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
       } else if (p === "/league-winners-wd") {
         const code=(q.get("code")||"").trim().slice(0,40);
         res=await cached("league-winners-wd:v1:"+code,async()=>{const b=await wikidataLeagueWinners(code).catch(e=>({available:false,seasons:[],message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,120)}));return {body:b,ttl:b.available?86400:900};});
