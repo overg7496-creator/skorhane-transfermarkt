@@ -696,6 +696,8 @@ class SearchSpeedTests(unittest.TestCase):
         self.assertFalse(self.r["fastTouchedArchive"])
         self.assertTrue(self.r["r2Found"])
         self.assertEqual(self.r["fastR2"], 0)
+        # Boş ilike sonucu, profil yardımcısının gizli "eski Supabase'e düş" yoluyla Tokyo'ya gitmemeli.
+        self.assertEqual(self.r["fastEmptyOldCalls"], 0)
 
     def test_norm_index_migration_present(self):
         sql = (ROOT / "supabase" / "migrations" / "20261219200000_tm_player_norm_trgm_index.sql").read_text(encoding="utf-8")

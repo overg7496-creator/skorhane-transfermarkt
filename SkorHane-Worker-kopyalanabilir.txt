@@ -5546,10 +5546,12 @@ function profileSupabaseConfig(env) {
   return { base: parsed.origin, key };
 }
 
-async function profileDbRows(env, query) {
-  return monTimed("supabase", String(query).split("?")[0], () => profileDbRowsRaw(env, query));
+async function profileDbRows(env, query, opts = {}) {
+  return monTimed("supabase", String(query).split("?")[0], () => profileDbRowsRaw(env, query, opts));
 }
-async function profileDbRowsRaw(env, query) {
+// opts.primaryOnly: boş sonuçta eski Supabase'e (ap-northeast-1, Tokyo) GİZLİCE düşülmez. Arama gibi kaynakları zaten ayrı
+// ayrı tarayan yollar için: hızlı aramada her boş ilike sonucu Tokyo'ya bir tur daha ekliyor ve 1,6 sn sınırını aşıyordu.
+async function profileDbRowsRaw(env, query, opts = {}) {
   const config = profileSupabaseConfig(env);
   let lastError = null;
   const retryableStatuses = new Set([408,429,500,502,503,504,520,521,522,523,524]);
@@ -5579,7 +5581,7 @@ async function profileDbRowsRaw(env, query) {
     }
     const rows = await response.json();
     const list = Array.isArray(rows) ? rows : [];
-    if (!list.length) return await oldProfileRows(env, query);
+    if (!list.length) return opts && opts.primaryOnly ? list : await oldProfileRows(env, query);
     return list;
   }
   throw lastError || new Error("Profil Supabase REST isteği başarısız.");
@@ -5981,7 +5983,8 @@ function r2ArchiveNameRows(map) {
 async function tmSearchMain(env, term) {
   const params = new URLSearchParams({ select: "tm_id,name,team_name,position,photo_url", name: "ilike.*" + term + "*", order: "name.asc", limit: "50" });
   const got = await cached("tm-search-main:v1:" + term.toLocaleLowerCase("tr-TR"), async () => {
-    let rows = await profileDbRows(env, "tm_players?" + params.toString());
+    // primaryOnly: eski Supabase'i tmSearch tam geçişi ayrıca tarar; burada boş ilike sonucu Tokyo'ya gitmez.
+    let rows = await profileDbRows(env, "tm_players?" + params.toString(), { primaryOnly: true });
     // Harf/aksan farkı (Firatcan ↔ Fıratcan, Odegaard ↔ Ødegaard): ilike sonuç vermezse normalleştirilmiş arama
     // (sk_norm ifadesi üzerinde trigram dizini: 20261219200000_tm_player_norm_trgm_index.sql).
     if (!rows.length) { try { const alt = await profileDbRpc(env, "sk_tm_player_search", { p_term: term, p_limit: 30 }); if (Array.isArray(alt)) rows = alt; } catch (_) {} }
