@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   browsers:
-    runs-on: ubuntu-latest
+    # Playwright 1.49.1 WebKit bağımlılıkları Ubuntu 24.04 içindir (ubuntu-latest 26.04 oldu).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
