@@ -1027,25 +1027,30 @@ function wikiClubHonoursTables(html) {
 // İç içe liste biçimi (küçük kulüpler, canlı: Konyaspor): <h3>Leagues</h3> <li><b>1. Lig</b><ul><li><b>Winners (2):</b> 1987–88, 2002–03</li>
 // <li><b>Runners-up (1):</b> …</li></ul></li>. Yalnız "Winners/Champions" satırı kupa sayılır; ikincilik sayılmaz.
 function wikiClubHonoursNested(html) {
-  const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
-  const groups = []; let group = "";
-  // Alt satırlar <ul><li> ya da <dl><dd> içinde olabilir (canlı: Fenerbahçe "<li><b>Süper Lig</b> (since 1959)<dl><dd><b>Winners (19):</b> …").
-  const re = /<h([3-5])[^>]*>([\s\S]*?)<\/h\1>|<li[^>]*>((?:(?!<\/?(?:ul|dl|li)\b)[\s\S])*?)<(ul|dl)>([\s\S]*?)<\/\4>/g;
-  let m;
-  while ((m = re.exec(html))) {
-    if (m[2] != null) { group = strip(m[2]); continue; }
-    const title = strip(m[3]).replace(/\s*\([^)]*\)\s*/g, " ").replace(/:\s*$/, "").trim();
-    if (!title || title.length > 90) continue;
-    for (const li of m[5].matchAll(/<(li|dd)[^>]*>([\s\S]*?)<\/\1>/g)) {
-      const t = strip(li[2]).replace(/&#91;\d+&#93;|\[\d+\]/g, "");
-      const w = t.match(/^(winners?|champions?|şampiyon)\s*(?:\((\d+)\))?\s*:?\s*(.*)$/i);
-      if (!w) continue;
-      const years = (w[3].match(/\b(?:18|19|20)\d{2}(?:\s*[–\/-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
-      const count = w[2] ? Number(w[2]) : years.length;
+  // Sıralı okuma: blok başlangıçlarına (h3-h5, li, dd, dt, p) bölünür. "Winners (N): yıllar" satırı, kendinden önceki son turnuva
+  // adına yazılır. Bu sayede alt satırlar <ul><li>, <dl><dd> içinde ya da turnuva satırının hemen ardından gelse de okunur
+  // (canlı: Konyaspor, Trabzonspor, Fenerbahçe). İkincilik/finalist satırları kupa sayılmaz.
+  const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&#91;\d+&#93;|\[\d+\]/g, "").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  const yearsOf = t => (String(t).match(/\b(?:18|19|20)\d{2}(?:\s*[–\/-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
+  const groups = []; let group = "", title = "";
+  const parts = String(html).split(/(?=<(?:h[3-5]|li|dd|dt|p)\b[^>]*>)/i);
+  for (const part of parts) {
+    const hm = part.match(/^<h([3-5])[^>]*>([\s\S]*?)<\/h\1>/i);
+    if (hm) { group = strip(hm[2]); title = ""; continue; }
+    const t = strip(part.replace(/<(ul|dl)\b[\s\S]*$/i, ""));
+    if (!t) continue;
+    const w = t.match(/^(winners?|champions?|şampiyon(?:luk)?)\s*(?:\((\d+)\))?\s*:?\s*(.*)$/i);
+    if (w) {
+      if (!title) continue;
+      const years = yearsOf(w[3]), count = w[2] ? Number(w[2]) : years.length;
       if (!count) continue;
       let g = groups.find(x => x.group === group); if (!g) { g = { group, items: [] }; groups.push(g); }
       if (!g.items.some(x => x.title === title)) g.items.push({ title, count, years });
+      continue;
     }
+    if (/^(runners?[- ]up|finalists?|third|second|semi-?finalists?|ikinci)/i.test(t)) continue;
+    const cand = t.replace(/\s*\([^)]*\)\s*/g, " ").replace(/:\s*$/, "").trim();
+    if (cand.length >= 3 && cand.length <= 80 && !/\b(?:18|19|20)\d{2}\b/.test(cand)) title = cand; else title = "";
   }
   return groups.filter(g => g.items.length);
 }
@@ -14146,7 +14151,7 @@ export default {
       } else if (p === "/team-honours") {
         const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
         if(!name)return json({error:"Takım adı gerekli."},400);
-        res=await cached("team-honours:v7:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
+        res=await cached("team-honours:v8:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);

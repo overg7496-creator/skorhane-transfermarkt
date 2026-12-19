@@ -19,4 +19,5 @@ out.noCountryAmbiguous=(await w.wikiClubHonours('Galatasaray','uefa.champions'))
 out.list=w.wikiClubHonoursTables('<ul><li>Cup: 2001</li></ul>').length;
 out.nested=w.wikiClubHonoursNested('<h2>Honours</h2><h3>Leagues</h3><ul><li><b>1. Lig</b><ul><li><b>Winners (2):</b> 1987–88, 2002–03</li><li><b>Runners-up (1):</b> 1999–2000</li></ul></li></ul><h3>Cups</h3><ul><li><b>Turkish Super Cup</b><ul><li><b>Winners (1):</b> 2017</li></ul></li></ul>');
 out.dl=w.wikiClubHonoursNested('<h3>Domestic competitions</h3><ul><li><b>Süper Lig</b> (since 1959)<dl><dd><b>Winners (19):</b> 1959, 1960–61&#91;3&#93;</dd><dd><b>Runners-up (27):</b> 1962</dd></dl></li></ul>');
+out.sibling=w.wikiClubHonoursNested('<h3>Domestic</h3><ul><li><b>Turkish Cup</b></li></ul><dl><dd><b>Winners (7):</b> 1967–68, 1973–74</dd><dd><b>Runners-up (11):</b> 1962–63</dd></dl>');
 console.log(JSON.stringify(out));
