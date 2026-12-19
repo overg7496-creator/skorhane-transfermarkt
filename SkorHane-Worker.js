@@ -13427,6 +13427,13 @@ async function opQuotaLoad(env){
     if(env&&env.SKORHANE_KV){try{m=Number(await env.SKORHANE_KV.get('op:m:'+t.month))||0;d=Number(await env.SKORHANE_KV.get('op:d:'+t.day))||0;}catch(_){}}
     OP_Q.m=Math.max(OP_Q.month===t.month?OP_Q.m:0,m);OP_Q.d=Math.max(OP_Q.day===t.day?OP_Q.d:0,d);OP_Q.month=t.month;OP_Q.day=t.day;OP_Q.loadedAt=Date.now();
   }
+  // Sağlayıcının kendi sayacı (/v4/account kotaya sayılmaz) 6 saatte bir okunur; sayaç başlamadan önceki kullanım da hesaba katılır.
+  if(env&&(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY)&&Date.now()-(OP_Q.syncAt||0)>6*3600e3){
+    OP_Q.syncAt=Date.now();
+    try{const r=await fetch('https://api.oddspapi.io/v4/account?apiKey='+encodeURIComponent(String(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY).trim()),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(6000)});
+      if(r.ok){const j=await r.json();const a=j&&(j.data||j);const used=Number(a&&(a.request_count??a.requestCount));if(Number.isFinite(used)&&used>OP_Q.m){OP_Q.m=used;OP_Q.providerCount=used;if(env.SKORHANE_KV){try{await env.SKORHANE_KV.put('op:m:'+t.month,String(used),{expirationTtl:40*86400});}catch(_){}}}else if(Number.isFinite(used))OP_Q.providerCount=used;}
+    }catch(_){}
+  }
   const dailyCap=Math.max(1,Math.floor((OP_MONTH_SAFE-OP_Q.m+OP_Q.d)/t.daysLeft));
   return {...t,used:OP_Q.m,today:OP_Q.d,dailyCap,monthSafe:OP_MONTH_SAFE};
 }
@@ -14593,7 +14600,7 @@ export default {
       } else if (p === "/odds-status") {
         // Herkese açık özet: oran sağlayıcısı aylık/günlük kullanım (gizli bilgi yok).
         const qq=await opQuotaLoad(env);
-        return json({provider:"OddsPapi",plan:"Ücretsiz (ayda 250 istek)",month:qq.month,used:qq.used,today:qq.today,dailyCap:qq.dailyCap,monthSafe:qq.monthSafe,daysLeft:qq.daysLeft,keyConfigured:!!(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY)},200,{"Cache-Control":"no-store"});
+        return json({provider:"OddsPapi",plan:"Ücretsiz (ayda 250 istek)",month:qq.month,used:qq.used,providerCount:OP_Q.providerCount??null,today:qq.today,dailyCap:qq.dailyCap,monthSafe:qq.monthSafe,daysLeft:qq.daysLeft,keyConfigured:!!(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY)},200,{"Cache-Control":"no-store"});
       } else if (p === "/media") {
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80);
         if(!code&&!team)return json({error:"Lig kodu ya da takım gerekli."},400);

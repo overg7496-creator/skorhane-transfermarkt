@@ -1096,7 +1096,7 @@ class MediaDec19Tests(unittest.TestCase):
 
     def test_client(self):
         r = node_json("hub_rankings.js", HTML)
-        self.assertEqual(r["pills"], 13)
+        self.assertEqual(r["pills"], 17)
         self.assertEqual(len(r["videos"]), 1)
         self.assertTrue(r["iframe"].startswith("https://www.youtube-nocookie.com/embed/AAAAAAAAAAA?"))
         self.assertTrue(r["closed"])
