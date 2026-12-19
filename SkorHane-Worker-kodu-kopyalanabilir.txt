@@ -1084,7 +1084,9 @@ function wikiTableRecords(tableHtml) {
   const first = grid.findIndex(r => /^\d{1,3}$/.test(r[0] || ""));
   if (first < 1) return { cols: [], rows: [] };
   const width = Math.max(...grid.slice(first).map(r => r.length));
-  const cols = Array.from({ length: width }, (_, i) => grid.slice(0, first).map(r => r[i] || "").filter((v, k, a) => v && a.indexOf(v) === k).join(" "));
+  // Tablo başlığı gibi tüm satırı kaplayan başlık satırları (canlı: "Top 20 rankings as of …") sütun adına katılmaz.
+  const heads = grid.slice(0, first).filter(r => new Set(r.filter(Boolean)).size > 1 || r.length < 2);
+  const cols = Array.from({ length: width }, (_, i) => heads.map(r => r[i] || "").filter((v, k, a) => v && a.indexOf(v) === k).join(" "));
   const rows = grid.slice(first).filter(r => /^\d{1,3}$/.test(r[0] || ""));
   return { cols, rows };
 }
@@ -1116,7 +1118,7 @@ function fifaRankingFromHtml(html) {
     const { cols, rows } = wikiTableRecords(tm[0]);
     const ti = cols.findIndex(c => /^team$/i.test(c)), pi = cols.findIndex(c => /^points?$/i.test(c)), ci = cols.findIndex(c => /^change$/i.test(c));
     if (ti < 0 || pi < 0 || rows.length < 5) continue;
-    const asOf = (html.replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})/) || [])[1] || "";
+    const asOf = (tm[0].replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i) || html.replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i) || [])[1] || "";
     return { available: true, asOf, source: "Wikipedia (FIFA Men's World Ranking)", rows: rows.map(r => ({ rank: Number(r[0]), team: (r[ti] || "").replace(/\s*\[.*?\]\s*/g, ""), points: wikiNum(r[pi]), change: ci >= 0 ? (/steady|—|^0$|^=$/i.test(r[ci] || "") ? 0 : wikiNum(r[ci])) : null })).filter(x => x.team) };
   }
   return null;
@@ -1175,17 +1177,21 @@ function wikiInfoboxRows(html) {
 async function nationalTeamProfile(nameIn) {
   const name = String(nameIn || "").trim().slice(0, 60);
   if (name.length < 2) return { available: false, message: "Ülke adı gerekli." };
-  const [a, b] = await Promise.all([
-    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P31=" + WD_NATIONAL_TEAM, srlimit: "15", srnamespace: "0" }), 2).catch(() => null),
-    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " national football team haswbstatement:P31=" + WD_NATIONAL_TEAM, srlimit: "10", srnamespace: "0" }), 2).catch(() => null)
+  // Canlı: haswbstatement araması Türkiye için boş döndü (sınıf alt türü farklı olabilir). Önek araması (İngilizce/Türkçe takım adı)
+  // ve tam metin araması birlikte kullanılır; sınıf yerine etiket kalıbı + ülke doğrulaması esas alınır.
+  const [a, b, c] = await Promise.all([
+    getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name + " national football team", language: "en", type: "item", limit: "10" }), 2).catch(() => null),
+    getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name + " millî futbol takımı", language: "tr", type: "item", limit: "10" }), 2).catch(() => null),
+    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " national football team", srlimit: "10", srnamespace: "0" }), 2).catch(() => null)
   ]);
-  const ids = [...new Set([...((a && a.query && a.query.search) || []), ...((b && b.query && b.query.search) || [])].map(x => x.title))].filter(x => /^Q\d+$/.test(x)).slice(0, 25);
+  const ids = [...new Set([...((a && a.search) || []).map(x => x.id), ...((b && b.search) || []).map(x => x.id), ...((c && c.query && c.query.search) || []).map(x => x.title)])].filter(x => /^Q\d+$/.test(x)).slice(0, 25);
   if (!ids.length) return { available: false, message: "Millî takım Wikidata'da bulunamadı." };
   const ents = await wdEntities(ids, "labels|claims|sitelinks");
   const want = pitchNorm(name);
   // Yalnız A millî erkek takımı: etikette kadın/women/U-yaş/B/olimpik/futsal/plaj geçmez; ülke (P17) etiketi aranan adla tutmalı.
-  const bad = /\b(kadin|women|womens|u ?\d{2}|under|b takimi|olimpik|olympic|futsal|beach|plaj|amateur|amator|youth|genc)\b/;
-  const cands = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").includes(WD_NATIONAL_TEAM) && e.sitelinks && e.sitelinks.enwiki && !bad.test(pitchNorm([e.labels && e.labels.en && e.labels.en.value, e.labels && e.labels.tr && e.labels.tr.value].join(" "))));
+  const bad = /\b(kadin|women|womens|u ?\d{2}|under|b takimi|olimpik|olympic|futsal|beach|plaj|amateur|amator|youth|genc|ampute|amputee|deaf|isitme|blind|paralympic|cerebral|minifootball|rugby|american|bandy|hockey|basketball|basketbol)\b/;
+  const isNt = e => wdClaimIds(e, "P31").includes(WD_NATIONAL_TEAM) || /national (association )?(football|soccer) team$/i.test((e.labels && e.labels.en && e.labels.en.value) || "") || /mill[iî] futbol tak[ıi]m[ıi]$/i.test((e.labels && e.labels.tr && e.labels.tr.value) || "");
+  const cands = ids.map(id => ents[id]).filter(e => e && isNt(e) && e.sitelinks && e.sitelinks.enwiki && !bad.test(pitchNorm([e.labels && e.labels.en && e.labels.en.value, e.labels && e.labels.tr && e.labels.tr.value].join(" "))));
   const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532"))))];
   const cl = cids.length ? await wdEntities(cids, "labels") : {};
   const match = cands.filter(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532")).some(id => { const l = (cl[id] && cl[id].labels) || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && pitchNorm(v) === want); }));
@@ -1206,9 +1212,44 @@ const AWARD_ENWIKI = {
   uefapoty: "UEFA Men's Player of the Year Award", kopa: "Kopa Trophy", yashin: "Yashin Trophy", puskas: "FIFA Puskás Award",
   gerdmuller: "Gerd Müller Trophy", fifacoach: "The Best FIFA Men's Coach", ballonw: "Ballon d'Or Féminin", wcgoldenball: "FIFA World Cup awards"
 };
+// Wikipedia kazananlar tablosu: Yıl/Sezon + Oyuncu/Kazanan (+ varsa Sıra; yalnız 1.). Ülke kodu öneki ve †*‡ işaretleri atılır.
+function wikiAwardTable(html) {
+  for (const t of innerTables(html)) {
+    const grid = wikiGrid(t).map(r => r.map(x => String(x || "").replace(/\s+/g, " ").trim()));
+    const hi = grid.findIndex(r => r.some(x => /^(year|season|edition)s?$/i.test(x)) && r.some(x => /^(player|winner|recipient|name|footballer)s?$/i.test(x)));
+    if (hi < 0) continue;
+    const h = grid[hi], yi = h.findIndex(x => /^(year|season|edition)s?$/i.test(x)), pi = h.findIndex(x => /^(player|winner|recipient|name|footballer)s?$/i.test(x));
+    const ri = h.findIndex(x => /^(rank|place|pos\.?|position)$/i.test(x)), ti = h.findIndex(x => /^(team|club|club\(s\)|clubs?)$/i.test(x)), ni = h.findIndex(x => /^(nationality|country|nation)$/i.test(x));
+    const out = [];
+    for (const r of grid.slice(hi + 1)) {
+      const y = Number((String(r[yi] || "").match(/\b(18|19|20)\d{2}\b/) || [])[0]); if (!y) continue;
+      if (ri >= 0 && !/^(1|1st|winner|first)$/i.test(String(r[ri] || "").trim())) continue;
+      const raw = String(r[pi] || ""); if (!raw || /not awarded|cancel|iptal/i.test(raw)) continue;
+      const name = raw.replace(/\s*\[.*?\]\s*/g, "").replace(/^[A-Z]{3}\s+/, "").replace(/\s*\(\d+\)\s*$/, "").replace(/[†*‡§#^]+/g, "").trim();
+      if (!name || name.length > 60) continue;
+      out.push({ year: y, name, team: ti >= 0 ? String(r[ti] || "").replace(/\s*\[.*?\]\s*/g, "").trim() : "", country: ni >= 0 ? String(r[ni] || "").trim() : "" });
+    }
+    if (out.length >= 5) return out;
+  }
+  return null;
+}
+async function awardWinnersWikipedia(title) {
+  const secs = await wikiSectionsList(title);
+  const order = secs.filter(x => /winner|recipient|list|by year|laureate|award/i.test(String(x.line || ""))).map(x => x.index).concat(["0"]).slice(0, 5);
+  for (const idx of order) {
+    let html = ""; try { html = await wikiParseSection(title, idx); } catch (_) { continue; }
+    const rows = wikiAwardTable(html);
+    if (rows) { const m = new Map(); for (const r of rows) { const k = r.year + "|" + r.name; if (!m.has(k)) m.set(k, r); } return [...m.values()].sort((a, b) => b.year - a.year); }
+  }
+  return null;
+}
 async function awardWinners(key) {
   const title = AWARD_ENWIKI[key];
   if (!title) return { available: false, message: "Bilinmeyen ödül." };
+  try {
+    const wp = await awardWinnersWikipedia(title);
+    if (wp && wp.length) return { available: true, key, title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")), winners: wp, source: "Wikipedia" };
+  } catch (_) {}
   const qid = (await cached("wd-award-qid:v1:" + key, async () => {
     const j = await getJSON(WD_API + new URLSearchParams({ action: "wbgetentities", sites: "enwiki", titles: title, props: "info", redirects: "yes" }), 2);
     const id = Object.keys((j && j.entities) || {}).find(k => /^Q\d+$/.test(k)) || "";
@@ -1231,6 +1272,40 @@ async function awardWinners(key) {
   }
   const list = [...map.values()].sort((a, b) => b.year - a.year || a.name.localeCompare(b.name, "tr"));
   return { available: list.length > 0, key, qid, title, winners: list, source: "Wikidata", message: list.length ? "" : "Wikidata'da kazanan kaydı bulunamadı." };
+}
+// ---------- Madde 34: rekorlar merkezi (İngilizce Wikipedia liste sayfaları) ----------
+// Büyük sayfalarda (500 KB+) işlemci sınırını aşmamak için bölüm bölüm okunur ve tablo ilk 160 satırda kesilir.
+const RECORD_PAGES = {
+  goals: { title: "List of men's footballers with 500 or more goals", cols: { player: /^player$/i, total: /^total$/i, span: /career span|span/i, extra: /^$^/ } },
+  apps: { title: "List of men's footballers with the most official appearances", cols: { player: /^player$/i, total: /^total$/i, span: /^span$/i, extra: /^pos\.?$/i } },
+  intl: { title: "List of top international men's football goalscorers by country", cols: { player: /^player$/i, total: /^goals$/i, span: /^caps$/i, extra: /^country$/i } }
+};
+async function wikiRecordList(key) {
+  const cfg = RECORD_PAGES[key];
+  if (!cfg) return { available: false, message: "Bilinmeyen rekor listesi." };
+  const asOfRe = /as of\s+(?:\d{1,2}:\d{2},\s*)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i;
+  let asOf = "";
+  for (const idx of [0, 1, 2, 3, 4]) {
+    let html = "";
+    try { html = await wikiParseSection(cfg.title, idx); } catch (_) { continue; }
+    if (!asOf) asOf = (html.replace(/<[^>]+>/g, " ").match(asOfRe) || [])[1] || "";
+    for (let t of innerTables(html)) {
+      const parts = t.split(/<\/tr>/i); if (parts.length > 161) t = parts.slice(0, 160).join("</tr>") + "</tr></table>";
+      const { cols, rows } = wikiTableRecords(t);
+      const ix = k => cols.findIndex(c => cfg.cols[k].test(c));
+      const pi = ix("player"), ti = ix("total");
+      if (pi < 0 || ti < 0 || rows.length < 10) continue;
+      const si = ix("span"), ei = ix("extra"), seen = new Set(), out = [];
+      for (const r of rows) {
+        const player = String(r[pi] || "").replace(/\s*\[.*?\]\s*/g, "").replace(/[*†‡§]+$/g, "").trim();
+        if (!player || seen.has(player)) continue; seen.add(player);
+        out.push({ rank: Number(r[0]), player, active: /\*$/.test(String(r[pi] || "").trim()) || /present|–\s*$/i.test(String(r[si] || "")), total: wikiNum(r[ti]), span: si >= 0 ? String(r[si] || "").trim() : "", extra: ei >= 0 ? String(r[ei] || "").replace(/\s*\[.*?\]\s*/g, "").trim() : "" });
+        if (out.length >= 60) break;
+      }
+      return { available: out.length > 0, key, title: cfg.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(cfg.title.replace(/ /g, "_")), asOf, rows: out, source: "Wikipedia" };
+    }
+  }
+  return { available: false, key, message: "Wikipedia rekor tablosu okunamadı." };
 }
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
@@ -14398,14 +14473,17 @@ export default {
       } else if (p === "/national-team") {
         const name=(q.get("name")||"").trim().slice(0,60);
         if(!name)return json({error:"Ülke adı gerekli."},400);
-        res=await cachedPersist(env,"national-team:v1:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
+        res=await cachedPersist(env,"national-team:v2:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
       } else if (p === "/awards") {
         const key=(q.get("key")||"").trim().slice(0,20);
         if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
-        res=await cachedPersist(env,"awards:v1:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
+        res=await cachedPersist(env,"awards:v2:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
+      } else if (p === "/records") {
+        const key=(q.get("key")||"").trim().slice(0,20);
+        res=await cachedPersist(env,"records:v1:"+key,async()=>{const b=await wikiRecordList(key).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
       } else if (p === "/rankings") {
         const kind=(q.get("kind")||"fifa")==="uefa"?"uefa":"fifa";
-        res=await cachedPersist(env,"rankings:v3:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
+        res=await cachedPersist(env,"rankings:v4:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
       } else if (p === "/league-winners-wd") {
         const code=(q.get("code")||"").trim().slice(0,40);
         res=await cached("league-winners-wd:v1:"+code,async()=>{const b=await wikidataLeagueWinners(code).catch(e=>({available:false,seasons:[],message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,120)}));return {body:b,ttl:b.available?86400:900};});
