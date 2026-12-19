@@ -1068,7 +1068,8 @@ async function afQuotaSync(env) {
 function afQuotaGuard(category) {
   const floor = category === "injury" ? AF_RESERVE : AF_OTHER_FLOOR;
   if (AF_Q.remaining != null && AF_Q.remaining <= floor) {
-    if (AF_Q.exhausted && category === "injury" && Date.now() - AF_Q.at > AF_EXHAUSTED_PROBE_MS && Date.now() - AF_Q.probeAt > AF_EXHAUSTED_PROBE_MS) { AF_Q.probeAt = Date.now(); return; }
+    // Kalan 0 her durumda "doldu" demektir (eski sürümün kaydında exhausted alanı yoktu); yoklama izni buna da uygulanır.
+    if ((AF_Q.exhausted || AF_Q.remaining <= 0) && category === "injury" && Date.now() - AF_Q.at > AF_EXHAUSTED_PROBE_MS && Date.now() - AF_Q.probeAt > AF_EXHAUSTED_PROBE_MS) { AF_Q.probeAt = Date.now(); return; }
     const e = new Error("API-Football günlük kota koruması: kalan hak " + AF_Q.remaining + " (" + (category === "injury" ? "güvenlik payı" : "sakatlık sistemine ayrılan pay") + " korunuyor)" + (AF_Q.exhausted ? "; sağlayıcı sıfırlayınca otomatik yeniden denenir." : "."));
     e.quota = true; throw e;
   }

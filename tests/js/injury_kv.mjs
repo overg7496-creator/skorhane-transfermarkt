@@ -84,5 +84,8 @@ const probe=await M.apiFootballJSON(env,'/sidelined',{player:1}).then(()=>true,(
 const otherAfterReset=await M.apiFootballJSON(env,'/players',{}).then(()=>true,()=>false);
 M.AF_Q.remaining=0;M.AF_Q.exhausted=true;M.AF_Q.at=Date.now()-10*60000;
 const tooSoon=await M.apiFootballJSON(env,'/sidelined',{player:1}).then(()=>false,e=>!!e.quota);
-out.reset={blockedOther,probe,otherAfterReset,remainingAfter:95,tooSoon};
+// Eski sürüm kaydı: exhausted alanı yok, kalan 0 → yine yoklama yapılabilmeli.
+M.AF_Q.remaining=0;M.AF_Q.exhausted=false;M.AF_Q.at=Date.now()-50*60000;M.AF_Q.probeAt=0;remaining=90;
+const legacyProbe=await M.apiFootballJSON(env,'/injuries',{ids:'1'}).then(()=>true,()=>false);
+out.reset={blockedOther,probe,otherAfterReset,remainingAfter:95,tooSoon,legacyProbe};
 console.log(JSON.stringify(out));
