@@ -453,7 +453,7 @@ async function getJSON1(url) {
   for (const [u, hd] of attempts) {
     try {
       const h = /(?:wikipedia|wikimedia|wikidata)\.org/i.test(u) ? { Accept: "application/json", "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" } : hd;
-      const r = await fetch(u, { signal: AbortSignal.timeout(/fly\.dev|onrender|transfermarkt|understat/.test(u) ? 15000 : 6000), headers: h });
+      const r = await fetch(u, { signal: AbortSignal.timeout(/fly\.dev|onrender|transfermarkt|understat|query\.wikidata/.test(u) ? 15000 : 6000), headers: h });
       if (r.ok) return r.json();
       last = new Error((u.includes("espn") ? "ESPN" : "Sunucu") + " HTTP " + r.status);
     } catch (e) { last = e && e.name === "TimeoutError" ? new Error("Sunucu HTTP 504 (zaman aşımı)") : e; }
@@ -6546,6 +6546,83 @@ function euroFinalsList(code) {
   return raw.split(";").map(item => { const [year, rest] = [item.slice(0, 4), item.slice(5)]; const [champion, runnerUp] = rest.split("|"); return { finalYear: Number(year), champion, runnerUp }; });
 }
 // Lig tarihçesi: her sezonun şampiyonu + ilk 3. Uzun geçmiş Supabase'den (Transfermarkt), son sezonların ilk 3'ü ESPN'den tamamlanır.
+// ---------- Madde 24-25: lig/turnuva tarihçesi için Wikidata (ücretsiz, CC0) ----------
+// Lig kodu → İngilizce Wikipedia başlığı → Wikidata kimliği. Sezon/turnuva kayıtları P3450 ("ligin sezonu") ya da P31 (turnuvanın bir
+// baskısı) ile bağlanır; şampiyon P1346 (kazanan). Birden fazla kazanan değeri olan baskıda yalnız sıralaması 1 (P1352) olan alınır;
+// sıralama yoksa ve tek değer değilse o sezon atlanır (yanlış şampiyon yazılmaz).
+const LEAGUE_ENWIKI = {
+  "tur.1": "Süper Lig", "tur.2": "TFF 1. Lig", "tur.cup": "Turkish Cup", "tur.3": "TFF 2. Lig",
+  "eng.1": "Premier League", "esp.1": "La Liga", "ger.1": "Bundesliga", "ita.1": "Serie A", "fra.1": "Ligue 1",
+  "uefa.champions": "UEFA Champions League", "uefa.europa": "UEFA Europa League", "uefa.europa.conf": "UEFA Conference League",
+  "eng.2": "EFL Championship", "eng.fa": "FA Cup", "eng.league_cup": "EFL Cup", "esp.copa_del_rey": "Copa del Rey", "ita.coppa_italia": "Coppa Italia", "ger.dfb_pokal": "DFB-Pokal",
+  "ned.1": "Eredivisie", "por.1": "Primeira Liga", "usa.1": "Major League Soccer", "ksa.1": "Saudi Pro League", "bra.1": "Campeonato Brasileiro Série A", "arg.1": "Argentine Primera División",
+  "uefa.nations": "UEFA Nations League", "uefa.euro": "UEFA European Championship", "fifa.world": "FIFA World Cup", "uefa.super_cup": "UEFA Super Cup", "fifa.cwc": "FIFA Club World Cup",
+  "eng.3": "EFL League One", "eng.4": "EFL League Two", "eng.5": "National League (English football)", "eng.trophy": "EFL Trophy",
+  "sco.1": "Scottish Premiership", "sco.2": "Scottish Championship", "sco.tennents": "Scottish Cup", "sco.cis": "Scottish League Cup",
+  "irl.1": "League of Ireland Premier Division", "nir.1": "NIFL Premiership", "wal.1": "Cymru Premier",
+  "esp.2": "Segunda División", "esp.super_cup": "Supercopa de España", "ita.2": "Serie B", "ita.super_cup": "Supercoppa Italiana",
+  "ger.2": "2. Bundesliga", "ger.3": "3. Liga", "ger.super_cup": "DFL-Supercup", "fra.2": "Ligue 2", "fra.coupe_de_france": "Coupe de France", "fra.super_cup": "Trophée des Champions",
+  "ned.2": "Eerste Divisie", "ned.cup": "KNVB Cup", "por.2": "Liga Portugal 2", "por.taca.portugal": "Taça de Portugal", "bel.1": "Belgian Pro League", "bel.2": "Challenger Pro League",
+  "gre.1": "Super League Greece", "rus.1": "Russian Premier League", "ukr.1": "Ukrainian Premier League", "aut.1": "Austrian Football Bundesliga", "sui.1": "Swiss Super League",
+  "den.1": "Danish Superliga", "swe.1": "Allsvenskan", "swe.2": "Superettan", "nor.1": "Eliteserien", "fin.1": "Veikkausliiga", "isl.1": "Besta deild karla",
+  "pol.1": "Ekstraklasa", "cze.1": "Czech First League", "cro.1": "Croatian Football League", "srb.1": "Serbian SuperLiga", "rou.1": "Liga I", "hun.1": "Nemzeti Bajnokság I",
+  "bul.1": "First Professional Football League (Bulgaria)", "svk.1": "Slovak First Football League", "svn.1": "Slovenian PrvaLiga", "bih.1": "Premier League of Bosnia and Herzegovina",
+  "alb.1": "Kategoria Superiore", "mkd.1": "Macedonian First Football League", "cyp.1": "Cypriot First Division", "isr.1": "Israeli Premier League", "geo.1": "Erovnuli Liga",
+  "aze.1": "Azerbaijan Premier League", "arm.1": "Armenian Premier League", "kaz.1": "Kazakhstan Premier League", "lva.1": "Latvian Higher League", "ltu.1": "A Lyga", "est.1": "Meistriliiga",
+  "mlt.1": "Maltese Premier League", "lux.1": "Luxembourg National Division",
+  "usa.nwsl": "National Women's Soccer League", "usa.open": "U.S. Open Cup", "usa.usl.1": "USL Championship", "can.1": "Canadian Premier League", "mex.1": "Liga MX",
+  "bra.2": "Campeonato Brasileiro Série B", "bra.copa_do_brazil": "Copa do Brasil", "arg.copa": "Copa Argentina", "col.1": "Categoría Primera A", "chi.1": "Chilean Primera División",
+  "uru.1": "Uruguayan Primera División", "par.1": "Paraguayan Primera División", "per.1": "Liga 1 (Peru)", "ecu.1": "Ecuadorian Serie A", "ven.1": "Venezuelan Primera División", "bol.1": "Bolivian Primera División",
+  "conmebol.libertadores": "Copa Libertadores", "conmebol.sudamericana": "Copa Sudamericana", "conmebol.america": "Copa América", "concacaf.champions": "CONCACAF Champions Cup",
+  "concacaf.nations.league": "CONCACAF Nations League", "concacaf.gold": "CONCACAF Gold Cup",
+  "jpn.1": "J1 League", "jpn.2": "J2 League", "kor.1": "K League 1", "chn.1": "Chinese Super League", "aus.1": "A-League Men", "ind.1": "Indian Super League", "tha.1": "Thai League 1",
+  "mys.1": "Malaysia Super League", "sgp.1": "Singapore Premier League", "vie.1": "V.League 1", "uae.1": "UAE Pro League", "qat.1": "Qatar Stars League", "irn.1": "Persian Gulf Pro League",
+  "afc.champions": "AFC Champions League Elite", "afc.asian.cup": "AFC Asian Cup",
+  "rsa.1": "South African Premiership", "egy.1": "Egyptian Premier League", "mar.1": "Botola", "caf.nations": "Africa Cup of Nations", "caf.champions": "CAF Champions League"
+};
+async function wikidataLeagueQid(code) {
+  const title = LEAGUE_ENWIKI[code];
+  if (!title) return "";
+  return (await cached("wd-league-qid:v1:" + code, async () => {
+    const j = await getJSON(WD_API + new URLSearchParams({ action: "wbgetentities", sites: "enwiki", titles: title, props: "info", redirects: "yes" }), 2);
+    const id = Object.keys((j && j.entities) || {}).find(k => /^Q\d+$/.test(k)) || "";
+    return { body: { id }, ttl: id ? 2592000 : 3600 };
+  })).body.id;
+}
+async function wikidataLeagueWinners(code) {
+  const qid = await wikidataLeagueQid(code);
+  if (!qid) return { available: false, qid: "", seasons: [], message: "Bu organizasyon için Wikidata eşlemesi yok." };
+  const sparql = `SELECT ?s ?sLabel ?w ?wLabel ?rank ?start ?pit WHERE {
+  { ?s wdt:P3450 wd:${qid} } UNION { ?s wdt:P31 wd:${qid} }
+  ?s p:P1346 ?st . ?st ps:P1346 ?w . FILTER NOT EXISTS { ?st wikibase:rank wikibase:DeprecatedRank }
+  OPTIONAL { ?st pq:P1352 ?rank } OPTIONAL { ?s wdt:P580 ?start } OPTIONAL { ?s wdt:P585 ?pit }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "tr,en". }
+} LIMIT 600`;
+  const j = await getJSON("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(sparql), 1);
+  const rows = (j && j.results && j.results.bindings) || [];
+  const bySeason = new Map();
+  for (const r of rows) {
+    const sid = r.s && r.s.value; if (!sid) continue;
+    const label = r.sLabel && r.sLabel.value || "";
+    const y = Number(String(r.start && r.start.value || r.pit && r.pit.value || "").slice(0, 4)) || Number((label.match(/\b(18|19|20)\d{2}\b/) || [])[0]) || null;
+    if (!y) continue;
+    const o = bySeason.get(sid) || { year: y, label, winners: [] };
+    o.winners.push({ id: String(r.w.value).split("/").pop(), name: r.wLabel && r.wLabel.value || "", rank: r.rank ? Number(r.rank.value) : null });
+    bySeason.set(sid, o);
+  }
+  const seasons = [];
+  for (const o of bySeason.values()) {
+    const uniq = [...new Map(o.winners.map(w => [w.id, w])).values()];
+    const ranked = uniq.filter(w => w.rank === 1);
+    const champ = ranked.length === 1 ? ranked[0] : (uniq.length === 1 && uniq[0].rank == null ? uniq[0] : null);
+    if (!champ || !champ.name || /^Q\d+$/.test(champ.name)) continue;
+    seasons.push({ year: o.year, label: o.label, champion: champ.name, championQid: champ.id });
+  }
+  // Aynı başlangıç yılına iki baskı düşerse (ör. iki yarılı sezon) o yıl belirsizdir, alınmaz.
+  const byYear = new Map(); for (const x of seasons) byYear.set(x.year, byYear.has(x.year) ? null : x);
+  const list = [...byYear.values()].filter(Boolean).sort((a, b) => b.year - a.year);
+  return { available: list.length > 0, qid, seasons: list, source: "Wikidata", message: list.length ? "" : "Wikidata'da bu organizasyonun sezon şampiyonu kaydı yok." };
+}
 async function leagueHistoryData(env, code) {
   const canonical = canonicalPitchLeagueCode(code) || String(code || "").trim();
   const euro = euroFinalsList(canonical);
@@ -6578,8 +6655,23 @@ async function leagueHistoryData(env, code) {
       for (const r of top) { const k = slotKey[Number(r.rank)]; if (k && !e[k]) e[k] = { name: r.team.name, clubId: "", logo: r.team.logo || "", source: "ESPN" }; }
     }
   }
+  // Madde 24-25: Transfermarkt/ESPN'de olmayan (çoğunlukla eski) sezonlar Wikidata şampiyonlarıyla tamamlanır; mevcut kayıt ezilmez.
+  let wikidataAdded = 0;
+  try {
+    const wd = await wikidataLeagueWinners(canonical);
+    if (wd.available) {
+      const cup = /cup|pokal|copa|coppa|coupe|taca|trophy|shield|super/i.test(canonical) || !/\.\d$/.test(canonical);
+      for (const x of wd.seasons) {
+        if (x.year > latestFinished + (cup ? 1 : 0)) continue;
+        const e = seasons.get(x.year);
+        if (e && e.champion) continue;
+        entry(x.year).champion = { name: x.champion, clubId: "", logo: "", source: "Wikidata", qid: x.championQid };
+        wikidataAdded++;
+      }
+    }
+  } catch (_) {}
   const list = [...seasons.values()].filter(e => e.champion || e.second || e.third).sort((a, b) => b.year - a.year);
-  return { code: canonical, seasons: list, available: list.length > 0, message: list.length ? "" : "Bu lig için tarihçe verisi bulunamadı." };
+  return { code: canonical, seasons: list, available: list.length > 0, wikidataAdded, message: list.length ? "" : "Bu lig için tarihçe verisi bulunamadı." };
 }
 async function tmLeagueAchievements(env,code) {
   const canonical=canonicalPitchLeagueCode(code)||String(code||"").trim();
@@ -14148,6 +14240,9 @@ export default {
           const items = await tmSearch(env, term);
           return { body: { items, source: "Transfermarkt" }, ttl: items.length ? 3600 : 90 };
         });
+      } else if (p === "/league-winners-wd") {
+        const code=(q.get("code")||"").trim().slice(0,40);
+        res=await cached("league-winners-wd:v1:"+code,async()=>{const b=await wikidataLeagueWinners(code).catch(e=>({available:false,seasons:[],message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,120)}));return {body:b,ttl:b.available?86400:900};});
       } else if (p === "/team-honours") {
         const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
         if(!name)return json({error:"Takım adı gerekli."},400);
@@ -15061,7 +15156,7 @@ export default {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v3:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.available ? 43200 : 600 }; });
+        res = await cachedPersist(env, "league-history:v4:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.available ? 43200 : 600 }; });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);

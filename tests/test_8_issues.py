@@ -995,3 +995,14 @@ class TeamHonoursDec19Tests(unittest.TestCase):
     def test_client_source(self):
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("api('/team-honours?'+new URLSearchParams({name:view.name||'',code:view.code||''})", html)
+
+
+class LeagueWinnersWikidataDec19Tests(unittest.TestCase):
+    """Madde 24-25: lig tarihçesi Wikidata şampiyonlarıyla tamamlanır; belirsiz sezonlar alınmaz."""
+
+    def test_worker(self):
+        r = node_json("league_winners_wd.mjs", WORKER)
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["usesQid"])
+        self.assertEqual(r["seasons"], [[2023, "Galatasaray"], [2010, "A Takımı"], [1959, "Fenerbahçe"]])
+        self.assertFalse(r["noMap"])
