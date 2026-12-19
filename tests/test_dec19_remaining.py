@@ -782,3 +782,17 @@ class SearchUiAndTimingTests(unittest.TestCase):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("return { items, sources: st, timings, raw, type, partial, allFailed: ", src)
         self.assertIn("timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{}}", src)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class SearchProviderLatencyTests(unittest.TestCase):
+    """19 Ara: canlı timings — TheSportsDB ~1.506 ms (429 + 1,5 sn yeniden deneme), Transfermarkt iki ardışık tur."""
+
+    def test_tsdb_rate_limit_and_parallel_tm(self):
+        r = node_json("search_providers.mjs", WORKER, playwright=False)
+        self.assertTrue(r["found"])
+        self.assertLess(r["firstMs"], 700)
+        self.assertLess(r["tmMs"], 500)
+        self.assertLess(r["tsdbMs"], 300)
+        self.assertEqual(r["tsdbCallsFirst"], 1)
+        self.assertEqual(r["tsdbCallsSecond"], 0)
