@@ -14245,8 +14245,17 @@ export default {
         // Herkese açık özet (gizli bilgi yok): API-Football günlük kalan hak ve sakatlık cron durumu.
         await afQuotaSync(env);
         const st = env.SKORHANE_KV ? await injKvGet(env, INJ_STATE_KEY) : null;
+        // Doğrulama örneği: KV'deki ilk birkaç oyuncu kaydı (ad + takım + aktif kayıt sayısı). 10 dk önbellek; liste işlemi günlük sınırı korunur.
+        let sample = null;
+        if (env.SKORHANE_KV && q.get("sample") === "1") {
+          sample = (await cached("injury-status-sample:v1", async () => {
+            const l = await env.SKORHANE_KV.list({ prefix: "inj:p:", limit: 8 });
+            const recs = await Promise.all((l.keys || []).map(k => injKvGet(env, k.name)));
+            return { body: { total: l.list_complete ? (l.keys || []).length : null, players: recs.filter(Boolean).map(r => ({ name: r.name || "", team: r.team || "", active: (r.records || []).filter(x => x.status === "active").length, records: (r.records || []).length })) }, ttl: 600 };
+          })).body;
+        }
         return json({ kvBound: !!env.SKORHANE_KV, quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
-          cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode, leagueMode: st.leagueMode === undefined ? null : st.leagueMode, leagueQueue: Array.isArray(st.leagueQueue) ? st.leagueQueue.length : null, recent: (st.recent || []).map(x => ({ name: x[0], team: x[1] })) } : null }, 200, { "Cache-Control": "no-store" });
+          cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode, leagueMode: st.leagueMode === undefined ? null : st.leagueMode, leagueQueue: Array.isArray(st.leagueQueue) ? st.leagueQueue.length : null, recent: (st.recent || []).map(x => ({ name: x[0], team: x[1] })) }, sample : null }, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-match-data") {
         const code = q.get("code") || "", date = q.get("date") || "", home = q.get("home") || "", away = q.get("away") || "";
         if (!code || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !home || !away) return json({error:"PitchAPI maç eşleştirmesi için lig, tarih ve iki takım gerekli."},400);
