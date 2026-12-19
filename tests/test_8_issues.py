@@ -781,6 +781,7 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
 
     def test_profile_does_not_call_provider(self):
         src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('if (minute % 5 === 2 && env.SKORHANE_KV) {', src)
         self.assertNotIn('apiFootballJSON(env, "/sidelined", { player: playerId })', src)
         self.assertIn('"kv_namespaces"', (ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
 
