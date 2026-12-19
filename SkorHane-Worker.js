@@ -1077,6 +1077,71 @@ async function wikiClubHonours(nameIn, code) {
   }
   return { available: groups.length > 0, qid: ent.id, title, url, format, groups, source: "Wikipedia", message: groups.length ? "" : "Başarılar bölümü okunamadı.", ...(groups.length ? {} : { sample: html.replace(/<(?!\/?(li|ul|b|h\d|th|td|tr|table|dt|dd|p)\b)[^>]+>/g, "").replace(/\s+/g, " ").slice(0, 1500) }) };
 }
+// ---------- Madde 26-27: UEFA katsayıları ve FIFA sıralaması (İngilizce Wikipedia tabloları, CC BY-SA) ----------
+// Tablolar çok satırlı başlık taşır; sütun adı başlık satırlarındaki metinlerin birleşimidir ("Coefficient Total" gibi).
+function wikiTableRecords(tableHtml) {
+  const grid = wikiGrid(tableHtml).map(r => r.map(x => String(x || "").replace(/\s+/g, " ").trim()));
+  const first = grid.findIndex(r => /^\d{1,3}$/.test(r[0] || ""));
+  if (first < 1) return { cols: [], rows: [] };
+  const width = Math.max(...grid.slice(first).map(r => r.length));
+  const cols = Array.from({ length: width }, (_, i) => grid.slice(0, first).map(r => r[i] || "").filter((v, k, a) => v && a.indexOf(v) === k).join(" "));
+  const rows = grid.slice(first).filter(r => /^\d{1,3}$/.test(r[0] || ""));
+  return { cols, rows };
+}
+async function wikiParseSection(title, index) {
+  const j = await getJSON(WIKI + "action=parse&redirects=1&disableeditsection=1&prop=text&page=" + encodeURIComponent(title.replace(/ /g, "_")) + "&section=" + index, 2);
+  return String(j.parse && j.parse.text && (j.parse.text["*"] || j.parse.text) || "");
+}
+async function wikiSectionsList(title) {
+  const j = await getJSON(WIKI + "action=parse&redirects=1&prop=sections&page=" + encodeURIComponent(title.replace(/ /g, "_")), 2);
+  return (j.parse && j.parse.sections) || [];
+}
+const wikiNum = v => { const n = Number(String(v || "").replace(/[^\d.\-−]/g, "").replace("−", "-")); return Number.isFinite(n) && /\d/.test(String(v || "")) ? n : null; };
+async function fifaRankingTop() {
+  const html = await wikiParseSection("FIFA Men's World Ranking", 0);
+  for (const tm of html.matchAll(/<table[\s\S]*?<\/table>/g)) {
+    const { cols, rows } = wikiTableRecords(tm[0]);
+    const ti = cols.findIndex(c => /^team$/i.test(c)), pi = cols.findIndex(c => /^points?$/i.test(c)), ci = cols.findIndex(c => /^change$/i.test(c));
+    if (ti < 0 || pi < 0 || rows.length < 5) continue;
+    const asOf = (html.replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})/) || [])[1] || "";
+    return { available: true, asOf, source: "Wikipedia (FIFA Men's World Ranking)", rows: rows.map(r => ({ rank: Number(r[0]), team: (r[ti] || "").replace(/\s*\[.*?\]\s*/g, ""), points: wikiNum(r[pi]), change: ci >= 0 ? (/steady|—|^0$|^=$/i.test(r[ci] || "") ? 0 : wikiNum(r[ci])) : null })).filter(x => x.team) };
+  }
+  return { available: false, rows: [], message: "Wikipedia FIFA sıralaması tablosu okunamadı." };
+}
+async function uefaCoefficients() {
+  const title = "UEFA coefficient";
+  const secs = await wikiSectionsList(title);
+  const pick = re => secs.find(x => re.test(String(x.line || "")));
+  const assocSec = pick(/^men.?s association coefficient|^association coefficient|^country coefficient/i) || pick(/association coefficient/i);
+  const clubSec = pick(/^men.?s club coefficient|^club coefficient/i) || pick(/club coefficient/i);
+  const out = { available: false, source: "Wikipedia (UEFA coefficient)", associations: [], clubs: [], asOf: "" };
+  const asOfOf = h => (h.replace(/<[^>]+>/g, " ").match(/as of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})/i) || [])[1] || "";
+  if (assocSec) {
+    const html = await wikiParseSection(title, assocSec.index);
+    out.asOf = asOfOf(html);
+    for (const tm of html.matchAll(/<table[\s\S]*?<\/table>/g)) {
+      const { cols, rows } = wikiTableRecords(tm[0]);
+      const ni = cols.findIndex(c => /association/i.test(c)), ti = cols.findIndex(c => /coefficient/i.test(c) && /total/i.test(c));
+      if (ni < 0 || ti < 0 || rows.length < 20) continue;
+      const si = cols.map((c, i) => /coefficient/i.test(c) && /\d{4}/.test(c) ? i : -1).filter(i => i >= 0);
+      out.associations = rows.map(r => ({ rank: Number(r[0]), name: String(r[ni] || "").replace(/\s*\[.*?\]\s*/g, "").replace(/\s*\((?:L|C|LC|L,? ?C)\)\s*$/i, "").trim(), total: wikiNum(r[ti]), seasons: si.map(i => ({ season: (cols[i].match(/\d{4}[–-]\d{2}/) || [""])[0], value: wikiNum(r[i]) })) })).filter(x => x.name && x.total != null);
+      break;
+    }
+  }
+  if (clubSec) {
+    const html = await wikiParseSection(title, clubSec.index);
+    for (const tm of html.matchAll(/<table[\s\S]*?<\/table>/g)) {
+      const { cols, rows } = wikiTableRecords(tm[0]);
+      const ni = cols.findIndex(c => /^club$|\bclub\b/i.test(c)), ai = cols.findIndex(c => /association|country/i.test(c)), ti = cols.findIndex(c => /coefficient/i.test(c) && /total/i.test(c));
+      if (ni < 0 || ti < 0 || rows.length < 10) continue;
+      out.clubs = rows.map(r => ({ rank: Number(r[0]), name: String(r[ni] || "").replace(/\s*\[.*?\]\s*/g, "").trim(), country: ai >= 0 ? String(r[ai] || "").trim() : "", total: wikiNum(r[ti]) })).filter(x => x.name && x.total != null);
+      break;
+    }
+  }
+  out.available = out.associations.length > 0 || out.clubs.length > 0;
+  if (!out.available) out.message = "Wikipedia UEFA katsayı tabloları okunamadı.";
+  return out;
+}
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
   const name = String(nameIn || "").trim().slice(0, 100);
@@ -14240,6 +14305,9 @@ export default {
           const items = await tmSearch(env, term);
           return { body: { items, source: "Transfermarkt" }, ttl: items.length ? 3600 : 90 };
         });
+      } else if (p === "/rankings") {
+        const kind=(q.get("kind")||"fifa")==="uefa"?"uefa":"fifa";
+        res=await cachedPersist(env,"rankings:v1:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
       } else if (p === "/league-winners-wd") {
         const code=(q.get("code")||"").trim().slice(0,40);
         res=await cached("league-winners-wd:v1:"+code,async()=>{const b=await wikidataLeagueWinners(code).catch(e=>({available:false,seasons:[],message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,120)}));return {body:b,ttl:b.available?86400:900};});
