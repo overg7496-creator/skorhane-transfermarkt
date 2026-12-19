@@ -123,6 +123,13 @@ class ApiFootballUsageTests(unittest.TestCase):
         self.assertIn('if (AF_NOSEASON.years.has(season)) throw', self.src)
         self.assertIn('monRecord("af:" + category', self.src)
 
+    def test_non_injury_calls_never_reach_network(self):
+        start = self.src.index("async function apiFootballJSON(")
+        body = self.src[start:start + 4000]
+        guard = body.index('if (category !== "injury") throw')
+        self.assertLess(guard, body.index("await fetch(url"))
+        self.assertIn("policy: true", body)
+
     def test_search_does_not_call_api_football(self):
         start = self.src.index("async function searchAll(env, term, type, fast = false) {")
         body = self.src[start:start + 6000]
