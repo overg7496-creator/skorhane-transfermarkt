@@ -962,6 +962,77 @@ async function wikidataPlayerBio(nameIn, bornIn) {
   return { matched: true, qid: pick.id, verifiedBy: born ? "birthDate" : "name", birthPlace: wdLabel(labels[birthPlace]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
     heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", awards, clubs, source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
 }
+// ---------- Madde 23: takım başarıları (Wikipedia "Honours" bölümü; kulüp kimliği Wikidata ile) ----------
+// Kimlik: Wikidata'da "futbol kulübü" (P31 = Q476028) kaydı; ad Pitch ad varyantlarıyla eşleşmeli, lig kodundan gelen ülke
+// (P17) tutmalı. Birden fazla aday kalırsa veri gösterilmez (yanlış kulübe kupa yazılmaz).
+const WD_CLUB = "Q476028";
+async function wikidataClubEntity(nameIn, countryIn) {
+  const name = String(nameIn || "").trim().slice(0, 80), country = pitchNorm(countryIn || "");
+  if (name.length < 2) return null;
+  const [full, prefix] = await Promise.all([
+    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P31=" + WD_CLUB, srlimit: "10", srnamespace: "0" }), 2).catch(() => null),
+    getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name, language: "tr", uselang: "tr", type: "item", limit: "10" }), 2).catch(() => null)
+  ]);
+  const ids = [...new Set([...((full && full.query && full.query.search) || []).map(x => x.title), ...((prefix && prefix.search) || []).map(x => x.id)].filter(x => /^Q\d+$/.test(x)))].slice(0, 20);
+  if (!ids.length) return null;
+  const ents = await wdEntities(ids, "labels|claims|sitelinks|aliases");
+  const clubs = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").includes(WD_CLUB));
+  const names = e => [e.labels && e.labels.tr && e.labels.tr.value, e.labels && e.labels.en && e.labels.en.value, ...((e.aliases && e.aliases.en) || []).map(a => a.value), ...((e.aliases && e.aliases.tr) || []).map(a => a.value)].filter(Boolean);
+  const clubKey = v => pitchNorm(String(v || "").replace(/\([^)]*\)/g, " ")).split(" ").filter(w => w && !/^(fc|sk|jk|fk|cf|afc|sc|ac|as|ss|cd|ud|sd|rc|rcd|club|clube|de|del|futbol|football|calcio|spor|kulubu|a|s|k|sa|ssc|bk|if|ff)$/.test(w)).join(" ");
+  const key = clubKey(name);
+  let cands = clubs.filter(e => names(e).some(n => pitchTeamNameMatches(name, n) || (key && clubKey(n) === key)));
+  if (country && cands.length) {
+    const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17")))];
+    const cl = cids.length ? await wdEntities(cids, "labels") : {};
+    const inCountry = cands.filter(e => wdClaimIds(e, "P17").some(id => { const l = cl[id] && cl[id].labels || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && pitchNorm(v) === country); }));
+    cands = inCountry;
+  }
+  if (cands.length > 1) { const withWiki = cands.filter(e => e.sitelinks && e.sitelinks.enwiki); if (withWiki.length === 1) cands = withWiki; }
+  return cands.length === 1 ? cands[0] : null;
+}
+// Kulüp sayfalarında başarılar çoğunlukla tablo (Tür | Turnuva | Kupa sayısı | Sezonlar), bazen liste olarak gelir.
+function wikiClubHonoursTables(html) {
+  const groups = [];
+  for (const tm of String(html).matchAll(/<table[\s\S]*?<\/table>/g)) {
+    const grid = wikiGrid(tm[0]);
+    const hi = grid.findIndex(r => r.some(x => /^(competition|tournament|title|turnuva)s?$/i.test(String(x).trim())) && r.some(x => /^(titles|wins|won|kupa|şampiyonluk|count|no\.?)$/i.test(String(x).trim())));
+    if (hi < 0) continue;
+    const h = grid[hi].map(x => String(x).trim());
+    const ci = h.findIndex(x => /^(competition|tournament|title|turnuva)s?$/i.test(x)), ti = h.findIndex(x => /^(titles|wins|won|kupa|şampiyonluk|count|no\.?)$/i.test(x));
+    const si = h.findIndex(x => /season|year|sezon|yıl/i.test(x)), ki = h.findIndex(x => /^(type|tür|level)$/i.test(x));
+    for (const r of grid.slice(hi + 1)) {
+      const title = String(r[ci] || "").replace(/\s+/g, " ").trim(), cnt = Number(String(r[ti] || "").replace(/[^\d]/g, ""));
+      if (!title || title.length > 90 || !Number.isFinite(cnt) || !String(r[ti] || "").match(/\d/)) continue;
+      const kind = ki >= 0 ? String(r[ki] || "").trim() : "";
+      const years = si >= 0 ? (String(r[si] || "").match(/\b(?:18|19|20)\d{2}(?:\s*[–\/-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, "")) : [];
+      let g = groups.find(x => x.group === kind); if (!g) { g = { group: kind, items: [] }; groups.push(g); }
+      if (!g.items.some(x => x.title === title)) g.items.push({ title, count: cnt, years });
+    }
+  }
+  return groups.filter(g => g.items.length);
+}
+async function wikiClubHonours(nameIn, code) {
+  const meta = META[canonicalPitchLeagueCode ? canonicalPitchLeagueCode(code || "") : code] || META[code] || null;
+  const country = meta ? meta[3] : "";
+  const ent = await wikidataClubEntity(nameIn, /^(uefa|fifa|afc|caf|conmebol|concacaf)/i.test(String(code || "")) ? "" : country);
+  if (!ent) return { available: false, message: "Kulüp Wikidata'da güvenilir biçimde eşleştirilemedi; başarı listesi gösterilmiyor." };
+  const title = ent.sitelinks && ent.sitelinks.enwiki && ent.sitelinks.enwiki.title;
+  if (!title) return { available: false, qid: ent.id, message: "Kulübün İngilizce Wikipedia sayfası yok." };
+  const base = WIKI + "action=parse&redirects=1&page=" + encodeURIComponent(String(title).replace(/ /g, "_"));
+  const sj = await getJSON(base + "&prop=sections", 2);
+  const secs = (sj.parse && sj.parse.sections) || [];
+  const sec = secs.find(x => /^honou?rs$/i.test(String(x.line || "").trim())) || secs.find(x => /^(honou?rs|trophies|achievements)\b/i.test(String(x.line || "").trim()));
+  const url = "https://en.wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_"));
+  if (!sec) return { available: false, qid: ent.id, title, url, message: "Wikipedia sayfasında başarılar bölümü yok." };
+  const hj = await getJSON(base + "&prop=text&disableeditsection=1&section=" + sec.index, 2);
+  const html = String(hj.parse && hj.parse.text && (hj.parse.text["*"] || hj.parse.text) || "");
+  let groups = wikiClubHonoursTables(html), format = "table";
+  if (!groups.length) {
+    format = "list";
+    groups = wikiHonoursParse(html).filter(g => !g.individual).map(g => ({ group: g.group, items: g.items.filter(i => !i.place && i.years.length).map(i => ({ title: i.title, count: i.years.length, years: i.years })) })).filter(g => g.items.length);
+  }
+  return { available: groups.length > 0, qid: ent.id, title, url, format, groups, source: "Wikipedia", message: groups.length ? "" : "Başarılar bölümü okunamadı." };
+}
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
   const name = String(nameIn || "").trim().slice(0, 100);
@@ -14033,6 +14104,10 @@ export default {
           const items = await tmSearch(env, term);
           return { body: { items, source: "Transfermarkt" }, ttl: items.length ? 3600 : 90 };
         });
+      } else if (p === "/team-honours") {
+        const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
+        if(!name)return json({error:"Takım adı gerekli."},400);
+        res=await cached("team-honours:v1:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
