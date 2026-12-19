@@ -1099,7 +1099,7 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
   const r = await fetch(url, { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
   await afQuotaRecord(env, r, false);
   if (!r.ok) {
-    if (r.status === 429) throw new Error("API-Football dakikalık istek sınırı doldu; biraz bekleyip yeniden deneyin");
+    if (r.status === 429) throw Object.assign(new Error("API-Football dakikalık istek sınırı doldu; biraz bekleyip yeniden deneyin"), { rateLimit: true });
     throw new Error("API-Football HTTP " + r.status);
   }
   const data = await r.json();
@@ -1111,7 +1111,7 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
       throw new Error("API-Football ücretsiz planı" + requested + " erişemiyor" + (range ? " (ücretsiz kapsam: " + range[1] + "–" + range[2] + ")" : "") + ". Güncel sezon verisi için sezon erişimi olan bir plan gerekiyor.");
     }
     if (/too many requests|exceeded the limit of requests per minute|rateLimit/i.test(detail)) {
-      throw new Error("API-Football dakikalık istek sınırı doldu; en az 60 saniye bekleyip yeniden deneyin");
+      throw Object.assign(new Error("API-Football dakikalık istek sınırı doldu; en az 60 saniye bekleyip yeniden deneyin"), { rateLimit: true });
     }
     if (/request limit for the day/i.test(detail)) { await afQuotaRecord(env, null, true); AF_Q.localUsed--; const e = new Error("API-Football günlük istek hakkı doldu (UTC 00:00'da sıfırlanır)."); e.quota = true; throw e; }
     throw new Error("API-Football: " + detail);
@@ -1195,7 +1195,7 @@ async function injuryCronTick(env) {
   const day = afUtcDay(), today = injIstDay(0);
   let state = await injKvGet(env, INJ_STATE_KEY);
   // Eski sürümün kota yüzünden erken kapattığı gün (hiç istek yapılmamış) yeniden açılır.
-  if (state && state.day === day && state.phase === "done" && !state.injReq && !state.sideReq && !state.fixturesChecked && (state.errors || []).every(x => /kota|hakk/i.test(x))) { state.phase = "fixtures"; state.retryAfter = 0; }
+  if (state && state.day === day && state.phase === "done" && !state.injReq && !state.sideReq && !state.fixturesChecked && (state.errors || []).every(x => /kota|hakk|dakikalık/i.test(x))) { state.phase = state.fixtureQueue && state.fixtureQueue.length ? "injuries" : "fixtures"; state.retryAfter = 0; state.errorCount = 0; }
   if (!state || state.day !== day) {
     state = { day, phase: "fixtures", fixtureQueue: [], sideQueue: [], injReq: 0, sideReq: 0, writes: 0, fixturesChecked: 0, playersUpdated: 0, newInjuries: 0, completed: 0, errors: [], prevDay: state && state.day || null, idsMode: state && state.idsMode || "ids", playersMode: state && state.playersMode || "players" };
   }
@@ -1261,6 +1261,8 @@ async function injuryCronTick(env) {
     // Kota hatası: o gün kapanmaz, 60 dakika sonra yeniden denenir (sağlayıcı sıfırlaması UTC 00:00'dan geç olabiliyor).
     // KV sınırı ya da üst üste 3 başka hata: o gün durur.
     if (e && e.quota) state.retryAfter = Date.now() + 60 * 60000;
+    // Dakikalık sınır (ücretsiz plan; diğer kullanımlarla aynı dakikaya denk gelebiliyor): hata sayılmaz, 2 dk sonra devam.
+    else if (e && (e.rateLimit || /dakikalık istek sınırı/i.test(String(e.message)))) state.retryAfter = Date.now() + 2 * 60000;
     else { state.errorCount = (state.errorCount || 0) + 1; if (e && e.kvCap || state.errorCount >= 3) state.phase = "done"; }
   }
   state.lastRun = new Date().toISOString();
