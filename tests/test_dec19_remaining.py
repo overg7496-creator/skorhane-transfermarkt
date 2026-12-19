@@ -384,7 +384,7 @@ class OddsMarketNamesLiveSampleTests(unittest.TestCase):
 
     def test_national_team_cache_version_bumped_for_fifa_field(self):
         src = WORKER.read_text(encoding="utf-8")
-        self.assertIn('"national-team:v4:"', src)
+        self.assertIn('"national-team:v5:"', src)
         self.assertNotIn('"national-team:v3:"', src)
 
 
@@ -397,3 +397,13 @@ class OddsPapiAccountNestedTests(unittest.TestCase):
         self.assertNotIn("subscriptions.api_key", r["fields"])
         self.assertNotIn("subscriptions.subscription_id", r["fields"])
         self.assertFalse(r["keyInFields"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class NationalTeamAmbiguityTests(unittest.TestCase):
+    """Madde 28: 'history of …' maddeleri ve yıl kadroları A millî takım sanılmaz; kanonik başlık seçilir."""
+
+    def test_brazil_resolves_to_senior_team(self):
+        r = node_json("national_team_ambiguity.mjs", WORKER, playwright=False)
+        self.assertEqual(r["brazil"], {"ok": True, "qid": "Q1", "msg": ""})
+        self.assertEqual(r["twoReal"], {"ok": True, "qid": "Q1"})

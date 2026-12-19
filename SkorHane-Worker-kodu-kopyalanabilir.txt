@@ -1263,7 +1263,15 @@ async function nationalTeamProfile(nameIn) {
   const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532"))))];
   const cl = cids.length ? await wdEntities(cids, "labels") : {};
   const match = cands.filter(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532")).some(id => { const l = (cl[id] && cl[id].labels) || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && pitchNorm(v) === want); }));
-  if (match.length !== 1) return { available: false, message: match.length ? "Birden fazla millî takım kaydı eşleşti." : "Bu ülke için A millî takım kaydı doğrulanamadı.", candidates: cands.slice(0, 6).map(e => wdLabel(e)) };
+  // Madde 28 (19 Ara canlı): Brezilya, Arjantin ve Japonya'da "history of … national football team" maddeleri ve yıl kadroları
+  // ("1970 Japan national football team") da aday oluyordu → "Birden fazla kayıt". Bunlar elenir; yine birden fazlaysa sınıfı
+  // P31 = millî futbol takımı olan ve İngilizce Wikipedia başlığı tam "<ülke> national football team" olan tek kayıt seçilir.
+  const enTitle = e => String(e && e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title || "");
+  let pickNt = match.filter(e => !/^(history of|\d{4} )/i.test(enTitle(e)) && !/^(history of|\d{4} )/i.test((e.labels && e.labels.en && e.labels.en.value) || ""));
+  if (pickNt.length > 1) { const cls = pickNt.filter(e => wdClaimIds(e, "P31").includes(WD_NATIONAL_TEAM)); if (cls.length) pickNt = cls; }
+  if (pickNt.length > 1) { const exact = pickNt.filter(e => /^[^\d(]+ (men's )?national (association )?football team$/i.test(enTitle(e))); if (exact.length === 1) pickNt = exact; }
+  if (pickNt.length !== 1) return { available: false, message: pickNt.length ? "Birden fazla millî takım kaydı eşleşti." : "Bu ülke için A millî takım kaydı doğrulanamadı.", candidates: cands.slice(0, 6).map(e => wdLabel(e)) };
+  match.splice(0, match.length, pickNt[0]);
   const e = match[0], title = e.sitelinks.enwiki.title;
   const html = await wikiParseSection(title, 0);
   const rows = wikiInfoboxRows(html);
@@ -14577,9 +14585,15 @@ async function fillSnapshotFromR2(env, tmId, row) {
     return { ...row, payload: merged };
   } catch (_) { return row; }
 }
+// Madde 13 (19 Ara): soğuk profil süresi (canlı 0,9–3,2 sn) parçalara ayrılır: Supabase satırı (db), R2 tamamlama (r2), profil kurma (build).
+// Değerler isteğin Server-Timing başlığına yazılır; aynı isolate'teki eşzamanlı isteklerde yaklaşık olabilir.
+let PROFILE_TIMING = null;
+const profileMark = (k, s0) => { if (PROFILE_TIMING) PROFILE_TIMING[k] = (PROFILE_TIMING[k] || 0) + (Date.now() - s0); };
 async function readPlayerSnapshotRow(env, tmId) {
+  let s0 = Date.now();
   const rows = await profileDbRows(env, "tm_player_profile_snapshots?select=tm_id,payload,refreshed_at&tm_id=eq." + encodeURIComponent(tmId) + "&limit=1");
-  if (rows[0] && rows[0].payload && rows[0].payload.player) return await fillSnapshotFromR2(env, tmId, rows[0]);
+  profileMark("db", s0);
+  if (rows[0] && rows[0].payload && rows[0].payload.player) { s0 = Date.now(); const filled = await fillSnapshotFromR2(env, tmId, rows[0]); profileMark("r2", s0); return filled; }
   const external = await externalSnapshotRow(env, tmId);
   return external ? await fillSnapshotFromR2(env, tmId, external) : external;
 }
@@ -14636,7 +14650,9 @@ async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
     if (payloadId && payloadId !== tmId) {
       console.error("Player snapshot ID mismatch:", { requested: tmId, payload: payloadId });
     } else {
+      const sb = Date.now();
       const profile = await profileBodyFromSnapshot(env, tmId, row, executionCtx);
+      profileMark("build", sb);
       if (profile) return profile;
     }
   }
@@ -14714,6 +14730,7 @@ async function attachNationalCareer(env, tmId, body) {
 async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx = null) {
   // Madde 13 (19 Ara): aşama süreleri Server-Timing başlığında (edge, persist, snapshot, national) ölçülür.
   const T = {}, mark = (k, s) => { T[k] = (T[k] || 0) + (Date.now() - s); };
+  PROFILE_TIMING = T;
   const timed = r => { try { r.headers.set("Server-Timing", Object.entries(T).map(([k, v]) => k + ";dur=" + v).join(", ")); } catch (_) {} return r; };
   const key = profileEdgeKey(requestUrl, tmId);
   const edgeCache = typeof caches !== "undefined" && caches.default ? caches.default : null;
@@ -15262,7 +15279,7 @@ export default {
       } else if (p === "/national-team") {
         const name=(q.get("name")||"").trim().slice(0,60);
         if(!name)return json({error:"Ülke adı gerekli."},400);
-        res=await cachedPersist(env,"national-team:v4:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
+        res=await cachedPersist(env,"national-team:v5:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
       } else if (p === "/awards") {
         const key=(q.get("key")||"").trim().slice(0,20);
         if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
