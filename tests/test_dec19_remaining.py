@@ -740,3 +740,26 @@ class PitchMatchPayloadTests(unittest.TestCase):
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("my.data.pitch=j.pitch;", html)
         self.assertIn("pitch=payload&&payload.pitch||pm&&pm.pitch", html)
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class MatchAbsencesClubMatchTests(unittest.TestCase):
+    """19 Ara: "Gençlerbirliği" ↔ "Genclerbirligi Ankara" eşleşmediği için ev sahibi eksik listesi boş görünüyor ve
+    6.000 satırlık tam taramaya düşülüyordu (CI'da CPU sınırı / CORS hatası)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("match_absences_clubs.mjs", WORKER, playwright=False)
+
+    def test_accent_and_city_suffix_match_without_full_scan(self):
+        self.assertEqual(self.r["a"], {"home": ["1"], "away": ["2"], "homeMatched": True, "awayMatched": True, "fullScans": 0})
+
+    def test_ambiguous_club_is_not_attached(self):
+        self.assertEqual(self.r["b"], {"home": [], "away": ["12"], "homeMatched": False, "awayMatched": True})
+
+    def test_frontend_does_not_show_unmatched_side_as_no_absences(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("Bu takımın Transfermarkt kadrosu eşleştirilemedi; eksik listesi gösterilemiyor.", html)
+        self.assertIn("side(m.teams.home.name,data.home||[],data.homeMatched)", html)
+        self.assertIn('<b>"+esc(label)+"</b>"', html)
+        self.assertIn('match-absences-transfermarkt:v6:', WORKER.read_text(encoding="utf-8"))

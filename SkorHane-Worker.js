@@ -5,6 +5,7 @@
  // "tm-league-data:v7:"
  // pitch:team-standings:v8:
  // "standings:v11:"
+ // "match-absences-transfermarkt:v5:" (v6: kulüp eşleşmesi aksansız + şehir ekli; homeMatched/awayMatched)
 
 // Cloudflare Worker: ESPN ve SportScore'dan maç verisi çeker, kısa süre önbellekler.
 // İsteğe bağlı gizli değişkenler: PITCH_API_KEY (gol/asist sezon toplaması), ODDSPAPI_API_KEY (İddaa maç önü oranları ve maç önü tarihsel arşivi; alternatif ad: ODDSPAPI_KEY), SPORTSCORE_KEY, API_FOOTBALL_KEY (alias: APISPORTS_KEY veya API_KEY), SOCCER_DATA_KEY, THESPORTSDB_API_KEY, FOOTBALL_DATA_TOKEN.
@@ -8635,17 +8636,36 @@ async function tmMatchAbsences(env, options={}) {
   const membershipBase="tm_profile_seed_memberships?select=tm_id,player_name,club_name,position,photo_url,competition_id,season_id&season_id=eq."+
     encodeURIComponent(season)+"&competition_id=in.("+allCompetitionIds.join(",")+")";
   const safeLike=value=>String(value||"").replace(/[,*()\\]/g," ").replace(/\s+/g," ").trim().slice(0,100);
-  const targetFilter="(club_name.ilike.*"+safeLike(home)+"*,club_name.ilike.*"+safeLike(away)+"*)";
+  // Transfermarkt kulüp adları çoğunlukla aksansız ve şehir ekli ("Genclerbirligi Ankara", "Corum FK"): aksanlı ve aksansız
+  // iki biçim birlikte aranır. Eskiden yalnız aksanlı biçim arandığından iki takım da bulunamayıp 6.000 satırlık tam taramaya
+  // düşülüyordu (CPU sınırı) ve "Gençlerbirliği" hiç eşleşmediği için ev sahibi eksik listesi boş görünüyordu.
+  const likeTerms=[...new Set([home,asciiFold(home),away,asciiFold(away)].map(safeLike).filter(Boolean))];
+  const targetFilter="("+likeTerms.map(term=>"club_name.ilike.*"+term+"*").join(",")+")";
+  // Kulüp anahtarı eşleşmesi: birebir aynı, ya da tek kelimelik ek farkı (şehir adı) olan TEK aday. Birden çok aday varsa
+  // eşleştirilmez (bir takımın oyuncusu başka takıma bağlanmaz).
+  const resolveSideKey=(target,rows)=>{
+    const keys=[...new Set(rows.map(row=>teamSearchKey(row.club_name||"")).filter(Boolean))];
+    if(!target)return "";
+    if(keys.includes(target))return target;
+    const tt=target.split(" ");
+    const near=keys.filter(key=>{
+      const kt=key.split(" "),[shorter,longer]=kt.length<=tt.length?[kt,tt]:[tt,kt];
+      return shorter.join(" ").length>=5&&longer.length-shorter.length===1&&shorter.every(word=>longer.includes(word));
+    });
+    return near.length===1?near[0]:"";
+  };
   let membershipRowsAll=await profileDbRowsPaged(env,membershipBase+"&or="+encodeURIComponent(targetFilter)+"&order=club_name.asc,tm_id.asc",1000,2000);
+  let homeKey=resolveSideKey(normalizedHome,membershipRowsAll),awayKey=resolveSideKey(normalizedAway,membershipRowsAll);
   let teamRows=membershipRowsAll.filter(row=>{
     const club=teamSearchKey(row.club_name||"");
-    return club===normalizedHome||club===normalizedAway;
+    return (homeKey&&club===homeKey)||(awayKey&&club===awayKey);
   });
   if(!teamRows.length){
     membershipRowsAll=await profileDbRowsPaged(env,membershipBase+"&order=club_name.asc,tm_id.asc",1000,6000);
+    homeKey=resolveSideKey(normalizedHome,membershipRowsAll);awayKey=resolveSideKey(normalizedAway,membershipRowsAll);
     teamRows=membershipRowsAll.filter(row=>{
       const club=teamSearchKey(row.club_name||"");
-      return club===normalizedHome||club===normalizedAway;
+      return (homeKey&&club===homeKey)||(awayKey&&club===awayKey);
     });
   }
   if(!teamRows.length)return {available:false,source:"Transfermarkt",date,home:[],away:[],
@@ -8657,7 +8677,7 @@ async function tmMatchAbsences(env, options={}) {
   const membershipRows=scopedRows.length?scopedRows:teamRows;
   const sideForClub=name=>{
     const key=teamSearchKey(name);
-    return key===normalizedHome?"home":key===normalizedAway?"away":"";
+    return homeKey&&key===homeKey?"home":awayKey&&key===awayKey?"away":"";
   };
   const ids=[...new Set(membershipRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
   const playerRows=[],injuryRows=[],idBatches=[];
@@ -8725,7 +8745,9 @@ async function tmMatchAbsences(env, options={}) {
   return {
     available:true,source:"Transfermarkt",date,competitionIds,rosterScope:"priority-seven-current-season",
     home:output.home,away:output.away,
-    message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı."
+    // Kadrosu eşleştirilemeyen taraf "eksik yok" gibi gösterilmez (ön yüz ayrı not yazar).
+    homeMatched:!!homeKey,awayMatched:!!awayKey,
+    message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":homeKey&&awayKey?"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı.":"Bir takımın Transfermarkt kadrosu eşleştirilemedi."
   };
 }
 async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
@@ -15483,7 +15505,7 @@ const WORKER_DEF = {
         const code=(q.get("code")||"").trim(),season=Number(q.get("season")||2026);
         if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return json({error:"Eksik oyuncu sorgusu için tarih ve takım bilgileri gerekli."},400);
         if(!code)return json({error:"Transfermarkt lig kodu gerekli."},400);
-        const key="match-absences-transfermarkt:v5:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
+        const key="match-absences-transfermarkt:v6:"+[code,season,date,pitchNorm(home),pitchNorm(away)].join(":");
         res=await cached(key,async()=>({body:await tmMatchAbsences(env,{date,home,away,code,season}),ttl:1800}));
       } else if (p === "/player-profile") {
         const tmId = String(q.get("tm") || q.get("id") || "").replace(/\D/g, "");

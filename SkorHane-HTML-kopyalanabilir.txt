@@ -6023,12 +6023,12 @@ function matchPreMatchAvailabilityHTML(m,view){
   const data=view&&view.absences;
   if(view&&view.absencesLoading)return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"empty\">Takım listeleri kontrol ediliyor…</div></section>";
   if(!data||!data.available)return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"empty\">"+esc(data&&data.message||"Maç önü sakat/cezalı listesi henüz kaynakta yayımlanmadı.")+"</div></section>";
-  const side=(label,rows)=>"<div class=\"match-pre-absence-side\"><b>"+label+"</b>"+(rows&&rows.length?rows.map(row=>{
+  const side=(label,rows,matched)=>"<div class=\"match-pre-absence-side\"><b>"+esc(label)+"</b>"+(matched===false&&!(rows&&rows.length)?"<small>Bu takımın Transfermarkt kadrosu eşleştirilemedi; eksik listesi gösterilemiyor.</small>":rows&&rows.length?rows.map(row=>{
     const suspended=row.status==="suspended";
     const mark=suspended?'<svg viewBox="0 0 16 20" aria-hidden="true"><rect x="2" y="1" width="12" height="18" rx="2" fill="#e64b4b"/></svg>':'<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#ed6a74"/><path d="M9 4v10M4 9h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
     return "<div class=\"match-pre-absence-player\">"+mark+"<span><b>"+esc(row.name)+"</b><small>"+esc((r=>suspended&&/^(Sakatlık|Hastalık|)$/.test(r)?"Cezalı":r||"Sakatlık")(trAbsenceReason(row.reason)))+"</small></span></div>";
   }).join(""):"<small>Bu takım için doğrulanmış eksik kaydı yok.</small>")+"</div>";
-  return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"match-pre-absence-grid\">"+side(m.teams.home.name,data.home||[])+side(m.teams.away.name,data.away||[])+"</div><small class=\"match-pre-absence-note\">Kaynak: Transfermarkt oyuncu sakatlık ve ceza kayıtları.</small></section>";
+  return "<section class=\"match-pre-absences\"><h3>Maç Önü Eksikler ve Cezalılar</h3><div class=\"match-pre-absence-grid\">"+side(m.teams.home.name,data.home||[],data.homeMatched)+side(m.teams.away.name,data.away||[],data.awayMatched)+"</div><small class=\"match-pre-absence-note\">Kaynak: Transfermarkt oyuncu sakatlık ve ceza kayıtları.</small></section>";
 }
 
 function stopPitchLiveStream(view){

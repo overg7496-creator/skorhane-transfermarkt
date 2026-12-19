@@ -145,17 +145,24 @@ async function crawl(page, base, label) {
     process.stderr.write(`[${label}] ${screen}/${tab}: ilk ${rec.firstMs} ms, veri ${rec.dataMs} ms, son ${rec.lastMs} ms, ${reqs.length} istek${actionError ? ' HATA ' + actionError : ''}\n`);
     return rec;
   }
-  const click = sel => async () => { const el = page.locator(sel).first(); await el.scrollIntoViewIfNeeded({ timeout: 4000 }); await el.click({ timeout: 4000 }); };
+  // Sekme satırı arka planda yeniden çizilirse (veri gelince innerHTML yenilenir) bulunan öğe DOM'dan kopabilir: bir kez yeniden bulunur.
+  const tap = async getEl => {
+    for (let attempt = 0; ; attempt++) {
+      try { const el = getEl(); await el.scrollIntoViewIfNeeded({ timeout: 4000 }); await el.click({ timeout: 4000 }); return; }
+      catch (e) { if (attempt >= 1 || !/not attached|detached/i.test(String(e && e.message))) throw e; await page.waitForTimeout(50); }
+    }
+  };
+  const click = sel => async () => tap(() => page.locator(sel).first());
   const back = async () => { const b = page.locator('#shBack'); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await page.waitForTimeout(250); } };
   const closeAll = async () => { for (let i = 0; i < 6 && await page.locator('#sheet').isVisible().catch(() => false); i++) await back(); };
   const tabsOf = async (sel) => page.$$eval(sel, bs => bs.filter(b => b.offsetParent !== null).map((b, i) => ({ i, text: b.innerText.trim().replace(/\s+/g, ' ').slice(0, 40) })));
   async function eachTab(screen, tabSel, scope, subSel) {
     const tabs = await tabsOf(tabSel);
     for (const t of tabs) {
-      await step(screen, t.text || 'sekme' + t.i, scope, async () => { const el = page.locator(tabSel).nth(t.i); await el.scrollIntoViewIfNeeded({ timeout: 4000 }); await el.click({ timeout: 4000 }); });
+      await step(screen, t.text || 'sekme' + t.i, scope, async () => tap(() => page.locator(tabSel).nth(t.i)));
       if (subSel) {
         const subs = (await tabsOf(subSel)).slice(1, 8); // ilk alt sekme zaten açık
-        for (const s of subs) await step(screen, (t.text || '') + ' › ' + s.text, scope, async () => { const el = page.locator(subSel).nth(s.i); await el.scrollIntoViewIfNeeded({ timeout: 4000 }); await el.click({ timeout: 4000 }); });
+        for (const s of subs) await step(screen, (t.text || '') + ' › ' + s.text, scope, async () => tap(() => page.locator(subSel).nth(s.i)));
       }
     }
   }
