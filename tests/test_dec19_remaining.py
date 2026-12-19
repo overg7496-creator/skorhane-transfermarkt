@@ -238,7 +238,9 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
         self.assertIn('"cache": { "enabled": true }', (ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
         self.assertIn("return withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);", self.src)
         self.assertNotIn('return json(res.body, 200, { "X-Cache": res.state });', self.src)
-        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 6)
+        # 7.: web sitesinin iç çağrı yakalaması (SITE_INTERNAL) aynı paylaşılan önbellek süresini sayfaya taşır.
+        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 7)
+        self.assertIn('if (SITE_INTERNAL.has(request)) { SITE_INTERNAL.set(request, res); return new Response(null', self.src)
         self.assertNotIn("no-cache, no-transform", self.src)  # canlı akış (SSE) önbelleğe girmemeli
         self.assertNotIn("cachedEdge", self.src)  # Cache API workers.dev'de etkisiz
         js = textwrap.dedent("""

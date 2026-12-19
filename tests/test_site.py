@@ -184,5 +184,24 @@ class SiteServiceWorkerTests(unittest.TestCase):
         self.assertTrue(r["manifest"]["maskable"])
 
 
+class DeploySmokeTests(unittest.TestCase):
+    def test_stats_smoke_accepts_worker_no_data_message_without_faking(self):
+        # #189 sonrası kural gereği istenmeyen API-Football hata metnini ezmez; Worker'ın "henüz yayımlamadı" mesajı
+        # dağıtım duman testinde uyarı sayılmalı (veri varmış gibi kabul edilmeden), dağıtımı kırmamalı.
+        import re
+        wf = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.yml").read_text(encoding="utf-8")
+        m = re.search(r"const policyBlocked = /(.+?)/i\.test", wf)
+        self.assertTrue(m)
+        msg = re.search(r'errorText\|\|"([^"]+)"', WORKER.read_text(encoding="utf-8")).group(1)
+        self.assertRegex(msg, re.compile(m.group(1), re.I))
+        self.assertIn("body.available !== true || count < 1", wf)
+
+    def test_site_smoke_and_lighthouse_steps(self):
+        wf = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("Smoke test website pages", wf)
+        self.assertIn("lighthouse@", wf)
+        self.assertNotIn("wrangler tail", wf)
+
+
 if __name__ == "__main__":
     unittest.main()
