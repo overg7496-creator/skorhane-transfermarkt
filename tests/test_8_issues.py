@@ -918,3 +918,34 @@ console.log(JSON.stringify({ok:ok&&ok.trophies.map(t=>[t.title,t.team,t.count,t.
         self.assertEqual(r["ok"], [["Süper Lig", "Galatasaray", 2, ""], ["Turkish Cup", "Galatasaray", None, "İkinci"], ["Süper Lig top scorer", "", 1, "Bireysel ödül"]])
         self.assertIsNone(r["bad"])
         self.assertTrue(r["noTeam"])
+
+
+class RefereeSearchDec19Tests(unittest.TestCase):
+    """Madde 11/20: arama ekranında Hakem türü; hakem araması ve profili Wikidata/Wikipedia'dan (API-Football kotası harcanmaz)."""
+
+    def test_worker_wikidata(self):
+        r = node_json("referee_wikidata.mjs", WORKER)
+        self.assertEqual(r["search"], [["Q1", "Halil Umut Meler", "Türkiye", "1986"]])
+        self.assertEqual(r["profile"]["born"], "1986-08-01")
+        self.assertEqual(r["profile"]["t"], ["2024 Avrupa Futbol Şampiyonası"])
+        self.assertIsNone(r["profile"]["height"])
+        self.assertFalse(r["notReferee"])
+        self.assertFalse(r["ambiguous"])
+        self.assertEqual(r["byName"], "Q1")
+        self.assertTrue(r["noAF"])
+
+    def test_client(self):
+        r = node_json("referee_search.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertIn("referee", r["types"])
+        self.assertEqual(r["examples"], 12)
+        self.assertEqual(r["rows"], ["Halil Umut Meler Türkiye · 1986 doğumlu · Hakem ›"])
+        self.assertTrue(r["oneRow"])
+        self.assertTrue(r["labelsFit"])
+        self.assertEqual(r["kind"], "referee")
+        self.assertEqual(r["profileCall"], "/referee-profile?qid=Q1")
+        self.assertIn("Doğum yeri İzmir", r["bio"])
+        self.assertNotIn("Uyruk Türkiye", r["bio"])
+        self.assertTrue(r["about"])
+        self.assertTrue(r["noZero"])
+        self.assertFalse(r["overflow"])

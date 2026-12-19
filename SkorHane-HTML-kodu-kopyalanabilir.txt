@@ -5682,10 +5682,10 @@ function matchRefereeStatsHTML(m,view){
   if(!name)return '<section class="match-referee-stats"><h3>Hakem İstatistikleri</h3><div class="empty">Bu maçın hakem bilgisi maç kaynağında yayımlanmamış.</div></section>';
   const data=view&&view.refereeStats;
   if(view&&view.refereeStatsLoading)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"empty\">"+esc(name)+" için geçmiş maç verileri yükleniyor…</div></section>";
-  if(!data||!data.available)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"empty\">"+esc(data&&data.message||"Hakemin geçmiş kart ve penaltı kayıtları henüz bulunamadı.")+"</div></section>";
+  if(!data||!data.available)return "<section class=\"match-referee-stats\"><h3>Hakem İstatistikleri</h3><button type=\"button\" class=\"match-referee-name\" data-referee-open=\""+esc(name)+"\">"+esc(name)+" ›</button><div class=\"empty\">"+esc(data&&data.message||"Hakemin geçmiş kart ve penaltı kayıtları henüz bulunamadı.")+"</div></section>";
   const matches=Number(data.eventMatches)||Number(data.matches)||0;
   const metric=(label,value)=>"<div><small>"+label+"</small><b>"+(value==null?"—":Number(value).toFixed(2))+"</b></div>";
-  return "<section class=\"match-referee-stats\"><div class=\"match-referee-head\"><h3>Hakem İstatistikleri</h3><span>"+matches+" maç örneği</span></div><div class=\"match-referee-name\">"+esc(name)+"</div><div class=\"match-referee-grid\">"+metric("Maç başı sarı kart",data.yellowPerMatch)+metric("Maç başı kırmızı kart",data.redPerMatch)+metric("Maç başı penaltı",data.penaltiesPerMatch)+"</div><small class=\"match-referee-source\">"+esc(data.sample||"API-Football hakem maç kayıtları")+"</small></section>";
+  return "<section class=\"match-referee-stats\"><div class=\"match-referee-head\"><h3>Hakem İstatistikleri</h3><span>"+matches+" maç örneği</span></div><button type=\"button\" class=\"match-referee-name\" data-referee-open=\""+esc(name)+"\">"+esc(name)+" ›</button><div class=\"match-referee-grid\">"+metric("Maç başı sarı kart",data.yellowPerMatch)+metric("Maç başı kırmızı kart",data.redPerMatch)+metric("Maç başı penaltı",data.penaltiesPerMatch)+"</div><small class=\"match-referee-source\">"+esc(data.sample||"API-Football hakem maç kayıtları")+"</small></section>";
 }
 async function loadMatchAbsences(view){
   if(!view||view!==cur||view.kind!=="match"||!view.data||view.matchCacheHydrated===false||view.absencesLoading||view.absencesLoaded||
@@ -8514,6 +8514,7 @@ const SEARCH_EXAMPLES={
   player:['Vlahovic','Trossard','Mason Greenwood','Oğuz Aydın','Muhammed Salah','Dju','Victor Osimhen','Rafael Leao','Batrakov','Cristiano Ronaldo','Lionel Messi','Arda Güler','Kenan Yıldız','Lamine Yamal','Mbappe','Harry Kane'],
   team:['Fenerbahçe','Galatasaray','Beşiktaş','Trabzonspor','Real Madrid','Barcelona','Manchester City','Arsenal','Liverpool','Bayern Münih','Borussia Dortmund','Inter','Milan','Juventus','Paris Saint-Germain','Atletico Madrid','Ajax','Porto','Göztepe'],
   league:['Süper Lig','TFF 1. Lig','Premier League','La Liga','Bundesliga','Serie A','Ligue 1','UEFA Şampiyonlar Ligi','UEFA Avrupa Ligi','UEFA Konferans Ligi','Eredivisie','Liga Portugal','Brezilya Serie A','Suudi Pro Lig','Belçika Pro Lig'],
+  referee:['Halil Umut Meler','Cüneyt Çakır','Arda Kardeşler','Pierluigi Collina','Szymon Marciniak','Anthony Taylor','Clément Turpin','Daniele Orsato','Michael Oliver','Felix Zwayer','Danny Makkelie','Slavko Vinčić'],
   coach:['Jose Mourinho','Pep Guardiola','Mikel Arteta','Arne Slot','Carlo Ancelotti','Hansi Flick','Xabi Alonso','Simone Inzaghi','Luis Enrique','Vincent Kompany','Fatih Terim','Okan Buruk','Sergen Yalçın','Şenol Güneş','İsmail Kartal'],
 };
 const SEARCH_TYPE_ICONS={
@@ -8523,7 +8524,7 @@ const SEARCH_TYPE_ICONS={
   league:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v3c0 4-1.5 6-4 6s-4-2-4-6zM8 5H4v2c0 3 2 4 5 4M16 5h4v2c0 3-2 4-5 4M12 12v5M8 21h8M10 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   referee:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h7v5H5zM12 7h5l3 3-3 3h-5M9 10v9M6 19h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>'
 };
-const ST_TYPES=[['player','Futbolcu'],['coach','Teknik Direktör'],['team','Takım'],['league','Ligler'],['match','Maçlar']];
+const ST_TYPES=[['player','Futbolcu'],['coach','Teknik Direktör'],['team','Takım'],['league','Ligler'],['referee','Hakem'],['match','Maçlar']];
 SEARCH_TYPE_ICONS.match='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 7.5 3.6 2.6-1.4 4.2H9.8l-1.4-4.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 // Madde 12 (18 Ara): ana sayfadaki sürekli açık arama kutusu kaldırıldı; seçili günün maçlarında arama artık arama ekranındaki
 // "Maçlar" türünde ve sunucuya istek yapmadan (yüklü liste üzerinde) yapılır.
@@ -8600,7 +8601,7 @@ function searchQuickPicksHTML(type){
     const half=Math.ceil(names.length/2),left=names.slice(0,half),right=names.slice(half);
     return '<section class="search-quick-section search-player-showcase"><div class="search-quick-heading">Örnek futbolcular</div><div class="search-player-showcase-grid"><div class="search-player-showcase-column">'+left.map(searchShowcasePlayerCard).join('')+'</div><div class="search-player-showcase-column">'+right.map(searchShowcasePlayerCard).join('')+'</div></div></section>';
   }
-  const heading={coach:'Örnek teknik direktörler',team:'Örnek takımlar',league:'Örnek ligler'}[type]||'Örnekler';
+  const heading={coach:'Örnek teknik direktörler',team:'Örnek takımlar',league:'Örnek ligler',referee:'Örnek hakemler'}[type]||'Örnekler';
   return '<section class="search-quick-section search-entity-showcase"><div class="search-quick-heading">'+heading+'</div><div class="search-entity-showcase-grid">'+names.map(name=>searchShowcaseEntityCard(type,name)).join('')+'</div></section>';
 }
 async function loadSearchShowcasePlayers(view){
@@ -8701,29 +8702,49 @@ document.addEventListener('click',e=>{
     renderSearch();doSearch();
   }
 });
+// Madde 20 (19 Ara): hakem profili. Kimlik bilgileri ve özgeçmiş Wikidata/Wikipedia'dan (ücretsiz), kart istatistikleri ayrı
+// bölümde ve yalnız kaynak verirse gösterilir. Bilinmeyen alan boş kalır; sıfır yazılmaz.
 function openRefereeProfile(item){
   const name=String(item&&item.name||"").trim();if(!name)return;
-  showSheet();cur={kind:"referee",name,id:String(item.id||""),data:null,loading:true,prev:cur};
+  const qid=/^Q\d+$/.test(String(item&&item.qid||item&&item.id||''))?String(item.qid||item.id):'';
+  showSheet();cur={kind:"referee",name,qid,photo:item&&item.photo||'',profile:null,profileLoading:true,data:null,loading:true,prev:cur};
   renderRefereeProfile();
+  const my=cur;
+  api("/referee-profile?"+new URLSearchParams(qid?{qid}:{name}).toString(),15000).then(r=>{if(cur!==my)return;my.profile=r||null;}).catch(()=>{if(cur===my)my.profile={available:false,message:"Hakem bilgisi şu anda alınamadı."};}).finally(()=>{if(cur!==my)return;my.profileLoading=false;renderRefereeProfile();});
   api("/referee-stats?name="+encodeURIComponent(name)).then(result=>{
-    if(!cur||cur.kind!=="referee"||cur.name!==name)return;
-    cur.data=result||{available:false,message:"Hakem verisi bulunamadı."};cur.loading=false;renderRefereeProfile();
+    if(cur!==my)return;my.data=result||{available:false,message:"Hakem verisi bulunamadı."};
   }).catch(error=>{
-    if(!cur||cur.kind!=="referee"||cur.name!==name)return;
-    cur.data={available:false,message:error&&error.message||"Hakem verisi alınamadı."};cur.loading=false;renderRefereeProfile();
-  });
+    if(cur!==my)return;my.data={available:false,message:"Kart ve penaltı istatistikleri şu anda alınamadı."};
+  }).finally(()=>{if(cur!==my)return;my.loading=false;renderRefereeProfile();});
+}
+function refereeAgeText(born){
+  const m=String(born||'').match(/^(\d{4})(?:-(\d{2})-(\d{2}))?$/);if(!m)return '';
+  if(!m[2])return m[1];
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3])),now=new Date();let age=now.getUTCFullYear()-d.getUTCFullYear();
+  if(now.getUTCMonth()<d.getUTCMonth()||(now.getUTCMonth()===d.getUTCMonth()&&now.getUTCDate()<d.getUTCDate()))age--;
+  return d.toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})+' ('+age+' yaşında)';
 }
 function renderRefereeProfile(){
   if(!cur||cur.kind!=="referee")return;
-  $("#shTitle").textContent=cur.name;
-  const data=cur.data;
-  let body='<section class="referee-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+SEARCH_TYPE_ICONS.referee+'</div><div><h2>'+esc(cur.name)+'</h2><small>Hakem profili</small></div></div>';
-  if(cur.loading)body+='<div class="empty">Hakem maç ve kart istatistikleri yükleniyor…</div>';
-  else if(!data||!data.available)body+='<div class="empty">'+esc(data&&data.message||"Hakem geçmişi henüz bulunamadı.")+'</div>';
+  const pr=cur.profile&&cur.profile.available?cur.profile:null,name=pr&&pr.name||cur.name;
+  $("#shTitle").textContent=name;
+  const photo=pr&&pr.photo||cur.photo;
+  const pic=/^https:\/\//.test(photo||'')?'<img src="'+esc(photo)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">':SEARCH_TYPE_ICONS.referee;
+  let body='<section class="referee-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+pic+'</div><div><h2>'+esc(name)+'</h2><small>'+esc(['Hakem',pr&&pr.country?trC(pr.country):''].filter(Boolean).join(' · '))+'</small></div></div>';
+  if(cur.profileLoading)body+='<div class="empty">Hakem bilgileri yükleniyor…</div>';
+  else if(!pr)body+='<div class="empty">'+esc(cur.profile&&cur.profile.message||"Bu hakem için kimlik bilgisi bulunamadı.")+'</div>';
   else{
-    body+='<div class="referee-profile-grid"><div><small>İncelenen maç</small><b>'+Number(data.matches||0)+'</b></div><div><small>Maç başı sarı kart</small><b>'+(data.yellowPerMatch==null?"—":Number(data.yellowPerMatch).toFixed(2))+'</b></div><div><small>Maç başı kırmızı kart</small><b>'+(data.redPerMatch==null?"—":Number(data.redPerMatch).toFixed(2))+'</b></div><div><small>Maç başı penaltı</small><b>'+(data.penaltiesPerMatch==null?"—":Number(data.penaltiesPerMatch).toFixed(2))+'</b></div></div><div class="match-referee-source">'+esc(data.sample||"API-Football kaynak kayıtları")+'</div>';
+    const rows=[['Doğum tarihi',refereeAgeText(pr.born)],['Ölüm tarihi',pr.died?refereeAgeText(pr.died).replace(/ \(.*\)$/,''):''],['Doğum yeri',pr.birthPlace],['Ülke',pr.country?trC(pr.country):''],['Uyruk',(()=>{const c=(pr.citizenship||[]).map(trC);return c.length===1&&pr.country&&c[0]===trC(pr.country)?'':c.join(', ')})()],['Boy',pr.heightCm?pr.heightCm+' cm':'']].filter(r=>r[1]);
+    if(rows.length)body+='<div class="referee-bio">'+rows.map(r=>'<div><small>'+esc(r[0])+'</small><b>'+esc(r[1])+'</b></div>').join('')+'</div>';
+    if(pr.about)body+='<div class="referee-about"><p>'+esc(pr.about)+'</p>'+(pr.wikiUrl?'<a href="'+esc(pr.wikiUrl)+'" target="_blank" rel="noopener">Wikipedia'+(pr.aboutLang==='en'?' (İngilizce)':'')+'</a>':'')+'</div>';
+    if(pr.tournaments&&pr.tournaments.length)body+='<div class="referee-tournaments"><h3>Görev aldığı turnuvalar</h3><div class="referee-chips">'+pr.tournaments.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div><small>Kaynak: Wikidata</small></div>';
   }
-  body+='</section>';$("#shBody").innerHTML=body;
+  const data=cur.data;
+  body+='<div class="referee-stats"><h3>Kart ve penaltı istatistikleri</h3>';
+  if(cur.loading)body+='<div class="empty">Yükleniyor…</div>';
+  else if(!data||!data.available)body+='<div class="empty">'+esc(data&&data.message||"Bu hakemin kart ve penaltı kayıtları kaynakta bulunamadı.")+'</div>';
+  else body+='<div class="referee-profile-grid"><div><small>İncelenen maç</small><b>'+Number(data.matches||0)+'</b></div><div><small>Maç başı sarı kart</small><b>'+(data.yellowPerMatch==null?"—":Number(data.yellowPerMatch).toFixed(2))+'</b></div><div><small>Maç başı kırmızı kart</small><b>'+(data.redPerMatch==null?"—":Number(data.redPerMatch).toFixed(2))+'</b></div><div><small>Maç başı penaltı</small><b>'+(data.penaltiesPerMatch==null?"—":Number(data.penaltiesPerMatch).toFixed(2))+'</b></div></div><div class="match-referee-source">'+esc(data.sample||"API-Football kaynak kayıtları")+'</div>';
+  body+='</div></section>';$("#shBody").innerHTML=body;
 }
 // Kök neden ("Failed to fetch"): karşılaştırma araması yalnız çok kaynaklı /search ucuna gidiyordu. Bu uç dış sağlayıcıları
 // (API-Football günlük sınırı dolu, ESPN, TheSportsDB) bekliyor, çoğu aramada ~1,5 sn sürüyor ve tek denemeliydi; mobil ağda
@@ -9073,13 +9094,14 @@ function renderSearch(){
     coach:['Teknik Direktör Arama','Teknik direktörün adı veya soyadıyla ara; sonuçlar teknik direktör profiline açılır.','Teknik direktör adı…'],
     team:['Takım Arama','Takım adı, kısaltma veya şehirle ara. Aynı adlı takımlar ülke ve ligle ayrılır.','Takım adı veya şehir…'],
     league:['Lig Arama','Lig adı veya ülkeyle ara (ör. "Süper Lig", "İngiltere", "Bundesliga").','Lig adı veya ülke…'],
+    referee:['Hakem Arama','Hakemin adı veya soyadıyla ara. Bilgiler Wikidata ve Wikipedia\'dan gelir.','Hakem adı veya soyadı…'],
     match:['Maç Arama',(()=>{const d=state.date instanceof Date?state.date.toLocaleDateString('tr-TR',{day:'numeric',month:'long'}):'';return (d?d+' tarihli':'Seçili günün')+' maçlarında takım, lig veya ülke ara.'})(),'Takım, lig veya ülke…']}[T]||['Arama','',''];
   const head=$('#psh');if(head)head.innerHTML='<b>'+esc(info[0])+'</b><small>'+esc(info[1])+'</small>';
   const input=$('#psq');if(input)input.placeholder=info[2]||((labels[T]||'Arama')+' adı yazmaya başla…');
   const clr=$('#psclr');if(clr)clr.hidden=!cur.q;
   const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML();
   $('#pst').innerHTML='<div class="search-type-grid">'+ST_TYPES.map(([k,l])=>'<button type="button" class="search-type-btn '+(T===k?'on':'')+'" data-st="'+k+'" title="'+l+'" aria-label="'+l+'">'+SEARCH_TYPE_ICONS[k]+'<small>'+l+'</small></button>').join('')+'</div>'+showcase;
-  const nm={player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig',match:'maç'}[T];
+  const nm={player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig',referee:'hakem',match:'maç'}[T];
   let h;
   if(cur.loading&&cur.items==null)h='<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Aranıyor…</b><small>"'+esc(cur.q)+'" için sonuçlar getiriliyor.</small></div>';
   else if(cur.err&&!cur.items?.length)h='<div class="ps2-state err"><b>Arama şu anda tamamlanamadı.</b><small>Bağlantını kontrol edip tekrar dene.</small><button type="button" class="btn" data-ps-retry>Tekrar dene</button></div>';
@@ -9090,7 +9112,7 @@ function renderSearch(){
       return `<div class="pr ps2-row ps2-match" data-pr="${i}"><span class="ps2-match-time${lv?' live':''}">${time}</span><div class="ps2-meta"><b>${esc(m.teams.home.name)} <span class="ps2-match-score">${g.home==null?'–':g.home+' - '+g.away}</span> ${esc(m.teams.away.name)}</b><small>${esc([t.country,t.name].filter(Boolean).join(' · '))}</small></div></div>`;}).join('');
   else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';
     // Görev 12: sonuç kartı ad, takım/kulüp, mevki ve ülkeyi ayrı satırlarda gösterir (bilgi kaynakta yoksa boş bırakılır).
-    const meta=T==='player'?[p.team?trTeam(p.team):'',p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[p.team?trTeam(p.team):'','Teknik direktör']:T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
+    const meta=T==='referee'?[country?trC(country):'',p.born?p.born+' doğumlu':'','Hakem'].filter(Boolean):T==='player'?[p.team?trTeam(p.team):'',p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[p.team?trTeam(p.team):'','Teknik direktör']:T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
     if(T==='player')return `<div class="pr player-search-row ps2-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta ps2-meta"><b>${esc(trPlayerName(p.name))}</b><small>${esc(meta.join(' · ')||country||'')}</small>${country&&meta.length?`<em>${esc(trC(country))}</em>`:''}</div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`;
     return `<div class="pr ps2-row" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div class="ps2-meta"><b>${esc(T==='team'?trTeam(p.name):p.name)}</b><small>${esc(meta.join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`;
     return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
@@ -9181,6 +9203,7 @@ async function doSearch(){
       if(candidate&&cur===my){
         if(type==='team')openTeam(JSON.stringify([candidate.id||'',candidate.code||'',candidate.name,trTeam(candidate.name),candidate.tsdb||'',candidate.af||'']));
         else if(type==='league')openLeague(candidate.name,candidate.code,candidate);
+        else if(type==='referee')openRefereeProfile(candidate);
         else openPlayer(type==='coach'?{...candidate,role:'coach'}:candidate);
         return;
       }
@@ -11413,6 +11436,8 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-scout-lg-apply]')&&cur&&cur.kind==='scout'){clearTimeout(scoutApplyTimer);applyScoutLeagueSelection(cur);return;}
   const scoutPositionClear=e.target.closest('[data-scout-position-clear]');
   if(scoutPositionClear&&cur&&cur.kind==='scout'){cur.positions=[];renderScouting();return;}
+  const refOpen=e.target.closest('[data-referee-open]');
+  if(refOpen){e.preventDefault();openRefereeProfile({name:refOpen.dataset.refereeOpen||''});return;}
   const sample=e.target.closest('[data-search-sample]');
   if(sample&&cur&&cur.kind==='search'){
     // Hazır (önceden çözülmüş) örnek: arama beklemeden profil anında açılır.
@@ -11422,6 +11447,7 @@ document.addEventListener('click',e=>{
     if(staticCode){e.preventDefault();openLeague(sName,staticCode);return;}
     if(hit&&sType==='team'){e.preventDefault();openTeam(JSON.stringify([hit.id||'',hit.code||'',hit.name,trTeam(hit.name),hit.tsdb||'',hit.af||'']));return;}
     if(hit&&sType==='coach'){e.preventDefault();openPlayer({...hit,role:'coach'});return;}
+    if(hit&&sType==='referee'){e.preventDefault();openRefereeProfile(hit);return;}
     if(sType==='team'){
       const tc=PITCH_TEAM_LEAGUES[pitchClientTeamKey(sName)];
       if(tc){e.preventDefault();openTeam(JSON.stringify(['',tc,sName,sName]));return;}
@@ -11643,7 +11669,29 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .compare-metric-row:last-child{border-bottom:0}.compare-metric-row span{text-align:left;color:var(--mut);font-weight:700}.compare-metric-row b{font-weight:850}
 
 /* Search category icons, short-list examples and personal shelf */
-#shBody .search-type-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 8px 6px}
+#shBody .search-type-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:12px 8px 6px}
+#shBody .search-type-btn{height:auto;min-height:54px;padding:6px 2px;gap:3px;align-content:center}
+#shBody .search-type-btn small{white-space:normal;text-align:center;font-size:9.5px;line-height:1.1;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.referee-profile{padding:12px 12px 24px;display:flex;flex-direction:column;gap:14px}
+.referee-profile-head{display:flex;align-items:center;gap:14px}
+.referee-profile-avatar{width:76px;height:76px;border-radius:50%;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--mut)}
+.referee-profile-avatar img{width:100%;height:100%;object-fit:cover;object-position:top}
+.referee-profile-avatar svg{width:34px;height:34px}
+.referee-profile-head h2{margin:0;font-size:20px;line-height:1.2}
+.referee-profile-head small{color:var(--mut);font-size:13px}
+.referee-bio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.referee-bio>div,.referee-profile-grid>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.referee-bio small,.referee-profile-grid small{color:var(--mut);font-size:11px}
+.referee-bio b{font-size:13.5px;line-height:1.3;overflow-wrap:anywhere}
+.referee-about{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.referee-about p{margin:0 0 8px;font-size:13.5px;line-height:1.55}
+.referee-about a{color:var(--acc);font-size:12px;font-weight:700;text-decoration:none}
+.referee-tournaments h3,.referee-stats h3{margin:0 0 8px;font-size:15px}
+.referee-chips{display:flex;flex-wrap:wrap;gap:6px}
+.referee-chips span{font-size:12px;padding:5px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.referee-tournaments>small{display:block;margin-top:6px;color:var(--mut);font-size:11px}
+.referee-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.referee-profile-grid b{font-size:18px}
 #shBody .search-type-btn{min-width:0;height:48px;display:grid;place-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--mut)}
 #shBody .search-type-btn svg{width:23px;height:23px}
 #shBody .search-type-btn.on{color:var(--acc);border-color:var(--acc);background:rgba(30,180,90,.12);box-shadow:inset 0 0 0 1px rgba(30,180,90,.15)}
@@ -11677,7 +11725,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .match-pressure-empty{padding:14px 4px;color:var(--mut);font-size:11px}
 .match-referee-stats,.match-pre-absences{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
 .match-referee-head>span{color:var(--mut);font-size:10px}
-.match-referee-name{font-size:12px;font-weight:800;margin:5px 0 10px}
+.match-referee-name{font-size:12px;font-weight:800;margin:5px 0 10px;display:block;background:none;border:0;padding:0;color:var(--acc);text-align:left;cursor:pointer}
 .match-referee-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .match-referee-grid>div{padding:9px 5px;border-radius:9px;background:var(--bg);text-align:center}
 .match-referee-grid small{display:block;min-height:26px;color:var(--mut);font-size:9px;line-height:1.25}
@@ -11723,7 +11771,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
   #shBody .pitch .pp .dot{width:clamp(32px,8.5vw,40px)!important;height:clamp(32px,8.5vw,40px)!important}
   #shBody .pitch .pp .pn{font-size:7px!important;max-width:100%!important}
   #shBody .search-type-grid{gap:5px;padding:10px 4px}
-  #shBody .search-type-btn{height:43px}
+  #shBody .search-type-btn{height:auto;min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){
   .sk-compare-overlay,.sk-compare-dialog,#shBody .search-quick-chip,#shBody .profile-compare-btn{animation:none!important;transition:none!important}
