@@ -6,7 +6,10 @@ fs.writeFileSync(f,fs.readFileSync(process.argv[2],'utf8')+'\nexport { wikidataR
 const ref=(id,label,extra={})=>({id,labels:{tr:{value:label}},claims:{P106:[{mainsnak:{datavalue:{value:{id:'Q859528'}}}}],P1532:[{mainsnak:{datavalue:{value:{id:'Q43'}}}}],P569:[{mainsnak:{datavalue:{value:{time:'+1986-08-01T00:00:00Z',precision:11}}}}],...extra},sitelinks:{trwiki:{title:label}}});
 const ENT={Q1:ref('Q1','Halil Umut Meler',{P1344:[{mainsnak:{datavalue:{value:{id:'Q50'}}}}]}),Q2:{id:'Q2',labels:{tr:{value:'Halil Meler'}},claims:{P106:[{mainsnak:{datavalue:{value:{id:'Q937857'}}}}]}},
   Q3:ref('Q3','Ali Yılmaz'),
-  Q10:{id:'Q10',labels:{tr:{value:'Arda Güler'}},claims:{P106:[{mainsnak:{datavalue:{value:{id:'Q937857'}}}}],P569:[{mainsnak:{datavalue:{value:{time:'+2005-02-25T00:00:00Z',precision:11}}}}],P19:[{mainsnak:{datavalue:{value:{id:'Q60'}}}}],P2048:[{mainsnak:{datavalue:{value:{amount:'+1.76',unit:'http://www.wikidata.org/entity/Q11573'}}}}]},sitelinks:{trwiki:{title:'Arda Güler'}}},
+  Q10:{id:'Q10',labels:{tr:{value:'Arda Güler'}},claims:{P106:[{mainsnak:{datavalue:{value:{id:'Q937857'}}}}],P569:[{mainsnak:{datavalue:{value:{time:'+2005-02-25T00:00:00Z',precision:11}}}}],P19:[{mainsnak:{datavalue:{value:{id:'Q60'}}}}],P2048:[{mainsnak:{datavalue:{value:{amount:'+1.76',unit:'http://www.wikidata.org/entity/Q11573'}}}}],
+    P166:[{mainsnak:{datavalue:{value:{id:'Q70'}}},qualifiers:{P585:[{datavalue:{value:{time:'+2024-01-01T00:00:00Z',precision:9}}}]}},{mainsnak:{datavalue:{value:{id:'Q71'}}},rank:'deprecated'}],
+    P54:[{mainsnak:{datavalue:{value:{id:'Q81'}}},qualifiers:{P580:[{datavalue:{value:{time:'+2023-07-01T00:00:00Z',precision:11}}}]}},{mainsnak:{datavalue:{value:{id:'Q80'}}},qualifiers:{P580:[{datavalue:{value:{time:'+2021-01-01T00:00:00Z',precision:9}}}],P582:[{datavalue:{value:{time:'+2023-01-01T00:00:00Z',precision:9}}}],P1350:[{datavalue:{value:{amount:'+51'}}}],P1351:[{datavalue:{value:{amount:'+9'}}}]}}]},sitelinks:{trwiki:{title:'Arda Güler'}}},
+  Q70:{id:'Q70',labels:{tr:{value:'Golden Boy'}}},Q71:{id:'Q71',labels:{tr:{value:'Yanlış Ödül'}}},Q80:{id:'Q80',labels:{tr:{value:'Fenerbahçe'}}},Q81:{id:'Q81',labels:{tr:{value:'Real Madrid'}}},
   Q11:{id:'Q11',labels:{tr:{value:'Arda Güler'}},claims:{P106:[{mainsnak:{datavalue:{value:{id:'Q937857'}}}}],P569:[{mainsnak:{datavalue:{value:{time:'+1990-01-01T00:00:00Z',precision:11}}}}]},sitelinks:{}},
   Q60:{id:'Q60',labels:{tr:{value:'Ankara'}}},Q4:ref('Q4','Ali Yılmaz'),Q43:{id:'Q43',labels:{tr:{value:'Türkiye'}}},Q50:{id:'Q50',labels:{tr:{value:'2024 Avrupa Futbol Şampiyonası'}}}};
 const seen=[];
@@ -26,6 +29,7 @@ out.notReferee=(await w.wikidataRefereeProfile('Q2','')).available;
 out.ambiguous=(await w.wikidataRefereeProfile('','Ali Yılmaz')).available;
 out.byName=(await w.wikidataRefereeProfile('','Halil Umut Meler')).qid||null;
 const pb=await w.wikidataPlayerBio('Arda Güler','2005-02-25');
+out.awards=pb.awards;out.clubs=pb.clubs;
 out.playerBio={m:pb.matched,qid:pb.qid,bp:pb.birthPlace,h:pb.heightCm,lang:pb.aboutLang,by:pb.verifiedBy};
 out.playerWrongBirth=(await w.wikidataPlayerBio('Arda Güler','2001-01-01')).matched;
 out.playerNoBirthAmbiguous=(await w.wikidataPlayerBio('Arda Güler','')).matched;

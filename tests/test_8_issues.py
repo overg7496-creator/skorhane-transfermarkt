@@ -960,6 +960,9 @@ class PlayerWikiBioDec19Tests(unittest.TestCase):
         self.assertFalse(r["playerWrongBirth"])
         self.assertFalse(r["playerNoBirthAmbiguous"])
         self.assertFalse(r["refereeAsPlayer"])
+        self.assertEqual(r["awards"], [{"id": "Q70", "title": "Golden Boy", "years": ["2024"], "count": 1}])
+        self.assertEqual([c["team"] for c in r["clubs"]], ["Fenerbahçe", "Real Madrid"])
+        self.assertIsNone(r["clubs"][1]["apps"])
 
     def test_client(self):
         r = node_json("player_wiki_bio.js", HTML)
@@ -969,3 +972,7 @@ class PlayerWikiBioDec19Tests(unittest.TestCase):
         self.assertIn("Doğum Yeri Ankara", r["kv"])
         self.assertIn("Boy 1,75 m", r["kv"])
         self.assertIn("Arda Güler Türk futbolcudur.", r["about"])
+        self.assertEqual(r["awards"], ["🏅 Golden Boy 2024", "🏅 Ayın Oyuncusu Yıl bilgisi kaynakta yok"])
+        self.assertEqual(r["clubs"][0], "⇄ Fenerbahçe 2021 – 2023 · 51 maç · 9 gol")
+        self.assertEqual(r["clubs"][1], "⇄ Real Madrid 2023 – devam")
+        self.assertEqual(r["calls"], 1)

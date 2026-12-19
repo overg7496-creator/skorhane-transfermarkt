@@ -10378,7 +10378,7 @@ async function loadPlayerWikiBio(view){
   view.wikiBioLoading=true;
   try{const r=await api('/player-wiki-bio?'+new URLSearchParams(born?{name,born}:{name}).toString(),15000);if(cur!==view)return;view.wikiBio=r&&r.matched?r:null;}
   catch(_){if(cur===view)view.wikiBio=null;}
-  finally{if(cur===view){view.wikiBioLoading=false;view.wikiBioLoaded=true;if(view.tab==='profil')renderPlayer();}}
+  finally{if(cur===view){view.wikiBioLoading=false;view.wikiBioLoaded=true;if(['profil','basarilar','transferler'].includes(view.tab))renderPlayer();}}
 }
 async function loadPlayerInjuryArchive(view){
   if(!view||view.kind!=='player'||view.injuryArchiveLoading||view.injuryArchiveLoaded)return;
@@ -10741,6 +10741,11 @@ function playerHTML(it,j,loadingStats,tab,f){
     else if(cur.playerAchievementsError)h+='<div class="empty">'+esc(cur.playerAchievementsError)+'<br><button type="button" class="data-lab-secondary" data-player-achievement-retry>Tekrar dene</button></div>';
     else h+='<div class="empty">'+esc(j.achievementMessage||'Bu oyuncu için doğrulanmış kupa veya bireysel ödül kaydı kaynaklarda bulunamadı. Veri uydurulmaz.')+'</div>';
     h+='</section>';
+    // Madde 18 (19 Ara): Wikidata bireysel ödülleri (P166). Kayıt doğum tarihiyle doğrulanır; yıl yoksa yalnız ödül adı yazılır.
+    if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
+    const wbA=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.awards)?cur.wikiBio.awards:[];
+    if(wbA.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Bireysel Ödüller</b><small>Wikidata ödül kayıtları</small></div><div class="player-honours-list">'+wbA.map(a=>'<article class="player-history-row player-honour-row"><span class="player-history-mark honour-mark">🏅</span><div><b>'+esc(a.title)+'</b><small>'+esc(a.years.length?a.years.join(', '):'Yıl bilgisi kaynakta yok')+'</small></div><strong>'+(a.years.length>1?esc(a.years.length+'×'):'')+'</strong></article>').join('')+'</div></section>';
+    else if(cur&&cur.wikiBioLoading)h+='<div class="empty"><small>Wikidata ödül kayıtları yükleniyor…</small></div>';
     h+='<section class="player-history-section"><div class="player-summary-title"><b>Kariyer İstatistikleri</b><small>Sezon kayıtlarının toplamı · kupa sayısı değildir</small></div><div class="player-career-milestones">'+[['Maç',careerMatches],['Gol',careerGoals],['Asist',careerAssists]].map(([label,value])=>'<div><b>'+(value==null?'—':Number(value).toLocaleString('tr-TR'))+'</b><small>'+label+'</small></div>').join('')+'</div></section>';
     const nationalRows=Array.isArray(j.nationalCareer)?j.nationalCareer:Array.isArray(nat)?nat:[];
     if(nationalRows.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Milli Takım Kariyeri</b><small>Kaynakta bulunan milli takım kayıtları</small></div>'+nationalRows.slice(0,15).map(row=>'<article class="player-history-row">'+(countryFlagUrl(row.team||row.country||row.national_team)?'<img class="career-nat-flag" src="'+esc(countryFlagUrl(row.team||row.country||row.national_team))+'" alt="" loading="lazy">':'<span class="player-history-mark">🌍</span>')+'<div><b>'+esc(row.team||row.country||row.national_team||row.competition||'Milli takım')+'</b><small>'+esc([row.season||row.year||'',row.matches!=null?row.matches+' maç':'',row.goals!=null?row.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+'</section>';
@@ -10776,6 +10781,13 @@ function playerHTML(it,j,loadingStats,tab,f){
     if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+avatarT(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.from||'Bilinmeyen takım'))+'</b><span>→</span>'+avatarT(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'<b>'+esc(trTeam(x.to||'Bilinmeyen takım'))+'</b></div><small>'+esc([playerHistoryDate(x.date||'Tarih yok'),x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee">'+esc(x.fee||'—')+'</div></article>').join('');
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış transfer kaydı bulunamadı.':'Transfer kaydı henüz alınmadı.'))+'</div>';
     h+='</section>';
+    // Madde 32 (19 Ara): Transfermarkt'ta transfer kaydı yoksa Wikidata kulüp geçmişi (P54; yıllar, maç ve gol yalnız kaynakta varsa).
+    if(!transfers.length){
+      if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
+      const clubs=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.clubs)?cur.wikiBio.clubs:[];
+      if(clubs.length)h+='<section class="player-history-section"><div class="player-summary-title"><b>Kulüp Geçmişi</b><small>Wikidata kayıtları · transfer bedeli içermez</small></div>'+clubs.map(c=>'<article class="player-history-row"><span class="player-history-mark transfer-mark">'+(c.national?'🏳':'⇄')+'</span><div><b>'+esc(c.team)+'</b><small>'+esc([c.from||c.to?(c.from||'?')+' – '+(c.to||'devam'):'Tarih bilgisi yok',c.apps!=null?c.apps+' maç':'',c.goals!=null?c.goals+' gol':''].filter(Boolean).join(' · '))+'</small></div></article>').join('')+'</section>';
+      else if(cur&&cur.wikiBioLoading)h+='<div class="empty"><small>Wikidata kulüp geçmişi yükleniyor…</small></div>';
+    }
   }else if(tab==='piyasa'&&!coach){
     const history=(Array.isArray(j.marketValueHistory)?j.marketValueHistory:[]).slice().sort((a,b)=>String(b.date||b.valuation_date||b.valuationDate||'').localeCompare(String(a.date||a.valuation_date||a.valuationDate||'')));
     const formatMarketValue=value=>{
