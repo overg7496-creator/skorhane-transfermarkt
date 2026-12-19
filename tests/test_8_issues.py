@@ -1006,3 +1006,18 @@ class LeagueWinnersWikidataDec19Tests(unittest.TestCase):
         self.assertTrue(r["usesQid"])
         self.assertEqual(r["seasons"], [[2023, "Galatasaray"], [2010, "A Takımı"], [1959, "Fenerbahçe"]])
         self.assertFalse(r["noMap"])
+
+
+class ArchiveChampionsDec19Tests(unittest.TestCase):
+    """Madde 25: arşiv ekranında şampiyonlar kartı; tek yıllık turnuvalarda sezon etiketi tek yıl."""
+
+    def test_client(self):
+        r = node_json("archive_champions.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["list"], ["1 Galatasaray 3", "2 Fenerbahçe 1", "3 Beşiktaş JK 1"])
+        self.assertEqual(r["sub"], "5 sezon · 1959/60 – 2025/26")
+        self.assertIn("Wikidata", r["note"])
+        self.assertEqual((r["wc"], r["lig"], r["nations"]), ("2022", "2022/23", "2024"))
+        self.assertFalse(r["overflow"])
+        self.assertEqual(r["opened"], ["Süper Lig", "tur.1"])
+        self.assertEqual(r["tab"], "tarihce")
