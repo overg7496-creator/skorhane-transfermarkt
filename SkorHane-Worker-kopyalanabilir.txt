@@ -541,7 +541,7 @@ async function apiFootballTurkeyLowerDivisionFixturesForDay(env,date){
   const results=await Promise.all(Object.entries(divisions).map(async([id,division])=>{
     try{
       const todayTR=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
-      const ttl=date===todayTR?8:date<todayTR?3600:900;
+      const ttl=date===todayTR?120:date<todayTR?3600:900;
       const result=await cached("af-lower-division-fixtures-day:v2:"+id+":"+year+":"+date,async()=>({
         body:await apiFootballJSON(env,"/fixtures",{league:id,season:String(year),date:String(date)}),ttl
       }));
@@ -1378,6 +1378,236 @@ async function wikidataRefereeProfile(qidIn, nameIn) {
     sources: ["Wikidata"].concat(about ? ["Wikipedia (" + about.lang + ")"] : [])
   };
 }
+// ---------- Madde 47 (19 Ara): basketbol takım ve oyuncu profilleri, maç detayı (çeyrek skorları) ----------
+// Kaynaklar: SportScore (takım ülkesi + kadro, maç detayı; günlük basketbol koruması 7.500 — ssGet içinde sayılır),
+// Wikidata (kimlik; CC0) ve Wikipedia (özet ve "Honours"; CC BY-SA). Kimlik kuralları:
+//  • Takım: Wikidata kaydı "basketbol takımı" (P31 = Q13393265) olmalı, ülkesi (P17) SportScore'un bildirdiği ülkeyle tutmalı
+//    ve adı (sponsor ekleri ayıklanmış hâliyle) eşleşmeli. Eşit puanlı birden fazla aday kalırsa profil gösterilmez.
+//  • Oyuncu: Wikidata kaydı "basketbolcu" (P106 = Q3665646) olmalı ve ad birebir tutmalı; ayrıca kulüp geçmişinde (P54) doğrulanmış
+//    takım bulunmalı ya da uyruk + boy (±3 cm) SportScore kadrosuyla tutmalı. Aramadan Wikidata kimliğiyle açılan kayıt doğrudan kullanılır.
+const WD_BB_TEAM = "Q13393265", WD_BB_PLAYER = "Q3665646";
+const BB_GENERIC = new Set(["bc", "b", "c", "bk", "kk", "sk", "s", "k", "basketball", "basketbol", "basket", "club", "kulubu", "baloncesto", "pallacanestro", "kosarka", "koszykowka", "team", "the", "de", "a", "sa", "cb", "ab", "bsk", "basketbal", "men", "mens", "erkek", "fc"]);
+// Şehir yazım eşdeğerleri (SportScore "Bayern Munchen", Wikidata "FC Bayern Munich") aynı sözcüğe indirgenir.
+const BB_TOKEN_ALIAS = { munchen: "munich", muenchen: "munich", beograd: "belgrade", milano: "milan", athina: "athens", kobenhavn: "copenhagen", wien: "vienna", praha: "prague", warszawa: "warsaw", roma: "rome", torino: "turin", napoli: "naples", firenze: "florence", basquet: "", basquetbol: "", as: "" };
+// Tek sözcüğü şehir adı olan kayıtlar (ör. "Madrid Basket") yalnız SportScore adı da tek sözcükse eşleşir; "Real Madrid" ile eşleşmez.
+const BB_CITY = new Set(["istanbul", "ankara", "izmir", "madrid", "milan", "belgrade", "munich", "paris", "london", "athens", "piraeus", "berlin", "rome", "moscow", "kaunas", "vilnius", "valencia", "malaga", "bologna", "venezia", "venice", "monaco", "lyon", "villeurbanne", "vitoria", "zaragoza", "sevilla", "bursa", "antalya", "konya", "mersin", "bodrum", "gaziantep", "manisa", "trabzon", "tel", "aviv", "barcelona", "new", "york", "los", "angeles", "chicago", "boston", "dubai", "riga", "zagreb", "ljubljana", "sofia", "bucharest", "warsaw", "prague", "vienna", "naples", "turin", "florence", "trento", "brescia", "badalona", "tenerife", "granada", "murcia", "bilbao", "manresa", "ulm", "bonn", "oldenburg", "bamberg", "hamburg", "lisbon", "porto"]);
+const bbTokens = v => pitchNorm(String(v || "").replace(/\([^)]*\)/g, " ")).split(" ").map(w => BB_TOKEN_ALIAS[w] ?? w).filter(w => w && !BB_GENERIC.has(w));
+// Ülke adları SportScore'da İngilizce gelir; Wikidata'da Türkçe/İngilizce etiket. Eşdeğerler aynı anahtara indirgenir.
+const BB_COUNTRY_ALIAS = { turkiye: "turkey", "united states of america": "united states", usa: "united states", "czech republic": "czechia", "republic of serbia": "serbia", "people s republic of china": "china", "korea republic": "south korea", "republic of korea": "south korea", "russian federation": "russia", "abd": "united states", "amerika birlesik devletleri": "united states", "ispanya": "spain", "italya": "italy", "yunanistan": "greece", "almanya": "germany", "fransa": "france", "sirbistan": "serbia", "litvanya": "lithuania", "israil": "israel", "kanada": "canada", "hirvatistan": "croatia", "slovenya": "slovenia", "karadag": "montenegro", "polonya": "poland", "monako": "monaco", "isvicre": "switzerland", "avustralya": "australia", "cin": "china", "japonya": "japan", "guney kore": "south korea", "brezilya": "brazil", "arjantin": "argentina", "letonya": "latvia", "belcika": "belgium", "hollanda": "netherlands", "rusya": "russia", "ukrayna": "ukraine" };
+const bbCountryKey = v => { const k = pitchNorm(v); return BB_COUNTRY_ALIAS[k] || k; };
+function bbNameScore(ssName, names) {
+  // Puan: Wikidata adının ayırt edici sözcüklerinin tamamı SportScore adında geçiyorsa 100 + ortak sözcük sayısı;
+  // yalnız kısmi örtüşme varsa ortak (en az 5 harfli) sözcük sayısı. Örtüşme yoksa 0.
+  const a = new Set(bbTokens(ssName));
+  let best = 0;
+  for (const n of names) {
+    const b = bbTokens(n); if (!b.length) continue;
+    if (b.length === 1 && BB_CITY.has(b[0]) && a.size > 1) continue;
+    const common = b.filter(w => a.has(w));
+    if (common.length === b.length) best = Math.max(best, 100 + common.length);
+    else { const strong = common.filter(w => w.length >= 5 && !BB_CITY.has(w)); if (strong.length) best = Math.max(best, strong.length); }
+  }
+  return best;
+}
+const wdNames = e => [e && e.labels && e.labels.tr && e.labels.tr.value, e && e.labels && e.labels.en && e.labels.en.value, ...((e && e.aliases && e.aliases.en) || []).map(a => a.value), ...((e && e.aliases && e.aliases.tr) || []).map(a => a.value)].filter(Boolean);
+async function wdSearchIds(queries, statement, limit = 8) {
+  const qs = [...new Set(queries.map(q => String(q || "").trim()).filter(q => q.length >= 2))].slice(0, 5);
+  const res = await Promise.all(qs.map(q => getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: q + " haswbstatement:" + statement, srlimit: String(limit), srnamespace: "0" }), 2).catch(() => null)));
+  return [...new Set(res.flatMap(j => ((j && j.query && j.query.search) || []).map(x => x.title)).filter(x => /^Q\d+$/.test(x)))];
+}
+async function wdCountryKeys(ents, ids) {
+  const cids = [...new Set(ids.flatMap(id => wdClaimIds(ents[id], "P17").concat(wdClaimIds(ents[id], "P27"), wdClaimIds(ents[id], "P1532"))))].slice(0, 50);
+  return cids.length ? await wdEntities(cids, "labels").catch(() => ({})) : {};
+}
+function wdCountryMatches(e, props, countryLabels, want) {
+  const w = bbCountryKey(want); if (!w) return false;
+  const accept = new Set([w, ...(w === "united states" ? ["canada"] : [])]);  // NBA'de Toronto Raptors (Kanada) SportScore'da ABD altında
+  return props.some(p => wdClaimIds(e, p).some(id => { const l = countryLabels[id] && countryLabels[id].labels || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && accept.has(bbCountryKey(v))); }));
+}
+async function wikidataBasketballTeam(nameIn, countryIn) {
+  const name = String(nameIn || "").trim().slice(0, 80), country = String(countryIn || "").trim();
+  if (name.length < 2) return { entity: null, reason: "Takım adı gerekli." };
+  if (/\b(women|woman|ladies|kadin|kadınlar|w)\b/i.test(name)) return { entity: null, reason: "Kadın basketbol takımları için Wikidata eşleştirmesi henüz desteklenmiyor." };
+  if (!country) return { entity: null, reason: "Takımın ülkesi kaynakta yok; kimlik doğrulanamadığı için profil gösterilmiyor." };
+  const t = bbTokens(name), long = t.filter(w => w.length >= 4);
+  const queries = [name, t.join(" "), t.slice(0, 2).join(" "), t.slice(-2).join(" "), ...long.slice(0, 2)];
+  const [ids0, prefix] = await Promise.all([
+    wdSearchIds(queries, "P31=" + WD_BB_TEAM),
+    getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name, language: "en", type: "item", limit: "10" }), 2).catch(() => null)
+  ]);
+  const ids = [...new Set([...ids0, ...((prefix && prefix.search) || []).map(x => x.id)])].slice(0, 40);
+  if (!ids.length) return { entity: null, reason: "Wikidata'da basketbol takımı kaydı bulunamadı." };
+  const ents = {};
+  for (let i = 0; i < ids.length; i += 50) Object.assign(ents, await wdEntities(ids.slice(i, i + 50), "labels|claims|sitelinks|aliases"));
+  const teams = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").includes(WD_BB_TEAM));
+  const cl = await wdCountryKeys(ents, teams.map(e => e.id));
+  const scored = teams.filter(e => wdCountryMatches(e, ["P17"], cl, country)).map(e => ({ e, s: bbNameScore(name, wdNames(e)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+  const debug = { searched: ids.length, teams: teams.length, candidates: scored.slice(0, 5).map(x => ({ qid: x.e.id, label: wdLabel(x.e), score: x.s })) };
+  if (!scored.length) return { entity: null, reason: teams.length ? "Wikidata'da adı ve ülkesi (" + country + ") tutan basketbol takımı bulunamadı." : "Wikidata'da basketbol takımı kaydı bulunamadı.", debug };
+  let top = scored.filter(x => x.s === scored[0].s);
+  // Eşitlik bozma: (1) kadın takımı etiketli kayıtlar elenir, (2) etiketi (takma ad değil) eşleşen, (3) İngilizce Wikipedia sayfası olan.
+  if (top.length > 1) { const x = top.filter(c => !wdNames(c.e).some(n => /women|kad[ıi]n/i.test(n))); if (x.length) top = x; }
+  if (top.length > 1) { const x = top.filter(c => bbNameScore(name, [c.e.labels && c.e.labels.en && c.e.labels.en.value, c.e.labels && c.e.labels.tr && c.e.labels.tr.value].filter(Boolean)) === c.s); if (x.length) top = x; }
+  if (top.length > 1) { const x = top.filter(c => c.e.sitelinks && c.e.sitelinks.enwiki); if (x.length) top = x; }
+  if (top.length > 1) return { entity: null, reason: "Aynı puanla birden fazla takım eşleşti; yanlış takım gösterilmemesi için profil açılmadı.", debug };
+  return { entity: top[0].e, debug };
+}
+function wdCurrentClaim(e, p) {
+  // Bitiş tarihi (P582) olmayan, "preferred" öncelikli, en son başlayan ifade.
+  const all = ((e && e.claims && e.claims[p]) || []).filter(c => c && c.rank !== "deprecated" && c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value && c.mainsnak.datavalue.value.id);
+  const open = all.filter(c => !(c.qualifiers && c.qualifiers.P582));
+  const pool = open.length ? open : [];
+  pool.sort((a, b) => (b.rank === "preferred") - (a.rank === "preferred") || String(wdDate(b.qualifiers && b.qualifiers.P580 && b.qualifiers.P580[0] && b.qualifiers.P580[0].datavalue && b.qualifiers.P580[0].datavalue.value) || "").localeCompare(String(wdDate(a.qualifiers && a.qualifiers.P580 && a.qualifiers.P580[0] && a.qualifiers.P580[0].datavalue && a.qualifiers.P580[0].datavalue.value) || "")));
+  return pool[0] ? pool[0].mainsnak.datavalue.value.id : "";
+}
+// Wikipedia "Honours/Trophies/Titles" bölümü (futbol kulübü ayrıştırıcıları; tablo → iç içe liste → düz liste sırasıyla).
+async function wikiTeamHonoursFromTitle(title) {
+  if (!title) return { available: false, message: "Takımın İngilizce Wikipedia sayfası yok." };
+  const base = WIKI + "action=parse&redirects=1&page=" + encodeURIComponent(String(title).replace(/ /g, "_"));
+  const sj = await getJSON(base + "&prop=sections", 2);
+  const secs = (sj.parse && sj.parse.sections) || [];
+  const sec = secs.find(x => /^(honou?rs|trophies|titles|achievements|championships)$/i.test(String(x.line || "").trim())) || secs.find(x => /^(honou?rs|trophies|titles)\b/i.test(String(x.line || "").trim()));
+  const url = "https://en.wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_"));
+  if (!sec) return { available: false, title, url, message: "Wikipedia sayfasında başarılar bölümü yok." };
+  const hj = await getJSON(base + "&prop=text&disableeditsection=1&section=" + sec.index, 2);
+  const html = String(hj.parse && hj.parse.text && (hj.parse.text["*"] || hj.parse.text) || "").slice(0, 400000);
+  let groups = wikiClubHonoursTables(html), format = "table";
+  if (!groups.length) { groups = wikiClubHonoursNested(html); format = "nested"; }
+  if (!groups.length) {
+    format = "list";
+    groups = wikiHonoursParse(html).filter(g => !g.individual).map(g => ({ group: g.group, items: g.items.filter(i => !i.place && i.years.length).map(i => ({ title: i.title, count: i.years.length, years: i.years })) })).filter(g => g.items.length);
+  }
+  return { available: groups.length > 0, title, url, section: sec.line, format, groups, source: "Wikipedia", message: groups.length ? "" : "Başarılar bölümü okunamadı." };
+}
+const ssBbTeam = async (env, slug) => (await cachedPersist(env, "ss-bb-team:v1:" + slug, async () => ({ body: await ssGet(env, "widget/team/", { sport: "basketball", slug }), ttl: 7 * 86400 }))).body;
+function bbSquadRows(j) {
+  return ((j && j.squad) || []).map(p => ({ name: String(p.name || "").trim(), slug: String(p.slug || ""), photo: String(p.logo || ""), pos: String(p.position || p.position_code || ""), country: String(p.country || ""), heightCm: Number(p.height_cm) > 120 && Number(p.height_cm) < 250 ? Number(p.height_cm) : null })).filter(p => p.name);
+}
+async function basketballTeamProfile(env, opts) {
+  const slug = String(opts.slug || "").replace(/[^a-z0-9-]/gi, "").slice(0, 80);
+  let name = String(opts.name || "").trim().slice(0, 80), country = String(opts.country || "").trim().slice(0, 60), logo = "", squad = [], ssError = "";
+  if (slug) {
+    try { const j = await ssBbTeam(env, slug); const t = (j && j.team) || {}; name = String(t.name || name); country = String(t.country || country); logo = String(t.logo || ""); squad = bbSquadRows(j); }
+    catch (e) { ssError = e && e.quota ? String(e.message) : "SportScore takım bilgisi alınamadı."; }
+  }
+  if (!name) return { available: false, message: "Takım adı gerekli." };
+  const base = { name, country, logo, squad, squadSource: squad.length ? "SportScore" : "", ...(ssError ? { ssError } : {}) };
+  const m = await wikidataBasketballTeam(name, country);
+  if (!m.entity) return { ...base, available: false, matched: false, message: m.reason, debug: opts.debug ? m.debug : undefined };
+  const e = m.entity;
+  const venue = wdCurrentClaim(e, "P115") || wdClaimIds(e, "P115")[0] || "", coach = wdCurrentClaim(e, "P286"), leagues = wdClaimIds(e, "P118").slice(0, 4), city = wdClaimIds(e, "P159")[0] || wdClaimIds(e, "P131")[0] || "", cty = wdClaimIds(e, "P17")[0] || "";
+  const labels = await wdEntities([venue, coach, city, cty, ...leagues], "labels").catch(() => ({}));
+  const tr = e.sitelinks && e.sitelinks.trwiki && e.sitelinks.trwiki.title, en = e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title;
+  const [about, honours] = await Promise.all([wikiBestSummary(tr, en).catch(() => null), wikiTeamHonoursFromTitle(en).catch(err => ({ available: false, message: "Wikipedia başarılar bölümü okunamadı: " + String(err && err.message || err).slice(0, 80) }))]);
+  const inception = wdDate(wdClaimVal(e, "P571"));
+  return {
+    ...base, available: true, matched: true, qid: e.id, wdName: wdLabel(e), logo: wdImage(wdClaimVal(e, "P154"), 240) || logo, ssLogo: logo,
+    founded: inception ? String(inception).slice(0, 4) : "", venue: wdLabel(labels[venue]), coach: wdLabel(labels[coach]), coachQid: coach || "",
+    leagues: leagues.map(id => wdLabel(labels[id])).filter(Boolean), city: wdLabel(labels[city]), countryLabel: wdLabel(labels[cty]),
+    website: String(wdClaimVal(e, "P856") || ""), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "",
+    honours, verifiedBy: "country+name", debug: opts.debug ? m.debug : undefined,
+    sources: ["Wikidata"].concat(about ? ["Wikipedia (" + about.lang + ")"] : [], squad.length ? ["SportScore"] : [])
+  };
+}
+const bbNameKeys = v => { const n = pitchNorm(v); return [n, n.replace(/\s+/g, "")]; };
+async function wikidataBasketballPlayerSearch(term) {
+  const q = String(term || "").trim().slice(0, 80);
+  if (q.length < 2) return [];
+  const [ids0, prefix] = await Promise.all([
+    wdSearchIds([q], "P106=" + WD_BB_PLAYER, 12),
+    getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: q, language: "en", type: "item", limit: "15" }), 2).catch(() => null)
+  ]);
+  const uniq = [...new Set([...ids0, ...((prefix && prefix.search) || []).map(x => x.id)].filter(x => /^Q\d+$/.test(x)))].slice(0, 30);
+  if (!uniq.length) return [];
+  const ents = await wdEntities(uniq, "labels|claims");
+  const players = uniq.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P106").includes(WD_BB_PLAYER)).slice(0, 12);
+  const extra = players.flatMap(e => [wdClaimIds(e, "P27")[0] || wdClaimIds(e, "P1532")[0] || "", wdCurrentClaim(e, "P54")]).filter(Boolean);
+  const lab = extra.length ? await wdEntities(extra, "labels").catch(() => ({})) : {};
+  return players.map(e => {
+    const cid = wdClaimIds(e, "P27")[0] || wdClaimIds(e, "P1532")[0] || "", club = wdCurrentClaim(e, "P54"), born = wdDate(wdClaimVal(e, "P569"));
+    return { id: e.id, qid: e.id, name: wdLabel(e), country: wdLabel(lab[cid]), team: wdLabel(lab[club]), born: born ? String(born).slice(0, 4) : "", photo: wdImage(wdClaimVal(e, "P18"), 200), type: "basketball", source: "Wikidata" };
+  }).filter(x => x.name);
+}
+async function basketballPlayerProfile(env, opts) {
+  let qid = /^Q\d+$/i.test(String(opts.qid || "")) ? String(opts.qid).toUpperCase() : "";
+  const name = String(opts.name || "").trim().slice(0, 100), country = String(opts.country || "").trim(), teamQid = /^Q\d+$/i.test(String(opts.teamQid || "")) ? String(opts.teamQid).toUpperCase() : "";
+  const heightIn = Number(opts.height) || null;
+  let verifiedBy = qid ? "wikidata-id" : "";
+  if (!qid) {
+    if (name.length < 2) return { available: false, message: "Oyuncu adı gerekli." };
+    const [ids0, prefix] = await Promise.all([
+      wdSearchIds([name], "P106=" + WD_BB_PLAYER, 10),
+      getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name, language: "en", type: "item", limit: "10" }), 2).catch(() => null)
+    ]);
+    const ids = [...new Set([...ids0, ...((prefix && prefix.search) || []).map(x => x.id)].filter(x => /^Q\d+$/.test(x)))].slice(0, 20);
+    const ents = ids.length ? await wdEntities(ids, "labels|claims|aliases") : {};
+    const want = bbNameKeys(name);
+    const exact = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P106").includes(WD_BB_PLAYER) && wdNames(e).some(n => { const k = bbNameKeys(n.replace(/\s*\([^)]*\)\s*$/, "")); return k[0] === want[0] || k[1] === want[1]; }));
+    if (!exact.length) return { available: false, name, message: "Wikidata'da bu adla basketbolcu kaydı bulunamadı." };
+    // Kimlik doğrulaması: kulüp (P54) doğrulanmış takımı içeriyor mu; yoksa uyruk + boy (±3 cm).
+    const byClub = teamQid ? exact.filter(e => wdClaimIds(e, "P54").includes(teamQid)) : [];
+    let pick = byClub.length === 1 ? byClub[0] : null;
+    if (pick) verifiedBy = "club";
+    if (!pick && country && heightIn) {
+      const cl = await wdCountryKeys(ents, exact.map(e => e.id));
+      const ok = exact.filter(e => wdCountryMatches(e, ["P27", "P1532"], cl, country) && (h => h && Math.abs(h - heightIn) <= 3)(wdHeightCm(wdClaimVal(e, "P2048"))));
+      if (ok.length === 1) { pick = ok[0]; verifiedBy = "country+height"; }
+    }
+    if (!pick) return { available: false, name, message: exact.length > 1 ? "Bu adla birden fazla basketbolcu var; kulüp, uyruk ya da boy doğrulanamadığı için profil gösterilmiyor." : "Wikidata kaydı kulüp, uyruk ya da boy ile doğrulanamadı; yanlış kişi gösterilmemesi için profil açılmadı." };
+    qid = pick.id;
+  }
+  const e = (await wdEntities([qid]))[qid];
+  if (!e || !wdClaimIds(e, "P106").includes(WD_BB_PLAYER)) return { available: false, name, message: "Wikidata kaydı basketbolcu olarak işaretli değil." };
+  const birthPlace = wdClaimIds(e, "P19")[0] || "", citizen = wdClaimIds(e, "P27").slice(0, 4), positions = wdClaimIds(e, "P413").slice(0, 4);
+  const awardClaims = wdClaimsWithQuals(e, "P166"), clubClaims = wdClaimsWithQuals(e, "P54");
+  const ids = [birthPlace, ...citizen, ...positions, ...awardClaims.map(c => c.id), ...clubClaims.map(c => c.id)].filter(Boolean);
+  const labels = {};
+  for (let i = 0; i < ids.length && i < 150; i += 50) Object.assign(labels, await wdEntities(ids.slice(i, i + 50), "labels").catch(() => ({})));
+  const tr = e.sitelinks && e.sitelinks.trwiki && e.sitelinks.trwiki.title, en = e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title;
+  const about = await wikiBestSummary(tr, en).catch(() => null);
+  const awardMap = new Map();
+  for (const c of awardClaims) {
+    const title = wdLabel(labels[c.id]); if (!title) continue;
+    const g = awardMap.get(c.id) || { id: c.id, title, years: [] };
+    const y = String(wdDate(c.q.P585) || "").slice(0, 4); if (y && !g.years.includes(y)) g.years.push(y);
+    awardMap.set(c.id, g);
+  }
+  const awards = [...awardMap.values()].map(g => ({ ...g, years: g.years.sort(), count: Math.max(1, g.years.length) })).sort((a, b) => (b.years[b.years.length - 1] || "").localeCompare(a.years[a.years.length - 1] || "") || a.title.localeCompare(b.title, "tr"));
+  const clubs = clubClaims.map(c => { const team = wdLabel(labels[c.id]); if (!team) return null; return { id: c.id, team, from: wdDate(c.q.P580) ? String(wdDate(c.q.P580)).slice(0, 4) : "", to: wdDate(c.q.P582) ? String(wdDate(c.q.P582)).slice(0, 4) : "", national: /national|mill[iî]|U-?\d{2}\b/i.test(team) }; }).filter(Boolean).sort((a, b) => (a.from || "9999").localeCompare(b.from || "9999"));
+  return {
+    available: true, qid, verifiedBy, name: wdLabel(e), photo: wdImage(wdClaimVal(e, "P18"), 500),
+    born: wdDate(wdClaimVal(e, "P569")), birthPlace: wdLabel(labels[birthPlace]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
+    heightCm: wdHeightCm(wdClaimVal(e, "P2048")), positions: positions.map(id => wdLabel(labels[id])).filter(Boolean), clubs, awards,
+    about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "",
+    sources: ["Wikidata"].concat(about ? ["Wikipedia (" + about.lang + ")"] : [])
+  };
+}
+// Maç detayı: SportScore widget/match (sport=basketball). Liste satırındaki adres yalnız takım adlarından oluşan bir slug taşır
+// (aynı eşleşmenin başka maçları da aynı slug'ı kullanabilir); dönen kayıt ev/deplasman adı ve tarih (±1 gün) ile doğrulanır.
+const BB_STAT_TR = { "Points": "Sayı", "Rebounds": "Ribaund", "Assists": "Asist", "Steals": "Top çalma", "Blocks": "Blok", "Turnovers": "Top kaybı", "Field Goals": "Saha içi isabet", "3-Pointers": "3 sayılık isabet", "Free Throws": "Serbest atış", "Fouls": "Faul", "Timeouts": "Mola" };
+async function basketballMatchDetail(env, opts) {
+  const slug = String(opts.slug || "").replace(/[^a-z0-9-]/gi, "").slice(0, 160);
+  if (!slug) return { available: false, message: "Maç kimliği gerekli." };
+  const j = await ssGet(env, "widget/match/", { sport: "basketball", slug });
+  const m = j && j.match;
+  if (!m) return { available: false, message: "SportScore bu maç için ayrıntı döndürmedi." };
+  const okName = (a, b) => !b || pitchNorm(a) === pitchNorm(b);
+  const day = String(opts.date || "").slice(0, 10), mt = Date.parse(m.time), dt = Date.parse(day + "T12:00:00Z");
+  if (!okName(m.home, opts.home) || !okName(m.away, opts.away) || (day && Number.isFinite(mt) && Number.isFinite(dt) && Math.abs(mt - dt) > 36 * 3600e3))
+    return { available: false, message: "SportScore bu bağlantı için başka bir maç döndürdü (" + [m.home, m.away].join(" – ") + ", " + String(m.time || "").slice(0, 10) + "); yanlış skor gösterilmemesi için ayrıntı açılmadı." };
+  const st = ssStatus(m);
+  const periods = (Array.isArray(m.periods) ? m.periods : []).map(p => ({ label: String(p.label || ""), home: p.home == null || p.home === "" ? null : Number(p.home), away: p.away == null || p.away === "" ? null : Number(p.away) })).filter(p => p.label && (p.home != null || p.away != null));
+  const stats = (Array.isArray(m.stats) ? m.stats : []).map(s => ({ key: String(s.label || ""), label: BB_STAT_TR[s.label] || String(s.label || ""), home: s.home == null ? null : String(s.home), away: s.away == null ? null : String(s.away) })).filter(s => s.key && (s.home != null || s.away != null));
+  const box = side => ((m.box_score && m.box_score[side]) || []).map(p => ({ name: String(p.name || ""), number: String(p.number || ""), min: p.min == null ? null : String(p.min), pts: Number.isFinite(Number(p.pts)) ? Number(p.pts) : null, reb: Number.isFinite(Number(p.reb)) ? Number(p.reb) : null, ast: Number.isFinite(Number(p.ast)) ? Number(p.ast) : null, photo: String(p.logo || "") })).filter(p => p.name);
+  return {
+    available: true, source: "SportScore", status: st.short === "1H" ? "LIVE" : st.short, statusText: String(m.status_text || ""), time: m.time || "",
+    league: { name: m.competition || "", country: m.country || "", logo: m.competition_logo || "" }, venue: m.venue || "", city: m.venue_city || "",
+    home: { name: m.home || "", slug: m.home_slug || "", logo: m.home_logo || "", score: ssScore(m.home_score, st.short) },
+    away: { name: m.away || "", slug: m.away_slug || "", logo: m.away_logo || "", score: ssScore(m.away_score, st.short) },
+    periods, periodsMessage: periods.length ? "" : (st.short === "NS" ? "Maç henüz başlamadı." : "Kaynak bu maç için çeyrek skorlarını vermiyor."),
+    stats, box: { home: box("home"), away: box("away") }
+  };
+}
 async function apiFootballRefereeSearch(env, term) {
   const name=String(term||"").trim().slice(0,80);
   if(!name||!apiFootballKey(env))return [];
@@ -1564,7 +1794,11 @@ const apiFootballKey = env => env && (env.API_FOOTBALL_KEY || env.APISPORTS_KEY 
 // "x-ratelimit-requests-remaining" başlığıyla bildirir; bu değer tüm Worker örneklerinin ortak gördüğü KV kaydında tutulur.
 // Kural: sakatlık sistemi dışındaki eski kullanımlar (arama, hakem, kupa fikstürü…) kalan hak 40'ın altına inince durur;
 // sakatlık sistemi de 8 isteklik güvenlik payının altına inmez. Böylece 100 sınırı aşılmaz, sakatlık sistemine her gün yer kalır.
-const AF_RESERVE = 8, AF_OTHER_FLOOR = 40, AF_UNKNOWN_LOCAL_CAP = 12, AF_EXHAUSTED_PROBE_MS = 45 * 60000;
+// Madde 31 (19 Ara): sakatlık dışı kullanımlar artık kalan hak 60'ın altına inince durur (en çok 40 istek/gün); sakatlık sistemine
+// her gün ~52 istek kalır. Ayrıca ücretsiz planın erişemediği sezona yapılan istekler (veri dönmüyor ama kotadan düşüyor) bir kez
+// görüldükten sonra 24 saat boyunca hiç gönderilmez (AF_NOSEASON) ve her çağrı izleme tablosuna "af:<kategori>:<uç>" adıyla yazılır.
+const AF_RESERVE = 8, AF_OTHER_FLOOR = 60, AF_UNKNOWN_LOCAL_CAP = 12, AF_EXHAUSTED_PROBE_MS = 45 * 60000;
+const AF_NOSEASON = { years: new Set(), loadedAt: 0 };
 // Canlı doğrulama (19 Ara 00:02 UTC): sağlayıcının günlük hakkı UTC 00:00'da henüz sıfırlanmamıştı; ilk istek "günlük hak doldu"
 // aldı ve sistem tüm günü 0 kabul edip kendini kilitledi. Artık: kalan hak sağlayıcının SON bildirdiği değerdir (en küçüğü değil;
 // sıfırlanınca yükselir), "doldu" kaydı zaman damgalıdır ve 45 dakikada bir yalnız sakatlık sistemi tek bir yoklama isteği yapabilir.
@@ -1612,9 +1846,20 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
   const key = apiFootballKey(env);
   if (!key) throw new Error("API_FOOTBALL_KEY tanımlı değil");
   await afQuotaSync(env);
-  afQuotaGuard(opts && opts.category || afQuotaCategory(path));
+  const category = opts && opts.category || afQuotaCategory(path);
+  const season = params && params.season ? String(params.season) : "";
+  if (season) {
+    if (env && env.SKORHANE_KV && Date.now() - AF_NOSEASON.loadedAt > 600000) {
+      AF_NOSEASON.loadedAt = Date.now();
+      try { const v = await env.SKORHANE_KV.get("af:noseason", "json"); if (v && Array.isArray(v.years) && Date.now() - Date.parse(v.at || 0) < 86400e3) for (const y of v.years) AF_NOSEASON.years.add(String(y)); } catch (_) {}
+    }
+    if (AF_NOSEASON.years.has(season)) throw Object.assign(new Error("API-Football ücretsiz planı " + season + " sezonuna erişemiyor (son 24 saatte doğrulandı; istek gönderilmedi, kota korunuyor)."), { seasonBlocked: true });
+  }
+  afQuotaGuard(category);
   const url = API_FOOTBALL_BASE + path + "?" + new URLSearchParams(params);
+  const t0 = Date.now();
   const r = await fetch(url, { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+  if (typeof monRecord === "function") monRecord("af:" + category + ":" + String(path).split("?")[0].slice(0, 40), Date.now() - t0, r.ok, path);
   await afQuotaRecord(env, r, false);
   if (!r.ok) {
     if (r.status === 429) throw Object.assign(new Error("API-Football dakikalık istek sınırı doldu; biraz bekleyip yeniden deneyin"), { rateLimit: true });
@@ -1624,6 +1869,7 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
   if (data.errors && Object.keys(data.errors).length) {
     const detail = JSON.stringify(data.errors);
     if (/free plans? .*do not have access to this season/i.test(detail)) {
+      if (season && !AF_NOSEASON.years.has(season)) { AF_NOSEASON.years.add(season); if (env && env.SKORHANE_KV) { try { await env.SKORHANE_KV.put("af:noseason", JSON.stringify({ years: [...AF_NOSEASON.years], at: new Date().toISOString() }), { expirationTtl: 172800 }); } catch (_) {} } }
       const range = detail.match(/try from\s+(\d{4})\s+to\s+(\d{4})/i);
       const requested = params.season ? " " + params.season + " sezonuna" : " istenen sezona";
       throw new Error("API-Football ücretsiz planı" + requested + " erişemiyor" + (range ? " (ücretsiz kapsam: " + range[1] + "–" + range[2] + ")" : "") + ". Güncel sezon verisi için sezon erişimi olan bir plan gerekiyor.");
@@ -1755,7 +2001,9 @@ async function injuryCronTick(env) {
         const [lid, season, date] = state.leagueQueue[0];
         let rows;
         try { rows = await injAfCall(env, "/injuries", { league: String(lid), season: String(season), date }); }
-        catch (e) { if (/date|league|season|parameter/i.test(String(e && e.message)) && !e.quota && !e.rateLimit) { state.leagueQueue = []; state.leagueMode = false; logErr(e); continue; } throw e; }
+        // Ücretsiz plan güncel sezona lig+sezon sorgusunu reddederse (hata metni Türkçe "sezonuna erişemiyor" ya da sezon engeli)
+        // tek maç moduna geçilir. Eski düzenli ifade Türkçe metni yakalamıyordu; gün 3 hatayla kapanabiliyordu.
+        catch (e) { if ((e && e.seasonBlocked || /date|league|season|sezon|parameter/i.test(String(e && e.message))) && !e.quota && !e.rateLimit) { state.leagueQueue = []; state.leagueMode = false; logErr(e); continue; } throw e; }
         out.calls++; state.injReq++; state.leagueMode = true;
         state.leagueQueue = state.leagueQueue.slice(1);
         state.fixturesChecked += new Set((rows || []).map(r => r && r.fixture && r.fixture.id)).size;
@@ -6311,8 +6559,8 @@ async function searchAll(env, term, type, fast = false) {
   const ssq = () => ssGet(env, "v1/search/", { q: term, sport: "football", limit: 20, src: "canliskor" });
   if (type === "team") {
     jobs.push(run("espn", () => espnTeamSearch(term)));
-    if (apiFootballKey(env)) jobs.push(run("api_football", () => apiFootballTeamSearch(env, term)));
-    else st.api_football = "API_FOOTBALL_KEY tanımlı değil";
+    // Madde 31: takım araması API-Football kotasını harcamaz (ESPN, TheSportsDB, SportScore, Wikipedia yeterli).
+    st.api_football = "sakatlık kotasını korumak için kapalı";
     if (!fast) {
       jobs.push(run("thesportsdb", () => tsdbTeamSearch(term)));
       jobs.push(run("sportscore", async () => { raw = await ssq(); return (raw.teams || []).map((x) => ({ name: String(x.name || x.title || "").trim(), slug: x.slug || "", team: x.country || x.league || "", logo: x.logo || x.image || "" })).filter((x) => x.name); }));
@@ -6323,11 +6571,11 @@ async function searchAll(env, term, type, fast = false) {
     // Include real badge metadata in the fast pass too; the catalogue's generated
     // media URL is only a fallback and must not be the first visible logo.
     jobs.push(run("thesportsdb", () => tsdbLeagueSearch(term)));
-    if (apiFootballKey(env)) jobs.push(run("api_football", () => apiFootballLeagueSearch(env, term)));
-    else st.api_football = "API_FOOTBALL_KEY tanımlı değil; kayıtlı lig kataloğu kullanıldı";
+    st.api_football = "sakatlık kotasını korumak için kapalı; kayıtlı lig kataloğu kullanıldı";
   } else if (type === "coach") {
     if (!fast) jobs.push(run("wikipedia", () => wikiSearch(term, "coach")));
-    if (apiFootballKey(env) && term.length >= 3) jobs.push(run("api_football", () => apiFootballCoachSearch(env, term)));
+    // Madde 31: ilk (hızlı) geçişte API-Football yok; tam aramada yalnız 4+ harfte (yazarken her harfte istek gitmez).
+    if (apiFootballKey(env) && !fast && term.length >= 4) jobs.push(run("api_football", () => apiFootballCoachSearch(env, term)));
     else if (!fast) st.api_football = "Teknik direktör araması için en az 3 karakter ve API_FOOTBALL_KEY gerekir";
   } else {
     // First pass is deliberately small/quick. The UI displays these matches and
@@ -6338,11 +6586,10 @@ async function searchAll(env, term, type, fast = false) {
       // This supplies the canonical TM ID and portrait before secondary providers.
       jobs.push(run("transfermarkt", () => tmSearch(env, term)));
       jobs.push(run("thesportsdb", () => tsdbSearch(term)));
-      if (apiFootballKey(env) && term.length >= 4) jobs.push(run("api_football", () => apiFootballPlayerSearch(env, term)));
     } else {
       jobs.push(run("sportscore", async () => { raw = await ssq(); return ssPlayers(raw); }));
-      if (apiFootballKey(env) && term.length >= 4) jobs.push(run("api_football", () => apiFootballPlayerSearch(env, term)));
-      else st.api_football = "API-Football oyuncu profili araması en az 4 karakter ister";
+      // Madde 31: oyuncu araması API-Football kotasını harcamaz (Transfermarkt dizini, ESPN, SportScore, TheSportsDB, Wikipedia).
+      st.api_football = "sakatlık kotasını korumak için kapalı";
       jobs.push(run("thesportsdb", () => tsdbSearch(term)));
       if (term.length >= 2) {
         jobs.push(run("transfermarkt", () => tmSearch(env, term)));
@@ -14558,10 +14805,21 @@ export default {
         }
       } else if (p === "/search") {
         const term = (q.get("q") || "").trim().slice(0, 60);
-        const type = ["coach", "team", "league", "referee"].includes(q.get("type")) ? q.get("type") : "player";
+        const type = ["coach", "team", "league", "referee", "basketball", "all"].includes(q.get("type")) ? q.get("type") : "player";
         const fast = q.get("fast") === "1";
         if (term.length < 1) return json({ error: "Aramak için en az 1 harf yaz" }, 400);
         res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLowerCase(), async () => {
+          if(type==="all"){
+            // Madde 11: "Tümü" — futbolcu, takım ve lig hızlı aramaları tek istekte (API-Football harcanmaz). Her bölüm en çok 5 sonuç.
+            const [pl,tm,lg]=await Promise.all(["player","team","league"].map(t=>searchAll(env,term,t,true).catch(()=>({items:[],allFailed:true}))));
+            const sections={player:(pl.items||[]).slice(0,5),team:(tm.items||[]).slice(0,5),league:(lg.items||[]).slice(0,5)};
+            const n=sections.player.length+sections.team.length+sections.league.length;
+            return {body:{sections,items:[],count:n,allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:n?900:60};
+          }
+          if(type==="basketball"){
+            const items=await wikidataBasketballPlayerSearch(term).catch(()=>[]);
+            return {body:{items,source:"Wikidata",allFailed:!items.length},ttl:items.length?86400:300};
+          }
           if(type==="referee"){
             const items=await wikidataRefereeSearch(term).catch(()=>[]);
             return {body:{items,source:"Wikidata",allFailed:!items.length},ttl:items.length?86400:300};
@@ -14589,14 +14847,32 @@ export default {
         const date=/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
         const today=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
         try{
-          res=await cachedPersist(env,"basketball:v1:"+date,async()=>{
+          res=await cachedPersist(env,"basketball:v2:"+date,async()=>{
             const j=await ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300});
             const rows=Array.isArray(j)?j:(j.fixtures||j.matches||j.results||j.data||[]);
-            const items=rows.map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);return {id:k?k.slug+":"+k.id:String(m.id||""),time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
+            const items=rows.map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);const sl=String(m.url||"").split("/").filter(Boolean)[2]||"";return {id:k?k.slug+":"+k.id:String(m.id||sl||""),slug:sl,time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",slug:m.home_slug||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",slug:m.away_slug||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
             const live=items.some(x=>x.status==="LIVE"||x.status==="HT");
             return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?90:600):date<today?21600:1800};
           });
         }catch(e){if(e&&e.quota)return json({date,source:"SportScore",items:[],quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":"no-store"});throw e;}
+      } else if (p === "/bb-team") {
+        // Madde 47: basketbol takım profili (SportScore takım + Wikidata/Wikipedia). Kimlik doğrulanamazsa available:false.
+        const slug=(q.get("slug")||"").trim().slice(0,80),name=(q.get("name")||"").trim().slice(0,80),country=(q.get("country")||"").trim().slice(0,60);
+        if(!slug&&!name)return json({error:"Takım gerekli."},400);
+        try{res=await cachedPersist(env,"bb-team:v1:"+(slug||pitchNorm(name))+":"+pitchNorm(country),async()=>{const b=await basketballTeamProfile(env,{slug,name,country,debug:q.get("debug")==="1"});return {body:b,ttl:b.available?7*86400:(b.ssError?300:6*3600)};});}
+        catch(e){return json({available:false,message:"Takım profili şu anda alınamadı: "+String(e&&e.message||e).slice(0,100)},200,{"Cache-Control":"no-store"});}
+      } else if (p === "/bb-player") {
+        const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100);
+        if(!qid&&!name)return json({error:"Oyuncu adı ya da Wikidata kimliği gerekli."},400);
+        const opt={qid,name,country:(q.get("country")||"").slice(0,60),teamQid:(q.get("teamQid")||"").slice(0,20),height:(q.get("height")||"").slice(0,4)};
+        try{res=await cachedPersist(env,"bb-player:v1:"+(qid||[pitchNorm(name),opt.teamQid,pitchNorm(opt.country),opt.height].join(":")),async()=>{const b=await basketballPlayerProfile(env,opt);return {body:b,ttl:b.available?3*86400:6*3600};});}
+        catch(e){return json({available:false,message:"Oyuncu profili şu anda alınamadı: "+String(e&&e.message||e).slice(0,100)},200,{"Cache-Control":"no-store"});}
+      } else if (p === "/bb-match") {
+        // Madde 47: basketbol maç detayı (çeyrek skorları). Çağrı SportScore basketbol günlük sayacına (7.500) dahildir.
+        const slug=(q.get("slug")||"").trim().slice(0,160),home=(q.get("home")||"").slice(0,80),away=(q.get("away")||"").slice(0,80),date=(q.get("date")||"").slice(0,10);
+        if(!slug)return json({error:"Maç gerekli."},400);
+        try{res=await cachedPersist(env,"bb-match:v1:"+slug+":"+date,async()=>{const b=await basketballMatchDetail(env,{slug,home,away,date});const live=b.status==="LIVE"||b.status==="HT";return {body:b,ttl:!b.available?600:live?30:/^(FT|AET)$/.test(b.status)?7*86400:600};});}
+        catch(e){if(e&&e.quota)return json({available:false,quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":"no-store"});return json({available:false,message:"Maç ayrıntısı şu anda alınamadı."},200,{"Cache-Control":"no-store"});}
       } else if (p === "/odds-status") {
         // Herkese açık özet: oran sağlayıcısı aylık/günlük kullanım (gizli bilgi yok).
         const qq=await opQuotaLoad(env);
@@ -14980,7 +15256,17 @@ export default {
             return { body: { total: l.list_complete ? (l.keys || []).length : null, players: recs.filter(Boolean).map(r => ({ name: r.name || "", team: r.team || "", active: (r.records || []).filter(x => x.status === "active").length, records: (r.records || []).length })) }, ttl: 600 };
           })).body;
         }
-        return json({ kvBound: !!env.SKORHANE_KV, quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
+        // Madde 31: bugünkü API-Football çağrıları uç ve kategori bazında (izleme tablosundan; 5 dk önbellek).
+        let afUsage = null;
+        try {
+          afUsage = (await cached("af-usage:v1:" + afUtcDay(), async () => {
+            const rows = await profileDbRows(env, "sk_provider_stats?select=provider,ok,fail&provider=like.af:*&bucket=gte." + afUtcDay() + "T00:00:00Z&limit=3000");
+            const by = {}; let total = 0;
+            for (const r of rows || []) { const n = (Number(r.ok) || 0) + (Number(r.fail) || 0); total += n; by[r.provider] = (by[r.provider] || 0) + n; }
+            return { body: { day: afUtcDay(), total, byEndpoint: Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1])), note: "Bu sayaç 19 Aralık 2026 sürümünden itibaren tutuluyor." }, ttl: 300 };
+          })).body;
+        } catch (_) { afUsage = null; }
+        return json({ kvBound: !!env.SKORHANE_KV, afUsage, seasonBlocked: [...AF_NOSEASON.years], quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
           cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode, leagueMode: st.leagueMode === undefined ? null : st.leagueMode, leagueQueue: Array.isArray(st.leagueQueue) ? st.leagueQueue.length : null, recent: (st.recent || []).map(x => ({ name: x[0], team: x[1] })) } : null, sample }, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-match-data") {
         const code = q.get("code") || "", date = q.get("date") || "", home = q.get("home") || "", away = q.get("away") || "";
