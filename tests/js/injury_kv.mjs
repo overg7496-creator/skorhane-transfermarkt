@@ -76,4 +76,13 @@ out.reinjury = p51b.records.map(r => [r.status, r.start]);
 // 6) Arama
 out.lookup = await M.injuryLookup(env, 'Victor Osimhen', 'Galatasaray').then(r => ({ matched: r.matched, n: r.records.length }));
 out.lookupWrongTeam = await M.injuryLookup(env, 'Victor Osimhen', 'Fenerbahçe').then(r => r.matched);
+// 7) Sağlayıcı sıfırlaması UTC 00:00'dan geç: "doldu" kaydı 46 dk önceyse sakatlık sistemi tek yoklama yapar; hak yükselince herkes açılır.
+M.AF_Q.day=new Date().toISOString().slice(0,10);M.AF_Q.remaining=0;M.AF_Q.exhausted=true;M.AF_Q.at=Date.now()-46*60000;M.AF_Q.probeAt=0;M.AF_Q.loadedAt=Date.now();
+const blockedOther=await M.apiFootballJSON(env,'/players',{}).then(()=>false,e=>!!e.quota);
+remaining=96;
+const probe=await M.apiFootballJSON(env,'/sidelined',{player:1}).then(()=>true,()=>false);
+const otherAfterReset=await M.apiFootballJSON(env,'/players',{}).then(()=>true,()=>false);
+M.AF_Q.remaining=0;M.AF_Q.exhausted=true;M.AF_Q.at=Date.now()-10*60000;
+const tooSoon=await M.apiFootballJSON(env,'/sidelined',{player:1}).then(()=>false,e=>!!e.quota);
+out.reset={blockedOther,probe,otherAfterReset,remainingAfter:95,tooSoon};
 console.log(JSON.stringify(out));

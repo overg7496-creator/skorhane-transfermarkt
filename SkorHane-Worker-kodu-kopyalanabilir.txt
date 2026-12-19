@@ -1046,25 +1046,30 @@ const apiFootballKey = env => env && (env.API_FOOTBALL_KEY || env.APISPORTS_KEY 
 // "x-ratelimit-requests-remaining" başlığıyla bildirir; bu değer tüm Worker örneklerinin ortak gördüğü KV kaydında tutulur.
 // Kural: sakatlık sistemi dışındaki eski kullanımlar (arama, hakem, kupa fikstürü…) kalan hak 40'ın altına inince durur;
 // sakatlık sistemi de 8 isteklik güvenlik payının altına inmez. Böylece 100 sınırı aşılmaz, sakatlık sistemine her gün yer kalır.
-const AF_RESERVE = 8, AF_OTHER_FLOOR = 40, AF_UNKNOWN_LOCAL_CAP = 12;
-const AF_Q = { day: "", remaining: null, limit: null, localUsed: 0, loadedAt: 0, savedAt: 0, savedRemaining: null };
+const AF_RESERVE = 8, AF_OTHER_FLOOR = 40, AF_UNKNOWN_LOCAL_CAP = 12, AF_EXHAUSTED_PROBE_MS = 45 * 60000;
+// Canlı doğrulama (19 Ara 00:02 UTC): sağlayıcının günlük hakkı UTC 00:00'da henüz sıfırlanmamıştı; ilk istek "günlük hak doldu"
+// aldı ve sistem tüm günü 0 kabul edip kendini kilitledi. Artık: kalan hak sağlayıcının SON bildirdiği değerdir (en küçüğü değil;
+// sıfırlanınca yükselir), "doldu" kaydı zaman damgalıdır ve 45 dakikada bir yalnız sakatlık sistemi tek bir yoklama isteği yapabilir.
+const AF_Q = { day: "", remaining: null, limit: null, at: 0, exhausted: false, localUsed: 0, loadedAt: 0, savedAt: 0, savedRemaining: null, probeAt: 0 };
 const afUtcDay = () => new Date().toISOString().slice(0, 10);
 function afQuotaCategory(path) { return /^\/(injuries|sidelined)\b/.test(String(path || "")) ? "injury" : "other"; }
 async function afQuotaSync(env) {
   const day = afUtcDay();
-  if (AF_Q.day !== day) { AF_Q.day = day; AF_Q.remaining = null; AF_Q.limit = null; AF_Q.localUsed = 0; AF_Q.loadedAt = 0; AF_Q.savedRemaining = null; }
+  if (AF_Q.day !== day) { AF_Q.day = day; AF_Q.remaining = null; AF_Q.limit = null; AF_Q.at = 0; AF_Q.exhausted = false; AF_Q.localUsed = 0; AF_Q.loadedAt = 0; AF_Q.savedRemaining = null; }
   if (env && env.SKORHANE_KV && Date.now() - AF_Q.loadedAt > 30000) {
     AF_Q.loadedAt = Date.now();
     try {
       const v = await env.SKORHANE_KV.get("af:quota:" + day, "json");
-      if (v && Number.isFinite(Number(v.remaining)) && (AF_Q.remaining == null || Number(v.remaining) < AF_Q.remaining)) { AF_Q.remaining = Number(v.remaining); AF_Q.limit = v.limit ?? AF_Q.limit; }
+      const vAt = v && Date.parse(v.at) || 0;
+      if (v && Number.isFinite(Number(v.remaining)) && vAt > AF_Q.at) { AF_Q.remaining = Number(v.remaining); AF_Q.limit = v.limit ?? AF_Q.limit; AF_Q.at = vAt; AF_Q.exhausted = !!v.exhausted; }
     } catch (_) {}
   }
 }
 function afQuotaGuard(category) {
   const floor = category === "injury" ? AF_RESERVE : AF_OTHER_FLOOR;
   if (AF_Q.remaining != null && AF_Q.remaining <= floor) {
-    const e = new Error("API-Football günlük kota koruması: kalan hak " + AF_Q.remaining + " (" + (category === "injury" ? "güvenlik payı" : "sakatlık sistemine ayrılan pay") + " korunuyor). Yarın UTC 00:00'da sıfırlanır.");
+    if (AF_Q.exhausted && category === "injury" && Date.now() - AF_Q.at > AF_EXHAUSTED_PROBE_MS && Date.now() - AF_Q.probeAt > AF_EXHAUSTED_PROBE_MS) { AF_Q.probeAt = Date.now(); return; }
+    const e = new Error("API-Football günlük kota koruması: kalan hak " + AF_Q.remaining + " (" + (category === "injury" ? "güvenlik payı" : "sakatlık sistemine ayrılan pay") + " korunuyor)" + (AF_Q.exhausted ? "; sağlayıcı sıfırlayınca otomatik yeniden denenir." : "."));
     e.quota = true; throw e;
   }
   if (AF_Q.remaining == null && AF_Q.localUsed >= AF_UNKNOWN_LOCAL_CAP) { const e = new Error("API-Football kalan hakkı henüz bilinmiyor; bu örnekte güvenli sınıra ulaşıldı."); e.quota = true; throw e; }
@@ -1075,11 +1080,13 @@ async function afQuotaRecord(env, r, exhausted) {
   const lim = r && r.headers ? Number(r.headers.get("x-ratelimit-requests-limit")) : NaN;
   if (exhausted) rem = 0;
   if (Number.isFinite(lim) && lim > 0) AF_Q.limit = lim;
-  if (!Number.isFinite(rem)) return;
-  AF_Q.remaining = AF_Q.remaining == null ? rem : Math.min(AF_Q.remaining, rem);
-  if (env && env.SKORHANE_KV && (AF_Q.savedRemaining == null || AF_Q.remaining < AF_Q.savedRemaining) && (Date.now() - AF_Q.savedAt > 15000 || AF_Q.remaining <= AF_OTHER_FLOOR)) {
-    AF_Q.savedAt = Date.now(); AF_Q.savedRemaining = AF_Q.remaining;
-    try { await env.SKORHANE_KV.put("af:quota:" + AF_Q.day, JSON.stringify({ remaining: AF_Q.remaining, limit: AF_Q.limit, at: new Date().toISOString() }), { expirationTtl: 172800 }); } catch (_) {}
+  if (!Number.isFinite(rem) || (r && r.headers && r.headers.get("x-ratelimit-requests-remaining") == null && !exhausted)) return;
+  const prev = AF_Q.remaining;
+  AF_Q.remaining = rem; AF_Q.at = Date.now(); AF_Q.exhausted = !!exhausted;
+  const changedUp = prev != null && rem > prev;
+  if (env && env.SKORHANE_KV && (changedUp || exhausted || AF_Q.savedRemaining == null || rem < AF_Q.savedRemaining) && (Date.now() - AF_Q.savedAt > 15000 || rem <= AF_OTHER_FLOOR || changedUp || exhausted)) {
+    AF_Q.savedAt = Date.now(); AF_Q.savedRemaining = rem;
+    try { await env.SKORHANE_KV.put("af:quota:" + AF_Q.day, JSON.stringify({ remaining: rem, limit: AF_Q.limit, at: new Date(AF_Q.at).toISOString(), exhausted: !!exhausted }), { expirationTtl: 172800 }); } catch (_) {}
   }
 }
 async function apiFootballJSON(env, path, params = {}, opts = null) {
@@ -1186,10 +1193,13 @@ async function injuryCronTick(env) {
   if (!env.SKORHANE_KV || !apiFootballKey(env)) return { skipped: "kv-or-key-missing" };
   const day = afUtcDay(), today = injIstDay(0);
   let state = await injKvGet(env, INJ_STATE_KEY);
+  // Eski sürümün kota yüzünden erken kapattığı gün (hiç istek yapılmamış) yeniden açılır.
+  if (state && state.day === day && state.phase === "done" && !state.injReq && !state.sideReq && !state.fixturesChecked && (state.errors || []).every(x => /kota|hakk/i.test(x))) { state.phase = "fixtures"; state.retryAfter = 0; }
   if (!state || state.day !== day) {
     state = { day, phase: "fixtures", fixtureQueue: [], sideQueue: [], injReq: 0, sideReq: 0, writes: 0, fixturesChecked: 0, playersUpdated: 0, newInjuries: 0, completed: 0, errors: [], prevDay: state && state.day || null, idsMode: state && state.idsMode || "ids", playersMode: state && state.playersMode || "players" };
   }
   if (state.phase === "done") return { done: true };
+  if (state.retryAfter && Date.now() < state.retryAfter) return { waiting: true };
   const out = { calls: 0 };
   const logErr = e => { state.errors = [String(e && e.message || e).slice(0, 160), ...(state.errors || [])].slice(0, 8); };
   try {
@@ -1247,9 +1257,10 @@ async function injuryCronTick(env) {
     }
   } catch (e) {
     logErr(e);
-    state.errorCount = (state.errorCount || 0) + 1;
-    // Kota/KV sınırı ya da üst üste 3 hata: o gün durur (aynı hatayla her 5 dakikada kota harcanmaz).
-    if (e && (e.quota || e.kvCap) || state.errorCount >= 3) state.phase = "done";
+    // Kota hatası: o gün kapanmaz, 60 dakika sonra yeniden denenir (sağlayıcı sıfırlaması UTC 00:00'dan geç olabiliyor).
+    // KV sınırı ya da üst üste 3 başka hata: o gün durur.
+    if (e && e.quota) state.retryAfter = Date.now() + 60 * 60000;
+    else { state.errorCount = (state.errorCount || 0) + 1; if (e && e.kvCap || state.errorCount >= 3) state.phase = "done"; }
   }
   state.lastRun = new Date().toISOString();
   try { await env.SKORHANE_KV.put(INJ_STATE_KEY, JSON.stringify(state)); state.writes++; } catch (e) { out.stateWriteError = String(e && e.message || e).slice(0, 120); }
