@@ -776,6 +776,7 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         self.assertEqual(r["reinjury"], [["active", "2027-02-20"], ["completed", "2026-12-20"]])
         self.assertEqual(r["lookup"], {"matched": True, "n": 2})
         self.assertFalse(r["lookupWrongTeam"])
+        self.assertEqual(r["reset"], {"blockedOther": True, "probe": True, "otherAfterReset": True, "remainingAfter": 95, "tooSoon": True})
 
     def test_profile_does_not_call_provider(self):
         src = WORKER.read_text(encoding="utf-8")
