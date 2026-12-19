@@ -10362,6 +10362,24 @@ function playerHistoryDate(value){
 }
 // Madde 31: ortak sakatlık arşivi (Worker KV, API-Football kaynaklı). Profil açılışında sağlayıcıya istek yapılmaz; Worker
 // yalnız kendi arşivini okur. Arşiv kaydı Transfermarkt satırıyla aynı sakatlığı anlatıyorsa (başlangıç ±10 gün) tekrar eklenmez.
+function playerBirthISO(v){
+  const t=String(v||'').trim();let m=t.match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];
+  m=t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  const months=['oca','şub','mar','nis','may','haz','tem','ağu','eyl','eki','kas','ara'],en=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const mon=w=>{const k=String(w||'').toLocaleLowerCase('tr-TR').slice(0,3);let i=months.indexOf(k);if(i<0)i=en.indexOf(String(w||'').toLowerCase().slice(0,3));return i};
+  m=t.match(/^(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]+)\.?\s+(\d{4})/);if(m&&mon(m[2])>=0)return m[3]+'-'+String(mon(m[2])+1).padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  m=t.match(/^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);if(m&&mon(m[1])>=0)return m[3]+'-'+String(mon(m[1])+1).padStart(2,'0')+'-'+m[2].padStart(2,'0');
+  return '';
+}
+async function loadPlayerWikiBio(view){
+  if(!view||view.kind!=='player'||view.wikiBioLoading||view.wikiBioLoaded)return;
+  const name=String(view.info&&view.info.player&&view.info.player.name||view.it&&view.it.name||'').trim();if(!name)return;
+  const born=playerBirthISO(view.info&&view.info.bio&&view.info.bio['Doğum Tarihi']);
+  view.wikiBioLoading=true;
+  try{const r=await api('/player-wiki-bio?'+new URLSearchParams(born?{name,born}:{name}).toString(),15000);if(cur!==view)return;view.wikiBio=r&&r.matched?r:null;}
+  catch(_){if(cur===view)view.wikiBio=null;}
+  finally{if(cur===view){view.wikiBioLoading=false;view.wikiBioLoaded=true;if(view.tab==='profil')renderPlayer();}}
+}
 async function loadPlayerInjuryArchive(view){
   if(!view||view.kind!=='player'||view.injuryArchiveLoading||view.injuryArchiveLoaded)return;
   const bio=view.info&&view.info.bio||{},name=String(view.info&&view.info.name||view.it&&view.it.name||'').trim();
@@ -10783,12 +10801,20 @@ function playerHTML(it,j,loadingStats,tab,f){
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış piyasa değeri geçmişi bulunamadı.':'Piyasa değeri geçmişi henüz alınmadı.'))+'</div>';
     h+='</section>';
   }else if(tab==='profil'){
+    // Madde 17 (19 Ara): Wikidata + Wikipedia biyografisi. Kayıt doğum tarihiyle doğrulanır; yalnız eksik alanları doldurur
+    // (Transfermarkt değerinin üzerine yazmaz), Hakkında metni yoksa Wikipedia özeti gösterilir.
+    const wb=!coach&&cur&&cur.kind==='player'&&cur.wikiBio&&cur.wikiBio.matched?cur.wikiBio:null;
+    if(!coach&&cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
+    const bioX=Object.assign({},bio);
+    if(wb){if((bioX['Boy']===''||bioX['Boy']==null)&&wb.heightCm)bioX['Boy']=(wb.heightCm/100).toFixed(2).replace('.',',')+' m';if(wb.birthPlace)bioX['Doğum Yeri']=wb.birthPlace;}
     const must=coach?['Doğum Tarihi','Yaş','Şu Anki Takım']:PROF_MUST;
-    const keys=PROF_KEYS.filter(k=>must.includes(k)||(bio[k]!==''&&bio[k]!=null));
+    const keyOrder=PROF_KEYS.slice();keyOrder.splice(keyOrder.indexOf('Yaş')+1,0,'Doğum Yeri');
+    const keys=keyOrder.filter(k=>must.includes(k)||(bioX[k]!==''&&bioX[k]!=null));
     const val=(k,v)=>v===''||v==null?'—':esc(k==='Uyruk'?String(v).split(/,\s*/).map(trC).join(', '):k==='Mevki'?trVal('position',v):k==='Şu Anki Takım'?trTeam(v):v);
-    h+='<div class="kv" style="margin-top:12px">'+keys.map(k=>`<div><small>${esc(k)}</small>${val(k,bio[k])}</div>`).join('')+'</div>';
-    
-    if(j.about)h+='<div class="sec">Hakkında</div><div class="pnote" style="text-align:left">'+esc(j.about.slice(0,700))+(j.about.length>700?'…':'')+(j.aboutLang==='en'?' <small>(İngilizce kaynak)</small>':'')+'</div>';
+    h+='<div class="kv" style="margin-top:12px">'+keys.map(k=>`<div><small>${esc(k)}</small>${val(k,bioX[k])}</div>`).join('')+'</div>';
+    const about=j.about||(wb&&wb.about)||'',aboutLang=j.about?j.aboutLang:(wb&&wb.aboutLang);
+    if(about)h+='<div class="sec">Hakkında</div><div class="pnote" style="text-align:left">'+esc(about.slice(0,700))+(about.length>700?'…':'')+(aboutLang==='en'?' <small>(İngilizce kaynak)</small>':'')+(!j.about&&wb&&wb.wikiUrl?' <a class="player-wiki-link" href="'+esc(wb.wikiUrl)+'" target="_blank" rel="noopener">Wikipedia</a>':'')+'</div>';
+    else if(!coach&&cur&&cur.wikiBioLoading)h+='<div class="empty"><small>Wikipedia özeti yükleniyor…</small></div>';
     if(loadingStats)h+='<div class="empty"><small>Ek bilgiler yükleniyor…</small></div>';
   }else if(coach&&tab==='kariyer'){
     // Madde 19 (18 Ara): teknik direktör kariyeri kart düzeninde; galibiyet oranı ve MBPO = (3×G + B) / O. G+B+M toplamı O ile
@@ -11672,6 +11698,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 #shBody .search-type-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:12px 8px 6px}
 #shBody .search-type-btn{height:auto;min-height:54px;padding:6px 2px;gap:3px;align-content:center}
 #shBody .search-type-btn small{white-space:normal;text-align:center;font-size:9.5px;line-height:1.1;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.player-wiki-link{color:var(--acc);font-weight:700;text-decoration:none;font-size:12px;white-space:nowrap}
 .referee-profile{padding:12px 12px 24px;display:flex;flex-direction:column;gap:14px}
 .referee-profile-head{display:flex;align-items:center;gap:14px}
 .referee-profile-avatar{width:76px;height:76px;border-radius:50%;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--mut)}

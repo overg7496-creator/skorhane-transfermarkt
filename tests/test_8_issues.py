@@ -949,3 +949,23 @@ class RefereeSearchDec19Tests(unittest.TestCase):
         self.assertTrue(r["about"])
         self.assertTrue(r["noZero"])
         self.assertFalse(r["overflow"])
+
+
+class PlayerWikiBioDec19Tests(unittest.TestCase):
+    """Madde 17: oyuncu biyografisi Wikidata + Wikipedia; doğum tarihiyle doğrulama, yalnız eksik alan doldurulur."""
+
+    def test_worker(self):
+        r = node_json("referee_wikidata.mjs", WORKER)
+        self.assertEqual(r["playerBio"], {"m": True, "qid": "Q10", "bp": "Ankara", "h": 176, "lang": "tr", "by": "birthDate"})
+        self.assertFalse(r["playerWrongBirth"])
+        self.assertFalse(r["playerNoBirthAmbiguous"])
+        self.assertFalse(r["refereeAsPlayer"])
+
+    def test_client(self):
+        r = node_json("player_wiki_bio.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["dates"], ["2005-02-25"] * 5 + [""])
+        self.assertEqual(r["call"], "/player-wiki-bio?name=Arda+G%C3%BCler&born=2005-02-25")
+        self.assertIn("Doğum Yeri Ankara", r["kv"])
+        self.assertIn("Boy 1,75 m", r["kv"])
+        self.assertIn("Arda Güler Türk futbolcudur.", r["about"])
