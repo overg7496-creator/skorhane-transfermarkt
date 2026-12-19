@@ -14,9 +14,9 @@ const injStart = src.indexOf('const INJ_STATE_KEY'), injEnd = src.indexOf('async
 const injBlock = src.slice(injStart, injEnd);
 const store = new Map(); let puts = 0;
 const KV = { get: async (k, t) => store.has(k) ? JSON.parse(store.get(k)) : null, put: async (k, v) => { puts++; store.set(k, v); } };
-let remaining = 60, calls = [], fixturesDay = [], injuriesResp = [], sidelinedResp = [];
+let remaining = 60, rate429 = 0, calls = [], fixturesDay = [], injuriesResp = [], sidelinedResp = [];
 const fetchFake = async (url) => {
-  calls.push(url); remaining--;
+  calls.push(url); if (rate429 > 0) { rate429--; return { ok: false, status: 429, headers: { get: () => null }, json: async () => ({}) }; } remaining--;
   const u = new URL(url); let body = { response: [] };
   if (u.pathname.endsWith('/fixtures')) body.response = fixturesDay;
   if (u.pathname.endsWith('/injuries')) body.response = injuriesResp;
@@ -88,4 +88,10 @@ const tooSoon=await M.apiFootballJSON(env,'/sidelined',{player:1}).then(()=>fals
 M.AF_Q.remaining=0;M.AF_Q.exhausted=false;M.AF_Q.at=Date.now()-50*60000;M.AF_Q.probeAt=0;remaining=90;
 const legacyProbe=await M.apiFootballJSON(env,'/injuries',{ids:'1'}).then(()=>true,()=>false);
 out.reset={blockedOther,probe,otherAfterReset,remainingAfter:95,tooSoon,legacyProbe};
+// 8) Dakikalık sınır (429): hata sayılmaz, gün kapanmaz, 2 dk sonra devam.
+M.AF_Q.remaining=80;M.AF_Q.exhausted=false;
+const st5=JSON.parse(store.get('inj:state:v1'));st5.day='2000-01-05';store.set('inj:state:v1',JSON.stringify(st5));
+rate429=1;await M.injuryCronTick(env);
+const s5=JSON.parse(store.get('inj:state:v1'));
+out.rate={phase:s5.phase,errorCount:s5.errorCount||0,retryInMin:Math.round((s5.retryAfter-Date.now())/60000)};
 console.log(JSON.stringify(out));
