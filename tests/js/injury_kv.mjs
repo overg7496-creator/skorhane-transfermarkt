@@ -97,7 +97,9 @@ out.rate={phase:s5.phase,errorCount:s5.errorCount||0,retryInMin:Math.round((s5.r
 // 9) Lig+tarih modu: ücretsiz planda "ids" yok; maçı olan her öncelikli lig için tek istek.
 const st6=JSON.parse(store.get('inj:state:v1'));st6.day='2000-01-06';store.set('inj:state:v1',JSON.stringify(st6));
 fixturesDay=[{fixture:{id:2001},league:{id:203,season:2026},teams:{home:{id:645},away:{id:611}}},{fixture:{id:2002},league:{id:203,season:2026},teams:{home:{id:1},away:{id:2}}},{fixture:{id:2003},league:{id:39,season:2026},teams:{home:{id:3},away:{id:4}}}];
-injuriesResp=[];calls.length=0;
+injuriesResp=[{player:{id:60,name:'H. Kane',type:'Missing Fixture',reason:'Ankle Injury'},team:{id:157,name:'Bayern München'},fixture:{id:2003,date:'2026-12-19T17:00:00+03:00'}}];calls.length=0;
 for(let k=0;k<5;k++)await M.injuryCronTick(env);
+// 10) Kısaltılmış ad: "H. Kane" kaydı tam adla ve takımla bulunur; takımsız ya da yanlış takımla bulunmaz.
+out.abbr={full:await M.injuryLookup(env,'Harry Kane','Bayern München').then(r=>r.matched),noTeam:await M.injuryLookup(env,'Harry Kane','').then(r=>r.matched),wrongTeam:await M.injuryLookup(env,'Harry Kane','Galatasaray').then(r=>r.matched),otherInitial:await M.injuryLookup(env,'Tom Kane','Bayern München').then(r=>r.matched)};
 out.league=calls.filter(c=>/injuries/.test(c)).map(c=>new URL(c).search);
 console.log(JSON.stringify(out));

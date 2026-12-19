@@ -1126,6 +1126,9 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
 // silinmez; iyileşen kayıt "completed" işaretlenir; yeniden sakatlanma yeni kayıt açar; aynı kayıt ikinci kez eklenmez.
 const INJ_STATE_KEY = "inj:state:v1", INJ_MAX_INJ_REQ = 10, INJ_MAX_SIDE_REQ = 12, INJ_MAX_KV_WRITES = 600, INJ_SIDELINED_REFRESH_DAYS = 30;
 const injNameKey = v => pitchNorm(String(v || "")).replace(/\s+/g, " ").trim();
+// API-Football eksik listelerinde adlar çoğu kez kısaltılmış gelir ("H. Kane"). Uygulama tam adla ("Harry Kane") arar;
+// ikisini de "h kane" anahtarında buluşturur. Bu anahtar çakışmaya açık olduğundan yalnız takım eşleşirse kullanılır.
+const injAbbrKey = v => { const t = injNameKey(v).split(" ").filter(Boolean); return t.length >= 2 ? t[0][0] + " " + t.slice(1).join(" ") : ""; };
 const injReasonKey = v => pitchNorm(String(v || "")).replace(/\b(injury|problems?)\b/g, "").replace(/\s+/g, " ").trim() || "unknown";
 const injIstDay = (offset = 0) => new Date(Date.now() + 3 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
 function injSupportedLeagueIds() {
@@ -1310,9 +1313,11 @@ async function injApplyFixtureInjuries(env, state, rows, batch, today) {
     // Doğrulama için son güncellenen birkaç oyuncu (yalnız ad + takım; halka açık bilgi).
     state.recent = [[rec.name || "", rec.team || ""], ...(state.recent || []).filter(x => x[0] !== rec.name)].slice(0, 8);
     if (isNew) {
-      const nk = "inj:n:" + injNameKey(rec.name);
-      const list = (await injKvGet(env, nk)) || [];
-      if (!list.includes(pid)) { list.push(pid); await injKvPut(env, state, nk, list); }
+      for (const k of new Set([injNameKey(rec.name), injAbbrKey(rec.name)].filter(Boolean))) {
+        const nk = "inj:n:" + k;
+        const list = (await injKvGet(env, nk)) || [];
+        if (!list.includes(pid)) { list.push(pid); await injKvPut(env, state, nk, list); }
+      }
     }
     if (!rec.sidelinedAt || (Date.now() - Date.parse(rec.sidelinedAt)) > INJ_SIDELINED_REFRESH_DAYS * 86400e3) {
       if (!state.sideQueue.includes(pid)) state.sideQueue.push(pid);
@@ -1358,11 +1363,15 @@ async function injuryRecordForPlayer(env, afId) {
 }
 async function injuryLookup(env, name, team) {
   if (!env.SKORHANE_KV) return { available: false, records: [], message: "Sakatlık arşivi henüz bağlı değil." };
-  const ids = (await injKvGet(env, "inj:n:" + injNameKey(name))) || [];
+  let ids = (await injKvGet(env, "inj:n:" + injNameKey(name))) || [];
+  let viaAbbr = false;
+  const ak = injAbbrKey(name);
+  if (!ids.length && ak && team) { ids = (await injKvGet(env, "inj:n:" + ak)) || []; viaAbbr = true; }
   if (!ids.length) return { available: true, records: [], matched: false };
   const recs = (await Promise.all(ids.slice(0, 6).map(id => injKvGet(env, "inj:p:" + id)))).filter(Boolean);
   // Aynı adı taşıyan birden fazla oyuncu varsa yalnız takım adı eşleşen kabul edilir; eşleşme yoksa veri gösterilmez (yanlış kişi olmasın).
-  let pick = recs.length === 1 && (!team || !recs[0].team || pitchTeamNameMatches(team, recs[0].team)) ? recs[0] : null;
+  let pick = !viaAbbr && recs.length === 1 && (!team || !recs[0].team || pitchTeamNameMatches(team, recs[0].team)) ? recs[0] : null;
+  if (viaAbbr) recs.splice(0, recs.length, ...recs.filter(r => injAbbrKey(r.name) === ak));
   if (!pick && team) { const t = recs.filter(r => r.team && pitchTeamNameMatches(team, r.team)); if (t.length === 1) pick = t[0]; }
   if (!pick) return { available: true, records: [], matched: false, ambiguous: recs.length > 1 };
   return { available: true, matched: true, player: { id: pick.id, name: pick.name, team: pick.team }, records: pick.records, updatedAt: pick.updatedAt || null, source: "API-Football" };
@@ -14228,7 +14237,7 @@ export default {
         // Madde 31: ortak sakatlık arşivi (KV). API-Football'a istek yapmaz; 50.000 kullanıcı aynı anda açsa da kota harcanmaz.
         const name = String(q.get("name") || "").slice(0, 80), team = String(q.get("team") || "").slice(0, 80), afId = String(q.get("af") || "").replace(/\D/g, "");
         if (!name && !afId) return json({ error: "Oyuncu adı gerekli." }, 400);
-        res = await cached("player-injuries:v1:" + (afId || injNameKey(name) + ":" + injNameKey(team)), async () => {
+        res = await cached("player-injuries:v2:" + (afId || injNameKey(name) + ":" + injNameKey(team)), async () => {
           if (afId) { const r = await injuryRecordForPlayer(env, afId); return { body: r ? { available: true, matched: true, player: { id: r.id, name: r.name, team: r.team }, records: r.records, updatedAt: r.updatedAt || null, source: "API-Football" } : { available: true, matched: false, records: [] }, ttl: 600 }; }
           return { body: await injuryLookup(env, name, team), ttl: 600 };
         });
