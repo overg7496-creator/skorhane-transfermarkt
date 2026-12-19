@@ -18,7 +18,7 @@ const catalog = await get('/pitch-league-catalog');
 const leagues = (catalog.leagues || []).map(l => ({ code: l.code || l.id, name: l.name || l.title || '' })).filter(l => l.code);
 const out = { base: BASE, scannedAt: new Date().toISOString(), catalogCount: leagues.length, expected: catalog.expectedCount || null, leagues: [] };
 for (const lg of leagues) {
-  const [h, w] = await Promise.all([get('/league-history?code=' + encodeURIComponent(lg.code)), get('/league-winners-wd?code=' + encodeURIComponent(lg.code))]);
+  const h = await get('/league-history?code=' + encodeURIComponent(lg.code)), w = await get('/league-winners-wd?code=' + encodeURIComponent(lg.code));
   const seasons = Array.isArray(h.seasons) ? h.seasons : [];
   const years = seasons.map(s => Number(s.year)).filter(Number.isFinite);
   const src = {}; for (const s of seasons) { const k = s.champion && s.champion.source || 'yok'; src[k] = (src[k] || 0) + 1; }
@@ -28,9 +28,12 @@ for (const lg of leagues) {
   const byYear = new Map(seasons.map(s => [Number(s.year), s]));
   const conflicts = wd.filter(s => byYear.has(Number(s.year)) && byYear.get(Number(s.year)).champion && s.champion && byYear.get(Number(s.year)).champion.source === 'Transfermarkt' && !same(byYear.get(Number(s.year)).champion.name, s.champion))
     .map(s => ({ year: s.year, transfermarkt: byYear.get(Number(s.year)).champion.name, wikidata: s.champion, label: s.label }));
+  // Sürüm 2 (19 Ara): /league-history artık çelişkiyi kendisi işaretler (champion.conflict, Transfermarkt kimliği P7223 ile) ve takvim yılı kaymasını bildirir.
+  const marked = seasons.filter(s => s.champion && s.champion.conflict).map(s => ({ year: s.year, transfermarkt: s.champion.name, wikidata: s.champion.conflict.name, label: 'history' }));
+  if (marked.length || h.conflicts != null) conflicts.splice(0, conflicts.length, ...marked);
   const status = h.error ? 'hata' : !seasons.length ? 'boş' : seasons.length < 5 ? 'az' : conflicts.length ? 'çelişkili' : 'tamam';
   out.leagues.push({ code: lg.code, name: lg.name, status, seasons: seasons.length, first: years.length ? Math.min(...years) : null, last: years.length ? Math.max(...years) : null,
-    sources: src, wikidataSeasons: wd.length, wikidataAdded: h.wikidataAdded || 0, yearShift: shift.slice(0, 5), conflicts: conflicts.slice(0, 10), message: h.message || h.error || '', wdMessage: w.message || w.error || '' });
+    sources: src, wikidataSeasons: wd.length, wikidataAdded: h.wikidataAdded || 0, yearShift: shift.slice(0, 5), conflicts: conflicts.slice(0, 10), message: h.message || h.error || '', wdMessage: w.message || w.error || '', tmYearShift: h.tmYearShift || 0, wikidataError: h.wikidataError || '' });
   process.stderr.write(lg.code + ' ' + status + ' ' + seasons.length + '\n');
   await sleep(400);
 }

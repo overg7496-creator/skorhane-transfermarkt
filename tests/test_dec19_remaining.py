@@ -302,3 +302,48 @@ class TransferCareerUiTests(unittest.TestCase):
         self.assertTrue(r["source"])
         self.assertEqual(r["calls"], 1)
         self.assertFalse(r["overflow"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class LeagueArchiveScanFixTests(unittest.TestCase):
+    """Madde 25: 77 lig taramasında bulunan sorunların düzeltmeleri (boş lig, takvim yılı kayması, ad farkı, çelişki)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = node_json("league_history_fix.mjs", WORKER, playwright=False)
+
+    def test_calendar_league_shift_applied_only_with_evidence(self):
+        b = self.r["bra"]
+        self.assertEqual(b["shift"], 1)
+        self.assertEqual(b["rows"][:5], [
+            [2025, "2025", "CR Flamengo", "Transfermarkt", None], [2024, "2024", "Botafogo de Futebol e Regatas", "Transfermarkt", None],
+            [2023, "2023", "Sociedade Esportiva Palmeiras", "Transfermarkt", None], [2022, "2022", "Sociedade Esportiva Palmeiras", "Transfermarkt", None],
+            [2021, "2021", "Clube Atlético Mineiro", "Transfermarkt", None]])
+        # Wikidata ile eklenen eski sezonlar Transfermarkt kimliğiyle aynı ada bağlanır (iki ayrı kulüp gibi sayılmaz)
+        self.assertEqual(b["rows"][5:], [[2020, "2020", "CR Flamengo", "Wikidata", None], [2019, "2019", "CR Flamengo", "Wikidata", None]])
+        self.assertEqual(b["conflicts"], 0)
+        self.assertEqual(self.r["aut"]["shift"], 0)
+
+    def test_conflict_marked_not_overwritten_and_label_year(self):
+        a = self.r["aut"]
+        self.assertEqual(a["conflicts"], 1)
+        self.assertEqual(a["rows"][0], [2013, "2013/14", "Red Bull Salzburg", "Transfermarkt", "SK Rapid Wien"])
+        self.assertEqual(a["rows"][1], [2012, "2012/13", "Austria Vienna", "Transfermarkt", None])
+        self.assertEqual(a["rows"][2], [1989, "1989/90", "FC Tirol Innsbruck", "Wikidata", None])
+
+    def test_wikidata_first_with_retry_fills_empty_league(self):
+        k = self.r["kor"]
+        self.assertEqual(k["err"], "")
+        self.assertEqual([x[2] for x in k["rows"]], ["Ulsan HD FC"] * 3)
+        self.assertEqual(self.r["wdqsCalls"], 4)
+
+    def test_name_variants_are_not_conflicts(self):
+        self.assertEqual(self.r["names"], [True, True, True, True, False, False])
+
+    def test_conflict_note_and_calendar_label_at_360(self):
+        r = node_json("league_history_ui.js", HTML)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["notes"], ["Kaynaklar farklı: Transfermarkt “Red Bull Salzburg”, Wikidata “SK Rapid Wien” gösteriyor."])
+        self.assertEqual(r["headers"], ["2013/14", "2012/13"])
+        self.assertEqual(r["braHeaders"], ["2025", "2024"])
+        self.assertFalse(r["overflow"])
