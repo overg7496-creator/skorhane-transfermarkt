@@ -777,7 +777,10 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         self.assertEqual(r["lookup"], {"matched": True, "n": 2})
         self.assertFalse(r["lookupWrongTeam"])
         self.assertEqual(r["reset"], {"blockedOther": True, "probe": True, "otherAfterReset": True, "remainingAfter": 95, "tooSoon": True, "legacyProbe": True})
-        self.assertEqual(r["rate"], {"phase": "fixtures", "errorCount": 0, "retryInMin": 2})
+        self.assertEqual(r["rate"], {"phase": "fixtures", "errorCount": 0, "retryInMin": 5})
+        self.assertEqual(len(r["league"]), 2)
+        self.assertTrue(all("league=" in q and "season=2026" in q and "date=" in q for q in r["league"]))
+        self.assertIn("league=203", r["league"][0])
 
     def test_profile_does_not_call_provider(self):
         src = WORKER.read_text(encoding="utf-8")
