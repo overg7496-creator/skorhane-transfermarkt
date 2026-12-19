@@ -2499,7 +2499,7 @@ function renderBasketball(){
   else if(!f.length)h='<div class="empty">'+(items.length?'Bu filtrede maç yok.':'Bu tarihte listelenen basketbol maçı yok.')+'</div>';
   else{
     const groups=new Map();for(const m of f){const k=(m.league.country||'')+'|'+m.league.name;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
-    const rank=k=>{const g=groups.get(k)[0].league,n=(g.name||'').toLowerCase(),c=(g.country||'').toLowerCase();return /nba/.test(n)?0:/euroleague/.test(n)?1:/(turkey|türkiye)/.test(c)?2:/eurocup|champions/.test(n)?3:g.popular?4:10;};
+    const rank=k=>{const g=groups.get(k)[0].league,n=(g.name||'').toLowerCase(),c=(g.country||'').toLowerCase();return /^nba$|national basketball association/.test(n)?0:/euroleague/.test(n)?1:/(turkey|türkiye)/.test(c)?2:/eurocup|champions/.test(n)?3:g.popular?4:10;};
     const keys=[...groups.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'tr'));
     h=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return '<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v);return '<div class="bb-row'+(live?' live':'')+'"><span class="bb-st">'+esc(bbStatusText(m))+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span>'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span>'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>';}).join('');
     h+='<div class="pnote">Basketbol verileri: <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a></div>';
@@ -8120,7 +8120,7 @@ const HUB_PAGES={
   records:{title:'Rekorlar Merkezi'},
   media:{title:'Medya'}
 };
-const HUB_MEDIA=[['tur.1','Süper Lig'],['eng.1','Premier Lig'],['esp.1','La Liga'],['ger.1','Bundesliga'],['ita.1','Serie A'],['fra.1','Ligue 1'],['uefa.champions','Şampiyonlar Ligi'],['uefa.europa','Avrupa Ligi'],['uefa.europa.conf','Konferans Ligi'],['ned.1','Eredivisie'],['por.1','Liga Portugal'],['ksa.1','Suudi Pro Lig'],['fifa.world','FIFA']];
+const HUB_MEDIA=[['tur.1','Süper Lig'],['eng.1','Premier Lig'],['esp.1','La Liga'],['ger.1','Bundesliga'],['ita.1','Serie A'],['fra.1','Ligue 1'],['uefa.champions','Şampiyonlar Ligi'],['uefa.europa','Avrupa Ligi'],['uefa.europa.conf','Konferans Ligi'],['ned.1','Eredivisie'],['por.1','Liga Portugal'],['ksa.1','Suudi Pro Lig'],['fifa.world','FIFA'],['team:Galatasaray|tur.1','Galatasaray'],['team:Fenerbahçe|tur.1','Fenerbahçe'],['team:Beşiktaş|tur.1','Beşiktaş'],['team:Trabzonspor|tur.1','Trabzonspor']];
 const HUB_RECORDS=[['goals','Kariyer golleri','Resmî maçlarda 500+ gol'],['apps','Kariyer maçları','En çok resmî maça çıkanlar'],['intl','Millî takım golleri','Her ülkenin millî takım gol rekortmeni']];
 const HUB_NT_QUICK=['Türkiye','Almanya','Fransa','İspanya','İngiltere','İtalya','Portekiz','Hollanda','Belçika','Hırvatistan','Brezilya','Arjantin','Uruguay','Fas','Japonya','ABD','Meksika','Kolombiya'];
 const HUB_NT_EN={'Türkiye':'Turkey','Almanya':'Germany','Fransa':'France','İspanya':'Spain','İngiltere':'England','İtalya':'Italy','Portekiz':'Portugal','Hollanda':'Netherlands','Belçika':'Belgium','Hırvatistan':'Croatia','Brezilya':'Brazil','Arjantin':'Argentina','Uruguay':'Uruguay','Fas':'Morocco','Japonya':'Japan','ABD':'United States','Meksika':'Mexico','Kolombiya':'Colombia'};
@@ -8146,7 +8146,8 @@ async function loadHubData(view){
   if(!view||view.kind!=='hub'||view.page==='home'||view.loading||view.data)return;
   if(view.page==='records'&&!view.recKey)view.recKey='goals';
   if(view.page==='media'&&!view.mediaCode)view.mediaCode='tur.1';
-  const url=view.page==='media'?'/media?code='+encodeURIComponent(view.mediaCode):view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
+  const mediaTeam=String(view.mediaCode||'').match(/^team:([^|]+)\|(.+)$/);
+  const url=view.page==='media'?(mediaTeam?'/media?'+new URLSearchParams({team:mediaTeam[1],code:mediaTeam[2]}).toString():'/media?code='+encodeURIComponent(view.mediaCode)):view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
   view.loading=true;
   try{view.data=await api(url,30000);}catch(e){view.err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
   view.loading=false;if(cur===view)renderHub();
