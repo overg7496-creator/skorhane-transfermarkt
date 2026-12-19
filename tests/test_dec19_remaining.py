@@ -357,7 +357,14 @@ class LeagueArchiveScanFixTests(unittest.TestCase):
         self.assertLessEqual(self.r["apiCalls"], 8)
 
     def test_name_variants_are_not_conflicts(self):
-        self.assertEqual(self.r["names"], [True, True, True, True, False, False])
+        self.assertEqual(self.r["names"], [True, True, True, True, False, False, True, True])
+
+    def test_same_club_by_transfermarkt_id_is_not_conflict(self):
+        g = self.r["ger"]
+        self.assertTrue(self.r["sparqlSelectsTm"])
+        self.assertEqual(g["conflicts"], 1)
+        conflicts = [row for row in g["rows"] if row[4]]
+        self.assertEqual(conflicts, [[2021, "2021/22", "FC Bayern Munich", "Transfermarkt", "Borussia Dortmund"]])
 
     def test_conflict_note_and_calendar_label_at_360(self):
         r = node_json("league_history_ui.js", HTML)

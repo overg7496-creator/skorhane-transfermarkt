@@ -268,8 +268,13 @@ jobs:
               const rows = Array.isArray(body.statistics) ? body.statistics : [];
               const count = rows.reduce((total,team) => total + (Array.isArray(team && team.statistics) ? team.statistics.filter(item => item && item.value != null && item.value !== "").length : 0),0);
               const quotaLimited = /request limit for the day|you have reached the request limit|too many requests|rate.?limit|istek sınırı doldu|dakikalık istek sınırı|günlük kota koruması|günlük istek hakkı doldu|HTTP 429|Free plans do not have access to this date/i.test(String(body.message || body.error || ""));
+              // Değişmez kural (19 Ara): API-Football yalnız sakatlık için; bu maç istatistiği yalnız o sağlayıcıdan geliyordu. Uyarı olarak raporlanır,
+              // istatistik varmış gibi kabul edilmez.
+              const policyBlocked = /yalnız sakatlık verisi için kullanılıyor/i.test(String(body.message || body.error || ""));
               if (body.available !== true || count < 1) {
-                if (quotaLimited) {
+                if (policyBlocked) {
+                  console.warn("::warning::" + label + ": API-Football yalnız sakatlık için kullanıldığından bu maç istatistiği sağlayıcıdan istenmedi (kural gereği). İstatistik varmış gibi kabul edilmedi.");
+                } else if (quotaLimited) {
                   console.warn("::warning::" + label + " bu çalıştırmada doğrulanamadı: harici API-Football kotası dolu. İstatistik varmış gibi kabul edilmedi; dağıtım smoke testi yalnızca bu sağlayıcı-kota kontrolünü atlıyor.");
                 } else {
                   throw new Error("5 Aralık Başakşehir–Fenerbahçe maç istatistiği alınamadı: " + JSON.stringify({available:body.available,source:body.source,count,message:body.message}).slice(0,1800));
