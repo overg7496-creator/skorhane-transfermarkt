@@ -908,6 +908,14 @@ async function wikiBestSummary(trTitle, enTitle) {
   if (tr && (tr.text.length >= 120 || !en || en.text.length <= tr.text.length)) return tr;
   return en || tr || null;
 }
+// Bir özelliğin tüm değerleri ve niteleyicileri (ilk değer). Kaldırılmış (deprecated) sıradaki ifadeler alınmaz.
+function wdClaimsWithQuals(e, p) {
+  return ((e && e.claims && e.claims[p]) || []).filter(c => c && c.rank !== "deprecated" && c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value && c.mainsnak.datavalue.value.id).map(c => {
+    const q = {};
+    for (const [k, arr] of Object.entries(c.qualifiers || {})) { const v = arr && arr[0] && arr[0].datavalue && arr[0].datavalue.value; if (v != null) q[k] = v; }
+    return { id: c.mainsnak.datavalue.value.id, q };
+  });
+}
 const wdHeightCm = (h) => !h ? null : /Q174728/.test(String(h.unit)) ? Math.round(Number(h.amount)) : /Q11573/.test(String(h.unit)) ? Math.round(Number(h.amount) * 100) : null;
 // Madde 17: oyuncu biyografisi Wikidata + Wikipedia. Kimlik doğrulaması: Wikidata kaydı "futbolcu" (P106 = Q937857) olmalı ve
 // Transfermarkt doğum tarihi biliniyorsa birebir tutmalı; bilinmiyorsa ad birebir eşleşen tek kayıt kabul edilir. Aksi hâlde boş döner.
@@ -931,11 +939,28 @@ async function wikidataPlayerBio(nameIn, bornIn) {
   }
   if (!pick) return { matched: false, message: players.length ? "Wikidata kaydı doğrulanamadı (doğum tarihi ya da ad tutmadı)." : "Wikidata'da futbolcu kaydı bulunamadı." };
   const birthPlace = wdClaimIds(pick, "P19")[0] || "", citizen = wdClaimIds(pick, "P27").slice(0, 4);
-  const labels = await wdEntities([birthPlace, ...citizen], "labels").catch(() => ({}));
+  // Madde 18: bireysel ödüller (P166, yıl niteleyicisi P585). Madde 32: kulüp geçmişi (P54; başlangıç P580, bitiş P582, maç P1350, gol P1351).
+  const awardClaims = wdClaimsWithQuals(pick, "P166"), clubClaims = wdClaimsWithQuals(pick, "P54");
+  const labelIds = [birthPlace, ...citizen, ...awardClaims.map(c => c.id), ...clubClaims.map(c => c.id)];
+  const labels = {};
+  for (let i = 0; i < labelIds.length; i += 50) Object.assign(labels, await wdEntities(labelIds.slice(i, i + 50), "labels").catch(() => ({})));
   const tr = pick.sitelinks && pick.sitelinks.trwiki && pick.sitelinks.trwiki.title, en = pick.sitelinks && pick.sitelinks.enwiki && pick.sitelinks.enwiki.title;
   const about = await wikiBestSummary(tr, en);
+  const awardMap = new Map();
+  for (const c of awardClaims) {
+    const title = wdLabel(labels[c.id]); if (!title) continue;
+    const g = awardMap.get(c.id) || { id: c.id, title, years: [] };
+    const y = String(wdDate(c.q.P585) || "").slice(0, 4); if (y && !g.years.includes(y)) g.years.push(y);
+    awardMap.set(c.id, g);
+  }
+  const awards = [...awardMap.values()].map(g => ({ ...g, years: g.years.sort(), count: Math.max(1, g.years.length) })).sort((a, b) => (b.years[b.years.length - 1] || "").localeCompare(a.years[a.years.length - 1] || "") || a.title.localeCompare(b.title, "tr"));
+  const clubs = clubClaims.map(c => {
+    const name = wdLabel(labels[c.id]); if (!name) return null;
+    const num = v => v && v.amount != null && Number.isFinite(Number(v.amount)) ? Number(v.amount) : null;
+    return { id: c.id, team: name, from: wdDate(c.q.P580) ? String(wdDate(c.q.P580)).slice(0, 4) : "", to: wdDate(c.q.P582) ? String(wdDate(c.q.P582)).slice(0, 4) : "", apps: num(c.q.P1350), goals: num(c.q.P1351), national: /mill[iî]|national|U-?\d{2}\b/i.test(name) };
+  }).filter(Boolean).sort((a, b) => (a.from || "9999").localeCompare(b.from || "9999"));
   return { matched: true, qid: pick.id, verifiedBy: born ? "birthDate" : "name", birthPlace: wdLabel(labels[birthPlace]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
-    heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
+    heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", awards, clubs, source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
 }
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
@@ -14011,7 +14036,7 @@ export default {
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
-        res=await cached("player-wiki-bio:v1:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?86400:3600};});
+        res=await cached("player-wiki-bio:v2:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?86400:3600};});
       } else if (p === "/referee-profile") {
         const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100);
         if(!qid&&!name)return json({error:"Hakem adı ya da Wikidata kimliği gerekli."},400);
