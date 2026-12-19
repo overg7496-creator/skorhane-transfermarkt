@@ -337,6 +337,12 @@ class LeagueArchiveScanFixTests(unittest.TestCase):
         self.assertEqual([x[2] for x in k["rows"]], ["Ulsan HD FC"] * 3)
         self.assertEqual(self.r["wdqsCalls"], 4)
 
+    def test_espn_loop_stays_within_free_plan_subrequest_budget(self):
+        # Önceden ESPN'de sezonu olmayan ligde 34 yıl × 3 deneme = 102 alt istek yapılıyordu (canlı ölçüm kor.1: 106).
+        self.assertLessEqual(self.r["espnBra"], 36)
+        self.assertLessEqual(self.r["espnKor"], 36)
+        self.assertGreater(self.r["espnKor"], 0)
+
     def test_name_variants_are_not_conflicts(self):
         self.assertEqual(self.r["names"], [True, True, True, True, False, False])
 

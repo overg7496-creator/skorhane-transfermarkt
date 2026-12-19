@@ -7342,6 +7342,7 @@ async function leagueHistoryData(env, code) {
   }
   // Madde 25 (19 Ara tarama): Wikidata sorgusu en başta ve /league-winners-wd ile aynı kalıcı önbellekten başlatılır. Önceden 34 ESPN
   // isteğinden sonra çalışıyor, WDQS 429/zaman aşımında sessizce düşüyordu: kor.1, isl.1, qat.1, srb.1, ger.3, bel.2 boş kalıyordu.
+  const subStart = SUBREQ.n;
   const wdTask = wikidataLeagueWinnersCached(env, canonical).catch(e => ({ available: false, seasons: [], error: String(e && e.message || e).slice(0, 120) }));
   const calendar = TM_CALENDAR_COMPS.has(tmCompetitionIdForCode(canonical));
   const seasons = new Map();
@@ -7371,7 +7372,14 @@ async function leagueHistoryData(env, code) {
     const years = Array.from({ length: 34 }, (_, i) => latestFinished - i);
     const need = years.filter(y => { const e = seasons.get(y); return !e || !e.champion || !e.second || !e.third; });
     const same = (a, b) => { const x = pitchNorm(a), y = pitchNorm(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
-    const settled = await pitchAllSettledLimit(need, 6, async y => ({ y, tables: parseStandings(await getJSON(SITE_V2 + canonical + "/standings?season=" + y, 1)) }));
+    // Madde 52 (19 Ara ölçüm): ESPN'de sezonu olmayan liglerde her yıl 3 deneme yapılıyordu (kor.1: istek başına 106 alt istek; ücretsiz
+    // plan sınırı 50). Alt istek bütçesi (en çok 36) ve art arda 4 boş/başarısız yıldan sonra durma.
+    let espnMiss = 0, espnHit = 0;
+    const settled = await pitchAllSettledLimit(need, 4, async y => {
+      if (SUBREQ.n - subStart >= 36 || (espnMiss >= 4 && !espnHit)) return { y, tables: [], skipped: true };
+      try { const tables = parseStandings(await getJSON(SITE_V2 + canonical + "/standings?season=" + y, 1)); if (tables.length) espnHit++; else espnMiss++; return { y, tables }; }
+      catch (e) { espnMiss++; throw e; }
+    });
     for (const item of settled) {
       if (item.status !== "fulfilled") continue;
       const { y, tables } = item.value; if (tables.length !== 1 || tables[0].rows.length < 3) continue;
