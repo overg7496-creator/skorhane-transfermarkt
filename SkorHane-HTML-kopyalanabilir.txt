@@ -8069,17 +8069,25 @@ async function loadPitchLeagueCatalog(){
 const HUB_PAGES={
   home:{title:'Futbol Merkezi'},
   fifa:{title:'FIFA Dünya Sıralaması'},
-  uefa:{title:'UEFA Katsayıları'}
+  uefa:{title:'UEFA Katsayıları'},
+  nt:{title:'Millî Takımlar'},
+  awards:{title:'Ödüller Merkezi'}
 };
+const HUB_NT_QUICK=['Türkiye','Almanya','Fransa','İspanya','İngiltere','İtalya','Portekiz','Hollanda','Belçika','Hırvatistan','Brezilya','Arjantin','Uruguay','Fas','Japonya','ABD','Meksika','Kolombiya'];
+const HUB_NT_EN={'Türkiye':'Turkey','Almanya':'Germany','Fransa':'France','İspanya':'Spain','İngiltere':'England','İtalya':'Italy','Portekiz':'Portugal','Hollanda':'Netherlands','Belçika':'Belgium','Hırvatistan':'Croatia','Brezilya':'Brazil','Arjantin':'Argentina','Uruguay':'Uruguay','Fas':'Morocco','Japonya':'Japan','ABD':'United States','Meksika':'Mexico','Kolombiya':'Colombia'};
+const HUB_AWARDS=[['ballon',"Ballon d'Or",'France Football · yılın futbolcusu'],['fifabest',"FIFA The Best · Yılın Erkek Oyuncusu",'FIFA'],['uefapoty','UEFA Yılın Erkek Oyuncusu','UEFA'],['goldenshoe','Avrupa Altın Ayakkabı','Avrupa liglerinin gol kralı'],['gerdmuller','Gerd Müller Kupası','Ballon d\'Or · yılın golcüsü'],['kopa','Kopa Kupası','Yılın en iyi genç oyuncusu'],['yashin','Yashin Kupası','Yılın en iyi kalecisi'],['goldenboy','Golden Boy','21 yaş altı Avrupa\'nın en iyisi'],['puskas','FIFA Puskás Ödülü','Yılın golü'],['fifacoach','FIFA The Best · Yılın Teknik Direktörü','FIFA'],['ballonw',"Ballon d'Or Féminin",'Yılın kadın futbolcusu']];
+const NT_LABELS=[['','Nickname(s)','Lakabı'],['','Association','Federasyon'],['','Confederation','Konfederasyon'],['','Head coach','Teknik direktör'],['','Captain','Kaptan'],['','Most caps','En çok forma giyen'],['','Top scorer','En golcü'],['','Home stadium','İç saha stadı'],['','FIFA code','FIFA kodu'],['FIFA ranking','Current','Güncel FIFA sırası'],['FIFA ranking','Highest','En iyi FIFA sırası'],['FIFA ranking','Lowest','En kötü FIFA sırası'],['','First international','İlk resmî maç'],['','Biggest win','En farklı galibiyet'],['','Biggest defeat','En farklı yenilgi'],['World Cup','Appearances','Dünya Kupası katılımı'],['World Cup','Best result','Dünya Kupası en iyi derece'],['European Championship','Appearances','Avrupa Şampiyonası katılımı'],['European Championship','Best result','Avrupa Şampiyonası en iyi derece'],['Copa América','Appearances','Copa América katılımı'],['Copa América','Best result','Copa América en iyi derece'],['Africa Cup of Nations','Appearances','Afrika Uluslar Kupası katılımı'],['Africa Cup of Nations','Best result','Afrika Uluslar Kupası en iyi derece'],['Asian Cup','Appearances','Asya Kupası katılımı'],['Asian Cup','Best result','Asya Kupası en iyi derece'],['CONCACAF Gold Cup','Appearances','Altın Kupa katılımı'],['CONCACAF Gold Cup','Best result','Altın Kupa en iyi derece']];
 function openHub(page){
   stopPitchLiveStream(cur);showSheet();
   cur={kind:'hub',page:page||'home',prev:cur&&cur.kind!=='menu'?cur:null,data:null,loading:false,err:'',sub:'assoc'};
   renderHub();loadHubData(cur);
 }
+function openNationalTeam(name){openHub('nt');cur.ntName=name;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);}
+function openAward(key){openHub('awards');cur.awardKey=key;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);}
 function hubCard(icon,title,sub,attr){return '<button type="button" class="hub-card" '+attr+'><span class="hub-ico">'+icon+'</span><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><span class="go">›</span></button>';}
 async function loadHubData(view){
   if(!view||view.kind!=='hub'||view.page==='home'||view.loading||view.data)return;
-  const url={fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
+  const url=view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
   view.loading=true;
   try{view.data=await api(url,30000);}catch(e){view.err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
   view.loading=false;if(cur===view)renderHub();
@@ -8096,7 +8104,13 @@ function renderHub(){
       +hubCard('🗂','Geçmiş Sezon Arşivi','Şampiyonlar, puan durumları, eski sezonlar','data-hub-open="archive"')
       +hubCard('🌍','FIFA Dünya Sıralaması','Millî takımlar · ilk 20','data-hub-page="fifa"')
       +hubCard('🇪🇺','UEFA Katsayıları','Ülke ve kulüp sıralaması','data-hub-page="uefa"')
+      +hubCard('🏳','Millî Takımlar','Teknik direktör, kaptan, rekorlar, turnuva geçmişi','data-hub-page="nt"')
+      +hubCard('🏅','Ödüller Merkezi',"Ballon d'Or, Altın Ayakkabı, The Best ve diğerleri",'data-hub-page="awards"')
       +'</div>';
+  }else if(v.page==='nt'&&!v.ntName){
+    h='<div class="hub-meta">Bir millî takım seç</div><div class="hub-grid hub-grid-2">'+HUB_NT_QUICK.map(n=>'<button type="button" class="hub-chip" data-hub-nt="'+esc(n)+'">'+hubFlag(n)+'<span>'+esc(n)+'</span></button>').join('')+'</div>';
+  }else if(v.page==='awards'&&!v.awardKey){
+    h='<div class="hub-grid">'+HUB_AWARDS.map(a=>hubCard('🏅',a[1],a[2],'data-hub-award="'+a[0]+'"')).join('')+'</div>';
   }else if(v.loading&&!v.data)h='<div class="empty">Yükleniyor…</div>';
   else if(v.err&&!v.data)h='<div class="empty">'+esc(v.err)+'<br><button type="button" class="data-lab-secondary" data-hub-retry>Tekrar dene</button></div>';
   else if(!v.data||!v.data.available)h='<div class="empty">'+esc(v.data&&v.data.message||'Kaynakta veri bulunamadı.')+'</div>';
@@ -8110,6 +8124,24 @@ function renderHub(){
     if(!list||!list.length)h+='<div class="empty">Bu tablo kaynakta okunamadı.</div>';
     else h+='<div class="hub-table">'+list.map(r=>'<div class="hub-row'+(hubIsTurkey(v.sub==='club'?r.country:r.name)?' me':'')+'"><i>'+r.rank+'</i>'+hubFlag(v.sub==='club'?r.country:r.name)+'<span>'+esc(v.sub==='club'?trTeam(r.name):trC(r.name))+(v.sub==='club'&&r.country?'<em>'+esc(trC(r.country))+'</em>':'')+'</span><b>'+(r.total==null?'—':Number(r.total).toLocaleString('tr-TR',{minimumFractionDigits:3,maximumFractionDigits:3}))+'</b></div>').join('')+'</div>';
     h+='<div class="pnote">Kaynak: Wikipedia (UEFA coefficient). Değerler UEFA\'nın yayımladığı katsayılardan derlenmiştir; resmî liste için uefa.com esas alınmalıdır.</div>';
+  }else if(v.page==='nt'){
+    // Madde 28 (19 Ara): millî takım profili. Bilgi kutusundaki alanlar Türkçe etiketle gösterilir; kaynakta olmayan alan yazılmaz.
+    const d=v.data,box=Array.isArray(d.infobox)?d.infobox:[];
+    const get=(g,l)=>{const row=box.find(r=>r.label.toLowerCase()===l.toLowerCase()&&(!g||String(r.group||'').toLowerCase().includes(g.toLowerCase())));return row?row.value:''};
+    const facts=NT_LABELS.map(([g,l,tr])=>[tr,l==='Head coach'&&d.coach?d.coach:l==='Captain'&&d.captain?d.captain:get(g,l)]).filter(x=>x[1]);
+    h='<section class="referee-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+(d.logo?'<img src="'+esc(d.logo)+'" alt="" style="object-fit:contain;padding:8px" referrerpolicy="no-referrer" onerror="this.remove()">':hubFlag(v.ntName))+'</div><div><h2>'+esc(v.ntName)+'</h2><small>'+esc(d.name||'A Millî Takımı')+'</small></div></div>';
+    const vTR=t=>enDateTR(t).replace(/\bChampions\b/g,'Şampiyon').replace(/\bRunners?-up\b/gi,'İkinci').replace(/\bThird place\b/gi,'Üçüncü').replace(/\bFourth place\b/gi,'Dördüncü').replace(/\bSemi-?finals?\b/gi,'Yarı final').replace(/\bQuarter-?finals?\b/gi,'Çeyrek final').replace(/\bRound of 16\b/gi,'Son 16').replace(/\bGroup stage\b/gi,'Grup aşaması').replace(/\bfirst in (\d{4})\b/gi,'ilki $1').replace(/\bin (\d{4})\b/g,'$1');
+    if(facts.length)h+='<div class="referee-bio">'+facts.map(f=>'<div><small>'+esc(f[0])+'</small><b>'+esc(vTR(f[1]))+'</b></div>').join('')+'</div>';
+    if(d.about)h+='<div class="referee-about"><p>'+esc(d.about)+'</p><a href="'+esc(d.url||'')+'" target="_blank" rel="noopener">Wikipedia'+(d.aboutLang==='en'?' (İngilizce)':'')+'</a></div>';
+    h+='<div class="pnote">Kaynak: Wikidata (kimlik, teknik direktör, kaptan) ve İngilizce Wikipedia bilgi kutusu. Sıralama ve sayılar sayfanın son düzenlendiği tarihteki değerlerdir.</div></section>';
+  }else if(v.page==='awards'){
+    // Madde 29 (19 Ara): ödül geçmişi Wikidata'dan (ödül + yıl). Kazanana dokununca oyuncu profili açılır.
+    const d=v.data,a=HUB_AWARDS.find(x=>x[0]===v.awardKey)||['', v.awardKey,''];
+    $('#shTitle').textContent=a[1];
+    const years=[...new Set(d.winners.map(w=>w.year))];
+    h='<div class="hub-meta">'+esc(d.winners.length+' kayıt · '+Math.min(...years)+' – '+Math.max(...years))+'</div><div class="hub-table">'+d.winners.map(w=>'<div class="hub-row hub-award-row" data-hub-person="'+esc(w.name)+'"><i>'+w.year+'</i><span>'+esc(w.name)+(w.team?'<em>'+esc(trTeam(w.team))+'</em>':'')+'</span><b>›</b></div>').join('')+'</div>';
+    const missing=[];for(let y=Math.max(...years);y>=Math.min(...years);y--)if(!years.includes(y))missing.push(y);
+    h+='<div class="pnote">Kaynak: Wikidata. '+(missing.length?'Kaynakta kaydı olmayan yıllar ('+esc(missing.slice(0,12).join(', ')+(missing.length>12?'…':''))+') gösterilmiyor; ödülün verilmediği yıllar da olabilir.':'')+'</div>';
   }
   $('#shBody').innerHTML=h;
 }
@@ -11302,6 +11334,9 @@ document.addEventListener('click',e=>{
   const playerSearchStar=e.target.closest('[data-player-search-star]');if(playerSearchStar&&cur&&cur.kind==='search'&&cur.items){const item=cur.items[Number(playerSearchStar.dataset.playerSearchStar)];if(item){const key='skorhane_player_favorites_v1';let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||'[]')}catch(_){}const id=String(item.af||item.espn||item.tsdb||item.name);const exists=saved.some(x=>String(x.id)===id);saved=exists?saved.filter(x=>String(x.id)!==id):[...saved,{id,name:item.name,team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||''}];localStorage.setItem(key,JSON.stringify(saved));playerSearchStar.classList.toggle('saved',!exists);playerSearchStar.textContent=exists?'☆':'★';playerSearchStar.setAttribute('aria-label',exists?'Favorilerden çıkar':'Favorilerden çıkar');}return}
   const hubPage=e.target.closest('[data-hub-page]');if(hubPage&&cur&&cur.kind==='hub'){openHub(hubPage.dataset.hubPage);return}
   const hubOpen=e.target.closest('[data-hub-open]');if(hubOpen&&cur&&cur.kind==='hub'){if(hubOpen.dataset.hubOpen==='archive')openArchive();return}
+  const hubNt=e.target.closest('[data-hub-nt]');if(hubNt&&cur&&cur.kind==='hub'){openNationalTeam(hubNt.dataset.hubNt);return}
+  const hubAw=e.target.closest('[data-hub-award]');if(hubAw&&cur&&cur.kind==='hub'){openAward(hubAw.dataset.hubAward);return}
+  const hubPerson=e.target.closest('[data-hub-person]');if(hubPerson&&cur&&cur.kind==='hub'){openPlayer({name:hubPerson.dataset.hubPerson});return}
   const hubSub=e.target.closest('[data-hub-sub]');if(hubSub&&cur&&cur.kind==='hub'){cur.sub=hubSub.dataset.hubSub;renderHub();return}
   if(e.target.closest('[data-hub-retry]')&&cur&&cur.kind==='hub'){cur.err='';cur.data=null;renderHub();loadHubData(cur);return}
   if(e.target.closest('[data-archive-history]')&&cur&&cur.kind==='archive'){
@@ -11813,6 +11848,9 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .hub-row.me{background:rgba(30,180,90,.10);border-radius:10px}
 .hub-flag{width:22px;height:15px;object-fit:cover;border-radius:3px;display:block}
 .hub-tabs{margin:8px 10px 0}
+.hub-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.hub-chip{display:flex;align-items:center;gap:8px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-weight:700;font-size:13.5px;text-align:left;cursor:pointer}
+.hub-award-row{grid-template-columns:44px 1fr auto;cursor:pointer}
 .archive-champ-sub{display:block;color:var(--mut);margin:4px 0 8px}
 .archive-champ-list{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .archive-champ-list>div{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.03)}

@@ -1052,3 +1052,18 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["uefa"][1], "9 Türkiye 56,075")
         self.assertEqual(r["me"], 1)
         self.assertFalse(r["overflow"])
+        self.assertEqual(r["ntChips"], 18)
+        self.assertEqual(r["nt"], ["Teknik direktör Vincenzo Montella", "Kaptan Hakan Çalhanoğlu", "En çok forma giyen Rüştü Reçber (120)", "Güncel FIFA sırası 25 (20 Temmuz 2026)", "Dünya Kupası en iyi derece Üçüncü (2002)"])
+        self.assertEqual(r["aw"], ["2024 Rodri Manchester City ›", "2023 Lionel Messi ›", "2021 Lionel Messi ›"])
+        self.assertIn("2022", r["awNote"])
+        self.assertEqual(r["awTitle"], "Ballon d'Or")
+        self.assertEqual(r["opened"], "Rodri")
+
+    def test_worker_national_awards(self):
+        r = node_json("national_awards.mjs", WORKER)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["qid"], "Q1")
+        self.assertEqual(r["coach"], "Vincenzo Montella")
+        self.assertIn({"group": "FIFA ranking", "label": "Current", "value": "25 (20 July 2026)"}, r["box"])
+        self.assertEqual(r["aw"], [[2024, "Rodri", "Manchester City"], [2023, "Lionel Messi", ""]])
+        self.assertFalse(r["bad"])
