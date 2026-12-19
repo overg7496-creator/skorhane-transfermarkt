@@ -7,8 +7,10 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const { chromium } = require('playwright');
 const DIR = path.resolve(process.argv[2]), PUB = path.join(__dirname, '..', '..', 'public');
 const MAP = { '/lig/super-lig': 'league.html', '/merkez': 'hub.html', '/cevrimdisi': 'offline.html' };
-let apiHits = 0, appHits = 0;
+let apiHits = 0, appHits = 0, down = false;
 const server = http.createServer((req, res) => {
+  // Ağ kesintisi: bağlantı yanıtsız kapatılır (tarayıcının çevrimdışı öykünmesi hizmet çalışanı isteklerini her sürümde kapsamıyor).
+  if (down) { req.socket.destroy(); return; }
   const p = req.url.split('?')[0];
   if (p === '/') { appHits++; res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><title>uygulama</title><p id="app">uygulama</p>'); return; }
   if (p === '/fixtures') { apiHits++; res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}'); return; }
@@ -32,12 +34,12 @@ const server = http.createServer((req, res) => {
   const controlled = await page.evaluate(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller));
   await page.goto(base + '/'); const appOk = await page.locator('#app').count() === 1;
   await page.evaluate(() => fetch('/fixtures').then(r => r.json()));
-  await ctx.setOffline(true);
+  down = true;
   await page.goto(base + '/lig/super-lig');
   const cachedOffline = await page.evaluate(() => ({ marked: document.body.hasAttribute('data-offline'), banner: getComputedStyle(document.querySelector('.offline')).display !== 'none', h1: (document.querySelector('h1') || {}).textContent || '' }));
   await page.goto(base + '/merkez');
   const neverOpened = await page.evaluate(() => (document.querySelector('h1') || {}).textContent || '');
-  await ctx.setOffline(false);
+  down = false;
   const manifest = await page.evaluate(async b => { const m = await (await fetch(b + '/manifest.webmanifest')).json(); return { name: m.short_name, start: m.start_url, icons: m.icons.length, maskable: m.icons.some(i => i.purpose === 'maskable') }; }, base);
   console.log(JSON.stringify({ controlled, appOk, appHits: appHits > 0, apiHits, cachedOffline: { marked: cachedOffline.marked, banner: cachedOffline.banner, title: /Süper Lig/.test(cachedOffline.h1) }, neverOpened: /Çevrimdışı/.test(neverOpened), manifest }));
   await browser.close(); server.close();
