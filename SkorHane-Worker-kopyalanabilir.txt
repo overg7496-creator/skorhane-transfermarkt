@@ -1100,13 +1100,16 @@ const wikiNum = v => { const n = Number(String(v || "").replace(/[^\d.\-−]/g, 
 // İç içe tablolarda (kutu içindeki ilk 20 tablosu) dıştaki eşleşme yarıda kesilir; en içteki tablolar ayrı ayrı alınır.
 const innerTables = html => [...String(html).matchAll(/<table\b[^>]*>(?:(?!<table\b)[\s\S])*?<\/table>/g)].map(m => m[0]);
 async function fifaRankingTop() {
-  let html = "";
-  for (const idx of [0, 1]) {
-    html = await wikiParseSection("FIFA Men's World Ranking", idx).catch(() => "");
+  const debug = [];
+  for (const idx of [0, 1, 2, 3, 4]) {
+    let html = "";
+    try { html = await wikiParseSection("FIFA Men's World Ranking", idx); } catch (e) { debug.push({ idx, err: String(e && e.message || e).slice(0, 80) }); continue; }
     const r = fifaRankingFromHtml(html);
-    if (r) return r;
+    if (r) return { ...r, section: idx };
+    const tables = innerTables(html);
+    debug.push({ idx, len: html.length, tables: tables.length, heads: tables.slice(0, 3).map(t => { const g = wikiGrid(t); return (g[0] || []).join(" | ").slice(0, 80) + " // " + (g[1] || []).join(" | ").slice(0, 60); }) });
   }
-  return { available: false, rows: [], message: "Wikipedia FIFA sıralaması tablosu okunamadı.", debug: innerTables(html).slice(0, 4).map(t => wikiTableRecords(t).cols.join(" | ").slice(0, 160)) };
+  return { available: false, rows: [], message: "Wikipedia FIFA sıralaması tablosu okunamadı.", debug };
 }
 function fifaRankingFromHtml(html) {
   for (const tm of innerTables(html).map(t => [t])) {
@@ -1151,6 +1154,83 @@ async function uefaCoefficients() {
   out.available = out.associations.length > 0 || out.clubs.length > 0;
   if (!out.available) out.message = "Wikipedia UEFA katsayı tabloları okunamadı.";
   return out;
+}
+// ---------- Madde 28: millî takım profili (Wikidata kimliği + İngilizce Wikipedia bilgi kutusu) ----------
+const WD_NATIONAL_TEAM = "Q6979593";
+function wikiInfoboxRows(html) {
+  // Bilgi kutusu iç içe tablo (forma görselleri) içerebilir: açılış/kapanış dengelenerek kesilir.
+  const src = String(html), start = src.search(/<table[^>]*class="[^"]*infobox/);
+  let box = "";
+  if (start >= 0) { const re = /<\/?table\b/g; re.lastIndex = start; let depth = 0, m; while ((m = re.exec(src))) { depth += m[0][1] === "/" ? -1 : 1; if (depth === 0) { box = src.slice(start, src.indexOf(">", m.index) + 1); break; } } }
+  const clean = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<br\s*\/?>/g, ", ").replace(/<[^>]+>/g, " ").replace(/&#91;.*?&#93;/g, "").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/\s+([,.)])/g, "$1").replace(/\(\s+/g, "(").trim();
+  const out = []; let group = "";
+  for (const tr of box.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const row = tr[1];
+    const th = row.match(/<th[^>]*>([\s\S]*?)<\/th>/), td = row.match(/<td[^>]*>([\s\S]*?)<\/td>/);
+    if (th && !td) { group = clean(th[1]); continue; }
+    if (th && td) { const label = clean(th[1]), value = clean(td[1]); if (label && value && value.length < 300) out.push({ group, label, value }); }
+  }
+  return out;
+}
+async function nationalTeamProfile(nameIn) {
+  const name = String(nameIn || "").trim().slice(0, 60);
+  if (name.length < 2) return { available: false, message: "Ülke adı gerekli." };
+  const [a, b] = await Promise.all([
+    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P31=" + WD_NATIONAL_TEAM, srlimit: "15", srnamespace: "0" }), 2).catch(() => null),
+    getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " national football team haswbstatement:P31=" + WD_NATIONAL_TEAM, srlimit: "10", srnamespace: "0" }), 2).catch(() => null)
+  ]);
+  const ids = [...new Set([...((a && a.query && a.query.search) || []), ...((b && b.query && b.query.search) || [])].map(x => x.title))].filter(x => /^Q\d+$/.test(x)).slice(0, 25);
+  if (!ids.length) return { available: false, message: "Millî takım Wikidata'da bulunamadı." };
+  const ents = await wdEntities(ids, "labels|claims|sitelinks");
+  const want = pitchNorm(name);
+  // Yalnız A millî erkek takımı: etikette kadın/women/U-yaş/B/olimpik/futsal/plaj geçmez; ülke (P17) etiketi aranan adla tutmalı.
+  const bad = /\b(kadin|women|womens|u ?\d{2}|under|b takimi|olimpik|olympic|futsal|beach|plaj|amateur|amator|youth|genc)\b/;
+  const cands = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").includes(WD_NATIONAL_TEAM) && e.sitelinks && e.sitelinks.enwiki && !bad.test(pitchNorm([e.labels && e.labels.en && e.labels.en.value, e.labels && e.labels.tr && e.labels.tr.value].join(" "))));
+  const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532"))))];
+  const cl = cids.length ? await wdEntities(cids, "labels") : {};
+  const match = cands.filter(e => wdClaimIds(e, "P17").concat(wdClaimIds(e, "P1532")).some(id => { const l = (cl[id] && cl[id].labels) || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && pitchNorm(v) === want); }));
+  if (match.length !== 1) return { available: false, message: match.length ? "Birden fazla millî takım kaydı eşleşti." : "Bu ülke için A millî takım kaydı doğrulanamadı.", candidates: cands.slice(0, 6).map(e => wdLabel(e)) };
+  const e = match[0], title = e.sitelinks.enwiki.title;
+  const html = await wikiParseSection(title, 0);
+  const rows = wikiInfoboxRows(html);
+  const about = await wikiBestSummary(e.sitelinks.trwiki && e.sitelinks.trwiki.title, title);
+  const coach = wdClaimIds(e, "P286")[0] || "", captain = wdClaimIds(e, "P634")[0] || "";
+  const lab = coach || captain ? await wdEntities([coach, captain].filter(Boolean), "labels").catch(() => ({})) : {};
+  const logo = wdClaimVal(e, "P154");
+  return { available: true, qid: e.id, name: wdLabel(e), title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")), coach: wdLabel(lab[coach]), captain: wdLabel(lab[captain]),
+    logo: logo ? wdImage(logo, 200) : "", infobox: rows.slice(0, 60), about: about ? about.text : "", aboutLang: about ? about.lang : "", source: "Wikidata + Wikipedia" };
+}
+// ---------- Madde 29: ödüller merkezi (Wikidata P166 + yıl; sıralama niteleyicisi varsa yalnız 1.) ----------
+const AWARD_ENWIKI = {
+  ballon: "Ballon d'Or", fifabest: "The Best FIFA Men's Player", goldenshoe: "European Golden Shoe", goldenboy: "Golden Boy (award)",
+  uefapoty: "UEFA Men's Player of the Year Award", kopa: "Kopa Trophy", yashin: "Yashin Trophy", puskas: "FIFA Puskás Award",
+  gerdmuller: "Gerd Müller Trophy", fifacoach: "The Best FIFA Men's Coach", ballonw: "Ballon d'Or Féminin", wcgoldenball: "FIFA World Cup awards"
+};
+async function awardWinners(key) {
+  const title = AWARD_ENWIKI[key];
+  if (!title) return { available: false, message: "Bilinmeyen ödül." };
+  const qid = (await cached("wd-award-qid:v1:" + key, async () => {
+    const j = await getJSON(WD_API + new URLSearchParams({ action: "wbgetentities", sites: "enwiki", titles: title, props: "info", redirects: "yes" }), 2);
+    const id = Object.keys((j && j.entities) || {}).find(k => /^Q\d+$/.test(k)) || "";
+    return { body: { id }, ttl: id ? 2592000 : 3600 };
+  })).body.id;
+  if (!qid) return { available: false, message: "Ödül Wikidata'da bulunamadı." };
+  const sparql = `SELECT ?p ?pLabel ?t ?rank ?team ?teamLabel WHERE {
+  ?p p:P166 ?st . ?st ps:P166 wd:${qid} . ?st pq:P585 ?t .
+  OPTIONAL { ?st pq:P1352 ?rank } OPTIONAL { ?st pq:P54 ?team }
+  FILTER NOT EXISTS { ?st wikibase:rank wikibase:DeprecatedRank }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "tr,en". }
+} LIMIT 400`;
+  const j = await getJSON("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(sparql), 1);
+  const rows = ((j && j.results && j.results.bindings) || []).filter(r => !r.rank || Number(r.rank.value) === 1);
+  const map = new Map();
+  for (const r of rows) {
+    const y = Number(String(r.t.value).slice(0, 4)); if (!y) continue;
+    const name = r.pLabel && r.pLabel.value || ""; if (!name || /^Q\d+$/.test(name)) continue;
+    const k = y + "|" + name; if (!map.has(k)) map.set(k, { year: y, name, qid: String(r.p.value).split("/").pop(), team: r.teamLabel && !/^Q\d+$/.test(r.teamLabel.value) ? r.teamLabel.value : "" });
+  }
+  const list = [...map.values()].sort((a, b) => b.year - a.year || a.name.localeCompare(b.name, "tr"));
+  return { available: list.length > 0, key, qid, title, winners: list, source: "Wikidata", message: list.length ? "" : "Wikidata'da kazanan kaydı bulunamadı." };
 }
 async function wikidataRefereeProfile(qidIn, nameIn) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
@@ -14315,9 +14395,17 @@ export default {
           const items = await tmSearch(env, term);
           return { body: { items, source: "Transfermarkt" }, ttl: items.length ? 3600 : 90 };
         });
+      } else if (p === "/national-team") {
+        const name=(q.get("name")||"").trim().slice(0,60);
+        if(!name)return json({error:"Ülke adı gerekli."},400);
+        res=await cachedPersist(env,"national-team:v1:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
+      } else if (p === "/awards") {
+        const key=(q.get("key")||"").trim().slice(0,20);
+        if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
+        res=await cachedPersist(env,"awards:v1:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
       } else if (p === "/rankings") {
         const kind=(q.get("kind")||"fifa")==="uefa"?"uefa":"fifa";
-        res=await cachedPersist(env,"rankings:v2:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
+        res=await cachedPersist(env,"rankings:v3:"+kind,async()=>{const b=await (kind==="uefa"?uefaCoefficients():fifaRankingTop()).catch(e=>({available:false,rows:[],message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?43200:900};});
       } else if (p === "/league-winners-wd") {
         const code=(q.get("code")||"").trim().slice(0,40);
         res=await cached("league-winners-wd:v1:"+code,async()=>{const b=await wikidataLeagueWinners(code).catch(e=>({available:false,seasons:[],message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,120)}));return {body:b,ttl:b.available?86400:900};});
