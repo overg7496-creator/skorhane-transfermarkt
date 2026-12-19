@@ -12,13 +12,23 @@ const b = (y, champ, tm, extra = {}) => ({ s: { value: 'http://www.wikidata.org/
 const wdq = { 'Q155223': [b(2019, 'Clube de Regatas do Flamengo', 614), b(2020, 'Clube de Regatas do Flamengo', 614), b(2021, 'Atlético Mineiro', 330), b(2022, 'SE Palmeiras', 1023), b(2023, 'SE Palmeiras', 1023), b(2024, 'Botafogo FR', 537), b(2025, 'Clube de Regatas do Flamengo', 614)],
   'Q697': [b(2012, 'FK Austria Wien', ''), b(2013, 'SK Rapid Wien', 170), b(1990, 'FC Tirol Innsbruck', '', { label: '1989–90 Austrian Football Bundesliga', pit: '1990-05-30T00:00:00Z' })],
   'Q2386334': [b(2024, 'Ulsan HD FC', 3535), b(2023, 'Ulsan HD FC', 3535), b(2022, 'Ulsan Hyundai', 3535)] };
-const qids = { 'Campeonato Brasileiro Série A': 'Q155223', 'Austrian Football Bundesliga': 'Q697', 'K League 1': 'Q2386334' };
-let wdqsCalls = 0, failFirstKor = true, espn = 0;
+const qids = { 'Campeonato Brasileiro Série A': 'Q155223', 'Austrian Football Bundesliga': 'Q697', 'K League 1': 'Q2386334', 'Besta deild karla': 'Q210836' };
+// Wikidata API yolu (WDQS 504): sezon varlıkları P1346 + P1352 niteleyicisi, kazanan varlıkları etiket + P7223
+const qty = n => ({ amount: '+' + n, unit: '1' });
+const claim = (id, quals = {}) => ({ rank: 'normal', mainsnak: { datavalue: { value: { id } } }, qualifiers: Object.fromEntries(Object.entries(quals).map(([k, v]) => [k, [{ datavalue: { value: v } }]])) });
+const apiEnts = {
+  Q901: { labels: { en: { value: '2024 Besta deild karla' } }, claims: { P580: [{ mainsnak: { datavalue: { value: { time: '+2024-04-06T00:00:00Z' } } } }], P1346: [claim('Q950', { P1352: qty(1) }), claim('Q951', { P1352: qty(2) })] } },
+  Q902: { labels: { en: { value: '2023 Besta deild karla' } }, claims: { P580: [{ mainsnak: { datavalue: { value: { time: '+2023-04-10T00:00:00Z' } } } }], P1346: [claim('Q951', { P1352: qty(1) })] } },
+  Q950: { labels: { en: { value: 'Breiðablik' } }, claims: { P7223: [{ mainsnak: { datavalue: { value: '7011' } } }] } },
+  Q951: { labels: { en: { value: 'Víkingur Reykjavík' } }, claims: {} } };
+let wdqsCalls = 0, failFirstKor = true, espn = 0, apiCalls = 0;
 globalThis.fetch = async (u) => {
   u = String(u);
   if (u.startsWith('https://sb.test/rest/v1/tm_competition_achievements')) { const code = decodeURIComponent(u.match(/competition_code=eq\.([^&]+)/)[1]); return new Response(JSON.stringify((sb[code] || []).map(([season_id, club_id, club_name]) => ({ season_id, club_id, club_name, logo_url: '', position: 1 })))); }
+  if (u.includes('wikidata.org/w/api.php') && /list=search/.test(u)) { apiCalls++; const sr = new URL(u).searchParams.get('srsearch'); return new Response(JSON.stringify({ query: { search: sr === 'haswbstatement:P3450=Q210836' ? [{ title: 'Q901' }, { title: 'Q902' }] : [] } })); }
+  if (u.includes('wikidata.org/w/api.php') && /action=wbgetentities/.test(u) && new URL(u).searchParams.get('ids')) { apiCalls++; const ids = new URL(u).searchParams.get('ids').split('|'); return new Response(JSON.stringify({ entities: Object.fromEntries(ids.filter(i => apiEnts[i]).map(i => [i, apiEnts[i]])) })); }
   if (u.includes('wikidata.org/w/api.php')) { const t = new URL(u).searchParams.get('titles'); return new Response(JSON.stringify({ entities: qids[t] ? { [qids[t]]: { id: qids[t] } } : { '-1': {} } })); }
-  if (u.startsWith('https://query.wikidata.org/sparql')) { wdqsCalls++; const q = decodeURIComponent(u); const id = (q.match(/wd:(Q\d+)/) || [])[1]; if (id === 'Q2386334' && failFirstKor) { failFirstKor = false; return new Response('busy', { status: 429 }); } return new Response(JSON.stringify({ results: { bindings: wdq[id] || [] } })); }
+  if (u.startsWith('https://query.wikidata.org/sparql')) { wdqsCalls++; const q = decodeURIComponent(u); const id = (q.match(/wd:(Q\d+)/) || [])[1]; if (id === 'Q210836') return new Response('timeout', { status: 504 }); if (id === 'Q2386334' && failFirstKor) { failFirstKor = false; return new Response('busy', { status: 429 }); } return new Response(JSON.stringify({ results: { bindings: wdq[id] || [] } })); }
   if (u.includes('espn.com')) espn++;
   return new Response('{}', { status: 404 });
 };
@@ -32,5 +42,7 @@ out.aut = pick(await w.leagueHistoryData(env, 'aut.1'));
 out.kor = pick(await w.leagueHistoryData(env, 'kor.1'));
 out.espnKor = espn;
 out.wdqsCalls = wdqsCalls;
+out.isl = pick(await w.leagueHistoryData(env, 'isl.1'));
+out.apiCalls = apiCalls;
 out.names = [['Wisla Kraków', 'Wisła Kraków'], ['1.FC Nuremberg', '1. FC Nürnberg (football)'], ['Maccabi Haifa', 'Maccabi Hayfa FC'], ['Hapoel Beer Sheva', "Hapoel Be'er Sheva FC"], ['FC Lugano', 'Grasshopper Club Zürich'], ['Racing Club de France', 'Stade de Reims']].map(([a, c]) => w.leagueHistorySameName(a, c));
 console.log(JSON.stringify(out));

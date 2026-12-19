@@ -7283,22 +7283,54 @@ async function wikidataLeagueWinners(code) {
   OPTIONAL { ?st pq:P1352 ?rank } OPTIONAL { ?s wdt:P580 ?start } OPTIONAL { ?s wdt:P585 ?pit } OPTIONAL { ?w wdt:P7223 ?tm }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "tr,en". }
 } LIMIT 900`;
-  const j = await getJSON("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(sparql), 1);
+  // Madde 25 (19 Ara canlı): WDQS, Cloudflare çıkışına aralıklı 504/429 veriyor (aynı sorgu kapsayıcıdan 0,5 sn). SPARQL düşerse aynı veri
+  // Wikidata'nın normal API'sinden (haswbstatement araması + wbgetentities) okunur: 3–8 alt istek.
+  let j;
+  try { j = await getJSON("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(sparql), 1); }
+  catch (e) { const alt = await wikidataLeagueWinnersViaApi(qid).catch(() => null); if (alt) return alt; throw e; }
   const rows = (j && j.results && j.results.bindings) || [];
   const bySeason = new Map();
   for (const r of rows) {
     const sid = r.s && r.s.value; if (!sid) continue;
     const label = r.sLabel && r.sLabel.value || "";
     // Madde 25 (19 Ara tarama): P585 sezonun bitiş anı olabildiği için ("2022–23 3. Liga" → 2023) etiketteki aralığın ilk yılı önce gelir.
-    const range = label.match(/\b((?:18|19|20)\d{2})\s*[–\-\/]\s*(?:\d{2}|\d{4})\b/);
-    const y = Number(String(r.start && r.start.value || "").slice(0, 4)) || (range ? Number(range[1]) : 0) || Number(String(r.pit && r.pit.value || "").slice(0, 4)) || Number((label.match(/\b(18|19|20)\d{2}\b/) || [])[0]) || null;
+    const y = wdSeasonYear(label, r.start && r.start.value, r.pit && r.pit.value);
     if (!y) continue;
     const o = bySeason.get(sid) || { year: y, label, winners: [] };
     o.winners.push({ id: String(r.w.value).split("/").pop(), name: r.wLabel && r.wLabel.value || "", rank: r.rank ? Number(r.rank.value) : null, tm: r.tm && /^\d+$/.test(r.tm.value) ? r.tm.value : "" });
     bySeason.set(sid, o);
   }
+  return wdWinnersFromSeasons(qid, [...bySeason.values()], "SPARQL");
+}
+function wdSeasonYear(label, start, pit) {
+  const range = String(label || "").match(/\b((?:18|19|20)\d{2})\s*[–\-\/]\s*(?:\d{2}|\d{4})\b/);
+  return Number(String(start || "").slice(0, 4)) || (range ? Number(range[1]) : 0) || Number(String(pit || "").slice(0, 4)) || Number((String(label || "").match(/\b(18|19|20)\d{2}\b/) || [])[0]) || null;
+}
+async function wikidataLeagueWinnersViaApi(qid) {
+  const found = await getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: "haswbstatement:P3450=" + qid, srlimit: "200", srnamespace: "0" }), 1);
+  const sids = ((found && found.query && found.query.search) || []).map(x => x.title).filter(x => /^Q\d+$/.test(x)).slice(0, 200);
+  if (!sids.length) return null;
+  const ents = {};
+  for (let i = 0; i < sids.length; i += 50) Object.assign(ents, await wdEntities(sids.slice(i, i + 50), "labels|claims"));
+  const bySeason = [], winnerIds = new Set();
+  for (const sid of sids) {
+    const e = ents[sid]; if (!e) continue;
+    const label = (e.labels && ((e.labels.en && e.labels.en.value) || (e.labels.tr && e.labels.tr.value))) || "";
+    const start = wdClaimVal(e, "P580"), pit = wdClaimVal(e, "P585");
+    const y = wdSeasonYear(label, start && start.time ? start.time.replace(/^\+/, "") : "", pit && pit.time ? pit.time.replace(/^\+/, "") : "");
+    const winners = wdClaimsWithQuals(e, "P1346").map(c => ({ id: c.id, name: "", rank: c.q.P1352 && c.q.P1352.amount != null ? Number(c.q.P1352.amount) : null, tm: "" }));
+    if (!y || !winners.length) continue;
+    winners.forEach(w => winnerIds.add(w.id));
+    bySeason.push({ year: y, label, winners });
+  }
+  const wl = {}, ids = [...winnerIds];
+  for (let i = 0; i < ids.length; i += 50) Object.assign(wl, await wdEntities(ids.slice(i, i + 50), "labels|claims"));
+  for (const o of bySeason) for (const w of o.winners) { const e = wl[w.id]; w.name = wdLabel(e) || ""; const tm = wdClaimVal(e, "P7223"); w.tm = typeof tm === "string" && /^\d+$/.test(tm) ? tm : ""; }
+  return wdWinnersFromSeasons(qid, bySeason, "API");
+}
+function wdWinnersFromSeasons(qid, seasonList, via) {
   const seasons = [];
-  for (const o of bySeason.values()) {
+  for (const o of seasonList) {
     const uniq = [...o.winners.reduce((m, w) => { const x = m.get(w.id); if (!x) m.set(w.id, w); else if (!x.tm && w.tm) x.tm = w.tm; return m; }, new Map()).values()];
     const ranked = uniq.filter(w => w.rank === 1);
     const champ = ranked.length === 1 ? ranked[0] : (uniq.length === 1 && uniq[0].rank == null ? uniq[0] : null);
@@ -7308,7 +7340,7 @@ async function wikidataLeagueWinners(code) {
   // Aynı başlangıç yılına iki baskı düşerse (ör. iki yarılı sezon) o yıl belirsizdir, alınmaz.
   const byYear = new Map(); for (const x of seasons) byYear.set(x.year, byYear.has(x.year) ? null : x);
   const list = [...byYear.values()].filter(Boolean).sort((a, b) => b.year - a.year);
-  return { available: list.length > 0, qid, seasons: list, source: "Wikidata", message: list.length ? "" : "Wikidata'da bu organizasyonun sezon şampiyonu kaydı yok." };
+  return { available: list.length > 0, qid, seasons: list, source: "Wikidata", via, message: list.length ? "" : "Wikidata'da bu organizasyonun sezon şampiyonu kaydı yok." };
 }
 // Madde 25: kulüp adlarının dil/yazım farkları (Nuremberg/Nürnberg, Vienna/Wien, Haifa/Hayfa, Wisla/Wisła) çelişki sayılmaz.
 const LH_EXONYM = [["nuremberg", "nurnberg"], ["vienna", "wien"], ["haifa", "hayfa"], ["munich", "munchen"], ["cologne", "koln"], ["lisbon", "lisboa"], ["belgrade", "beograd"], ["prague", "praha"], ["moscow", "moskva"], ["beer sheva", "beersheba"], ["coruna", "la coruna"]];
@@ -7344,7 +7376,7 @@ async function leagueHistoryData(env, code) {
   // isteğinden sonra çalışıyor, WDQS 429/zaman aşımında sessizce düşüyordu: kor.1, isl.1, qat.1, srb.1, ger.3, bel.2 boş kalıyordu.
   const subStart = SUBREQ.n;
   const wdTask = wikidataLeagueWinnersCached(env, canonical).catch(e => ({ available: false, seasons: [], error: String(e && e.message || e).slice(0, 120) }));
-  const calendar = TM_CALENDAR_COMPS.has(tmCompetitionIdForCode(canonical));
+  const calendar = TM_CALENDAR_COMPS.has(tmCompetitionIdForCode(canonical)) || /^(swe|nor|fin|usa|bra|arg|jpn|kor|chn|chi|can|irl|isl|col|per|uru|par|ecu|bol|ven|ltu|lva|est|blr|kaz|geo|arm)\./.test(canonical);
   const seasons = new Map();
   const entry = year => { if (!seasons.has(year)) seasons.set(year, { year, season: calendar ? String(year) : year + "/" + String(year + 1).slice(-2), champion: null, second: null, third: null }); return seasons.get(year); };
   const slotKey = { 1: "champion", 2: "second", 3: "third" };
@@ -13883,9 +13915,11 @@ async function opQuotaLoad(env){
       OP_Q.accountStatus=r.status;
       if(r.ok){const j=await r.json();const a=j&&(j.data||j);
         // Madde 44: alan adları canlıda doğrulanabilsin diye yalnız ADLAR saklanır (değer, anahtar ya da kimlik saklanmaz).
-        OP_Q.accountFields=a&&typeof a==='object'?Object.keys(a).filter(k=>!/key|token|secret|email|mail|id$/i.test(k)).slice(0,30):[];
-        const pick=(...names)=>{for(const n of names){const v=n.split('.').reduce((o,k)=>o&&o[k],a);if(v!=null&&v!==''&&Number.isFinite(Number(v)))return Number(v);}return NaN;};
-        let used=pick('request_count','requestCount','requests_used','requestsUsed','used','usage.requests','usage.used','monthly_requests','monthlyRequests','requests');
+        const safeKeys=o=>o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).filter(k=>!/key|token|secret|email|mail|id$/i.test(k)):[];
+        const subs=a&&a.subscriptions,sub=Array.isArray(subs)?(subs.find(x=>x&&(x.active===true||/active/i.test(String(x.status||''))))||subs[0]):subs;
+        OP_Q.accountFields=[...safeKeys(a),...safeKeys(sub).map(k=>'subscriptions.'+k),...(sub&&typeof sub==='object'?Object.entries(sub).filter(([k,v])=>v&&typeof v==='object'&&!Array.isArray(v)&&!/key|token|secret/i.test(k)).flatMap(([k,v])=>safeKeys(v).map(x=>'subscriptions.'+k+'.'+x)):[])].slice(0,60);
+        const pick=(...names)=>{for(const n of names)for(const root of [a,sub]){const v=n.split('.').reduce((o,k)=>o&&o[k],root);if(v!=null&&v!==''&&Number.isFinite(Number(v)))return Number(v);}return NaN;};
+        let used=pick('request_count','requestCount','requests_used','requestsUsed','used','usage.requests','usage.used','usage.request_count','monthly_requests','monthlyRequests','requests','current_usage','usage_count','calls_used');
         if(!Number.isFinite(used)){const lim=pick('request_limit','requestLimit','limit','monthly_limit','monthlyLimit'),rem=pick('requests_remaining','requestsRemaining','remaining');if(Number.isFinite(lim)&&Number.isFinite(rem))used=lim-rem;}if(Number.isFinite(used)&&used>OP_Q.m){OP_Q.m=used;OP_Q.providerCount=used;if(env.SKORHANE_KV){try{await env.SKORHANE_KV.put('op:m:'+t.month,String(used),{expirationTtl:40*86400});}catch(_){}}}else if(Number.isFinite(used))OP_Q.providerCount=used;}
     }catch(_){}
   }
@@ -13985,6 +14019,33 @@ function oddsPapiTurkishMarketName(definition){
   const raw=String(definition&&definition.marketName||'').trim();
   const n=oddsPapiNorm(raw).replace(/[_-]+/g,' ');
   const rules=[
+    // Madde 43 (19 Ara canlı örnek): oyuncu pazarları takım pazarlarından önce; "Goal Scorer" boşluklu da yakalanır.
+    [/anytime goal ?scorer|to score anytime|player to score/,'Oyuncu Gol Atar'],
+    [/first goal ?scorer|first scorer/,'İlk Golü Atan Oyuncu'],
+    [/last goal ?scorer|last scorer/,'Son Golü Atan Oyuncu'],
+    [/(bookings?|cards?) (1x2|most)|most (bookings|cards)/,'En Çok Kart (1-X-2)'],
+    [/(bookings?|cards?) over under team 1|team 1 (bookings|cards)/,'Ev Sahibi Kart Alt / Üst'],
+    [/(bookings?|cards?) over under team 2|team 2 (bookings|cards)/,'Deplasman Kart Alt / Üst'],
+    [/(bookings?|cards?) over under/,'Toplam Kart Alt / Üst'],
+    [/corners? (1x2|most)|most corners/,'En Çok Korner (1-X-2)'],
+    [/first corner/,'İlk Korner'],
+    [/corners? over under team 1|team 1 corners?/,'Ev Sahibi Korner Alt / Üst'],
+    [/corners? over under team 2|team 2 corners?/,'Deplasman Korner Alt / Üst'],
+    [/first half corners? over under|corners? over under (first|1st) half/,'İlk Yarı Korner Alt / Üst'],
+    [/corners? over under/,'Toplam Korner Alt / Üst'],
+    [/shots? on target over under team 1/,'Ev Sahibi İsabetli Şut Alt / Üst'],
+    [/shots? on target over under team 2/,'Deplasman İsabetli Şut Alt / Üst'],
+    [/shots? on target over under/,'Toplam İsabetli Şut Alt / Üst'],
+    [/shots? over under team 1/,'Ev Sahibi Şut Alt / Üst'],
+    [/shots? over under team 2/,'Deplasman Şut Alt / Üst'],
+    [/shots? over under/,'Toplam Şut Alt / Üst'],
+    [/team 1 highest scoring half/,'Ev Sahibinin Daha Çok Gol Attığı Yarı'],
+    [/team 2 highest scoring half/,'Deplasmanın Daha Çok Gol Attığı Yarı'],
+    [/highest scoring half/,'Daha Çok Gol Olacak Yarı'],
+    [/team 1 to win both halves/,'Ev Sahibi İki Yarıyı da Kazanır'],
+    [/team 2 to win both halves/,'Deplasman İki Yarıyı da Kazanır'],
+    [/team 1 to win either halv/,'Ev Sahibi Herhangi Bir Yarıyı Kazanır'],
+    [/team 2 to win either halv/,'Deplasman Herhangi Bir Yarıyı Kazanır'],
     [/^(full time result|match result|1x2|full time 1x2)/,'Maç Sonucu (1-X-2)'],
     [/^(first half result|1st half result|half time result)/,'İlk Yarı Sonucu (1-X-2)'],
     [/^(second half result|2nd half result)/,'İkinci Yarı Sonucu (1-X-2)'],
@@ -14050,6 +14111,7 @@ function oddsPapiTurkishMarketName(definition){
     .replace(/\bCorners?\b/gi,'Korner').replace(/\bCards?\b/gi,'Kart')
     .replace(/\bShots? On Target\b/gi,'İsabetli Şut').replace(/\bShots?\b/gi,'Şut')
     .replace(/\bPlayer\b/gi,'Oyuncu').replace(/\bHome\b/gi,'Ev Sahibi').replace(/\bAway\b/gi,'Deplasman')
+    .replace(/\bTeam 1\b/gi,'Ev Sahibi').replace(/\bTeam 2\b/gi,'Deplasman').replace(/\bBookings?\b/gi,'Kart')
     .replace(/\bDraw\b/gi,'Beraberlik').replace(/\bResult\b/gi,'Sonuç')
     .replace(/\bHandicap\b/gi,'Handikap').replace(/\bYes\b/gi,'Evet').replace(/\bNo\b/gi,'Hayır')
     .replace(/\bOdd\b/gi,'Tek').replace(/\bEven\b/gi,'Çift') || 'Diğer İddaa Pazarı';
@@ -15200,7 +15262,7 @@ export default {
       } else if (p === "/national-team") {
         const name=(q.get("name")||"").trim().slice(0,60);
         if(!name)return json({error:"Ülke adı gerekli."},400);
-        res=await cachedPersist(env,"national-team:v3:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
+        res=await cachedPersist(env,"national-team:v4:"+pitchNorm(name),async()=>{const b=await nationalTeamProfile(name).catch(e=>({available:false,message:"Kaynak okunamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:3600};});
       } else if (p === "/awards") {
         const key=(q.get("key")||"").trim().slice(0,20);
         if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
@@ -16178,7 +16240,7 @@ export default {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v5:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.available ? 43200 : body.wikidataError ? 60 : 600 }; });
+        res = await cachedPersist(env, "league-history:v6:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? 43200 : 600 }; });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
