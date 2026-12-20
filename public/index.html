@@ -1302,13 +1302,13 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
     <button class="ibtn top-menu" id="menuBtn" aria-label="Menü" title="Menü">☰</button>
     <div class="logo">Skor<b>Hane</b></div>
     <div class="sp"></div>
-    <button class="top-searchbar" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><span class="sr-only">Ara</span></button>
+    <div class="top-sports" id="sportSwitch" role="tablist" aria-label="Branş"><button type="button" class="top-ball" data-sport="football" role="tab" aria-label="Futbol" title="Futbol"><span aria-hidden="true">⚽</span></button><button type="button" class="top-ball" data-sport="basketball" role="tab" aria-label="Basketbol" title="Basketbol"><span aria-hidden="true">🏀</span></button></div>
     <button class="top-ailogo" id="skAiHomeOpen" title="SkorHane AI" aria-label="SkorHane AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z" fill="currentColor"/><circle cx="19" cy="18.5" r="2.2" fill="currentColor"/></svg><b>AI</b></button>
+    <button class="top-searchbar" id="searchBtn" aria-label="Arama" title="Takım, futbolcu veya teknik direktör ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><span class="tsb-txt" aria-hidden="true">Ara</span></button>
   </div>
 </header>
 <div class="subhead">
-  <div class="sport-switch" id="sportSwitch" role="tablist" aria-label="Branş"><button type="button" data-sport="football" role="tab">⚽ Futbol</button><button type="button" data-sport="basketball" role="tab">🏀 Basketbol</button></div>
-  <input class="search" id="q" type="search" placeholder="Maç, takım, lig veya ülke ara…" aria-label="Ana sayfada maç ara" autocomplete="off">
+  <input class="search" id="q" type="search" placeholder="Bu günün maçlarında ara: takım, lig, ülke…" aria-label="Ana sayfadaki maçları süz" autocomplete="off">
   <div class="dates" id="dates"></div>
   <div class="tabs" id="tabs"></div>
 </div>
@@ -2361,9 +2361,13 @@ async function load(silent){
     }
   }
 }
+// Madde 2 (21 Ara): Türkçe karakterlere duyarlı süzme. "İstanbul", "istanbul", "ISTANBUL" ve "Istanbul" aynı sonucu verir;
+// ç/ğ/ı/ö/ş/ü ve aksanlı harfler (é, ã…) yalın harfe indirgenir. Hem futbol hem basketbol listesinde kullanılır.
+function skFold(v){return String(v==null?'':v).toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ıøđłßæœ]/g,c=>({'ı':'i','ø':'o','đ':'d','ł':'l','ß':'ss','æ':'ae','œ':'oe'})[c]).replace(/\s+/g,' ').trim();}
+function bbMatchesQuery(m,q){if(!q)return true;const L=m&&m.league||{},H=m&&m.home||m&&m.teams&&m.teams.home||{},A=m&&m.away||m&&m.teams&&m.teams.away||{};return skFold([H.name,A.name,H.shortName,A.shortName,L.name,L.country,(typeof trC==='function'?trC(L.country||''):'')].join(' ')).includes(q);}
 function filtered(){
   if(state.tab==='track')return [];
-  const q=state.q.toLowerCase().trim();
+  const q=skFold(state.q);
   return state.data.filter(m=>{
     const s=stat(m);
     if(state.tab==='live'&&!isLive(m))return false;
@@ -2371,7 +2375,7 @@ function filtered(){
     if(state.tab==='soon'&&!NS.includes(s))return false;
     if(state.tab==='fav'&&!state.favs.has(String(m.fixture.id))&&!isFavLeagueKey(leagueFavKey(m.league)))return false;
     if(state.imp&&rank(m.league)>=1000)return false;
-    if(q&&![m.teams.home.name,m.teams.away.name,m.league.name,m.league.country,lgT(m.league).name,lgT(m.league).country].join(' ').toLowerCase().includes(q))return false;
+    if(q&&!skFold([m.teams.home.name,m.teams.away.name,m.league.name,m.league.country,lgT(m.league).name,lgT(m.league).country,(typeof trTeam==='function'?trTeam(m.teams.home.name)+' '+trTeam(m.teams.away.name):''),(typeof trC==='function'?trC(m.league.country||''):'')].join(' ')).includes(q))return false;
     return true;
   });
 }
@@ -2557,11 +2561,12 @@ function renderBasketball(){
   const items=(BB.data&&Array.isArray(BB.data.items)?BB.data.items:[]);
   const liveN=items.filter(m=>m.status==='LIVE'||m.status==='HT').length;
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<div class="t ${state.tab===k?'on':''}" data-k="${k}">${l}${k==='live'&&liveN?'<span class="n">'+liveN+'</span>':''}</div>`).join('');
-  const f=items.filter(m=>state.tab==='live'?(m.status==='LIVE'||m.status==='HT'):state.tab==='done'?/^(FT|AET)$/.test(m.status):state.tab==='soon'?m.status==='NS':true);
+  const bq=skFold(state.q);
+  const f=items.filter(m=>(state.tab==='live'?(m.status==='LIVE'||m.status==='HT'):state.tab==='done'?/^(FT|AET)$/.test(m.status):state.tab==='soon'?m.status==='NS':true)&&bbMatchesQuery(m,bq));
   let h='';
   if(BB.loading&&!BB.data)h='<div class="empty">Basketbol maçları yükleniyor…</div>';
   else if(BB.err&&!items.length)h='<div class="empty">'+esc(BB.err)+'</div>';
-  else if(!f.length)h='<div class="empty">'+(items.length?'Bu filtrede maç yok.':'Bu tarihte listelenen basketbol maçı yok.')+'</div>';
+  else if(!f.length)h='<div class="empty">'+(items.length?(bq?'“'+esc(state.q.trim())+'” ile eşleşen basketbol maçı yok.':'Bu filtrede maç yok.'):'Bu tarihte listelenen basketbol maçı yok.')+'</div>';
   else{
     const groups=new Map();for(const m of f){const k=(m.league.country||'')+'|'+m.league.name;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
     const rank=k=>{const g=groups.get(k)[0].league,n=(g.name||'').toLowerCase(),c=(g.country||'').toLowerCase();return /^nba$|national basketball association/.test(n)?0:/euroleague/.test(n)?1:/(turkey|türkiye)/.test(c)?2:/eurocup|champions/.test(n)?3:g.popular?4:10;};
@@ -14451,7 +14456,7 @@ html body #shBody .match-reference-events .match-event-row.goal .match-event-min
 header .top .top-searchbar{flex:0 0 38px!important;width:38px!important;max-width:38px!important;min-width:38px!important;height:38px!important;padding:0!important;justify-content:center!important;border-radius:11px!important;margin-left:auto}
 header .top .top-searchbar svg{width:19px!important;height:19px!important;color:var(--tx,#e8f0e9)}
 header .top .top-searchbar .sr-only,.sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.subhead #q{display:none!important}
+/* Madde 2 (21 Ara): günün maç süzme kutusu ana sayfaya geri geldi; #q gizlenmiyor. */
 .ps2-match{align-items:center}
 .ps2-match-time{flex:0 0 44px;text-align:center;font-size:12px;font-weight:800;color:#a9b9ae;background:#16211b;border-radius:8px;padding:5px 0}
 .ps2-match-time.live{color:#ff6b6b;background:#2e1717}
@@ -15484,6 +15489,27 @@ html .match-iddaa-tab,html .skx-len>button{min-width:44px}
 html .scx-go,html .data-lab-secondary,html .data-lab-primary,html .scx-clear,html .scx-pc,html .sc-lgchosen>button{min-height:44px}
 html .sk-ai-attach,html .sk-ai-send{min-width:44px;min-height:44px}
 }
+</style>
+<style id="sk-topbar-m2">
+/* Madde 2 (21 Ara): ana sayfa üst çubuğu. Soldan sağa: menü · logo · ⚽ 🏀 · SkorHane AI · arama (sağdan sola: arama, AI, toplar).
+   Her düğmenin dokunma alanı en az 44×44 px; 360 px'te taşma/üst üste binme yok (Playwright ile 360/390/412/430 ölçüldü). */
+body>header{padding-left:4px!important;padding-right:4px!important}
+header .top{gap:4px!important;padding:6px 4px!important;min-height:56px;flex-wrap:nowrap!important}
+header .top .top-menu{flex:0 0 44px!important;width:44px!important;height:44px!important}
+header .top .logo{flex:0 0 auto;white-space:nowrap;margin-right:auto}
+header .top .sp{display:none!important}
+header .top .top-sports{display:flex;gap:2px;flex:none;margin-left:auto}
+header .top .top-ball{width:44px;height:44px;min-width:44px;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid transparent;background:transparent;cursor:pointer;font-size:22px;line-height:1;filter:grayscale(.85);opacity:.55;transition:opacity .15s,filter .15s,border-color .15s,background .15s;-webkit-tap-highlight-color:transparent}
+header .top .top-ball span{display:block;transform:translateY(1px)}
+header .top .top-ball.on{filter:none;opacity:1;border-color:var(--pro-brand,#1fc16b);background:var(--pro-brand-soft,rgba(31,193,107,.14));box-shadow:0 0 0 2px rgba(31,193,107,.18)}
+header .top .top-ball:focus-visible{outline:2px solid var(--pro-brand,#1fc16b);outline-offset:1px}
+header .top .top-ailogo{flex:none!important;height:44px!important;min-width:44px;padding:0 9px!important;margin-left:2px!important;gap:3px!important}
+header .top .top-searchbar{flex:1 1 44px!important;width:auto!important;min-width:44px!important;max-width:170px!important;height:44px!important;padding:0 12px!important;justify-content:flex-start!important;gap:7px!important;overflow:hidden;margin-left:2px!important}
+header .top .top-searchbar .tsb-txt{display:none;font-size:14px;white-space:nowrap;color:var(--pro-muted,#8da0b3)}
+@media (max-width:399px){header .top .top-searchbar{flex:0 0 44px!important;max-width:44px!important;padding:0!important;justify-content:center!important}}
+@media (min-width:400px){header .top .top-searchbar .tsb-txt{display:inline}}
+body.light header .top .top-ball.on{background:rgba(11,159,104,.12);border-color:#0b9f68}
+.subhead #q{display:block!important;width:100%;box-sizing:border-box}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
