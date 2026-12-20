@@ -21,7 +21,7 @@ def post(url, body):
         raw = e.read().decode("utf-8", "replace")
         try:
             j = json.loads(raw)
-            detail = json.dumps({k: j.get(k) for k in ("errors", "messages", "error", "message") if j.get(k)}, ensure_ascii=False)[:900] or raw[-600:]
+            detail = json.dumps({k: v for k, v in j.items() if k != "_i"}, ensure_ascii=False)[:1200]
         except Exception:  # noqa: BLE001
             detail = raw[-600:]
         return None, f"HTTP {e.code}: {detail}"
