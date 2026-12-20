@@ -72,6 +72,17 @@ class H2HWikiWorkerTests(unittest.TestCase):
         self.assertTrue(r["total"]["playedDerived"])
         self.assertIsNone(r["total"]["homeGoals"])                    # kaynakta gol yok → 0 yazılmaz
 
+    def test_women_team_filter(self):
+        # Canlı 20 Ara: "Manchester United" erkek kulübü (138 dil) ile kadın takımı Q54818167 (29 dil) birlikte kalıyordu;
+        # 138 < 5 × 29 olduğundan dil sayısı ayıramıyordu. Kadın takımı kaydı erkek takımı adına bağlanmaz, kadın adıyla bulunur.
+        self.assertTrue(self.r["mulfc"]["available"])
+        self.assertEqual(self.r["arsW"]["home"], "Q99000001")
+        self.assertEqual(self.r["arsW"]["reason"], "no-rivalry-article")
+        self.assertEqual(self.r["muW"]["home"], "Q54818167")
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn('"Q28140340"', src)
+        self.assertIn('"wd-club:v5:"', src)
+
     def test_small_pair_and_unknown_team_are_honest(self):
         self.assertEqual(self.r["small"]["reason"], "no-rivalry-article")
         self.assertFalse(self.r["small"]["available"])
