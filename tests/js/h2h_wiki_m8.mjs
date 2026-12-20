@@ -18,10 +18,15 @@ club('Q8682', 'Real Madrid CF', 'Real Madrid', ['Q476028'], 'Q29', 'Real Madrid 
 club('Q7156', 'FC Barcelona', 'FC Barcelona', ['Q103229495', 'Q20639856', 'Q10651067'], 'Q29', 'FC Barcelona');   // canlı: Q476028 değil
 club('Q1130849', 'Liverpool F.C.', 'Liverpool FC', ['Q476028'], 'Q145', 'Liverpool F.C.');
 club('Q18656', 'Manchester United F.C.', 'Manchester United', ['Q476028', 'Q4830453'], 'Q145', 'Manchester United F.C.');
-// Canlı (20 Ara, /team-honours hata ayıklama çıktısı): "Manchester United" adıyla aynı ülke ve türde ikinci kayıt (Q54818167)
-// var; eşitlik bozma onu ayıramıyordu. Bilinen kulübün çok dilli Wikipedia sayfaları var, ikinci kaydın yok.
-club('Q54818167', 'Manchester United', 'Manchester United', ['Q476028', 'Q28140340'], 'Q145', 'Manchester United (1990)');
-for (const k of ['tr', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'ru', 'ja', 'ar', 'pl', 'sv']) E.Q18656.sitelinks[k + 'wiki'] = { title: 'Manchester United' };
+// Canlı (20 Ara, Wikidata yanıtı): "Manchester United" adıyla aynı ülke ve türde ikinci kayıt Q54818167 = Manchester United W.F.C.
+// (kadın takımı; P31 Q476028 + Q28140340 "women's association football team", 29 Wikipedia dili). Erkek kulübü Q18656: 138 dil.
+// 138 < 5 × 29 olduğu için dil sayısı eşitlik bozması tek başına yetmiyordu; kadın takımı süzgeci gerekir.
+club('Q54818167', 'Manchester United', 'Manchester United W.F.C.', ['Q476028', 'Q28140340'], 'Q145', 'Manchester United W.F.C.');
+const LANGS = Array.from({ length: 140 }, (_, i) => 'l' + i);
+for (const k of LANGS.slice(0, 137)) E.Q18656.sitelinks[k + 'wiki'] = { title: 'Manchester United F.C.' };   // + enwiki = 138
+for (const k of LANGS.slice(0, 28)) E.Q54818167.sitelinks[k + 'wiki'] = { title: 'Manchester United W.F.C.' };   // + enwiki = 29
+// Kadın takımı sorgusu: kadın takımı yine bulunabilmeli (süzgeç yalnız erkek takımı adlarında uygulanır).
+club('Q99000001', 'Arsenal W.F.C.', 'Arsenal Women', ['Q476028', 'Q28140340'], 'Q145', 'Arsenal W.F.C.');
 club('Q1047080', 'Kasımpaşa S.K.', 'Kasımpaşa', ['Q476028'], 'Q43', 'Kasımpaşa S.K.');
 club('Q1520420', 'Gaziantep F.K.', 'Gaziantep FK', ['Q476028'], 'Q43', 'Gaziantep F.K.');
 // Varsayımsal biçim (test için): üst düzey ülkesi (P17) girilmemiş, ülkesi yalnız merkez konumu (P159) niteleyicisinde olan kulüp kaydı.
@@ -221,6 +226,9 @@ out.bjkRaw = calls.filter(c => /action=raw/.test(c) && /Be%C5%9Fikta%C5%9F/.test
 out.rmbar = pick(await get('home=Real%20Madrid&away=Barcelona&code=esp.1'));
 out.mulfc = pick(await get('home=Manchester%20United&away=Liverpool&code=eng.1'));
 out.small = pick(await get('home=Kasimpasa&away=Gaziantep%20FK&code=tur.1'));
+// Kadın takımı adıyla aranırsa kadın takımı kaydı bulunur (erkek kulübü süzgeci onu dışlamaz); rekabet maddesi yok.
+{ const b = await get('home=Arsenal%20Women&away=Liverpool&code=eng.1'); out.arsW = { available: b.available, reason: b.reason || '', home: b.teams && b.teams.home || '' }; }
+{ const b = await get('home=Manchester%20United%20W.F.C.&away=Liverpool&code=eng.1'); out.muW = { available: b.available, reason: b.reason || '', home: b.teams && b.teams.home || '' }; }
 out.unknown = pick(await get('home=Uydurma%20Spor&away=Galatasaray&code=tur.1'));
 out.bad = await w.fetch(new Request('https://w.dev/h2h-wiki?home=Galatasaray'), env, ctx).then(r => r.status);
 // Wikipedia geçici olarak yanıt vermezse: doğru veri yoksa uydurulmaz, kısa önbellek; önceki doğru kayıt varsa ezilmez.

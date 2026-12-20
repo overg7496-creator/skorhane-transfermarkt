@@ -1279,7 +1279,7 @@ async function wikidataPlayerBio(nameIn, bornIn) {
 const WD_CLUB = "Q476028";
 async function wikidataClubEntity(nameIn, countryIn, strict = false) {
   const name = String(nameIn || "").trim().slice(0, 80), country = pitchNorm(countryIn || "");
-  wikidataClubEntity.lastDebug = null;
+  wikidataClubEntity.lastDebug = null; wikidataClubEntity.lastSitelinks = null;
   if (name.length < 2) return null;
   const [full, prefix] = await Promise.all([
     getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P31=" + WD_CLUB, srlimit: "10", srnamespace: "0" }), 2).catch(() => null),
@@ -1297,6 +1297,12 @@ async function wikidataClubEntity(nameIn, countryIn, strict = false) {
   const clubKey = v => pitchNorm(String(v || "").replace(/\([^)]*\)/g, " ")).split(" ").filter(w => w && !/^(fc|sk|jk|fk|cf|afc|sc|ac|as|ss|cd|ud|sd|rc|rcd|club|clube|de|del|futbol|football|calcio|spor|kulubu|a|s|k|sa|ssc|bk|if|ff)$/.test(w)).join(" ");
   const key = clubKey(name);
   let cands = clubs.filter(e => names(e).some(n => pitchTeamNameMatches(name, n) || (key && clubKey(n) === key)));
+  // Kadın takımı süzgeci (canlı 20 Ara: "Manchester United" araması erkek kulübü Q18656 ile kadın takımı Q54818167'yi — Manchester
+  // United W.F.C., P31 Q28140340 "women's association football team" — birlikte buluyordu; MU hiç doğrulanamıyordu). Aranan ad bir
+  // kadın takımını anmıyorsa kadın takımı kayıtları aday olamaz; anıyorsa yalnız kadın takımları kalır. Bir takımın verisi diğerine bağlanmaz.
+  const womenQ = /\b(women|womens|w\.?f\.?c|ladies|kadin|kadinlar|femenino|feminin|feminine|femminile|frauen|damen|vrouwen|wfc)\b/i.test(pitchNorm(name).replace(/\./g, "")) || /\bW\.?F\.?C\.?\b/.test(name);
+  const isWomen = e => wdClaimIds(e, "P31").includes("Q28140340");
+  cands = cands.filter(e => isWomen(e) === womenQ);
   if (country && cands.length) {
     // Ülke: P17; yoksa merkez konumunun (P159) P17 niteleyicisi (üst düzey ülkesi girilmemiş kulüp kayıtları için).
     const ctry = e => { const d = wdClaimIds(e, "P17"); if (d.length) return d;
@@ -1325,10 +1331,11 @@ async function wikidataClubEntity(nameIn, countryIn, strict = false) {
     const ents2 = (all && all.entities) || {};
     const sl = e => Object.keys((ents2[e.id] && ents2[e.id].sitelinks) || {}).filter(k => /wiki$/.test(k) && !/^(commons|species|meta)wiki$/.test(k)).length;
     const ranked = cands.map(e => [e, sl(e)]).sort((a, b) => b[1] - a[1]);
+    wikidataClubEntity.lastSitelinks = ranked.map(([e, n]) => e.id + ":" + n);
     if (ranked[0][1] >= 10 && ranked[0][1] >= 5 * ranked[1][1]) cands = [ranked[0][0]];
   }
   if (cands.length === 1) return cands[0];
-  wikidataClubEntity.lastDebug = { searched: ids.length, clubs: clubs.map(e => ({ id: e.id, label: wdLabel(e), p31: wdClaimIds(e, "P31").slice(0, 3), p17: wdClaimIds(e, "P17").slice(0, 2) })).slice(0, 8), remaining: cands.length };
+  wikidataClubEntity.lastDebug = { searched: ids.length, clubs: clubs.map(e => ({ id: e.id, label: wdLabel(e), p31: wdClaimIds(e, "P31").slice(0, 3), p17: wdClaimIds(e, "P17").slice(0, 2) })).slice(0, 8), remaining: cands.length, womenQuery: womenQ, sitelinks: wikidataClubEntity.lastSitelinks };
   return null;
 }
 // Kulüp sayfalarında başarılar çoğunlukla tablo (Tür | Turnuva | Kupa sayısı | Sezonlar), bazen liste olarak gelir.
@@ -9619,7 +9626,7 @@ async function h2hWiki(env, homeIn, awayIn, code) {
   const home = String(homeIn || "").trim().slice(0, 100), away = String(awayIn || "").trim().slice(0, 100);
   const intl = /^(uefa|fifa|afc|caf|conmebol|concacaf|club\.friendly)/i.test(String(code || ""));
   const meta = META[canonicalPitchLeagueCode(code || "")] || META[code] || null, country = intl || !meta ? "" : meta[3];
-  const resolve = name => cachedPersist(env, "wd-club:v4:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
+  const resolve = name => cachedPersist(env, "wd-club:v5:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
     const e = await wikidataClubEntity(name, country, true);
     return { body: e ? { id: e.id, labels: e.labels, aliases: e.aliases, en: e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title || "" } : { id: "" }, ttl: e ? 30 * 86400 : 86400 };
   }).then(r => r.body && r.body.id ? r.body : null);
@@ -17151,7 +17158,7 @@ const WORKER_DEF = {
       } else if (p === "/team-honours") {
         const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
         if(!name)return json({error:"Takım adı gerekli."},400);
-        res=await cached("team-honours:v10:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
+        res=await cached("team-honours:v11:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
