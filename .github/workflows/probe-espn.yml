@@ -10,4 +10,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node probe/cpu_fixtures.mjs "$PWD/SkorHane-Worker.js"
+      - run: node probe/cpu_replay.mjs "$PWD/SkorHane-Worker.js"
