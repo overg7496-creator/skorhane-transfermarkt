@@ -1298,8 +1298,7 @@ async function wikidataClubEntity(nameIn, countryIn, strict = false) {
   const key = clubKey(name);
   let cands = clubs.filter(e => names(e).some(n => pitchTeamNameMatches(name, n) || (key && clubKey(n) === key)));
   if (country && cands.length) {
-    // Ülke: P17; yoksa merkez konumunun (P159) P17 niteleyicisi. Canlı 20 Ara: Manchester United (Q18656) kaydında üst düzey P17
-    // yok, ülke yalnız P159 niteleyicisinde (Q145) → kulüp eleniyor, MU–Liverpool rekabeti "takım doğrulanamadı" kalıyordu.
+    // Ülke: P17; yoksa merkez konumunun (P159) P17 niteleyicisi (üst düzey ülkesi girilmemiş kulüp kayıtları için).
     const ctry = e => { const d = wdClaimIds(e, "P17"); if (d.length) return d;
       return ((e.claims && e.claims.P159) || []).flatMap(c => ((c && c.qualifiers && c.qualifiers.P17) || []).map(q => q && q.datavalue && q.datavalue.value && q.datavalue.value.id)).filter(Boolean); };
     const cids = [...new Set(cands.flatMap(ctry))];
@@ -1317,6 +1316,14 @@ async function wikidataClubEntity(nameIn, countryIn, strict = false) {
   if (cands.length > 1) { const x = cands.filter(e => labelKeys(e).includes(key)); if (x.length) cands = x; }
   if (cands.length > 1) { const x = cands.filter(e => wdClaimIds(e, "P31").includes(WD_CLUB)); if (x.length) cands = x; }
   if (cands.length > 1) { const x = cands.filter(e => e.sitelinks && e.sitelinks.enwiki); if (x.length) cands = x; }
+  // (4) Canlı 20 Ara: "Manchester United" adıyla iki kayıt kalıyordu (Q18656 kulüp + Q54818167 aynı ad, ülke ve türde ikinci
+  // kayıt) → MU hiç doğrulanamıyor, MU–Liverpool rekabeti ve kulüp başarıları gösterilmiyordu. Ad, ülke ve tür zaten tutuyor;
+  // bilinen kulübün Wikipedia dil sayısı (sitelinks) diğerinin en az 5 katı ve en az 10 ise o seçilir. Yakın sayılarda veri gösterilmez.
+  if (cands.length > 1) {
+    const sl = e => Object.keys((e && e.sitelinks) || {}).filter(k => /wiki$/.test(k) && !/^(commons|species|meta)wiki$/.test(k)).length;
+    const ranked = cands.map(e => [e, sl(e)]).sort((a, b) => b[1] - a[1]);
+    if (ranked[0][1] >= 10 && ranked[0][1] >= 5 * ranked[1][1]) cands = [ranked[0][0]];
+  }
   if (cands.length === 1) return cands[0];
   wikidataClubEntity.lastDebug = { searched: ids.length, clubs: clubs.map(e => ({ id: e.id, label: wdLabel(e), p31: wdClaimIds(e, "P31").slice(0, 3), p17: wdClaimIds(e, "P17").slice(0, 2) })).slice(0, 8), remaining: cands.length };
   return null;
@@ -9591,7 +9598,7 @@ async function h2hWiki(env, homeIn, awayIn, code) {
   const home = String(homeIn || "").trim().slice(0, 100), away = String(awayIn || "").trim().slice(0, 100);
   const intl = /^(uefa|fifa|afc|caf|conmebol|concacaf|club\.friendly)/i.test(String(code || ""));
   const meta = META[canonicalPitchLeagueCode(code || "")] || META[code] || null, country = intl || !meta ? "" : meta[3];
-  const resolve = name => cachedPersist(env, "wd-club:v2:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
+  const resolve = name => cachedPersist(env, "wd-club:v3:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
     const e = await wikidataClubEntity(name, country, true);
     return { body: e ? { id: e.id, labels: e.labels, aliases: e.aliases, en: e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title || "" } : { id: "" }, ttl: e ? 30 * 86400 : 86400 };
   }).then(r => r.body && r.body.id ? r.body : null);
@@ -17123,7 +17130,7 @@ const WORKER_DEF = {
       } else if (p === "/team-honours") {
         const name=(q.get("name")||"").trim().slice(0,80),code=(q.get("code")||"").trim().slice(0,20);
         if(!name)return json({error:"Takım adı gerekli."},400);
-        res=await cached("team-honours:v8:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
+        res=await cached("team-honours:v9:"+pitchNorm(name)+":"+code,async()=>{const b=await wikiClubHonours(name,code);return {body:b,ttl:b.available?604800:21600};});
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
