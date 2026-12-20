@@ -1827,9 +1827,10 @@ function bbNameScore(ssName, names) {
   return best;
 }
 const wdNames = e => [e && e.labels && e.labels.tr && e.labels.tr.value, e && e.labels && e.labels.en && e.labels.en.value, ...((e && e.aliases && e.aliases.en) || []).map(a => a.value), ...((e && e.aliases && e.aliases.tr) || []).map(a => a.value)].filter(Boolean);
-async function wdSearchIds(queries, statement, limit = 8) {
+async function wdSearchIds(queries, statement, limit = 8, sort = "") {
   const qs = [...new Set(queries.map(q => String(q || "").trim()).filter(q => q.length >= 2))].slice(0, 5);
-  const res = await Promise.all(qs.map(q => getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: q + " haswbstatement:" + statement, srlimit: String(limit), srnamespace: "0" }), 2).catch(() => null)));
+  // sort="incoming_links_desc": eşleşenler bilinirliğe (gelen bağlantı sayısı) göre sıralanır (CirrusSearch srsort).
+  const res = await Promise.all(qs.map(q => getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: q + " haswbstatement:" + statement, srlimit: String(limit), srnamespace: "0", ...(sort ? { srsort: sort } : {}) }), 2).catch(() => null)));
   return [...new Set(res.flatMap(j => ((j && j.query && j.query.search) || []).map(x => x.title)).filter(x => /^Q\d+$/.test(x)))];
 }
 async function wdCountryKeys(ents, ids) {
@@ -1951,7 +1952,9 @@ async function wikidataBasketballPlayerSearch(term) {
   const q = String(term || "").trim().slice(0, 80);
   if (q.length < 2) return [];
   const [ids0, prefix] = await Promise.all([
-    wdSearchIds([q], "P106=" + WD_BB_PLAYER, 12),
+    // Madde 3 (21 Ara): "jokic" araması Nikola Jokić'i hiç getirmiyordu (aynı soyadlı az bilinen 12 kişi doluyordu).
+    // Basketbolcu eşleşmeleri bilinirliğe göre sıralanır; ilk 12 içinde tanınmış oyuncular kalır.
+    wdSearchIds([q], "P106=" + WD_BB_PLAYER, 12, "incoming_links_desc"),
     getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: q, language: "en", type: "item", limit: "15" }), 2).catch(() => null)
   ]);
   const uniq = [...new Set([...ids0, ...((prefix && prefix.search) || []).map(x => x.id)].filter(x => /^Q\d+$/.test(x)))].slice(0, 30);
@@ -6417,9 +6420,15 @@ const WIKI_KIND = {
 };
 async function wikiSearch(q, kind = "player") {
   const K = WIKI_KIND[kind];
-  const j = await getJSON(WIKI + new URLSearchParams({ action: "query", generator: "search", gsrsearch: q + K.suffix, gsrlimit: "10", gsrenablerewrites: "1", prop: "pageimages|description", piprop: "thumbnail", pithumbsize: "300" }), 2);
+  // Madde 3 (21 Ara): teknik direktörde aynı soyadlı kişiler (ör. "ancelotti": Davide ve Carlo) Wikipedia metin sırasıyla
+  // geliyordu. Son 30 günlük sayfa görüntülenmesi (ücretsiz, aynı istekte) ile sıralanır; daha çok aranan kişi önce gelir.
+  const pv = kind === "coach";
+  const j = await getJSON(WIKI + new URLSearchParams({ action: "query", generator: "search", gsrsearch: q + K.suffix, gsrlimit: "10", gsrenablerewrites: "1", prop: "pageimages|description" + (pv ? "|pageviews" : ""), piprop: "thumbnail", pithumbsize: "300", ...(pv ? { pvipdays: "30" } : {}) }), 2);
+  const views = x => Object.values(x.pageviews || {}).reduce((a, v) => a + (Number(v) || 0), 0);
   const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-  return pages.map((x, i) => ({ x, i })).filter(({ x }) => K.ok.test(x.description || "") && !K.no.test(x.description || "")).slice(0, 8).map(({ x, i }) => ({ name: String(x.title).replace(/\s*\(.*\)\s*$/, ""), wiki: x.title, team: x.description || "", pos: "", logo: (x.thumbnail && x.thumbnail.source) || "", top: i === 0 }));
+  const kept = pages.filter(x => K.ok.test(x.description || "") && !K.no.test(x.description || ""));
+  if (pv) kept.sort((a, b) => views(b) - views(a) || (a.index || 0) - (b.index || 0));
+  return kept.map((x, i) => ({ x, i })).slice(0, 8).map(({ x, i }) => ({ name: String(x.title).replace(/\s*\(.*\)\s*$/, ""), wiki: x.title, team: x.description || "", pos: "", logo: (x.thumbnail && x.thumbnail.source) || "", top: pv ? i === 0 : x === pages[0] }));
 }
 // Wikipedia "Career statistics" bölümündeki kulüp tablosunu (kulüp / sezon / lig / toplam) okur.
 const htmlText = (h) => String(h).replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "").replace(/&#160;|&nbsp;/g, " ").replace(/&#91;.*?&#93;/g, "").replace(/&amp;/g, "&").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, " ").trim();
@@ -6753,10 +6762,15 @@ async function apiFootballLeagueSearch(env, q) {
     };
   }).filter(Boolean);
 }
+// Madde 3 (21 Ara): lig adlarında İngilizce/Türkçe eş anlamlılar aynı köke indirgenir. "premier league" araması katalogdaki
+// "Premier Lig"i bulmuyor, yalnız "Premier Soccer League" (G. Afrika) dönüyordu.
+const LEAGUE_WORD_CANON = { league: "lig", ligi: "lig", liga: "lig", ligue: "lig", cup: "kupa", kupasi: "kupa", copa: "kupa", coppa: "kupa", pokal: "kupa", champions: "sampiyonlar", sampiyonlar: "sampiyonlar", europa: "avrupa", european: "avrupa", conference: "konferans", nations: "uluslar" };
+const leagueWordCanon = w => LEAGUE_WORD_CANON[w] || w;
+const LEAGUE_SEARCH_PRIORITY = ["tur.1", "eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "tur.2", "ned.1", "por.1", "eng.2", "bel.1", "sco.1", "ksa.1", "bra.1", "arg.1", "usa.1"];
 function catalogLeagueSearch(term) {
-  const query = nkw(term).split(" ").filter(Boolean);
+  const query = nkw(term).split(" ").filter(Boolean).map(leagueWordCanon);
   return LEAGUES.filter(row => {
-    const hay = nkw([row[2], row[3]].filter(Boolean).join(" ")).split(" ");
+    const hay = nkw([row[2], row[3]].filter(Boolean).join(" ")).split(" ").map(leagueWordCanon);
     return query.every(part => hay.some(word => word.startsWith(part) || (part.length >= 4 && word.includes(part))));
   }).map(row => { const af = row[1] == null ? "" : String(row[1]); return { name: row[2], code: row[0], af, id: af, team: row[3] || "", logo: /^\d+$/.test(af) ? "https://media.api-sports.io/football/leagues/" + af + ".png" : "" }; });
 }
@@ -7138,8 +7152,8 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
     if (it.top) return true; // Wikipedia'nın kendi en iyi eşleşmesi (örn. "Alex (footballer, born 1977)" için "Alex de Souza")
     if (type === "league") {
       const aliases = { ...Object.fromEntries(Object.entries(AF_COUNTRY_NAMES).map(([local, english]) => [local, nkw(english)])), yunanistan: "greece", greece: "greece", danimarka: "denmark", denmark: "denmark", isvec: "sweden", sweden: "sweden", sirbistan: "serbia", serbia: "serbia", kupa: "cup", kupasi: "cup", cup: "cup", lig: "league", league: "league", sampiyonlar: "champions", champions: "champions" };
-      const parts = nkp(term).split(" ").filter(Boolean).map(part => aliases[part] || part);
-      const words = nkp([it.name, it.team || ""].join(" ")).split(" ").map(word => aliases[word] || word);
+      const parts = nkp(term).split(" ").filter(Boolean).map(part => leagueWordCanon(aliases[part] || part));
+      const words = nkp([it.name, it.team || ""].join(" ")).split(" ").map(word => leagueWordCanon(aliases[word] || word));
       return parts.every(part => words.some(word => word.startsWith(part) || (part.length >= 4 && word.includes(part))));
     }
     if (type === "team") {
@@ -7152,7 +7166,15 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
     const parts = nkp(it.name).split(" ").filter(Boolean);
     return toks.every((t) => parts.some((pt) => pt.startsWith(t) || (pt.includes(t) && t.length >= 4) || (t.length >= 4 && lev(pt.slice(0, t.length + 1), t) <= (t.length > 5 ? 2 : 1))));
   };
-  const score = (it) => { const n = nkp(it.name); return n === toks.join(" ") ? 0 : n.startsWith(toks.join(" ")) ? 1 : 2; };
+  const score = (it) => {
+    if (type === "league") {
+      // Lig: eş anlamlılar indirgenmiş adla tam eşleşme (0) > baş eşleşme (1) > diğer (2); eşitlikte büyük ligler önce.
+      const n = nkp(it.name).split(" ").map(leagueWordCanon).join(" "), q = toks.map(leagueWordCanon).join(" ");
+      const base = n === q ? 0 : n.startsWith(q) ? 1 : 2;
+      return base * 10 + (LEAGUE_SEARCH_PRIORITY.includes(it.code) ? 0 : 5);
+    }
+    const n = nkp(it.name); return n === toks.join(" ") ? 0 : n.startsWith(toks.join(" ")) ? 1 : 2;
+  };
   const maxResults = type === "league" ? 60 : 18;
   const items = [...new Set(map.values())].filter(relevant)
     .filter(x => type !== "team" || (x.tsdb || (x.id && x.code) || x.af))
@@ -16366,7 +16388,7 @@ const WORKER_DEF = {
         const type = ["coach", "team", "league", "referee", "basketball", "all"].includes(q.get("type")) ? q.get("type") : "player";
         const fast = q.get("fast") === "1";
         if (term.length < 1) return json({ error: "Aramak için en az 1 harf yaz" }, 400);
-        res = await cached("q24:" + (fast ? "fast:" : "full:") + type + ":" + term.toLocaleLowerCase("tr-TR").replace(/\s+/g, " "), async () => {
+        res = await cached("q25:" + (fast ? "fast:" : "full:") + type + ":" + term.toLocaleLowerCase("tr-TR").replace(/\s+/g, " "), async () => {
           if(type==="all"){
             // Madde 11: "Tümü" — futbolcu, takım ve lig hızlı aramaları tek istekte (API-Football harcanmaz). Her bölüm en çok 5 sonuç.
             // Her sağlayıcıya 900 ms; süresi dolan sağlayıcı arka planda tamamlanıp belleğe yazılır. Eksik (partial) sonuç

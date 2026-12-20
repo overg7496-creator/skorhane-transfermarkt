@@ -20,7 +20,7 @@ const {chromium}=require('playwright');
   await pg.waitForTimeout(900);
   const r1=await pg.evaluate(()=>{const i=document.getElementById('psq');const row=document.querySelector('#psr .ps2-row');return {kept:i.__m==='o'&&document.activeElement===i,head:(document.getElementById('psh')||{}).innerText||'',clearShown:!document.getElementById('psclr').hidden,row:row?row.innerText.replace(/\s+/g,' | '):'',overflow:document.documentElement.scrollWidth>window.innerWidth+1}});
   await pg.click('#psclr');await pg.waitForTimeout(200);
-  const r2=await pg.evaluate(()=>({value:document.getElementById('psq').value,focus:document.activeElement===document.getElementById('psq'),empty:/adı yaz/.test(document.getElementById('psr').innerText)}));
+  const r2=await pg.evaluate(()=>({value:document.getElementById('psq').value,focus:document.activeElement===document.getElementById('psq'),empty:/adı yaz/.test(document.getElementById('psr').innerText)||!!document.querySelector('#pst .skv-card')}));
   await pg.keyboard.type('zzzz');await pg.waitForTimeout(900);
   const r3=await pg.evaluate(()=>document.getElementById('psr').innerText.replace(/\s+/g,' '));
   fail=true;await pg.evaluate(()=>{const i=document.getElementById('psq');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));});

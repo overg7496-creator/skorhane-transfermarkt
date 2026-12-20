@@ -109,7 +109,8 @@ class BasketballAndSearchUiTests(unittest.TestCase):
         self.assertEqual(r["defaultType"], "all")
         self.assertTrue(r["chipsOneRow"])
         self.assertEqual(r["allSections"], ["FUTBOLCULAR", "TAKIMLAR"])
-        self.assertEqual(r["bbRows"], ["John Smith Galatasaray Basketbol · ABD · 1995 doğumlu ›"])
+        # Madde 3 (21 Ara): yeni kart düzeni (baş harf, ad, tür etiketi, takım, ülke · doğum yılı).
+        self.assertEqual(r["bbRows"], ["JS John Smith Basketbolcu Galatasaray Basketbol ABD · 1995 doğumlu"])
         self.assertEqual(r["searchCall"], "/bb-player?qid=Q200")
         self.assertEqual(r["recent"], ["John Smith Basketbolcu"])
         self.assertTrue(r["recentCleared"])
