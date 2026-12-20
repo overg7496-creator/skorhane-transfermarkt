@@ -93,6 +93,8 @@ def telemetry(now):
             for k in ("p50", "p99", "max"): m[k] = max(m[k], float(v.get(k) or 0))
         for g, m in sorted(merged.items(), key=lambda kv: -kv[1]["sum"])[:40]:
             rows.append("| " + " | ".join(g) + f" | {int(m['n'])} | {m['p50']:.1f} | {m['p99']:.1f} | {m['max']:.1f} | {m['sum']/max(1,m['n']):.1f} | {m['sum']:.0f} |")
+        if not rows:
+            rows.append("(satır yok) ham yanıt başı: " + json.dumps({k: v for k, v in res.items() if k != "events"}, ensure_ascii=False)[:700])
         head = "| " + " | ".join(keys) + " | olay | CPU p50 | CPU p99 | CPU en çok | CPU ort. | CPU toplam ms |"
         return [f"### {title}", "", head, "|" + "---|" * (len(keys) + 6), *rows, "", f"(bytes_read: {(res.get('statistics') or {}).get('bytes_read', '?')})", ""]
 

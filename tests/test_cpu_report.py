@@ -1,0 +1,34 @@
+"""Madde 1.a: yol bazında CPU raporu betiği (ağ yok; ayrıştırma ve yol normalleştirme)."""
+import importlib.util, json, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("wcr", ROOT / "scripts" / "worker_cpu_report.py")
+wcr = importlib.util.module_from_spec(spec); spec.loader.exec_module(wcr)
+
+
+class CpuReportTests(unittest.TestCase):
+    def test_norm_path(self):
+        self.assertEqual(wcr.norm_path("/player-profile?tm=123"), "/player-profile")
+        self.assertEqual(wcr.norm_path("/oyuncu/418560/erling-haaland"), "/oyuncu/:id/erling-haaland")
+        self.assertEqual(wcr.norm_path(""), "/")
+
+    def test_no_wrangler_tail_and_logs_enabled(self):
+        wf = (ROOT / ".github" / "workflows" / "worker-cpu-metrics.yml").read_text(encoding="utf-8")
+        code = "\n".join(l for l in wf.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("wrangler tail", code)
+        self.assertNotIn("wrangler", code)
+        py = "\n".join(l for l in (ROOT / "scripts" / "worker_cpu_report.py").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("/tail", py)
+        cfg = (ROOT / "wrangler.jsonc").read_text(encoding="utf-8")
+        self.assertIn('"observability": { "enabled": true', cfg)
+        self.assertIn('"head_sampling_rate": 1', cfg)
+
+    def test_operators_valid(self):
+        src = (ROOT / "scripts" / "worker_cpu_report.py").read_text(encoding="utf-8")
+        self.assertNotIn('"operator": "p50"', src)  # API p50 kabul etmiyor (canlı 400); median kullanılır
+        self.assertIn('"operator": "median"', src)
+
+
+if __name__ == "__main__":
+    unittest.main()
