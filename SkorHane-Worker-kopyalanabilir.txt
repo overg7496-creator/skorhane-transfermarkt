@@ -12914,6 +12914,16 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
 }
 // /pitch-match-data yanıtında PitchAPI verisi hem body.pitch hem body.match.pitch olarak (aynı ~400 KB) iki kez yer alıyordu.
 // Ön yüz her zaman body.pitch'i kullanır (my.data.pitch=j.pitch); kopya çıkarılır: Worker JSON CPU'su ve kalıcı önbellek boyutu yarıya iner.
+// Madde 1.a (21 Ara, CPU): canlı maçta /pitch-match-data yanıtı 185 KB idi; pitch.live altındaki ham sağlayıcı kadrosu (lineups ~47 KB),
+// sahadaki oyuncular (on_pitch) ve devre istatistikleri (stats_halves) uygulamada hiç okunmuyor (kadro match.lineups ve pitch.players'tan
+// gelir). Yanıttan ve kalıcı kayıttan çıkarılır: her istekte ayrıştırılan/yazılan JSON ~%33 küçülür. Kullanılan alanlar aynen kalır.
+function pitchMatchSlim(body) {
+  const live = body && body.pitch && body.pitch.live;
+  if (!live || typeof live !== "object" || Array.isArray(live)) return body;
+  if (!("lineups" in live) && !("on_pitch" in live) && !("stats_halves" in live)) return body;
+  const { lineups, on_pitch, stats_halves, ...rest } = live;
+  return { ...body, pitch: { ...body.pitch, live: rest } };
+}
 function pitchMatchBodyDedupe(body) {
   if (!body || typeof body !== "object" || !body.match || typeof body.match !== "object" || !body.pitch || !("pitch" in body.match)) return body;
   const { pitch: _duplicate, ...match } = body.match;
@@ -15391,7 +15401,9 @@ async function pitchCronTick(env) {
       const year = await pitchCronSeasonYear(env, code);
       // Maç başına ~3 PitchAPI isteği (+ olası yeniden deneme); kalan bütçeye göre maç sayısı sınırlanır.
       // Error 1102 (CPU sınırı): bir tikte en fazla 3 maç ayrıştırılır (önceden 6). Canlı ölçümde tiklerin ~%35'i kayıt bırakmıyordu.
-      const room = Math.max(1, Math.min(3, Math.floor((BUDGET - used() - 6) / 4)));
+      // Madde 1.a (21 Ara, Workers Logs): cron tiklerinde CPU p50 19 ms, p99 260 ms; ağır tikler maç ayrıştırmasıydı. İş daha küçük
+      // parçalara bölündü: tik başına 1 maç (dakikada 1, günde ~1.440; 49 ligin günlük biten maç sayısının çok üstünde).
+      const room = Math.max(1, Math.min(1, Math.floor((BUDGET - used() - 6) / 4)));
       const r = await pitchIngestLeague(env, code, year, room);
       Object.assign(st, { year, season: r.season, completed: r.completed, stored: r.stored, ingested: r.ingested, remaining: r.remaining, failed: r.failed, error: r.failed ? (r.errors || [])[0] || "" : "" });
       if (r.ingested > 0) st.lastIngestAt = st.at;
@@ -16839,7 +16851,7 @@ const WORKER_DEF = {
           const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
           const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||"");
           const make=async()=>{
-            const body=pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh));
+            const body=pitchMatchSlim(pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh)));
             const st=statusOf(body),live=LIVE.includes(st),finished=["FT","AET","PEN"].includes(st);
             return { body, ttl:forceRefresh?10:live?12:finished?3600:300 };
           };
@@ -16849,7 +16861,7 @@ const WORKER_DEF = {
           const st=statusOf(out.body);
           // İki günden eski biten maç değişmez: kalıcı kopyayla aynı 1 saat paylaşılır (canlıda 12 sn, diğerlerinde 5 dk).
           const settled=["FT","AET","PEN"].includes(st)&&date<new Date(Date.now()+3*3600e3-2*86400e3).toISOString().slice(0,10);
-          return { body:pitchMatchBodyDedupe(out.body), ttl:LIVE.includes(st)?12:settled?3600:300 };
+          return { body:pitchMatchSlim(pitchMatchBodyDedupe(out.body)), ttl:LIVE.includes(st)?12:settled?3600:300 };
         });
       } else if (p === "/pitch-match-fast") {
         const id = (q.get("id") || "").trim(), code = canonicalPitchLeagueCode(q.get("code") || ""), forceRefresh = q.get("refresh") === "1";

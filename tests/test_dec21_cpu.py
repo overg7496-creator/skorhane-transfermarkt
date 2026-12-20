@@ -26,5 +26,31 @@ class TeamNormCpuTests(unittest.TestCase):
         self.assertIn("await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env)]);", s)
 
 
+class PitchMatchSlimTests(unittest.TestCase):
+    def test_unused_live_fields_removed_used_kept(self):
+        src = WORKER.read_text(encoding="utf-8")
+        i = src.index("function pitchMatchSlim(")
+        fn = src[i:src.index("function pitchMatchBodyDedupe(", i)]
+        js = fn + """
+        const b={match:{lineups:[1]},pitch:{players:[{id:1}],live:{status:'2H',stats:{a:1},home_team:{name:'A'},lineups:{x:new Array(50).fill(1)},on_pitch:[1],stats_halves:{h:1}}}};
+        const s=pitchMatchSlim(b);
+        console.log(JSON.stringify({keys:Object.keys(s.pitch.live).sort(),players:s.pitch.players.length,match:s.match.lineups.length,origKept:'lineups' in b.pitch.live,none:pitchMatchSlim({match:{}}),same:pitchMatchSlim(s)===s}));"""
+        r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r["keys"], ["home_team", "stats", "status"])
+        self.assertEqual((r["players"], r["match"]), (1, 1))
+        self.assertTrue(r["origKept"])  # önbellekteki nesne yerinde değiştirilmez
+        self.assertEqual(r["none"], {"match": {}})
+        self.assertTrue(r["same"])
+
+    def test_client_does_not_read_removed_fields(self):
+        html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        for k in ["live.lineups", ".on_pitch", "stats_halves"]:
+            self.assertNotIn(k, html)
+
+    def test_cron_one_match_per_tick(self):
+        src = WORKER.read_text(encoding="utf-8")
+        self.assertIn("const room = Math.max(1, Math.min(1, Math.floor((BUDGET - used() - 6) / 4)));", src)
+
+
 if __name__ == "__main__":
     unittest.main()
