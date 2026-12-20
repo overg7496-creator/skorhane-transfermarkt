@@ -1046,7 +1046,8 @@ class HubRankingsDec19Tests(unittest.TestCase):
     def test_client(self):
         r = node_json("hub_rankings.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["cards"][:3], ["Geçmiş Sezon Arşivi", "FIFA Dünya Sıralaması", "UEFA Katsayıları"])
+        # Madde 4 (21 Ara): UEFA, FIFA ve Medya Futbol Merkezi'nden yan menüye taşındı.
+        self.assertEqual(r["cards"], ["Geçmiş Sezon Arşivi", "Millî Takımlar", "Ödüller Merkezi", "Rekorlar Merkezi"])
         self.assertEqual(r["fifa"][0], "1 İspanya ▲1 1.995,98")
         self.assertEqual(r["fifaMeta"], "FIFA sıralaması · 20 Temmuz 2026 itibarıyla")
         self.assertEqual(r["backKind"], "hub:home")
