@@ -8,6 +8,9 @@
   // SkorHane-Worker.js içindeki sharedCacheControl/withCachePolicy'de. wrangler 4.69+ gerekir.
   "cache": { "enabled": true },
   "keep_vars": true,
+  // Madde 1.a (21 Ara): Workers Logs — istek başına CPU süresi ve sonucu (exceededCpu) yol bazında ölçmek için. Ücretsiz plan:
+  // günde 0,5 GB alım, 7 gün saklama; sınırda kayıt almayı durdurur, ücret çıkmaz (günde ~20 bin çağrı ≈ 40 MB).
+  "observability": { "enabled": true, "logs": { "invocation_logs": true, "head_sampling_rate": 1 } },
   "r2_buckets": [{ "binding": "R2_ARCHIVE", "bucket_name": "skorhane-test" }],
   "kv_namespaces": [{ "binding": "SKORHANE_KV", "id": "b1bf6c2c462e4493920cf0ecc959f420" }],
   "triggers": { "crons": ["* * * * *"] },
