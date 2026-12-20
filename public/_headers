@@ -1,5 +1,6 @@
-# Uygulama kabuğu (/ ve /index.html): tarayıcı saklar ama her açılışta ETag ile doğrular; değişmediyse 304 (gövde yok).
-# Yeni sürüm yayımlanınca ETag değişir, eski sürüm hiç gösterilmez.
+# Uygulama kabuğu (/ ve /index.html): no-cache, her açılışta sunucuya sorulur (eski sürüm gösterilmez).
+# Not (20 Ara canlı ölçüm): workers.dev HTML yanıtlarında ETag vermiyor, bu yüzden 304 dönmüyor; kabuğu cihazda
+# sürüm kontrolüyle saklayan iş sw.js'dedir (aynı yayında ağdan inmez, yeni yayında yenilenir).
 /
   Cache-Control: no-cache
 

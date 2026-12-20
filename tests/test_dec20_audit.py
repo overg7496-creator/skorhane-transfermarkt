@@ -153,7 +153,7 @@ class PersistSearchUiTests(unittest.TestCase):
 
 class AppShellHeaderTests(unittest.TestCase):
     def test_app_shell_revalidates_instead_of_no_store(self):
-        # no-store yüzünden Cloudflare ETag vermiyor, her açılışta ~455 KB yeniden iniyordu; no-cache ile 304 döner.
+        # no-store yerine no-cache (workers.dev HTML'de ETag yok; kabuk önbelleği sw.js'de, bkz. AppShellSwTests).
         txt = (ROOT / "public" / "_headers").read_text(encoding="utf-8")
         blocks = {}
         cur = None
@@ -204,6 +204,40 @@ class CompareTeamLeagueTests(unittest.TestCase):
         self.assertNotIn("'tur.1'", "\n".join(code_lines))
         self.assertIn("if(!teamCode)return compareTeamMetrics({},item);", body)
         self.assertIn("code:cur.code||''};", html)
+
+
+
+@unittest.skipUnless(has_playwright(), "playwright gerekli")
+class AppShellSwTests(unittest.TestCase):
+    """workers.dev HTML'de ETag vermediği için index.html (~455 KB br) her açılışta yeniden iniyordu."""
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run_node("app_shell_sw.cjs", playwright=True)
+
+    def test_shell_cached_after_first_open(self):
+        self.assertFalse(self.r.get("error"))
+        self.assertTrue(self.r["controlled"])
+        self.assertEqual(self.r["stored"], "sha-1")
+
+    def test_same_release_does_not_download_shell(self):
+        self.assertEqual(self.r["sameVersion"], {"text": "v1", "shellDownloads": 0, "versionChecks": 1})
+        self.assertEqual(self.r["deepLink"], {"text": "v1", "shellDownloads": 0, "url": "?m=123"})
+
+    def test_new_release_is_shown_immediately_and_cached(self):
+        self.assertEqual(self.r["newRelease"], {"text": "v2", "shellDownloads": 1})
+        self.assertEqual(self.r["storedAfter"], "sha-2")
+        self.assertEqual(self.r["afterRelease"], {"text": "v2", "shellDownloads": 0})
+
+    def test_offline_opens_cached_shell_and_api_untouched(self):
+        self.assertEqual(self.r["offline"], {"text": "v2"})
+        self.assertTrue(self.r["apiThroughNetwork"])
+
+    def test_app_registers_service_worker_after_load(self):
+        html = HTML.read_text(encoding="utf-8")
+        i = html.index('<script id="sk-shell-sw">')
+        block = html[i:html.index("</script>", i)]
+        self.assertIn("navigator.serviceWorker.register('/sw.js')", block)
+        self.assertIn("addEventListener('load'", block)
 
 
 if __name__ == "__main__":
