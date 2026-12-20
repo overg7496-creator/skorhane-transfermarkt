@@ -31,7 +31,7 @@ def post(url, body):
 
 def norm_path(p):
     """Kimlik ve sayıları tek kalıba indir: /player-profile?tm=123 → /player-profile."""
-    p = str(p or "").split("?")[0]
+    p = re.sub(r"^https?://[^/]+", "", str(p or "")).split("?")[0]
     p = re.sub(r"/\d{2,}(?=/|$)", "/:id", p)
     return p or "/"
 
@@ -87,7 +87,7 @@ def telemetry(now):
                 agg.setdefault(g, {})[alias] = a.get("value")
         merged = {}
         for g, v in agg.items():
-            g2 = tuple(norm_path(x) if i == 0 and keys[0].endswith("path") else x for i, x in enumerate(g))
+            g2 = tuple(norm_path(x) if i == 0 and keys[0].endswith(("path", "url")) else x for i, x in enumerate(g))
             m = merged.setdefault(g2, {"n": 0, "sum": 0.0, "p50": 0.0, "p99": 0.0, "max": 0.0})
             m["n"] += float(v.get("n") or 0); m["sum"] += float(v.get("sum") or 0)
             for k in ("p50", "p99", "max"): m[k] = max(m[k], float(v.get(k) or 0))
@@ -98,10 +98,14 @@ def telemetry(now):
         head = "| " + " | ".join(keys) + " | olay | CPU p50 | CPU p99 | CPU en çok | CPU ort. | CPU toplam ms |"
         return [f"### {title}", "", head, "|" + "---|" * (len(keys) + 6), *rows, "", f"(bytes_read: {(res.get('statistics') or {}).get('bytes_read', '?')})", ""]
 
-    d, e = run("skor-cpu-by-path", [{"key": "$workers.eventType", "operation": "eq", "type": "string", "value": "fetch"}], ["$workers.event.request.path"])
-    out += table("İstekler: yol bazında (CPU toplamına göre)", d, e, ["$workers.event.request.path"])
-    d, e = run("skor-cpu-not-ok", [{"key": "$workers.outcome", "operation": "neq", "type": "string", "value": "ok"}], ["$workers.event.request.path", "$workers.outcome"])
-    out += table("Sonucu 'ok' olmayan çağrılar (exceededCpu vb.)", d, e, ["$workers.event.request.path", "$workers.outcome"])
+    d, e = run("skor-cpu-by-path", [{"key": "$workers.eventType", "operation": "eq", "type": "string", "value": "fetch"}], ["$workers.event.request.url"])
+    out += table("İstekler: yol bazında (CPU toplamına göre)", d, e, ["$workers.event.request.url"])
+    d, e = run("skor-cpu-not-ok", [{"key": "$workers.outcome", "operation": "neq", "type": "string", "value": "ok"}], ["$workers.event.request.url", "$workers.outcome"])
+    out += table("Sonucu 'ok' olmayan çağrılar (exceededCpu vb.)", d, e, ["$workers.event.request.url", "$workers.outcome"])
+    # Alan adları değişirse görülsün: "request" içeren anahtarlar (yalnız adlar; değer okunmaz).
+    kd, ke = post(base.replace("/query", "/keys"), {"timeframe": {"from": frm, "to": to}, "datasets": ["cloudflare-workers"], "filters": flt, "limit": 1000})
+    names = sorted({str(k.get("key")) for k in ((kd or {}).get("result") or []) if "request" in str(k.get("key", ""))})
+    out += ["### İstek alanları", "", ", ".join(names[:40]) or ("(alınamadı) " + str(ke)[:300]), ""]
     d, e = run("skor-cpu-by-trigger", [], ["$workers.eventType", "$workers.outcome"])
     out += table("Tetikleyici bazında (fetch / scheduled)", d, e, ["$workers.eventType", "$workers.outcome"])
     d, e = run("skor-cpu-cron", [{"key": "$workers.eventType", "operation": "eq", "type": "string", "value": "scheduled"}], ["$workers.event.cron"])
