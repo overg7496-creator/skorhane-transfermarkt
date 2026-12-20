@@ -1296,11 +1296,15 @@ async function wikidataClubEntity(nameIn, countryIn, strict = false) {
   const key = clubKey(name);
   let cands = clubs.filter(e => names(e).some(n => pitchTeamNameMatches(name, n) || (key && clubKey(n) === key)));
   if (country && cands.length) {
-    const cids = [...new Set(cands.flatMap(e => wdClaimIds(e, "P17")))];
+    // Ülke: P17; yoksa merkez konumunun (P159) P17 niteleyicisi. Canlı 20 Ara: Manchester United (Q18656) kaydında üst düzey P17
+    // yok, ülke yalnız P159 niteleyicisinde (Q145) → kulüp eleniyor, MU–Liverpool rekabeti "takım doğrulanamadı" kalıyordu.
+    const ctry = e => { const d = wdClaimIds(e, "P17"); if (d.length) return d;
+      return ((e.claims && e.claims.P159) || []).flatMap(c => ((c && c.qualifiers && c.qualifiers.P17) || []).map(q => q && q.datavalue && q.datavalue.value && q.datavalue.value.id)).filter(Boolean); };
+    const cids = [...new Set(cands.flatMap(ctry))];
     const cl = cids.length ? await wdEntities(cids, "labels") : {};
     // İngiltere/İskoçya/Galler/Kuzey İrlanda kulüplerinde Wikidata ülkesi çoğunlukla "Birleşik Krallık".
     const accept = new Set([country, ...(/^(ingiltere|iskocya|galler|kuzey irlanda|england|scotland|wales|northern ireland)$/.test(country) ? ["birlesik krallik", "united kingdom"] : [])]);
-    const inCountry = cands.filter(e => wdClaimIds(e, "P17").some(id => { const l = cl[id] && cl[id].labels || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && accept.has(pitchNorm(v))); }));
+    const inCountry = cands.filter(e => ctry(e).some(id => { const l = cl[id] && cl[id].labels || {}; return [l.tr && l.tr.value, l.en && l.en.value].some(v => v && accept.has(pitchNorm(v))); }));
     cands = inCountry;
   }
   // Eşitlik bozma (canlı: Konyaspor futbol kulübü + çok branşlı Konyaspor + takma adı tutan başka kulüp): önce etiketi (takma ad değil)
@@ -9247,7 +9251,7 @@ async function h2hWiki(env, homeIn, awayIn, code) {
   const home = String(homeIn || "").trim().slice(0, 100), away = String(awayIn || "").trim().slice(0, 100);
   const intl = /^(uefa|fifa|afc|caf|conmebol|concacaf|club\.friendly)/i.test(String(code || ""));
   const meta = META[canonicalPitchLeagueCode(code || "")] || META[code] || null, country = intl || !meta ? "" : meta[3];
-  const resolve = name => cachedPersist(env, "wd-club:v1:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
+  const resolve = name => cachedPersist(env, "wd-club:v2:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
     const e = await wikidataClubEntity(name, country, true);
     return { body: e ? { id: e.id, labels: e.labels, aliases: e.aliases, en: e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title || "" } : { id: "" }, ttl: e ? 30 * 86400 : 86400 };
   }).then(r => r.body && r.body.id ? r.body : null);
