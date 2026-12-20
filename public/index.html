@@ -7463,7 +7463,7 @@ function renderLeague(){
   const seasonList=[...new Set([...(Array.isArray(cur.seasons)?cur.seasons:[]),...Array.from({length:cur.seasons&&cur.seasons.length>1?6:20},(_,i)=>currentTeamSeason()-i)].map(Number).filter(y=>Number.isFinite(y)&&y>1900))];
   const seasonOptions=[...new Set([Number(cur.season),...seasonList.map(Number)].filter(Number.isFinite))].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${Number(cur.season)===y?'selected':''}>${leagueSeasonText(cur.code,y,'short')}</option>`).join('');
   const seasonBar=`<div class="team-seasonbar league-reference-seasonbar"><span>Sezon</span><select id="leagueSeason" aria-label="Lig sezonu">${seasonOptions}</select></div>`;
-  const tabItems=[['ozet','Özet'],['hafta','Haftanın Takımı'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['tarihce','Tarihçe']];
+  const tabItems=[['ozet','Özet'],['hafta','Haftanın Takımı'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['tarihce','Tarihçe'],['medya','Medya'],['ozetler','Özetler']];
   const tabs=`<div class="stabs league-main-tabs ${cur.tab==='ozet'?'league-main-tabs-overview':''}">${tabItems.map(([key,label])=>`<div class="${cur.tab===key?'on':''}" data-ltab="${key}">${label}</div>`).join('')}</div>`;
   let body='';
   if(cur.err&&!d)body='<div class="empty">'+nice(cur.err)+'</div>';
@@ -7528,6 +7528,8 @@ function renderLeague(){
     }else if(cur.tab==='tarihce'){
       body=leagueHistoryHTML(cur);
       loadLeagueHistory(cur);
+    }else if(cur.tab==='medya'||cur.tab==='ozetler'){
+      body='<section class="md-sec">'+mdSectionHTML(cur,cur.tab==='ozetler'?'ozet':'medya',{code:cur.code})+'</section>';
     }else if(cur.tab==='liderler'){
       const dbGoals=tmLeagueMetricRows(cur,'goals'),dbAssists=tmLeagueMetricRows(cur,'assists');
       const goals=dbGoals!==null?dbGoals:(cur.pitchLoaded?(d.goals||[]):cur.pitchGoals?pitchLeaderRows(cur.pitchGoals):[]);
@@ -8149,7 +8151,7 @@ function renderTeam(){
   const countryLine=teamCountryFlag?'<img class="team-header-country-flag" src="'+esc(teamCountryFlag)+'" alt=""> '+esc(trC(teamCountry)):teamCountry?esc(trC(teamCountry)):'';
   const teamMeta=[countryLine,teamLeagueName?esc(lgT({id:'x',name:teamLeagueName}).name):'',teamFounded?'Kuruluş: '+esc(teamFounded):''].filter(Boolean).join(' · ');
   const head=`<div class="team-reference-head">${avatarT(d&&d.team&&d.team.logo||cur.logo,cur.name)}<div class="team-head-meta"><h2>${esc(cur.name)}</h2><small>${teamMeta||'Takım profili'}</small></div><div class="team-reference-actions"><button type="button" class="team-fav-star ${fav?'is-fav':''}" data-team-fav="${esc(cur.raw||cur.name)}" aria-label="${fav?'Takipten çık':'Takip et'}"><span>${fav?'★':'☆'}</span><small>${fav?'Takiptesin':'Takip Et'}</small></button><button type="button" class="profile-compare-btn" data-compare-team title="Takım karşılaştır">${comparisonIconSvg()}</button></div></div>`;
-  const tabs=`<div class="stabs team-reference-tabs">${[['ozet','Özet'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['kadro','Kadro'],['basarilar','Başarılar'],['medya','Medya']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-tt="${k}">${l}</div>`).join('')}</div>`;
+  const tabs=`<div class="stabs team-reference-tabs">${[['ozet','Özet'],['maclar','Maçlar'],['puan','Puan Durumu'],['istat','İstatistikler'],['liderler','En İyi Oyuncular'],['kadro','Kadro'],['basarilar','Başarılar'],['medya','Medya'],['ozetler','Özetler']].map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-tt="${k}">${l}</div>`).join('')}</div>`;
   if(cur.err){$('#shBody').innerHTML=head+'<div class="empty">'+nice(cur.err)+'<br><button type="button" class="btn team-retry" data-team-retry>Tekrar dene</button></div>';return}
   if(!d){$('#shBody').innerHTML=head+tabs+'<div class="team-skel"><i></i><i></i><i></i><i></i></div>';return}
   // Denetim: sağlayıcı boş/eksik yanıt verdiğinde (team alanı yok) burada TypeError atılıyor ve sayfa iskelet
@@ -8368,6 +8370,7 @@ function renderTeam(){
     h+='</section>';
   }
   if(cur.tab==='medya')h+=teamMediaHTML(cur);
+  if(cur.tab==='ozetler')h+='<section class="md-sec">'+teamHighlightsHTML(cur)+'</section>';
   $('#shBody').innerHTML=h;
   // Team summary data is loaded only when the relevant card approaches the viewport.
   // This avoids launching several expensive PitchAPI aggregations as soon as a team opens.
@@ -8465,28 +8468,120 @@ function openHub(page){
   cur={kind:'hub',page:page||'home',prev:cur&&cur.kind!=='menu'?cur:null,data:null,loading:false,err:'',sub:'assoc'};
   renderHub();loadHubData(cur);
 }
-function hubMediaChips(v){return '<div class="hub-chips-row">'+HUB_MEDIA.map(([c,n])=>'<button type="button" class="hub-pill'+(c===v.mediaCode?' on':'')+'" data-hub-media="'+c+'">'+esc(n)+'</button>').join('')+'</div>';}
-// Madde 36-37 (19 Ara): video kartları ortak. Gömülemediği YouTube tarafından bildirilen video (embeddable=false) doğrudan
-// YouTube'da açılır; bilinmiyorsa SkorHane içinde YouTube oynatıcısı açılır ve altında her zaman "YouTube'da aç" bağlantısı olur.
-function mediaGridHTML(items){
-  return '<div class="hub-media-grid">'+(items||[]).map(it=>{
-    const meta='<b>'+esc(it.title)+'</b><small>'+esc([it.channel,it.published?new Date(it.published).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+(it.embeddable===false?' · yalnız YouTube\'da':'')+'</small>';
-    const thumb='<span class="hub-video-thumb"><img src="'+esc(it.thumb)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><i>'+(it.embeddable===false?'↗':'▶')+'</i></span>';
-    if(it.embeddable===false)return '<a class="hub-video" href="https://www.youtube.com/watch?v='+esc(it.id)+'" target="_blank" rel="noopener" aria-label="'+esc(it.title)+' — YouTube\'da aç">'+thumb+meta+'</a>';
-    return '<button type="button" class="hub-video" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(it.title)+'">'+thumb+meta+'</button>';
+// Madde 5 (20 Ara): Medya ve Özetler ortak bileşeni (hub, lig ve takım ekranları).
+// "Medya": ligin/kulübün kendi resmî kanalı (Wikidata P2397 / TFF listesi). "Özetler": YALNIZ ligin Türkiye'deki resmî yayıncısının
+// kanalı (Worker'daki tek yapılandırma tablosu). Video yalnız YouTube'un kendi oynatıcısıyla açılır; indirme/barındırma yok.
+const HUB_MEDIA_TEAM_IDS={'Galatasaray':'432','Fenerbahçe':'436','Beşiktaş':'1895','Trabzonspor':'997'};
+function hubMediaLogo(code){
+  const t=String(code||'').match(/^team:([^|]+)\|/);
+  if(t){const id=HUB_MEDIA_TEAM_IDS[t[1]];return id?['https://a.espncdn.com/i/teamlogos/soccer/500/'+id+'.png']:[];}
+  if(code==='tur.nt')return ['https://a.espncdn.com/i/teamlogos/countries/500/tur.png'];
+  if(code==='fifa.world')return leagueLogoCandidates('fifa.world');
+  return leagueLogoCandidates(code);
+}
+function hubMediaChips(v){
+  return '<div class="md-leagues" role="tablist" aria-label="Lig ve takım seç">'+HUB_MEDIA.map(([c,n])=>{
+    const logo=hubMediaLogo(c),on=c===v.mediaCode;
+    return '<button type="button" role="tab" aria-selected="'+on+'" class="md-league'+(on?' on':'')+'" data-hub-media="'+esc(c)+'">'+skPic(logo,n,'sq')+'<span>'+esc(n)+'</span></button>';
   }).join('')+'</div>';
 }
+function mdDur(sec){sec=Math.round(Number(sec)||0);if(!sec)return '';const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+':'+String(m).padStart(2,'0'):String(m))+':'+String(x).padStart(2,'0');}
+function mdWhen(iso){
+  const t=Date.parse(iso||'');if(!Number.isFinite(t))return '';
+  const ms=Date.now()-t,h=Math.floor(ms/3600e3),d=Math.floor(ms/86400e3);
+  if(ms<0)return new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short',timeZone:'Europe/Istanbul'});
+  if(h<1)return 'Az önce';if(h<24)return h+' saat önce';if(d<7)return d+' gün önce';
+  return new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Istanbul'});
+}
+// Madde 36-37 (19 Ara) + Madde 5 (20 Ara): büyük küçük resim, süre, tarih, başlık. Gömülemediği YouTube tarafından bildirilen video
+// (embeddable=false) doğrudan YouTube'da açılır; bilinmiyorsa SkorHane içinde YouTube oynatıcısı açılır, altında "YouTube'da aç" olur.
+function mdCard(it){
+  const dur=mdDur(it.duration),when=mdWhen(it.published),yt='https://www.youtube.com/watch?v='+esc(it.id);
+  const thumb='<span class="hub-video-thumb md-thumb">'+(it.thumb?'<img src="'+esc(it.thumb)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<i class="md-play" aria-hidden="true">'+(it.embeddable===false?'↗':'▶')+'</i>'+(dur?'<em class="md-dur">'+dur+'</em>':'')+'</span>';
+  const meta='<span class="md-meta"><b>'+esc(it.title)+'</b><small>'+esc([it.channel,when].filter(Boolean).join(' · '))+(it.embeddable===false?' · yalnız YouTube\'da':'')+'</small>'+(it.blockedTR?'<small class="md-warn">YouTube bu videoyu Türkiye\'de kısıtlıyor</small>':'')+'</span>';
+  if(it.embeddable===false||it.blockedTR)return '<a class="hub-video md-card" href="'+yt+'" target="_blank" rel="noopener" aria-label="'+esc(it.title)+' — YouTube\'da aç">'+thumb+meta+'</a>';
+  return '<button type="button" class="hub-video md-card" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(it.title)+'">'+thumb+meta+'</button>';
+}
+function mediaGridHTML(items){return '<div class="hub-media-grid md-grid">'+(items||[]).map(mdCard).join('')+'</div>';}
+function mdSkeleton(n){return '<div class="hub-media-grid md-grid" aria-busy="true" aria-label="Videolar yükleniyor">'+Array.from({length:n||4},()=>'<div class="md-card md-skel"><span class="md-thumb sk-shimmer"></span><span class="md-meta"><i class="sk-shimmer"></i><i class="sk-shimmer"></i></span></div>').join('')+'</div>';}
 function mediaSourceNote(d){
   const via=d&&d.via==='organizer'?'Bu organizasyonun kendi kanal kaydı bulunmadığı için düzenleyen kurumun (federasyon) resmî kanalı gösteriliyor. ':'';
   const src=d&&d.channelSource?'Kanal kaynağı: '+d.channelSource+'. ':'Kanal kaynağı: Wikidata resmî kanal kaydı. ';
   return '<div class="pnote">'+esc(via+src)+'Videolar YouTube oynatıcısıyla açılır; SkorHane video indirmez veya barındırmaz.'+(d&&d.latest?' Son video: '+esc(new Date(d.latest).toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'}))+'.':'')+'</div>';
 }
+function mdBroadcasterNote(d){
+  if(!d||!d.broadcaster)return '';
+  const ch=(d.channels||[]).map(c=>'<a href="'+esc(c.url)+'" target="_blank" rel="noopener">'+esc(c.name)+'</a>').join(', ');
+  const ver=d.verified?new Date(d.verified+'T12:00:00Z').toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'}):'';
+  return '<div class="md-bc"><b>Türkiye yayıncısı: '+esc(d.broadcaster)+'</b><small>'+esc(d.league||'')+' · resmî kanal: '+ch+'</small><small>Yayın hakkı kaynağı: <a href="'+esc(d.rights||'')+'" target="_blank" rel="noopener">'+esc(d.rightsNote||'kaynak')+'</a>'+(ver?' · doğrulama: '+esc(ver):'')+'</small></div>';
+}
+// Başlıktaki "Ev - Deplasman" bölümü (Worker'daki kuralın aynısı): takım süzgeci için.
+function mdSides(title){
+  const tag=x=>{const f=skFold(x);return !f||/\b(ozet|ozeti|highlights|hafta|sezon|tur|turu|final|mac)\b/.test(f)||/^\d{4}([ /]\d{2,4})?$/.test(f.trim());};
+  for(const part of String(title||'').replace(/\(\s*[öÖoO][zZ][eE][tT]\s*\)/g,' ').split('|')){
+    const segs=part.split(/\s+[-–]\s+|\s+x\s+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>!tag(x));
+    if(segs.length===2&&segs.every(x=>x.split(' ').length<=5))return segs;
+  }
+  return null;
+}
+function mdTeamChips(items,sel){
+  const n=new Map();for(const it of items||[]){const s=mdSides(it.title);if(s)for(const x of s)n.set(x,(n.get(x)||0)+1);}
+  if(n.size<3)return '';
+  const list=[...n.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')).slice(0,24);
+  return '<div class="md-teams" role="tablist" aria-label="Takım seç"><button type="button" class="hub-pill'+(!sel?' on':'')+'" data-md-team="">Tüm maçlar</button>'+list.map(([t])=>'<button type="button" class="hub-pill'+(sel===t?' on':'')+'" data-md-team="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div>';
+}
+function mdUrl(mode,code,team,alt){
+  if(mode==='ozet'){const q={code};if(team)q.team=team;if(alt&&alt!==team)q.alt=alt;return '/highlights?'+new URLSearchParams(q).toString();}
+  return team?'/media?'+new URLSearchParams({team,code}).toString():'/media?code='+encodeURIComponent(code);
+}
+function mdRerender(view){if(cur!==view)return;const st=document.querySelector('#shBody .md-leagues'),left=st?st.scrollLeft:0;const tm=document.querySelector('#shBody .md-teams'),tl=tm?tm.scrollLeft:0;mdRerender2(view);const ns=document.querySelector('#shBody .md-leagues');if(ns&&left)ns.scrollLeft=left;const nt=document.querySelector('#shBody .md-teams');if(nt&&tl)nt.scrollLeft=tl;}
+function mdRerender2(view){if(view.kind==='hub')renderHub();else if(view.kind==='league')renderLeague();else if(view.kind==='team')renderTeam();}
+async function mdLoad(view,key,url,force){
+  view.mdCache=view.mdCache||{};const e=view.mdCache[key]||(view.mdCache[key]={});
+  if(e.loading||(e.data&&!force))return;
+  e.loading=true;e.err='';
+  try{e.data=await api(url,30000);}catch(x){e.err='Videolar şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
+  e.loading=false;mdRerender(view);
+}
+// mode: 'medya' | 'ozet'. scope: {code, team, alt}. Takım kapsamında takım süzgeci gösterilmez (zaten tek takım).
+function mdSectionHTML(view,mode,scope){
+  const key=mode+'|'+scope.code+'|'+(scope.team||''),url=mdUrl(mode,scope.code,scope.team,scope.alt);
+  view.mdCache=view.mdCache||{};const e=view.mdCache[key]||{};
+  if(!e.data&&!e.loading&&!e.err)setTimeout(()=>mdLoad(view,key,url),0);
+  if(!e.data&&e.err)return '<div class="empty md-empty">'+esc(e.err)+'<br><button type="button" class="data-lab-secondary" data-md-retry="'+esc(key)+'" data-md-url="'+esc(url)+'">Tekrar dene</button></div>';
+  if(!e.data)return mdSkeleton(4);
+  const d=e.data;
+  if(mode==='ozet'){
+    if(!d.available||!(d.items||[]).length){
+      const why=d.reason==='no-matching-video'?(scope.team?'Yayıncının resmî kanalındaki son özetler arasında bu takımın maçı yok.':'Yayıncının resmî kanalındaki son videolar arasında bu ligin maç özeti yok.'):d.reason==='no-verified-broadcaster'?'Bu organizasyonun Türkiye yayıncısı ve resmî kanalı güvenilir kaynakla doğrulanamadı; başka kanal tahminle gösterilmez.':'';
+      return '<div class="empty md-empty"><b>'+esc(d.message||'Türkiye yayıncısının özetleri bulunamadı.')+'</b>'+(why?'<br><small>'+esc(why)+'</small>':'')+(d.retry?'<br><button type="button" class="data-lab-secondary" data-md-retry="'+esc(key)+'" data-md-url="'+esc(url)+'">Tekrar dene</button>':'')+'</div>'+mdBroadcasterNote(d);
+    }
+    const sel=scope.team?'':(view.mdTeam&&view.mdTeam[key])||'';
+    const items=sel?d.items.filter(it=>(mdSides(it.title)||[]).includes(sel)):d.items;
+    return (scope.team?'':mdTeamChips(d.items,sel).replace(/data-md-team=/g,'data-md-key="'+esc(key)+'" data-md-team='))+mediaGridHTML(items)+mdBroadcasterNote(d)+'<div class="pnote">Yalnız ligin Türkiye\'deki resmî yayıncısının YouTube kanalındaki maç özetleri gösterilir. Videolar YouTube oynatıcısıyla açılır; SkorHane video indirmez veya barındırmaz.</div>';
+  }
+  if(!d.available||!(d.items||[]).length)return '<div class="empty md-empty">'+esc(d.message||'Bu seçim için doğrulanmış resmî YouTube kanalı bulunamadı.')+'<br><small>Resmî kanal kaydı olmadığında video gösterilmez; tahminle kanal eşleştirilmez.</small></div>';
+  return mediaGridHTML(d.items)+mediaSourceNote(d);
+}
+function mdModeTabs(mode){return '<div class="md-seg" role="tablist"><button type="button" role="tab" aria-selected="'+(mode!=='ozet')+'" class="'+(mode!=='ozet'?'on':'')+'" data-md-mode="medya">Medya</button><button type="button" role="tab" aria-selected="'+(mode==='ozet')+'" class="'+(mode==='ozet'?'on':'')+'" data-md-mode="ozet">Özetler</button></div>';}
+function hubMediaPage(v){
+  if(!v.mediaCode)v.mediaCode='tur.1';
+  const t=String(v.mediaCode).match(/^team:([^|]+)\|(.+)$/),mode=v.mdMode==='ozet'?'ozet':'medya';
+  const scope=t?{code:t[2],team:t[1]}:{code:v.mediaCode};
+  return mdModeTabs(mode)+hubMediaChips(v)+mdSectionHTML(v,mode,scope);
+}
 function teamMediaHTML(view){
-  if(view.mediaLoading&&!view.media)return '<div class="team-skel"><i></i><i></i><i></i></div>';
+  if(view.mediaLoading&&!view.media)return mdSkeleton(4);
   if(view.mediaErr&&!view.media)return '<div class="empty">Medya akışı şu anda alınamadı.<br><button type="button" class="btn" data-team-media-retry>Tekrar dene</button></div>';
-  const d=view.media;if(!d)return '';
+  const d=view.media;if(!d)return mdSkeleton(4);
   if(!d.available||!(d.items||[]).length)return '<div class="empty">'+esc(d.message||'Bu kulüp için doğrulanmış resmî YouTube kanalı bulunamadı.')+'<br><small>Kulübün resmî kanalı Wikidata kaydında olmadığında video gösterilmez; tahminle kanal eşleştirilmez.</small></div>';
   return mediaGridHTML(d.items)+mediaSourceNote(d);
+}
+function teamHighlightsHTML(view){
+  const code=String(view.code||'').trim();
+  if(!code)return '<div class="empty md-empty"><b>Türkiye yayıncısının özetleri bulunamadı.</b><br><small>Takımın ligi belirlenemedi.</small></div>';
+  const raw=String(view.raw||view.name||''),alt=typeof trTeam==='function'?trTeam(raw):view.name;
+  return mdSectionHTML(view,'ozet',{code,team:raw,alt:alt&&alt!==raw?alt:(view.name!==raw?view.name:'')});
 }
 // Medya sekmesi (dış akış, soğuk ~2 sn) takım açıldıktan sonra boşta bir kez önceden istenir; sekmeye basınca hazır olur.
 // Takım başına tek istek; Worker yanıtı 30 dk ortak önbellekte. Kullanıcı başka sayfaya geçtiyse istek yapılmaz.
@@ -8518,7 +8613,7 @@ function hubCard(icon,title,sub,attr){return '<button type="button" class="hub-c
 async function loadHubData(view){
   if(!view||view.kind!=='hub'||view.page==='home'||view.loading||view.data)return;
   if(view.page==='records'&&!view.recKey)view.recKey='goals';
-  if(view.page==='media'&&!view.mediaCode)view.mediaCode='tur.1';
+  if(view.page==='media'){if(!view.mediaCode)view.mediaCode='tur.1';return;}
   const mediaTeam=String(view.mediaCode||'').match(/^team:([^|]+)\|(.+)$/);
   const url=view.page==='media'?(mediaTeam?'/media?'+new URLSearchParams({team:mediaTeam[1],code:mediaTeam[2]}).toString():'/media?code='+encodeURIComponent(view.mediaCode)):view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
   view.loading=true;
@@ -8545,10 +8640,8 @@ function renderHub(){
     h='<div class="hub-meta">Bir millî takım seç</div><div class="hub-grid hub-grid-2">'+HUB_NT_QUICK.map(n=>'<button type="button" class="hub-chip" data-hub-nt="'+esc(n)+'">'+hubFlag(n)+'<span>'+esc(n)+'</span></button>').join('')+'</div>';
   }else if(v.page==='awards'&&!v.awardKey){
     h='<div class="hub-grid">'+HUB_AWARDS.map(a=>hubCard('🏅',a[1],a[2],'data-hub-award="'+a[0]+'"')).join('')+'</div>';
-  }else if(v.page==='media'&&v.loading&&!v.data){
-    h=hubMediaChips(v)+'<div class="empty">Videolar yükleniyor…</div>';
-  }else if(v.page==='media'&&(!v.data||!v.data.available)){
-    h=hubMediaChips(v)+'<div class="empty">'+esc(v.err||v.data&&v.data.message||'Bu lig için video bulunamadı.')+'</div>';
+  }else if(v.page==='media'){
+    h=hubMediaPage(v);
   }else if(v.loading&&!v.data)h='<div class="empty">Yükleniyor…</div>';
   else if(v.err&&!v.data)h='<div class="empty">'+esc(v.err)+'<br><button type="button" class="data-lab-secondary" data-hub-retry>Tekrar dene</button></div>';
   else if(!v.data||!v.data.available)h='<div class="empty">'+esc(v.data&&v.data.message||'Kaynakta veri bulunamadı.')+'</div>';
@@ -8584,10 +8677,6 @@ function renderHub(){
     h='<div class="stabs hub-tabs">'+HUB_RECORDS.map(x=>'<div class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'">'+esc(x[1])+'</div>').join('')+'</div><div class="hub-meta">'+esc(cfg[2]+(d.asOf?' · '+enDateTR(d.asOf)+' itibarıyla':''))+'</div>';
     h+='<div class="hub-table">'+d.rows.map(r=>'<div class="hub-row hub-rec-row" data-hub-person="'+esc(r.player)+'"><i>'+(r.rank||'')+'</i><span>'+esc(r.player)+(r.active?' <small class="up">aktif</small>':'')+'<em>'+esc([k==='intl'?trC(r.extra):k==='apps'?posTR(r.extra):'',k==='intl'?(r.span?r.span+' maç':''):String(r.span||'').replace(/present/i,'günümüz')].filter(Boolean).join(' · '))+'</em></span><b>'+(r.total==null?'—':esc(Number(r.total).toLocaleString('tr-TR')))+' <small>'+unit+'</small></b></div>').join('')+'</div>';
     h+='<div class="pnote">Kaynak: <a href="'+esc(d.url||'')+'" target="_blank" rel="noopener">Wikipedia</a>. Listeler topluluk tarafından güncellenir; resmî kayıtlarla küçük farklar olabilir.</div>';
-  }else if(v.page==='media'){
-    // Madde 35-39 (19 Ara): resmî kanal videoları yalnız YouTube'un kendi oynatıcısıyla açılır; indirme/saklama yok.
-    const d=v.data;
-    h=hubMediaChips(v)+mediaGridHTML(d.items)+mediaSourceNote(d);
   }else if(v.page==='awards'){
     // Madde 29 (19 Ara): ödül geçmişi Wikidata'dan (ödül + yıl). Kazanana dokununca oyuncu profili açılır.
     const d=v.data,a=HUB_AWARDS.find(x=>x[0]===v.awardKey)||['', v.awardKey,''];
@@ -11926,7 +12015,10 @@ document.addEventListener('click',e=>{
   const hubNt=e.target.closest('[data-hub-nt]');if(hubNt&&cur&&cur.kind==='hub'){openNationalTeam(hubNt.dataset.hubNt);return}
   const hubAw=e.target.closest('[data-hub-award]');if(hubAw&&cur&&cur.kind==='hub'){openAward(hubAw.dataset.hubAward);return}
   const hubPerson=e.target.closest('[data-hub-person]');if(hubPerson&&cur&&cur.kind==='hub'){openPlayer({name:hubPerson.dataset.hubPerson});return}
-  const hubMedia=e.target.closest('[data-hub-media]');if(hubMedia&&cur&&cur.kind==='hub'){cur.mediaCode=hubMedia.dataset.hubMedia;cur.data=null;cur.err='';cur.loading=false;renderHub();loadHubData(cur);return}
+  const hubMedia=e.target.closest('[data-hub-media]');if(hubMedia&&cur&&cur.kind==='hub'){const strip=hubMedia.closest('.md-leagues'),left=strip?strip.scrollLeft:0;cur.mediaCode=hubMedia.dataset.hubMedia;cur.data=null;cur.err='';cur.loading=false;renderHub();loadHubData(cur);const ns=document.querySelector('#shBody .md-leagues');if(ns)ns.scrollLeft=left;return}
+  const mdMode=e.target.closest('[data-md-mode]');if(mdMode&&cur&&cur.kind==='hub'){cur.mdMode=mdMode.dataset.mdMode==='ozet'?'ozet':'medya';mdRerender(cur);return}
+  const mdTeam=e.target.closest('[data-md-team]');if(mdTeam&&cur){cur.mdTeam=cur.mdTeam||{};cur.mdTeam[mdTeam.dataset.mdKey||'']=mdTeam.dataset.mdTeam||'';mdRerender(cur);return}
+  const mdRetry=e.target.closest('[data-md-retry]');if(mdRetry&&cur){const k=mdRetry.dataset.mdRetry;if(cur.mdCache&&cur.mdCache[k]){cur.mdCache[k].err='';cur.mdCache[k].data=null;}mdRerender(cur);mdLoad(cur,k,mdRetry.dataset.mdUrl,true);return}
   const hubVideo=e.target.closest('[data-hub-video]');if(hubVideo){openHubVideo(hubVideo.dataset.hubVideo,hubVideo.dataset.hubVideoTitle);return}
   if(e.target.closest('[data-hub-video-full]')){const f=document.querySelector('#hubVideoModal .hub-video-frame');const fn=f&&(f.requestFullscreen||f.webkitRequestFullscreen);if(fn){try{const r=fn.call(f);if(r&&r.catch)r.catch(()=>{});}catch(_){}}return}
   if(e.target.closest('[data-team-media-retry]')&&cur&&cur.kind==='team'){loadTeamMedia(cur,true);renderTeam();return}
@@ -15601,6 +15693,37 @@ body.light header .top .top-ball.on{background:rgba(11,159,104,.12);border-color
 body.light .sk-shimmer{background:linear-gradient(90deg,#e7ebf0 25%,#f4f6f9 37%,#e7ebf0 63%);background-size:400% 100%}
 @keyframes skShim{0%{background-position:100% 50%}100%{background-position:0 50%}}
 @media (prefers-reduced-motion:reduce){.sk-shimmer{animation:none}}
+</style>
+<style id="sk-media-m5">
+/* Madde 5 (20 Ara): Medya / Özetler — büyük video kartları, yatay kayan lig kartları, Medya|Özetler anahtarı */
+.md-seg{display:flex;gap:6px;margin:10px 10px 4px;padding:4px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.md-seg button{flex:1;min-height:40px;border:0;border-radius:10px;background:transparent;color:var(--mut);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.md-seg button.on{background:var(--acc);color:#04130a}
+.md-leagues{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:8px 10px 10px;scroll-snap-type:x proximity;scroll-padding-inline:10px;-webkit-overflow-scrolling:touch}
+.md-leagues::-webkit-scrollbar{display:none}
+.md-league{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;width:84px;min-height:92px;padding:9px 6px 8px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;cursor:pointer;box-sizing:border-box}
+.md-league .skp{width:42px;height:42px;font-size:14px;border-radius:12px}
+.md-league span:last-child{font-size:11.5px;font-weight:700;line-height:1.2;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;overflow-wrap:anywhere}
+.md-league.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:rgba(30,180,90,.10)}
+.md-teams{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 10px 8px}.md-teams::-webkit-scrollbar{display:none}
+.md-teams .hub-pill{min-height:36px;white-space:nowrap}
+.hub-media-grid.md-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;padding:6px 10px 10px}
+.md-card{display:flex;flex-direction:column;gap:8px;min-width:0;text-align:left;background:none;border:0;padding:0;color:var(--txt);font:inherit;text-decoration:none;cursor:pointer}
+.md-thumb{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#1c2a24,#0f1714)}
+.md-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hub-video-thumb.md-thumb i.md-play{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.58);color:#fff;font-size:18px;font-style:normal;padding:0}
+.md-dur{position:absolute;right:8px;bottom:8px;font-style:normal;font-size:12px;font-weight:800;color:#fff;background:rgba(0,0,0,.78);border-radius:6px;padding:2px 6px;font-variant-numeric:tabular-nums}
+.md-meta{display:flex;flex-direction:column;gap:3px;min-width:0;padding:0 2px}
+.md-meta b{font-size:14px;line-height:1.32;font-weight:800;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.md-meta small{font-size:12px;color:var(--mut)}
+.md-meta small.md-warn{color:#e0a030}
+.md-skel .md-thumb{background:var(--card)}.md-skel .md-meta i{display:block;height:12px;border-radius:6px;background:var(--card)}.md-skel .md-meta i+i{width:55%}
+.md-bc{margin:4px 10px 8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;gap:3px}
+.md-bc b{font-size:13px}.md-bc small{font-size:11.5px;color:var(--mut);line-height:1.4;overflow-wrap:anywhere}.md-bc a{color:var(--acc);text-decoration:none;font-weight:700}
+.md-empty b{display:block;font-size:14px}.md-empty small{color:var(--mut)}
+.md-sec{padding-top:4px}
+body.light .md-thumb{background:linear-gradient(135deg,#dfe7e2,#c9d6cf)}
+body.light .md-seg button.on{color:#fff}
 </style>
 <style id="sk-search-m3">
 /* Madde 3 (21 Ara): arama ekranı. Kart: büyük fotoğraf/logo, kalın ad, okunaklı alt bilgi, tür etiketi.

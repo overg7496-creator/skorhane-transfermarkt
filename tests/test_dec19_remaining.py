@@ -470,7 +470,7 @@ class AltOddsAndMediaUiTests(unittest.TestCase):
             self.assertFalse(r["oddsShown"])
             self.assertFalse(r["pickerOverflow"])
             self.assertEqual(r["quota"], {"title": True, "retry": True, "tried": True})
-            self.assertEqual(r["teamTabs"][-1], "Medya")
+            self.assertEqual(r["teamTabs"][-2:], ["Medya", "Özetler"])
             self.assertEqual(r["mediaCall"], "/media?team=Galatasaray&code=tur.1")
             self.assertEqual(r["videoButtons"], 1)
             self.assertEqual(r["ytLink"], "https://www.youtube.com/watch?v=BBBBBBBBBBB")
