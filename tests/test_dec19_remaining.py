@@ -741,7 +741,9 @@ class PitchMatchPayloadTests(unittest.TestCase):
     def test_routes_and_frontend_contract(self):
         src = WORKER.read_text(encoding="utf-8")
         self.assertEqual(src.count("pitchMatchBodyDedupe(await pitchMatch"), 2)
-        self.assertEqual(src.count("body:pitchMatchBodyDedupe(out.body)"), 2)
+        self.assertEqual(src.count("pitchMatchBodyDedupe(out.body)"), 2)
+        # Madde 1.a (21 Ara): /pitch-match-data yanıtı ayrıca inceltilir (istemcinin okumadığı alanlar).
+        self.assertIn("body:pitchMatchSlim(pitchMatchBodyDedupe(out.body))", src)
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("my.data.pitch=j.pitch;", html)
         self.assertIn("pitch=payload&&payload.pitch||pm&&pm.pitch", html)
