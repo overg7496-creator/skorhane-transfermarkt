@@ -52,6 +52,8 @@ for (const [k, p] of Object.entries(pages)) {
   if (outDir && body && /html/.test(out[k].type)) { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, k + '.html'), body); }
   if (k === 'sitemap') out[k].urls = (body.match(/<loc>/g) || []).length, out[k].hasMatch = body.includes('/mac/super-lig/2026-12-19/konyaspor-eyupspor') || body.includes('/mac/'), out[k].hasTeam = body.includes('/takim/super-lig/galatasaray');
   if (k === 'robots') out[k].text = body;
+  // Görünen takım adları uygulamadaki gibi Türkçeleşir (kaynak "Eyupspor", "Istanbul Basaksehir"); adresler özgün adla kalır.
+  if (k === 'matches') out[k].names = { tr: body.includes('>Eyüpspor<') && body.includes('>İstanbul Başakşehir<'), raw: />Eyupspor<|>Istanbul Basaksehir</.test(body), url: body.includes('/mac/super-lig/2026-12-19/konyaspor-eyupspor') };
   if (k === 'match') out[k].has = { events: body.includes('Maç olayları'), lineups: body.includes('Kadrolar'), stats: body.includes('İstatistikler'), referee: body.includes('/hakem/yigit-arslan'), table: body.includes('puan durumu'), score: /class="big">1 - 0</.test(body), possession: body.includes('Topla oynama') };
   if (k === 'player') out[k].has = { nat: body.includes('Nijerya'), pos: body.includes('Santrfor'), seasons: body.includes('Sezonlar'), birth: body.includes('"birthDate":"1998-12-29"') };
   if (k === 'team') out[k].has = { squad: body.includes('Kadro'), playerLink: body.includes('/oyuncu/ugurcan-cakir-292199'), rank: body.includes('Sıra') };
