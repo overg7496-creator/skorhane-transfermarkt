@@ -7,16 +7,17 @@
  // "standings:v11:"
  // "match-absences-transfermarkt:v5:" (v6: kulüp eşleşmesi aksansız + şehir ekli; homeMatched/awayMatched)
 
-// Cloudflare Worker: ESPN ve SportScore'dan maç verisi çeker, kısa süre önbellekler.
+// Cloudflare Worker: futbol maç verisini ESPN'den (basketbolu SportScore'dan) çeker, kısa süre önbellekler.
+//   /quota-status                  -> sağlayıcı kota durumu (herkese açık, gizli bilgi yok)
 // İsteğe bağlı gizli değişkenler: PITCH_API_KEY (gol/asist sezon toplaması), ODDSPAPI_API_KEY (İddaa maç önü oranları ve maç önü tarihsel arşivi; alternatif ad: ODDSPAPI_KEY), SPORTSCORE_KEY, API_FOOTBALL_KEY (alias: APISPORTS_KEY veya API_KEY), SOCCER_DATA_KEY, THESPORTSDB_API_KEY, FOOTBALL_DATA_TOKEN.
 //
 // Adresler:
 //   /fixtures?date=YYYY-MM-DD&part=N -> o günün maç listesi (N: lig grubu, 0..PARTS-1; cevapta `parts` toplam sayıyı verir)
-//   /fixtures?date=YYYY-MM-DD&part=s -> SportScore'un o günkü maçları
-//   /match?id=e:LIGKODU:MACNO  (ESPN)  veya  s:SLUG:MACNO (SportScore) -> maç detayı
+//   /fixtures?date=YYYY-MM-DD&part=s -> ESPN ek yarışmaları + PitchAPI'nin ESPN'de olmayan ligleri (21 Ara: SportScore yalnız basketbol)
+//   /match?id=e:LIGKODU:MACNO  (ESPN) -> maç detayı (eski s: kimlikleri 410 döner)
 //   /standings?league=eng.1        -> puan durumu (API-Football league id fallback: af-<id>)
-//   /search?q=messi                -> oyuncu/takım arama (SportScore)
-//   /player?slug=lionel-messi      -> oyuncu bilgisi ve sezon istatistikleri (SportScore)
+//   /search?q=messi                -> oyuncu/takım arama (ESPN, Transfermarkt dizini, TheSportsDB, Wikipedia)
+//   /player?slug=lionel-messi      -> oyuncu bilgisi ve sezon istatistikleri (ESPN, Transfermarkt dizini, PitchAPI)
 //   /pitch-leaders?code=eng.1&season=2026&offset=0 -> PitchAPI lig gol/asist sıralaması
 //   /pitch-player-resolve?name=...&team=...&code=tur.1&season=2025/2026&offset=0 -> PitchAPI oyuncu ID eşleştirme
 //   /pitch-player-career?player=p_x&code=eng.1&season=2025/2026&offset=0 -> PitchAPI oyuncu sezon kariyeri
@@ -210,7 +211,9 @@ const QUOTA_HOSTS = [
   [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"],
 ];
 const QUOTA = { day: "", base: {}, local: {}, loadedAt: 0, loading: null, hostMemo: new Map() };
-const quotaDayUTC = () => new Date().toISOString().slice(0, 10);
+// Gün dakikada bir hesaplanır (her sayımda tarih nesnesi kurulmaz; CPU ölçümünde görünür bir paydı).
+const QUOTA_DAY_MEMO = { min: -1, day: "" };
+const quotaDayUTC = () => { const m = Math.floor(Date.now() / 60000); if (m !== QUOTA_DAY_MEMO.min) { QUOTA_DAY_MEMO.min = m; QUOTA_DAY_MEMO.day = new Date(m * 60000).toISOString().slice(0, 10); } return QUOTA_DAY_MEMO.day; };
 function quotaRoll() {
   const d = quotaDayUTC();
   if (QUOTA.day !== d) { QUOTA.day = d; QUOTA.base = {}; QUOTA.local = {}; QUOTA.loadedAt = 0; }
@@ -814,13 +817,13 @@ function dedupeDayFixtures(matches) {
     const id=String(match.fixture.id||"");if(!id)continue;
     const old=byId.get(id);if(!old||dayFixtureQuality(match)>dayFixtureQuality(old))byId.set(id,match);
   }
-  const unique=[];
+  const unique=[],uniqueDates=[];
   for(const match of byId.values()){
     const date=Date.parse(match.fixture.date),home=match.teams.home.name||"",away=match.teams.away.name||"";
     let duplicate=-1;
     if(Number.isFinite(date)&&home&&away){
       for(let i=0;i<unique.length;i++){
-        const old=unique[i],oldDate=Date.parse(old.fixture.date);
+        const old=unique[i],oldDate=uniqueDates[i];
         if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>6*60*60*1000)continue;
         const oldHome=old.teams.home.name||"",oldAway=old.teams.away.name||"";
         const same=pitchTeamNameMatches(home,oldHome)&&pitchTeamNameMatches(away,oldAway);
@@ -828,8 +831,8 @@ function dedupeDayFixtures(matches) {
         if(same||reverse){duplicate=i;break;}
       }
     }
-    if(duplicate<0){unique.push(match);continue;}
-    if(dayFixtureQuality(match)>dayFixtureQuality(unique[duplicate]))unique[duplicate]=match;
+    if(duplicate<0){unique.push(match);uniqueDates.push(date);continue;}
+    if(dayFixtureQuality(match)>dayFixtureQuality(unique[duplicate])){unique[duplicate]=match;uniqueDates[duplicate]=date;}
   }
   return unique.sort((a,b)=>String(a.fixture.date||"").localeCompare(String(b.fixture.date||"")));
 }
@@ -945,7 +948,10 @@ async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null)
   const slice = Array.isArray(leagueList) ? leagueList : LEAGUES.slice(part * partSize, (part + 1) * partSize);
   if (!slice.length) return [];
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
+  // Madde 1.a (21 Ara, CPU): İstanbul günü D, ABD saatiyle (UTC-5…-8) D-1 13:00–16:00 ile D 13:00–16:00 arasına düşer; ESPN'in
+  // "yarın" günü (D+1) hiçbir zaman İstanbul'un D gününe ait maç içermez. Üç gün yerine iki gün istenir: yanıt ~%33 küçülür,
+  // ayrıştırma CPU'su azalır, süzme sonucu aynı kalır (istDay(...) === date).
+  const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + date.replace(/-/g, ""), dayMode = date.replace(/-/g, "");
   const budget = { left: SB_BUDGET, pending: slice.length };
   let failedLeagues = 0, staleLeagues = 0; const failReasons = {}, failedCodes = [];
   const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
@@ -10003,12 +10009,25 @@ function pitchPlayerNameMatches(wanted,candidate){
 }
 function pitchTeamTextNorm(value) {
   if (value && typeof value === "object") value = value.name || value.short_name || value.display_name || value.title || "";
-  return String(value || "").normalize("NFD").split("").filter(character => {
-    const point = character.codePointAt(0);
-    return point < 0x300 || point > 0x36f;
-  }).join("").toLowerCase().replace(/[ıøđłßæœ]/g, c => ({ "ı": "i", "ø": "o", "đ": "d", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe" })[c]).replace(/[^a-z0-9]+/g, " ").trim();
+  // Madde 1.a (21 Ara, CPU): birleşik aksan işaretleri (U+0300–U+036F) harf harf dizi kurmadan tek düzenli ifadeyle silinir (aynı sonuç).
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[ıøđłßæœ]/g, c => ({ "ı": "i", "ø": "o", "đ": "d", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe" })[c]).replace(/[^a-z0-9]+/g, " ").trim();
 }
+// Madde 1.a (21 Ara, CPU ölçümü): /fixtures ıskasında Worker JS süresinin ~%24'ü maç tekilleştirmede aynı takım adlarının
+// tekrar tekrar normalleştirilmesiydi (ikili karşılaştırma). Ad türevleri isolate içinde sınırlı bir bellekte tutulur.
+const TEAM_VARIANTS_MEMO = new Map();
 function pitchTeamNameVariants(value) {
+  const memoKey = value && typeof value === "object" ? null : String(value == null ? "" : value);
+  if (memoKey != null) {
+    const hit = TEAM_VARIANTS_MEMO.get(memoKey);
+    if (hit) return hit;
+    const out = pitchTeamNameVariantsRaw(memoKey);
+    if (TEAM_VARIANTS_MEMO.size >= 5000) TEAM_VARIANTS_MEMO.clear();
+    TEAM_VARIANTS_MEMO.set(memoKey, out);
+    return out;
+  }
+  return pitchTeamNameVariantsRaw(value);
+}
+function pitchTeamNameVariantsRaw(value) {
   const normalized = pitchTeamTextNorm(value);
   if (!normalized) return [];
   const base = normalized
@@ -10043,7 +10062,8 @@ function pitchTeamNameMatches(wanted, candidate) {
   if (!a.length || !b.length) return false;
   // Club-name similarity must never erase age/reserve/women suffixes:
   // "Galatasaray" is not "Galatasaray U19" and must not bind to its fixture.
-  return a.some(left => b.some(right => left === right));
+  for (const left of a) if (b.includes(left)) return true;
+  return false;
 }
 // Kalıcı oyuncu fotoğraf haritası (Pitch oyuncu kimliği → görsel). Tek okuma + en çok 14 yeni arama; her açılışta eksikler azalır.
 async function pitchFillPhotoMap(env, code, rows, idOf, getPhoto, setPhoto, maxFetch = 14) {
@@ -12894,6 +12914,16 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
 }
 // /pitch-match-data yanıtında PitchAPI verisi hem body.pitch hem body.match.pitch olarak (aynı ~400 KB) iki kez yer alıyordu.
 // Ön yüz her zaman body.pitch'i kullanır (my.data.pitch=j.pitch); kopya çıkarılır: Worker JSON CPU'su ve kalıcı önbellek boyutu yarıya iner.
+// Madde 1.a (21 Ara, CPU): canlı maçta /pitch-match-data yanıtı 185 KB idi; pitch.live altındaki ham sağlayıcı kadrosu (lineups ~47 KB),
+// sahadaki oyuncular (on_pitch) ve devre istatistikleri (stats_halves) uygulamada hiç okunmuyor (kadro match.lineups ve pitch.players'tan
+// gelir). Yanıttan ve kalıcı kayıttan çıkarılır: her istekte ayrıştırılan/yazılan JSON ~%33 küçülür. Kullanılan alanlar aynen kalır.
+function pitchMatchSlim(body) {
+  const live = body && body.pitch && body.pitch.live;
+  if (!live || typeof live !== "object" || Array.isArray(live)) return body;
+  if (!("lineups" in live) && !("on_pitch" in live) && !("stats_halves" in live)) return body;
+  const { lineups, on_pitch, stats_halves, ...rest } = live;
+  return { ...body, pitch: { ...body.pitch, live: rest } };
+}
 function pitchMatchBodyDedupe(body) {
   if (!body || typeof body !== "object" || !body.match || typeof body.match !== "object" || !body.pitch || !("pitch" in body.match)) return body;
   const { pitch: _duplicate, ...match } = body.match;
@@ -15371,7 +15401,9 @@ async function pitchCronTick(env) {
       const year = await pitchCronSeasonYear(env, code);
       // Maç başına ~3 PitchAPI isteği (+ olası yeniden deneme); kalan bütçeye göre maç sayısı sınırlanır.
       // Error 1102 (CPU sınırı): bir tikte en fazla 3 maç ayrıştırılır (önceden 6). Canlı ölçümde tiklerin ~%35'i kayıt bırakmıyordu.
-      const room = Math.max(1, Math.min(3, Math.floor((BUDGET - used() - 6) / 4)));
+      // Madde 1.a (21 Ara, Workers Logs): cron tiklerinde CPU p50 19 ms, p99 260 ms; ağır tikler maç ayrıştırmasıydı. İş daha küçük
+      // parçalara bölündü: tik başına 1 maç (dakikada 1, günde ~1.440; 49 ligin günlük biten maç sayısının çok üstünde).
+      const room = Math.max(1, Math.min(1, Math.floor((BUDGET - used() - 6) / 4)));
       const r = await pitchIngestLeague(env, code, year, room);
       Object.assign(st, { year, season: r.season, completed: r.completed, stored: r.stored, ingested: r.ingested, remaining: r.remaining, failed: r.failed, error: r.failed ? (r.errors || [])[0] || "" : "" });
       if (r.ingested > 0) st.lastIngestAt = st.at;
@@ -16138,7 +16170,9 @@ const WORKER_DEF = {
       let res;
       if (p === "/quota-status") {
         // Madde 1.c: herkese açık kota durumu (gizli bilgi yok: anahtar, adres ya da kimlik içermez).
-        await quotaRefresh(env);
+        // Kesin sağlayıcı sayaçları (SportScore izleme toplamı, OddsPapi KV + /v4/account, API-Football kalan hak) da yüklenir;
+        // yüklenmezse bu isolate'te o sağlayıcı 0 görünürdü (21 Ara canlı: SportScore 0/8.500 görünüyordu).
+        await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env)]);
         const body = quotaStatus();
         try {
           const st = (await cached("quota:db-size:v1", async () => { const s = await persistGet(env, "pitch:cron-state:v2"); const b = s && s.body || {}; return { body: { dbBytes: Number(b.dbBytes) || null, at: b.dbSizeAt || null }, ttl: 600 }; })).body;
@@ -16817,7 +16851,7 @@ const WORKER_DEF = {
           const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
           const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||"");
           const make=async()=>{
-            const body=pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh));
+            const body=pitchMatchSlim(pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh)));
             const st=statusOf(body),live=LIVE.includes(st),finished=["FT","AET","PEN"].includes(st);
             return { body, ttl:forceRefresh?10:live?12:finished?3600:300 };
           };
@@ -16827,7 +16861,7 @@ const WORKER_DEF = {
           const st=statusOf(out.body);
           // İki günden eski biten maç değişmez: kalıcı kopyayla aynı 1 saat paylaşılır (canlıda 12 sn, diğerlerinde 5 dk).
           const settled=["FT","AET","PEN"].includes(st)&&date<new Date(Date.now()+3*3600e3-2*86400e3).toISOString().slice(0,10);
-          return { body:pitchMatchBodyDedupe(out.body), ttl:LIVE.includes(st)?12:settled?3600:300 };
+          return { body:pitchMatchSlim(pitchMatchBodyDedupe(out.body)), ttl:LIVE.includes(st)?12:settled?3600:300 };
         });
       } else if (p === "/pitch-match-fast") {
         const id = (q.get("id") || "").trim(), code = canonicalPitchLeagueCode(q.get("code") || ""), forceRefresh = q.get("refresh") === "1";

@@ -189,7 +189,8 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
 
 
     def test_match_identity_is_league_scoped_and_age_group_safe(self):
-        self.assertIn("return a.some(left => b.some(right => left === right))", WORKER)
+        # Madde 1.a (21 Ara): aynı kesin eşleşme, CPU için iç içe some yerine for/includes ile.
+        self.assertIn("for (const left of a) if (b.includes(left)) return true;", WORKER)
         self.assertIn("function pitchFixtureBelongsToLeague(fixture,league)", WORKER)
         self.assertIn(".filter(match=>pitchFixtureBelongsToLeague(match,league))", WORKER)
         self.assertIn("Never merge a similar-looking youth/reserve fixture into the senior match", HTML)

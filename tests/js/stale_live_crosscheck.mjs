@@ -3,9 +3,9 @@ import fs from 'fs';
 const src=fs.readFileSync(process.argv[2],'utf8');
 const grab=name=>{const re=new RegExp('(?:^|\\n)(?:async )?function '+name+'\\s*\\(');const m=re.exec(src);if(!m)throw new Error('yok: '+name);const i=m.index+(src[m.index]==='\n'?1:0);let d=0,k=src.indexOf('{',src.indexOf(')',i));for(;k<src.length;k++){if(src[k]=='{')d++;else if(src[k]=='}'){d--;if(!d)break}}return src.slice(i,k+1)};
 const constLine=name=>{const m=new RegExp('\\nconst '+name+'\\b[^\\n]*').exec(src);if(!m)throw new Error('const yok: '+name);return m[0]};
-const code=[constLine('SB_LIVE'),constLine('FINAL_SET'),'const FINAL_SEEN=new Map();',constLine('pitchNorm'),constLine('pitchApiKey'),
+const code=[constLine('SB_LIVE'),constLine('FINAL_SET'),'const FINAL_SEEN=new Map();','const TEAM_VARIANTS_MEMO=new Map();',constLine('pitchNorm'),constLine('pitchApiKey'),
  'async function cached(k,fn){return await fn();}','async function pitchApiJSON(){calls++;if(DAY==="err")throw new Error("HTTP 500");return {matches:DAY};}',
- grab('pitchUnwrapList'),grab('pitchMatchStatus'),grab('pitchTeamTextNorm'),grab('pitchTeamNameVariants'),grab('pitchTeamNameMatches'),grab('crossCheckStaleLive')].join('\n');
+ grab('pitchUnwrapList'),grab('pitchMatchStatus'),grab('pitchTeamTextNorm'),grab('pitchTeamNameVariantsRaw'),grab('pitchTeamNameVariants'),grab('pitchTeamNameMatches'),grab('crossCheckStaleLive')].join('\n');
 const build=()=>{const f=new Function(code.replace('calls++','__s.c++').replace('DAY==="err"','__s.d==="err"').replace('{matches:DAY}','{matches:__s.d}')+';return {crossCheckStaleLive,FINAL_SEEN};');return f;};
 const S={c:0,d:[]};globalThis.__s=S;
 const mod=build()();
