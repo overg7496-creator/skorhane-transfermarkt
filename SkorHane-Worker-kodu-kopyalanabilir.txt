@@ -382,6 +382,13 @@ async function cachedPersist(env, key, producer) {
 // Kalıcı önbellek + "eskiyi hemen ver, arkada yenile": süresi dolmuş ama 6 saatten yeni kayıt anında döner, yenisi arka planda
 // hesaplanıp kaydedilir. Kayıt hiç yoksa (ilk açılış) eskisi gibi beklenir.
 const SWR_REFRESHING = new Set();
+// 20 Ara veri doğruluğu: PitchAPI yalnız sahada oynanan maçları sayar. 2022/23 Süper Lig'de deprem nedeniyle çekilen Hatayspor ve
+// Gaziantep FK'nın kalan maçları 3-0 hükmen sayıldı (tr/en Wikipedia; resmî tablo ör. Galatasaray 36 maç 28-4-4 83:27 88 p, PitchAPI 34 maç
+// 26-4-4 77:27 82 p). Sayılar değiştirilmez (uydurma yok); farkın nedeni ilgili sezona not olarak eklenir.
+const PITCH_SEASON_NOTES = {
+  "tur.1:2022": "2022/2023: Deprem nedeniyle ligden çekilen Hatayspor ve Gaziantep FK'nın kalan maçları 3-0 hükmen sayıldı. Bu kaynak yalnız sahada oynanan maçları içerir; resmî tablodaki puan, maç ve gol sayıları hükmen galibiyetler kadar farklıdır."
+};
+function pitchSeasonNote(code, year) { return PITCH_SEASON_NOTES[String(code || "") + ":" + Number(year)] || ""; }
 async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
@@ -917,6 +924,7 @@ async function wikidataRefereeSearch(term) {
     getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: q + " haswbstatement:P106=" + WD_REFEREE, srlimit: "12", srnamespace: "0" }), 2).catch(() => null),
     getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: q, language: "tr", uselang: "tr", type: "item", limit: "20" }), 2).catch(() => null)
   ]);
+  if (!full && !prefix) throw new Error("Wikidata yanıt vermedi");
   const ids = [...((full && full.query && full.query.search) || []).map(x => x.title), ...((prefix && prefix.search) || []).map(x => x.id)];
   const uniq = [...new Set(ids.filter(x => /^Q\d+$/.test(x)))].slice(0, 30);
   if (!uniq.length) return [];
@@ -929,6 +937,18 @@ async function wikidataRefereeSearch(term) {
     const born = wdDate(wdClaimVal(e, "P569"));
     return { id: e.id, qid: e.id, name: wdLabel(e), country: wdLabel(cl[cid]), born: born ? String(born).slice(0, 4) : "", photo: wdImage(wdClaimVal(e, "P18"), 200), type: "referee", source: "Wikidata" };
   }).filter(x => x.name);
+}
+// Hakem araması için bellek önbelleği (aynı terim "Tümü" ve "Hakem" sekmesinde tekrar Wikidata'ya gitmesin). Hata önbelleğe girmez.
+const REF_SEARCH_MEMO = new Map();
+function refereeSearchCached(term) {
+  const k = String(term || "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+  const hit = REF_SEARCH_MEMO.get(k);
+  if (hit && Date.now() - hit.t < (hit.items.length ? 86400000 : 3600000)) return Promise.resolve({ items: hit.items, ok: true });
+  return wikidataRefereeSearch(term).then(items => {
+    if (REF_SEARCH_MEMO.size > 300) REF_SEARCH_MEMO.delete(REF_SEARCH_MEMO.keys().next().value);
+    REF_SEARCH_MEMO.set(k, { t: Date.now(), items });
+    return { items, ok: true };
+  }, () => ({ items: [], ok: false }));
 }
 async function wikiSummaryLang(lang, title) {
   if (!title) return null;
@@ -1514,7 +1534,10 @@ async function wikidataRefereeProfile(qidIn, nameIn) {
   const name = String(nameIn || "").trim().slice(0, 100);
   if (!qid && name) {
     // Yalnız adla açılırsa (maç ekranı): ad birebir eşleşmeli ya da tek sonuç olmalı; yanlış kişi gösterilmez.
-    const found = await wikidataRefereeSearch(name);
+    // 20 Ara: Wikidata hatası "kayıt bulunamadı" diye 15 dk önbelleğe girmesin; hata olarak döner (istemci tekrar dener).
+    const sr = await refereeSearchCached(name);
+    if (!sr.ok) throw new Error("Wikidata şu anda yanıt vermiyor");
+    const found = sr.items;
     const exact = found.filter(x => pitchNorm(x.name) === pitchNorm(name));
     const pick = exact.length === 1 ? exact[0] : (found.length === 1 && !exact.length && pitchNorm(found[0].name).split(" ").pop() === pitchNorm(name).split(" ").pop() ? found[0] : null);
     if (!pick) return { available: false, name, message: found.length > 1 ? "Bu adla birden fazla hakem bulundu; aramadan doğru kişiyi seçin." : "Bu hakem için Wikidata kaydı bulunamadı." };
@@ -6816,10 +6839,10 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
     jobs.push(run("thesportsdb", () => searchProviderMemo("tsdb-league", term, () => tsdbLeagueSearch(term))));
     st.api_football = "sakatlık kotasını korumak için kapalı; kayıtlı lig kataloğu kullanıldı";
   } else if (type === "coach") {
-    if (!fast) jobs.push(run("wikipedia", () => wikiSearch(term, "coach")));
-    // Madde 31: ilk (hızlı) geçişte API-Football yok; tam aramada yalnız 4+ harfte (yazarken her harfte istek gitmez).
-    if (apiFootballKey(env) && !fast && term.length >= 4) jobs.push(run("api_football", () => apiFootballCoachSearch(env, term)));
-    else if (!fast) st.api_football = "Teknik direktör araması için en az 3 karakter ve API_FOOTBALL_KEY gerekir";
+    // 20 Ara: teknik direktör araması hızlı geçişte de Wikipedia'dan yapılır ("Tümü" ve ilk sonuç beklemesin).
+    // API-Football günlük 100 isteği yalnız sakatlık verisine ayrılmıştır; arama hiçbir geçişte onu çağırmaz.
+    if (term.length >= 2) jobs.push(run("wikipedia", () => searchProviderMemo("wiki-coach", term, () => wikiSearch(term, "coach"))));
+    st.api_football = "sakatlık kotasını korumak için kapalı";
   } else {
     // First pass is deliberately small/quick. The UI displays these matches and
     // then replaces them with the complete multi-provider search result.
@@ -9347,7 +9370,8 @@ async function leagueLogos(env) {
     let map = {};
     try { const stored = await persistGet(env, KEY); if (stored && stored.body && typeof stored.body === "object") map = { ...stored.body }; } catch (_) {}
     const todo = LEAGUES.map(r => String(r[0] || "")).filter(code => code && !/^af-\d+$/i.test(code) && !(code in map) && !(byCode.get(code) && /api-sports/.test(byCode.get(code).logo || "")));
-    const batch = todo.slice(0, 28);
+    // Başarısız lig iki ESPN sunucusunda denenir (2 alt istek): 28'lik parti 56 alt isteğe çıkıp 50 sınırını aşıyordu; 12 lig = en çok 24.
+    const batch = todo.slice(0, 12);
     const got = await pitchAllSettledLimit(batch, 7, async code => {
       const d = await getJSON("https://site.api.espn.com/apis/site/v2/sports/soccer/" + encodeURIComponent(code) + "/scoreboard?limit=1", 1);
       const logos = ((d.leagues || [])[0] || {}).logos || [];
@@ -9355,10 +9379,21 @@ async function leagueLogos(env) {
       return String(best.href || "");
     });
     let changed = false;
-    batch.forEach((code, i) => { const r = got[i]; if (r && r.status === "fulfilled") { map[code] = r.value; changed = true; } });
+    // 20 Ara kök neden: ESPN'de olmayan ligler (istek hata verir) kayda hiç yazılmıyor, her çağrıda yeniden deneniyordu; pending 80'de
+    // takılı kalıyor, her uygulama açılışı 8 ek istek ve her biri 28 ESPN alt isteği yapıyordu. Başarısız lig "logo yok" ("") olarak
+    // kaydedilir; kayıt 30 gün sonra düşünce yeniden denenir.
+    // Yalnız kalıcı hata (HTTP 4xx: ESPN'de böyle lig yok) kaydedilir; zaman aşımı/5xx/alt istek sınırı sonraki çağrıda yeniden denenir.
+    let settled = 0;
+    batch.forEach((code, i) => {
+      const r = got[i];
+      if (r && r.status === "fulfilled") { map[code] = String(r.value || ""); changed = true; settled++; }
+      else if (r && /HTTP 4\d\d/.test(String(r.reason && r.reason.message || r.reason || ""))) { map[code] = ""; changed = true; settled++; }
+      // Geçici hata sayılır ("!kod"); üçüncü başarısızlıkta "logo yok" kaydedilir, böylece pending sonsuza kadar kalmaz.
+      else { const n = (Number(map["!" + code]) || 0) + 1; changed = true; if (n >= 3) { map[code] = ""; delete map["!" + code]; settled++; } else map["!" + code] = n; }
+    });
     if (changed) { try { await persistPut(env, KEY, map, 30 * 86400); } catch (_) {} }
-    pending = Math.max(0, todo.length - batch.filter((c, i) => got[i] && got[i].status === "fulfilled").length);
-    for (const [code, logo] of Object.entries(map)) if (logo && !(byCode.get(code) && /api-sports|thesportsdb/.test(byCode.get(code).logo || ""))) byCode.set(code, { code, logo });
+    pending = Math.max(0, todo.length - settled);
+    for (const [code, logo] of Object.entries(map)) if (logo && typeof logo === "string" && code[0] !== "!" && !(byCode.get(code) && /api-sports|thesportsdb/.test(byCode.get(code).logo || ""))) byCode.set(code, { code, logo });
   } catch (_) {}
   return { logos: [...byCode.values()], pending };
 }
@@ -16093,19 +16128,26 @@ const WORKER_DEF = {
             // Madde 11: "Tümü" — futbolcu, takım ve lig hızlı aramaları tek istekte (API-Football harcanmaz). Her bölüm en çok 5 sonuç.
             // Her sağlayıcıya 900 ms; süresi dolan sağlayıcı arka planda tamamlanıp belleğe yazılır. Eksik (partial) sonuç
             // 15 dk değil 60 sn tutulur ki tam sonuç kısa sürede ortak önbelleğe girsin.
-            const [pl,tm,lg]=await Promise.all(["player","team","league"].map(t=>searchAll(env,term,t,true,{fastMs:900}).catch(()=>({items:[],allFailed:true,partial:true}))));
-            const sections={player:(pl.items||[]).slice(0,5),team:(tm.items||[]).slice(0,5),league:(lg.items||[]).slice(0,5)};
-            const n=sections.player.length+sections.team.length+sections.league.length;
-            const partial=!!(pl.partial||tm.partial||lg.partial);
-            return {body:{sections,items:[],count:n,partial,timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{}},allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:partial?60:n?900:60};
+            // 20 Ara: "okan buruk" Tümü'nde bulunamıyordu; teknik direktör (Wikipedia) ve hakem (Wikidata) bölümleri de eklendi.
+            // Hakem araması 3+ harfte ve en çok 1,5 sn beklenir; geç kalırsa arka planda tamamlanıp kendi önbelleğine yazılır.
+            const refJob=term.length>=3?refereeSearchCached(term):Promise.resolve({items:[],ok:true});
+            const refTimed=Promise.race([refJob.then(r=>({items:r.items,partial:!r.ok})),new Promise(r=>setTimeout(()=>r({items:[],partial:true,late:true}),1500))]);
+            const [pl,tm,lg,co,rf]=await Promise.all([...["player","team","league","coach"].map(t=>searchAll(env,term,t,true,{fastMs:900}).catch(()=>({items:[],allFailed:true,partial:true}))),refTimed]);
+            if(rf.late){try{if(CUR_CTX&&typeof CUR_CTX.waitUntil==="function")CUR_CTX.waitUntil(refJob.catch(()=>{}));}catch(_){}}
+            const sections={player:(pl.items||[]).slice(0,5),team:(tm.items||[]).slice(0,5),league:(lg.items||[]).slice(0,5),coach:(co.items||[]).slice(0,3),referee:(rf.items||[]).slice(0,3)};
+            const n=Object.values(sections).reduce((a,b)=>a+b.length,0);
+            const partial=!!(pl.partial||tm.partial||lg.partial||co.partial||rf.partial);
+            return {body:{sections,items:[],count:n,partial,timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{},coach:co.timings||{}},allFailed:!!(pl.allFailed&&tm.allFailed&&lg.allFailed)},ttl:partial?60:n?900:60};
           }
           if(type==="basketball"){
             const items=await wikidataBasketballPlayerSearch(term).catch(()=>[]);
             return {body:{items,source:"Wikidata",allFailed:!items.length},ttl:items.length?86400:300};
           }
           if(type==="referee"){
-            const items=await wikidataRefereeSearch(term).catch(()=>[]);
-            return {body:{items,source:"Wikidata",allFailed:!items.length},ttl:items.length?86400:300};
+            // 20 Ara: Wikidata geçici 429 verdiğinde boş sonuç 5 dk "bulunamadı" diye önbellekte kalıyordu. Artık kaynak hatası
+            // (allFailed) ile gerçekten boş sonuç ayrılır; hata 20 sn, boş sonuç 1 saat, bulunan sonuç 1 gün tutulur.
+            const r=await refereeSearchCached(term);
+            return {body:{items:r.items,source:"Wikidata",allFailed:!r.ok},ttl:!r.ok?20:r.items.length?86400:3600};
           }
           const r = await searchAll(env, term, type, fast);
           return { body: r, ttl: r.allFailed ? 5 : r.partial ? 60 : r.items.length ? 900 : 60 };
@@ -17118,6 +17160,7 @@ const WORKER_DEF = {
           if(SUBREQ.n-subreqStart<30){try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"",code);}catch(_){}}
           return {body:data,ttl:year===seasonStartYear()?180:1800};
         });
+        { const note=pitchSeasonNote(code,year); if(note&&res&&res.body&&typeof res.body==="object")res={...res,body:{...res.body,notice:note}}; }
       } else if (p === "/pitch-league-history") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig sezon geçmişi isteği."},400);
@@ -17135,6 +17178,7 @@ const WORKER_DEF = {
         res=await cached("pitch:team-history:v1:"+code+":"+year+":"+pitchNorm(team),async()=>({
           body:await pitchTeamHistoryForCode(env,code,year,team),ttl:1800
         }));
+        if(res&&res.body&&Array.isArray(res.body.seasons)){const seasons=res.body.seasons.map(r=>{const note=r&&pitchSeasonNote(code,r.year);return note?{...r,note}:r;});res={...res,body:{...res.body,seasons}};}
       } else if (p === "/match-h2h") {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100);
         const season=Number(q.get("season")||2026);

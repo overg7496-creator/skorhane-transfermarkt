@@ -118,7 +118,7 @@ async function crawl(page, base, label) {
     const data = actionError ? null : await wait(([sel, re]) => { const el = document.querySelector(sel); if (!el) return false; const rx = new RegExp(re, 'i'); const txt = el.innerText; if (!txt.trim() || rx.test(txt) || el.querySelector('.team-skel,.kd-spin,.skeleton,[aria-busy="true"]')) return false; return performance.now() - window.__skMark; }, [scope, LOADING_RE.source]);
     const last = await quiet(from, opts.quietMax || 20000);
     const issues = await page.evaluate(([sel, badRe, stub]) => {
-      const out = { bad: [], overflow: [], brokenImg: [], smallTap: 0, empty: [], loadingLeft: '' };
+      const out = { bad: [], overflow: [], brokenImg: [], smallTap: 0, smallList: [], empty: [], loadingLeft: '' };
       const el = document.querySelector(sel) || document.body;
       const vw = document.documentElement.clientWidth;
       if (document.documentElement.scrollWidth > vw + 1) out.overflow.push('sayfa ' + document.documentElement.scrollWidth + '>' + vw);
@@ -129,12 +129,19 @@ async function crawl(page, base, label) {
         const cs = getComputedStyle(n);
         // Yatay kaydırılan satırların (sekme/çip şeritleri, tablolar) içindeki öğeler taşma sayılmaz: kaydırılabilir bir ata aranır.
         if (r.right > vw + 2 && cs.position !== 'fixed') { let a = n.parentElement, scrollable = false; while (a && a !== document.body) { const ox = getComputedStyle(a).overflowX; if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip') { scrollable = true; break; } a = a.parentElement; } if (!scrollable) out.overflow.push(((n.getAttribute('class') || '').slice(0, 40) || n.tagName) + ' sağ=' + Math.round(r.right)); }
-        if ((n.tagName === 'BUTTON' || n.getAttribute('role') === 'button' || n.tagName === 'A') && (r.width < 44 || r.height < 44) && r.width < 400) out.smallTap++;
+        // Dokunma hedefi: düğme, bağlantı, seçim kutusu, giriş alanı; 44×44 px altı (tıklama alanı ::after ile büyütülmüşse o ölçülür).
+        if ((n.tagName === 'BUTTON' || n.getAttribute('role') === 'button' || n.tagName === 'A' || n.tagName === 'SELECT' || (n.tagName === 'INPUT' && !/^(hidden|checkbox|radio)$/i.test(n.type))) && r.width < 400) {
+          const a = getComputedStyle(n, '::after'); const aw = a.content !== 'none' && a.position === 'absolute' ? parseFloat(a.width) || 0 : 0, ah = a.content !== 'none' && a.position === 'absolute' ? parseFloat(a.height) || 0 : 0;
+          const w = Math.max(r.width, aw), h = Math.max(r.height, ah);
+          if (w < 44 || h < 44) { out.smallTap++; const cls = x => x && typeof x.className === 'string' && x.className.trim() ? '.' + x.className.trim().split(/\s+/)[0] : x ? x.tagName.toLowerCase() : '';
+            const c = typeof n.className === 'string' && n.className.trim() ? cls(n) : (n.parentElement ? cls(n.parentElement) + ' > ' : '') + n.tagName.toLowerCase();
+            out.smallList.push(c + ' ' + Math.round(w) + 'x' + Math.round(h) + ' ' + cs.position + (a.content !== 'none' ? ' +after' : '')); }
+        }
       }
       for (const img of el.querySelectorAll('img')) { if (img.complete && img.naturalWidth === 0 && img.getAttribute('src') && img.offsetParent !== null) out.brokenImg.push(img.getAttribute('src').slice(0, 100)); }
       for (const e of el.querySelectorAll('.empty')) if (e.offsetParent !== null) out.empty.push(e.innerText.trim().slice(0, 90));
       const m = el.innerText.match(/[^\n]*(yükleniyor|getiriliyor|hazırlanıyor)[^\n]*/i); if (m) out.loadingLeft = m[0].slice(0, 90);
-      out.overflow = [...new Set(out.overflow)].slice(0, 6); out.bad = [...new Set(out.bad)].slice(0, 8); out.empty = [...new Set(out.empty)].slice(0, 6); out.brokenImg = [...new Set(out.brokenImg)].slice(0, 6);
+      out.overflow = [...new Set(out.overflow)].slice(0, 6); out.bad = [...new Set(out.bad)].slice(0, 8); out.empty = [...new Set(out.empty)].slice(0, 6); out.brokenImg = [...new Set(out.brokenImg)].slice(0, 6); out.smallList = [...new Set(out.smallList)].slice(0, 12);
       return out;
     }, [scope, BAD_TEXT_RE.source, STUB_IMAGES]).catch(e => ({ error: String(e.message || e) }));
     const reqs = reqLog.filter(x => x.start >= from - 50 && x.start <= from + Math.max(last, 100) + 50);
@@ -214,6 +221,12 @@ async function crawl(page, base, label) {
       await step('player', 'açılış', '#shBody', click('#shBody [data-player-profile]'));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
       await eachTab('player', '#shBody .stabs.player-reference-tabs > div', '#shBody', '#shBody .chips > *');
+      // Oyuncu karşılaştırma laboratuvarı: açılış ve ikinci oyuncu araması
+      if (await page.locator('#shBody [data-compare-player]').count()) {
+        await step('compare', 'oyuncu açılış', '.sk-ai-module-overlay', click('#shBody [data-compare-player]'));
+        await step('compare', 'oyuncu ara: arda güler', '.sk-ai-module-overlay', async () => { await page.locator('#skAiCompareQuery').fill('arda güler'); await page.locator('#skAiCompareFind').click(); });
+        await page.evaluate(() => { try { window.SkorHaneModules && window.SkorHaneModules.close(); } catch (_) {} }).catch(() => {});
+      }
       await back();
     } else steps.push({ run: label, screen: 'player', tab: 'açılış', skipped: true, note: 'kadroda oyuncu bağlantısı bulunamadı' });
     // Oyuncudan geri dönüş maç ekranını kapatmış olabilir: takım bağlantısı yoksa maçı yeniden aç.
@@ -225,6 +238,11 @@ async function crawl(page, base, label) {
       await step('team', 'açılış', '#shBody', click('#shBody [data-team]'));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
       await eachTab('team', '#shBody .stabs.team-reference-tabs > div', '#shBody', '#shBody .chips > *');
+      if (await page.locator('#shBody [data-compare-team]').count()) {
+        await step('compare', 'takım açılış', '.sk-ai-module-overlay', click('#shBody [data-compare-team]'));
+        await step('compare', 'takım ara: fenerbahçe', '.sk-ai-module-overlay', async () => { await page.locator('#skAiCompareQuery').fill('fenerbahçe'); await page.locator('#skAiCompareFind').click(); });
+        await page.evaluate(() => { try { window.SkorHaneModules && window.SkorHaneModules.close(); } catch (_) {} }).catch(() => {});
+      }
     } else steps.push({ run: label, screen: 'team', tab: 'açılış', skipped: true, note: 'maç ekranında takım bağlantısı bulunamadı' });
     await closeAll();
   }
@@ -261,9 +279,27 @@ async function crawl(page, base, label) {
     await closeAll();
   }
 
-  // 8) YAN MENÜ
+  // 8) YAN MENÜ ve menüden açılan ekranlar: profil, ayarlar, bildirim merkezi, sistem durumu, simülatör (çekmece içinde);
+  // oyuncu keşif merkezi, keşfet, oyunlar, SkorHane AI (kendi katmanlarında).
   await step('menu', 'açılış', '#drawerContent', click('#menuBtn'));
-  await page.locator('#drawerClose').click().catch(() => {});
+  const drawerItem = (action, via) => async () => {
+    if (!(await page.locator('#drawerBackdrop:not([hidden])').count())) { await page.locator('#menuBtn').click(); await page.waitForTimeout(300); }
+    await page.evaluate(() => { try { drawerView = 'home'; renderDrawer(); } catch (_) {} }); // alt sayfadan ana listeye
+    if (via) { await page.locator(`[data-drawer-action="${via}"]`).first().click(); await page.waitForTimeout(150); }
+    await page.locator(`[data-drawer-action="${action}"]`).first().click();
+  };
+  for (const [action, via] of [['profile'], ['settings'], ['notifications', 'settings'], ['syshealth', 'settings'], ['simulate']]) {
+    await step('menu', action, '#drawerContent', drawerItem(action, via));
+    await page.locator('[data-drawer-action="back"]').first().click().catch(() => {});
+  }
+  await page.evaluate(() => { try { closeDrawer(); } catch (_) {} }).catch(() => {});
+  await page.waitForTimeout(400); // çekmece kapanma animasyonu (290 ms) bitmeden yeniden açılırsa tıklama boşa düşer
+  for (const [action, scope] of [['scouting', '#shBody'], ['discover', '#skDisc'], ['games', '#skGames'], ['skai', '#skAiOverlay']]) {
+    await step(action === 'skai' ? 'ai' : action, 'açılış', scope, drawerItem(action), { quietMax: 15000 });
+    for (let i = 0; i < 4; i++) { await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(120); }
+    await page.evaluate(() => { for (const id of ['skDisc', 'skGames', 'skAiOverlay']) { const e = document.getElementById(id); if (e && !e.hidden && getComputedStyle(e).display !== 'none') { const b = e.querySelector('[data-close],.back,.sg-back,[aria-label="Kapat"]'); if (b) b.click(); } } }).catch(() => {});
+    await closeAll();
+  }
 
   // 9) BASKETBOL
   await step('basketball', 'liste', '#list', click('#sportSwitch [data-sport="basketball"]'));

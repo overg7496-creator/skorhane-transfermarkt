@@ -1,12 +1,10 @@
+# Uygulama kabuğu (/ ve /index.html): tarayıcı saklar ama her açılışta ETag ile doğrular; değişmediyse 304 (gövde yok).
+# Yeni sürüm yayımlanınca ETag değişir, eski sürüm hiç gösterilmez.
 /
-  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
-  Pragma: no-cache
-  Expires: 0
+  Cache-Control: no-cache
 
 /index.html
-  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
-  Pragma: no-cache
-  Expires: 0
+  Cache-Control: no-cache
 
 /sw.js
   Cache-Control: no-cache

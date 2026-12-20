@@ -140,7 +140,8 @@ class ApiFootballUsageTests(unittest.TestCase):
         self.assertNotIn("apiFootballPlayerSearch(env, term)", body)
         self.assertNotIn("apiFootballTeamSearch(env, term)", body)
         self.assertNotIn("apiFootballLeagueSearch(env, term)", body)
-        self.assertIn("!fast && term.length >= 4) jobs.push(run(\"api_football\", () => apiFootballCoachSearch", body)
+        # 20 Ara: teknik direktör araması da API-Football'u hiç çağırmaz (yalnız sakatlık verisi).
+        self.assertNotIn("apiFootballCoachSearch(env, term)", body)
 
     def test_league_mode_falls_back_on_turkish_season_error(self):
         self.assertIn("e.seasonBlocked || /date|league|season|sezon|parameter/i", self.src)
@@ -783,7 +784,7 @@ class SearchUiAndTimingTests(unittest.TestCase):
         self.assertIn("#shBody .ps2-bar #psq::-webkit-search-cancel-button,#shBody .ps2-bar #psq::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}", html)
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("return { items, sources: st, timings, raw, type, partial, allFailed: ", src)
-        self.assertIn("timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{}}", src)
+        self.assertIn("timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{},coach:co.timings||{}}", src)
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

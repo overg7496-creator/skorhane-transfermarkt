@@ -1539,6 +1539,19 @@ const readFixtureDayEntry=day=>{
 };
 const hasFixtureDayCache=day=>!!readFixtureDayEntry(day);
 const readFixtureDayCache=day=>{const entry=readFixtureDayEntry(day);return entry?entry.rows:[]};
+// Kalıcılık (20 Ara): Cihazda kayıtlı gün listesi açılışta hemen çizilir; ama 1 dakikadan eski kayıttaki canlı/devre arası maçlar
+// gerçek zamanlı gibi sunulmaz. Kopyası "kayıttan" işaretlenir: dakika saydırılmaz (CANLI + uyarı), skor soluk gösterilir ve üst satır
+// "güncelleniyor" der. Ağdan taze satır gelince işaretli kopyalar tümüyle değişir; kayıtlı satırlar hiç değiştirilmez.
+const FIXTURE_CACHE_LIVE_FRESH_MS=60000;
+function markCachedFixtureRows(rows,savedAt){
+  if(!(Date.now()-Number(savedAt||0)>FIXTURE_CACHE_LIVE_FRESH_MS))return rows;
+  const since=new Date(Number(savedAt)||Date.now()).toISOString();
+  return rows.map(m=>{
+    const sh=m&&m.fixture&&m.fixture.status&&m.fixture.status.short;
+    if(!sh||!(LIVE.includes(sh)||HT.includes(sh)))return m;
+    return {...m,fixture:{...m.fixture,dataStale:true,staleReason:'cache',staleSince:since}};
+  });
+}
 // Ekran denetimi (19 Ara): günlerin toplamı 1,8 MB'ı aşınca localStorage yazımı başarısız oluyor ve bellek önbelleği de güncellenmiyordu;
 // "Bugün"e dönüşte liste ağdan bekleniyordu (ölçüm 1,1–1,6 sn). Artık gün listesi önce bellekte tutulur (anında çizim); kalıcı kayıt
 // boşta ve gecikmeli yapılır, sığmazsa önce bugünün listesi korunur. Büyük JSON yazımı dokunmaya yanıtı bekletmez.
@@ -2242,7 +2255,8 @@ async function load(silent){
   const cachedEntry=!silent?readFixtureDayEntry(day):null;
   const immediateCache=cachedEntry&&Array.isArray(cachedEntry.rows)?cachedEntry.rows:[];
   if(cachedEntry){
-    state.data=dedupe(immediateCache);state.partial=0;state.loading=true;state.cacheFallback=true;
+    state.data=dedupe(markCachedFixtureRows(immediateCache,cachedEntry.savedAt));state.partial=0;state.loading=true;state.cacheFallback=true;
+    state.cacheSavedAt=Number(cachedEntry.savedAt)||0;
     state.loadedAt=Date.now();applyPitchRedCards(day);syncLiveMinutes(state.data);render();
   }else if(!silent){
     state.data=[];state.partial=0;state.loading=true;
@@ -2301,9 +2315,9 @@ async function load(silent){
     const ok=res.filter(Boolean);
     if(!ok.length){
       if(silent&&state.data.length)return;
-      const cached=readFixtureDayCache(day);
-      if(hasFixtureDayCache(day)){
-        state.data=dedupe(cached);state.cacheFallback=true;state.partial=PARTS+1;
+      const cachedFail=readFixtureDayEntry(day);
+      if(cachedFail){
+        state.data=dedupe(markCachedFixtureRows(cachedFail.rows,cachedFail.savedAt));state.cacheFallback=true;state.partial=PARTS+1;state.cacheSavedAt=Number(cachedFail.savedAt)||0;
         state.loadedAt=Date.now();syncLiveMinutes(state.data);render();dismissSplash();
       }else{
         state.data=[];renderTabs();
@@ -2315,7 +2329,7 @@ async function load(silent){
     }
     const ssFailed=fails.some(f=>f.i==='s');
     let all=ok.flat();
-    if(fails.length&&!usedPrevForFail)all=all.concat(readFixtureDayCache(day));
+    if(fails.length&&!usedPrevForFail){const ce=readFixtureDayEntry(day);if(ce)all=all.concat(markCachedFixtureRows(ce.rows,ce.savedAt));}
     if(silent&&fails.length)all=all.concat(state.data);
     else if(ssFailed)all=all.concat(state.data.filter(m=>String(m.fixture.id).startsWith('s:')));
     state.capped=res.some(r=>r&&r.capped);
@@ -2449,7 +2463,7 @@ function syncLiveMinutes(list){
       s=stat(m);
     }
     if(DONE.includes(s)){rememberFinalMatch(m);continue}
-    if(liveS(s))setLiveMinute(id,m.fixture.status.elapsed,s,m.fixture.status.base);
+    if(liveS(s)&&m.fixture.staleReason!=='cache')setLiveMinute(id,m.fixture.status.elapsed,s,m.fixture.status.base);
   }
 }
 function minOf(id,e,status){
@@ -2470,10 +2484,12 @@ function statusCell(m){
   // İzleme: sağlayıcıdan yeni veri gelmiyorsa canlı maç "güncel" gibi sunulmaz; dakikanın yanında uyarı gösterilir.
   const f=m.fixture||{},stale=!!f.dataStale&&(HT.includes(s)||LIVE.includes(s));
   const since=stale&&f.staleSince?Math.max(1,Math.round((Date.now()-Date.parse(f.staleSince))/60000)):0;
-  const mark=stale?`<i class="st-stale" title="${f.staleReason==='provider'?'Sağlayıcıya ulaşılamıyor; son alınan veri gösteriliyor':'Bu maçın canlı verisi'+(since?' '+since+' dakikadır':'')+' güncellenmedi'}" aria-label="Veri gecikiyor">!</i>`:'';
+  const fromCache=stale&&f.staleReason==='cache';
+  const mark=fromCache?`<i class="st-stale" title="Cihazda kayıtlı veri (${TR_HM_FMT.format(new Date(f.staleSince))}); güncelleniyor" aria-label="Kayıtlı veri, güncelleniyor">!</i>`:stale?`<i class="st-stale" title="${f.staleReason==='provider'?'Sağlayıcıya ulaşılamıyor; son alınan veri gösteriliyor':'Bu maçın canlı verisi'+(since?' '+since+' dakikadır':'')+' güncellenmedi'}" aria-label="Veri gecikiyor">!</i>`:'';
   // Ara verilen / durdurulan maç canlı dakika gibi gösterilmez.
   if(s==='INT'||s==='SUSP')return '<div class="st">'+(s==='INT'?'Ara verildi':'Durdu')+'</div>';
   if(HT.includes(s))return '<div class="st ht'+(stale?' stale':'')+'">DA'+mark+'</div>';
+  if(LIVE.includes(s)&&fromCache)return '<div class="st live nm stale">CANLI'+mark+'</div>';
   if(LIVE.includes(s))return e==null||e===''?'<div class="st live nm'+(stale?' stale':'')+'">CANLI'+mark+'</div>':`<div class="st live${stale?' stale':''}">${e}${mark}</div>`;
   if(DONE.includes(s))return '<div class="st">'+(({FT:'MS',AET:'UZ',PEN:'PEN',AWD:'Hükmen',WO:'Hükmen'})[s]||s)+'</div>';
   if(NS.includes(s)){const d=new Date(m.fixture.date);return '<div class="st">'+(Number.isNaN(d.getTime())||s==='TBD'||s==='TDB'?'—':TR_HM_FMT.format(d))+'</div>'}
@@ -2688,7 +2704,7 @@ function render(){
     return A.label.localeCompare(B.label,'tr');
   });
   $('#cnt').textContent=ms.length+' maç · '+Object.keys(groups).length+' lig';
-  $('#upd').textContent=state.cacheFallback?'Son kayıtlı maç verileri gösteriliyor · kaynak yanıt vermedi':'Son güncelleme: '+new Date(state.loadedAt||Date.now()).toLocaleTimeString('tr-TR');
+  $('#upd').textContent=state.cacheFallback?(state.loading?'Kayıtlı liste'+(state.cacheSavedAt?' ('+new Date(state.cacheSavedAt).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})+')':'')+' · güncelleniyor…':'Son kayıtlı maç verileri gösteriliyor · kaynak yanıt vermedi'):'Son güncelleme: '+new Date(state.loadedAt||Date.now()).toLocaleTimeString('tr-TR');
   const tracked=trackedPicksHTML();
     if(!keys.length){homeListReset().innerHTML=tracked+'<div class="empty">'+(state.tab==='track'?'Takip listen yukarıda görüntüleniyor.':state.loading?'Maçlar yükleniyor…':state.tab==='live'?'Şu an canlı maç yok.':'Bu filtrede şu anda maç görünmüyor.')+'<br><small>'+state.data.length+' maç yüklendi</small></div>';updateTrackedCountdowns();return}
   const sections=keys.map(k=>{
@@ -2704,7 +2720,7 @@ function render(){
         ${statusCell(m)}
         <div><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}${esc(m.teams.home.name)}${redCardBadge(homeRed)}</div>
              <div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}${esc(m.teams.away.name)}${redCardBadge(awayRed)}</div></div>
-        <div class="sc ${lv?'live':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div>
+        <div class="sc ${lv?'live':''}${m.fixture.staleReason==='cache'?' stale':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div>
         <div class="fav ${state.favs.has(id)?'on':''}" data-id="${id}" role="button" tabindex="0" aria-pressed="${state.favs.has(id)?'true':'false'}" aria-label="Favori">${state.favs.has(id)?'★':'☆'}</div>
         <button type="button" class="iddaa-open-btn" data-iddaa-open="${esc(id)}" title="İddaa marketlerini aç" aria-label="${esc(m.teams.home.name)} – ${esc(m.teams.away.name)} İddaa marketlerini aç"><img src="https://www.iddaa.com/images/logo-secondary.svg" alt="iddaa" loading="lazy" decoding="async" draggable="false"></button>
       </div>`;
@@ -7314,9 +7330,9 @@ async function loadPitchLeagueStandings(my){
     const rounds=Array.isArray(data&&data.rounds)?data.rounds:[];
     my.pitchStandingsLoaded=true;my.pitchStandingsRounds=rounds;my.pitchStandingsSource=data&&data.source||'PitchAPI';
     my.pitchStandingsError=tables.length||rounds.length?'':data&&data.message||'Bu lig/sezon için sağlayıcı puan tablosu veya tur sonucu yayımlamadı.';
-    if(tables.length||rounds.length)my.data={...(my.data||{}),tables,rounds,tableType:data.tableType||'',tableMessage:data.message||'',standingsSource:'PitchAPI'};
+    if(tables.length||rounds.length)my.data={...(my.data||{}),tables,rounds,tableType:data.tableType||'',tableMessage:data.message||'',tableNotice:data.notice||'',standingsSource:'PitchAPI'};
     // Sunucu kalıcı önbellekten eski tabloyu anında verdiyse (arkada yeniliyor), birkaç saniye sonra güncel tablo bir kez alınır.
-    if(data&&data.cacheState==='stale-refreshing'&&!my.pitchStandingsSwrRefetched){my.pitchStandingsSwrRefetched=true;setTimeout(()=>{if(cur!==my)return;const path='/pitch-team-standings?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season);apiShared(path,30000).then(fresh=>{if(cur!==my||Number(my.season)!==season||!fresh||fresh.cacheState==='stale-refreshing')return;skCacheWrite(path,fresh);const t=Array.isArray(fresh.tables)?fresh.tables:[],r=Array.isArray(fresh.rounds)?fresh.rounds:[];if(t.length||r.length){my.data={...(my.data||{}),tables:t,rounds:r,tableType:fresh.tableType||'',tableMessage:fresh.message||'',standingsSource:'PitchAPI'};my.pitchStandingsRounds=r;renderLeague();}}).catch(()=>{})},4000);}
+    if(data&&data.cacheState==='stale-refreshing'&&!my.pitchStandingsSwrRefetched){my.pitchStandingsSwrRefetched=true;setTimeout(()=>{if(cur!==my)return;const path='/pitch-team-standings?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season);apiShared(path,30000).then(fresh=>{if(cur!==my||Number(my.season)!==season||!fresh||fresh.cacheState==='stale-refreshing')return;skCacheWrite(path,fresh);const t=Array.isArray(fresh.tables)?fresh.tables:[],r=Array.isArray(fresh.rounds)?fresh.rounds:[];if(t.length||r.length){my.data={...(my.data||{}),tables:t,rounds:r,tableType:fresh.tableType||'',tableMessage:fresh.message||'',tableNotice:fresh.notice||'',standingsSource:'PitchAPI'};my.pitchStandingsRounds=r;renderLeague();}}).catch(()=>{})},4000);}
   }catch(error){
     if(cur===my&&my.pitchStandingsRequest===request){
       my.pitchStandingsError=error&&error.message||String(error);
@@ -7438,7 +7454,8 @@ function renderLeague(){
     }else if(cur.tab==='puan'){
       const tables=Array.isArray(d.tables)?d.tables:[];
       const rounds=Array.isArray(d.rounds)?d.rounds:(Array.isArray(cur.pitchStandingsRounds)?cur.pitchStandingsRounds:[]);
-      body=tables.length?tables.map(table=>'<div class="league-standings-title">'+esc(lgT({id:'x',name:table.name||name}).name)+'</div>'+stTables([table],cur.code,null)).join(''):rounds.length?competitionRoundsHTML(rounds):cur.pitchStandingsLoading?'<div class="empty">Puan durumu ve turnuva aşamaları yükleniyor…</div>':'<div class="empty">'+esc(cur.pitchStandingsError||'Bu lig/sezon için puan durumu bulunamadı.')+'</div>';
+      // 20 Ara: sağlayıcı tablosu resmî tablodan farklıysa (ör. 2022/23 Süper Lig hükmen maçları) Worker'ın sezon notu gösterilir.
+      body=tables.length?tables.map(table=>'<div class="league-standings-title">'+esc(lgT({id:'x',name:table.name||name}).name)+'</div>'+stTables([table],cur.code,null)).join('')+(d.tableNotice?'<small class="ts3-note st-season-note">'+esc(d.tableNotice)+'</small>':''):rounds.length?competitionRoundsHTML(rounds):cur.pitchStandingsLoading?'<div class="empty">Puan durumu ve turnuva aşamaları yükleniyor…</div>':'<div class="empty">'+esc(cur.pitchStandingsError||'Bu lig/sezon için puan durumu bulunamadı.')+'</div>';
       if(!cur.pitchStandingsLoaded&&!cur.pitchStandingsLoading)loadPitchLeagueStandings(cur);
     }else if(cur.tab==='istat'){
       const mode=cur.leagueStatsMode||'team';
@@ -7676,7 +7693,8 @@ function loadTeamData(my){
   try{loadTeamSeasonSummary(my)}catch(_){}
   if(!my.data){const snap=teamSnapRead(my,season);if(snap&&snap.team){my.data=snap;my.seasons=snap.seasons||my.seasons||[];my.st=Array.isArray(snap.tables)&&snap.tables.length?snap.tables:null;my.fromSnapshot=true;renderTeam()}}
   const tmQs='code='+encodeURIComponent(my.code||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&season='+encodeURIComponent(season);
-  api('/tm-team-data?'+tmQs).then(db=>{
+  // Lig kodu yoksa Worker isteği 400 ile reddeder (Transfermarkt verisi lig koduyla aranır): istek hiç atılmaz.
+  (my.code?api('/tm-team-data?'+tmQs):Promise.resolve(null)).then(db=>{
     if(cur!==my||my.teamReqToken!==token||Number(my.season)!==season||!db||!db.found)return;
     my.tmTeamData=db;my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     // Görev 3 (gerçek veri, 15 Ara): Supabase'deki Transfermarkt kadrosu bazı takımlarda eksik (Fenerbahçe ve Beşiktaş'ta 10 oyuncu)
@@ -7753,7 +7771,7 @@ function changeTeamSeason(year){
   if(!cur||cur.kind!=='team')return;
   const my=cur;my.season=Number(year)||currentTeamSeason();my.comp=0;my.data=null;my.err='';my.teamSeason=null;my.teamSeasonError='';
   my.roster=null;my.rerr='';my.rosterNote='';my.rosterLoading=false;my.rosterReqToken=(my.rosterReqToken||0)+1;
-  my.st=null;my.sterr='';my.stLoading=false;my.stReqToken=(my.stReqToken||0)+1;my.stByCode={};my.stComp='';my.stCompName='';my.pitchTeamStats=null;my.pitchTeamStatsError='';my.pitchTeamStatsLoading=false;my.pitchTeamStatsReq=(my.pitchTeamStatsReq||0)+1;my.pitchTeamStatsRetryCount=0;my.teamLoadRetryCount=0;my.pitchTeamHistory=null;my.pitchTeamHistoryError='';my.pitchTeamHistoryLoading=false;my.pitchTeamHistoryKey='';my.pitchTeamStats=null;my.tmTeamStats=null;my.teamDataLoaded=false;my.teamStatsCode=String(my.code||'all');my.tmTeamData=null;
+  my.st=null;my.sterr='';my.stLoading=false;my.stReqToken=(my.stReqToken||0)+1;my.stByCode={};my.stComp='';my.stCompName='';my.pitchTeamStats=null;my.pitchTeamStatsError='';my.pitchTeamStatsNone=false;my.stNone=false;my.pitchTeamStatsLoading=false;my.pitchTeamStatsReq=(my.pitchTeamStatsReq||0)+1;my.pitchTeamStatsRetryCount=0;my.teamLoadRetryCount=0;my.pitchTeamHistory=null;my.pitchTeamHistoryError='';my.pitchTeamHistoryLoading=false;my.pitchTeamHistoryKey='';my.pitchTeamStats=null;my.tmTeamStats=null;my.teamDataLoaded=false;my.teamStatsCode=String(my.code||'all');my.tmTeamData=null;
   renderTeam();loadTeamData(my);
 }
 const TEAM_COMP_NAME_CODES=[
@@ -7854,9 +7872,9 @@ async function loadPitchTeamStats(my){
   const codes=requested==='all'
     ?[...new Set((canonicalOptions.length?canonicalOptions.map(item=>String(item.code).trim()):[fallbackCode]).filter(Boolean))]
     :[String(selected&&(teamCompetitionCodeFromName(selected.name)||selected.code)||requested||primary).trim()].filter(Boolean);
-  if(!codes.length){my.pitchTeamStatsError='Bu takım için PitchAPI lig kodu eşleştirilemedi.';renderTeam();return;}
+  if(!codes.length){my.pitchTeamStatsNone=true;my.pitchTeamStatsError='Bu takım için PitchAPI lig kodu eşleştirilemedi.';renderTeam();return;}
   my.pitchTeamStatsCompetition=requested==='all'?'Tüm Kulvarlar · PitchAPI':(selected&&selected.name||requested)+' · PitchAPI';
-  my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsFailedCompetitions=[];
+  my.pitchTeamStatsLoading=true;my.pitchTeamStatsError='';my.pitchTeamStatsNone=false;my.pitchTeamStatsFailedCompetitions=[];
   const req=++my.pitchTeamStatsReq,season=Number(my.season)||currentTeamSeason(),team=String(my.raw||my.name||'').trim();
   renderTeam();
   const totals={matches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,points:0,cleanSheets:0,penaltyGoals:0,penaltyEventsKnownMatches:0,penaltyEventsAllKnown:false};
@@ -7968,7 +7986,7 @@ function loadPitchTeamHistory(my){
   })[basis]||'';
   const code=String(domesticPitchCode||my.code||my.data&&my.data.code||teamCompetitionCodeFromName(my.data&&my.data.team&&my.data.team.league)||'').trim(),season=Number(my.season)||currentTeamSeason();
   const key=[code,season,pitchClientTeamKey(team)].join('|');
-  if(!team||!code){my.pitchTeamHistoryError='Bu takım için PitchAPI lig kodu eşleştirilemedi.';return;}
+  if(!team||!code){my.pitchTeamHistoryError='Bu takımın lig sıralama geçmişi kaynaklarda bulunamadı.';renderTeam();return;}
   if(my.pitchTeamHistoryKey===key&&(my.pitchTeamHistory||my.pitchTeamHistoryError||my.pitchTeamHistoryLoading))return;
   const request=(my.pitchTeamHistoryReq||0)+1;my.pitchTeamHistoryReq=request;
   my.pitchTeamHistoryKey=key;my.pitchTeamHistory=null;my.pitchTeamHistoryError='';my.pitchTeamHistoryLoading=true;
@@ -8006,10 +8024,12 @@ function teamTab(t){
   if(t==='medya')loadTeamMedia(my);
   if(d&&t==='puan'){
     const options=teamCompetitionOptions(d),selected=options.find(x=>x.code===my.stComp)||options[0];
+    // Kulvar bilgisi yoksa (lig kodu eşleşmeyen takım) "yükleniyor" sonsuza kadar kalıyordu: dürüst "bulunamadı" gösterilir.
+    my.stNone=!selected;if(!selected){my.st=null;my.stLoading=false;my.sterr='';}
     if(selected){my.stComp=selected.code;my.stCompName=selected.name;const key=selected.code+':'+season;
-      if(my.stByCode&&my.stByCode[key]){my.st=my.stByCode[key];my.stRounds=my.stByRounds&&my.stByRounds[key]||[];const meta=my.stByMeta&&my.stByMeta[key]||{};my.stTableType=meta.tableType||'';my.stMessage=meta.message||'';my.sterr='';my.stLoading=false}
+      if(my.stByCode&&my.stByCode[key]){my.st=my.stByCode[key];my.stRounds=my.stByRounds&&my.stByRounds[key]||[];const meta=my.stByMeta&&my.stByMeta[key]||{};my.stTableType=meta.tableType||'';my.stMessage=meta.message||'';my.stNotice=meta.notice||'';my.sterr='';my.stLoading=false}
       else if(!my.stLoading||my.stLoadingCode!==selected.code){my.stLoading=true;my.stLoadingCode=selected.code;my.sterr='';my.st=null;const token=(my.stReqToken||0)+1;my.stReqToken=token;
-        api('/pitch-team-standings?code='+encodeURIComponent(selected.code)+'&season='+encodeURIComponent(season)).then(j=>{const tb=j.tables||[],rounds=j.rounds||[];if(cur===my&&my.stReqToken===token){my.stByCode=my.stByCode||{};my.stByRounds=my.stByRounds||{};my.stByMeta=my.stByMeta||{};my.stByCode[key]=tb;my.stByRounds[key]=rounds;my.stByMeta[key]={tableType:j.tableType||'',message:j.message||''};my.st=tb;my.stRounds=rounds;my.stTableType=j.tableType||'';my.stMessage=j.message||'';my.stLoading=false;if(!tb.length&&!rounds.length)my.sterr=j.message||'Bu kulvarda henüz yayınlanan tablo veya maç sonucu yok.';renderTeam()}}).catch(e=>{if(cur===my&&my.stReqToken===token){my.stLoading=false;my.sterr=e.message||String(e);renderTeam()}});
+        api('/pitch-team-standings?code='+encodeURIComponent(selected.code)+'&season='+encodeURIComponent(season)).then(j=>{const tb=j.tables||[],rounds=j.rounds||[];if(cur===my&&my.stReqToken===token){my.stByCode=my.stByCode||{};my.stByRounds=my.stByRounds||{};my.stByMeta=my.stByMeta||{};my.stByCode[key]=tb;my.stByRounds[key]=rounds;my.stByMeta[key]={tableType:j.tableType||'',message:j.message||'',notice:j.notice||''};my.st=tb;my.stRounds=rounds;my.stTableType=j.tableType||'';my.stMessage=j.message||'';my.stNotice=j.notice||'';my.stLoading=false;if(!tb.length&&!rounds.length)my.sterr=j.message||'Bu kulvarda henüz yayınlanan tablo veya maç sonucu yok.';renderTeam()}}).catch(e=>{if(cur===my&&my.stReqToken===token){my.stLoading=false;my.sterr=e.message||String(e);renderTeam()}});
       }
     }
   }
@@ -8130,13 +8150,15 @@ function renderTeam(){
     const chartPoints=ranked.map((point,index)=>({x:18+index*70,y:18+((Number(point.rank)-1)/Math.max(1,maxRank-1))*70,rank:Number(point.rank),season:String(point.season||point.year)}));
     const historyPath=chartPoints.map((point,index)=>(index?'L':'M')+point.x.toFixed(1)+' '+point.y.toFixed(1)).join(' ');
     // Görev 4: Son 5 sezon — her sezon için gerçek lig sırası, puan ve G/B/M. Eksik sezon uydurulmaz, "kayıt yok" yazılır.
-    h+='<section class="ts3-card"><div class="ts3-head"><b>Son 5 Sezonun Performansı</b><small>Lig sıralaması · PitchAPI</small></div>';
-    if(cur.pitchTeamHistoryLoading)h+='<div class="ts3-empty">Son 5 sezonun verileri yükleniyor…</div>';
+    h+='<section class="ts3-card" data-team-lazy="history"><div class="ts3-head"><b>Son 5 Sezonun Performansı</b><small>Lig sıralaması · PitchAPI</small></div>';
+    // Kart ekrana yaklaşınca yüklenir; o ana kadar "bulunamadı" denmez (henüz istenmedi), yükleniyor gösterilir.
+    if(cur.pitchTeamHistoryLoading||(!cur.pitchTeamHistory&&!cur.pitchTeamHistoryError))h+='<div class="ts3-empty">Son 5 sezonun verileri yükleniyor…</div>';
     else if(chartPoints.length){
       const rows=history.slice(0,5);
       h+='<div class="ts3-hist">'+rows.map(row=>{const rk=Number(row.rank);const ok=Number.isFinite(rk)&&rk>0;const pct=ok?Math.max(12,Math.round(100-((rk-1)/Math.max(1,maxRank-1))*88)):0;return '<div class="ts3-hist-col'+(ok&&rk===1?' champ':'')+'"><span class="ts3-hist-rank">'+(ok?rk+'.':'—')+'</span><div class="ts3-hist-bar"><i style="height:'+pct+'%"></i></div><b>'+esc(String(row.season||row.year))+'</b><small>'+(row.points!=null?esc(row.points)+' p':'kayıt yok')+'</small></div>'}).join('')+'</div>';
-      h+='<div class="ts3-hist-list">'+rows.map(row=>'<div><b>'+esc(String(row.season||row.year))+'</b><span>'+(row.rank?esc(row.rank+'. sıra'):'Sıralama yok')+'</span><small>'+(row.wins!=null?esc(row.wins+'G '+(row.draws||0)+'B '+(row.losses||0)+'M'):'')+'</small></div>').join('')+'</div>';
+      h+='<div class="ts3-hist-list">'+rows.map(row=>'<div><b>'+esc(String(row.season||row.year))+(row.note?'*':'')+'</b><span>'+(row.rank?esc(row.rank+'. sıra'):'Sıralama yok')+'</span><small>'+(row.wins!=null?esc(row.wins+'G '+(row.draws||0)+'B '+(row.losses||0)+'M'):'')+'</small></div>').join('')+'</div>';
       if(history.some(row=>!row.available))h+='<small class="ts3-note">Bazı sezonlarda bu turnuva için sıralama kaydı yok; boş bırakıldı.</small>';
+      [...new Set(rows.map(row=>row&&row.note).filter(Boolean))].forEach(note=>{h+='<small class="ts3-note">* '+esc(note)+'</small>';});
     }else h+='<div class="ts3-empty">'+esc(cur.pitchTeamHistoryError||history.find(row=>row.message)&&history.find(row=>row.message).message||'Bu takım için son beş sezon sıralama verisi bulunamadı.')+'</div>';
     h+='</section>';
 
@@ -8144,7 +8166,7 @@ function renderTeam(){
     const srcLabel=pitchHasPlayers?'Bu sezon · lig maçları (PitchAPI)':'Bu sezon · tüm müsabakalar (Transfermarkt)';
     const contribRows=players.filter(p=>(Number(p.goals)||0)+(Number(p.assists)||0)>0).sort((a,b)=>((Number(b.goals)||0)+(Number(b.assists)||0))-((Number(a.goals)||0)+(Number(a.assists)||0))||(Number(b.goals)||0)-(Number(a.goals)||0)).slice(0,3).map(p=>({...p,contrib:(Number(p.goals)||0)+(Number(p.assists)||0)}));
     const leaderCol=(title,rows,field,unit)=>'<div class="ts3-lead"><h4>'+title+'</h4>'+(rows.length?rows.map((p,i)=>'<div class="ts3-lead-row" data-player-profile="'+esc(p.name)+'" data-player-team="'+esc(teamName)+'" data-pitch-id="'+esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')+'" data-pitch-code="'+esc(cur.code||'')+'" data-pitch-year="'+esc(cur.season)+'"><span class="ts3-rk">'+(i+1)+'</span>'+avatar(p.photo||'',p.name)+'<span class="ts3-nm"><b>'+esc(trPlayerName(p.name))+'</b><small>'+(p.apps!=null?esc(p.apps)+' maç':'')+'</small></span><strong>'+(Number(p[field])||0)+'<small>'+unit+'</small></strong></div>').join(''):'<div class="ts3-empty">'+(cur.pitchTeamStatsLoading?'Yükleniyor…':'Kayıt yok')+'</div>')+'</div>';
-    h+='<section class="ts3-card"><div class="ts3-head"><b>Mevcut En İyi Oyuncular</b><small>'+esc(srcLabel)+'</small></div><div class="ts3-leads">'+leaderCol('Gol',scorerRows,'goals','gol')+leaderCol('Asist',assistRows,'assists','asist')+leaderCol('Gol katkısı',contribRows,'contrib','G+A')+'</div></section>';
+    h+='<section class="ts3-card" data-team-lazy="stats"><div class="ts3-head"><b>Mevcut En İyi Oyuncular</b><small>'+esc(srcLabel)+'</small></div><div class="ts3-leads">'+leaderCol('Gol',scorerRows,'goals','gol')+leaderCol('Asist',assistRows,'assists','asist')+leaderCol('Gol katkısı',contribRows,'contrib','G+A')+'</div></section>';
 
     // Görev 4: kadro değeri — toplam, oyuncu başı ortalama ve en değerli 3 oyuncu (yalnız değeri kayıtlı oyuncular).
     const squadValueRaw=Number(tmStats.squadMarketValueEur)||Number(tmData.team&&tmData.team.marketValue)||Number(d.team&&d.team.marketValue)||0;
@@ -8218,9 +8240,10 @@ function renderTeam(){
   }else if(cur.tab==='puan'){
     const comps=teamCompetitionOptions(d);
     if(comps.length)h+='<div class="chips team-competition-chips">'+comps.map(x=>`<div class="chip ${cur.stComp===x.code?'on':''}" data-stcomp="${esc(x.code)}">${esc(lgT({id:'x',name:x.name}).name)}</div>`).join('')+'</div>';
-    if(cur.sterr)h+='<div class="empty">'+nice(cur.sterr)+'</div>';
+    if(cur.stNone)h+='<div class="empty">Bu takımın lig puan tablosu kaynaklarda bulunamadı.</div>';
+    else if(cur.sterr)h+='<div class="empty">'+nice(cur.sterr)+'</div>';
     else if(!cur.st)h+='<div class="empty"><small>'+esc(cur.stCompName||'Puan durumu')+' yükleniyor…</small></div>';
-    else if(cur.st.length)h+=stTables(cur.st,cur.stComp,[team]);
+    else if(cur.st.length)h+=stTables(cur.st,cur.stComp,[team])+(cur.stNotice?'<small class="ts3-note st-season-note">'+esc(cur.stNotice)+'</small>':'');
     else if(cur.stRounds&&cur.stRounds.length)h+=competitionRoundsHTML(cur.stRounds);
     else h+='<div class="empty">'+esc(cur.stMessage||'Bu kulvarda yayınlanan puan tablosu veya tamamlanmış tur sonucu bulunamadı.')+'</div>';
   }else if(cur.tab==='istat'||cur.tab==='liderler'){
@@ -8228,7 +8251,9 @@ function renderTeam(){
     const pitchPlayersReady=!!(cur.pitchTeamStats&&cur.pitchTeamStats.done&&Object.keys(cur.pitchTeamStats.players||{}).length);
     const data=pitchPlayersReady?cur.pitchTeamStats:transfermarktData||cur.pitchTeamStats;
     if(cur.tab==='istat')h+='<div class="reference-segment team-stat-modes"><button type="button" class="'+(cur.teamStatsMode==='team'?'on':'')+'" data-tstat="team">Takım</button><button type="button" class="'+(cur.teamStatsMode==='player'?'on':'')+'" data-tstat="player">Oyuncular</button></div>';
-    if(cur.pitchTeamStatsError)h+='<div class="empty">'+nice(cur.pitchTeamStatsError)+'</div>';
+    // Var olan Transfermarkt verisi PitchAPI hatası yüzünden gizlenmez; lig kodu hiç eşleşmeyen takımda "tekrar dene" değil, dürüst "bulunamadı".
+    if(cur.pitchTeamStatsNone&&!data)h+='<div class="empty">Bu takımın sezon istatistikleri kaynaklarda bulunamadı.</div>';
+    else if(cur.pitchTeamStatsError&&!data)h+='<div class="empty">'+nice(cur.pitchTeamStatsError)+'</div>';
     else if(!data)h+='<div class="empty"><small>'+(cur.tmTeamData?'Transfermarkt oyuncu istatistikleri seçilen kulvarda bulunamadı.':'Transfermarkt oyuncu istatistikleri yükleniyor…')+'</small></div>';
     else if(cur.tab==='istat'&&cur.teamStatsMode==='team'){
       const t=data.team||{},n=v=>Number(v)||0,diff=n(t.goalsFor)-n(t.goalsAgainst),played=Math.max(0,n(t.matches));
@@ -8258,7 +8283,8 @@ function renderTeam(){
       if(!players.length)h+='<div class="empty">Şu anda görüntülenecek oyuncu istatistiği yok.</div>';
       else h+='<div class="team-leader-list">'+players.map((p,i)=>{const value=sort==='goals'?p.goals:sort==='assists'?p.assists:teamCardText(p,'yellowCards');return `<div class="team-leader-row" data-player-profile="${esc(p.name)}" data-player-team="${esc(cur.name)}" data-player-pos="${esc(p.position||'')}" data-pitch-id="${esc(/^p_[A-Za-z0-9]+$/.test(String(p.id||''))?p.id:'')}" data-pitch-code="${esc(cur.teamStatsCode==='all'?cur.code:cur.teamStatsCode||cur.code||'')}" data-pitch-year="${esc(cur.season)}"><span class="team-leader-rank">${i+1}</span>${avatar(p.photo,p.name)}<span class="team-leader-player"><b>${esc(trPlayerName(p.name))}</b><small>${esc(posTR(p.position||''))} · ${p.apps||0} maç</small></span><b class="team-leader-value">${value==null?'—':value}</b></div>`}).join('')+'</div>';
     }
-    h+='<div class="pnote">'+(data.source==='Transfermarkt'?'Transfermarkt sezon oyuncu istatistikleri gösteriliyor.':data.done?'PitchAPI sezon istatistikleri yüklendi.'+(cur.pitchTeamStatsStoreNote?' '+esc(cur.pitchTeamStatsStoreNote):'')+(Object.values(data.players||{}).some(p=>p.cardMatches!=null&&Number(p.cardMatches)<Number(p.apps))?' * Kart bilgisi oyuncunun maçlarının yalnız bir kısmında kayıtlı.':''):'PitchAPI maç verileri yükleniyor…')+(data.source!=='Transfermarkt'&&cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
+    // 20 Ara: lig kodu olmayan takımda (ör. CD Olimpia) data boş kalabiliyor; not satırı data.source okurken çöküyor ve ekran donuyordu.
+    if(data)h+='<div class="pnote">'+(data.source==='Transfermarkt'?'Transfermarkt sezon oyuncu istatistikleri gösteriliyor.':data.done?'PitchAPI sezon istatistikleri yüklendi.'+(cur.pitchTeamStatsStoreNote?' '+esc(cur.pitchTeamStatsStoreNote):'')+(Object.values(data.players||{}).some(p=>p.cardMatches!=null&&Number(p.cardMatches)<Number(p.apps))?' * Kart bilgisi oyuncunun maçlarının yalnız bir kısmında kayıtlı.':''):'PitchAPI maç verileri yükleniyor…')+(data.source!=='Transfermarkt'&&cur.pitchTeamStatsFailedCompetitions&&cur.pitchTeamStatsFailedCompetitions.length?' '+cur.pitchTeamStatsFailedCompetitions.length+' lig/kupa için veri alınamadı; diğer bulunan veriler gösteriliyor.':'')+'</div>';
   }
   if(cur.tab==='basarilar'){
     const achievements=Array.isArray(d.team&&d.team.achievements)?d.team.achievements.filter(item=>item&&item.title):[];
@@ -8296,8 +8322,10 @@ function renderTeam(){
     if(view.teamSummaryObserver){view.teamSummaryObserver.disconnect();view.teamSummaryObserver=null;}
     if(typeof IntersectionObserver!=='undefined'){
       const targets=[
-        {node:$('#shBody .team-summary-strength'),kind:'stats'},
-        {node:$('#shBody .team-summary-history'),kind:'history'}
+        // 20 Ara: kartlar yeniden tasarlanınca (ts3-card) eski sınıflar kalmadı ve gözlemci hiçbir kartı bulamıyordu: son 5 sezon
+        // hiç yüklenmiyor, her takımda "bulunamadı" yazıyordu. Kartlar artık data-team-lazy ile işaretlenir.
+        {node:$('#shBody [data-team-lazy="stats"]'),kind:'stats'},
+        {node:$('#shBody [data-team-lazy="history"]'),kind:'history'}
       ].filter(item=>!!item.node);
       if(targets.length){
         const observer=new IntersectionObserver(entries=>{
@@ -9586,14 +9614,23 @@ function openSearchResult(type,it){
   else if(type==='basketball')openBbPlayer(it);
   else openPlayer(type==='coach'?{...it,role:'coach'}:it);
 }
+// 20 Ara: Wikipedia kısa açıklaması ("Turkish football manager (born 1973)") sonuç satırında İngilizce görünüyordu.
+// Açıklama ise ülke + doğum yılına çevrilir (bilinmeyen kısım yazılmaz); gerçek takım adıysa trTeam ile gösterilir.
+function searchTeamText(v){
+  const s=String(v||'').trim();if(!s)return '';
+  if(!/\b(football|footballer|soccer|manager|coach|referee|born|player)\b/i.test(s))return trTeam(s);
+  const lo=s.toLowerCase(),a=Object.keys(ADJ).find(k=>lo.startsWith(k.toLowerCase()+' '));
+  const born=(s.match(/\bborn\s+(?:\d{1,2}\s+\w+\s+)?(\d{4})\b/i)||s.match(/\((\d{4})\s*[–-]\s*\d{4}\)/)||[])[1];
+  return [a?ADJ[a]:'',born?born+' doğumlu':''].filter(Boolean).join(' · ');
+}
 function searchAllHTML(items){
-  const order=[['player','Futbolcular'],['team','Takımlar'],['league','Ligler']];
+  const order=[['player','Futbolcular'],['team','Takımlar'],['league','Ligler'],['coach','Teknik direktörler'],['referee','Hakemler']];
   let h='';
   for(const [t,label] of order){
     const rows=items.map((p,i)=>[p,i]).filter(([p])=>p.__t===t);if(!rows.length)continue;
     h+='<section class="ps2-sec"><div class="ps2-sec-head"><b>'+label+'</b><button type="button" class="ps2-more" data-st="'+t+'">Tümünü gör ›</button></div>'+rows.map(([p,i])=>{
       const country=p.country||p.nationality||p.citizenship||'';
-      const meta=t==='player'?[p.team?trTeam(p.team):'',p.pos?posTR(p.pos):'',country?trC(country):''].filter(Boolean):t==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
+      const meta=t==='player'?[searchTeamText(p.team),p.pos?posTR(p.pos):'',country?trC(country):''].filter(Boolean):t==='coach'?[searchTeamText(p.team),'Teknik direktör'].filter(Boolean):t==='referee'?[country?trC(country):'',p.born?p.born+' doğumlu':'','Hakem'].filter(Boolean):t==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
       const pic=t==='league'?avatarT(leagueSearchLogoSources(p),p.name):t==='team'?avatarT(p.logo,p.name):avatar([...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image],p.name);
       return '<div class="pr ps2-row" data-pr="'+i+'">'+pic+'<div class="ps2-meta"><b>'+esc(t==='team'?trTeam(p.name):t==='player'?trPlayerName(p.name):p.name)+'</b><small>'+esc(meta.join(' · '))+'</small></div><span class="go">›</span></div>';
     }).join('')+'</section>';
@@ -9630,7 +9667,7 @@ function renderSearch(){
   }
   const T=cur.type;
   const labels={player:'Futbolcu',coach:'Teknik Direktör',team:'Takım',league:'Ligler'};
-  const info={all:['Tümünde Ara','Futbolcu, takım ve lig sonuçları birlikte gelir. Daha fazlası için üstten tür seç.','Futbolcu, takım veya lig…'],player:['Oyuncu Arama','Ad, soyad veya eksik yazımla ara. Türkçe karakter gerekmez (ör. "guler", "osimhen").','Oyuncu adı veya soyadı…'],
+  const info={all:['Tümünde Ara','Futbolcu, takım, lig, teknik direktör ve hakem sonuçları birlikte gelir. Daha fazlası için üstten tür seç.','Futbolcu, takım, lig, teknik direktör…'],player:['Oyuncu Arama','Ad, soyad veya eksik yazımla ara. Türkçe karakter gerekmez (ör. "guler", "osimhen").','Oyuncu adı veya soyadı…'],
     coach:['Teknik Direktör Arama','Teknik direktörün adı veya soyadıyla ara; sonuçlar teknik direktör profiline açılır.','Teknik direktör adı…'],
     team:['Takım Arama','Takım adı, kısaltma veya şehirle ara. Aynı adlı takımlar ülke ve ligle ayrılır.','Takım adı veya şehir…'],
     league:['Lig Arama','Lig adı veya ülkeyle ara (ör. "Süper Lig", "İngiltere", "Bundesliga").','Lig adı veya ülke…'],
@@ -9643,7 +9680,7 @@ function renderSearch(){
   const recentBlock=cur.q?'':searchRecentHTML();
   const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML();
   $('#pst').innerHTML='<div class="search-type-grid" role="tablist" aria-label="Arama türü">'+ST_TYPES.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(T===k)+'" class="search-type-btn '+(T===k?'on':'')+'" data-st="'+k+'" title="'+l+'" aria-label="'+l+'">'+SEARCH_TYPE_ICONS[k]+'<small>'+l+'</small></button>').join('')+'</div>'+recentBlock+showcase;
-  const nm={all:'futbolcu, takım veya lig',player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig',referee:'hakem',basketball:'basketbolcu',match:'maç'}[T];
+  const nm={all:'futbolcu, takım, lig, teknik direktör veya hakem',player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig',referee:'hakem',basketball:'basketbolcu',match:'maç'}[T];
   let h;
   if(cur.loading&&cur.items==null)h='<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Aranıyor…</b><small>"'+esc(cur.q)+'" için sonuçlar getiriliyor.</small></div>';
   else if(cur.err&&!cur.items?.length)h='<div class="ps2-state err"><b>Arama şu anda tamamlanamadı.</b><small>Bağlantını kontrol edip tekrar dene.</small><button type="button" class="btn" data-ps-retry>Tekrar dene</button></div>';
@@ -9655,7 +9692,7 @@ function renderSearch(){
       return `<div class="pr ps2-row ps2-match" data-pr="${i}"><span class="ps2-match-time${lv?' live':''}">${time}</span><div class="ps2-meta"><b>${esc(m.teams.home.name)} <span class="ps2-match-score">${g.home==null?'–':g.home+' - '+g.away}</span> ${esc(m.teams.away.name)}</b><small>${esc([t.country,t.name].filter(Boolean).join(' · '))}</small></div></div>`;}).join('');
   else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';
     // Görev 12: sonuç kartı ad, takım/kulüp, mevki ve ülkeyi ayrı satırlarda gösterir (bilgi kaynakta yoksa boş bırakılır).
-    const meta=T==='referee'?[country?trC(country):'',p.born?p.born+' doğumlu':'','Hakem'].filter(Boolean):T==='basketball'?[p.team||'',country?trC(country):'',p.born?p.born+' doğumlu':''].filter(Boolean):T==='player'?[p.team?trTeam(p.team):'',p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[p.team?trTeam(p.team):'','Teknik direktör']:T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
+    const meta=T==='referee'?[country?trC(country):'',p.born?p.born+' doğumlu':'','Hakem'].filter(Boolean):T==='basketball'?[p.team||'',country?trC(country):'',p.born?p.born+' doğumlu':''].filter(Boolean):T==='player'?[searchTeamText(p.team),p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[searchTeamText(p.team),'Teknik direktör'].filter(Boolean):T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
     if(T==='player')return `<div class="pr player-search-row ps2-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta ps2-meta"><b>${esc(trPlayerName(p.name))}</b><small>${esc(meta.join(' · ')||country||'')}</small>${country&&meta.length?`<em>${esc(trC(country))}</em>`:''}</div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`;
     return `<div class="pr ps2-row" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div class="ps2-meta"><b>${esc(T==='team'?trTeam(p.name):p.name)}</b><small>${esc(meta.join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`;
     return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
@@ -9730,7 +9767,7 @@ async function doSearch(){
     const my=cur,q=my.q,seq=++psSeq;my.loading=true;my.partial=false;my.err='';renderSearch();
     try{const r=await api('/search?q='+encodeURIComponent(q)+'&type=all');if(cur!==my||seq!==psSeq)return;
       const sec=r&&r.sections||null,out=[];
-      if(sec){for(const t of ['player','team','league'])for(const it of dedupeSearchItems(Array.isArray(sec[t])?sec[t]:[],t))if(it&&it.name)out.push({...it,__t:t});}
+      if(sec){for(const t of ['player','team','league','coach','referee'])for(const it of dedupeSearchItems(Array.isArray(sec[t])?sec[t]:[],t))if(it&&it.name)out.push({...it,__t:t});}
       else for(const it of findPlayers(r))out.push({...it,__t:'player'});
       my.items=out;my.loading=false;my.err='';renderSearch();
     }catch(e){if(cur!==my||seq!==psSeq)return;my.loading=false;my.items=null;my.err=e.message||String(e);renderSearch();}
@@ -13629,15 +13666,19 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       }
       return await fetchComparisonPlayerMetrics(data,item,season,isCurrent?cur.pitchRecentMatches:null,isCurrent?cur.pitchRecentMetricSummary:null);
     }
-    const data=await api('/tm-team-data?'+new URLSearchParams({code:item.code||code||'tur.1',name:item.name||'',season:String(season||currentTeamSeason())}));
+    // 20 Ara: lig kodu bilinmeyen takım (ör. FC Tiamo Hirakata) varsayılan 'tur.1' ile Süper Lig'de aranıyordu: 3 boşa istek, ~3,5 sn.
+    // Kod yoksa lig verisi istenmez; satır "—" ile gösterilir (başka ligin verisi bağlanmaz).
+    const teamCode=item.code||code||'';
+    if(!teamCode)return compareTeamMetrics({},item);
+    const data=await api('/tm-team-data?'+new URLSearchParams({code:teamCode,name:item.name||'',season:String(season||currentTeamSeason())}));
     let statistics=data;
     try{
       // Sunucu en çok 20 maçlık parti kabul eder; 50 gönderildiği için istek her zaman 400 ile reddediliyor, maç istatistikleri hiç gelmiyordu.
-      const pitch=await api('/pitch-team-stats?'+new URLSearchParams({code:item.code||code||'tur.1',season:String(season||currentTeamSeason()),team:item.name||'',offset:'0',limit:'20'}));
+      const pitch=await api('/pitch-team-stats?'+new URLSearchParams({code:teamCode,season:String(season||currentTeamSeason()),team:item.name||'',offset:'0',limit:'20'}));
       statistics={...data,team:{...(data.team||{}),...(pitch.team||{})},teamStats:pitch.team||{}};
     }catch(_){}
     let seasonRecord=null;
-    try{const ts=await api('/pitch-team-season?'+new URLSearchParams({code:item.code||code||'tur.1',season:String(season||currentTeamSeason()),team:item.name||''}));if(ts&&ts.available&&ts.record)seasonRecord=ts.record;}catch(_){}
+    try{const ts=await api('/pitch-team-season?'+new URLSearchParams({code:teamCode,season:String(season||currentTeamSeason()),team:item.name||''}));if(ts&&ts.available&&ts.record)seasonRecord=ts.record;}catch(_){}
     const base=compareTeamMetrics(statistics,item);
     if(seasonRecord){
       const r=seasonRecord,pm=r.perMatch||{},ex=r.extended||{},home=r.home||{},away=r.away||{};
@@ -13684,7 +13725,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     const ctx=snapshot(),item=type==='player'?cur.it:{name:cur.name,logo:cur.logo,code:cur.code};
     const body=openOverlay(type==='player'?'Oyuncu karşılaştırma laboratuvarı':'Takım karşılaştırma laboratuvarı','En fazla 5 kayıt · İstatistik tablosu · Radar grafiği');
     body.innerHTML='<div class="sk-ai-compare-searchbar"><input id="skAiCompareQuery" type="search" placeholder="Karşılaştırmaya oyuncu/takım ekle..."><button type="button" class="sk-ai-secondary" id="skAiCompareFind">Ara</button></div><div class="sk-ai-compare-results" id="skAiCompareResults"></div><div class="sk-ai-hint">Karşılaştırma 2–5 öğe kabul eder. Eksik istatistikler “—” görünür.</div><div class="sk-ai-compare-selected" id="skAiCompareSelected"></div><div id="skAiCompareOutput" class="sk-ai-module-note">Ana kayıt yükleniyor…</div>';
-    multiComparison={type,primary:null,extra:[],items:[],season:ctx.season||currentTeamSeason(),code:cur.code||'tur.1'};
+    multiComparison={type,primary:null,extra:[],items:[],season:ctx.season||currentTeamSeason(),code:cur.code||''};
     try{
       multiComparison.primary=await fetchCompareItem(type,item,multiComparison.season,multiComparison.code);
       if(!state.overlay)return;
@@ -15398,6 +15439,7 @@ html body #shBody .pitch .pp .rating .rating-star{display:none}
 html body #shBody .pitch .pp .rating.rating-top,html body #shBody .pitch .pp .rating:has(.rating-star){outline:1.5px solid #ffd54a;outline-offset:0}
 </style>
 <style id="sk-health-css">
+.lg .m .sc.stale{opacity:.55}
 .st .st-stale{display:inline-grid;place-items:center;width:13px;height:13px;margin-left:3px;border-radius:50%;background:#f59e0b;color:#111;font-style:normal;font-size:9px;font-weight:900;vertical-align:1px}
 .st.live.stale{opacity:.8}
 .skh{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
@@ -15408,6 +15450,22 @@ html body #shBody .pitch .pp .rating.rating-top,html body #shBody .pitch .pp .ra
 .skh-kv{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.05)}.skh-kv:first-of-type{border-top:0}
 .skh-kv b{font-variant-numeric:tabular-nums}.skh-ok{color:#1fc16b}.skh-warn{color:#f59e0b}.skh-bad{color:#ef4444}
 .skh small{color:var(--pro-muted,#8da0b3)}
+</style>
+<style id="sk-touch-targets">
+/* 20 Ara denetim: dokunmatik ekranda her dokunma hedefi en az 44×44 px (gezgin 35 sınıfta 14–40 px buldu).
+   Tek başına duran düğme/çip/seçim kutuları büyür; satır içindeki küçük öğelerin (yıldız, iddaa, metin bağlantısı) görünümü
+   değişmez, yalnız görünmez dokunma alanı ::after ile 44×44 px'e genişler. Fare kullanan masaüstü etkilenmez. */
+@media (pointer:coarse){
+html .search-type-btn,html .match-iddaa-tab,html .pitch-views>button,html .hub-pill,html .scx-chip,html .team-fav-star,html .search-quick-chip,html .ps2-more,html .reference-segment>button,html .sk-ai-secondary,html .league-overview-card-head>button,html .sk-btn,html .drawer-select,html .drawer-input,html .drawer-primary,html .notif-clear,html .notif-test,html .skh-row>button,html .skh-row>input,html .sk-ai-tools>button,html .skx-len>button,html .kd-tabs>button,html .league-stat-heading,html .leader-expand,html .hub-row,html .hub-chip,html .sk-ai-compare-searchbar>input,html .scx-search>input,html .search,html label>select,html label>input:not([type=checkbox]):not([type=radio]),html .team-seasonbar>select,html .team-reference-league>select,html .weekbar>select{min-height:44px}
+html .profile-compare-btn,html #skDisc .back,html #skDisc .rf,html .sg-back,html .sk-ai-icon-btn,html .sk-ai-module-close{min-width:44px;min-height:44px}
+html .lgstar,html .match-iddaa-info,html .match-iddaa-collapse,html .match-referee-name,html .btn,html .pnote>a,html .kd-h>a,html .kd-act>a,html .kd-more,html .notif-toggle{position:relative}
+html .lgstar::after,html .fav::after,html .iddaa-open-btn::after,html .match-iddaa-info::after,html .match-iddaa-collapse::after,html .match-referee-name::after,html .btn::after,html .pnote>a::after,html .kd-h>a::after,html .kd-act>a::after,html .kd-more::after,html .notif-toggle::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+/* aud4 (20 Ara) kalanları: arama türü hapları (!important ile 36 px'e sabitlenmişti), İddaa sekmeleri, keşif/scouting düğmeleri, YZ yazma alanı. */
+html #shBody .search-type-btn{height:44px!important;min-height:44px!important}
+html .match-iddaa-tab,html .skx-len>button{min-width:44px}
+html .scx-go,html .data-lab-secondary,html .data-lab-primary,html .scx-clear,html .scx-pc,html .sc-lgchosen>button{min-height:44px}
+html .sk-ai-attach,html .sk-ai-send{min-width:44px;min-height:44px}
+}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
