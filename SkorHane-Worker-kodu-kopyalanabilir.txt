@@ -5677,7 +5677,7 @@ async function r2ArchivePlayerMap(env) {
         map[id].push({ l: code, n: pl.name || "", c: String(pl.clubId || ""), cn: pl.clubName || "" });
       }
       // Boş harita (R2 geçici hatası) saklanmaz; sonraki istek yeniden dener.
-      if (Object.keys(map).length) { R2_MAP_MEM.map = map; R2_MAP_MEM.at = Date.now(); }
+      if (Object.keys(map).length) { R2_MAP_MEM.map = map; R2_MAP_MEM.at = Date.now(); backgroundTask(r2IdsEnsure(env, map)); }
       return map;
     })().finally(() => { R2_MAP_MEM.pending = null; });
   }
@@ -5686,9 +5686,41 @@ async function r2ArchivePlayerMap(env) {
 // Profil için tek oyuncu: haritayı yüklemek yerine 16 ligde oyuncunun klasörü HEAD ile yoklanır (R2 B sınıfı işlem, ücretsiz
 // planda ayda 10 milyon). Oyuncu arşivde yoksa (büyük liglerin çoğu) iş burada biter. Tek ve profile.json'lu aday güvenle
 // kullanılır; birden fazla aday ya da yalnız stats.json varsa eskisi gibi haritadaki kulüp/ad bilgisiyle seçilir.
+// 20 Ara canlı ölçüm (#194 sonrası): 32 HEAD isteği Worker'ın eşzamanlı 6 bağlantı sınırına takılıp arşivde olmayan oyuncuda da
+// ~0,9 sn sürüyordu. Arşiv salt okunur ve değişmez; lig başına oyuncu kimlik listesi (~115 KB) KV'de tek kayıtta tutulur.
+// Kayıt yalnız yoksa, harita zaten bellekteyken bir kez yazılır (KV yazması: bir kez). Kimlik listede yoksa R2'ye hiç gidilmez.
+const R2_IDS_KEY = "r2:ids:v1", R2_IDS_MEM = { at: 0, v: null, checked: false, building: false };
+async function r2IdsLoad(env) {
+  if (R2_IDS_MEM.v && Date.now() - R2_IDS_MEM.at < 6 * 3600e3) return R2_IDS_MEM.v;
+  if (!env || !env.SKORHANE_KV) return null;
+  try {
+    const v = await env.SKORHANE_KV.get(R2_IDS_KEY, "json");
+    if (v && v.leagues && typeof v.leagues === "object") { R2_IDS_MEM.v = v; R2_IDS_MEM.at = Date.now(); R2_IDS_MEM.checked = true; return v; }
+  } catch (_) {}
+  return null;
+}
+async function r2IdsEnsure(env, map) {
+  if (!env || !env.SKORHANE_KV || R2_IDS_MEM.checked || !map || !Object.keys(map).length) return;
+  R2_IDS_MEM.checked = true;
+  if (await r2IdsLoad(env)) return;
+  const leagues = {};
+  for (const [id, list] of Object.entries(map)) for (const e of list || []) if (e && e.l) (leagues[e.l] = leagues[e.l] || []).push(id);
+  const v = { v: 1, at: new Date().toISOString(), count: Object.keys(map).length, leagues: Object.fromEntries(Object.entries(leagues).map(([l, ids]) => [l, "," + ids.join(",") + ","])) };
+  try { await env.SKORHANE_KV.put(R2_IDS_KEY, JSON.stringify(v)); R2_IDS_MEM.v = v; R2_IDS_MEM.at = Date.now(); } catch (_) {}
+}
 async function r2ArchiveCandidates(env, id) {
   if (R2_MAP_MEM.map && Date.now() - R2_MAP_MEM.at < 6 * 3600e3) return R2_MAP_MEM.map[id] || [];
-  const found = await Promise.all(Object.keys(R2_ARCHIVE_LEAGUES).map(async l => {
+  const idx = await r2IdsLoad(env);
+  let codes = Object.keys(R2_ARCHIVE_LEAGUES);
+  if (idx) {
+    codes = codes.filter(l => typeof idx.leagues[l] === "string" && idx.leagues[l].includes("," + id + ","));
+    if (!codes.length) return [];
+  } else if (!R2_IDS_MEM.building && env && env.SKORHANE_KV) {
+    // Kimlik listesi henüz yok: bu istek eskisi gibi yoklar, listeyi bir kez arka planda kurar (harita yüklenir, KV'ye yazılır).
+    R2_IDS_MEM.building = true;
+    backgroundTask(r2ArchivePlayerMap(env).finally(() => { R2_IDS_MEM.building = false; }));
+  }
+  const found = await Promise.all(codes.map(async l => {
     const base = "transfermarkt-full/v2/" + l + "/players/" + id + "/";
     try {
       const [p, st] = await Promise.all([env.R2_ARCHIVE.head(base + "profile.json"), env.R2_ARCHIVE.head(base + "stats.json")]);

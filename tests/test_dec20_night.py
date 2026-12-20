@@ -75,6 +75,12 @@ class ProfileColdParallelTests(unittest.TestCase):
         self.assertTrue(r["statsOnly"]["named"])
         self.assertEqual(r["statsOnly"]["indexReads"], 16)
         self.assertEqual(r["r2Error"], {"n": 0, "cached": False})
+        k = r["kvIndex"]
+        self.assertEqual((k["first"], k["firstHeads"], k["written"], k["stored"]), (0, 32, 1, True))
+        self.assertEqual((k["missN"], k["missHeads"]), (0, 0))  # arşivde olmayan oyuncu: R2'ye hiç gidilmez
+        self.assertEqual((k["single"], k["singleHeads"]), (["DK1"], 2))
+        self.assertEqual(k["multi"], ["AUS1", "GR1"])
+        self.assertEqual(k["writesAfterNewMap"], 1)  # liste varken yeniden yazılmaz
 
     def test_map_not_sent_to_supabase(self):
         src = WORKER.read_text(encoding="utf-8")
