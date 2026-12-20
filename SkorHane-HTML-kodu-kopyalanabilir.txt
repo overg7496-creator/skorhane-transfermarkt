@@ -2341,7 +2341,10 @@ async function load(silent){
         state.data=dedupe(markCachedFixtureRows(cachedFail.rows,cachedFail.savedAt));state.cacheFallback=true;state.partial=PARTS+1;state.cacheSavedAt=Number(cachedFail.savedAt)||0;
         state.loadedAt=Date.now();syncLiveMinutes(state.data);render();dismissSplash();
       }else{
-        state.data=[];renderTabs();
+        state.data=[];
+        // Madde 10: kullanıcı bu sırada basketbola geçtiyse futbol hata notu basketbol listesinin üstüne yazılmaz.
+        if(state.sport==='basketball'){dismissSplash();return;}
+        renderTabs();
         homeListReset().innerHTML='<div class="empty">Maç verileri şu anda kaynaktan alınamıyor. Bağlantı yeniden kurulunca otomatik yenilenecek; Yenile düğmesiyle tekrar deneyebilirsin.</div>';
         $('#cnt').textContent='';$('#upd').textContent='Maç kaynağı geçici olarak yanıt vermedi';
         dismissSplash();
@@ -2591,12 +2594,16 @@ async function loadBasketball(silent){
   if(silent&&BB.day===day&&Date.now()-(BB.at||0)<60000)return;
   const my=++BB.seq;BB.at=Date.now();
   if(!silent||BB.day!==day){BB.loading=true;BB.err='';if(BB.day!==day)BB.data=null;BB.day=day;render();}
-  try{const j=await api('/basketball?date='+day,20000);if(my!==BB.seq||state.sport!=='basketball')return;BB.data=j||{items:[]};BB.err=j&&j.quotaLimited?(j.message||j.quotaMessage||'Günlük basketbol veri sınırına ulaşıldı.'):'';}
+  try{const j=await api('/basketball?date='+day,20000);if(my!==BB.seq||state.sport!=='basketball')return;BB.data=j||{items:[]};BB.err=j&&j.quotaLimited?(j.message||j.quotaMessage||'Günlük basketbol veri sınırına ulaşıldı.'):'';BB.note=j&&j.notice||'';}
   catch(e){if(my!==BB.seq)return;if(!BB.data)BB.err='Basketbol maçları şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
   BB.loading=false;if(state.sport==='basketball')render();
   try{dismissSplash()}catch(_){}
 }
-function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Çeyrek').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return 'Ert.';if(st==='CANC')return 'İptal';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):'';}
+function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Çeyrek').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return 'Ert.';if(st==='CANC')return 'İptal';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}):'';}
+// Madde 10 (20 Ara): satırın kaynağı (SportScore, ESPN, API-Basketball) etiketlenir; alt bilgi yalnız kullanılan kaynakları listeler.
+const BB_SRC={SportScore:['SportScore','https://sportscore.com/','Powered by SportScore'],ESPN:['ESPN','https://www.espn.com/nba/scoreboard','ESPN'],'API-Basketball':['API','https://api-sports.io/','API-Basketball (api-sports.io)']};
+function bbCredits(items){const used=[...new Set((items||[]).map(m=>m.src||'SportScore'))];if(!used.length)used.push('SportScore');return used.map(k=>{const c=BB_SRC[k]||[k,'',k];return c[1]?'<a href="'+c[1]+'" target="_blank" rel="noopener">'+esc(c[2])+'</a>':esc(c[2]);}).join(' · ');}
+function bbSrcTag(m){const k=m&&m.src;if(!k||k==='SportScore')return '';const c=BB_SRC[k]||[k];return '<small class="bb-src" title="Skor kaynağı: '+esc(k)+'">'+esc(c[0])+'</small>';}
 function renderBasketball(){
   const tabs=[['all','Tümü'],['live','Canlı'],['done','Biten'],['soon','Başlayacak']];
   const items=(BB.data&&Array.isArray(BB.data.items)?BB.data.items:[]);
@@ -2612,8 +2619,10 @@ function renderBasketball(){
     const groups=new Map();for(const m of f){const k=(m.league.country||'')+'|'+m.league.name;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
     const rank=k=>{const g=groups.get(k)[0].league,n=(g.name||'').toLowerCase(),c=(g.country||'').toLowerCase();return /^nba$|national basketball association/.test(n)?0:/euroleague/.test(n)?1:/(turkey|türkiye)/.test(c)?2:/eurocup|champions/.test(n)?3:g.popular?4:10;};
     const keys=[...groups.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'tr'));
-    h=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return '<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v),ix=items.indexOf(m);return '<div class="bb-row'+(live?' live':'')+'" data-bb-row="'+ix+'" role="button" tabindex="0"><span class="bb-st">'+esc(bbStatusText(m))+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="home" data-bb-row="'+ix+'">'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="away" data-bb-row="'+ix+'">'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>';}).join('');
-    h+='<div class="pnote">Basketbol verileri: <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a></div>';
+    h=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return '<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v),ix=items.indexOf(m);return '<div class="bb-row'+(live?' live':'')+'" data-bb-row="'+ix+'" role="button" tabindex="0"><span class="bb-st">'+esc(bbStatusText(m)).replace(' · ','<br>')+bbSrcTag(m)+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="home" data-bb-row="'+ix+'">'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="away" data-bb-row="'+ix+'">'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>';}).join('');
+    h+='<div class="pnote">Basketbol verileri: '+bbCredits(items)+'</div>';
+    // Madde 10: SportScore kotası dolunca skorlar ESPN / API-Basketball'dan gelir; durum dürüstçe yazılır.
+    if(BB.note&&!BB.err)h='<div class="pnote bb-quota-note" role="status">'+esc(BB.note)+'</div>'+h;
     // Madde 1.b: kota dolduğunda son kayıtlı liste gösterilir; üstünde dürüst not bulunur (veri uydurulmaz, boşla ezilmez).
     if(BB.err)h='<div class="pnote bb-quota-note" role="status">'+esc(BB.err)+'</div>'+h;
   }
@@ -2694,7 +2703,9 @@ function renderBbPlayer(){
   h+='</section>';$('#shBody').innerHTML=h;
 }
 function openBbMatch(m){
-  if(!m||!m.slug)return;
+  if(!m)return;
+  // Madde 10: yalnız ESPN / API-Basketball listesinde olan maçın SportScore sayfası yok; ayrıntı uydurulmaz, liste bilgisi gösterilir.
+  if(!m.slug){showSheet();cur={kind:'bbmatch',m,data:{available:false,message:'Bu maç '+(m.src||'ek kaynak')+' listesinden geliyor. Çeyrek skorları ve istatistikler bu maç için kaynakta bulunmuyor; skor ve durum listede güncelleniyor.'},loading:false,prev:cur};renderBbMatch();return;}
   showSheet();cur={kind:'bbmatch',m,data:null,loading:true,prev:cur};
   renderBbMatch();const my=cur;
   api('/bb-match?'+new URLSearchParams({slug:m.slug,home:m.home.name,away:m.away.name,date:String(m.time||'').slice(0,10)}).toString(),20000)
@@ -2710,7 +2721,7 @@ function renderBbMatch(){
   const sc=v=>v==null?'–':String(v),H=ok?d.home:m.home,A=ok?d.away:m.away;
   let h='<section class="bb-match"><div class="bb-mhead"><button type="button" class="bb-mteam" data-bb-mteam="home">'+(H.logo?'<img src="'+esc(H.logo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(H.name)+'</b></button><div class="bb-mscore"><b>'+sc(H.score)+' – '+sc(A.score)+'</b><small>'+esc(bbStatusText(ok?{...m,status:d.status,statusText:d.statusText}:m))+'</small></div><button type="button" class="bb-mteam" data-bb-mteam="away">'+(A.logo?'<img src="'+esc(A.logo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(A.name)+'</b></button></div>';
   if(cur.loading)h+='<div class="empty">Maç ayrıntısı yükleniyor…</div>';
-  else if(!ok)h+='<div class="empty">'+esc(d.message||'Bu maç için ayrıntı bulunamadı.')+'</div>';
+  else if(!ok){h+='<div class="empty">'+esc(d.message||'Bu maç için ayrıntı bulunamadı.')+'</div>';h+='<div class="pnote">Skor kaynağı: '+bbCredits([m])+'</div>';}
   else{
     if(d.venue||d.city)h+='<div class="match-referee-source">'+esc([d.venue,d.city].filter(Boolean).join(', '))+'</div>';
     if(d.periods.length){
@@ -12659,7 +12670,10 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .bb-box{padding:6px 0}.bb-box>small{color:var(--mut);font-weight:800}.bb-box-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding:5px 0;border-top:1px solid var(--line);font-size:13px}.bb-box-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bb-box-row small{grid-column:1/-1;color:var(--mut);font-size:11.5px}
 .bb-row.live .bb-st{color:#e5534b;font-weight:800}
 .bb-st{font-size:12px;color:var(--mut);text-align:center;line-height:1.2}
+.bb-src{display:block;margin-top:2px;font-size:9px;font-weight:700;letter-spacing:.02em;color:var(--mut);opacity:.85}
 .bb-teams>div{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:6px;font-size:13.5px;min-height:22px}
+/* Madde 10: logo yoksa (ya da yüklenemeyip kaldırılırsa) ad 18 px'lik logo sütununa düşüp tek harfe iniyordu; sütunlar sabitlendi. */
+.bb-teams>div>img{grid-column:1}.bb-teams>div>span{grid-column:2}.bb-teams>div>b{grid-column:3}
 .bb-teams img{width:18px;height:18px;object-fit:contain}.bb-teams span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bb-teams b{font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
 .hub-hero{padding:14px 14px 4px}.hub-hero h2{margin:4px 0 6px;font-size:21px}.hub-hero p{margin:0;color:var(--mut);font-size:13px;line-height:1.5}
 .hub-grid{display:flex;flex-direction:column;gap:8px;padding:12px}

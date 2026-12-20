@@ -188,12 +188,13 @@ const QUOTA_PLAN = {
   sportscore: { label: "SportScore", period: "day", limit: 10000, budget: 8500, use: "Yalnız basketbol (futbol 21 Ara'da ESPN'e taşındı)", counter: "İzleme tablosu (her istek)" },
   "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
   oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
-  espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
+  espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu; basketbol (NBA, G League, WNBA, NCAA) canlı skor", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
   pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 40000, use: "Sezon istatistikleri, maç deposu", counter: "İzleme tablosu", note: "Planın sınırı yanıt başlıklarında yayımlanmıyor" },
   thesportsdb: { label: "TheSportsDB", period: "day", limit: null, budget: 20000, use: "Arama, takım/lig rozetleri", counter: "İzleme tablosu", note: "Ücretsiz anahtar dakikada ~30 istek; 429'da 60 sn soğuma" },
   "football-data": { label: "football-data.org", period: "day", limit: null, budget: 5000, use: "Yedek maç ayrıntısı", counter: "İzleme tablosu", note: "Ücretsiz plan dakikada 10 istek" },
   wikipedia: { label: "Wikipedia / Wikimedia", period: "day", limit: null, budget: 15000, use: "Teknik direktör, kulüp ve oyuncu bilgisi, ikili rekabet", counter: "İzleme tablosu", note: "Sabit sınır yok; uzun önbellek, aynı sayfa tekrar istenmez" },
   wikidata: { label: "Wikidata", period: "day", limit: null, budget: 5000, use: "Kimlik doğrulama, ödüller, hakemler", counter: "İzleme tablosu", note: "Sorgu hizmeti 429 verebilir; uzun önbellek" },
+  "api-basketball": { label: "API-Basketball", period: "day", limit: 100, budget: 90, use: "Basketbol yedek canlı skor (yalnız SportScore kotası dolunca / yanıt vermeyince)", counter: "İzleme tablosu + sağlayıcının kalan hak başlığı" },
   youtube: { label: "YouTube RSS", period: "day", limit: null, budget: 3000, use: "Medya ve özetler (resmî kanal akışı, anahtarsız)", counter: "İzleme tablosu", note: "Kanal başına en az 30 dk önbellek" },
   supabase: { label: "Supabase (SkorHane-Free)", period: "day", limit: null, budget: null, use: "Kalıcı önbellek, oyuncu deposu, izleme", counter: "İzleme tablosu", note: "Ücretsiz planda istek sınırı yok; 500 MB veritabanı (460 MB koruması) ve aylık 5 GB çıkış trafiği" },
 };
@@ -205,7 +206,7 @@ const QUOTA_PLATFORM = {
   "kv-write": { label: "Workers KV yazma", period: "day", limit: 1000, budget: 900, note: "Bütçe dolunca yazma yapılmaz" },
 };
 const QUOTA_HOSTS = [
-  [/(^|\.)sportscore\.com$/, "sportscore"], [/^v3\.football\.api-sports\.io$/, "api-football"], [/(^|\.)oddspapi\.io$/, "oddspapi"],
+  [/(^|\.)sportscore\.com$/, "sportscore"], [/^v3\.football\.api-sports\.io$/, "api-football"], [/^v1\.basketball\.api-sports\.io$/, "api-basketball"], [/(^|\.)oddspapi\.io$/, "oddspapi"],
   [/(^|\.)espn\.com$/, "espn"], [/(^|\.)pitchapi\.dev$/, "pitchapi"], [/(^|\.)thesportsdb\.com$/, "thesportsdb"],
   [/(^|\.)football-data\.org$/, "football-data"], [/(^|\.)wikidata\.org$/, "wikidata"], [/(^|\.)(wikipedia|wikimedia)\.org$/, "wikipedia"],
   [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"],
@@ -247,6 +248,7 @@ function quotaUsed(p) {
   try {
     if (p === "sportscore" && SS_Q.day === QUOTA.day) n = Math.max(n, SS_Q.base + SS_Q.local);
     if (p === "api-football" && AF_Q.day === QUOTA.day && AF_Q.remaining != null) n = Math.max(n, (Number(AF_Q.limit) || 100) - AF_Q.remaining);
+    if (p === "api-basketball" && ABK_Q.day === QUOTA.day && ABK_Q.remaining != null) n = Math.max(n, (Number(ABK_Q.limit) || 100) - ABK_Q.remaining);
     if (p === "oddspapi") n = OP_Q.month === QUOTA.day.slice(0, 7) ? Math.max(OP_Q.m, Number(OP_Q.providerCount) || 0) : 0;
   } catch (_) {}
   return n;
@@ -4676,6 +4678,164 @@ async function ssGet(env, path, params) {
     throw new Error("SportScore HTTP " + r.status);
   }
   return r.json();
+}
+// ---------- Madde 10 (20 Ara): basketbol için ek ücretsiz canlı kaynaklar ----------
+// SportScore günlük 8.500 istek bütçesi dolunca (20 Ara canlı: 8.558/8.500, "blocked") basketbol listesi son kayıtlı hâlde
+// donuyordu. İki ücretsiz, anahtar gerektirmeyen / mevcut anahtarla çalışan kaynak eklendi:
+//  1) ESPN basketbol skor tablosu (anahtarsız, futbolda zaten kullanılan aynı ESPN site API'si): NBA, G League, WNBA,
+//     NCAA erkekler (1. Lig). SportScore kotası harcamaz; bu liglerde skor ve durum her zaman ESPN'den gelir.
+//  2) API-Basketball (api-sports.io, ücretsiz plan günde 100 istek; API-Football ile aynı hesap anahtarı, ayrı kota). YALNIZ
+//     SportScore kotası dolduğunda / SportScore yanıt vermediğinde, günün tüm maçları için tek istekle (merkezî bütçe 90/gün).
+// Eşleştirme: aynı maç iki kaynakta bulunursa (başlama saati ±3 sa, ev ve deplasman takım adlarında ortak anlamlı kelime,
+// tek aday) tek satır kalır (çifte sayım yok); SportScore kimliği korunur (ayrıntı ekranı açılır), skor/durum yeni kaynaktan
+// yazılır ve satır kaynağıyla etiketlenir. Kaynak yanıtı boşsa var olan skor ezilmez. Bilinmeyen skor null kalır (0 yazılmaz).
+const BB_ESPN_LEAGUES = [
+  ["nba", "NBA", "ABD", true], ["nba-development", "NBA G League", "ABD", false], ["wnba", "WNBA", "ABD", false],
+  ["mens-college-basketball", "NCAA (Erkekler)", "ABD", false]
+];
+// NCAA kadınlar listesi CPU payı için alınmıyor (istek başına 10 ms CPU sınırı; NCAA günlük yanıtı yüzlerce maç içerir).
+const BB_SRC_WEAK = new Set(["state", "university", "college", "city", "united", "saint", "north", "south", "east", "west", "central", "tech", "women", "womens", "lady"]);
+const bbFoldTokens = s => bbTokens(s).filter(w => w.length >= 4 && !BB_SRC_WEAK.has(w));
+const BB_TR_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" });
+const bbTrDay = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? BB_TR_DAY.format(new Date(t)) : ""; };
+function bbEspnStatus(st, mensCollege) {
+  const t = st && st.type || {}, name = String(t.name || ""), state = String(t.state || ""), period = Number(st && st.period) || 0, clock = String(st && st.displayClock || "");
+  if (/POSTPONED/.test(name)) return { status: "PST", text: "Ertelendi" };
+  if (/CANCEL/.test(name)) return { status: "CANC", text: "İptal" };
+  if (/SUSPENDED|DELAYED/.test(name) && state === "in") return { status: "LIVE", text: "Durduruldu" };
+  if (state === "pre") return { status: "NS", text: "" };
+  const regular = mensCollege ? 2 : 4;
+  if (state === "post") return { status: period > regular ? "AET" : "FT", text: "" };
+  if (/HALFTIME/.test(name)) return { status: "HT", text: "Devre arası" };
+  const per = period > regular ? "Uzatma" + (period - regular > 1 ? " " + (period - regular) : "") : mensCollege ? period + ". Yarı" : period + ". Çeyrek";
+  const end = /END_PERIOD/.test(name) ? " sonu" : "";
+  return { status: "LIVE", text: per + end + (clock && !end && clock !== "0.0" ? " · " + clock : "") };
+}
+const bbScoreOf = (v, status) => { if (status === "NS" || status === "PST" || status === "CANC") return null; const n = Number(v); return v != null && v !== "" && Number.isFinite(n) ? n : null; };
+async function bbEspnLeagueDay(slug, ymd8) {
+  const today = BB_TR_DAY.format(new Date()).replace(/-/g, "");
+  return (await cached("bb-espn:v1:" + slug + ":" + ymd8, async () => {
+    const j = await getJSON("https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug + "/scoreboard?dates=" + ymd8 + (slug.includes("college") ? "&groups=50&limit=400" : "&limit=200"), 2);
+    // Önbelleğe yalnız gereken alanlar yazılır (ham yanıt maç başına ~6 KB; bellekte ve CPU'da tasarruf).
+    const ev = ((j && j.events) || []).map(e => { const c = e && e.competitions && e.competitions[0]; if (!c) return null;
+      const side = k => { const x = (c.competitors || []).find(t => t.homeAway === k); return x && x.team ? { name: x.team.displayName || x.team.name || "", logo: x.team.logo || "", score: x.score } : null; };
+      const st = e.status || c.status || {};
+      return { id: String(e.id), date: e.date, status: { type: { name: st.type && st.type.name || "", state: st.type && st.type.state || "" }, period: st.period, displayClock: st.displayClock }, home: side("home"), away: side("away") };
+    }).filter(e => e && e.home && e.away);
+    const live = ev.some(e => e.status.type.state === "in");
+    return { body: ev, ttl: live ? 30 : ymd8 >= today ? 300 : 21600 };
+  })).body;
+}
+async function bbEspnItems(date) {
+  const d = new Date(date + "T12:00:00Z"), prev = new Date(d.getTime() - 86400e3);
+  const days = [prev, d].map(x => x.toISOString().slice(0, 10).replace(/-/g, ""));
+  const out = [], seen = new Set(), errors = [];
+  await Promise.all(BB_ESPN_LEAGUES.map(async ([slug, name, country, popular]) => {
+    for (const ymd8 of days) {
+      let ev = [];
+      try { ev = await bbEspnLeagueDay(slug, ymd8); } catch (e) { errors.push(slug + ":" + String(e && e.message || e).slice(0, 60)); continue; }
+      for (const e of ev) {
+        if (seen.has(slug + e.id) || bbTrDay(e.date) !== date) continue;
+        const h = e.home, a = e.away;
+        seen.add(slug + e.id);
+        const st = bbEspnStatus(e.status, slug === "mens-college-basketball");
+        out.push({ id: "espn:" + slug + ":" + e.id, slug: "", time: e.date, status: st.status, statusText: st.text, src: "ESPN",
+          league: { name, country, logo: "", popular },
+          home: { name: h.name, slug: "", logo: h.logo, score: bbScoreOf(h.score, st.status) },
+          away: { name: a.name, slug: "", logo: a.logo, score: bbScoreOf(a.score, st.status) } });
+      }
+    }
+  }));
+  return { items: out, errors };
+}
+// API-Basketball durum kodları: NS, Q1–Q4, OT, BT (çeyrek arası), HT, FT, AOT, POST, CANC, SUSP, AWD, ABD
+function bbAbkStatus(s) {
+  const k = String(s && s.short || "").toUpperCase(), timer = s && s.timer != null ? String(s.timer) : "";
+  if (k === "NS") return { status: "NS", text: "" };
+  if (k === "FT") return { status: "FT", text: "" };
+  if (k === "AOT") return { status: "AET", text: "" };
+  if (k === "POST") return { status: "PST", text: "Ertelendi" };
+  if (k === "CANC" || k === "ABD") return { status: "CANC", text: "İptal" };
+  if (k === "AWD") return { status: "FT", text: "Hükmen" };
+  if (k === "HT") return { status: "HT", text: "Devre arası" };
+  if (k === "BT") return { status: "LIVE", text: "Çeyrek arası" };
+  if (k === "SUSP") return { status: "LIVE", text: "Durduruldu" };
+  const q = k.match(/^Q([1-4])$/); if (q) return { status: "LIVE", text: q[1] + ". Çeyrek" + (timer ? " · " + timer + "'" : "") };
+  if (k === "OT") return { status: "LIVE", text: "Uzatma" };
+  return { status: "NS", text: "" };
+}
+const ABK_DISABLED = { day: "", reason: "" };
+// Sağlayıcının yanıt başlığındaki kalan hak (x-ratelimit-requests-remaining) merkezî sayaca bağlanır (quotaUsed).
+const ABK_Q = { day: "", remaining: null, limit: null };
+async function bbAbkItems(env, date) {
+  const key = apiFootballKey(env);
+  if (!key) return { items: [], skipped: "no-key" };
+  const day = new Date().toISOString().slice(0, 10);
+  if (ABK_DISABLED.day === day) return { items: [], skipped: ABK_DISABLED.reason };
+  const today = BB_TR_DAY.format(new Date());
+  const r = await cachedPersist(env, "bb-abk:v1:" + date, async () => {
+    const resp = await fetch("https://v1.basketball.api-sports.io/games?" + new URLSearchParams({ date, timezone: "Europe/Istanbul" }), { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+    const rh = resp.headers.get("x-ratelimit-requests-remaining"), lh = resp.headers.get("x-ratelimit-requests-limit");
+    const remaining = rh == null || rh === "" ? NaN : Number(rh), limit = lh == null || lh === "" ? NaN : Number(lh);
+    if (Number.isFinite(remaining)) { ABK_Q.day = day; ABK_Q.remaining = remaining; ABK_Q.limit = Number.isFinite(limit) ? limit : 100; }
+    if (!resp.ok) throw new Error("API-Basketball HTTP " + resp.status);
+    const j = await resp.json();
+    const errs = j && j.errors && (Array.isArray(j.errors) ? j.errors.length : Object.keys(j.errors).length) ? j.errors : null;
+    if (errs) { ABK_DISABLED.day = day; ABK_DISABLED.reason = String(JSON.stringify(errs)).slice(0, 160); throw new Error("API-Basketball: " + ABK_DISABLED.reason); }
+    const rows = (j && j.response) || [];
+    const items = rows.map(g => {
+      const st = bbAbkStatus(g.status), t = g.teams || {}, sc = g.scores || {}, lg = g.league || {}, c = g.country || {};
+      return { id: "abk:" + g.id, slug: "", time: g.date || "", status: st.status, statusText: st.text, src: "API-Basketball",
+        league: { name: lg.name || "", country: c.name || "", logo: lg.logo || "", popular: false },
+        home: { name: t.home && t.home.name || "", slug: "", logo: t.home && t.home.logo || "", score: bbScoreOf(sc.home && sc.home.total, st.status) },
+        away: { name: t.away && t.away.name || "", slug: "", logo: t.away && t.away.logo || "", score: bbScoreOf(sc.away && sc.away.total, st.status) } };
+    }).filter(x => x.home.name && x.away.name);
+    const live = items.some(x => x.status === "LIVE" || x.status === "HT");
+    return { body: { items, remaining: Number.isFinite(remaining) ? remaining : null, limit: Number.isFinite(limit) ? limit : null, at: new Date().toISOString() },
+      ttl: date === today ? (live ? quotaTtl("api-basketball", 900) : 1800) : date < today ? 21600 : 3600 };
+  });
+  return { items: (r.body && r.body.items) || [], remaining: r.body && r.body.remaining, limit: r.body && r.body.limit, at: r.body && r.body.at, state: r.state };
+}
+// 1: aynı maç aynı ev/deplasman sırası, -1: aynı maç ama taraflar ters (tarafsız saha), 0: farklı maç
+function bbSameGame(a, b) {
+  const ta = Date.parse(a.time), tb = Date.parse(b.time);
+  if (Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) > 3 * 3600e3) return 0;
+  const inter = (x, y) => { const s = new Set(bbFoldTokens(x)); return bbFoldTokens(y).some(w => s.has(w)); };
+  if (inter(a.home.name, b.home.name) && inter(a.away.name, b.away.name)) return 1;
+  if (inter(a.home.name, b.away.name) && inter(a.away.name, b.home.name)) return -1;
+  return 0;
+}
+// base: SportScore satırları; extras: [{label, list}] öncelik sırasıyla. Dönüş: birleşik satırlar + kaynak özeti.
+function bbMergeSources(base, extras) {
+  const items = (base || []).map(x => ({ ...x, home: { ...x.home }, away: { ...x.away }, src: x.src || "SportScore" }));
+  const stats = {}, done = [];
+  for (const { label, list } of extras) {
+    let matched = 0, added = 0, ambiguous = 0;
+    const leagueMap = new Map(), pending = [];
+    for (const e of list || []) {
+      const cands = items.map(x => [x, x.src === label ? 0 : bbSameGame(x, e)]).filter(([, o]) => o);
+      if (cands.length > 1) { ambiguous++; continue; } // belirsiz: yanlış maça skor yazılmaz, çift satır oluşmaz
+      if (!cands.length) { pending.push(e); continue; }
+      const [x, o] = cands[0]; matched++;
+      // Önceki ek kaynağın (ESPN) kendi liglerindeki satırı sonraki yedekle (API-Basketball) ezilmez.
+      if (done.includes(x.src)) { x.altIds = [...(x.altIds || []), e.id]; continue; }
+      const eh = o === 1 ? e.home : e.away, ea = o === 1 ? e.away : e.home;
+      // Boş yanıt doğru veriyi ezmez: yeni kaynakta durum/skor yoksa eskisi kalır; biten maç "başlamadı"ya dönmez.
+      const rank = st => ({ NS: 0, PST: 1, CANC: 1, LIVE: 2, HT: 2, FT: 3, AET: 3 })[st] ?? 0;
+      if (rank(e.status) >= rank(x.status)) { x.status = e.status; x.statusText = e.statusText; }
+      if (eh.score != null) x.home.score = eh.score; if (ea.score != null) x.away.score = ea.score;
+      if (!x.home.logo && eh.logo) x.home.logo = eh.logo; if (!x.away.logo && ea.logo) x.away.logo = ea.logo;
+      x.src = label; x.altIds = [...(x.altIds || []), e.id];
+      if (!leagueMap.has(e.league.name)) leagueMap.set(e.league.name, x.league);
+    }
+    for (const e of pending) {
+      // Eşleşmeyen satır, aynı ligin SportScore adıyla gruplanır (aynı lig iki başlık altında görünmez).
+      items.push({ ...e, league: leagueMap.get(e.league.name) || e.league }); added++;
+    }
+    stats[label] = { received: (list || []).length, matched, added, ambiguous };
+    done.push(label);
+  }
+  return { items, stats };
 }
 // Listede dakika gelmediğinde başlama saatinden tahmin (yaklaşık: devre arası 15 dk, uzatmalar bilinmez). Maç detayında kesin dakika gelir.
 function ssEstimate(time, tx) {
@@ -16882,10 +17042,13 @@ const WORKER_DEF = {
         res=await cachedPersist(env,"awards:v2:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
       } else if (p === "/basketball") {
         // Madde 46-48: basketbol maç listesi (SportScore). Canlıda 90 sn, diğer günlerde 30 dk ortak önbellek; günlük koruma ssGet'te.
+        // Madde 10 (20 Ara): ESPN (NBA/G League/WNBA/NCAA, her zaman) ve API-Basketball (yalnız SportScore kotası dolu / yanıt yok)
+        // ek kaynak olarak birleştirilir; aynı maç tek satır kalır.
         const date=/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
         const today=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
+        let ss=null,ssErr=null;
         try{
-          res=await cachedPersist(env,"basketball:v2:"+date,async()=>{
+          ss=await cachedPersist(env,"basketball:v2:"+date,async()=>{
             const j=await ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300});
             const rows=Array.isArray(j)?j:(j.fixtures||j.matches||j.results||j.data||[]);
             const items=rows.map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);const sl=String(m.url||"").split("/").filter(Boolean)[2]||"";return {id:k?k.slug+":"+k.id:String(m.id||sl||""),slug:sl,time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",slug:m.home_slug||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",slug:m.away_slug||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
@@ -16893,7 +17056,26 @@ const WORKER_DEF = {
             // Madde 1.c: SportScore %80'i geçince canlı liste 90 yerine 270 sn paylaşılır (istek sıklığı üçte bire iner).
             return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?(quotaSaving("sportscore")?270:90):600):date<today?21600:1800};
           });
-        }catch(e){if(e&&e.quota)return json({date,source:"SportScore",items:[],quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":SS_QUOTA_CACHE});throw e;}
+        }catch(e){ssErr=e;}
+        const base=ss&&ss.body&&Array.isArray(ss.body.items)?ss.body:{date,source:"SportScore",items:[]};
+        const ssDown=!ss||/STALE/.test(String(ss.state||""))||!!base.quotaLimited;
+        const [espn,abk]=await Promise.all([
+          bbEspnItems(date).catch(e=>({items:[],errors:[String(e&&e.message||e).slice(0,80)]})),
+          ssDown?bbAbkItems(env,date).catch(e=>({items:[],error:String(e&&e.message||e).slice(0,160)})):Promise.resolve(null)
+        ]);
+        const merged=bbMergeSources(base.items,[{label:"ESPN",list:espn.items},...(abk?[{label:"API-Basketball",list:abk.items}]:[])]);
+        const anyLive=merged.items.some(x=>x.status==="LIVE"||x.status==="HT");
+        const ssNote=ssErr&&ssErr.quota||base.quotaLimited?"SportScore günlük basketbol istek sınırı doldu; skorlar ESPN"+(abk&&abk.items&&abk.items.length?" ve API-Basketball":"")+" üzerinden güncelleniyor.":ssDown?"SportScore şu anda yanıt vermiyor; skorlar ESPN"+(abk&&abk.items&&abk.items.length?" ve API-Basketball":"")+" üzerinden güncelleniyor.":"";
+        const body={...base,date,items:merged.items,count:merged.items.length,source:[...new Set(merged.items.map(x=>x.src))].join(" + ")||"SportScore",
+          sources:{SportScore:{items:(base.items||[]).length,state:ss?String(ss.state||""):"ERROR",quotaLimited:!!(ssErr&&ssErr.quota||base.quotaLimited)},ESPN:{...merged.stats.ESPN,errors:espn.errors||[]},...(abk?{"API-Basketball":{...(merged.stats["API-Basketball"]||{received:0,matched:0,added:0}),remaining:abk.remaining??null,limit:abk.limit??null,at:abk.at||"",skipped:abk.skipped||"",error:abk.error||""}}:{})},
+          notice:ssNote};
+        if(!merged.items.length&&ssErr&&ssErr.quota){body.quotaLimited=true;body.message=String(ssErr.message||ssErr);}
+        else if(!merged.items.length&&ssErr)throw ssErr;
+        else{delete body.quotaLimited;delete body.quotaMessage;}
+        // Boş liste (tüm kaynaklar kapalı) kısa paylaşılır: kaynak açılınca doğru veri 2 dk içinde görünür. Kaynaklardan biri
+        // eksikken (SportScore kotası) geçmiş gün de 30 dk'dan uzun tutulmaz; ertesi gün SportScore satırları geri gelir.
+        const leftS=!merged.items.length?120:date===today?(anyLive?60:300):date<today?(ssDown?1800:21600):1800;
+        res={body,state:ss?String(ss.state||"MISS").replace("STALE","MISS"):"MISS",left:leftS*1000};
       } else if (p === "/bb-team") {
         // Madde 47: basketbol takım profili (SportScore takım + Wikidata/Wikipedia). Kimlik doğrulanamazsa available:false.
         const slug=(q.get("slug")||"").trim().slice(0,80),name=(q.get("name")||"").trim().slice(0,80),country=(q.get("country")||"").trim().slice(0,60);
