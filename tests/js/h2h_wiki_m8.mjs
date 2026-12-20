@@ -176,7 +176,10 @@ globalThis.fetch = async (u, init) => {
   if (url.hostname === 'www.wikidata.org') {
     const action = P.get('action');
     if (action === 'wbsearchentities') { const q = fold(P.get('search')); return J({ search: Object.values(E).filter(e => e.claims.P17 && [e.labels.en.value, e.labels.tr && e.labels.tr.value].some(l => fold(l).includes(q) || q.includes(fold(l)))).map(e => ({ id: e.id })) }); }
-    if (action === 'wbgetentities') return J({ entities: Object.fromEntries(P.get('ids').split('|').filter(id => E[id]).map(id => [id, E[id]])) });
+    if (action === 'wbgetentities') {   // canlı API gibi: sitefilter verilirse yalnız o sitelerin bağlantıları döner
+      const sf = P.get('sitefilter'); const keep = sf ? new Set(sf.split('|')) : null;
+      return J({ entities: Object.fromEntries(P.get('ids').split('|').filter(id => E[id]).map(id => [id, keep && E[id].sitelinks ? { ...E[id], sitelinks: Object.fromEntries(Object.entries(E[id].sitelinks).filter(([k]) => keep.has(k))) } : E[id]])) });
+    }
     if (action === 'query') {
       const q = P.get('srsearch'); const lim = Number(P.get('srlimit') || 10);
       const has = [...q.matchAll(/haswbstatement:([^\s]+)/g)].map(m => m[1].split('|').map(x => x.split('=')));
