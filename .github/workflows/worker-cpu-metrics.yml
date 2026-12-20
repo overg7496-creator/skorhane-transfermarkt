@@ -3,11 +3,12 @@ name: Worker CPU and subrequest metrics (read-only)
 # Madde 52 (19 Ara): Ücretsiz planın 10 ms CPU ve istek başına 50 alt istek sınırlarını ölçmek için Cloudflare GraphQL
 # Analytics API'sinden (salt okunur) son 24 saatin özetini alır. wrangler tail kullanılmaz; günlük/istek içeriği okunmaz,
 # yalnız toplu sayılar ve CPU yüzdelikleri alınır. Anahtar çıktıya yazılmaz.
+# 21 Ara (Madde 1.a): Workers Logs (ücretsiz, günde 0,5 GB) sorgu API'si ile yol bazında CPU da raporlanır (scripts/worker_cpu_report.py).
 on:
   workflow_dispatch:
     inputs:
       hours:
-        description: "Kaç saatlik pencere (en çok 24)"
+        description: "Kaç saatlik pencere (GraphQL en çok 24, Workers Logs en çok 168)"
         required: false
         default: "24"
 
@@ -19,37 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Query Workers analytics
+      - uses: actions/checkout@v4
+      - name: Query Workers analytics and Workers Logs (read-only)
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HOURS: ${{ github.event.inputs.hours || '24' }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request, datetime
-          hours = max(1, min(24, int(os.environ.get("HOURS") or "24")))
-          now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-          frm = now - datetime.timedelta(hours=hours)
-          query = """query($a:string!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){
-            workersInvocationsAdaptive(limit:50,filter:{scriptName:"skor3",datetime_geq:$f,datetime_leq:$t},orderBy:[sum_requests_DESC]){
-              sum{requests subrequests errors} quantiles{cpuTimeP50 cpuTimeP90 cpuTimeP99 cpuTimeP999 wallTimeP50 wallTimeP99} dimensions{status}}}}}"""
-          body = json.dumps({"query": query, "variables": {"a": os.environ["CF_ACCOUNT"], "f": frm.isoformat().replace("+00:00", "Z"), "t": now.isoformat().replace("+00:00", "Z")}}).encode()
-          req = urllib.request.Request("https://api.cloudflare.com/client/v4/graphql", data=body, headers={"Authorization": "Bearer " + os.environ["CF_TOKEN"], "Content-Type": "application/json"})
-          try:
-              data = json.load(urllib.request.urlopen(req, timeout=60))
-          except Exception as e:
-              print("Analytics API isteği başarısız:", type(e).__name__, str(e)[:200]); raise SystemExit(1)
-          if data.get("errors"):
-              print("Analytics API hatası (token 'Account Analytics: Read' izni gerektirebilir):", json.dumps(data["errors"])[:600]); raise SystemExit(1)
-          rows = data["data"]["viewer"]["accounts"][0]["workersInvocationsAdaptive"]
-          lines = [f"## skor3 Worker – son {hours} saat ({frm:%Y-%m-%d %H:%M} – {now:%H:%M} UTC)", "", "| durum | istek | alt istek | alt istek/istek | hata | CPU p50 ms | CPU p90 ms | CPU p99 ms | CPU p99.9 ms | duvar p50 ms | duvar p99 ms |", "|---|---|---|---|---|---|---|---|---|---|---|"]
-          for r in rows:
-              s, q = r["sum"], r["quantiles"]
-              per = (s["subrequests"] / s["requests"]) if s["requests"] else 0
-              ms = lambda v: f"{(v or 0)/1000:.2f}"
-              lines.append(f"| {r['dimensions']['status']} | {s['requests']} | {s['subrequests']} | {per:.2f} | {s['errors']} | {ms(q['cpuTimeP50'])} | {ms(q['cpuTimeP90'])} | {ms(q['cpuTimeP99'])} | {ms(q['cpuTimeP999'])} | {ms(q['wallTimeP50'])} | {ms(q['wallTimeP99'])} |")
-          lines += ["", "CPU süreleri Cloudflare'in verdiği mikro saniye değerlerinin milisaniyeye çevrilmiş hâlidir. Ücretsiz plan sınırı: istek başına 10 ms CPU, 50 alt istek."]
-          out = "\n".join(lines)
-          print(out)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh: fh.write(out + "\n")
-          PY
+        run: python3 scripts/worker_cpu_report.py
