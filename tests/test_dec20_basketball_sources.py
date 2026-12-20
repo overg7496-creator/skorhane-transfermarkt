@@ -100,6 +100,18 @@ class BasketballSourcesWorkerTests(unittest.TestCase):
         self.assertEqual([(x["id"], x["src"], x["h"]) for x in r["jazz"]], [("utah-jazz-denver-nuggets:11", "SportScore", None), ("utah-jazz-denver-nuggets:12", "SportScore", None)])
         self.assertEqual(r["espn"]["ambiguous"], 1)
 
+    def test_h_short_school_names_and_women_teams(self):
+        # Canlı 20 Ara: "USC"/"Ole Miss"/"Brigham Young"/"UTRGV" ↔ ESPN "okul + takma ad" iki satır oluyordu.
+        r = _run("H")["r"]
+        self.assertEqual(r["abk"]["matched"], 7)
+        self.assertEqual(r["count"], 9)
+        rows = {x[0]: x[1:] for x in r["rows"]}
+        self.assertEqual(sorted(k for k in rows if k.startswith("abk:")), ["abk:6"])          # yalnız kadın maçı ayrı satır
+        self.assertEqual(rows["abk:6"], ["API-Basketball", "Duke W", "Texas Longhorns W", 80, 84])
+        self.assertEqual(rows["espn:mens-college-basketball:706"], ["ESPN", "Duke Blue Devils", "Texas Longhorns", 40, 38])
+        self.assertEqual(rows["espn:mens-college-basketball:708"], ["ESPN", "Washington State Cougars", "Seattle U Redhawks", 48, 78])
+        self.assertEqual(rows["espn:mens-college-basketball:707"], ["ESPN", "Washington Huskies", "Baylor Bears", 70, 79])
+
     def test_g_all_sources_down_is_honest_and_short_cached(self):
         r = _run("G")["r"]
         self.assertEqual((r["count"], r["items"], r["abkCalls"]), (0, 0, 0))

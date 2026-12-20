@@ -4796,13 +4796,31 @@ async function bbAbkItems(env, date) {
   });
   return { items: (r.body && r.body.items) || [], remaining: r.body && r.body.remaining, limit: r.body && r.body.limit, at: r.body && r.body.at, state: r.state };
 }
-// 1: aynı maç aynı ev/deplasman sırası, -1: aynı maç ama taraflar ters (tarafsız saha), 0: farklı maç
+// 1: aynı maç aynı ev/deplasman sırası, -1: aynı maç ama taraflar ters (tarafsız saha), 0: farklı maç.
+// Canlı 20 Ara (10 maç karşılaştırması): API-Basketball kısa okul adları ("USC", "Ole Miss", "NC State", "Brigham Young",
+// "UTRGV") ESPN'in "okul + takma ad" biçimiyle (USC Trojans, NC State Wolfpack, BYU Cougars) ortak 4+ harfli kelime
+// paylaşmadığı için aynı maç iki satır oluyordu. Taraf düzeyi: 2 = biri diğerinin baş kısmı (en çok 1 fazladan kelime:
+// takma ad), 1 = önek ya da ortak anlamlı kelime, 0 = eşleşme yok. Kadın takımı ("… W", "Women") erkek takımıyla eşleşmez.
+// Maç: iki taraf da ≥1, ya da başlama saatleri 20 dk içinde ve bir taraf 2 (bir takım aynı anda iki maç oynamaz).
+const BB_WOMEN = /(\bw|\bwomen|\bwomens|\bkadin(lar)?|\(w\))$/;
+function bbSideLevel(x, y) {
+  const fx = pitchNorm(String(x || "")), fy = pitchNorm(String(y || ""));
+  if (BB_WOMEN.test(fx) !== BB_WOMEN.test(fy)) return 0;
+  const tx = bbTokens(String(x || "").replace(/\s+(W|Women)$/i, "")), ty = bbTokens(String(y || "").replace(/\s+(W|Women)$/i, ""));
+  if (!tx.length || !ty.length) return 0;
+  const eq = (p, q) => p === q || (Math.min(p.length, q.length) >= 3 && (p.startsWith(q) || q.startsWith(p)));
+  const [sh, lo] = tx.length <= ty.length ? [tx, ty] : [ty, tx];
+  if (sh.every((t, i) => eq(t, lo[i]))) return lo.length - sh.length <= 1 ? 2 : 1;
+  const sx = new Set(bbFoldTokens(x));
+  return bbFoldTokens(y).some(w => sx.has(w)) ? 1 : 0;
+}
 function bbSameGame(a, b) {
-  const ta = Date.parse(a.time), tb = Date.parse(b.time);
-  if (Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) > 3 * 3600e3) return 0;
-  const inter = (x, y) => { const s = new Set(bbFoldTokens(x)); return bbFoldTokens(y).some(w => s.has(w)); };
-  if (inter(a.home.name, b.home.name) && inter(a.away.name, b.away.name)) return 1;
-  if (inter(a.home.name, b.away.name) && inter(a.away.name, b.home.name)) return -1;
+  const ta = Date.parse(a.time), tb = Date.parse(b.time), known = Number.isFinite(ta) && Number.isFinite(tb);
+  if (known && Math.abs(ta - tb) > 3 * 3600e3) return 0;
+  const close = known && Math.abs(ta - tb) <= 20 * 60e3;
+  const ok = (h, w) => (h >= 1 && w >= 1) || (close && Math.max(h, w) === 2);
+  if (ok(bbSideLevel(a.home.name, b.home.name), bbSideLevel(a.away.name, b.away.name))) return 1;
+  if (ok(bbSideLevel(a.home.name, b.away.name), bbSideLevel(a.away.name, b.home.name))) return -1;
   return 0;
 }
 // base: SportScore satırları; extras: [{label, list}] öncelik sırasıyla. Dönüş: birleşik satırlar + kaynak özeti.

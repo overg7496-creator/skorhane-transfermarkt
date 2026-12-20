@@ -101,6 +101,25 @@ if (S === 'A') {           // SportScore çalışıyor
   ssRows = [ss(11, 'NBA', 'USA', 'Utah Jazz', 'Denver Nuggets', '2026-12-18T02:00:00+00:00'), ss(12, 'NBA', 'USA', 'Utah Jazz', 'Denver Nuggets', '2026-12-18T02:30:00+00:00')];
   const { b } = await get('date=' + D);
   out.r = { jazz: rowOf(b, 'Utah Jazz'), espn: b.sources.ESPN };
+} else if (S === 'H') {    // canlı 20 Ara ad biçimleri: API-Basketball kısa okul adı ↔ ESPN "okul + takma ad"; kadın takımı erkeklerle eşleşmez
+  SS_USED = 8400;
+  const T = '2026-12-18T00:30:00Z';
+  for (const k of Object.keys(ESPN)) delete ESPN[k];
+  ESPN['mens-college-basketball|20261217'] = [
+    espnEv(701, T, 'USC Trojans', 'Jacksonville Dolphins', 'post', 'STATUS_FINAL', 2, '0.0', '97', '52'),
+    espnEv(702, T, 'Ole Miss Rebels', 'NC State Wolfpack', 'post', 'STATUS_FINAL', 2, '0.0', '84', '66'),
+    espnEv(703, T, 'San Diego State Aztecs', 'BYU Cougars', 'post', 'STATUS_FINAL', 2, '0.0', '70', '69'),
+    espnEv(704, T, 'UT Rio Grande Valley Vaqueros', 'Stephen F. Austin Lumberjacks', 'post', 'STATUS_FINAL', 2, '0.0', '74', '70'),
+    espnEv(705, T, 'Louisiana Tech Bulldogs', 'App State Mountaineers', 'post', 'STATUS_FINAL', 2, '0.0', '47', '51'),
+    espnEv(706, T, 'Duke Blue Devils', 'Texas Longhorns', 'in', 'STATUS_IN_PROGRESS', 2, '3:00', '40', '38'),
+    espnEv(707, T, 'Washington Huskies', 'Baylor Bears', 'post', 'STATUS_FINAL', 2, '0.0', '70', '79'),
+    espnEv(708, T, 'Washington State Cougars', 'Seattle U Redhawks', 'post', 'STATUS_FINAL', 2, '0.0', '48', '78')];
+  const g = (id, h, a, hs, as, st = 'FT', league = 'NCAA') => ({ id, date: '2026-12-18T03:30:00+03:00', status: { short: st, timer: null }, league: { name: league, logo: '' }, country: { name: 'USA' }, teams: { home: { name: h, logo: '' }, away: { name: a, logo: '' } }, scores: { home: { total: hs }, away: { total: as } } });
+  ABK.length = 0;
+  ABK.push(g(1, 'USC', 'Jacksonville Dolphins', 97, 52), g(2, 'Ole Miss', 'NC State', 84, 66), g(3, 'San Diego State', 'Brigham Young', 70, 69), g(4, 'UTRGV', 'Stephen F. Austin', 74, 70),
+    g(5, 'Louisiana Tech', 'Appalachian State', 47, 51), g(6, 'Duke W', 'Texas Longhorns W', 80, 84, 'FT', 'NCAA Women'), g(7, 'Washington', 'Baylor', 70, 79), g(8, 'Seattle', 'Washington State', 78, 48));
+  const { b } = await get('date=' + D);
+  out.r = { count: b.count, abk: b.sources['API-Basketball'], rows: (b.items || []).map(i => [i.id, i.src, i.home.name, i.away.name, i.home.score, i.away.score]) };
 } else if (S === 'G') {    // üç kaynak da kapalı → veri uydurulmaz, kota notu döner
   SS_USED = 8400; ABK_USED = 90;
   const orig = globalThis.fetch; globalThis.fetch = async (u, i) => /espn\.com/.test(String(u && u.url || u)) ? new Response('x', { status: 503 }) : orig(u, i);
