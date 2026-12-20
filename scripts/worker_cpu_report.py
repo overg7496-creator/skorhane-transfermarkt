@@ -66,7 +66,7 @@ def telemetry(now):
         body = {"queryId": qid, "timeframe": {"from": frm, "to": to}, "view": "calculations", "limit": 200,
                 "parameters": {"datasets": ["cloudflare-workers"], "filters": flt + filters,
                                "calculations": [{"operator": "count", "alias": "n"},
-                                                {"operator": "p50", "key": "$workers.cpuTimeMs", "keyType": "number", "alias": "p50"},
+                                                {"operator": "median", "key": "$workers.cpuTimeMs", "keyType": "number", "alias": "p50"},
                                                 {"operator": "p99", "key": "$workers.cpuTimeMs", "keyType": "number", "alias": "p99"},
                                                 {"operator": "max", "key": "$workers.cpuTimeMs", "keyType": "number", "alias": "max"},
                                                 {"operator": "sum", "key": "$workers.cpuTimeMs", "keyType": "number", "alias": "sum"}],
