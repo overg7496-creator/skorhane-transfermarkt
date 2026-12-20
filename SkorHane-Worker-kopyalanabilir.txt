@@ -1275,7 +1275,7 @@ async function wikidataPlayerBio(nameIn, bornIn) {
 // Kimlik: Wikidata'da "futbol kulübü" (P31 = Q476028) kaydı; ad Pitch ad varyantlarıyla eşleşmeli, lig kodundan gelen ülke
 // (P17) tutmalı. Birden fazla aday kalırsa veri gösterilmez (yanlış kulübe kupa yazılmaz).
 const WD_CLUB = "Q476028";
-async function wikidataClubEntity(nameIn, countryIn) {
+async function wikidataClubEntity(nameIn, countryIn, strict = false) {
   const name = String(nameIn || "").trim().slice(0, 80), country = pitchNorm(countryIn || "");
   wikidataClubEntity.lastDebug = null;
   if (name.length < 2) return null;
@@ -1283,11 +1283,14 @@ async function wikidataClubEntity(nameIn, countryIn) {
     getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P31=" + WD_CLUB, srlimit: "10", srnamespace: "0" }), 2).catch(() => null),
     getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name, language: "tr", uselang: "tr", type: "item", limit: "10" }), 2).catch(() => null)
   ]);
+  // Madde 8: strict çağrıda iki arama birden ağ hatasıyla düşerse "kulüp yok" denmez (yanıt 1 gün önbelleğe girerdi); hata fırlatılır.
+  if (strict && !full && !prefix) throw new Error("Wikidata yanıt vermedi");
   const ids = [...new Set([...((full && full.query && full.query.search) || []).map(x => x.title), ...((prefix && prefix.search) || []).map(x => x.id)].filter(x => /^Q\d+$/.test(x)))].slice(0, 20);
   if (!ids.length) return null;
   const ents = await wdEntities(ids, "labels|claims|sitelinks|aliases");
-  // Futbol kulübü (Q476028) ya da çok branşlı spor kulübü (Q847017; ör. bazı Türk kulüpleri) kabul edilir.
-  const clubs = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").some(x => x === WD_CLUB || x === "Q847017"));
+  // Futbol kulübü (Q476028), çok branşlı spor kulübü (Q847017; ör. bazı Türk kulüpleri) ya da "erkek futbol takımı" (Q103229495;
+  // Madde 8 canlı: FC Barcelona Q7156'nın türü yalnız bu, Q476028 değil — önceden Barcelona hiç eşleşmiyordu) kabul edilir.
+  const clubs = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").some(x => x === WD_CLUB || x === "Q847017" || x === "Q103229495"));
   const names = e => [e.labels && e.labels.tr && e.labels.tr.value, e.labels && e.labels.en && e.labels.en.value, ...((e.aliases && e.aliases.en) || []).map(a => a.value), ...((e.aliases && e.aliases.tr) || []).map(a => a.value)].filter(Boolean);
   const clubKey = v => pitchNorm(String(v || "").replace(/\([^)]*\)/g, " ")).split(" ").filter(w => w && !/^(fc|sk|jk|fk|cf|afc|sc|ac|as|ss|cd|ud|sd|rc|rcd|club|clube|de|del|futbol|football|calcio|spor|kulubu|a|s|k|sa|ssc|bk|if|ff)$/.test(w)).join(" ");
   const key = clubKey(name);
@@ -9013,6 +9016,270 @@ async function tmMatchAbsences(env, options={}) {
     homeMatched:!!homeKey,awayMatched:!!awayKey,
     message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":homeKey&&awayKey?"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı.":"Bir takımın Transfermarkt kadrosu eşleştirilemedi."
   };
+}
+// ---------- Madde 8 (20 Ara): ikili rekabet için Wikipedia/Wikidata yedeği ----------
+// Birincil kaynaklar (PitchAPI gömülü H2H, senkronize Transfermarkt maç kayıtları) yalnız yakın dönemi ya da aktarılmış sezonları
+// kapsıyor; büyük rekabetlerde tüm zamanların özeti yoktu. Kurallar:
+//  1) İki takım Wikidata'da futbol kulübü olarak doğrulanır (wikidataClubEntity: ad + ülke + tür). Biri doğrulanamazsa aranmaz.
+//  2) Rekabet maddesi Wikidata'dan bulunur: "katılan takım" (P1923) iki kulübü birden içeren ve türü rekabet/derbi olan kayıt.
+//     Wikidata'da P1923 yoksa (canlı: Beşiktaş–Galatasaray Q2900591) İngilizce Wikipedia araması yapılır; aday yalnız Wikidata
+//     türü rekabet/derbi, sporu futbol ve başlığı iki kulübün adını birden içeriyorsa kabul edilir.
+//  3) Bölümler parça parça okunur: önce bölüm listesi, sonra yalnız aday bölümler (Head-to-head > Matches summary > Statistics)
+//     sırayla ve ilk okunabilir tabloda durulur. Her bölüm ayrı önbelleğe alınır; sonuç kalıcı önbellekte 7 gün tutulur.
+//  4) Tablo sütunları ancak iki takımın adı (ya da tek anlamlı kısaltması, ör. RMA/BAR) başlıkta bulunursa taraflara bağlanır;
+//     taraf belirsizse tablo kullanılmaz (bir takımın galibiyeti diğerine yazılmaz). Sayı olmayan hücre 0 değil "yok" sayılır.
+//     Galibiyet + beraberlik + mağlubiyet maç sayısını tutmayan satır atılır. Toplam satırları kaynakta yazdığı gibi alınır, satırlar
+//     toplanarak yeni toplam üretilmez (canlı: Beşiktaş–Galatasaray tablosunda alt toplamların toplamı ana toplamı tutmuyor).
+//  5) Birincil kaynakla birleştirilmez (çifte sayım yok); ekranda ayrı "Tüm zamanlar · Wikipedia" bloğu olarak, kaynak, tablo
+//     tarihi ve son düzenleme tarihiyle gösterilir. Birincil kaynağın maç sayısı Wikipedia toplamından büyükse birincil kazanır.
+const WD_RIVALRY_TYPES = ["Q3246109", "Q40434727", "Q63981919", "Q13406554"];
+const WD_FOOTBALL = "Q2736";
+const H2H_WIKI_UA = { "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" };
+const H2H_EN_MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+function wikiEnDateIso(s) {
+  const t = String(s || "").trim();
+  let m = t.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/); if (m && H2H_EN_MONTHS[m[2].toLowerCase()]) return m[3] + "-" + String(H2H_EN_MONTHS[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  m = t.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/); if (m && H2H_EN_MONTHS[m[1].toLowerCase()]) return m[3] + "-" + String(H2H_EN_MONTHS[m[1].toLowerCase()]).padStart(2, "0") + "-" + m[2].padStart(2, "0");
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : "";
+}
+function wikiSplitTop(s, seps) {
+  // [[...]] ve {{...}} içindeki ayraçlara dokunmadan böler.
+  const out = []; let depthL = 0, depthT = 0, cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const two = s.slice(i, i + 2);
+    if (two === "[[") { depthL++; cur += two; i++; continue; }
+    if (two === "]]" && depthL) { depthL--; cur += two; i++; continue; }
+    if (two === "{{") { depthT++; cur += two; i++; continue; }
+    if (two === "}}" && depthT) { depthT--; cur += two; i++; continue; }
+    if (!depthL && !depthT && seps.includes(two)) { out.push(cur); cur = ""; i++; continue; }
+    cur += s[i];
+  }
+  out.push(cur); return out;
+}
+function wikiTextClean(v) {
+  let s = String(v || "").replace(/<ref[^>]*\/>/gi, "").replace(/<ref[\s\S]*?<\/ref>/gi, "").replace(/<!--[\s\S]*?-->/g, "");
+  for (let i = 0; i < 4; i++) s = s
+    .replace(/\{\{\s*(?:efn|efn-[a-z]+|refn|sfn|cn|citation needed|note|ref|r)\b[^{}]*\}\}/gi, "")
+    .replace(/\{\{\s*sort\s*\|[^{}|]*\|([^{}|]*)\}\}/gi, "$1")
+    .replace(/\{\{\s*(?:nowrap|small|nobold|abbr|tooltip|sup)\s*\|([^{}|]*)(?:\|[^{}]*)?\}\}/gi, "$1")
+    .replace(/\{\{[^{}]*\}\}/g, "");
+  return s.replace(/\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, "$1").replace(/\[https?:\/\/\S+\s+([^\]]*)\]/g, "$1").replace(/'{2,}/g, "")
+    .replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
+function wikiCell(raw, head) {
+  // "öznitelikler | içerik": tek | ayracı, [[..|..]] dışında ve sol taraf öznitelik gibiyse.
+  let attrs = "", content = raw;
+  let depthL = 0, depthT = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const two = raw.slice(i, i + 2);
+    if (two === "[[") { depthL++; i++; continue; } if (two === "]]") { depthL = Math.max(0, depthL - 1); i++; continue; }
+    if (two === "{{") { depthT++; i++; continue; } if (two === "}}") { depthT = Math.max(0, depthT - 1); i++; continue; }
+    if (!depthL && !depthT && raw[i] === "|" && raw[i + 1] !== "|") { const left = raw.slice(0, i); if (/=|^\s*$/.test(left) && !/\[\[|\{\{/.test(left)) { attrs = left; content = raw.slice(i + 1); } break; }
+  }
+  const num = re => { const m = attrs.match(re); return m ? Math.max(1, Math.min(30, Number(m[1]) || 1)) : 1; };
+  return { head, text: wikiTextClean(content), colspan: num(/colspan\s*=\s*"?(\d+)/i), rowspan: num(/rowspan\s*=\s*"?(\d+)/i) };
+}
+function wikitextTables(text) {
+  const out = []; let depth = 0, cur = null;
+  for (const ln of String(text || "").split("\n")) {
+    const t = ln.trim();
+    if (t.startsWith("{|")) { depth++; if (depth === 1) { cur = []; continue; } }
+    if (t.startsWith("|}")) { depth = Math.max(0, depth - 1); if (depth === 0 && cur) { out.push(cur); cur = null; continue; } }
+    if (depth === 1 && cur) cur.push(ln);
+  }
+  return out;
+}
+function wikitextGrid(lines) {
+  const rows = []; let row = null;
+  const push = () => { if (row && row.length) rows.push(row); };
+  for (const raw of lines) {
+    const t = raw.trim(); if (!t) continue;
+    if (t.startsWith("|-")) { push(); row = []; continue; }
+    if (t.startsWith("|+")) continue;
+    if (!row) row = [];
+    if (t[0] === "!" || t[0] === "|") {
+      const head = t[0] === "!";
+      for (const p of wikiSplitTop(t.slice(1), head ? ["!!", "||"] : ["||"])) row.push(wikiCell(p, head));
+    } else if (row.length) row[row.length - 1].text = (row[row.length - 1].text + " " + wikiTextClean(t)).trim();
+  }
+  push();
+  // colspan / rowspan açılımı
+  const grid = [], carry = [];
+  for (const r of rows) {
+    const out = []; let col = 0;
+    const fill = () => { while (carry[col] && carry[col].left > 0) { out[col] = carry[col].cell; carry[col].left--; col++; } };
+    for (const c of r) { fill(); for (let k = 0; k < c.colspan; k++) { out[col] = c; if (c.rowspan > 1) carry[col] = { left: c.rowspan - 1, cell: c }; col++; } }
+    fill(); grid.push(out);
+  }
+  return grid;
+}
+const h2hNum = v => { const s = String(v == null ? "" : v).replace(/[\s,]/g, ""); return /^\d{1,5}$/.test(s) ? Number(s) : null; };
+function h2hClubKeys(names) {
+  const strip = v => pitchNorm(String(v || "").replace(/\([^)]*\)/g, " ")).split(" ").filter(w => w && !/^(fc|sk|jk|fk|cf|afc|sc|ac|as|ss|cd|ud|sd|rc|rcd|club|clube|de|del|futbol|football|calcio|spor|kulubu|a|s|k|sa|ssc|bk|if|ff|the)$/.test(w)).join(" ");
+  return [...new Set(names.map(strip).filter(k => k.length >= 3))];
+}
+// Sütun başlığının hangi takıma ait olduğu: tam ad anahtarı geçiyorsa o takım; geçmiyorsa 2–4 büyük harfli kısaltma, yalnız bir
+// takımın adında sırasıyla bulunuyorsa (RMA → real madrid, BAR → barcelona). İki takım da tutarsa ya da hiçbiri tutmazsa belirsiz.
+function h2hSideOfLabel(label, keysA, keysB) {
+  const n = " " + pitchNorm(label) + " ";
+  const hit = keys => keys.some(k => n.includes(" " + k + " "));
+  const a = hit(keysA), b = hit(keysB);
+  if (a !== b) return a ? "a" : "b";
+  if (a && b) return null;
+  const code = (String(label).match(/\b[A-Z]{2,4}\b/g) || []).filter(c => !/^(GP|GF|GA|PLD|TOT|ALL|PTS)$/.test(c));
+  if (code.length !== 1) return null;
+  const sub = (c, k) => { const s = k.replace(/\s+/g, ""); let i = 0; for (const ch of c.toLowerCase()) { i = s.indexOf(ch, i); if (i < 0) return false; i++; } return s[0] === c[0].toLowerCase(); };
+  const ca = keysA.some(k => sub(code[0], k)), cb = keysB.some(k => sub(code[0], k));
+  return ca !== cb ? (ca ? "a" : "b") : null;
+}
+function h2hColKind(label) {
+  const l = pitchNorm(label);
+  if (/\b(home|away|other venue|neutral|venue)\b/.test(l)) return "";
+  if (/\bdraws?\b|beraberlik/.test(l)) return "draws";
+  if (/\bwins?\b|\bwon\b|galibiyet/.test(l)) return "wins";
+  if (/\bgoals?\b|\bgol/.test(l)) return "goals";
+  if (/\bmatch(es)?\b|\bplayed\b|\bgames\b|\bmac\b|^p$|^pld$|^gp$/.test(l)) return "played";
+  return "";
+}
+// Tablo → { columns, rows } (taraflar a/b). Okunamazsa null.
+function h2hWikiTable(lines, keysA, keysB) {
+  const grid = wikitextGrid(lines);
+  const isData = r => r.filter((c, i) => i > 0 && c && !c.head && h2hNum(c.text) != null).length >= 2;
+  const first = grid.findIndex(isData);
+  if (first < 1) return null;
+  const width = Math.max(...grid.map(r => r.length));
+  const heads = grid.slice(0, first);
+  const label = i => [...new Set(heads.map(r => r[i] && r[i].text || "").filter(Boolean))].join(" ");
+  const cols = {};
+  for (let i = 1; i < width; i++) {
+    const l = label(i), kind = h2hColKind(l); if (!kind) continue;
+    const side = kind === "draws" || kind === "played" ? "" : h2hSideOfLabel(l, keysA, keysB);
+    if ((kind === "wins" || kind === "goals") && !side) { if (kind === "wins") return null; continue; }
+    const key = kind + (side ? "_" + side : "");
+    if (cols[key] != null) { if (kind === "wins") return null; continue; }
+    cols[key] = i;
+  }
+  if (cols.wins_a == null || cols.wins_b == null || cols.draws == null) return null;
+  const rows = [];
+  for (const r of grid.slice(first)) {
+    const lab = String(r[0] && r[0].text || "").trim(); if (!lab || lab.length > 80) continue;
+    const v = k => cols[k] == null ? null : h2hNum(r[cols[k]] && r[cols[k]].text);
+    const row = { label: lab, played: v("played"), winsA: v("wins_a"), draws: v("draws"), winsB: v("wins_b"), goalsA: v("goals_a"), goalsB: v("goals_b") };
+    if (row.winsA == null || row.draws == null || row.winsB == null) continue;
+    const sum = row.winsA + row.draws + row.winsB;
+    if (row.played != null && row.played !== sum) continue;           // kendi içinde tutarsız satır gösterilmez
+    if (row.played == null) { row.played = sum; row.playedDerived = true; }
+    rows.push(row);
+  }
+  return rows.length ? { rows, hasGoals: cols.goals_a != null && cols.goals_b != null } : null;
+}
+function h2hWikiShape(rows) {
+  const L = r => pitchNorm(r.label);
+  const grand = [...rows].reverse().find(r => /^(total|all matches|overall|grand total|toplam|all|totals)$/.test(L(r)));
+  const official = rows.find(r => /total official|all competitions|official matches|competitive matches|total competitive|resmi/.test(L(r)));
+  const isSub = r => /^(total|all|toplam)\b/.test(L(r)) || r === official || r === grand;
+  const comps = rows.filter(r => !isSub(r));
+  return { total: grand || null, official: official && official !== grand ? official : null, competitions: comps.slice(0, 16) };
+}
+function h2hWikiAsOf(text) {
+  const t = String(text || "");
+  const m = t.match(/\{\{\s*updated\s*\|\s*([^}|]+)/i) || t.match(/as of\s+([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4}|[A-Za-z]+\s+[0-9]{1,2},?\s+[0-9]{4})/i);
+  return m ? wikiEnDateIso(m[1]) : "";
+}
+async function wikiRawSection(title, index) {
+  return (await cached("wiki-raw:v1:" + title + ":" + index, async () => {
+    const r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw&section=" + index, { headers: H2H_WIKI_UA, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error("Wikipedia HTTP " + r.status);
+    return { body: (await r.text()).slice(0, 200000), ttl: 21600 };
+  })).body;
+}
+async function h2hWikiRivalry(ea, eb) {
+  const types = WD_RIVALRY_TYPES.map(q => "P31=" + q).join("|");
+  const both = "haswbstatement:P1923=" + ea.id + " haswbstatement:P1923=" + eb.id;
+  const j = await getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: both + " haswbstatement:" + types, srlimit: "10", srnamespace: "0" }), 2);
+  let ids = ((j && j.query && j.query.search) || []).map(x => x.title).filter(x => /^Q\d+$/.test(x));
+  if (!ids.length) {
+    // Tür filtresi bazı kayıtlarda tutmayabilir: P1923 ikilisiyle 50 aday alınır, tür aşağıda denetlenir.
+    const j2 = await getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: both, srlimit: "50", srnamespace: "0" }), 2).catch(() => null);
+    ids = ((j2 && j2.query && j2.query.search) || []).map(x => x.title).filter(x => /^Q\d+$/.test(x));
+  }
+  if (ids.length) {
+    const ents = await wdEntities(ids, "claims|sitelinks");
+    const ok = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").some(t => WD_RIVALRY_TYPES.includes(t)) && wdClaimIds(e, "P1923").includes(ea.id) && wdClaimIds(e, "P1923").includes(eb.id) && e.sitelinks && e.sitelinks.enwiki);
+    if (ok.length) return { entity: ok[0], validation: "wikidata-p1923" };
+  }
+  // Yedek: İngilizce Wikipedia araması; aday Wikidata'da rekabet türünde, futbol sporunda ve başlığı iki kulübü de içermeli.
+  const keysA = h2hClubKeys([wdLabel(ea), ea.labels && ea.labels.en && ea.labels.en.value]), keysB = h2hClubKeys([wdLabel(eb), eb.labels && eb.labels.en && eb.labels.en.value]);
+  const nameA = (ea.labels && ea.labels.en && ea.labels.en.value || wdLabel(ea)).replace(/\([^)]*\)/g, "").trim(), nameB = (eb.labels && eb.labels.en && eb.labels.en.value || wdLabel(eb)).replace(/\([^)]*\)/g, "").trim();
+  const s = await getJSON(WIKI + new URLSearchParams({ action: "query", list: "search", srsearch: nameA + " " + nameB + " rivalry", srlimit: "5", srnamespace: "0" }), 2).catch(() => null);
+  const titles = ((s && s.query && s.query.search) || []).map(x => x.title).filter(t => { const n = " " + pitchNorm(t) + " "; return keysA.some(k => n.includes(" " + k + " ")) && keysB.some(k => n.includes(" " + k + " ")); });
+  if (!titles.length) return null;
+  const pp = await getJSON(WIKI + new URLSearchParams({ action: "query", prop: "pageprops", ppprop: "wikibase_item", redirects: "1", titles: titles.join("|") }), 2).catch(() => null);
+  const qids = Object.values((pp && pp.query && pp.query.pages) || {}).map(p => p.pageprops && p.pageprops.wikibase_item).filter(Boolean);
+  if (!qids.length) return null;
+  const ents = await wdEntities(qids, "claims|sitelinks");
+  const ok = qids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P31").some(t => WD_RIVALRY_TYPES.includes(t)) && wdClaimIds(e, "P641").includes(WD_FOOTBALL) && e.sitelinks && e.sitelinks.enwiki
+    && !(wdClaimIds(e, "P1923").length && !(wdClaimIds(e, "P1923").includes(ea.id) && wdClaimIds(e, "P1923").includes(eb.id))));
+  return ok.length ? { entity: ok[0], validation: "wikidata-type+title" } : null;
+}
+const H2H_WIKI_SECTION_ORDER = [/^head[\s-]*to[\s-]*head$/i, /^head[\s-]*to[\s-]*head (record|results|statistics)$/i, /^matches summary$/i, /^(overall )?(record|summary|results summary)$/i, /^statistics$/i, /head[\s-]*to[\s-]*head/i];
+async function h2hWikiFromArticle(title, ea, eb) {
+  const sections = await wikiSectionsList(title);
+  const cand = [];
+  for (const re of H2H_WIKI_SECTION_ORDER) for (const s of sections) {
+    const line = wikiTextClean(s.line || "");
+    if (re.test(line) && !/ranking|women|player|manager|attendance/i.test(line) && !cand.includes(s)) cand.push(s);
+  }
+  const keysA = h2hClubKeys([wdLabel(ea), ea.labels && ea.labels.en && ea.labels.en.value, ea.labels && ea.labels.tr && ea.labels.tr.value, ...((ea.aliases && ea.aliases.en) || []).map(a => a.value)]);
+  const keysB = h2hClubKeys([wdLabel(eb), eb.labels && eb.labels.en && eb.labels.en.value, eb.labels && eb.labels.tr && eb.labels.tr.value, ...((eb.aliases && eb.aliases.en) || []).map(a => a.value)]);
+  const read = [];
+  for (const s of cand.slice(0, 4)) {
+    let text = ""; try { text = await wikiRawSection(title, s.index); } catch (_) { read.push({ section: s.line, error: true }); continue; }
+    read.push({ section: wikiTextClean(s.line) });
+    for (const t of wikitextTables(text)) {
+      const parsed = h2hWikiTable(t, keysA, keysB);
+      if (parsed) return { ...parsed, section: wikiTextClean(s.line), anchor: s.anchor || "", asOf: h2hWikiAsOf(text), read };
+    }
+  }
+  return { rows: [], read };
+}
+async function h2hWiki(env, homeIn, awayIn, code) {
+  const home = String(homeIn || "").trim().slice(0, 100), away = String(awayIn || "").trim().slice(0, 100);
+  const intl = /^(uefa|fifa|afc|caf|conmebol|concacaf|club\.friendly)/i.test(String(code || ""));
+  const meta = META[canonicalPitchLeagueCode(code || "")] || META[code] || null, country = intl || !meta ? "" : meta[3];
+  const resolve = name => cachedPersist(env, "wd-club:v1:" + pitchNorm(name) + ":" + pitchNorm(country), async () => {
+    const e = await wikidataClubEntity(name, country, true);
+    return { body: e ? { id: e.id, labels: e.labels, aliases: e.aliases, en: e.sitelinks && e.sitelinks.enwiki && e.sitelinks.enwiki.title || "" } : { id: "" }, ttl: e ? 30 * 86400 : 86400 };
+  }).then(r => r.body && r.body.id ? r.body : null);
+  const [ea, eb] = await Promise.all([resolve(home), resolve(away)]);
+  const base = { source: "Wikipedia (İngilizce) · Wikidata", license: "CC BY-SA 4.0", fetchedAt: new Date().toISOString() };
+  if (!ea || !eb) return { ...base, available: false, reason: "team-unverified", message: "Takımlardan biri Wikidata'da futbol kulübü olarak doğrulanamadı; Wikipedia rekabet tablosu aranmadı.", teams: { home: ea ? ea.id : "", away: eb ? eb.id : "" } };
+  if (ea.id === eb.id) return { ...base, available: false, reason: "same-team", message: "İki takım aynı Wikidata kaydına eşlendi; tablo gösterilmiyor." };
+  const [qa, qb] = [ea.id, eb.id].sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
+  const pair = await cachedPersist(env, "h2h-wiki:v1:" + qa + ":" + qb, async () => {
+    const A = qa === ea.id ? ea : eb, B = qa === ea.id ? eb : ea;
+    const riv = await h2hWikiRivalry(A, B);
+    if (!riv) return { body: { available: false, reason: "no-rivalry-article", qa, qb }, ttl: 3 * 86400 };
+    const title = riv.entity.sitelinks.enwiki.title;
+    const [tab, rev] = await Promise.all([h2hWikiFromArticle(title, A, B),
+      getJSON(WIKI + new URLSearchParams({ action: "query", prop: "revisions", rvprop: "timestamp|ids", redirects: "1", titles: title }), 2).catch(() => null)]);
+    const page = Object.values((rev && rev.query && rev.query.pages) || {})[0] || {}, r0 = (page.revisions || [])[0] || {};
+    const shaped = tab.rows.length ? h2hWikiShape(tab.rows) : null;
+    const body = { available: !!(shaped && (shaped.total || shaped.official || shaped.competitions.length)), qa, qb, rivalryQid: riv.entity.id, validation: riv.validation,
+      title, section: tab.section || "", url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")) + (tab.anchor ? "#" + encodeURIComponent(tab.anchor) : ""),
+      asOf: tab.asOf || "", lastEdited: r0.timestamp || "", revisionId: r0.revid || null, hasGoals: !!tab.hasGoals, sectionsRead: tab.read, ...(shaped || {}),
+      reason: shaped ? "" : "no-table" };
+    return { body, ttl: body.available ? 7 * 86400 : 86400 };
+  });
+  const b = pair.body || {};
+  if (!b.available) return { ...base, available: false, reason: b.reason || "no-table", rivalryQid: b.rivalryQid || "", title: b.title || "", url: b.url || "",
+    message: b.reason === "no-rivalry-article" ? "Wikipedia'da bu iki takım için doğrulanmış bir rekabet maddesi bulunamadı." : "Rekabet maddesinde iki takıma güvenle bağlanabilen bir ikili rekabet tablosu bulunamadı.", teams: { home: ea.id, away: eb.id } };
+  // Taraf çevirme: tablo qa/qb sırasıyla saklanır; ev sahibi qa değilse a ↔ b yer değiştirir.
+  const flip = ea.id !== b.qa;
+  const side = r => r ? { label: r.label, played: r.played, playedDerived: !!r.playedDerived, homeWins: flip ? r.winsB : r.winsA, draws: r.draws, awayWins: flip ? r.winsA : r.winsB,
+    homeGoals: flip ? r.goalsB : r.goalsA, awayGoals: flip ? r.goalsA : r.goalsB } : null;
+  return { ...base, available: true, title: b.title, section: b.section, url: b.url, asOf: b.asOf, lastEdited: b.lastEdited, revisionId: b.revisionId, validation: b.validation,
+    rivalryQid: b.rivalryQid, teams: { home: ea.id, away: eb.id }, hasGoals: b.hasGoals, total: side(b.total), official: side(b.official), competitions: (b.competitions || []).map(side), cache: pair.state };
 }
 async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
   const home=String(homeName||"").trim(),away=String(awayName||"").trim();
@@ -17451,6 +17718,12 @@ const WORKER_DEF = {
           const body=await tmHeadToHead(env,home,away,season,(q.get("code")||"").trim());
           return {body,ttl:body&&body.transient?12:21600};
         });
+      } else if (p === "/h2h-wiki") {
+        // Madde 8: ikili rekabet için Wikipedia/Wikidata yedeği (birincil kaynakla birleştirilmez; ayrı blok).
+        const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100),code=(q.get("code")||"").trim().slice(0,40);
+        if(!home||!away)return json({error:"İki takım adı gerekli."},400);
+        const body=await h2hWiki(env,home,away,code).catch(e=>({available:false,reason:e&&e.quota?"quota":"transient",transient:!(e&&e.quota),message:e&&e.quota?String(e.message):"Wikipedia şu anda yanıt vermedi; daha sonra yeniden denenecek."}));
+        res={body,state:body.transient?"MISS":"STATIC",left:(body.transient?60:body.available?21600:3600)*1000};
       } else if (p === "/iddaa-odds") {
         const home=(q.get("home")||"").trim().slice(0,100),away=(q.get("away")||"").trim().slice(0,100),date=(q.get("date")||"").trim(),status=(q.get("status")||"NS").trim().toUpperCase(),code=(q.get("code")||"").trim().slice(0,30);
         if(!home||!away||!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({error:"İddaa maçı için ev/deplasman adı veya tarih geçersiz."},400);
