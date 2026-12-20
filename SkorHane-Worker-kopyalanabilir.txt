@@ -16102,11 +16102,8 @@ async function siteSitemap(ctx) {
   for (const d of [-1, 1]) add("/maclar/" + siteTrDate(Date.now() + d * 86400e3), "hourly", "0.6");
   add("/ligler", "weekly", "0.7"); add("/merkez", "weekly", "0.5"); add("/merkez/fifa", "monthly", "0.5"); add("/merkez/uefa", "weekly", "0.5");
   for (const l of lg.byCode.values()) add("/lig/" + l.slug, "daily", SITE_NAV.includes(l.code) ? "0.9" : "0.4");
-  // Takım ve maç adresleri yalnız öne çıkan ligler için (önbellekteki puan durumu ve günün ana listesi; ek sağlayıcı isteği gerekmez).
-  const tops = SITE_NAV.filter(c => !/^uefa\./.test(c)).slice(0, 9);
-  const [fx, ...tables] = await Promise.all([siteApi(ctx, "/fixtures?date=" + today + "&part=0&size=20"), ...tops.map(c => siteApi(ctx, "/standings?league=" + encodeURIComponent(c)))]);
-  tables.forEach((t, i) => { const L = lg.byCode.get(tops[i]); for (const tb of (t.body && t.body.tables) || []) for (const r of tb.rows || []) { const p = siteTeamPath(L, r.team && r.team.name); if (p) add(p, "daily", "0.6"); } });
-  for (const m of (fx.body && fx.body.response) || []) { const p = siteMatchPath(m.league && m.league.code, m); if (p) add(p, "hourly", "0.7"); }
+  // Sitemap yanıtı dış API/lig verilerine bağlı değildir: Google her istekte hızlı, kararlı XML alır.
+  // Takım ve maç sayfaları lig ve maç listelerindeki normal bağlantılardan keşfedilir.
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...new Set(urls)].join("")}</urlset>`;
   return new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
 }

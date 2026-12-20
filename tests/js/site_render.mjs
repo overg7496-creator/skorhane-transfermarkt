@@ -50,7 +50,13 @@ for (const [k, p] of Object.entries(pages)) {
     desc: g(/<meta name="description" content="([^"]*)"/).length, ld, rows: (body.match(/data-row/g) || []).length, links: (body.match(/<a /g) || []).length,
     bad: /\bundefined\b|\bNaN\b|\[object Object\]/.test(body.replace(/<script[\s\S]*?<\/script>/g, '')), noindex: /noindex/.test(body), live: /<body data-live/.test(body), bytes: body.length, api: apiCalls.slice() };
   if (outDir && body && /html/.test(out[k].type)) { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, k + '.html'), body); }
-  if (k === 'sitemap') out[k].urls = (body.match(/<loc>/g) || []).length, out[k].hasMatch = body.includes('/mac/super-lig/2026-12-19/konyaspor-eyupspor') || body.includes('/mac/'), out[k].hasTeam = body.includes('/takim/super-lig/galatasaray');
+  if (k === 'sitemap') {
+    out[k].urls = (body.match(/<loc>/g) || []).length;
+    out[k].hasMatch = body.includes('/mac/super-lig/2026-12-19/konyaspor-eyupspor') || body.includes('/mac/');
+    out[k].hasTeam = body.includes('/takim/super-lig/galatasaray');
+    out[k].xml = body.startsWith('<?xml version="1.0" encoding="UTF-8"?>') &&
+      body.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && body.includes('</urlset>');
+  }
   if (k === 'robots') out[k].text = body;
   // Görünen takım adları uygulamadaki gibi Türkçeleşir (kaynak "Eyupspor", "Istanbul Basaksehir"); adresler özgün adla kalır.
   if (k === 'matches') out[k].names = { tr: body.includes('>Eyüpspor<') && body.includes('>İstanbul Başakşehir<'), raw: />Eyupspor<|>Istanbul Basaksehir</.test(body), url: body.includes('/mac/super-lig/2026-12-19/konyaspor-eyupspor') };

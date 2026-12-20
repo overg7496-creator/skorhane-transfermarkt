@@ -105,7 +105,7 @@ class SiteRenderTests(unittest.TestCase):
     def test_day_page_stays_within_budget(self):
         self.assertEqual([c for c in self.r["matches"]["api"] if c.startswith("/fixtures")],
                          ["/fixtures?date=2026-12-19&part=0&size=20"])
-        self.assertLessEqual(len(self.r["sitemap"]["api"]), 12)
+        self.assertEqual(self.r["sitemap"]["api"], [], "Sitemap dış API isteği yapmamalı")
 
     def test_search_and_offline_not_indexed(self):
         self.assertTrue(self.r["search"]["noindex"])
@@ -117,7 +117,8 @@ class SiteRenderTests(unittest.TestCase):
         s = self.r["sitemap"]
         self.assertEqual(s["type"], "application/xml")
         self.assertGreater(s["urls"], 50)
-        self.assertTrue(s["hasTeam"])
+        self.assertFalse(s["hasTeam"], "Sitemap dış API'den takım verisi çekmemeli")
+        self.assertTrue(s["xml"], "Geçerli XML bildirimi ve urlset bulunmalı")
 
 
 class SiteStaticFilesTests(unittest.TestCase):
