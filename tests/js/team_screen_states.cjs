@@ -43,6 +43,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   out.olimpia.history = await (async () => { await tabText('Özet'); await page.$eval('#shBody [data-team-lazy="history"]', e => e.scrollIntoView()).catch(() => {}); await page.waitForTimeout(RECORD ? 3000 : 600); return page.$eval('#shBody [data-team-lazy="history"]', e => e.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => 'kart yok'); })();
   await openTeam('Galatasaray', 'tur.1');
   out.gs.before = await page.$eval('#shBody [data-team-lazy="history"]', e => e.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => 'kart yok');
+  out.gs.beforePending = await page.$eval('#shBody [data-team-lazy="history"]', e => !!e.querySelector('.ts3-hist-skel') || /yükleniyor/.test(e.innerText)).catch(() => false);
   await page.$eval('#shBody [data-team-lazy="history"]', e => e.scrollIntoView()).catch(() => {});
   await page.waitForTimeout(RECORD ? 4000 : 1200);
   out.gs.after = await page.$eval('#shBody [data-team-lazy="history"]', e => e.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => 'kart yok');
