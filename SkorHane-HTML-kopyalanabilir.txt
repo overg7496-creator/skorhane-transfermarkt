@@ -7,6 +7,7 @@ my.tmLeagueData.hasSupabaseLeaderboardData===true
 
 <html lang="tr">
 <head>
+<meta name="google-site-verification" content="NZo7MqTLaUKaKNljYxVi7_bSeygL2lu3Vnjhmgd2crs" />
 <meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
