@@ -314,6 +314,17 @@ body.drawer-open{overflow:hidden}
 .h2h-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px}
 .h2h-summary>div{text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 4px}
 .h2h-summary b{display:block;font-size:22px}.h2h-summary small{color:var(--mut);font-size:10px}
+.h2h-wiki{margin:14px 12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.h2h-wiki-note{padding:12px 14px;color:var(--mut);font-size:12px;line-height:1.45}
+.h2h-wiki-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:12px 14px 0}.h2h-wiki-h b{font-size:15px}.h2h-wiki-h span{color:var(--mut);font-size:11px;text-align:right}
+.h2h-wiki .h2h-wiki-sum{padding:10px 12px 4px}.h2h-wiki .h2h-wiki-sum>div{background:transparent}
+.h2h-wiki-line{padding:4px 14px;font-size:12px;color:var(--mut);overflow-wrap:anywhere}.h2h-wiki-line b{color:var(--txt,inherit);font-weight:600}
+.h2h-wiki-comps{margin:6px 12px 0;border-top:1px solid var(--line)}.h2h-wiki-comps summary{cursor:pointer;padding:10px 2px;font-size:13px;font-weight:600;min-height:24px}
+.h2h-wiki-comps>small{display:block;color:var(--mut);font-size:10px;padding:6px 2px 4px}
+.h2h-wiki-tr{display:grid;grid-template-columns:minmax(0,1fr) 40px 34px 34px 34px;gap:4px;padding:6px 2px;border-bottom:1px solid var(--line);font-size:12px;align-items:center}
+.h2h-wiki-tr span{text-align:center;font-variant-numeric:tabular-nums}.h2h-wiki-tr span:first-child{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h2h-wiki-th{color:var(--mut);font-size:11px;font-weight:600}
+.h2h-wiki-src{padding:10px 14px 12px;font-size:11px;color:var(--mut);line-height:1.5;overflow-wrap:anywhere}.h2h-wiki-src a{color:var(--acc,#22c55e)}
 .metric-pills{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;scrollbar-width:none}
 .metric-pills button{font-size:11px;padding:7px 10px}
 .weekbar select{max-width:190px}
@@ -5060,7 +5071,35 @@ function hasMatchH2HData(value){
   const finishedRows=rows.some(x=>{if(!x||x.finished===false)return false;const s=x.score||x.scores||x.result||{};const sh=x.score_home??x.home_score??s.home??s.home_score;const sa=x.score_away??x.away_score??s.away??s.away_score;return sh!=null&&sa!=null&&sh!==''&&sa!=='';});
   return !!(summary||finishedRows);
 }
+// Madde 8 (20 Ara): tüm zamanlar özeti için Wikipedia/Wikidata yedeği. Birincil kaynakla (PitchAPI / Transfermarkt kayıtları)
+// birleştirilmez: ayrı blok, kaynak + tablo tarihi + son düzenleme tarihiyle. Birincil maç sayısı Wikipedia toplamından büyükse
+// tablo eski/çelişkili sayılır ve gösterilmez (birincil kaynak kazanır). Sayı yoksa "—" yazılır, 0 uydurulmaz.
+const H2H_WIKI_LABELS={'super lig':'Süper Lig','turkish cup':'Türkiye Kupası','turkish super cup':'Türkiye Süper Kupası','istanbul football league':'İstanbul Futbol Ligi','turkish national division':'Millî Küme','turkish federation cup':'Federasyon Kupası','exhibition games':'Hazırlık maçları','friendly / other':'Hazırlık / diğer','friendlies':'Hazırlık maçları','friendly matches':'Hazırlık maçları','league':'Lig','fa cup':'FA Cup','league cup':'Lig Kupası','europa league':'UEFA Avrupa Ligi','uefa europa league':'UEFA Avrupa Ligi','uefa champions league':'UEFA Şampiyonlar Ligi','champions league':'UEFA Şampiyonlar Ligi','charity shield':'Community Shield','play-offs':'Play-off','la liga':'LaLiga','copa del rey':'İspanya Kral Kupası','supercopa de espana':'İspanya Süper Kupası','copa de la liga':'İspanya Lig Kupası','total official matches':'Resmî maçlar','all competitions':'Resmî maçlar','all matches':'Tüm maçlar','total':'Toplam'};
+function h2hWikiLabel(l){const k=String(l||'').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').trim();return H2H_WIKI_LABELS[k]||String(l||'');}
+function h2hWikiDate(iso){const d=new Date(String(iso||'').slice(0,10)+'T12:00:00Z');return Number.isNaN(d.getTime())?'':d.toLocaleDateString('tr-TR',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'});}
+function h2hWikiHTML(m,view,primaryTotal){
+  if(!view)return '';
+  const w=view.h2hWiki;
+  if(!w)return view.h2hWikiLoading?'<div class="h2h-wiki h2h-wiki-note" data-h2h-wiki="loading">Tüm zamanlar özeti Wikipedia’da kontrol ediliyor…</div>':'';
+  if(!w.available)return primaryTotal||!w.message?'':`<div class="h2h-wiki h2h-wiki-note" data-h2h-wiki="none">${esc(w.message)}</div>`;
+  const head=w.total||w.official;if(!head&&!(w.competitions||[]).length)return '';
+  if(head&&primaryTotal&&head.played!=null&&primaryTotal>head.played)return `<div class="h2h-wiki h2h-wiki-note" data-h2h-wiki="suppressed">Wikipedia tablosu (${head.played} maç) birincil kaynaktaki ${primaryTotal} karşılaşmadan az; güncel olmadığı için gösterilmiyor.</div>`;
+  const n=v=>v==null?'—':esc(String(v));
+  const hn=esc(m.teams.home.name),an=esc(m.teams.away.name);
+  const box=r=>`<div class="h2h-summary h2h-wiki-sum"><div><b>${n(r.homeWins)}</b><small>${hn} galibiyet</small></div><div><b>${n(r.draws)}</b><small>Beraberlik</small></div><div><b>${n(r.awayWins)}</b><small>${an} galibiyet</small></div></div>`;
+  const line=r=>`${n(r.played)} maç${r.playedDerived?' (galibiyet + beraberlik toplamı)':''}${r.homeGoals!=null&&r.awayGoals!=null?' · Goller '+n(r.homeGoals)+'–'+n(r.awayGoals):''}`;
+  const headLabel=head?(w.total&&w.official?'Tüm maçlar (hazırlık dahil)':h2hWikiLabel(head.label)):'';
+  const off=w.total&&w.official?`<div class="h2h-wiki-line"><b>Resmî maçlar:</b> ${line(w.official)} · ${n(w.official.homeWins)}–${n(w.official.draws)}–${n(w.official.awayWins)}</div>`:'';
+  const comps=(w.competitions||[]).length?`<details class="h2h-wiki-comps"><summary>Turnuvalara göre (${w.competitions.length})</summary><div class="h2h-wiki-tbl" role="table"><div class="h2h-wiki-tr h2h-wiki-th" role="row"><span role="columnheader">Turnuva</span><span role="columnheader">Maç</span><span role="columnheader" title="${hn}">G</span><span role="columnheader">B</span><span role="columnheader" title="${an}">G</span></div>${w.competitions.map(r=>`<div class="h2h-wiki-tr" role="row"><span role="cell">${esc(h2hWikiLabel(r.label))}</span><span role="cell">${n(r.played)}</span><span role="cell">${n(r.homeWins)}</span><span role="cell">${n(r.draws)}</span><span role="cell">${n(r.awayWins)}</span></div>`).join('')}</div><small>G: ${hn} / ${an} galibiyeti · B: beraberlik</small></details>`:'';
+  const dates=[w.asOf?'tablo tarihi '+h2hWikiDate(w.asOf):'',w.lastEdited?'son düzenleme '+h2hWikiDate(w.lastEdited):''].filter(Boolean).join(' · ');
+  return `<section class="h2h-wiki" data-h2h-wiki="ok"><div class="h2h-wiki-h"><b>Tüm zamanlar</b><span>${esc(headLabel)}</span></div>${head?box(head)+`<div class="h2h-wiki-line">${line(head)}</div>`:''}${off}${comps}<div class="h2h-wiki-src">Kaynak: <a href="${esc(w.url||'')}" target="_blank" rel="noopener">Wikipedia — ${esc(w.title||'')}${w.section?', “'+esc(w.section)+'”':''}</a>${dates?' · '+esc(dates):''} · CC BY-SA 4.0. Bu sayılar yukarıdaki maç listesine eklenmez.</div></section>`;
+}
 function pitchH2HHTML(m,override){
+  const out=pitchH2HHTMLPrimary(m,override);
+  if(override&&override.h2hLoading&&!override.h2h)return out;
+  return out+h2hWikiHTML(m,override,Number(override&&override.h2hPrimaryTotal)||0);
+}
+function pitchH2HHTMLPrimary(m,override){
   if(override&&override.h2hLoading&&!override.h2h)return '<div class="empty">İkili rekabet kayıtları kontrol ediliyor…</div>';
   if(override&&override.h2hError&&!override.h2h&&!hasMatchH2HData(m&&m.pitch&&m.pitch.h2h))return `<div class="h2h-empty"><b>${esc(m.teams.home.name)} – ${esc(m.teams.away.name)}</b><p>Geçmiş maç verisi şu anda doğrulanamadı. Bağlantı düzeldiğinde yeniden kontrol edilecek.</p></div>`;
   const savedH2H=override&&override.h2h;
@@ -5073,6 +5112,7 @@ function pitchH2HHTML(m,override){
   const norm=x=>playerNameKey(x||'');let hw=Number(h.home_wins)||0,dr=Number(h.draws)||0,aw=Number(h.away_wins)||0;
   if(h.home_wins==null||h.draws==null||h.away_wins==null){hw=0;dr=0;aw=0;rows.forEach(x=>{const scoreObj=x.score||x.scores||{},shRaw=x.score_home??x.home_score??scoreObj.home,saRaw=x.score_away??x.away_score??scoreObj.away;if(shRaw==null||saRaw==null||shRaw===''||saRaw===''||x.finished===false)return;const sh=Number(shRaw),sa=Number(saRaw);if(!Number.isFinite(sh)||!Number.isFinite(sa))return;const hn=x.home&&x.home.name||x.home_team&&x.home_team.name||'',an=x.away&&x.away.name||x.away_team&&x.away_team.name||'';if(sh===sa)dr++;else if((norm(hn)===norm(m.teams.home.name)&&sh>sa)||(norm(an)===norm(m.teams.home.name)&&sa>sh))hw++;else if((norm(hn)===norm(m.teams.away.name)&&sh>sa)||(norm(an)===norm(m.teams.away.name)&&sa>sh))aw++})}
   const total=Number(h.total_matches)||rows.length;
+  if(override&&typeof override==='object')override.h2hPrimaryTotal=total;
   const cards=rows.map(x=>{const home=x.home&&x.home.name||x.home_team&&x.home_team.name||x.homeTeam&&x.homeTeam.name||'',away=x.away&&x.away.name||x.away_team&&x.away_team.name||x.awayTeam&&x.awayTeam.name||'';const scoreObj=x.score||x.scores||x.result||{},sh=x.score_home??x.home_score??scoreObj.home??scoreObj.home_score,sa=x.score_away??x.away_score??scoreObj.away??scoreObj.away_score;const score=sh==null||sa==null?'—':`${sh} - ${sa}`;const date=x.time_utc||x.date||x.match_date||x.kickoff;const d=date?new Date(date):null;return `<div class="h2h-row"><div class="h2h-team">${esc(home)}<small>${d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('tr-TR'):''}</small></div><div class="h2h-score">${esc(score)}</div><div class="h2h-team away">${esc(away)}</div></div>`}).join('');
   return `<div class="h2h-summary"><div><b>${hw}</b><small>${esc(m.teams.home.name)} galibiyet</small></div><div><b>${dr}</b><small>Beraberlik</small></div><div><b>${aw}</b><small>${esc(m.teams.away.name)} galibiyet</small></div></div><div class="pitch-source-note">Toplam ${total} karşılaşma${override&&override.h2hSource?' · Kaynak: '+esc(override.h2hSource):''}</div>${cards||'<div class="empty">Geçmiş maçların skor listesi kaynakta bulunmuyor.</div>'}`;
 }
@@ -5147,6 +5187,26 @@ function luHTMLInner(m){
   const benchSection=side=>{if(!side)return '';const bench=Array.isArray(side.substitutes)?side.substitutes:[];const manager=side.coach&&side.coach.name||'Teknik direktör bilgisi yok',managerPhoto=String(side.coach&&(side.coach.photo||side.coach.image_url||side.coach.imageUrl)||''),safeManagerPhoto=/^https:\/\//i.test(managerPhoto)?managerPhoto:'';const rows=bench.map(entry=>{const p=entry.player||entry,rating=matchPlayerRating(p),photoKey=String(side.team.id||side.team.name)+':'+matchPlayerKey(p.name||''),photo=pitchPhotoSrcCache.get(photoKey)||String(p.logo||p.photo||p.image_url||''),safePhoto=/^https:\/\//i.test(photo)?photo:'',rc=matchRatingClass(rating);return `<div class="bench-player">${safePhoto?`<img data-pitch-photo="${esc(photoKey)}" data-photo-fallback="${p.number==null?'•':p.number}" src="${esc(safePhoto)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:`<div class="bench-avatar">${p.number==null?'•':esc(p.number)}</div>`}<span class="bench-no">${p.number==null?'—':esc(p.number)}</span><span class="bench-name" data-player-profile="${esc(p.name||'')}" data-match-player-id="${esc(p.pitchId||p.id||'')}" data-player-team="${esc(side.team.name||'')}" data-player-pos="${esc(p.pos||'')}" data-pitch-code="${esc(pitchCode)}">${esc(trPlayerName(p.name||'İsimsiz oyuncu'))}<small class="bench-pos">${esc(posTR(p.pos||''))}</small></span><b class="rating ${rc}">${rating!=null?Number(rating).toFixed(1):'—'}</b></div>`}).join('');return `<section class="match-bench-under-xi"><div class="bench-title">${esc(side.team.name||'Takım')} · YEDEKLER (${bench.length})</div><div class="bench-list">${rows||'<div class="bench-empty">Yedek oyuncu kaydı bulunamadı.</div>'}</div><div class="bench-manager">${safeManagerPhoto?`<img class="bench-manager-avatar" src="${esc(safeManagerPhoto)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:'<span class="bench-manager-avatar">T</span>'}<div><small>TEKNİK DİREKTÖR</small><b>${esc(manager)}</b></div></div></section>`};
   const selectedBenchKey=String(cur.benchSide||homeKey),selectedBench=selectedBenchKey===awayKey?a:h;
   return nav+(predicted?'<div class="pitch-source-note">Tahmini kadro · '+esc([...new Set(predictionTypes)].join(' / ')||'Resmî ilk 11 henüz kesinleşmedi')+'</div>':!confirmed?'<div class="pitch-source-note">Resmî kadro verisi henüz doğrulanmadı.</div>':'')+pitchHTML(m,L,predicted)+teamTabs+benchSection(selectedBench)+(cur.pitchErr?'<div class="pitch-source-note">Şu anda bazı maç detayları görüntülenemiyor.</div>':'');
+}
+async function loadMatchH2HWiki(view){
+  const m=view&&(view.data||view.base);
+  if(!m||!m.teams||!m.teams.home||!m.teams.away||view.h2hWikiLoading||view.h2hWikiLoaded||Number(view.h2hWikiAttempts||0)>=2)return;
+  const saved=readMatchExtra('h2hwiki',m,24*3600000);
+  if(saved&&saved.wiki){view.h2hWiki=saved.wiki;view.h2hWikiLoaded=true;if(cur===view)renderMatch();return;}
+  view.h2hWikiLoading=true;view.h2hWikiAttempts=(Number(view.h2hWikiAttempts)||0)+1;
+  let retry=false;
+  try{
+    const j=await api('/h2h-wiki?home='+encodeURIComponent(m.teams.home.name||'')+'&away='+encodeURIComponent(m.teams.away.name||'')+'&code='+encodeURIComponent(matchLeagueCode(m)||''));
+    if(cur!==view)return;
+    if(!j||j.transient){retry=true;throw new Error('h2h wiki retry');}
+    view.h2hWiki=j;view.h2hWikiLoaded=true;
+    writeMatchExtra('h2hwiki',m,{wiki:j});
+  }catch(_){retry=true;}
+  finally{
+    view.h2hWikiLoading=false;
+    if(cur===view)renderMatch();
+    if(retry&&cur===view&&view.h2hWikiAttempts<2)setTimeout(()=>{if(cur===view&&view.tab==='h2h')loadMatchH2HWiki(view);},8000);
+  }
 }
 async function loadMatchH2H(view){
   const m=view&&(view.data||view.base);
@@ -6547,7 +6607,7 @@ function renderMatch(){
     if(cur.matchStatsError)body='<div class="empty">'+esc(cur.matchStatsError)+'<button type="button" data-match-statistics-retry>İstatistikleri yeniden yükle</button></div>';
   }
   else if(cur.tab==='iddaa')body=iddaaHTML(m,cur);
-  else if(cur.tab==='h2h'){body=pitchH2HHTML(m,cur);if(cur.matchCacheHydrated!==false&&!cur.h2hLoaded&&!cur.h2hLoading)loadMatchH2H(cur);}
+  else if(cur.tab==='h2h'){body=pitchH2HHTML(m,cur);if(cur.matchCacheHydrated!==false&&!cur.h2hLoaded&&!cur.h2hLoading)loadMatchH2H(cur);if(cur.matchCacheHydrated!==false&&cur.h2hLoaded&&!cur.h2hWikiLoaded&&!cur.h2hWikiLoading)loadMatchH2HWiki(cur);}
   else if(cur.tab==='bilgi')body=matchInfoHTML(m);
   else body=matchStandingsHTML(m);
   }catch(err){try{console.error('match tab render',cur.tab,err)}catch(_){}body='<div class="empty"><b>Bu sekme şu anda açılamadı.</b><p>Veri biçimi beklenmedik geldi.</p><button type="button" class="btn team-retry" data-match-tab-reload>Yeniden dene</button></div>'}
