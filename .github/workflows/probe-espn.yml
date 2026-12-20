@@ -11,3 +11,4 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node probe/cpu_replay.mjs "$PWD/SkorHane-Worker.js"
+      - run: node probe/compare_lists.mjs "$PWD/probe/old-worker.mjs" "$PWD/SkorHane-Worker.js" 2026-12-19 2026-12-20 2026-12-21

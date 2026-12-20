@@ -947,7 +947,10 @@ async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null)
   const slice = Array.isArray(leagueList) ? leagueList : LEAGUES.slice(part * partSize, (part + 1) * partSize);
   if (!slice.length) return [];
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
+  // Madde 1.a (21 Ara, CPU): İstanbul günü D, ABD saatiyle (UTC-5…-8) D-1 13:00–16:00 ile D 13:00–16:00 arasına düşer; ESPN'in
+  // "yarın" günü (D+1) hiçbir zaman İstanbul'un D gününe ait maç içermez. Üç gün yerine iki gün istenir: yanıt ~%33 küçülür,
+  // ayrıştırma CPU'su azalır, süzme sonucu aynı kalır (istDay(...) === date).
+  const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + date.replace(/-/g, ""), dayMode = date.replace(/-/g, "");
   const budget = { left: SB_BUDGET, pending: slice.length };
   let failedLeagues = 0, staleLeagues = 0; const failReasons = {}, failedCodes = [];
   const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
