@@ -1,0 +1,13 @@
+name: probe-cpu-fixtures
+on:
+  push:
+    branches: [probe/espn-leagues]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node probe/cpu_fixtures.mjs "$PWD/SkorHane-Worker.js"
