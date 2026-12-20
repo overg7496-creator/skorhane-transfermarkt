@@ -19,7 +19,11 @@ for (const p of paths) await (await W1.fetch(new Request('https://x' + p), env, 
 let bytes = 0; for (const t of tape.values()) bytes += t.body.length;
 console.log('kaydedilen yanıt:', tape.size, 'toplam', Math.round(bytes / 1024), 'KB');
 replay = true;
-for (let round = 0; round < 3; round++) {
+const { Session } = await import('node:inspector/promises');
+const session = new Session(); session.connect(); await session.post('Profiler.enable'); await session.post('Profiler.setSamplingInterval', { interval: 50 });
+let profiling = false;
+for (let round = 0; round < 6; round++) {
+  if (round === 1) { await session.post('Profiler.start'); profiling = true; }
   const W = (await import(process.argv[2] + '?r' + round)).default; // boş önbellek
   // ısınma: derleme maliyetini ayrı ölç
   const rows = [];
@@ -30,6 +34,20 @@ for (let round = 0; round < 3; round++) {
   console.log('tur', round, rows.map(r => r[0] + ':' + r[1] + 'ms').join('  '));
 }
 // sıcak isolate, önbellek temizlenmiş ama derlenmiş kod: aynı modülde MEM'i boşaltmak için tarih değiştir yok — yeni tur zaten soğuk modül.
+const { profile } = await session.post('Profiler.stop');
+const byId = new Map(profile.nodes.map(n => [n.id, n])), parent = new Map();
+for (const n of profile.nodes) for (const c of n.children || []) parent.set(c, n.id);
+const self = new Map(), total = new Map(), dt = profile.timeDeltas;
+const key = n => (n.callFrame.functionName || '(anon)') + ':' + (n.callFrame.lineNumber + 1) + (n.callFrame.url.includes('SkorHane') ? '' : ' [' + (n.callFrame.url.split('/').pop() || 'yerleşik') + ']');
+profile.samples.forEach((id, i) => {
+  const us = dt[i] || 0; let n = byId.get(id); if (!n) return;
+  self.set(key(n), (self.get(key(n)) || 0) + us);
+  const seen = new Set(); let cur = id; while (cur != null) { const k = key(byId.get(cur)); if (!seen.has(k)) { seen.add(k); total.set(k, (total.get(k) || 0) + us); } cur = parent.get(cur); }
+});
+const idle = self.get('(idle):0 [yerleşik]') || 0; const all = [...self.values()].reduce((a, b) => a + b, 0) - idle;
+console.log('5 tur, profil (boşta hariç) toplam ms:', Math.round(all / 1000));
+console.log('ÖZ SÜRE:'); for (const [k, us] of [...self].filter(([k]) => !k.startsWith('(idle)')).sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(String((us / 1000).toFixed(1)).padStart(7) + ' ms  ' + k);
+console.log('TOPLAM SÜRE (Worker fonksiyonları):'); for (const [k, us] of [...total].filter(([k]) => !k.includes('[')).sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(String((us / 1000).toFixed(1)).padStart(7) + ' ms  ' + k);
 console.log('replay hits', hits, 'miss', miss);
 // tek tek JSON.parse maliyeti
 let pj = 0; const c0 = process.cpuUsage(); for (const t of tape.values()) { try { JSON.parse(t.body); } catch (_) {} } const c = process.cpuUsage(c0);
