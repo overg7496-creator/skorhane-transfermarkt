@@ -1135,6 +1135,6 @@ class BasketballDec19Tests(unittest.TestCase):
 
     def test_worker_source(self):
         src = WORKER.read_text(encoding="utf-8")
-        self.assertIn('const SS_CAP = { football: 8300, basketball: 7300 };', src)  # 19 Ara: aşım payı için düşürüldü
+        self.assertIn('const SS_CAP = { basketball: 8300 };', src)  # 21 Ara: SportScore yalnız basketbol (hedef ≤ 8.500)
         self.assertIn('ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300})', src)
         self.assertIn('monRecord("sportscore"', src)

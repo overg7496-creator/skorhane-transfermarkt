@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "*",
-  "Access-Control-Expose-Headers": "X-Profile-Cache, X-Profile-Snapshot-At",
+  "Access-Control-Expose-Headers": "X-Profile-Cache, X-Profile-Snapshot-At, X-Quota-Saving",
 };
 const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), {
@@ -118,6 +118,23 @@ const PITCH_CATALOG_ONLY_LEAGUES = [
   ["kor.2", null, "K League 2", "G. Kore"],
 ];
 for (const league of PITCH_CATALOG_ONLY_LEAGUES) META[league[0]] = league;
+// Madde 1.b (21 Ara): futbol SportScore'dan çıkarıldı. Eski "part=s" parçası artık ESPN'in ana listede olmayan, sezonu süren ek
+// yarışmalarını (ESPN lig kataloğu 220 lig; 20 Ara'da sezon tarihleri ve takvimiyle seçildi) ve PitchAPI'nin ESPN'de olmayan
+// liglerini verir. Parça başına en çok 30 ESPN + 7 PitchAPI alt isteği (50 sınırının altında). Eski HTML de aynı adresi ister.
+const ESPN_EXTRA_LEAGUES = [
+  ["aus.w.1",null,"A-League Kadınlar","Avustralya"],["ind.2",null,"Indian Football League","Hindistan"],["club.friendly",null,"Kulüp Hazırlık Maçları","Dünya"],
+  ["eng.w.1",null,"Kadınlar Süper Ligi","İngiltere"],["esp.w.1",null,"Liga F","İspanya"],["fra.w.1",null,"Première Ligue (Kadınlar)","Fransa"],
+  ["ned.w.1",null,"Vrouwen Eredivisie","Hollanda"],["usa.ncaa.m.1",null,"NCAA Erkekler","ABD"],["bra.camp.mineiro",null,"Campeonato Mineiro","Brezilya"],
+  ["fifa.friendly.w",null,"Kadın Milli Hazırlık Maçları","Dünya"],["bra.camp.paulista",null,"Campeonato Paulista","Brezilya"],["usa.ncaa.w.1",null,"NCAA Kadınlar","ABD"],
+  ["bra.camp.carioca",null,"Campeonato Carioca","Brezilya"],["mex.w.1",null,"Liga MX Femenil","Meksika"],["usa.w.usl.1",null,"USL Super League","ABD"],
+  ["arg.3",null,"Primera B","Arjantin"],["bra.camp.gaucho",null,"Campeonato Gaúcho","Brezilya"],["nor.1.promotion.relegation",null,"Eliteserien Play-off","Norveç"],
+  ["fifa.friendly_u21",null,"U21 Milli Hazırlık Maçları","Dünya"],["bol.ply.rel",null,"Bolivya Play-off","Bolivya"],["swe.1.promotion.relegation",null,"Allsvenskan Play-off","İsveç"],
+  ["arg.trofeo_de_la_campeones",null,"Trofeo de Campeones","Arjantin"],["usa.nwsl.cup",null,"NWSL Challenge Cup","ABD"],["caf.confed",null,"CAF Konfederasyon Kupası","Afrika"],
+  ["afc.cup",null,"AFC Şampiyonlar Ligi 2","Asya"],["eng.w.fa",null,"Kadınlar FA Cup","İngiltere"],["esp.copa_de_la_reina",null,"Copa de la Reina","İspanya"],
+  ["uefa.wchampions",null,"UEFA Kadınlar Şampiyonlar Ligi","Avrupa"],["ksa.kings.cup",null,"Kral Kupası","S. Arabistan"],["sco.challenge",null,"Challenge Cup","İskoçya"],
+];
+for (const league of ESPN_EXTRA_LEAGUES) if (!META[league[0]]) META[league[0]] = league;
+const PITCH_EXTRA_DAY_LEAGUES = ["den.2", "sui.2", "ksa.2", "ksa.wpl", "jpn.3", "kor.2"];
 const AF_LEAGUE_TO_ESPN = Object.fromEntries(LEAGUES.filter(m => m[1] != null).map(m => [String(m[1]), m[0]]));
 function espnCodeFromAfLeague(id) { return AF_LEAGUE_TO_ESPN[String(id || "")] || ""; }
 function recentSeasonYears(count = 20) {
@@ -147,7 +164,7 @@ async function cached(key, producer) {
   } catch (error) {
     // Keep an expired response as a stale fallback so temporary upstream failures
     // never turn an already-renderable profile or fixture into a blank screen.
-    if (hit) return { body: hit.body, state: "STALE" };
+    if (hit) return { body: quotaMarkStale(hit.body, error), state: "STALE" };
     throw error;
   }
 }
@@ -157,9 +174,197 @@ async function cached(key, producer) {
 // Ölçüm: isolate içindeki toplam alt istek (fetch) sayacı. Yanıtta X-Subrequests başlığı = bu isteğin başından beri yapılan
 // fetch sayısı (aynı isolate'te eşzamanlı istekler varsa üst sınırdır). Cloudflare ücretsiz plan sınırı 50.
 const SUBREQ = { n: 0 };
+// QUOTA-BEGIN
+// ---------- Madde 1.b (21 Ara): merkezî kota yöneticisi ----------
+// Bütün dış çağrılar globalThis.fetch sarmalayıcısından geçer. Alan adından sağlayıcı bulunur; sağlayıcının günlük ya da aylık
+// bütçesi dolmuşsa istek AĞA ÇIKMADAN reddedilir (hata.quota=true). Çağıranların kalıcı önbelleği (cachedPersist) bu durumda son
+// geçerli veriyi "quotaLimited" notuyla döndürür; boş yanıt eski doğru verinin üstüne yazılmaz.
+// Sayaçlar: isolate içi artış + izleme tablosuna (sk_provider_stats, sağlayıcı adı "q:<ad>") SAATLİK kovalarla toplu yazım
+// (mevcut dakikalık izleme yazımıyla aynı istekte; sağlayıcı başına günde en çok 24 satır, 7 gün saklanır → ~1 MB).
+// Tüm isolate'lerin günlük toplamı 5 dakikada bir, bütçenin %80'i aşılınca 30 saniyede bir okunur.
+// SportScore, API-Football ve OddsPapi'nin kendi kesin sayaçları da (sağlayıcı başlığı / KV) aynı tabloya bağlanır.
+const QUOTA_PLAN = {
+  sportscore: { label: "SportScore", period: "day", limit: 10000, budget: 8500, use: "Yalnız basketbol (futbol 21 Ara'da ESPN'e taşındı)", counter: "İzleme tablosu (her istek)" },
+  "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
+  oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
+  espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
+  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 40000, use: "Sezon istatistikleri, maç deposu", counter: "İzleme tablosu", note: "Planın sınırı yanıt başlıklarında yayımlanmıyor" },
+  thesportsdb: { label: "TheSportsDB", period: "day", limit: null, budget: 20000, use: "Arama, takım/lig rozetleri", counter: "İzleme tablosu", note: "Ücretsiz anahtar dakikada ~30 istek; 429'da 60 sn soğuma" },
+  "football-data": { label: "football-data.org", period: "day", limit: null, budget: 5000, use: "Yedek maç ayrıntısı", counter: "İzleme tablosu", note: "Ücretsiz plan dakikada 10 istek" },
+  wikipedia: { label: "Wikipedia / Wikimedia", period: "day", limit: null, budget: 15000, use: "Teknik direktör, kulüp ve oyuncu bilgisi, ikili rekabet", counter: "İzleme tablosu", note: "Sabit sınır yok; uzun önbellek, aynı sayfa tekrar istenmez" },
+  wikidata: { label: "Wikidata", period: "day", limit: null, budget: 5000, use: "Kimlik doğrulama, ödüller, hakemler", counter: "İzleme tablosu", note: "Sorgu hizmeti 429 verebilir; uzun önbellek" },
+  youtube: { label: "YouTube RSS", period: "day", limit: null, budget: 3000, use: "Medya ve özetler (resmî kanal akışı, anahtarsız)", counter: "İzleme tablosu", note: "Kanal başına en az 30 dk önbellek" },
+  supabase: { label: "Supabase (SkorHane-Free)", period: "day", limit: null, budget: null, use: "Kalıcı önbellek, oyuncu deposu, izleme", counter: "İzleme tablosu", note: "Ücretsiz planda istek sınırı yok; 500 MB veritabanı (460 MB koruması) ve aylık 5 GB çıkış trafiği" },
+};
+// Worker'ın kendi sınırları (dış istek değil): ücretsiz planda günde 100.000 istek, istek başına 10 ms CPU ve 50 alt istek;
+// KV günde 100.000 okuma ve 1.000 yazma. Sayımlar "q:workers", "q:kv-read", "q:kv-write" olarak aynı tabloya yazılır.
+const QUOTA_PLATFORM = {
+  workers: { label: "Cloudflare Workers istekleri", period: "day", limit: 100000, budget: 90000, note: "İstek başına 10 ms CPU ve 50 alt istek" },
+  "kv-read": { label: "Workers KV okuma", period: "day", limit: 100000, budget: 90000, note: "Okuma engellenmez (boş okuma yazmaya yol açabilir); yalnız izlenir" },
+  "kv-write": { label: "Workers KV yazma", period: "day", limit: 1000, budget: 900, note: "Bütçe dolunca yazma yapılmaz" },
+};
+const QUOTA_HOSTS = [
+  [/(^|\.)sportscore\.com$/, "sportscore"], [/^v3\.football\.api-sports\.io$/, "api-football"], [/(^|\.)oddspapi\.io$/, "oddspapi"],
+  [/(^|\.)espn\.com$/, "espn"], [/(^|\.)pitchapi\.dev$/, "pitchapi"], [/(^|\.)thesportsdb\.com$/, "thesportsdb"],
+  [/(^|\.)football-data\.org$/, "football-data"], [/(^|\.)wikidata\.org$/, "wikidata"], [/(^|\.)(wikipedia|wikimedia)\.org$/, "wikipedia"],
+  [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"],
+];
+const QUOTA = { day: "", base: {}, local: {}, loadedAt: 0, loading: null, hostMemo: new Map() };
+const quotaDayUTC = () => new Date().toISOString().slice(0, 10);
+function quotaRoll() {
+  const d = quotaDayUTC();
+  if (QUOTA.day !== d) { QUOTA.day = d; QUOTA.base = {}; QUOTA.local = {}; QUOTA.loadedAt = 0; }
+}
+function quotaProviderOf(href) {
+  const m = /^https?:\/\/([^/:?#]+)/i.exec(String(href || ""));
+  if (!m) return null;
+  const host = m[1].toLowerCase();
+  if (QUOTA.hostMemo.has(host)) return QUOTA.hostMemo.get(host);
+  let p = null;
+  for (const [re, name] of QUOTA_HOSTS) if (re.test(host)) { p = name; break; }
+  if (QUOTA.hostMemo.size > 200) QUOTA.hostMemo.clear();
+  QUOTA.hostMemo.set(host, p);
+  return p;
+}
+function quotaCount(p, n = 1) {
+  quotaRoll();
+  QUOTA.local[p] = (QUOTA.local[p] || 0) + n;
+  try {
+    const hb = new Date(Math.floor(Date.now() / 3600e3) * 3600e3).toISOString(), key = hb + "|q:" + p;
+    let row = MON.buckets.get(key);
+    if (!row) { row = { bucket: hb, provider: "q:" + p, ok: 0, fail: 0, total_ms: 0, max_ms: 0, last_error: "", last_scope: "" }; MON.buckets.set(key, row); }
+    row.ok += n;
+    monMaybeFlush(false);
+  } catch (_) {}
+}
+function quotaPlanOf(p) { return QUOTA_PLAN[p] || QUOTA_PLATFORM[p] || null; }
+function quotaUsed(p) {
+  quotaRoll();
+  let n = (QUOTA.base[p] || 0) + (QUOTA.local[p] || 0);
+  try {
+    if (p === "sportscore" && SS_Q.day === QUOTA.day) n = Math.max(n, SS_Q.base + SS_Q.local);
+    if (p === "api-football" && AF_Q.day === QUOTA.day && AF_Q.remaining != null) n = Math.max(n, (Number(AF_Q.limit) || 100) - AF_Q.remaining);
+    if (p === "oddspapi") n = OP_Q.month === QUOTA.day.slice(0, 7) ? Math.max(OP_Q.m, Number(OP_Q.providerCount) || 0) : 0;
+  } catch (_) {}
+  return n;
+}
+function quotaMode(p) {
+  const plan = quotaPlanOf(p);
+  if (!plan || !plan.budget) return "normal";
+  const u = quotaUsed(p);
+  return u >= plan.budget ? "blocked" : u >= plan.budget * 0.8 ? "saving" : "normal";
+}
+// %80 koruması: bu sağlayıcılarda önden yükleme durur, yenileme aralıkları uzar (istemci X-Quota-Saving başlığını okur).
+function quotaSavingList() {
+  const out = [];
+  for (const p of Object.keys(QUOTA_PLAN).concat(Object.keys(QUOTA_PLATFORM))) if (quotaMode(p) !== "normal") out.push(p);
+  return out;
+}
+const quotaSaving = p => quotaMode(p) !== "normal";
+// %80 koruması: sağlayıcı koruma modundayken ortak önbellek süresi iki katına çıkar (istek sıklığı yarıya iner).
+const quotaTtl = (p, ttl) => quotaSaving(p) ? ttl * 2 : ttl;
+function quotaError(p, used, plan) {
+  const e = new Error(plan.label + " " + (plan.period === "month" ? "aylık" : "günlük") + " ücretsiz kota koruması: " + used + "/" + plan.budget + " istek kullanıldı. İstek gönderilmedi; son kayıtlı veri gösteriliyor. " + (plan.period === "month" ? "Ayın 1'inde" : "UTC 00:00'da (TSİ 03:00)") + " yenilenir.");
+  e.quota = true; e.provider = p; return e;
+}
+function quotaBlock(p, href) {
+  const plan = QUOTA_PLAN[p];
+  if (!plan || !plan.budget || plan.ownGuard) return null;
+  if (plan.free && plan.free.test(href)) return null;
+  const used = quotaUsed(p);
+  return used >= plan.budget ? quotaError(p, used, plan) : null;
+}
+function quotaFetch(orig, self, args) {
+  let p = null;
+  try {
+    const u = args[0], href = typeof u === "string" ? u : u && u.url ? u.url : String(u);
+    p = quotaProviderOf(href);
+    if (p) {
+      const blocked = quotaBlock(p, href);
+      if (blocked) { try { monRecord("quota-block", 0, true, p); } catch (_) {} return Promise.reject(blocked); }
+      quotaCount(p);
+    }
+  } catch (_) {}
+  return orig.apply(self, args);
+}
+async function quotaRefresh(env) {
+  quotaRoll();
+  const near = Object.keys(QUOTA_PLAN).some(p => { const b = QUOTA_PLAN[p].budget; return b && quotaUsed(p) >= b * 0.8; });
+  if (QUOTA.loading || Date.now() - QUOTA.loadedAt < (near ? 30000 : 300000)) return QUOTA.loading;
+  const day = QUOTA.day;
+  QUOTA.loading = (async () => {
+    try {
+      const rows = await profileDbRows(env, "sk_provider_stats?select=provider,ok,fail&provider=like.q:*&bucket=gte." + day + "T00:00:00Z&limit=2000");
+      if (QUOTA.day !== day || !Array.isArray(rows)) return;
+      const base = {};
+      for (const r of rows) { const k = String(r.provider || "").slice(2); if (k) base[k] = (base[k] || 0) + (Number(r.ok) || 0) + (Number(r.fail) || 0); }
+      QUOTA.base = base; QUOTA.local = {};
+    } catch (_) {} finally { QUOTA.loadedAt = Date.now(); QUOTA.loading = null; }
+  })();
+  return QUOTA.loading;
+}
+// KV bağlamasını sayan ince sarmalayıcı (aynı nesne istek boyunca yeniden kullanılır).
+const QUOTA_KV_WRAP = new WeakMap();
+function quotaWrapEnv(env) {
+  const kv = env && env.SKORHANE_KV;
+  if (!kv || kv.__skQuota) return env;
+  let w = QUOTA_KV_WRAP.get(kv);
+  if (!w) {
+    w = {
+      __skQuota: true,
+      get: (...a) => { quotaCount("kv-read"); return kv.get(...a); },
+      getWithMetadata: (...a) => { quotaCount("kv-read"); return kv.getWithMetadata(...a); },
+      list: (...a) => { quotaCount("kv-read"); return kv.list(...a); },
+      put: (...a) => { const pl = QUOTA_PLATFORM["kv-write"], used = quotaUsed("kv-write"); if (used >= pl.budget) return Promise.reject(quotaError("kv-write", used, pl)); quotaCount("kv-write"); return kv.put(...a); },
+      delete: (...a) => { quotaCount("kv-write"); return kv.delete(...a); },
+    };
+    QUOTA_KV_WRAP.set(kv, w);
+  }
+  if (QUOTA_KV_WRAP.has(env)) return QUOTA_KV_WRAP.get(env);
+  const out = Object.assign(Object.create(Object.getPrototypeOf(env) || Object.prototype), env, { SKORHANE_KV: w });
+  QUOTA_KV_WRAP.set(env, out);
+  return out;
+}
+function quotaStatus() {
+  quotaRoll();
+  const now = new Date(), month = now.toISOString().slice(0, 7);
+  const nextDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+  const row = (p, plan) => {
+    const used = quotaUsed(p), budget = plan.budget || null;
+    return { id: p, label: plan.label, use: plan.use || "", period: plan.period, providerLimit: plan.limit, budget, used,
+      remaining: budget == null ? null : Math.max(0, budget - used), pct: budget ? Math.round(used / budget * 1000) / 10 : null,
+      mode: quotaMode(p), counter: plan.counter || "İzleme tablosu", note: plan.note || "", resetsAt: plan.period === "month" ? nextMonth : nextDay,
+      ...(p === "oddspapi" ? { providerReportedCount: OP_Q.providerCount ?? null, providerReportedLimit: OP_Q.providerLimit ?? null, providerSyncedAt: OP_Q.syncAt ? new Date(OP_Q.syncAt).toISOString() : null } : {}),
+      ...(p === "api-football" ? { providerReportedRemaining: AF_Q.day === QUOTA.day ? AF_Q.remaining : null } : {}),
+      ...(plan.period === "month" ? { month } : { day: QUOTA.day }) };
+  };
+  return {
+    generatedAt: now.toISOString(), countersLoadedAt: QUOTA.loadedAt ? new Date(QUOTA.loadedAt).toISOString() : null,
+    saving: quotaSavingList(),
+    providers: Object.entries(QUOTA_PLAN).map(([p, plan]) => row(p, plan)),
+    platform: Object.entries(QUOTA_PLATFORM).map(([p, plan]) => row(p, plan)),
+    rules: "Bütçe dolunca istek gönderilmez; ekranda son kayıtlı veri ve dürüst bir not gösterilir. %80'de önden yükleme durur ve yenileme aralıkları uzar.",
+  };
+}
+// Madde 1.c: veri türüne göre ortak önbellek süreleri (tüm kullanıcılar aynı kaydı paylaşır; değerler koddaki gerçek sürelerdir).
+const QUOTA_TTL_TABLE = [
+  ["Canlı maç içeren futbol listesi parçası", "7 sn"], ["Bugünün listesi, canlı maç yok", "bir sonraki başlama anına kadar (15–300 sn)"],
+  ["Geçmiş günün listesi", "6 saat"], ["Canlı futbol maç ayrıntısı", "5–12 sn"], ["Biten futbol maçı ayrıntısı", "1–6 saat"],
+  ["Başlamamış maç ayrıntısı", "başlamaya 20 dk kalana kadar (en az 15 sn)"], ["Basketbol listesi (canlı / bugün / geçmiş / gelecek)", "90 sn (koruma modunda 270 sn) / 10 dk / 6 saat / 30 dk"],
+  ["Oyuncu profili", "24 saat taze, 7 gün eski kayıt"], ["Sakatlık kayıtları", "KV; sakatlık senkronu 5 dakikada bir"],
+  ["İkili rekabet (H2H)", "24 saat"], ["YouTube kanal akışı", "en az 30 dk"], ["Wikipedia / Wikidata sayfaları", "1–7 gün"],
+  ["Kota sayaçları", "5 dk (bütçenin %80'i aşılınca 30 sn)"],
+];
+// Kota nedeniyle yenilenemeyen kayıt: son veri aynen verilir, yanına dürüst not eklenir (veri değiştirilmez, boşla ezilmez).
+function quotaMarkStale(body, error) {
+  if (!(error && error.quota) || !body || typeof body !== "object" || Array.isArray(body)) return body;
+  return { ...body, quotaLimited: true, quotaMessage: String(error.message || "").slice(0, 240) };
+}
+// QUOTA-END
 if (typeof globalThis.fetch === "function" && !globalThis.__skSubreqWrapped) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = function (...args) { SUBREQ.n++; return originalFetch.apply(this, args); };
+  globalThis.fetch = function (...args) { SUBREQ.n++; return quotaFetch(originalFetch, this, args); };
   globalThis.__skSubreqWrapped = true;
 }
 const MON = { buckets: new Map(), lastFlush: Date.now(), flushing: false, env: null, quota: null, startedAt: Date.now() };
@@ -371,8 +576,8 @@ async function cachedPersist(env, key, producer) {
     if (ttl >= PERSIST_MIN_TTL) { const pending = backgroundTask(persistPut(env, key, out.body, ttl)); if (pending) await pending; }
     return { body: out.body, state: "MISS", left: ttl * 1000 };
   } catch (error) {
-    if (stored) return { body: stored.body, state: "DB-STALE" };
-    if (hit) return { body: hit.body, state: "STALE" };
+    if (stored) return { body: quotaMarkStale(stored.body, error), state: "DB-STALE" };
+    if (hit) return { body: quotaMarkStale(hit.body, error), state: "STALE" };
     throw error;
   }
 }
@@ -417,7 +622,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
     return { body, state: "DB-STALE-SWR" };
   }
   try { const out = await run(); return { body: out.body, state: "MISS", left: Math.max(1, Number(out.ttl) || 1) * 1000 }; }
-  catch (error) { if (stored) return { body: stored.body, state: "DB-STALE" }; if (hit) return { body: hit.body, state: "STALE" }; throw error; }
+  catch (error) { if (stored) return { body: quotaMarkStale(stored.body, error), state: "DB-STALE" }; if (hit) return { body: quotaMarkStale(hit.body, error), state: "STALE" }; throw error; }
 }
 // ---------- Keşfet: Instagram (resmî Meta Graph API · Business Discovery) ----------
 // Gerekli secret'lar: IG_USER_ID (senin Instagram işletme/içerik üretici hesabının kimliği), IG_ACCESS_TOKEN.
@@ -659,6 +864,27 @@ async function pitchTff1Diagnostics(env,date) {
   }else out.apiFootball={error:"API_FOOTBALL_KEY not configured"};
   return out;
 }
+// Madde 1.b: PitchAPI'nin ESPN'de olmayan ligleri tek günlük istekle (5 dk ortak önbellek) eklenir; lig kimlikleri katalogdan (1 saat).
+async function pitchExtraDayFixtures(env, date) {
+  if (!pitchApiKey(env) || quotaSaving("pitchapi")) return [];
+  const year = seasonStartYear();
+  const infos = await Promise.allSettled(PITCH_EXTRA_DAY_LEAGUES.map(code => pitchLeagueInfoForCode(env, code, year).then(info => [String(info.id), code, info.name || (META[code] || [])[2] || code])));
+  const byId = new Map(infos.filter(r => r.status === "fulfilled" && r.value[0]).map(r => [r.value[0], r.value]));
+  if (!byId.size) return [];
+  const dayResult = await cached("pitch:date:" + date + ":all:v2", async () => ({ body: await pitchApiJSON(env, "/v1/date/" + encodeURIComponent(date) + "?status=all"), ttl: 300 }));
+  return pitchUnwrapList(dayResult.body, ["matches"])
+    .filter(x => x && x.league && byId.has(String(x.league.id)) && pitchIstanbulDay(x) === String(date))
+    .map(x => { const [, code, name] = byId.get(String(x.league.id)); return pitchAppFixture(x, code, name, year); });
+}
+async function extraDayList(env, date) {
+  const [espn, pitch] = await Promise.all([
+    dayList(env, date, "x", ESPN_EXTRA_LEAGUES.length, ESPN_EXTRA_LEAGUES),
+    pitchExtraDayFixtures(env, date).catch(() => []),
+  ]);
+  const out = dedupeDayFixtures(espn.concat(pitch));
+  out.failedLeagues = espn.failedLeagues || 0; out.staleLeagues = espn.staleLeagues || 0; out.failReasons = espn.failReasons || {}; out.failedCodes = espn.failedCodes || [];
+  return out;
+}
 async function pitchTurkeyFirstLeagueFixturesForDay(env,date){
   if(!pitchApiKey(env))return [];
   const parsed=new Date(String(date)+"T12:00:00Z");if(Number.isNaN(parsed.getTime()))return [];
@@ -713,10 +939,10 @@ async function scoreboardFetch(code, dates, budget) {
   }
   throw last || new Error("ESPN yanıt vermedi");
 }
-async function dayList(env, date, part, partSize = PART_SIZE) {
+async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null) {
   // ESPN günleri ABD saatine göre keser: önceki ve sonraki günü de alıp İstanbul gününe göre süzüyoruz.
   // Aralık reddedilirse (HTTP 400) yalnızca o günü isteriz.
-  const slice = LEAGUES.slice(part * partSize, (part + 1) * partSize);
+  const slice = Array.isArray(leagueList) ? leagueList : LEAGUES.slice(part * partSize, (part + 1) * partSize);
   if (!slice.length) return [];
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + addDays(date, 1).replace(/-/g, ""), dayMode = date.replace(/-/g, "");
@@ -746,7 +972,7 @@ async function dayList(env, date, part, partSize = PART_SIZE) {
           else throw e;
         }
         const list = parse(code, j);
-        return { body: list, ttl: scoreboardTtl(list, date, todayTR) };
+        return { body: list, ttl: quotaTtl("espn", scoreboardTtl(list, date, todayTR)) };
       });
       if (res.state === "STALE") { staleLeagues++; return markListStale(res.body, (SB_LAST.get(lastKey) || {}).at); }
       SB_LAST.set(lastKey, { at: Date.now(), list: res.body });
@@ -4219,7 +4445,10 @@ const SS = "https://sportscore.com/api/";
 // Ekran denetimi (19 Ara): toplam 5 dakikada bir okunduğu için paralel isolate'ler sınırı birlikte aşabiliyordu (19 Ara: 8.966
 // istek, basketbol sınırı 7.500 iken). Sınıra yaklaşınca (%80 üstü) toplam 30 sn'de bir yeniden okunur ve futbol 8.300'de durur
 // (8.500 hedefine ~200 istek pay: 30 sn'lik gecikme + dakikalık izleme yazım gecikmesi).
-const SS_CAP = { football: 8300, basketball: 7300 };
+// Madde 1.b (21 Ara): SportScore YALNIZ BASKETBOL için kullanılır. Futbol maç listesi, maç ayrıntısı, arama ve canlı dakika
+// zenginleştirmesi ESPN'e taşındı (futbol isteği ağa çıkmadan reddedilir). Basketbol bütçesi 8.300 (hedef ≤ 8.500; 30 sn'lik
+// sayaç gecikmesi + dakikalık izleme yazımı için ~200 istek pay). Merkezî yönetici (QUOTA_PLAN) 8.500'de ikinci kez durdurur.
+const SS_CAP = { basketball: 8300 };
 const SS_Q = { day: "", base: 0, local: 0, at: 0 };
 async function ssDailyUsed(env) {
   const day = new Date().toISOString().slice(0, 10);
@@ -4237,8 +4466,9 @@ async function ssDailyUsed(env) {
 }
 async function ssGet(env, path, params) {
   const sport = String(params && params.sport || "football");
+  if (sport !== "basketball") throw Object.assign(new Error("SportScore yalnız basketbol için kullanılıyor; futbol isteği gönderilmedi."), { policy: true });
   const used = await ssDailyUsed(env);
-  if (used >= (SS_CAP[sport] || SS_CAP.football)) { const e = new Error("SportScore günlük istek koruması: bugün " + used + " istek kullanıldı (sınır " + (SS_CAP[sport] || SS_CAP.football) + ")."); e.quota = true; throw e; }
+  if (used >= SS_CAP.basketball) { const e = new Error("SportScore günlük istek koruması: bugün " + used + " istek kullanıldı (sınır " + SS_CAP.basketball + "). Son kayıtlı veri gösteriliyor; UTC 00:00'da (TSİ 03:00) yenilenir."); e.quota = true; throw e; }
   SS_Q.local++;
   const t0 = Date.now();
   const r = await fetch(SS + path + "?" + new URLSearchParams(params), {
@@ -4290,52 +4520,6 @@ function ssIdOf(url) {
   // "/football/match/<slug>/<id>/"
   const p = String(url || "").split("/").filter(Boolean);
   return p.length >= 4 ? { slug: p[2], id: p[3] } : null;
-}
-function ssMatch(m) {
-  const k = ssIdOf(m.url);
-  if (!k || !m.home || !m.away || !m.time) return null;
-  const s = ssStatus(m);
-  return {
-    fixture: { id: "s:" + k.slug + ":" + k.id, date: m.time, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) } },
-    // Madde 4: SportScore ülke adını da veriyor; ana sayfa sıralaması ülke önceliğini kullanabilsin (eskiden boş geçiliyordu).
-    league: { id: "s:" + (m.competition || "Diğer"), code: "", name: m.competition || "Diğer", country: m.country || "", logo: m.competition_logo || "", ...(m.competition_popular ? { popular: true } : {}) },
-    teams: { home: { id: "h", name: m.home, logo: m.home_logo || "" }, away: { id: "a", name: m.away, logo: m.away_logo || "" } },
-    goals: { home: ssScore(m.home_score, s.short), away: ssScore(m.away_score, s.short) },
-  };
-}
-async function ssDay(env, date, todayTR) {
-  // SportScore günleri UTC: İstanbul gününü kapsamak için iki UTC günü çekip süzüyoruz.
-  // Her çağrı en fazla 200 maç verir, bu yüzden durum durum (biten / başlayacak / canlı) ayrı çağırıyoruz.
-  const days = [addDays(date, -1), date];
-  const sts = (date === todayTR ? ["live"] : []).concat(["finished", "upcoming"]);
-  let ok = 0, capped = false, firstErr = "";
-  const per = await Promise.all(
-    days.flatMap((d) => sts.map(async (st) => {
-      try {
-        const live = st === "live";
-        const j = (await cached("ssf:" + d + ":" + st, async () => ({ body: await ssGet(env, "v1/fixtures/", { sport: "football", date: d, status: st, limit: 200 }), ttl: live ? 8 : date === todayTR ? 90 : 600 }))).body;
-        ok++;
-        if ((j.matches || []).length >= 200) capped = true;
-        return j.matches || [];
-      } catch (e) { if (!firstErr) firstErr = e.message; return []; }
-    }))
-  );
-  if (!ok) throw new Error("SportScore'a ulaşılamadı (" + firstErr + ")");
-  const seen = new Set(), out = [];
-  for (const raw of per.flat()) {
-    const m = ssMatch(raw);
-    if (!m || seen.has(m.fixture.id) || istDay(m.fixture.date) !== date) continue;
-    seen.add(m.fixture.id); out.push(m);
-  }
-  if (date === todayTR) {
-    // Canlı maçların dakikası/skoru, maç detayıyla AYNI kaynaktan (aynı önbellek) gelsin: liste ve detay hep eşit olur.
-    const liveOnes = out.filter((m) => m.fixture.status.short === "1H" || m.fixture.status.short === "HT").slice(0, 20);
-    await Promise.all(liveOnes.map(async (m) => {
-      const [, slug, id] = m.fixture.id.split(":");
-      try { const d = (await ssDetailC(env, slug, id)).body.match; m.fixture.status = { short: d.fixture.status.short, elapsed: d.fixture.status.elapsed }; m.goals = d.goals; } catch (_) {}
-    }));
-  }
-  return { list: out, capped };
 }
 const LIVEMIN = new Map(); // maç -> detaydan gelen kesin dakika (listeyle aynı dakikayı göstermek için)
 function ssIncident(x) {
@@ -4970,69 +5154,8 @@ function ssStats(stats) {
     { team: { id: "a" }, statistics: rows.map((r) => ({ type: r.type, value: r.a })) },
   ];
 }
-async function ssDetail(env, slug, id) {
-  let j = await ssGet(env, "widget/match/", { sport: "football", slug });
-  if (!j.match || (j.match.url && !String(j.match.url).includes(id))) {
-    try { const j2 = await ssGet(env, "widget/match/", { sport: "football", slug: slug + "/" + id }); if (j2.match) j = j2; } catch (_) {}
-  }
-  const m = j.match;
-  if (!m) throw new Error("Maç bulunamadı");
-  const s = ssStatus({ ...m, live_minute: m.live_minute });
-  if (s.short === "1H" && /^\d+$/.test(String(s.elapsed))) { LIVEMIN.set(id, { e: Number(s.elapsed), at: Date.now() }); if (LIVEMIN.size > 300) LIVEMIN.delete(LIVEMIN.keys().next().value); }
-  const lu = m.lineups || {};
-  const lineups = [];
-  if ((lu.home_xi || []).length || (lu.away_xi || []).length) {
-    lineups.push({ team: { id: "h", name: m.home, logo: m.home_logo || "" }, formation: lu.home_formation || "", startXI: ssSide(lu.home_xi), substitutes: ssSide(lu.home_subs), coach: lu.home_coach ? { name: lu.home_coach } : null });
-    lineups.push({ team: { id: "a", name: m.away, logo: m.away_logo || "" }, formation: lu.away_formation || "", startXI: ssSide(lu.away_xi), substitutes: ssSide(lu.away_subs), coach: lu.away_coach ? { name: lu.away_coach } : null });
-  }
-  return {
-    match: {
-      fixture: { id: "s:" + slug + ":" + id, date: m.time, status: { short: s.short, elapsed: s.elapsed, ...(s.extra ? { base: s.base, extra: s.extra } : {}) }, venue: (m.venue || m.stadium || m.strVenue) ? { name: m.venue || m.stadium || m.strVenue, city: m.city || m.strCity || "", country: m.country || m.strCountry || "" } : null },
-      league: { id: "s:" + (m.competition || "Diğer"), code: "", name: m.competition || "Diğer", country: m.country || "" },
-      referee: m.referee || m.strReferee || m.official || "", broadcasts: matchBroadcasts(m.broadcasts, m.tv, m.channel),
-      teams: { home: { id: "h", name: m.home, logo: m.home_logo || "" }, away: { id: "a", name: m.away, logo: m.away_logo || "" } },
-      goals: { home: ssScore(m.home_score, s.short), away: ssScore(m.away_score, s.short) },
-      events: (m.incidents || []).map((x) => { try { return ssIncident(x); } catch (_) { return null; } }).filter(Boolean),
-      lineups,
-      statistics: ssStats(m.stats),
-    },
-    live: s.short === "1H" || s.short === "HT", done: ["FT", "AET", "PEN"].includes(s.short),
-  };
-}
 
 // ---------- Oyuncu arama / oyuncu bilgisi ----------
-const slugOf = (u) => { const p = String(u || "").split("/").filter(Boolean), i = p.indexOf("player"); return i >= 0 && p[i + 1] ? p[i + 1] : ""; };
-function ssPlayers(j) {
-  const out = [];
-  (function walk(o, d, key) {
-    if (!o || typeof o !== "object" || d > 3) return;
-    if (Array.isArray(o)) {
-      o.forEach((it) => {
-        if (it && typeof it === "object" && !Array.isArray(it)) {
-          const u = String(it.url || it.link || "");
-          if (/player/i.test(key || "") || u.includes("/player/") || String(it.type || "").toLowerCase() === "player") out.push(it);
-          else if (d < 3) walk(it, d + 1, key);
-        }
-      });
-      return;
-    }
-    Object.keys(o).forEach((k) => walk(o[k], d + 1, k));
-  })(j, 0, "");
-  const seen = new Set(), res = [];
-  for (const it of out) {
-    const t = it.team, team = t && typeof t === "object" ? t.name : t || it.team_name || it.club || it.subtitle || "";
-    const name = String(it.name || it.title || it.full_name || it.short_name || "").trim();
-    const slug = it.slug || slugOf(it.url || it.link);
-    if (!name || !slug) continue;
-    const key = String(slug).toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const photos = collectPhotoUrls(it.photos, it.photo, it.headshot, it.profileImage, it.avatar, it.image, it.logo);
-    res.push({ name, slug, team: String(team || ""), pos: it.position || "", logo: photos[0] || "", photos });
-  }
-  return res;
-}
-const ssPlayerInfo = async (env, slug) => (await cached("p:" + slug, async () => ({ body: await ssGet(env, "widget/player/", { sport: "football", slug, src: "canliskor" }), ttl: 3600 }))).body;
 const STAT_PL = { GP: "Maç", APP: "Maç", APPS: "Maç", APPEARANCES: "Maç", MATCHES: "Maç", GAMES: "Maç", GS: "İlk 11", STARTS: "İlk 11", STARTED: "İlk 11", GAMESSTARTED: "İlk 11", SUBIN: "Yedek Girdi", SUBOUT: "Çıktı", G: "Gol", GOALS: "Gol", A: "Asist", ASSISTS: "Asist", ST: "İsabetli Şut", SH: "Şut", FC: "Faul", FA: "Yenen Faul", YC: "Sarı Kart", YELLOW: "Sarı Kart", YELLOWCARD: "Sarı Kart", YELLOWCARDS: "Sarı Kart", RC: "Kırmızı Kart", RED: "Kırmızı Kart", REDCARD: "Kırmızı Kart", REDCARDS: "Kırmızı Kart", SV: "Kurtarış", GA: "Yenen Gol", OFF: "Ofsayt", MIN: "Dakika", SHOTS: "Şut", SOG: "İsabetli Şut", FOULS: "Faul" };
 function espnSeasons(j, leagueCode = "") {
   const rows = new Map();
@@ -5165,11 +5288,6 @@ async function espnPlayer(name, leagueLimit = 15, knownEspnId = "", teamHint = "
   return out;
 }
 
-const ssDetailC = (env, slug, id) => cached("m:s:" + slug + ":" + id, async () => {
-  const r = await ssDetail(env, slug, id);
-  await Promise.all([improveMatchLineups(env, r.match), improveMatchStats(r.match)]);
-  return { body: { match: r.match }, ttl: r.live ? 8 : r.done ? 3600 : nsMatchTtl(r.match, (r.match.lineups || []).length ? 300 : 60) };
-});
 const nkw = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(fc|cf|sc|afc|ac|club|the|u\d+|women|w)\b/g, " ").replace(/[ıøđłßæœ]/g, c => ({ "ı": "i", "ø": "o", "đ": "d", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe" })[c]).replace(/[^a-z0-9]+/g, " ").trim();
 const nameLike = (a, b) => { a = nkw(a); b = nkw(b); return !!a && !!b && (a === b || a.includes(b) || b.includes(a)); };
 // Takım adını kaynaklar arasında eşleştirirken önce tam eşleşmeyi seç.
@@ -5485,16 +5603,6 @@ async function enrichStandingsTeamLogos(env,tables,countryHint="",leagueCode="")
     }
   } catch (_) {}
   return tables;
-}
-async function ssFindByTeams(env, date, home, away, todayTR) {
-  const day = (await cached("ss:" + date, async () => {
-    const r = await ssDay(env, date, todayTR);
-    return { body: { source: "SportScore", parts: PARTS, capped: r.capped, response: r.list }, ttl: date === todayTR ? 5 : date < todayTR ? 21600 : 3600 };
-  })).body;
-  const m = (day.response || []).find((x) => nameLike(x.teams.home.name, home) && nameLike(x.teams.away.name, away));
-  if (!m) return null;
-  const [, slug, id] = m.fixture.id.split(":");
-  return { slug, id };
 }
 
 // ---------- Oyuncu: Transfermarkt DB + TheSportsDB + SportScore + ESPN + API-Football + Sportmonks ----------
@@ -6893,14 +7001,14 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
   };
   let raw = null;
   const jobs = [];
-  const ssq = () => ssGet(env, "v1/search/", { q: term, sport: "football", limit: 20, src: "canliskor" });
+  // Madde 1.b: SportScore futbol araması kaldırıldı (SportScore yalnız basketbol); ESPN, Transfermarkt dizini, TheSportsDB ve Wikipedia kalır.
   if (type === "team") {
     jobs.push(run("espn", () => searchProviderMemo("espn-team", term, () => espnTeamSearch(term))));
     // Madde 31: takım araması API-Football kotasını harcamaz (ESPN, TheSportsDB, SportScore, Wikipedia yeterli).
     st.api_football = "sakatlık kotasını korumak için kapalı";
     if (!fast) {
       jobs.push(run("thesportsdb", () => tsdbTeamSearch(term)));
-      jobs.push(run("sportscore", async () => { raw = await ssq(); return (raw.teams || []).map((x) => ({ name: String(x.name || x.title || "").trim(), slug: x.slug || "", team: x.country || x.league || "", logo: x.logo || x.image || "" })).filter((x) => x.name); }));
+      st.sportscore = "futbolda kullanılmıyor (yalnız basketbol)";
       jobs.push(run("wikipedia", () => wikiSearch(term, "team")));
     }
   } else if (type === "league") {
@@ -6924,7 +7032,7 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
       jobs.push(run("transfermarkt", () => tmSearch(env, term, { fast: true })));
       jobs.push(run("thesportsdb", () => searchProviderMemo("tsdb-player", term, () => tsdbSearch(term))));
     } else {
-      jobs.push(run("sportscore", async () => { raw = await ssq(); return ssPlayers(raw); }));
+      st.sportscore = "futbolda kullanılmıyor (yalnız basketbol)";
       // Madde 31: oyuncu araması API-Football kotasını harcamaz (Transfermarkt dizini, ESPN, SportScore, TheSportsDB, Wikipedia).
       st.api_football = "sakatlık kotasını korumak için kapalı";
       jobs.push(run("thesportsdb", () => searchProviderMemo("tsdb-player", term, () => tsdbSearch(term))));
@@ -14167,6 +14275,9 @@ async function opQuotaLoad(env){
         const subs=a&&a.subscriptions,sub=Array.isArray(subs)?(subs.find(x=>x&&(x.active===true||/active/i.test(String(x.status||''))))||subs[0]):subs;
         OP_Q.accountFields=[...safeKeys(a),...safeKeys(sub).map(k=>'subscriptions.'+k),...(sub&&typeof sub==='object'?Object.entries(sub).filter(([k,v])=>v&&typeof v==='object'&&!Array.isArray(v)&&!/key|token|secret/i.test(k)).flatMap(([k,v])=>safeKeys(v).map(x=>'subscriptions.'+k+'.'+x)):[])].slice(0,60);
         const pick=(...names)=>{for(const n of names)for(const root of [a,sub]){const v=n.split('.').reduce((o,k)=>o&&o[k],root);if(v!=null&&v!==''&&Number.isFinite(Number(v)))return Number(v);}return NaN;};
+        // Madde 1.b (21 Ara, canlı doğrulama): sağlayıcının sayacı etkin aboneliğin "subscriptions.request_count" alanıdır
+        // (sınır "subscriptions.request_limit"). Önce bu alan okunur; diğer adlar yalnız biçim değişirse yedektir.
+        {const lim0=pick('request_limit');if(Number.isFinite(lim0))OP_Q.providerLimit=lim0;}
         let used=pick('request_count','requestCount','requests_used','requestsUsed','used','usage.requests','usage.used','usage.request_count','monthly_requests','monthlyRequests','requests','current_usage','usage_count','calls_used');
         if(!Number.isFinite(used)){const lim=pick('request_limit','requestLimit','limit','monthly_limit','monthlyLimit'),rem=pick('requests_remaining','requestsRemaining','remaining');if(Number.isFinite(lim)&&Number.isFinite(rem))used=lim-rem;}if(Number.isFinite(used)&&used>OP_Q.m){OP_Q.m=used;OP_Q.providerCount=used;if(env.SKORHANE_KV){try{await env.SKORHANE_KV.put('op:m:'+t.month,String(used),{expirationTtl:40*86400});}catch(_){}}}else if(Number.isFinite(used))OP_Q.providerCount=used;}
     }catch(_){}
@@ -15988,7 +16099,9 @@ const siteNk=n=>String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCas
 const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bChampions League\b/gi,'Şampiyonlar Ligi'],[/\bEuropa Conference League\b|\bConference League\b/gi,'Konferans Ligi'],[/\bEuropa League\b/gi,'Avrupa Ligi'],[/\bNations League\b/gi,'Uluslar Ligi'],[/\bWorld Cup\b/gi,'Dünya Kupası'],[/\bSuper Cup\b/gi,'Süper Kupa'],[/\bLeague Cup\b/gi,'Lig Kupası'],[/\bPremier League\b/gi,'Premier Lig'],[/\bSuper League\b|\bSuper Lig\b|\bSuperliga\b/gi,'Süper Lig'],[/\bFirst Division\b|\bDivision 1\b|\bDivision One\b/gi,'1. Lig'],[/\bSecond Division\b|\bDivision 2\b|\bDivision Two\b/gi,'2. Lig'],[/\bThird Division\b|\bDivision 3\b/gi,'3. Lig'],[/\bFriendly\b|\bFriendlies\b/gi,'Hazırlık Maçları'],[/\bQualifiers?\b|\bQualification\b/gi,'Eleme'],[/\bPlay-?offs?\b/gi,'Play-off'],[/\bWomen'?s\b|\bWomen\b|\bFemenino\b|\bFeminino\b|\bFemminile\b|\bFrauen\b/gi,'Kadınlar'],[/\(W\)/g,'(K)'],[/\bYouth\b/gi,'Gençler'],[/\bReserves?\b/gi,'Yedek'],[/\bAmateur\b/gi,'Amatör'],[/\bLeague\b/gi,'Ligi'],[/\bCup\b/gi,'Kupası'],[/\bDivision\b/gi,'Lig'],[/\bGroup\b/gi,'Grup'],[/\bRegular Season\b/gi,'Normal Sezon'],[/\bRound\b/gi,'Tur'],[/\bPromotion\b/gi,'Yükselme']];
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
+    env = quotaWrapEnv(env); quotaCount("workers");
     MON.env = env; CUR_CTX = executionCtx || null;
+    try { executionCtx.waitUntil(quotaRefresh(env)); } catch (_) {}
     // Madde 31: sakatlık adımı 5 dakikada bir, PitchAPI adımından SONRA ve en çok 2 API-Football isteğiyle çalışır.
     const minute = new Date(event && event.scheduledTime || Date.now()).getUTCMinutes();
     // Canlı doğrulama (19 Ara 02:17 UTC): sakatlık adımı PitchAPI adımıyla aynı çağrıda çalışınca ücretsiz plandaki işlemci
@@ -15998,10 +16111,21 @@ const WORKER_DEF = {
       executionCtx.waitUntil(injuryCronTick(env).catch(() => {}).finally(() => monMaybeFlush(true)));
       return;
     }
+    // Madde 1.c: PitchAPI %80'i geçince arka plan maç deposu iki dakikada bir çalışır.
+    if (quotaSaving("pitchapi") && minute % 2 === 1) { executionCtx.waitUntil(Promise.resolve(monMaybeFlush(true))); return; }
     executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
   },
   async fetch(request, env, executionCtx) {
-    return withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);
+    env = quotaWrapEnv(env); quotaCount("workers");
+    try { const t = quotaRefresh(env); if (t && executionCtx && executionCtx.waitUntil) executionCtx.waitUntil(t); } catch (_) {}
+    let response = withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);
+    // Madde 1.c: kotası %80'i geçen sağlayıcılar istemciye bildirilir (istemci önden yüklemeyi durdurur, yenilemeyi seyreltir).
+    const saving = quotaSavingList();
+    if (saving.length && response) {
+      try { response.headers.set("X-Quota-Saving", saving.join(",")); }
+      catch (_) { try { response = new Response(response.body, response); response.headers.set("X-Quota-Saving", saving.join(",")); } catch (_) {} }
+    }
+    return response;
   },
   async routeFetch(request, env, executionCtx) {
     CUR_CTX = executionCtx || null; MON.env = env;
@@ -16012,6 +16136,17 @@ const WORKER_DEF = {
     const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     try {
       let res;
+      if (p === "/quota-status") {
+        // Madde 1.c: herkese açık kota durumu (gizli bilgi yok: anahtar, adres ya da kimlik içermez).
+        await quotaRefresh(env);
+        const body = quotaStatus();
+        try {
+          const st = (await cached("quota:db-size:v1", async () => { const s = await persistGet(env, "pitch:cron-state:v2"); const b = s && s.body || {}; return { body: { dbBytes: Number(b.dbBytes) || null, at: b.dbSizeAt || null }, ttl: 600 }; })).body;
+          body.supabaseStorage = { dbBytes: st.dbBytes, measuredAt: st.at, freePlanBytes: 500 * 1024 * 1024, guardBytes: PITCH_DB_STOP_BYTES, guardActive: Number(st.dbBytes) > PITCH_DB_STOP_BYTES };
+        } catch (_) {}
+        body.ttlTable = QUOTA_TTL_TABLE.map(([kind, ttl]) => ({ kind, ttl }));
+        return json(body, 200, { "Cache-Control": "public, max-age=30" });
+      }
       if (p === "/version") {
         // Canlıdaki Worker'ın hangi commit'ten yayınlandığı (yayın iş akışı BUILD_SHA değişkenini verir).
         return json({ sha: String(env.BUILD_SHA || "") || null, worker: "skor3" }, 200, { "Cache-Control": "no-store" });
@@ -16119,9 +16254,12 @@ const WORKER_DEF = {
             ttl:900
           }));
         }else if (q.get("part") === "s") {
-          res = await cachedPersist(env, "ss:" + date, async () => {
-            const r = await ssDay(env, date, todayTR);
-            return { body: { source: "SportScore", parts: PARTS, capped: r.capped, response: r.list }, ttl: fixturesListTtl(r.list, date, todayTR, false) };
+          // Madde 1.b: SportScore futbol listesi kaldırıldı; bu parça ESPN ek yarışmaları + PitchAPI'nin ESPN'de olmayan ligleri.
+          res = await cachedPersist(env, "fx-extra:v1:" + date, async (prevStored) => {
+            const raw = await extraDayList(env, date);
+            const rec = recoverFailedLeagues(raw, prevStored, date, todayTR);
+            const incomplete = rec.failed > 0;
+            return { body: { source: "ESPN (ek yarışmalar) + PitchAPI", parts: PARTS, response: rec.list, incomplete, failedLeagues: rec.failed }, ttl: fixturesListTtl(rec.list, date, todayTR, incomplete) };
           });
         } else {
           const part = Number(q.get("part") || 0);
@@ -16146,8 +16284,8 @@ const WORKER_DEF = {
       } else if (p === "/match") {
         const sm = (q.get("id") || "").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);
         if (sm) {
-          res = await ssDetailC(env, sm[1], sm[2]);
-          return json(res.body, 200, { "X-Cache": res.state, "Cache-Control": sharedCacheControl(res, q) });
+          // Madde 1.b: SportScore yalnız basketbol için kullanılıyor; eski listelerden kalan futbol maç kimliği açılmaz.
+          return json({ error: "Bu maç eski bir kaynaktan listelenmişti (SportScore futbol desteği 21 Aralık'ta kaldırıldı). Maç listesini yenileyin.", sourceRetired: true }, 410, { "Cache-Control": "public, max-age=3600" });
         }
         const tm = (q.get("id") || "").match(/^t:(\d+)$/i);
         if (tm) {
@@ -16175,7 +16313,6 @@ const WORKER_DEF = {
         }
         const m = (q.get("id") || "").match(/^e:([a-z0-9._-]+):(\d+)$/i);
         if (!m) return json({ error: "Geçersiz maç numarası" }, 400);
-        const hn0 = q.get("home"), an0 = q.get("away"), dt0 = q.get("date");
         try {
           const fast = q.get("fast") === "1";
           res = await cached("m:" + m[1] + ":" + m[2] + (fast ? ":fast" : ":full"), async () => {
@@ -16186,14 +16323,9 @@ const WORKER_DEF = {
           });
           if (res && res.body && res.body.match) applyFinalGuard([res.body.match]);
         } catch (e) {
-          // ESPN detayı vermezse (403 vb.) aynı maçı SportScore'da takım adı + gün ile bulup onun detayını veririz.
-          // SportScore yedeği yalnızca ESPN başarısız olunca aranır (her istekte ~26 alt istek harcamasın).
-          const alt = hn0 && an0 && dt0 ? await ssFindByTeams(env, istDay(dt0), hn0, an0, todayTR).catch(() => null) : null;
-          if (!alt) throw e;
-          const r2 = await ssDetailC(env, alt.slug, alt.id);
-          const mt = JSON.parse(JSON.stringify(r2.body.match));
-          mt.fallback = "SportScore";
-          return json({ match: mt }, 200, { "X-Cache": "FALLBACK" });
+          // Madde 1.b: ESPN ayrıntısı alınamazsa SportScore'a düşülmez (SportScore yalnız basketbol). Önbellekte son ayrıntı
+          // varsa cached() onu döndürür; yoksa hata istemciye dürüstçe iletilir.
+          throw e;
         }
       } else if (p === "/search") {
         const term = (q.get("q") || "").trim().slice(0, 60);
@@ -16254,7 +16386,8 @@ const WORKER_DEF = {
             const rows=Array.isArray(j)?j:(j.fixtures||j.matches||j.results||j.data||[]);
             const items=rows.map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);const sl=String(m.url||"").split("/").filter(Boolean)[2]||"";return {id:k?k.slug+":"+k.id:String(m.id||sl||""),slug:sl,time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",slug:m.home_slug||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",slug:m.away_slug||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
             const live=items.some(x=>x.status==="LIVE"||x.status==="HT");
-            return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?90:600):date<today?21600:1800};
+            // Madde 1.c: SportScore %80'i geçince canlı liste 90 yerine 270 sn paylaşılır (istek sıklığı üçte bire iner).
+            return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?(quotaSaving("sportscore")?270:90):600):date<today?21600:1800};
           });
         }catch(e){if(e&&e.quota)return json({date,source:"SportScore",items:[],quotaLimited:true,message:String(e.message||e)},200,{"Cache-Control":SS_QUOTA_CACHE});throw e;}
       } else if (p === "/bb-team") {
