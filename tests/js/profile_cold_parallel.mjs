@@ -48,7 +48,7 @@ const out = {};
     get: async k => { gets.push(k); if (!objs.has(k)) return null; const id = (k.match(/players\/(\d+)/) || [])[1]; return { json: async () => k.endsWith('players-index.json') ? { players: [...objs].filter(x => x.startsWith(k.replace('players-index.json', 'players/')) && x.endsWith('/profile.json') || x.startsWith(k.replace('players-index.json', 'players/')) && x.endsWith('/stats.json')).map(x => ({ id: x.split('/')[4], name: 'P' + x.split('/')[4], clubId: '9', clubName: 'Club' })).filter((v, i, a) => a.findIndex(y => y.id === v.id) === i) } : { id } }; }
   };
   const env = { R2_ARCHIVE: R2 };
-  const mk = new Function(leaguesLine + '\n' + grab('async function r2ArchiveJson(') + '\n' + line('const R2_MAP_MEM') + '\n' + grab('async function r2ArchivePlayerMap(') + grab('async function r2ArchiveCandidates(') + ';return {r2ArchiveCandidates,r2ArchivePlayerMap,R2_MAP_MEM};');
+  const mk = new Function('let CUR_CTX=null;' + grab('function backgroundTask(') + leaguesLine + '\n' + grab('async function r2ArchiveJson(') + '\n' + line('const R2_MAP_MEM') + '\n' + line('const R2_IDS_KEY') + '\n' + grab('async function r2IdsLoad(') + grab('async function r2IdsEnsure(') + grab('async function r2ArchivePlayerMap(') + grab('async function r2ArchiveCandidates(') + ';return {r2ArchiveCandidates,r2ArchivePlayerMap,R2_MAP_MEM,R2_IDS_MEM};');
   let M = mk();
   const P = (l, id, f) => 'transfermarkt-full/v2/' + l + '/players/' + id + '/' + f;
   objs.add(P('DK1', '500', 'profile.json')); objs.add(P('DK1', '500', 'stats.json'));
@@ -75,5 +75,22 @@ const out = {};
   M = mk(); const bad = { R2_ARCHIVE: { head: async () => { throw new Error('r2'); }, get: async () => { throw new Error('r2'); } } };
   const e = await M.r2ArchiveCandidates(bad, '500');
   out.r2Error = { n: e.length, cached: !!M.R2_MAP_MEM.map };
+  // KV kimlik listesi: ilk isolate listeyi kurar ve bir kez yazar; sonrakiler R2'ye yalnız aday ligde gider
+  const kv = new Map(); let kvPuts = 0, kvGets = 0;
+  const KV = { get: async (k, t) => { kvGets++; return kv.has(k) ? JSON.parse(kv.get(k)) : null; }, put: async (k, v) => { kvPuts++; kv.set(k, v); } };
+  const envKV = { R2_ARCHIVE: R2, SKORHANE_KV: KV };
+  M = mk(); heads.length = 0; gets.length = 0;
+  const first = await M.r2ArchiveCandidates(envKV, '999');       // liste yok: eski yoklama + arka planda kurulum
+  await sleep(20);
+  const firstHeads = heads.length;
+  M = mk(); heads.length = 0; gets.length = 0;                     // yeni isolate
+  const miss = await M.r2ArchiveCandidates(envKV, '999');
+  const missHeads = heads.length;
+  const hitOne = await M.r2ArchiveCandidates(envKV, '500');
+  const hitHeads = heads.length - missHeads;
+  const hitMulti = await M.r2ArchiveCandidates(envKV, '600');
+  out.kvIndex = { first: first.length, firstHeads, written: kvPuts, stored: kv.has('r2:ids:v1'), missN: miss.length, missHeads, single: hitOne.map(x => x.l), singleHeads: hitHeads, multi: hitMulti.map(x => x.l).sort(), indexReadsAfter: indexReads(), kvGets };
+  M = mk(); await M.r2ArchivePlayerMap(envKV); await sleep(20);
+  out.kvIndex.writesAfterNewMap = kvPuts;
 }
 console.log(JSON.stringify(out));
