@@ -797,13 +797,13 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
 
 
 class SearchIconDec18Tests(unittest.TestCase):
-    """Madde 12: üst menüde yalnız büyüteç, ana sayfa arama kutusu gizli, 'Maçlar' arama türü."""
+    """Madde 12: üst menüde büyüteç, 'Maçlar' arama türü. 21 Ara (yeni Madde 2): dokunma alanı 44×44 ve günün maç süzme kutusu geri geldi."""
 
     def test_search_icon_and_match_search(self):
         r = node_json("search_icon.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual((r["btnW"], r["btnH"]), (38, 38))
-        self.assertTrue(r["qHidden"])
+        self.assertEqual((r["btnW"], r["btnH"]), (44, 44))
+        self.assertFalse(r["qHidden"])
         self.assertEqual(len(r["rows"]), 1)
         self.assertIn("Galatasaray", r["rows"][0])
         self.assertEqual(r["byCountry"], 1)

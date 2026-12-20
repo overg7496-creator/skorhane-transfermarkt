@@ -69,7 +69,8 @@ class TeamScreenStatesTests(unittest.TestCase):
 
     def test_five_season_history_loads(self):
         g = self.r["gs"]
-        self.assertIn("yükleniyor", g["before"])
+        # 21 Ara: istek başlamadan önce yazısız iskelet, istek sürerken "yükleniyor" görünür.
+        self.assertTrue(g["beforePending"])
         self.assertNotIn("bulunamadı", g["before"])
         self.assertEqual(g["seasons"], 5)
         self.assertIn("2023/2024 1. sıra 33G 3B 2M", g["after"])
