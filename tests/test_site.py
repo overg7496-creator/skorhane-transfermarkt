@@ -78,6 +78,9 @@ class SiteRenderTests(unittest.TestCase):
         self.assertEqual(m["h1"], "Konyaspor - Eyüpspor")
         self.assertTrue(all(m["has"].values()), m["has"])
 
+    def test_team_names_shown_in_turkish_urls_unchanged(self):
+        self.assertEqual(self.r["matches"]["names"], {"tr": True, "raw": False, "url": True})
+
     def test_player_and_team_content(self):
         self.assertTrue(all(self.r["player"]["has"].values()), self.r["player"]["has"])
         self.assertTrue(all(self.r["team"]["has"].values()), self.r["team"]["has"])
