@@ -8171,7 +8171,10 @@ function renderTeam(){
     // Görev 4: Son 5 sezon — her sezon için gerçek lig sırası, puan ve G/B/M. Eksik sezon uydurulmaz, "kayıt yok" yazılır.
     h+='<section class="ts3-card" data-team-lazy="history"><div class="ts3-head"><b>Son 5 Sezonun Performansı</b><small>Lig sıralaması · PitchAPI</small></div>';
     // Kart ekrana yaklaşınca yüklenir; o ana kadar "bulunamadı" denmez (henüz istenmedi), yükleniyor gösterilir.
-    if(cur.pitchTeamHistoryLoading||(!cur.pitchTeamHistory&&!cur.pitchTeamHistoryError))h+='<div class="ts3-empty">Son 5 sezonun verileri yükleniyor…</div>';
+    // 21 Ara: istek kart ekrana yaklaşınca başlar. Başlamadan önce "yükleniyor" yazılmaz (yanıltıcıydı ve ekran gezgini
+    // sayfayı hiç bitmemiş sayıyordu); yazısız iskelet görünür, istek sürerken "yükleniyor" yazar.
+    if(cur.pitchTeamHistoryLoading)h+='<div class="ts3-empty" aria-busy="true">Son 5 sezonun verileri yükleniyor…</div>';
+    else if(!cur.pitchTeamHistory&&!cur.pitchTeamHistoryError)h+='<div class="ts3-hist-skel" aria-hidden="true"><i class="sk-shimmer"></i><i class="sk-shimmer"></i><i class="sk-shimmer"></i><i class="sk-shimmer"></i><i class="sk-shimmer"></i></div>';
     else if(chartPoints.length){
       const rows=history.slice(0,5);
       h+='<div class="ts3-hist">'+rows.map(row=>{const rk=Number(row.rank);const ok=Number.isFinite(rk)&&rk>0;const pct=ok?Math.max(12,Math.round(100-((rk-1)/Math.max(1,maxRank-1))*88)):0;return '<div class="ts3-hist-col'+(ok&&rk===1?' champ':'')+'"><span class="ts3-hist-rank">'+(ok?rk+'.':'—')+'</span><div class="ts3-hist-bar"><i style="height:'+pct+'%"></i></div><b>'+esc(String(row.season||row.year))+'</b><small>'+(row.points!=null?esc(row.points)+' p':'kayıt yok')+'</small></div>'}).join('')+'</div>';
@@ -15511,6 +15514,12 @@ header .top .top-searchbar .tsb-txt{display:none;font-size:14px;white-space:nowr
 @media (min-width:400px){header .top .top-searchbar .tsb-txt{display:inline}}
 body.light header .top .top-ball.on{background:rgba(11,159,104,.12);border-color:#0b9f68}
 .subhead #q{display:block!important;width:100%;box-sizing:border-box}
+.ts3-hist-skel{display:flex;gap:8px;align-items:flex-end;height:96px;padding:8px 4px}
+.ts3-hist-skel i{flex:1;border-radius:8px;height:60%}.ts3-hist-skel i:nth-child(2){height:80%}.ts3-hist-skel i:nth-child(3){height:45%}.ts3-hist-skel i:nth-child(4){height:70%}
+.sk-shimmer{background:linear-gradient(90deg,rgba(255,255,255,.05) 25%,rgba(255,255,255,.12) 37%,rgba(255,255,255,.05) 63%);background-size:400% 100%;animation:skShim 1.3s ease infinite}
+body.light .sk-shimmer{background:linear-gradient(90deg,#e7ebf0 25%,#f4f6f9 37%,#e7ebf0 63%);background-size:400% 100%}
+@keyframes skShim{0%{background-position:100% 50%}100%{background-position:0 50%}}
+@media (prefers-reduced-motion:reduce){.sk-shimmer{animation:none}}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).

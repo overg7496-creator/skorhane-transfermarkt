@@ -86,3 +86,14 @@ class TopbarBrowserTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TeamHistoryPlaceholderTests(unittest.TestCase):
+    """21 Ara: takım özetindeki "Son 5 sezon" kartı istek başlamadan "yükleniyor" yazmaz (yazısız iskelet);
+    yalnız istek sürerken "yükleniyor" yazar. Ekran gezgini (audit) sayfayı bu yüzden bitmemiş sayıyordu."""
+
+    def test_placeholder_only_while_loading(self):
+        s = HTML.read_text(encoding="utf-8")
+        self.assertIn("if(cur.pitchTeamHistoryLoading)h+='<div class=\"ts3-empty\" aria-busy=\"true\">Son 5 sezonun verileri yükleniyor…</div>';", s)
+        self.assertIn("else if(!cur.pitchTeamHistory&&!cur.pitchTeamHistoryError)h+='<div class=\"ts3-hist-skel\" aria-hidden=\"true\">", s)
+        self.assertNotIn("if(cur.pitchTeamHistoryLoading||(!cur.pitchTeamHistory&&!cur.pitchTeamHistoryError))", s)
