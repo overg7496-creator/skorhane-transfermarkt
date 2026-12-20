@@ -18,6 +18,9 @@ club('Q8682', 'Real Madrid CF', 'Real Madrid', ['Q476028'], 'Q29', 'Real Madrid 
 club('Q7156', 'FC Barcelona', 'FC Barcelona', ['Q103229495', 'Q20639856', 'Q10651067'], 'Q29', 'FC Barcelona');   // canlı: Q476028 değil
 club('Q1130849', 'Liverpool F.C.', 'Liverpool FC', ['Q476028'], 'Q145', 'Liverpool F.C.');
 club('Q18656', 'Manchester United F.C.', 'Manchester United', ['Q476028', 'Q4830453'], 'Q145', 'Manchester United F.C.');
+// Canlı (20 Ara): MU kaydında üst düzey P17 yok; ülke yalnız merkez konumunun (P159) niteleyicisinde. Aynı adlı ikinci kayıt (Q54818167) da var.
+delete E.Q18656.claims.P17; E.Q18656.claims.P159 = [{ mainsnak: { snaktype: 'value', datavalue: { value: { id: 'Q18125' } } }, rank: 'normal', qualifiers: { P17: [{ snaktype: 'value', datavalue: { value: { id: 'Q145' } } }] } }];
+club('Q54818167', 'Manchester United', 'Manchester United', ['Q476028'], 'Q1028', 'x'); delete E.Q54818167.sitelinks;
 club('Q1047080', 'Kasımpaşa S.K.', 'Kasımpaşa', ['Q476028'], 'Q43', 'Kasımpaşa S.K.');
 club('Q1520420', 'Gaziantep F.K.', 'Gaziantep FK', ['Q476028'], 'Q43', 'Gaziantep F.K.');
 for (const [id, tr] of [['Q43', 'Türkiye'], ['Q29', 'İspanya'], ['Q145', 'Birleşik Krallık']]) E[id] = { id, labels: { tr: { value: tr }, en: { value: tr } }, claims: {} };
