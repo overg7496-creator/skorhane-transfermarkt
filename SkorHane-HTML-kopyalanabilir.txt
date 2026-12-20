@@ -15496,7 +15496,8 @@ html .sk-ai-attach,html .sk-ai-send{min-width:44px;min-height:44px}
 body>header{padding-left:4px!important;padding-right:4px!important}
 header .top{gap:4px!important;padding:6px 4px!important;min-height:56px;flex-wrap:nowrap!important}
 header .top .top-menu{flex:0 0 44px!important;width:44px!important;height:44px!important}
-header .top .logo{flex:0 0 auto;white-space:nowrap;margin-right:auto}
+/* Logo dar ekranda ölçeklenir ve gerekirse daralır: cihazın yazı tipi (Roboto, DejaVu…) daha genişse düğmeleri itmez. */
+header .top .logo{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;margin-right:auto;font-size:clamp(15px,4.7vw,19px)!important}
 header .top .sp{display:none!important}
 header .top .top-sports{display:flex;gap:2px;flex:none;margin-left:auto}
 header .top .top-ball{width:44px;height:44px;min-width:44px;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid transparent;background:transparent;cursor:pointer;font-size:22px;line-height:1;filter:grayscale(.85);opacity:.55;transition:opacity .15s,filter .15s,border-color .15s,background .15s;-webkit-tap-highlight-color:transparent}

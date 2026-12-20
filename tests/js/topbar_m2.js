@@ -16,10 +16,11 @@ const BBI=[
 ];
 (async()=>{
   const b=await chromium.launch();const res=[];
-  for(const theme of ['dark','light'])for(const w of [360,390,412,430]){
+  for(const [theme,font] of [['dark',''],['light',''],['dark','DejaVu Sans']])for(const w of [360,390,412,430]){
     const pg=await b.newPage({viewport:{width:w,height:800}});await pg.route(/^https?:\/\//,r=>r.abort());
     const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,150)));
     await pg.goto('file://'+file);await pg.waitForTimeout(600);
+    if(font)await pg.addStyleTag({content:'*{font-family:"'+font+'",sans-serif!important}'});
     const r=await pg.evaluate(async({FX,BBI,theme})=>{
       const a=document.getElementById('skAuth');if(a)a.remove();const sp=document.getElementById('splash');if(sp)sp.remove();
       document.body.classList.toggle('light',theme==='light');
@@ -50,11 +51,11 @@ const BBI=[
       await typ('');out.overflowBB=document.documentElement.scrollWidth>innerWidth+1;
       return out;
     },{FX,BBI,theme});
-    if(shotDir){await pg.evaluate(()=>{const q=document.getElementById('q');q.value='';q.dispatchEvent(new Event('input'));document.querySelector('.top-ball[data-sport="football"]').click();window.scrollTo(0,0)});await pg.waitForTimeout(200);await pg.screenshot({path:`${shotDir}/m2-${w}-${theme}.png`,clip:{x:0,y:0,width:w,height:300}});}
+    if(shotDir){await pg.evaluate(()=>{const q=document.getElementById('q');q.value='';q.dispatchEvent(new Event('input'));document.querySelector('.top-ball[data-sport="football"]').click();window.scrollTo(0,0)});await pg.waitForTimeout(200);await pg.screenshot({path:`${shotDir}/m2-${w}-${theme}${font?'-dejavu':''}.png`,clip:{x:0,y:0,width:w,height:300}});}
     // cihazda saklama: yeniden yükleyince seçim korunur
     await pg.evaluate(()=>localStorage.setItem('skorhane.sport','basketball'));await pg.reload();await pg.waitForTimeout(500);
     r.afterReload=await pg.evaluate(()=>({sport:state.sport,on:document.querySelector('.top-ball[data-sport="basketball"]').classList.contains('on')}));
-    r.w=w;r.theme=theme;r.errors=errors;res.push(r);await pg.close();
+    r.w=w;r.theme=theme;r.font=font||'varsayılan';r.errors=errors;res.push(r);await pg.close();
   }
   console.log(JSON.stringify(res));await b.close();
 })();

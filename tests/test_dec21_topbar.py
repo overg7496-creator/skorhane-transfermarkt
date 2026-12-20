@@ -47,9 +47,9 @@ class TopbarBrowserTests(unittest.TestCase):
         cls.rows = node_json("topbar_m2.js", HTML)
 
     def test_all_widths_and_themes(self):
-        self.assertEqual(len(self.rows), 8)
+        self.assertEqual(len(self.rows), 12)  # 4 genişlik × (koyu, açık, koyu + geniş DejaVu Sans yazı tipi)
         for r in self.rows:
-            with self.subTest(w=r["w"], theme=r["theme"]):
+            with self.subTest(w=r["w"], theme=r["theme"], font=r["font"]):
                 self.assertEqual(r["errors"], [])
                 self.assertTrue(r["order"], "sıra bozuk ya da öğeler üst üste biniyor")
                 self.assertTrue(r["inView"], "üst çubuk öğesi ekran dışına taşıyor")
