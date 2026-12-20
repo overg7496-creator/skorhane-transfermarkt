@@ -210,7 +210,9 @@ const QUOTA_HOSTS = [
   [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"],
 ];
 const QUOTA = { day: "", base: {}, local: {}, loadedAt: 0, loading: null, hostMemo: new Map() };
-const quotaDayUTC = () => new Date().toISOString().slice(0, 10);
+// Gün dakikada bir hesaplanır (her sayımda tarih nesnesi kurulmaz; CPU ölçümünde görünür bir paydı).
+const QUOTA_DAY_MEMO = { min: -1, day: "" };
+const quotaDayUTC = () => { const m = Math.floor(Date.now() / 60000); if (m !== QUOTA_DAY_MEMO.min) { QUOTA_DAY_MEMO.min = m; QUOTA_DAY_MEMO.day = new Date(m * 60000).toISOString().slice(0, 10); } return QUOTA_DAY_MEMO.day; };
 function quotaRoll() {
   const d = quotaDayUTC();
   if (QUOTA.day !== d) { QUOTA.day = d; QUOTA.base = {}; QUOTA.local = {}; QUOTA.loadedAt = 0; }
@@ -814,13 +816,13 @@ function dedupeDayFixtures(matches) {
     const id=String(match.fixture.id||"");if(!id)continue;
     const old=byId.get(id);if(!old||dayFixtureQuality(match)>dayFixtureQuality(old))byId.set(id,match);
   }
-  const unique=[];
+  const unique=[],uniqueDates=[];
   for(const match of byId.values()){
     const date=Date.parse(match.fixture.date),home=match.teams.home.name||"",away=match.teams.away.name||"";
     let duplicate=-1;
     if(Number.isFinite(date)&&home&&away){
       for(let i=0;i<unique.length;i++){
-        const old=unique[i],oldDate=Date.parse(old.fixture.date);
+        const old=unique[i],oldDate=uniqueDates[i];
         if(!Number.isFinite(oldDate)||Math.abs(date-oldDate)>6*60*60*1000)continue;
         const oldHome=old.teams.home.name||"",oldAway=old.teams.away.name||"";
         const same=pitchTeamNameMatches(home,oldHome)&&pitchTeamNameMatches(away,oldAway);
@@ -828,8 +830,8 @@ function dedupeDayFixtures(matches) {
         if(same||reverse){duplicate=i;break;}
       }
     }
-    if(duplicate<0){unique.push(match);continue;}
-    if(dayFixtureQuality(match)>dayFixtureQuality(unique[duplicate]))unique[duplicate]=match;
+    if(duplicate<0){unique.push(match);uniqueDates.push(date);continue;}
+    if(dayFixtureQuality(match)>dayFixtureQuality(unique[duplicate])){unique[duplicate]=match;uniqueDates[duplicate]=date;}
   }
   return unique.sort((a,b)=>String(a.fixture.date||"").localeCompare(String(b.fixture.date||"")));
 }
@@ -10003,12 +10005,25 @@ function pitchPlayerNameMatches(wanted,candidate){
 }
 function pitchTeamTextNorm(value) {
   if (value && typeof value === "object") value = value.name || value.short_name || value.display_name || value.title || "";
-  return String(value || "").normalize("NFD").split("").filter(character => {
-    const point = character.codePointAt(0);
-    return point < 0x300 || point > 0x36f;
-  }).join("").toLowerCase().replace(/[ıøđłßæœ]/g, c => ({ "ı": "i", "ø": "o", "đ": "d", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe" })[c]).replace(/[^a-z0-9]+/g, " ").trim();
+  // Madde 1.a (21 Ara, CPU): birleşik aksan işaretleri (U+0300–U+036F) harf harf dizi kurmadan tek düzenli ifadeyle silinir (aynı sonuç).
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[ıøđłßæœ]/g, c => ({ "ı": "i", "ø": "o", "đ": "d", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe" })[c]).replace(/[^a-z0-9]+/g, " ").trim();
 }
+// Madde 1.a (21 Ara, CPU ölçümü): /fixtures ıskasında Worker JS süresinin ~%24'ü maç tekilleştirmede aynı takım adlarının
+// tekrar tekrar normalleştirilmesiydi (ikili karşılaştırma). Ad türevleri isolate içinde sınırlı bir bellekte tutulur.
+const TEAM_VARIANTS_MEMO = new Map();
 function pitchTeamNameVariants(value) {
+  const memoKey = value && typeof value === "object" ? null : String(value == null ? "" : value);
+  if (memoKey != null) {
+    const hit = TEAM_VARIANTS_MEMO.get(memoKey);
+    if (hit) return hit;
+    const out = pitchTeamNameVariantsRaw(memoKey);
+    if (TEAM_VARIANTS_MEMO.size >= 5000) TEAM_VARIANTS_MEMO.clear();
+    TEAM_VARIANTS_MEMO.set(memoKey, out);
+    return out;
+  }
+  return pitchTeamNameVariantsRaw(value);
+}
+function pitchTeamNameVariantsRaw(value) {
   const normalized = pitchTeamTextNorm(value);
   if (!normalized) return [];
   const base = normalized
@@ -10043,7 +10058,8 @@ function pitchTeamNameMatches(wanted, candidate) {
   if (!a.length || !b.length) return false;
   // Club-name similarity must never erase age/reserve/women suffixes:
   // "Galatasaray" is not "Galatasaray U19" and must not bind to its fixture.
-  return a.some(left => b.some(right => left === right));
+  for (const left of a) if (b.includes(left)) return true;
+  return false;
 }
 // Kalıcı oyuncu fotoğraf haritası (Pitch oyuncu kimliği → görsel). Tek okuma + en çok 14 yeni arama; her açılışta eksikler azalır.
 async function pitchFillPhotoMap(env, code, rows, idOf, getPhoto, setPhoto, maxFetch = 14) {
@@ -16138,7 +16154,9 @@ const WORKER_DEF = {
       let res;
       if (p === "/quota-status") {
         // Madde 1.c: herkese açık kota durumu (gizli bilgi yok: anahtar, adres ya da kimlik içermez).
-        await quotaRefresh(env);
+        // Kesin sağlayıcı sayaçları (SportScore izleme toplamı, OddsPapi KV + /v4/account, API-Football kalan hak) da yüklenir;
+        // yüklenmezse bu isolate'te o sağlayıcı 0 görünürdü (21 Ara canlı: SportScore 0/8.500 görünüyordu).
+        await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env)]);
         const body = quotaStatus();
         try {
           const st = (await cached("quota:db-size:v1", async () => { const s = await persistGet(env, "pitch:cron-state:v2"); const b = s && s.body || {}; return { body: { dbBytes: Number(b.dbBytes) || null, at: b.dbSizeAt || null }, ttl: 600 }; })).body;
