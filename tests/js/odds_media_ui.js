@@ -60,7 +60,7 @@ const {chromium}=require('playwright');
         if(path.startsWith('/rankings?kind=fifa'))return {available:true,full:true,asOf:'25 November 2026',previous:'7 October 2026',next:'31 March 2027',trendReliable:true,count:211,rows:fr};
         if(path.startsWith('/national-team?'))return {available:true,name:'Türkiye millî futbol takımı',fifa:{rank:33,points:1556.22,change:-2,asOf:'25 November 2026'},infobox:[{group:'FIFA ranking',label:'Current',value:'31 (7 October 2026)'}]};
         return {items:[]};};
-      hideSheet();openHub('home');document.querySelector('[data-hub-page="fifa"]').click();await wait(200);
+      hideSheet();openHub('home');openHub('fifa');await wait(200);
       const rows=[...document.querySelectorAll('.hub-row')];
       r.fifaRows=rows.length;r.fifaMeta=document.querySelector('.hub-meta').innerText;
       r.trRow=(rows.find(x=>x.classList.contains('me'))||{}).innerText||'';r.usRow=rows[15].innerText.replace(/\s+/g,' ').trim();r.civRow=rows[27].innerText.replace(/\s+/g,' ').trim();
