@@ -1583,6 +1583,7 @@ async function fetchFixturePart(day,part){
   return j;
 }
 async function prefetchFixtureDay(day){
+  if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day||''))||hasFixtureDayCache(day)||fixturePrefetching.has(day))return;
   fixturePrefetching.add(day);
   try{
@@ -1594,6 +1595,7 @@ async function prefetchFixtureDay(day){
 }
 const adjacentPrefetchStarted=new Set();
 function prefetchAdjacentFixtureDays(day){
+  if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   const base=new Date(day+'T12:00:00');if(Number.isNaN(base.getTime())||adjacentPrefetchStarted.has(day))return;
   const run=async()=>{
     if(document.hidden||sheetOpen||state.requesting||adjacentPrefetchStarted.has(day))return;
@@ -1945,6 +1947,7 @@ const skInflight=new Map();
 // aynı istek yeniden atılmaz. 5 sn'den eski sonuç kullanılmaz (canlı veride güncellik korunur).
 const skWarm=new Map();
 function skPrefetch(path){
+  if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   try{const w=skWarm.get(path);if(w&&Date.now()-w.t<5000)return;const pr=apiNetwork(path).catch(()=>null);skWarm.set(path,{t:Date.now(),pr});
     if(skWarm.size>30){const old=[...skWarm.keys()].slice(0,10);old.forEach(k=>skWarm.delete(k))}}catch(_){}
 }
@@ -1958,6 +1961,11 @@ function apiShared(path,timeoutOverride){
 }
 // Skor/puan/fikstür gibi değişken verilerde önbellek en fazla bu kadar eski gösterilir; daha eskiyse ağ beklenir.
 const SK_CACHE_VOLATILE=/^\/(?:league|pitch-fixtures|pitch-team-standings|pitch-stat-leaders|pitch-player-recent|player-profile)(?:\?|$)/;
+// Madde 1.c (21 Ara): Worker, kotası %80'i geçen sağlayıcıları X-Quota-Saving başlığıyla bildirir. Koruma modunda önden
+// yükleme yapılmaz ve ana sayfanın otomatik yenilemesi 2,5 kat seyrekleşir (canlı 8→20 sn, boşta 18→45 sn). Başlık yoksa normal.
+const SK_QUOTA={list:[],at:0};
+function skQuotaNote(response){try{const v=response&&response.headers&&response.headers.get('X-Quota-Saving');SK_QUOTA.list=v?String(v).split(',').filter(Boolean):[];SK_QUOTA.at=Date.now()}catch(_){}}
+function skQuotaSaving(){return SK_QUOTA.list.length>0&&Date.now()-SK_QUOTA.at<15*60e3}
 async function api(path,timeoutOverride){
   const cacheable=SK_CACHE_ROUTES.test(path)&&!/[?&]refresh=/.test(path);
   if(!cacheable)return apiShared(path,timeoutOverride);
@@ -1987,6 +1995,7 @@ async function apiNetwork(path,timeoutOverride){
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms);
     try{
       const response=await fetch(WORKER_URL+path,{cache:'no-store',signal:ctl.signal});
+      skQuotaNote(response);
       let data;try{data=await response.json()}catch(_){const error=new Error('Sunucu cevabı okunamadı (HTTP '+response.status+')');error.status=response.status;throw error;}
       if(!response.ok||data.error){
         const error=new Error(data.error||('HTTP '+response.status));error.status=response.status;
@@ -2537,7 +2546,7 @@ async function loadBasketball(silent){
   if(silent&&BB.day===day&&Date.now()-(BB.at||0)<60000)return;
   const my=++BB.seq;BB.at=Date.now();
   if(!silent||BB.day!==day){BB.loading=true;BB.err='';if(BB.day!==day)BB.data=null;BB.day=day;render();}
-  try{const j=await api('/basketball?date='+day,20000);if(my!==BB.seq||state.sport!=='basketball')return;BB.data=j||{items:[]};BB.err=j&&j.quotaLimited?(j.message||'Günlük basketbol veri sınırına ulaşıldı.'):'';}
+  try{const j=await api('/basketball?date='+day,20000);if(my!==BB.seq||state.sport!=='basketball')return;BB.data=j||{items:[]};BB.err=j&&j.quotaLimited?(j.message||j.quotaMessage||'Günlük basketbol veri sınırına ulaşıldı.'):'';}
   catch(e){if(my!==BB.seq)return;if(!BB.data)BB.err='Basketbol maçları şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
   BB.loading=false;if(state.sport==='basketball')render();
   try{dismissSplash()}catch(_){}
@@ -2559,6 +2568,8 @@ function renderBasketball(){
     const keys=[...groups.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'tr'));
     h=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return '<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v),ix=items.indexOf(m);return '<div class="bb-row'+(live?' live':'')+'" data-bb-row="'+ix+'" role="button" tabindex="0"><span class="bb-st">'+esc(bbStatusText(m))+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="home" data-bb-row="'+ix+'">'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="away" data-bb-row="'+ix+'">'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>';}).join('');
     h+='<div class="pnote">Basketbol verileri: <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a></div>';
+    // Madde 1.b: kota dolduğunda son kayıtlı liste gösterilir; üstünde dürüst not bulunur (veri uydurulmaz, boşla ezilmez).
+    if(BB.err)h='<div class="pnote bb-quota-note" role="status">'+esc(BB.err)+'</div>'+h;
   }
   homeListReset().innerHTML=h;
   const c=$('#cnt');if(c)c.textContent=items.length?items.length+' maç':'';
@@ -8438,6 +8449,7 @@ function teamMediaHTML(view){
 // Medya sekmesi (dış akış, soğuk ~2 sn) takım açıldıktan sonra boşta bir kez önceden istenir; sekmeye basınca hazır olur.
 // Takım başına tek istek; Worker yanıtı 30 dk ortak önbellekte. Kullanıcı başka sayfaya geçtiyse istek yapılmaz.
 function scheduleTeamMediaPrefetch(view){
+  if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   if(!view||view.kind!=='team'||view.mediaPrefetchScheduled||view.media||view.mediaLoading)return;
   view.mediaPrefetchScheduled=true;
   const go=()=>{if(cur===view&&!view.media&&!view.mediaLoading&&!view.mediaErr)loadTeamMedia(view);};
@@ -9146,6 +9158,7 @@ async function loadSearchShowcasePlayers(view){
   if(cur===view&&!cur.q)renderSearch();
 }
 async function prefetchSearchShowcase(){
+  if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   // Ana ekran istekleriyle yarışmasın: en fazla 12 saatte bir denenir (sonuç alınamayan isimler her açılışta tekrar istenmez).
   try{const k='skorhane.searchShowcase.tried',t=Number(localStorage.getItem(k)||0);if(Date.now()-t<12*3600e3)return;localStorage.setItem(k,String(Date.now()))}catch(_){}
   // Arama ekranı açılmadan önce örnek futbolcu/teknik direktör/takım verileri arka planda hazırlanır.
@@ -10259,6 +10272,7 @@ async function drainPlayerPrefetchQueue(){
   }
 }
 function prefetchPlayerProfile(it){
+  if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   if(!it||!it.name||it.role==='coach')return;
   const key=playerProfileRequestKey(it);
   if(PLAYER_PROFILE_RESULTS.has(key)||PLAYER_PROFILE_REQUESTS.has(key)||PLAYER_PREFETCH_QUEUED.has(key))return;
@@ -12014,7 +12028,7 @@ $('#drawerBackdrop').addEventListener('click',e=>{if(e.target===$('#drawerBackdr
 function hasFavoriteActiveMatches(){return state.data.some(m=>state.favs.has(String(m.fixture&&m.fixture.id||''))&&(NS.includes(stat(m))||liveS(stat(m))))}
 let lastHomeScrollAt=0;
 document.addEventListener('scroll',()=>{lastHomeScrollAt=Date.now()},{passive:true,capture:true});
-function scheduleHomeRefresh(delay=18000){if(homeRefreshTimer)clearTimeout(homeRefreshTimer);homeRefreshTimer=setTimeout(async()=>{const backgroundWatch=document.hidden&&hasFavoriteActiveMatches(),scrolling=Date.now()-lastHomeScrollAt<1800;if(isToday()&&!sheetOpen&&!scrolling&&(!document.hidden||backgroundWatch))await load(true);scheduleHomeRefresh(document.hidden?30000:sheetOpen?20000:scrolling?1800:(state.data.some(m=>liveS(stat(m)))?8000:18000))},delay)}
+function scheduleHomeRefresh(delay=18000){if(homeRefreshTimer)clearTimeout(homeRefreshTimer);homeRefreshTimer=setTimeout(async()=>{const backgroundWatch=document.hidden&&hasFavoriteActiveMatches(),scrolling=Date.now()-lastHomeScrollAt<1800;if(isToday()&&!sheetOpen&&!scrolling&&(!document.hidden||backgroundWatch))await load(true);scheduleHomeRefresh((document.hidden?30000:sheetOpen?20000:scrolling?1800:(state.data.some(m=>liveS(stat(m)))?8000:18000))*(!scrolling&&typeof skQuotaSaving==='function'&&skQuotaSaving()?2.5:1))},delay)}
 // Sadece küçük sayaç metinlerini güncelle; canlı maç varken tüm ana listeyi her saniye yeniden kurma.
 setInterval(()=>{updateTrackedCountdowns()},1000);
 // Canlı dakika yazıları, liste yeniden kurulmadan her 15 sn'de ilerler (arka plandan dönünce de anında düzelir).

@@ -53,7 +53,8 @@ class WorkerAuditRegressionTests(unittest.TestCase):
         start = WORKER.index('} else if (p === "/match") {')
         route = WORKER[start:WORKER.index('} else if (p === "/search") {', start)]
         self.assertNotIn("const altP", route)
-        self.assertIn("await ssFindByTeams(", route[route.index("} catch (e) {"):])
+        # 21 Ara Madde 1.b: SportScore yalnız basketbol; ESPN ayrıntısı alınamazsa futbolda SportScore'a düşülmez.
+        self.assertNotIn("ssFindByTeams", route)
 
     def test_fixtures_track_failed_leagues_and_status_ttl(self):
         self.assertIn("out.failedLeagues = failedLeagues;", WORKER)

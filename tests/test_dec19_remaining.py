@@ -237,10 +237,10 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
     def test_every_worker_response_gets_explicit_cache_control(self):
         # Workers Caching açıkken başlıksız 200 yanıtları 2 saat saklanırdı: her yol açık Cache-Control almalı.
         self.assertIn('"cache": { "enabled": true }', (ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
-        self.assertIn("return withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);", self.src)
+        self.assertIn("let response = withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);", self.src)
         self.assertNotIn('return json(res.body, 200, { "X-Cache": res.state });', self.src)
         # 7.: web sitesinin iç çağrı yakalaması (SITE_INTERNAL) aynı paylaşılan önbellek süresini sayfaya taşır.
-        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 7)
+        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 6)  # 21 Ara: SportScore futbol maç yolu (s:) kaldırıldı
         self.assertIn('if (SITE_INTERNAL.has(request)) { SITE_INTERNAL.set(request, res); return new Response(null', self.src)
         self.assertNotIn("no-cache, no-transform", self.src)  # canlı akış (SSE) önbelleğe girmemeli
         self.assertNotIn("cachedEdge", self.src)  # Cache API workers.dev'de etkisiz

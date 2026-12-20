@@ -8,6 +8,7 @@ globalThis.fetch=async(u,init)=>{const s=decodeURIComponent(String(u&&u.url||u))
   if(/rpc\/sk_cache_get/.test(s))return J(STORED);
   if(/rpc\/sk_cache_put/.test(s)){puts++;return J(null);}
   if(/rpc\//.test(s))return J(null);
+  if(/sk_provider_stats/.test(s))return J([]); // 21 Ara: merkezî kota sayacı okuması (takım verisi değil)
   if(/rest\/v1\//.test(s)){dataCalls++;return J([]);}
   return J({});
 };
