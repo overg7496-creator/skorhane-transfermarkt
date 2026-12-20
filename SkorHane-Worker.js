@@ -2129,7 +2129,8 @@ function injMergeCurrent(rec, item, day) {
   if (p.name && rec.name !== p.name) { rec.name = p.name; changed = true; }
   const team = item.team || {};
   if (team.id && String(rec.teamId || "") !== String(team.id)) { rec.teamId = String(team.id); rec.team = String(team.name || ""); changed = true; }
-  const active = rec.records.find(r => r.status === "active" && injReasonKey(r.reason || r.type) === rk);
+  // Bitişsiz eski geçmiş kaydı (injOpenStale) yeni eksik bildirimini yutmaz; yeni sakatlık ayrı kayıt açar.
+  const active = rec.records.find(r => r.status === "active" && !injOpenStale(r, day) && injReasonKey(r.reason || r.type) === rk);
   if (active) {
     if (type && active.availability !== type) { active.availability = type; changed = true; }
     return changed;
@@ -2141,13 +2142,26 @@ function injMergeCurrent(rec, item, day) {
   injSortRecords(rec.records);
   return true;
 }
+// 20 Ara gece doğrulaması: /sidelined bitiş tarihi vermediği eski kayıtlar "Devam ediyor" gösteriliyordu (ör. A. Ochoa, Malaga:
+// "Foot Injury" 15.04.2025 başlangıçlı, bitişsiz → 20 ay sonra hâlâ aktif). Kaynak bitişi bilmiyor; 120 günden eski bitişsiz
+// kayıt "unknown" (bitiş tarihi kaynakta yok) olarak sunulur, ne "devam ediyor" ne "tamamlandı" uydurulur. Güncel eksik
+// listesindeki kayıtlar (source=injuries) bu kuraldan etkilenmez; onları yalnız takımın yeni eksik listesi kapatır.
+const INJ_OPEN_STALE_DAYS = 120;
+function injOpenStale(r, today) {
+  if (!r || r.source !== "sidelined" || r.end || !r.start || (r.status !== "active" && r.status !== "unknown")) return false;
+  const age = Date.parse(String(today).slice(0, 10)) - Date.parse(String(r.start).slice(0, 10));
+  return Number.isFinite(age) && age > INJ_OPEN_STALE_DAYS * 86400e3;
+}
+function injPublicRecords(records, today) {
+  return (Array.isArray(records) ? records : []).map(r => injOpenStale(r, today) ? { ...r, status: "unknown", statusNote: "Bitiş tarihi kaynakta yok" } : r);
+}
 function injMergeSidelined(rec, rows, today) {
   let changed = false;
   for (const row of rows || []) {
     const start = String(row.start || "").slice(0, 10), end = String(row.end || "").slice(0, 10), type = String(row.type || "").trim();
     if (!start && !type) continue;
     const key = "sl:" + start + ":" + injReasonKey(type);
-    const status = end && end < today ? "completed" : "active";
+    const status = end ? (end < today ? "completed" : "active") : injOpenStale({ source: "sidelined", start, status: "active" }, today) ? "unknown" : "active";
     let r = rec.records.find(x => x.key === key);
     if (!r) {
       // Cron'un "cur" kaydı aynı sakatlığı anlatıyorsa (aynı neden, başlangıç ±21 gün) birleştir; yeni satır açma.
@@ -2349,7 +2363,7 @@ async function injuryLookup(env, name, team) {
   if (viaAbbr) recs.splice(0, recs.length, ...recs.filter(r => injAbbrKey(r.name) === ak));
   if (!pick && team) { const t = recs.filter(r => r.team && pitchTeamNameMatches(team, r.team)); if (t.length === 1) pick = t[0]; }
   if (!pick) return { available: true, records: [], matched: false, ambiguous: recs.length > 1 };
-  return { available: true, matched: true, player: { id: pick.id, name: pick.name, team: pick.team }, records: pick.records, updatedAt: pick.updatedAt || null, source: "API-Football" };
+  return { available: true, matched: true, player: { id: pick.id, name: pick.name, team: pick.team }, records: injPublicRecords(pick.records, injIstDay(0)), updatedAt: pick.updatedAt || null, source: "API-Football" };
 }
 async function apiFootballPaged(env, path, params = {}, maxPages = 8) {
   const first = await apiFootballJSON(env, path, { ...params, page: "1" });
@@ -5645,19 +5659,44 @@ async function r2ArchiveJson(env, key) {
   if (!env || !env.R2_ARCHIVE) return null;
   try { const object = await env.R2_ARCHIVE.get(key); return object ? await object.json() : null; } catch (_) { return null; }
 }
+// 20 Ara ölçüm: harita (16 lig, ~16.500 oyuncu) Supabase kalıcı önbelleğine hiç yazılamıyordu (sk_response_cache'te satırı yok;
+// gövde çok büyük). Her yeni isolate boşuna bir Supabase okuması + başarısız büyük yazma + 16 R2 okuması yapıyordu (profil
+// Server-Timing r2=0,9–2 sn). R2 arşivi salt okunur ve değişmez: harita yalnız isolate belleğinde 6 saat tutulur, Supabase'e
+// gönderilmez (460 MB korumasına da yük bindirmez). Aynı anda gelen istekler tek yüklemeyi bekler.
+const R2_MAP_MEM = { at: 0, map: null, pending: null };
 async function r2ArchivePlayerMap(env) {
   if (!env || !env.R2_ARCHIVE) return {};
-  const got = await cachedPersist(env, "r2-archive-player-map:v2", async () => {
-    const map = {};
-    const lists = await Promise.all(Object.keys(R2_ARCHIVE_LEAGUES).map(async code => [code, await r2ArchiveJson(env, "transfermarkt-full/v2/" + code + "/players-index.json")]));
-    for (const [code, idx] of lists) for (const pl of (idx && idx.players) || []) if (pl && pl.id) {
-      const id = String(pl.id);
-      if (!map[id]) map[id] = [];
-      map[id].push({ l: code, n: pl.name || "", c: String(pl.clubId || ""), cn: pl.clubName || "" });
-    }
-    return { body: map, ttl: Object.keys(map).length ? 21600 : 120 };
-  });
-  return got.body || {};
+  if (R2_MAP_MEM.map && Date.now() - R2_MAP_MEM.at < 6 * 3600e3) return R2_MAP_MEM.map;
+  if (!R2_MAP_MEM.pending) {
+    R2_MAP_MEM.pending = (async () => {
+      const map = {};
+      const lists = await Promise.all(Object.keys(R2_ARCHIVE_LEAGUES).map(async code => [code, await r2ArchiveJson(env, "transfermarkt-full/v2/" + code + "/players-index.json")]));
+      for (const [code, idx] of lists) for (const pl of (idx && idx.players) || []) if (pl && pl.id) {
+        const id = String(pl.id);
+        if (!map[id]) map[id] = [];
+        map[id].push({ l: code, n: pl.name || "", c: String(pl.clubId || ""), cn: pl.clubName || "" });
+      }
+      // Boş harita (R2 geçici hatası) saklanmaz; sonraki istek yeniden dener.
+      if (Object.keys(map).length) { R2_MAP_MEM.map = map; R2_MAP_MEM.at = Date.now(); }
+      return map;
+    })().finally(() => { R2_MAP_MEM.pending = null; });
+  }
+  return await R2_MAP_MEM.pending;
+}
+// Profil için tek oyuncu: haritayı yüklemek yerine 16 ligde oyuncunun klasörü HEAD ile yoklanır (R2 B sınıfı işlem, ücretsiz
+// planda ayda 10 milyon). Oyuncu arşivde yoksa (büyük liglerin çoğu) iş burada biter. Tek ve profile.json'lu aday güvenle
+// kullanılır; birden fazla aday ya da yalnız stats.json varsa eskisi gibi haritadaki kulüp/ad bilgisiyle seçilir.
+async function r2ArchiveCandidates(env, id) {
+  if (R2_MAP_MEM.map && Date.now() - R2_MAP_MEM.at < 6 * 3600e3) return R2_MAP_MEM.map[id] || [];
+  const found = await Promise.all(Object.keys(R2_ARCHIVE_LEAGUES).map(async l => {
+    const base = "transfermarkt-full/v2/" + l + "/players/" + id + "/";
+    try {
+      const [p, st] = await Promise.all([env.R2_ARCHIVE.head(base + "profile.json"), env.R2_ARCHIVE.head(base + "stats.json")]);
+      return p || st ? { l, n: "", c: "", cn: "", hasProfile: !!p } : null;
+    } catch (_) { return { l, probeError: true }; }
+  }));
+  if (found.some(x => x && x.probeError) || found.filter(Boolean).length > 1 || found.some(x => x && !x.hasProfile)) return (await r2ArchivePlayerMap(env))[id] || [];
+  return found.filter(Boolean).map(({ l, n, c, cn }) => ({ l, n, c, cn }));
 }
 function normalizeR2ArchiveClubName(value) {
   return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[ıøđłßæœ]/g, c => ({ "ı": "i", "ø": "o", "đ": "d", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe" })[c]).replace(/[^a-z0-9]/g, "");
@@ -5665,7 +5704,7 @@ function normalizeR2ArchiveClubName(value) {
 async function r2ArchiveSnapshotRow(env, tmId) {
   const id = String(tmId || "").replace(/\D/g, "");
   if (!id || !env || !env.R2_ARCHIVE) return null;
-  const candidates = (await r2ArchivePlayerMap(env))[id];
+  const candidates = await r2ArchiveCandidates(env, id);
   if (!Array.isArray(candidates) || !candidates.length) return null;
   const loaded = await Promise.all(candidates.map(async entry => {
     const base = "transfermarkt-full/v2/" + entry.l + "/players/" + id + "/";
@@ -14810,10 +14849,10 @@ function pendingPlayerProfile(tmId) {
     sources: { transfermarkt: "Hazır profil paketi arka planda hazırlanıyor." }
   };
 }
-async function loadPreparedPlayerProfile(env, tmId, executionCtx = null) {
+async function loadPreparedPlayerProfile(env, tmId, executionCtx = null, rowPromise = null) {
   let row = null;
   try {
-    row = await readPlayerSnapshotRow(env, tmId);
+    row = await (rowPromise || readPlayerSnapshotRow(env, tmId));
   } catch (error) {
     console.warn("Player snapshot read deferred:", tmId, String(error && error.message || error));
     if (executionCtx && typeof executionCtx.waitUntil === "function") {
@@ -14925,17 +14964,23 @@ async function getPlayerProfileWithEdgeCache(requestUrl, env, tmId, executionCtx
     }
   }
   let body, s1 = Date.now();
+  const pk = "player-profile:v3:" + String(tmId).replace(/\D/g, "");
+  // 20 Ara ölçüm: soğuk profilde kalıcı önbellek okuması (persist − snapshot = 0,9–2,3 sn) ile anlık görüntü satırı (db + r2)
+  // sırayla bekleniyordu; kalıcı kayıt çoğunlukla yok (30 dk ömür). Bellekte taze kayıt yoksa satır okuması aynı anda başlar;
+  // kalıcı kayıt bulunursa satır sonucu kullanılmaz (yalnız tek satırlık okuma boşa gider, kota yok).
+  const memHit = MEM.get(pk);
+  let rowP = null;
+  if (!(memHit && Date.now() - memHit.at < memHit.ttl)) { rowP = readPlayerSnapshotRow(env, tmId); rowP.catch(() => {}); }
   try {
-    const pk = "player-profile:v3:" + String(tmId).replace(/\D/g, "");
     const got = await cachedPersist(env, pk, async () => {
       const s2 = Date.now();
-      const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+      const fresh = await loadPreparedPlayerProfile(env, tmId, executionCtx, rowP);
       mark("snapshot", s2);
       return { body: fresh, ttl: fresh && fresh.profileReady ? 1800 : 5 };
     });
     body = got.body;
   } catch (_) {
-    body = await loadPreparedPlayerProfile(env, tmId, executionCtx);
+    body = await loadPreparedPlayerProfile(env, tmId, executionCtx, rowP);
   }
   mark("persist", s1);
   s1 = Date.now();
@@ -16568,8 +16613,8 @@ const WORKER_DEF = {
         // Madde 31: ortak sakatlık arşivi (KV). API-Football'a istek yapmaz; 50.000 kullanıcı aynı anda açsa da kota harcanmaz.
         const name = String(q.get("name") || "").slice(0, 80), team = String(q.get("team") || "").slice(0, 80), afId = String(q.get("af") || "").replace(/\D/g, "");
         if (!name && !afId) return json({ error: "Oyuncu adı gerekli." }, 400);
-        res = await cached("player-injuries:v2:" + (afId || injNameKey(name) + ":" + injNameKey(team)), async () => {
-          if (afId) { const r = await injuryRecordForPlayer(env, afId); return { body: r ? { available: true, matched: true, player: { id: r.id, name: r.name, team: r.team }, records: r.records, updatedAt: r.updatedAt || null, source: "API-Football" } : { available: true, matched: false, records: [] }, ttl: 600 }; }
+        res = await cached("player-injuries:v3:" + (afId || injNameKey(name) + ":" + injNameKey(team)), async () => {
+          if (afId) { const r = await injuryRecordForPlayer(env, afId); return { body: r ? { available: true, matched: true, player: { id: r.id, name: r.name, team: r.team }, records: injPublicRecords(r.records, injIstDay(0)), updatedAt: r.updatedAt || null, source: "API-Football" } : { available: true, matched: false, records: [] }, ttl: 600 }; }
           return { body: await injuryLookup(env, name, team), ttl: 600 };
         });
       } else if (p === "/injury-status") {

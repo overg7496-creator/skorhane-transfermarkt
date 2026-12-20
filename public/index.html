@@ -6042,6 +6042,9 @@ function trAbsenceReason(text){
     if(k.startsWith(en+" ")){const rest=k.slice(en.length+1).trim();const kind=rest.split(/\s+/);if(kind.length<=2){const last=kind[kind.length-1];const adj=kind.length===2?kind[0]:"";if(ABSENCE_KIND[last]&&(!adj||ABSENCE_KIND[adj]||adj==="muscle"))return cap(tr+(adj==="muscle"?" kası":"")+" "+ABSENCE_KIND[last]);}}
   }
   if(/suspen|\bban\b|banned|card|disciplin|sperre/.test(k))return /second yellow|yellow.?red/.test(k)?"İkinci sarıdan ceza":/yellow/.test(k)?"Sarı kart cezası":/red/.test(k)?"Kırmızı kart cezası":"Cezalı";
+  // 20 Ara: sözlükte olmayan yaygın nedenler (ör. "Nasal Fracture", "Hamstring", "Jumpers Knee") sakatlık sekmesinin kurallarıyla çevrilir.
+  const byRules=typeof injTitleByRules==='function'?injTitleByRules(v):'';
+  if(byRules&&!/^Nedeni belirtilmeyen/.test(byRules))return byRules;
   const ill=/(virus|flu\b|influenza|\bcold\b|fever|\bill\b|illness|sick|infection|covid|corona|pneumonia|angina|tonsil|stomach|intestin|bronch|gastro|appendic|disease|cancer|tumou?r|malaria|poison|allerg|toothache|dental)/.test(k);
   return ill?"Hastalık":"Sakatlık";
 }
@@ -10989,11 +10992,12 @@ async function loadPlayerInjuryArchive(view){
 function mergeInjuryArchive(tmRows,archive){
   const out=tmRows.slice(),recs=archive&&Array.isArray(archive.records)?archive.records:[];
   const dayOf=v=>{const t=Date.parse(String(v||'').slice(0,10)+'T12:00:00Z');return Number.isFinite(t)?t:null};
-  for(const r of recs){
+  // 20 Ara: aynı sakatlığın geçmiş kaydı (sidelined; gerçek başlangıç) güncel eksik kaydından (ilk kaçırılan maç tarihi) önce gelir.
+  for(const r of recs.slice().sort((a,b)=>(a.source==='sidelined'?0:1)-(b.source==='sidelined'?0:1))){
     const s=dayOf(r.start);
     const dup=out.some(x=>{const xs=dayOf(x.from_date||x.start);return s!=null&&xs!=null&&Math.abs(xs-s)<=10*86400e3});
     if(dup)continue;
-    out.push({injury:r.reason||r.type,from_date:r.start||'',until_date:r.status==='completed'?(r.end||''):'',archiveStatus:r.status,archiveExpectedEnd:r.status==='active'?(r.end||''):'',fromArchive:true});
+    out.push({injury:r.reason||r.type,from_date:r.start||'',until_date:r.status==='completed'?(r.end||''):'',archiveStatus:r.status,archiveSource:r.source||'',archiveExpectedEnd:r.status==='active'?(r.end||''):'',fromArchive:true});
   }
   return out.sort((a,b)=>String(b.from_date||b.start||'').localeCompare(String(a.from_date||a.start||'')));
 }
@@ -11003,63 +11007,60 @@ function playerInjuryDays(item){
   if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime())||b<a)return null;
   return Math.round((b-a)/86400e3)+1;
 }
+// 20 Ara: eski sürüm İngilizce kelimeleri sırayla tek tek değiştiriyordu; "Achilles Tendon Injury" → "Aşil Tendon sakatlığıu
+// sakatlığı", "Lower Back Injury" → "Lower Sırt sakatlığı", "Nasal Fracture" → "Nasal Kırık" çıkıyordu ve "Yellow Cards"
+// (kart cezası) "Diğer sakatlık" yazılıyordu. Yeni kural: önce sakatlık dışı nedenler, sonra özel adlar, sonra bölge + tür.
+// Tanınmayan metin yine "Diğer sakatlık" olur (İngilizce kelime arayüze sızmaz).
+const INJ_TITLE_FIXED=[
+  [/yellow[\s-]*red|second yellow|gelb[\s-]*rot/i,'Çift sarı kart cezası'],[/yellow cards?|gelbsperre|gelbe karte/i,'Sarı kart cezası'],
+  [/red cards?|rotsperre|rote karte/i,'Kırmızı kart cezası'],[/suspen|sperre|ban\b|disciplinary/i,'Ceza'],
+  [/coach'?s decision|technical decision|not in squad|left out/i,'Teknik direktör kararı'],[/international duty|national team/i,'Milli takım görevi'],
+  [/personal reasons?|family reasons?|private reasons?|bereavement/i,'Kişisel nedenler'],[/^inactive$|not registered|squad omission/i,'Kadro dışı'],
+  [/lack of (?:match )?fitness|^fitness$|match fitness|conditioning|muscle fatigue|fatigue/i,'Kondisyon eksikliği'],[/^rest(ed)?$|rotation|load management/i,'Dinlendirme'],
+  [/^knock$|minor knock/i,'Darbe'],[/missing fixture/i,'Maç kadrosunda yok'],[/questionable|doubtful/i,'Oynaması şüpheli'],
+  [/covid|corona/i,'Koronavirüs'],[/illness|^ill$|virus|viral|\bflu\b|influenza|\bcold\b|gastro|infection|fever|\bsick/i,'Hastalık'],[/bone bruise|knochenprellung/i,'Kemik ezilmesi'],[/^(?:bruise|bruising|contusion|prellung)$/i,'Ezilme ve morarma'],[/lumbago|hexenschuss/i,'Bel ağrısı'],
+  [/concussion|gehirnerschütterung/i,'Beyin sarsıntısı'],[/jumper'?s knee|patellar tendinitis|patellar tendinopathy/i,'Diz tendonu iltihabı (sıçrayıcı dizi)'],
+  [/plantar fasci/i,'Taban zarı iltihabı'],[/pubalgia|pubic bone|sports hernia|osteitis pubis/i,'Kasık bölgesi sakatlığı (pubalji)'],
+  [/unknown injury|^unknown$|not specified|undisclosed|^injury$|^injured$|^sakatlık$/i,'Nedeni belirtilmeyen sakatlık']
+];
+const INJ_TITLE_PARTS=[
+  [/anterior cruciate|\bacl\b|vorderes kreuzband/i,'Ön çapraz bağ'],[/posterior cruciate|\bpcl\b/i,'Arka çapraz bağ'],
+  [/medial collateral|\bmcl\b|innenband/i,'İç yan bağ'],[/lateral collateral|\blcl\b|außenband/i,'Dış yan bağ'],[/cruciate|kreuzband/i,'Çapraz bağ'],
+  [/menisc|meniskus/i,'Menisküs'],[/achilles/i,'Aşil tendonu'],[/fibula|tibia|\bshin|schienbein|wadenbein/i,'Kaval kemiği'],[/hamstring/i,'Arka adale'],[/quadriceps|\bquad\b/i,'Ön uyluk kası'],
+  [/adductor|adduktor/i,'İç bacak kası'],[/abductor/i,'Dış bacak kası'],[/calf|wade/i,'Baldır kası'],[/thigh|oberschenkel/i,'Uyluk kası'],
+  [/groin|leiste/i,'Kasık bölgesi'],[/\bhip\b|hip flexor|hüfte/i,'Kalça bölgesi'],[/ankle|sprunggelenk/i,'Ayak bileği'],[/heel|ferse/i,'Topuk'],
+  [/metatarsal|mittelfuß/i,'Ayak tarak kemiği'],[/\btoes?\b|zeh/i,'Ayak parmağı'],[/foot|feet|fuß|fuss/i,'Ayak'],[/patella|kneecap/i,'Diz kapağı'],
+  [/knee|knie/i,'Diz'],[/collarbone|clavicle|schlüsselbein/i,'Köprücük kemiği'],[/shoulder|schulter/i,'Omuz'],
+  [/lower back|lumbar|lendenwirbel/i,'Bel'],[/spine|spinal|vertebra|wirbel/i,'Omurga'],[/\bback\b|rücken/i,'Sırt'],
+  [/elbow|ellbogen/i,'Dirsek'],[/wrist|handgelenk/i,'El bileği'],[/finger|thumb|daumen/i,'El parmağı'],[/hand\b/i,'El'],
+  [/neck|nacken/i,'Boyun'],[/nasal|nose|nasenbein/i,'Burun'],[/jaw|kiefer/i,'Çene'],[/cheekbone|jochbein/i,'Elmacık kemiği'],
+  [/\beyes?\b|auge/i,'Göz'],[/\bface\b|facial|gesicht/i,'Yüz'],[/skull|head|kopf/i,'Baş'],[/ribs?\b|rippe/i,'Kaburga'],
+  [/abdom|bauch/i,'Karın bölgesi'],[/chest|thorax|brust/i,'Göğüs'],
+  [/\bleg\b|bein\b/i,'Bacak'],[/\barm\b/i,'Kol'],[/muscle|muscular|muskel|fibre|fiber/i,'Kas'],[/tendon|sehne/i,'Tendon'],[/ligament|bänder|band\b/i,'Bağ']
+];
+const INJ_TITLE_KINDS=[
+  [/fractur|broken|break\b|bruch/i,'kırığı'],[/surgery|operation|\bop\b/i,'ameliyatı'],[/tear|torn|ruptur|riss|damage/i,'yırtığı'],
+  [/dislocat|luxation/i,'çıkığı'],[/sprain|verstauchung|twist/i,'burkulması'],[/strain|overstretch|zerrung|pull/i,'zorlanması'],
+  [/inflam|itis\b|entzündung/i,'iltihabı'],[/bruis|contusion|prellung/i,'ezilmesi'],[/edema|oedema|ödem|swelling/i,'ödemi'],[/pain|soreness|schmerz/i,'ağrısı']
+];
+// Kurallarla çeviri: tanınmayan metinde boş döner (çağıran genel ifadeyi seçer).
+function injTitleByRules(value){
+  const text=String(value||'').trim().replace(/[_]+/g,' ').replace(/\s+/g,' ');
+  if(!text)return '';
+  for(const [re,label] of INJ_TITLE_FIXED)if(re.test(text))return label;
+  const part=INJ_TITLE_PARTS.find(([re])=>re.test(text)),kind=INJ_TITLE_KINDS.find(([re])=>re.test(text));
+  if(!part)return kind&&/fractur|broken|bruch/i.test(text)?'Kemik kırığı':'';
+  const side=/\bleft\b|\blinks\b/i.test(text)?'Sol ':/\bright\b|\brechts\b/i.test(text)?'Sağ ':'';
+  return side+(side?part[1].charAt(0).toLocaleLowerCase('tr-TR')+part[1].slice(1):part[1])+' '+(kind?kind[1]:'sakatlığı');
+}
+// Profil sakatlık sekmesi maç ekranındaki eksik çevirisiyle (trAbsenceReason) aynı sözlüğü kullanır; o genel "Sakatlık"
+// döndürürse kurallar denenir. İngilizce kelime arayüze sızmaz.
 function playerInjuryTitle(value){
-  let text=String(value||'Sakatlık kaydı').trim().replace(/[_-]+/g,' ').replace(/\s+/g,' ');
-  const replacements=[
-    [/anterior cruciate ligament(?: rupture| tear)?|\bACL(?: tear)?\b/gi,'Ön çapraz bağ sakatlığı'],
-    [/posterior cruciate ligament(?: rupture| tear)?|\bPCL(?: tear)?\b/gi,'Arka çapraz bağ sakatlığı'],
-    [/medial collateral ligament|\bMCL\b/gi,'İç yan bağ sakatlığı'],
-    [/lateral collateral ligament|\bLCL\b/gi,'Dış yan bağ sakatlığı'],
-    [/cruciate ligament/gi,'çapraz bağ'],[/ligament rupture|ligament tear|ligament damage/gi,'bağ yırtığı'],
-    [/meniscus(?: tear| damage)?|meniskusschaden/gi,'Menisküs sakatlığı'],
-    [/achilles tendon(?: rupture| tear| injury)?|achillessehnenriss/gi,'Aşil tendonu sakatlığı'],
-    [/hamstring(?: injury| strain| tear)?/gi,'Arka adale sakatlığı'],
-    [/quadriceps(?: injury| strain| tear)?/gi,'Ön uyluk kası sakatlığı'],
-    [/adductor(?: injury| strain| problems?)?/gi,'İç bacak kası sakatlığı'],
-    [/abductor(?: injury| strain| problems?)?/gi,'Dış bacak kası sakatlığı'],
-    [/calf(?: muscle)?(?: injury| strain| tear| problems?)?|wadenverletzung/gi,'Baldır kası sakatlığı'],
-    [/thigh(?: muscle)?(?: injury| strain| tear)?|oberschenkelverletzung/gi,'Uyluk kası sakatlığı'],
-    [/groin(?: injury| strain| pain)?|sports hernia|pubalgia/gi,'Kasık bölgesi sakatlığı'],
-    [/hip flexor(?: injury| strain)?|hip injury/gi,'Kalça bölgesi sakatlığı'],
-    [/ankle(?: injury| sprain| ligament)?|sprunggelenksverletzung/gi,'Ayak bileği sakatlığı'],
-    [/foot(?: injury| fracture| surgery)?|fußverletzung|fussverletzung/gi,'Ayak sakatlığı'],
-    [/knee(?: injury| pain| surgery)?|knieverletzung/gi,'Diz sakatlığı'],
-    [/shoulder(?: injury| dislocation)?/gi,'Omuz sakatlığı'],
-    [/back(?: injury| pain| problems?)?/gi,'Sırt sakatlığı'],
-    [/lower back|lumbar/gi,'Bel bölgesi'],[/spine|vertebra/gi,'Omurga'],
-    [/elbow(?: injury)?/gi,'Dirsek sakatlığı'],[/wrist(?: injury)?/gi,'El bileği sakatlığı'],
-    [/hand(?: injury)?/gi,'El sakatlığı'],[/finger(?: injury| fracture)?/gi,'Parmak sakatlığı'],
-    [/toe(?: injury| fracture)?/gi,'Ayak parmağı sakatlığı'],[/neck(?: injury| pain)?/gi,'Boyun sakatlığı'],
-    [/head(?: injury| trauma)?/gi,'Baş sakatlığı'],[/face(?: injury| fracture)?/gi,'Yüz sakatlığı'],
-    [/rib(?: injury| fracture)?/gi,'Kaburga sakatlığı'],[/arm(?: injury| fracture)?/gi,'Kol sakatlığı'],
-    [/muscle fibre|muscle fiber|muscular problems?|muscle problems?|muskelverletzung|muskuläre probleme|muskulare probleme/gi,'Kas sakatlığı'],
-    [/muscle injury|muscle tear|muscle rupture|muscle strain/gi,'Kas sakatlığı'],
-    [/tendon(?: injury| inflammation)?|tendinitis|tendonitis/gi,'Tendon sakatlığı'],
-    [/fracture of the fibula|fibula fracture/gi,'Kaval kemiği kırığı'],
-    [/fracture of the tibia|tibia fracture/gi,'Kaval kemiği kırığı'],
-    [/metatarsal fracture/gi,'Ayak tarak kemiği kırığı'],
-    [/illness|disease|flu|influenza|gastroenteritis|infection/gi,'Hastalık'],
-    [/concussion/gi,'Beyin sarsıntısı'],[/contusion|bruise|bruising/gi,'Ezilme ve morarma'],
-    [/dislocation/gi,'Çıkık'],[/fracture|broken bone/gi,'Kırık'],
-    [/swelling/gi,'Şişlik'],[/inflammation/gi,'İltihaplanma'],[/soreness|pain/gi,'Ağrı'],
-    [/overstretch(?:ing)?|strain/gi,'Zorlanma'],[/sprain/gi,'Burkulma'],
-    [/tear|torn|rupture/gi,'Yırtık'],[/operation|surgery/gi,'Ameliyat'],
-    [/unknown injury|unknown|not specified|undisclosed/gi,'Nedeni belirtilmeyen sakatlık'],
-    [/suspension|suspended/gi,'Ceza nedeniyle yok'],[/left\b/gi,'sol'],[/right\b/gi,'sağ'],
-    [/\binjury\b|\binjuries\b/gi,'sakatlığı'],[/\bproblems?\b/gi,'problemi'],[/\bmuscle\b/gi,'kas'],
-    [/\bknee\b/gi,'diz'],[/\bankle\b/gi,'ayak bileği'],[/\bshoulder\b/gi,'omuz'],
-    [/\bback\b/gi,'sırt'],[/\bfoot\b/gi,'ayak'],[/\bthigh\b/gi,'uyluk'],
-    [/\bcalf\b/gi,'baldır'],[/\bgroin\b/gi,'kasık'],[/\bhip\b/gi,'kalça'],
-    [/\belbow\b/gi,'dirsek'],[/\bwrist\b/gi,'el bileği'],[/\bhand\b/gi,'el'],
-    [/\bhead\b/gi,'baş'],[/\bstrain\b/gi,'zorlanma'],[/\bsprain\b/gi,'burkulma']
-  ];
-  for(const [pattern,replacement] of replacements)text=text.replace(pattern,replacement);
-  text=text.replace(/\s+/g,' ').replace(/\s+([,.)])/g,'$1').trim();
-  if(!text)return 'Diğer sakatlık';
-  // New provider injury labels must never leak English words into the Turkish UI.
-  if(/\b(?:injury|injuries|strain|sprain|tear|rupture|fracture|problems?|illness|surgery|suspension|unknown|undisclosed)\b/i.test(text) ||
-     /^[A-Za-z][A-Za-z0-9\s,'()./-]*$/.test(text))return 'Diğer sakatlık';
-  return text.charAt(0).toLocaleUpperCase('tr-TR')+text.slice(1);
+  const text=String(value||'').trim();
+  if(!text)return 'Sakatlık kaydı';
+  const a=trAbsenceReason(text);
+  if(a&&!/^(Sakatlık|Hastalık)$/.test(a))return a;
+  return injTitleByRules(text)||(a==='Hastalık'?'Hastalık':'Diğer sakatlık');
 }
 function playerMarketValueNumber(raw){
   if(raw==null||raw==='')return null;
@@ -11357,10 +11358,12 @@ function playerHTML(it,j,loadingStats,tab,f){
     if(visible.length)h+=visible.map(x=>{
       const days=x._days,missed=x.games_missed==null||x.games_missed===''?null:Number(x.games_missed);
       const dates=[x.from_date||x.start||'',x.until_date||x.end||''].filter(Boolean).map(playerHistoryDate);
+      // Güncel eksik listesinden gelen kaydın tarihi sakatlığın başlangıcı değil, oyuncunun eksik olduğu ilk maçtır.
+      if(x.fromArchive&&x.archiveSource==='injuries'&&dates.length)dates[0]='İlk eksik maç '+dates[0];
       const details=[dates.join(' – '),x.archiveExpectedEnd?'Tahmini dönüş '+playerHistoryDate(x.archiveExpectedEnd):'',x._season?'Sezon '+x._season:''].filter(Boolean).join(' · ');
       const todayIso=new Date().toISOString().slice(0,10),until=String(x.until_date||x.end||'').slice(0,10);
-      const status=x.fromArchive?(x.archiveStatus==='active'?'active':'done'):until?(until<todayIso?'done':'active'):'';
-      const statusPill=status?'<span class="injury-status '+status+'">'+(status==='active'?'Devam ediyor':'Tamamlandı')+'</span>':'';
+      const status=x.fromArchive?(x.archiveStatus==='active'?'active':x.archiveStatus==='unknown'?'unknown':'done'):until?(until<todayIso?'done':'active'):'';
+      const statusPill=status?'<span class="injury-status '+status+'">'+(status==='active'?'Devam ediyor':status==='unknown'?'Bitiş tarihi kaynakta yok':'Tamamlandı')+'</span>':'';
       return '<article class="player-history-row player-injury-row sev-'+(days==null?'n':days>=90?'h':days>=30?'m':'l')+'"><span class="player-history-mark injury-mark">+</span><div class="player-injury-main"><b>'+esc(playerInjuryTitle(x.injury||x.reason||x.type))+'</b>'+statusPill+'<small>'+esc(details)+'</small></div><div class="player-injury-badges"><span class="injury-pill"><b>'+(days==null?'—':days)+'</b><small>gün</small></span><span class="injury-pill"><b>'+(missed==null?'—':missed)+'</b><small>maç</small></span></div></article>';
     }).join('');
     else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış sakatlık kaydı bulunamadı.':'Sakatlık kaydı henüz alınmadı.'))+'</div>';
@@ -14428,6 +14431,7 @@ html body #shBody .match-reference-events .match-event-row.goal .match-event-min
 .injury-status{display:inline-block;margin:3px 0 0 0;padding:1px 8px;border-radius:9px;font-size:10.5px;font-weight:800;letter-spacing:.01em}
 .injury-status.active{background:#3a1f22;color:#ff9a9a;border:1px solid #ff6b6b44}
 .injury-status.done{background:#17301f;color:#8fe0a8;border:1px solid #3fd37f44}
+.injury-status.unknown{background:#262b33;color:#c4ccd8;border:1px solid #8b96a855}
 .player-injury-main>.injury-status+small{display:block}
 /* Madde 12: üst menüde yalnız büyüteç; ana sayfadaki geniş arama kutusu kaldırıldı (arama ekranında "Maçlar" türü var). */
 header .top .top-searchbar{flex:0 0 38px!important;width:38px!important;max-width:38px!important;min-width:38px!important;height:38px!important;padding:0!important;justify-content:center!important;border-radius:11px!important;margin-left:auto}
