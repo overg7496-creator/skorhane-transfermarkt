@@ -2492,7 +2492,36 @@ function minOf(id,e,status){
 }
 // Hız (19 Ara, ana sayfa profili): toLocaleTimeString her satırda yeni bir Intl biçimleyici kuruyordu (4x yavaş CPU'da
 // sekme değişiminde 69 ms). Aynı seçeneklerle tek biçimleyici: çıktı birebir aynı.
-const TR_HM_FMT=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
+const TR_TZ='Europe/Istanbul';
+const TR_HM_FMT=new Intl.DateTimeFormat('tr-TR',{timeZone:TR_TZ,hour:'2-digit',minute:'2-digit'});
+// Madde 9 (20 Ara): başlamamış maçta "- -" yerine Türkiye saatiyle başlama bilgisi ("Bugün 20:00", "Yarın 21:45",
+// "21 Aralık Pazartesi 20:00"); ertelenen/iptal edilen maç açıkça yazılır. Saat kaynakta yoksa "saat belli değil" yazılır (uydurulmaz).
+const TR_DAYKEY_FMT=new Intl.DateTimeFormat('en-CA',{timeZone:TR_TZ,year:'numeric',month:'2-digit',day:'2-digit'});
+const TR_LONGDAY_FMT=new Intl.DateTimeFormat('tr-TR',{timeZone:TR_TZ,day:'numeric',month:'long',weekday:'long'});
+const TR_LONGDAY_Y_FMT=new Intl.DateTimeFormat('tr-TR',{timeZone:TR_TZ,day:'numeric',month:'long',year:'numeric',weekday:'long'});
+const TR_SHORTDAY_FMT=new Intl.DateTimeFormat('tr-TR',{timeZone:TR_TZ,day:'numeric',month:'short',weekday:'short'});
+const KICKOFF_SPECIAL={PST:'Ertelendi',CANC:'İptal edildi',ABD:'Yarıda kaldı',SUSP:'Durduruldu',AWD:'Hükmen',WO:'Hükmen'};
+function skKickoff(m,now){
+  const f=m&&m.fixture||{},s=String(f.status&&f.status.short||'NS'),d=new Date(f.date),valid=!!f.date&&!Number.isNaN(d.getTime());
+  const special=KICKOFF_SPECIAL[s]||'',tbd=s==='TBD'||s==='TDB';
+  const time=valid&&!tbd?TR_HM_FMT.format(d):'';
+  let day='',short='';
+  if(valid){
+    const k=TR_DAYKEY_FMT.format(d),t=TR_DAYKEY_FMT.format(now||new Date()),diff=Math.round((Date.parse(k)-Date.parse(t))/86400e3);
+    const sameYear=k.slice(0,4)===t.slice(0,4)||Math.abs(diff)<120;
+    day=diff===0?'Bugün':diff===1?'Yarın':diff===-1?'Dün':(sameYear?TR_LONGDAY_FMT:TR_LONGDAY_Y_FMT).format(d);
+    short=diff===0?'Bugün':diff===1?'Yarın':diff===-1?'Dün':TR_SHORTDAY_FMT.format(d);
+  }
+  const full=special?(day?day+' · ':'')+special:valid?(time?day+' '+time:day+' · saat belli değil'):'Tarih belli değil';
+  return {special,time,day,short,full,valid,tbd};
+}
+function kickoffNotStarted(m){const s=String(m&&m.fixture&&m.fixture.status&&m.fixture.status.short||'');const g=m&&m.goals||{};return (NS.includes(s)||!!KICKOFF_SPECIAL[s]&&s!=='AWD'&&s!=='WO'&&s!=='ABD'&&s!=='SUSP')&&g.home==null&&g.away==null;}
+// Liste satırının skor hücresi: başlamamış maçta tire yerine (gerekirse) gün etiketi; sol hücrede zaten saat var.
+function kickoffScoreCell(m,withDay,cls){
+  const k=skKickoff(m);
+  // Durum (saat ya da "Ertelendi") soldaki hücrede yazılıdır; burada tekrar edilmez, yalnız gün etiketi (lig fikstüründe) gösterilir.
+  return '<div class="sc sc-ns'+(cls?' '+cls:'')+'" aria-label="'+esc('Başlama: '+k.full)+'">'+(withDay&&k.short?'<small>'+esc(k.short)+'</small>':'')+'</div>';
+}
 function statusCell(m){
   const s=stat(m),e=minOf(m.fixture.id,m.fixture.status.elapsed,s);
   // İzleme: sağlayıcıdan yeni veri gelmiyorsa canlı maç "güncel" gibi sunulmaz; dakikanın yanında uyarı gösterilir.
@@ -2737,7 +2766,7 @@ function render(){
         ${statusCell(m)}
         <div><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}${esc(m.teams.home.name)}${redCardBadge(homeRed)}</div>
              <div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}${esc(m.teams.away.name)}${redCardBadge(awayRed)}</div></div>
-        <div class="sc ${lv?'live':''}${m.fixture.staleReason==='cache'?' stale':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div>
+        ${kickoffNotStarted(m)?kickoffScoreCell(m,false):`<div class="sc ${lv?'live':''}${m.fixture.staleReason==='cache'?' stale':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div>`}
         <div class="fav ${state.favs.has(id)?'on':''}" data-id="${id}" role="button" tabindex="0" aria-pressed="${state.favs.has(id)?'true':'false'}" aria-label="Favori">${state.favs.has(id)?'★':'☆'}</div>
         <button type="button" class="iddaa-open-btn" data-iddaa-open="${esc(id)}" title="İddaa marketlerini aç" aria-label="${esc(m.teams.home.name)} – ${esc(m.teams.away.name)} İddaa marketlerini aç"><img src="https://www.iddaa.com/images/logo-secondary.svg" alt="iddaa" loading="lazy" decoding="async" draggable="false"></button>
       </div>`;
@@ -3777,7 +3806,7 @@ function stText(s,date,id){
   if(HT.includes(s.short))return 'Devre Arası';
   if(LIVE.includes(s.short)){const e=id?minOf(id,s.elapsed,s.short):fmtMatchMinute(minuteBase(s.elapsed),s.short,s.base);return (e==null||e===''?'':e+"' · ")+'Canlı'}
   if(DONE.includes(s.short))return s.short==='FT'?'Maç Sonu':s.short;
-  if(NS.includes(s.short)){const d=new Date(date);return Number.isNaN(d.getTime())||s.short==='TBD'||s.short==='TDB'?'Saat belli değil':d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}
+  if(NS.includes(s.short)){const d=new Date(date);return Number.isNaN(d.getTime())||s.short==='TBD'||s.short==='TDB'?'Saat belli değil':TR_HM_FMT.format(d)}
   return ({PST:'Ertelendi',CANC:'İptal',SUSP:'Durdu',ABD:'Yarıda'})[s.short]||s.short;
 }
 // Kart türü tek yerden: detay, olay türü, sağlayıcının ham türü (yellowcard, redcard...) ve renk alanlarına birlikte bakılır.
@@ -6493,14 +6522,14 @@ function renderMatch(){
   if(cur.matchPlayerId){$('#shBody').innerHTML=matchPlayerPanel(m);return}
   const s=m.fixture.status||{},g=(m.goals&&m.goals.home!=null&&m.goals.away!=null)?m.goals:(matchGoalsFromEvents(m)||m.goals||{}),statusConfirmed=!!cur.data&&!cur.fromCacheOnly,lv=statusConfirmed&&liveS(s.short);
   const started=statusConfirmed&&(lv||HT.includes(s.short)||DONE.includes(s.short)||['SUSP','ABD'].includes(s.short));
-  const when=new Date(m.fixture.date).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+  const when=new Date(m.fixture.date).toLocaleString('tr-TR',{timeZone:TR_TZ,day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   const venue=m.fixture.venue&&m.fixture.venue.name?' · '+esc(m.fixture.venue.name):'';
   const belowScore=started?matchGoalScorersHTML(m):`<div class="sb-info">${esc(when)}${venue}${m.fallback?' · <small></small>':''}</div>`;
   const htScore=started&&(DONE.includes(s.short)||HT.includes(s.short)||['2H','ET','P','BT'].includes(s.short))?matchHalfTimeScore(m):null;
   const coachLine=side=>{const c=matchCoachName(m,side);return c?`<small class="sb-coach">TD: ${esc(c)}</small>`:'';};
   const head=`<div class="sb"><div class="sb-lg">${esc(matchHeaderLeagueLine(m))}</div>
     <div class="sb-row"><div class="sb-t" data-team="${esc(teamKey(m,'home'))}">${img(m.teams.home.logo)}<div>${esc(m.teams.home.name)}${redCardBadge(matchRedCardCount(m,'home'))}</div>${coachLine('home')}</div>
-    <div class="sb-s ${lv?'live':''}"><div class="big">${g.home==null?'-':g.home} - ${g.away==null?'-':g.away}</div>${htScore?`<div class="sb-ht">İY(${htScore.home}-${htScore.away})</div>`:''}<div class="sm">${esc(statusConfirmed?stText(s,m.fixture.date,m.fixture.id):'Durum doğrulanıyor…')}</div></div>
+    ${!started&&g.home==null&&g.away==null?(()=>{const k=skKickoff(m);return `<div class="sb-s sb-ns"><div class="big sb-ko">${esc(k.special||k.time||'—')}</div><div class="sm sb-ko-day">${esc(k.special?k.day:(k.time?k.day:(k.valid?k.day+' · saat belli değil':'Tarih belli değil')))}</div>${statusConfirmed?'':'<div class="sm">Durum doğrulanıyor…</div>'}</div>`})():''}<div class="sb-s ${lv?'live':''}"${!started&&g.home==null&&g.away==null?' hidden':''}><div class="big">${g.home==null?'-':g.home} - ${g.away==null?'-':g.away}</div>${htScore?`<div class="sb-ht">İY(${htScore.home}-${htScore.away})</div>`:''}<div class="sm">${esc(statusConfirmed?stText(s,m.fixture.date,m.fixture.id):'Durum doğrulanıyor…')}</div></div>
     <div class="sb-t" data-team="${esc(teamKey(m,'away'))}">${img(m.teams.away.logo)}<div>${esc(m.teams.away.name)}${redCardBadge(matchRedCardCount(m,'away'))}</div>${coachLine('away')}</div></div>
     ${belowScore}</div>`;
   const tabs=cur.goalOrgOpen?'':MATCH_TABS.map(([k,l])=>`<div class="${cur.tab===k?'on':''}" data-mt="${k}">${l}</div>`).join('')+'<i class="match-tab-ink" aria-hidden="true"'+(cur.inkPos?' style="width:'+cur.inkPos.w+'px;transform:translateX('+cur.inkPos.x+'px)"':'')+'></i>';
@@ -7090,7 +7119,7 @@ function redCardBadge(count){
 function leagueFixture(m){
   const g=m.goals||{},id=String(m.fixture.id),s=stat(m),live=liveS(s);
   const homeRed=matchRedCardCount(m,'home'),awayRed=matchRedCardCount(m,'away');
-  return `<div class="m" data-m="${esc(id)}" ${matchOddsAttrs(m)}>${statusCell(m)}<div><div class="tm">${img(m.teams.home.logo)}${esc(m.teams.home.name)}${redCardBadge(homeRed)}</div><div class="tm">${img(m.teams.away.logo)}${esc(m.teams.away.name)}${redCardBadge(awayRed)}</div></div><div class="sc ${live?'live':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div><span></span></div>`;
+  return `<div class="m" data-m="${esc(id)}" ${matchOddsAttrs(m)}>${statusCell(m)}<div><div class="tm">${img(m.teams.home.logo)}${esc(m.teams.home.name)}${redCardBadge(homeRed)}</div><div class="tm">${img(m.teams.away.logo)}${esc(m.teams.away.name)}${redCardBadge(awayRed)}</div></div>${kickoffNotStarted(m)?kickoffScoreCell(m,true):`<div class="sc ${live?'live':''}"><div>${g.home==null?'-':g.home}</div><div>${g.away==null?'-':g.away}</div></div>`}<span></span></div>`;
 }
 function fixtureRoundValue(m){
   const candidates=[m&&m.fixture&&m.fixture.round,m&&m.league&&m.league.round,m&&m.round_name,m&&m.round,m&&m.matchday,m&&m.league&&m.league.round_name,m&&m.week];
@@ -8149,7 +8178,7 @@ function renderTeam(){
       const when=days<=0?'Bugün':days===1?'Yarın':days+' gün sonra';
       const lgName=next.league&&next.league.name?lgT({id:'x',name:next.league.name}).name:'Turnuva';
       const venue=next.fixture&&next.fixture.venue&&(next.fixture.venue.name||next.fixture.venue)||'';
-      h+='<div class="m ts3-next" '+matchOddsAttrs(next)+'><div class="ts3-next-top"><span class="ts3-chip">'+esc(lgName)+'</span><span class="ts3-chip '+(isHome?'home':'away')+'">'+(isHome?'İç saha':'Deplasman')+'</span></div><div class="ts3-next-teams"><div>'+avatarT(home.logo,home.name)+'<b>'+esc(trTeam(home.name))+'</b></div><div class="ts3-next-time"><strong>'+esc(dt.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}))+'</strong><small>'+esc(dt.toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'short'}))+'</small><em>'+esc(when)+'</em></div><div>'+avatarT(away.logo,away.name)+'<b>'+esc(trTeam(away.name))+'</b></div></div>'+(venue&&typeof venue==='string'?'<small class="ts3-venue">'+esc(venue)+'</small>':'')+'</div>';
+      h+='<div class="m ts3-next" '+matchOddsAttrs(next)+'><div class="ts3-next-top"><span class="ts3-chip">'+esc(lgName)+'</span><span class="ts3-chip '+(isHome?'home':'away')+'">'+(isHome?'İç saha':'Deplasman')+'</span></div><div class="ts3-next-teams"><div>'+avatarT(home.logo,home.name)+'<b>'+esc(trTeam(home.name))+'</b></div><div class="ts3-next-time"><strong>'+esc(dt.toLocaleTimeString('tr-TR',{timeZone:TR_TZ,hour:'2-digit',minute:'2-digit'}))+'</strong><small>'+esc(dt.toLocaleDateString('tr-TR',{timeZone:TR_TZ,day:'numeric',month:'long',weekday:'short'}))+'</small><em>'+esc(when)+'</em></div><div>'+avatarT(away.logo,away.name)+'<b>'+esc(trTeam(away.name))+'</b></div></div>'+(venue&&typeof venue==='string'?'<small class="ts3-venue">'+esc(venue)+'</small>':'')+'</div>';
     }else h+='<div class="ts3-empty">Yaklaşan maç programı kaynakta bulunamadı.</div>';
     h+='</section>';
 
@@ -8237,14 +8266,14 @@ function renderTeam(){
       let lastMonth='';
       h+=ordered.map(m=>{
         const gl=m.goals,lv=isLive(m),rc=teamResultCls(m,team),d0=new Date(m.fixture.date);
-        const month=d0.toLocaleDateString('tr-TR',{month:'long',year:'numeric'});
+        const month=d0.toLocaleDateString('tr-TR',{timeZone:TR_TZ,month:'long',year:'numeric'});
         const head=month!==lastMonth?'<div class="team-mx-month">'+esc(month)+'</div>':'';lastMonth=month;
-        const dt=d0.toLocaleDateString('tr-TR',{day:'2-digit',month:'short'}),wd=d0.toLocaleDateString('tr-TR',{weekday:'short'});
+        const dt=d0.toLocaleDateString('tr-TR',{timeZone:TR_TZ,day:'2-digit',month:'short'}),wd=d0.toLocaleDateString('tr-TR',{timeZone:TR_TZ,weekday:'short'});
         const hw=gl.home!=null&&gl.home>gl.away,aw=gl.away!=null&&gl.away>gl.home;
         const badge=rc==='rw'?'<i class="team-mx-badge w">G</i>':rc==='rl'?'<i class="team-mx-badge l">M</i>':rc==='rd'?'<i class="team-mx-badge d">B</i>':lv?'<i class="team-mx-badge live">CANLI</i>':'';
-        const when=NS.includes(stat(m))?d0.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):lv?(m.fixture.status&&m.fixture.status.elapsed?esc(m.fixture.status.elapsed)+"'":'Canlı'):esc(stat(m)==='FT'?'MS':stat(m)||'MS');
+        const when=NS.includes(stat(m))?(skKickoff(m).time||'Saat belli değil'):KICKOFF_SPECIAL[stat(m)]&&gl.home==null?KICKOFF_SPECIAL[stat(m)]:lv?(m.fixture.status&&m.fixture.status.elapsed?esc(m.fixture.status.elapsed)+"'":'Canlı'):esc(stat(m)==='FT'?'MS':stat(m)||'MS');
         const lg=m.league&&m.league.name?esc(lgT({id:'x',name:m.league.name}).name):'';
-        return head+`<div class="m team-match-row team-mx-row ${rc}" ${matchOddsAttrs(m)}><div class="team-mx-date"><b>${esc(dt)}</b><small>${esc(wd)} · ${when}</small></div><div class="team-mx-teams"><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}<span>${esc(m.teams.home.name)}</span></div><div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}<span>${esc(m.teams.away.name)}</span></div>${lg?`<small class="team-mx-league">${lg}</small>`:''}</div><div class="sc ${lv?'live':''} ${rc}"><div>${gl.home==null?'-':gl.home}</div><div>${gl.away==null?'-':gl.away}</div></div><div class="team-mx-res">${badge}</div></div>`;
+        return head+`<div class="m team-match-row team-mx-row ${rc}" ${matchOddsAttrs(m)}><div class="team-mx-date"><b>${esc(dt)}</b><small>${esc(wd)} · ${when}</small></div><div class="team-mx-teams"><div class="tm ${hw?'w':''}">${img(m.teams.home.logo)}<span>${esc(m.teams.home.name)}</span></div><div class="tm ${aw?'w':''}">${img(m.teams.away.logo)}<span>${esc(m.teams.away.name)}</span></div>${lg?`<small class="team-mx-league">${lg}</small>`:''}</div>${kickoffNotStarted(m)?kickoffScoreCell(m,false,rc):`<div class="sc ${lv?'live':''} ${rc}"><div>${gl.home==null?'-':gl.home}</div><div>${gl.away==null?'-':gl.away}</div></div>`}<div class="team-mx-res">${badge}</div></div>`;
       }).join('');
     }
   }else if(cur.tab==='kadro'){
@@ -9763,7 +9792,7 @@ function renderSearch(){
   else if(!cur.items.length)h=cur.partial?skSkeleton(3):skStateHTML('empty','"'+esc(cur.q)+'" için '+nm+' bulunamadı.','Yazımı kontrol et, daha kısa yaz ya da üstten başka arama türü seç.');
   else if(T==='all')h=searchAllHTML(cur.items);
   else if(T==='match')h=cur.items.map((m,i)=>{const t=lgT(m.league||{}),g=m.goals||{},s=stat(m),lv=isLive(m),done=DONE.includes(s);
-      const time=lv?esc(String(m.fixture.status.elapsed||'')+"'"):done?'MS':new Date(m.fixture.date).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+      const ko=skKickoff(m),time=lv?esc(String(m.fixture.status.elapsed||'')+"'"):done?'MS':esc(ko.special||(ko.short&&ko.short!=='Bugün'?ko.short+' '+(ko.time||''):(ko.time||'—')));
       return `<div class="pr ps2-row ps2-match" data-pr="${i}"><span class="ps2-match-time${lv?' live':''}">${time}</span><div class="ps2-meta"><b>${esc(m.teams.home.name)} <span class="ps2-match-score">${g.home==null?'–':g.home+' - '+g.away}</span> ${esc(m.teams.away.name)}</b><small>${esc([t.country,t.name].filter(Boolean).join(' · '))}</small></div></div>`;}).join('');
   else h=cur.items.map((p,i)=>skSearchCard(T,p,i)).join('')+(cur.partial?skSkeleton(1):'');
   $('#psr').innerHTML=h;
@@ -15542,6 +15571,14 @@ html .match-iddaa-tab,html .skx-len>button{min-width:44px}
 html .scx-go,html .data-lab-secondary,html .data-lab-primary,html .scx-clear,html .scx-pc,html .sc-lgchosen>button{min-height:44px}
 html .sk-ai-attach,html .sk-ai-send{min-width:44px;min-height:44px}
 }
+</style>
+<style id="sk-kickoff-m9">
+/* Madde 9 (20 Ara): başlamamış maç — saat/gün etiketi */
+.sc.sc-ns{display:flex;align-items:center;justify-content:center;min-width:34px}
+.sc.sc-ns small{font-size:11px;font-weight:700;color:var(--mut);text-align:center;line-height:1.15;white-space:normal;max-width:60px}
+.sb-s.sb-ns .big.sb-ko{font-size:28px;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.sb-s.sb-ns .sm.sb-ko-day{font-weight:700;color:var(--mut);text-align:center}
+.ps2-match-time{flex:0 0 58px!important;line-height:1.2;white-space:normal;padding:5px 2px!important}
 </style>
 <style id="sk-topbar-m2">
 /* Madde 2 (21 Ara): ana sayfa üst çubuğu. Soldan sağa: menü · logo · ⚽ 🏀 · SkorHane AI · arama (sağdan sola: arama, AI, toplar).

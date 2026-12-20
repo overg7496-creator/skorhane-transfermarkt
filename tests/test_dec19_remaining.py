@@ -289,7 +289,9 @@ class HomeRenderSpeedTests(unittest.TestCase):
                 self.assertLessEqual(t["firstRows"], 60, name)
         # 19 Ara eski HTML'e yalnız yıldızların role/tabindex/aria-pressed öznitelikleri eklenerek aynı veride üretilen liste
         # ile birebir aynı (hash). Sıralama ve satır içeriği değişmedi.
-        self.assertEqual(tabs["all"]["hash"], "a971d055e7c561c0")
+        # Madde 9 (20 Ara): yalnız başlamamış 123 satırın skor hücresi değişti ("- -" yerine Türkiye saatiyle başlama zamanı,
+        # aria-label "Başlama: Bugün 20:00"); biten maç listesi ("done") birebir aynı kaldı.
+        self.assertEqual(tabs["all"]["hash"], "6da4b604ce63382a")
         self.assertEqual(tabs["done"]["hash"], "e02ef61163e39d9b")
 
     def test_event_photos_no_per_player_storm_when_team_map_fails(self):
@@ -316,7 +318,7 @@ class HomeRenderSpeedTests(unittest.TestCase):
 
     def test_status_time_uses_single_formatter(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("const TR_HM_FMT=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});", html)
+        self.assertIn("const TR_HM_FMT=new Intl.DateTimeFormat('tr-TR',{timeZone:TR_TZ,hour:'2-digit',minute:'2-digit'});", html)
         start = html.index("function statusCell(m){")
         self.assertNotIn("toLocaleTimeString", html[start:start + 2000])
         self.assertEqual(html.count("$('#list').innerHTML="), 0)  # her yazım homeListReset() üzerinden
