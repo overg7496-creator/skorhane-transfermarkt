@@ -15522,5 +15522,17 @@ async function skHealthLoad(force){
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-skh="load"]');if(b)skHealthLoad(true)});
 </script>
+<script id="sk-shell-sw">
+// Kalıcılık + hız (20 Ara): uygulama kabuğu hizmet çalışanıyla cihazda saklanır (sw.js: sürüm aynıysa ağdan inmez,
+// yeni yayında ağdan alınır, çevrimdışıyken kayıtlı kabuk açılır). Kayıt açılıştan sonra boşta yapılır; ilk çizimi bekletmez.
+(function(){
+  try{
+    if(!('serviceWorker'in navigator))return;
+    if(location.protocol!=='https:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))return;
+    const reg=()=>navigator.serviceWorker.register('/sw.js').catch(()=>{});
+    addEventListener('load',()=>setTimeout(()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(reg,{timeout:5000});else reg();},2500));
+  }catch(_){}
+})();
+</script>
 </body>
 </html>
