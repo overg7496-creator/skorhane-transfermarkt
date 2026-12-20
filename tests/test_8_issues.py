@@ -940,7 +940,8 @@ class RefereeSearchDec19Tests(unittest.TestCase):
         self.assertEqual(r["errors"], [])
         self.assertIn("referee", r["types"])
         self.assertEqual(r["examples"], 12)
-        self.assertEqual(r["rows"], ["Halil Umut Meler Türkiye · 1986 doğumlu · Hakem ›"])
+        # Madde 3 (21 Ara): yeni kart — baş harf yer tutucu, ad, tür etiketi, ülke, doğum yılı.
+        self.assertEqual(r["rows"], ["HM Halil Umut Meler Hakem Türkiye 1986 doğumlu"])
         self.assertTrue(r["oneRow"])
         self.assertTrue(r["labelsFit"])
         self.assertEqual(r["kind"], "referee")

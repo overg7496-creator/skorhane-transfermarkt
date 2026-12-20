@@ -8376,7 +8376,9 @@ const EMPTY_BADGE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 
 const avatar=(src,name)=>{const imgs=photoList(src);return imgs.length?`<span class="avw"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" decoding="async" referrerpolicy="no-referrer" src="${esc(imgs[0])}" alt="" loading="lazy" fetchpriority="auto"></span>`:`<span class="avw photo-placeholder" aria-label="Oyuncu fotoğrafı">${EMPTY_PHOTO}</span>`};
 const tmClubPngUrl=id=>{const value=String(id||'');return value.length&&[...value].every(char=>char>='0'&&char<='9')?'https://img.a.transfermarkt.technology/wappen/big/'+value+'.png':''};
 const avatarT=(src,name)=>{const all=photoList(src),imgs=[...all.filter(x=>/\.png(?:[?#]|$)/i.test(x)),...all.filter(x=>!/\.png(?:[?#]|$)/i.test(x))];return imgs.length?`<span class="avt"><img class="avi" data-fallbacks="${esc(JSON.stringify(imgs.slice(1)))}" referrerpolicy="no-referrer" src="${esc(imgs[0])}" alt="" loading="lazy" decoding="async" fetchpriority="auto"></span>`:`<span class="avt photo-placeholder" aria-label="Takım logosu"><img class="avi team-logo-fallback-img" src="${TEAM_LOGO_FALLBACK_PNG}" alt="" loading="eager"></span>`};
-document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('avi'))t.classList.add('photo-loaded')},true);
+document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('avi'))t.classList.add('photo-loaded');if(t&&t.classList&&t.classList.contains('skp-img')){if(t.naturalWidth>1)t.classList.add('on');else t.remove();}},true);
+// Madde 3: kart görseli yüklenemezse sıradaki kaynak denenir; hiçbiri olmazsa görsel kaldırılır, baş harfler görünür kalır.
+document.addEventListener('error',e=>{const t=e.target;if(!t||!t.classList)return;if(t.classList.contains('skp-img')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0];return}t.remove();return}if(t.classList.contains('skc-flag'))t.remove();},true);
 document.addEventListener('error',e=>{const t=e.target;if(!t||!t.classList)return;
   if(t.classList.contains('team-logo-img')){let xs=[];try{xs=JSON.parse(t.dataset.fallbacks||'[]')}catch(_){}if(xs.length){t.dataset.fallbacks=JSON.stringify(xs.slice(1));t.src=xs[0];return}if(t.dataset.logoFallbackDone==='1'){t.remove();return}t.dataset.logoFallbackDone='1';t.src=TEAM_LOGO_FALLBACK_PNG;return}
   if(t.classList.contains('team-logo-fallback-img')){t.remove();return}
@@ -9105,10 +9107,9 @@ function restoreSearchShowcase(){
 const SEARCH_LEAGUE_STATIC={'super lig':['Süper Lig','tur.1'],'tff 1 lig':['TFF 1. Lig','tur.2'],'premier league':['Premier League','eng.1'],'la liga':['La Liga','esp.1'],'bundesliga':['Bundesliga','ger.1'],'serie a':['Serie A','ita.1'],'ligue 1':['Ligue 1','fra.1'],'uefa sampiyonlar ligi':['UEFA Şampiyonlar Ligi','uefa.champions'],'uefa avrupa ligi':['UEFA Avrupa Ligi','uefa.europa'],'uefa konferans ligi':['UEFA Konferans Ligi','uefa.europa.conf'],'eredivisie':['Eredivisie','ned.1'],'liga portugal':['Liga Portugal','por.1'],'brezilya serie a':['Brezilya Serie A','bra.1'],'suudi pro lig':['Suudi Pro Lig','ksa.1'],'belcika pro lig':['Belçika Pro Lig','bel.1']};
 const staticLeagueFor=name=>SEARCH_LEAGUE_STATIC[searchShowcaseNameKey(name)]||null;
 function searchShowcasePlayerCard(name){
+  // Madde 3: fotoğraflı vitrin kartı (fotoğraf yoksa baş harfli yer tutucu; kırık görsel yok).
   const item=SEARCH_SHOWCASE_PLAYER_CACHE.get(searchShowcaseNameKey(name));
-  const photo=item&&String(item.photo||(Array.isArray(item.photos)&&item.photos[0])||item.logo||'');
-  const image=/^https:\/\//i.test(photo)?'<img src="'+esc(photo)+'" alt="" loading="lazy" decoding="async" fetchpriority="auto" referrerpolicy="no-referrer">':EMPTY_PHOTO;
-  return '<button type="button" class="search-showcase-player-card" data-search-showcase-player data-search-name="'+esc(name)+'"><span class="search-showcase-player-photo">'+image+'</span><span class="search-showcase-player-name">'+esc(name)+'</span></button>';
+  return skShowcaseCard('player',name,item,'data-search-showcase-player data-search-name="'+esc(name)+'"');
 }
 const SEARCH_SHOWCASE_ENTITY_CACHE=new Map();
 function searchShowcaseEntityKey(type,name){return type+":"+searchShowcaseNameKey(name);}
@@ -9119,30 +9120,17 @@ function searchShowcaseEntityNameKey(name,type){
 }
 function searchShowcaseEntityCard(type,name){
   const item=SEARCH_SHOWCASE_ENTITY_CACHE.get(searchShowcaseEntityKey(type,name));
-  let picture=SEARCH_TYPE_ICONS[type]||'';
-  const stat=type==='league'?staticLeagueFor(name):null;
-  if(stat){
-    const [,code]=stat,known=[LEAGUE_PNGS[code],LEAGUE_LOGOS[code]].filter(Boolean);
-    picture=avatarT([...known,...leagueSearchLogoSources({name,code,af:(code.match(/^af-(\d+)$/)||[])[1]||''})],name);
-    return '<button type="button" class="search-entity-showcase-card" data-search-sample="league" data-search-name="'+esc(name)+'" data-search-static-league="'+esc(code)+'"><span class="search-entity-showcase-icon">'+picture+'</span><span>'+esc(name)+'</span><b>›</b></button>';
-  }
-  if(item){
-    const sources=[...(Array.isArray(item.photos)?item.photos:[]),item.photo,item.logo,...(Array.isArray(item.logoCandidates)?item.logoCandidates:[])].filter(Boolean);
-    if(type==='team')picture=avatarT(sources,name);
-    else if(type==='league')picture=avatarT(leagueSearchLogoSources(item),name);
-    else picture=avatar(sources,name);
-  }
-  return '<button type="button" class="search-entity-showcase-card" data-search-sample="'+esc(type)+'" data-search-name="'+esc(name)+'"><span class="search-entity-showcase-icon">'+picture+'</span><span>'+esc(name)+'</span><b>›</b></button>';
+  const st=type==='league'?staticLeagueFor(name):null;
+  return skShowcaseCard(type,name,item,'data-search-sample="'+esc(type)+'" data-search-name="'+esc(name)+'"'+(st?' data-search-static-league="'+esc(st[1])+'"':''));
 }
 function searchQuickPicksHTML(type){
-  if(type==='all')return '<section class="search-quick-section"><div class="search-quick-heading">Popüler aramalar</div><div class="search-fill-grid">'+['Arda Güler','Victor Osimhen','Kenan Yıldız','Galatasaray','Fenerbahçe','Beşiktaş','Real Madrid','Süper Lig','Premier League','Şampiyonlar Ligi'].map(n=>'<button type="button" class="search-quick-chip" data-search-fill="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div></section>';
+  // Madde 3: "Tümü"nde popüler aramalar (çip) + türlere göre fotoğraflı vitrin rafları; diğer türlerde o türün vitrini.
+  const popular='<section class="search-quick-section skv-sec"><div class="search-quick-heading">Popüler aramalar</div><div class="search-fill-grid skv-chips">'+['Arda Güler','Victor Osimhen','Kenan Yıldız','Galatasaray','Fenerbahçe','Beşiktaş','Real Madrid','Süper Lig','Premier League','Şampiyonlar Ligi'].map(n=>'<button type="button" class="search-quick-chip" data-search-fill="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div></section>';
+  const shelf=(t,title,names)=>'<section class="search-quick-section skv-sec skv-shelf-'+t+'"><div class="skv-head"><span class="search-quick-heading">'+title+'</span><button type="button" class="skv-all" data-st="'+t+'">Tümü ›</button></div><div class="skv-row">'+names.map(n=>t==='player'?searchShowcasePlayerCard(n):searchShowcaseEntityCard(t,n)).join('')+'</div></section>';
+  if(type==='all')return popular+shelf('player','Futbolcular',SEARCH_EXAMPLES.player.slice(0,10))+shelf('team','Takımlar',SEARCH_EXAMPLES.team.slice(0,10))+shelf('league','Ligler',SEARCH_EXAMPLES.league.slice(0,10))+shelf('coach','Teknik direktörler',SEARCH_EXAMPLES.coach.slice(0,10))+shelf('referee','Hakemler',SEARCH_EXAMPLES.referee.slice(0,10));
   const names=SEARCH_EXAMPLES[type]||[];if(!names.length)return '';
-  if(type==='player'){
-    const half=Math.ceil(names.length/2),left=names.slice(0,half),right=names.slice(half);
-    return '<section class="search-quick-section search-player-showcase"><div class="search-quick-heading">Örnek futbolcular</div><div class="search-player-showcase-grid"><div class="search-player-showcase-column">'+left.map(searchShowcasePlayerCard).join('')+'</div><div class="search-player-showcase-column">'+right.map(searchShowcasePlayerCard).join('')+'</div></div></section>';
-  }
-  const heading={coach:'Örnek teknik direktörler',team:'Örnek takımlar',league:'Örnek ligler',referee:'Örnek hakemler',basketball:'Örnek basketbolcular'}[type]||'Örnekler';
-  return '<section class="search-quick-section search-entity-showcase"><div class="search-quick-heading">'+heading+'</div><div class="search-entity-showcase-grid">'+names.map(name=>searchShowcaseEntityCard(type,name)).join('')+'</div></section>';
+  const heading={player:'Örnek futbolcular',coach:'Örnek teknik direktörler',team:'Örnek takımlar',league:'Örnek ligler',referee:'Örnek hakemler',basketball:'Örnek basketbolcular'}[type]||'Örnekler';
+  return '<section class="search-quick-section skv-sec skv-grid-sec"><div class="search-quick-heading">'+heading+'</div><div class="skv-grid">'+names.map(n=>type==='player'?searchShowcasePlayerCard(n):searchShowcaseEntityCard(type,n)).join('')+'</div></section>';
 }
 async function loadSearchShowcasePlayers(view){
   if(!view||view!==cur||view.kind!=='search'||view.type!=='player'||view.showcaseLoading||view.showcaseLoaded)return;
@@ -9642,6 +9630,8 @@ function openSearchResult(type,it){
 // Açıklama ise ülke + doğum yılına çevrilir (bilinmeyen kısım yazılmaz); gerçek takım adıysa trTeam ile gösterilir.
 function searchTeamText(v){
   const s=String(v||'').trim();if(!s)return '';
+  // Madde 3: ESPN kulüpsüz oyuncuyu "_Free Agent Soccer" takımında gösterir.
+  if(/^_?free agent\b/i.test(s))return 'Kulüpsüz';
   if(!/\b(football|footballer|soccer|manager|coach|referee|born|player)\b/i.test(s))return trTeam(s);
   const lo=s.toLowerCase(),a=Object.keys(ADJ).find(k=>lo.startsWith(k.toLowerCase()+' '));
   const born=(s.match(/\bborn\s+(?:\d{1,2}\s+\w+\s+)?(\d{4})\b/i)||s.match(/\((\d{4})\s*[–-]\s*\d{4}\)/)||[])[1];
@@ -9652,12 +9642,7 @@ function searchAllHTML(items){
   let h='';
   for(const [t,label] of order){
     const rows=items.map((p,i)=>[p,i]).filter(([p])=>p.__t===t);if(!rows.length)continue;
-    h+='<section class="ps2-sec"><div class="ps2-sec-head"><b>'+label+'</b><button type="button" class="ps2-more" data-st="'+t+'">Tümünü gör ›</button></div>'+rows.map(([p,i])=>{
-      const country=p.country||p.nationality||p.citizenship||'';
-      const meta=t==='player'?[searchTeamText(p.team),p.pos?posTR(p.pos):'',country?trC(country):''].filter(Boolean):t==='coach'?[searchTeamText(p.team),'Teknik direktör'].filter(Boolean):t==='referee'?[country?trC(country):'',p.born?p.born+' doğumlu':'','Hakem'].filter(Boolean):t==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
-      const pic=t==='league'?avatarT(leagueSearchLogoSources(p),p.name):t==='team'?avatarT(p.logo,p.name):avatar([...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image],p.name);
-      return '<div class="pr ps2-row" data-pr="'+i+'">'+pic+'<div class="ps2-meta"><b>'+esc(t==='team'?trTeam(p.name):t==='player'?trPlayerName(p.name):p.name)+'</b><small>'+esc(meta.join(' · '))+'</small></div><span class="go">›</span></div>';
-    }).join('')+'</section>';
+    h+='<section class="ps2-sec"><div class="ps2-sec-head"><b>'+label+'</b><button type="button" class="ps2-more" data-st="'+t+'">Tümünü gör ›</button></div>'+rows.map(([p,i])=>skSearchCard(t,p,i)).join('')+'</section>';
   }
   return h;
 }
@@ -9669,6 +9654,72 @@ document.addEventListener('click',e=>{
   if(fill){e.preventDefault();e.stopPropagation();const i=document.getElementById('psq');if(i){i.value=fill.dataset.searchFill||'';i.dispatchEvent(new Event('input'));}return;}
   if(e.target.closest('[data-recent-clear]')){e.preventDefault();e.stopPropagation();try{localStorage.removeItem(SEARCH_RECENT_KEY)}catch(_){}renderSearch();}
 },true);
+// ===== Madde 3 (21 Ara): arama ekranı kart sistemi =====
+// Tek kart biçimi: büyük yuvarlak fotoğraf (kişi) ya da kare logo (takım/lig); ad kalın; altında takım · mevki, ülke bayrağı ·
+// doğum yılı; sağda tür etiketi. Görsel yoksa ya da yüklenemezse baş harfli renkli yer tutucu görünür (kırık görsel asla görünmez):
+// baş harfler her zaman alttadır, görsel yalnız başarıyla yüklenince üstüne açılır.
+const SK_TYPE_LABEL={player:'Futbolcu',coach:'Teknik Direktör',team:'Takım',league:'Lig',referee:'Hakem',basketball:'Basketbolcu',match:'Maç'};
+function skInitials(name){const w=String(name||'').replace(/[^\p{L}\p{N} ]+/gu,' ').trim().split(/\s+/).filter(Boolean);if(!w.length)return '?';return ((w[0][0]||'')+(w.length>1?w[w.length-1][0]:(w[0][1]||''))).toLocaleUpperCase('tr-TR');}
+function skHue(name){let h=0;for(const c of String(name||''))h=(h*31+c.codePointAt(0))>>>0;return h%360;}
+function skPic(srcs,name,shape){
+  const imgs=photoList(srcs).filter(x=>/^https?:\/\//i.test(x));
+  const img=imgs.length?'<img class="skp-img" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+esc(imgs[0])+'" data-fallbacks="'+esc(JSON.stringify(imgs.slice(1)))+'">':'';
+  return '<span class="skp skp-'+(shape||'round')+'" style="--skp-h:'+skHue(name)+'"><span class="skp-ini" aria-hidden="true">'+esc(skInitials(name))+'</span>'+img+'</span>';
+}
+function skFlag(country){const u=country&&typeof countryFlagUrl==='function'?countryFlagUrl(country):'';return u?'<img class="skc-flag" src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';}
+// ESPN lig kodunun ülke öneki (tur.1 → Türkiye). Bilinmeyen önek boş kalır (ülke uydurulmaz).
+const SK_CODE_COUNTRY={tur:'Türkiye',eng:'İngiltere',esp:'İspanya',ger:'Almanya',ita:'İtalya',fra:'Fransa',ned:'Hollanda',por:'Portekiz',bel:'Belçika',sco:'İskoçya',ksa:'Suudi Arabistan',bra:'Brezilya',arg:'Arjantin',usa:'ABD',gre:'Yunanistan',aut:'Avusturya',sui:'İsviçre',den:'Danimarka',mex:'Meksika',jpn:'Japonya'};
+function skCodeCountry(code){const m=String(code||'').match(/^([a-z]{3})\.\d/);return m&&SK_CODE_COUNTRY[m[1]]||'';}
+const SK_DESC_RE=/\b(football|footballer|soccer|manager|coach|referee|born|player|club|association|basketball)\b/i;
+function skTeamLine(p){
+  // ESPN takım sonucu "Turkish Super Lig · Turkey" biçiminde gelir; lig ve ülke Türkçeleştirilir.
+  // Tam aramada alan Wikipedia açıklamasıyla ("association football club") gelebilir: o zaman lig koddan bulunur, açıklama yazılmaz.
+  const byCode=p.code&&typeof STL!=='undefined'?(STL.find(x=>x[0]===p.code)||[])[1]:'';
+  const parts=String(p.team||'').split(' · ').map(x=>x.trim()).filter(Boolean);
+  if(!parts.length||(parts.length<2&&SK_DESC_RE.test(parts[0])))return {league:byCode||p.league||p.leagueName||'',country:p.country||skCodeCountry(p.code)};
+  if(byCode)return {league:byCode,country:parts[1]||p.country||skCodeCountry(p.code)};
+  const t=lgT({name:parts[0],country:parts[1]||p.country||''});
+  return {league:t.name||parts[0],country:parts[1]||p.country||''};
+}
+function skSearchCardParts(t,p){
+  const country=p.country||p.nationality||p.citizenship||'';
+  const photos=[...(Array.isArray(p.photos)?p.photos:[]),p.photo,p.image,p.logo,p.tmPhoto,...(Array.isArray(p.logoCandidates)?p.logoCandidates:[])];
+  if(t==='team'){const tl=skTeamLine(p);return {name:trTeam(p.name),l1:tl.league,l2:tl.country?trC(tl.country):'',flag:tl.country,pic:skPic([p.logo,...(Array.isArray(p.logoCandidates)?p.logoCandidates:[])],p.name,'sq')};}
+  if(t==='league')return {name:p.name,l1:p.team?trC(p.team):(country?trC(country):''),l2:'',flag:p.team||country,pic:skPic(leagueSearchLogoSources(p),p.name,'sq')};
+  if(t==='player'){
+    // Kulüp adı ile Wikipedia açıklaması ayrılır: kulüp/mevki üst satırda, ülke · doğum yılı alt satırda (tekrar yazılmaz).
+    const isDesc=!/^_?free agent\b/i.test(p.team||'')&&SK_DESC_RE.test(p.team||''),desc=isDesc?searchTeamText(p.team):(p.teamDesc?searchTeamText(p.teamDesc):''),club=isDesc?'':searchTeamText(p.team);
+    const l2=[...new Set([country?trC(country):'',...String(desc).split(' · '),p.born?p.born+' doğumlu':''].filter(Boolean))];
+    return {name:trPlayerName(p.name),l1:[club,p.pos?posTR(p.pos):''].filter(Boolean).join(' · '),l2:l2.join(' · '),flag:country||(desc?desc.split(' · ')[0]:''),pic:skPic(photos,p.name,'round')};
+  }
+  if(t==='coach'){const d=searchTeamText(p.team),c0=country?trC(country):'',isD=SK_DESC_RE.test(p.team||'');return {name:p.name,l1:isD?[...new Set([c0,...d.split(' · ')].filter(Boolean))].join(' · '):d,l2:isD?'':c0,flag:country||(SK_DESC_RE.test(p.team||'')?d.split(' · ')[0]:''),pic:skPic(photos,p.name,'round')};}
+  if(t==='referee')return {name:p.name,l1:country?trC(country):'',l2:p.born?p.born+' doğumlu':'',flag:country,pic:skPic(photos,p.name,'round')};
+  if(t==='basketball')return {name:p.name,l1:p.team||'',l2:[country?trC(country):'',p.born?p.born+' doğumlu':''].filter(Boolean).join(' · '),flag:country,pic:skPic(photos,p.name,'round')};
+  return {name:p.name,l1:p.team||'',l2:country?trC(country):'',flag:country,pic:skPic(photos,p.name,'round')};
+}
+function skSearchCard(t,p,i){
+  const c=skSearchCardParts(t,p);
+  const star=t==='player'?'<button type="button" class="player-search-star skc-star '+(isPlayerFavorite(p)?'saved':'')+'" data-player-search-star="'+i+'" aria-label="'+(isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle')+'" title="'+(isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle')+'">'+(isPlayerFavorite(p)?'★':'☆')+'</button>':'';
+  const l2=(c.flag||c.l2)?'<small class="skc-l2">'+skFlag(c.flag)+'<span>'+esc(c.l2||'')+'</span></small>':'';
+  return '<div class="pr ps2-row skc skc-'+t+'" data-pr="'+i+'" role="button" tabindex="0">'+c.pic+'<div class="skc-meta"><span class="skc-top"><b>'+esc(c.name)+'</b><span class="skc-badge skc-b-'+t+'">'+esc(SK_TYPE_LABEL[t]||'')+'</span></span>'+(c.l1?'<small class="skc-l1">'+esc(c.l1)+'</small>':'')+l2+'</div>'+star+'</div>';
+}
+function skSkeleton(n){let h='<div class="skc-skel" aria-hidden="true">';for(let i=0;i<(n||5);i++)h+='<div class="skc skc-ghost"><span class="skp skp-round sk-shimmer"></span><div class="skc-meta"><i class="sk-shimmer" style="width:'+(52+((i*17)%30))+'%"></i><i class="sk-shimmer" style="width:'+(34+((i*11)%26))+'%"></i></div></div>';return h+'</div>';}
+function skStateHTML(kind,title,sub,extra){
+  const ic={empty:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-3.5-3.5M8 11h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    err:'<svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    hint:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'}[kind]||'';
+  return '<div class="ps2-state skc-state skc-state-'+kind+'"><span class="skc-state-ic" aria-hidden="true">'+ic+'</span><b>'+title+'</b>'+(sub?'<small>'+sub+'</small>':'')+(extra||'')+'</div>';
+}
+// Vitrin kartı: büyük fotoğraf/logo üstte, ad ve tür etiketi altta; yatay kaydırmalı rafta durur.
+function skShowcaseCard(type,name,item,attrs){
+  const shape=type==='team'||type==='league'?'sq':'round';
+  let srcs=[];
+  if(item)srcs=type==='league'?leagueSearchLogoSources(item):[...(Array.isArray(item.photos)?item.photos:[]),item.photo,item.image,item.logo,...(Array.isArray(item.logoCandidates)?item.logoCandidates:[])];
+  const st=type==='league'?staticLeagueFor(name):null;
+  if(st){const code=st[1];srcs=[LEAGUE_PNGS[code],LEAGUE_LOGOS[code],...leagueSearchLogoSources({name,code})];}
+  const sub=item?(type==='player'||type==='coach'?searchTeamText(item.team):type==='team'?skTeamLine(item).league:type==='basketball'?(item.team||''):type==='referee'?(item.country?trC(item.country):''):''):'';
+  return '<button type="button" class="skv-card skv-'+type+'" '+attrs+'>'+skPic(srcs,name,shape)+'<b>'+esc(name)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'<small class="skv-type">'+esc(SK_TYPE_LABEL[type]||'')+'</small>')+'</button>';
+}
 // Klavye açıkken (arama kutusu odakta) açıklama satırı gizlenir, arama çubuğu ve tür çipleri üstte sabit kalır.
 document.addEventListener('focusin',e=>{if(e.target&&e.target.id==='psq'){const b=document.getElementById('shBody');if(b)b.classList.add('ps-focus');}});
 document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='psq'){const b=document.getElementById('shBody');setTimeout(()=>{if(b&&document.activeElement&&document.activeElement.id!=='psq')b.classList.remove('ps-focus');},120);}});
@@ -9704,22 +9755,19 @@ function renderSearch(){
   const recentBlock=cur.q?'':searchRecentHTML();
   const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML();
   $('#pst').innerHTML='<div class="search-type-grid" role="tablist" aria-label="Arama türü">'+ST_TYPES.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(T===k)+'" class="search-type-btn '+(T===k?'on':'')+'" data-st="'+k+'" title="'+l+'" aria-label="'+l+'">'+SEARCH_TYPE_ICONS[k]+'<small>'+l+'</small></button>').join('')+'</div>'+recentBlock+showcase;
+  try{const g=document.querySelector('#pst .search-type-grid');if(g)g.classList.add('skt-row');}catch(_){}
   const nm={all:'futbolcu, takım, lig, teknik direktör veya hakem',player:'futbolcu',coach:'teknik direktör',team:'takım',league:'lig',referee:'hakem',basketball:'basketbolcu',match:'maç'}[T];
   let h;
-  if(cur.loading&&cur.items==null)h='<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Aranıyor…</b><small>"'+esc(cur.q)+'" için sonuçlar getiriliyor.</small></div>';
-  else if(cur.err&&!cur.items?.length)h='<div class="ps2-state err"><b>Arama şu anda tamamlanamadı.</b><small>Bağlantını kontrol edip tekrar dene.</small><button type="button" class="btn" data-ps-retry>Tekrar dene</button></div>';
-  else if(cur.items==null)h='<div class="ps2-state"><b>Bir '+nm+' adı yaz.</b><small>Yazdıkça sonuçlar görünür.</small></div>';
-  else if(!cur.items.length)h=cur.partial?'<div class="ps2-state"><span class="sk-dots"><i></i><i></i><i></i></span><b>Arama devam ediyor…</b></div>':'<div class="ps2-state"><b>"'+esc(cur.q)+'" için '+nm+' bulunamadı.</b><small>Yazımı kontrol et, daha kısa yaz ya da üstten başka arama türü seç.</small></div>';
+  // Madde 3: yükleniyor iskeleti; boş ve hata durumları simgeli.
+  if(cur.loading&&cur.items==null)h=skSkeleton(5);
+  else if(cur.err&&!cur.items?.length)h=skStateHTML('err','Arama şu anda tamamlanamadı.','Bağlantını kontrol edip tekrar dene.','<button type="button" class="btn" data-ps-retry>Tekrar dene</button>');
+  else if(cur.items==null)h=cur.q?'':'';
+  else if(!cur.items.length)h=cur.partial?skSkeleton(3):skStateHTML('empty','"'+esc(cur.q)+'" için '+nm+' bulunamadı.','Yazımı kontrol et, daha kısa yaz ya da üstten başka arama türü seç.');
   else if(T==='all')h=searchAllHTML(cur.items);
   else if(T==='match')h=cur.items.map((m,i)=>{const t=lgT(m.league||{}),g=m.goals||{},s=stat(m),lv=isLive(m),done=DONE.includes(s);
       const time=lv?esc(String(m.fixture.status.elapsed||'')+"'"):done?'MS':new Date(m.fixture.date).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
       return `<div class="pr ps2-row ps2-match" data-pr="${i}"><span class="ps2-match-time${lv?' live':''}">${time}</span><div class="ps2-meta"><b>${esc(m.teams.home.name)} <span class="ps2-match-score">${g.home==null?'–':g.home+' - '+g.away}</span> ${esc(m.teams.away.name)}</b><small>${esc([t.country,t.name].filter(Boolean).join(' · '))}</small></div></div>`;}).join('');
-  else h=cur.items.map((p,i)=>{const portraits=[...(Array.isArray(p.photos)?p.photos:[]),p.logo,p.photo,p.image];const country=p.country||p.nationality||p.citizenship||'';
-    // Görev 12: sonuç kartı ad, takım/kulüp, mevki ve ülkeyi ayrı satırlarda gösterir (bilgi kaynakta yoksa boş bırakılır).
-    const meta=T==='referee'?[country?trC(country):'',p.born?p.born+' doğumlu':'','Hakem'].filter(Boolean):T==='basketball'?[p.team||'',country?trC(country):'',p.born?p.born+' doğumlu':''].filter(Boolean):T==='player'?[searchTeamText(p.team),p.pos?posTR(p.pos):''].filter(Boolean):T==='coach'?[searchTeamText(p.team),'Teknik direktör'].filter(Boolean):T==='team'?[country?trC(country):'',p.league||p.leagueName||''].filter(Boolean):[country?trC(country):'',p.team||''].filter(Boolean);
-    if(T==='player')return `<div class="pr player-search-row ps2-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta ps2-meta"><b>${esc(trPlayerName(p.name))}</b><small>${esc(meta.join(' · ')||country||'')}</small>${country&&meta.length?`<em>${esc(trC(country))}</em>`:''}</div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`;
-    return `<div class="pr ps2-row" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div class="ps2-meta"><b>${esc(T==='team'?trTeam(p.name):p.name)}</b><small>${esc(meta.join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`;
-    return T==='player'?`<div class="pr player-search-row" data-pr="${i}">${avatar(portraits,p.name)}<div class="player-search-meta"><b>${esc(trPlayerName(p.name))}</b><small><span class="player-search-ball">⚽</span>${esc(country||p.team||'')}</small></div><button type="button" class="player-search-star ${isPlayerFavorite(p)?'saved':''}" data-player-search-star="${i}" aria-label="${isPlayerFavorite(p)?'Favorilerden çıkar':'Oyuncuyu favorilere ekle'}" title="${isPlayerFavorite(p)?'Favorilerden çıkar':'Favorilere ekle'}">${isPlayerFavorite(p)?'★':'☆'}</button></div>`:`<div class="pr" data-pr="${i}">${T==='league'?avatarT(leagueSearchLogoSources(p),p.name):T==='team'?avatarT(p.logo,p.name):avatar(portraits,p.name)}<div>${esc(T==='team'?trTeam(p.name):p.name)}<small>${esc(T==='team'||T==='league'?(p.team||''):[p.team,posTR(p.pos)].filter(Boolean).join(' · '))}</small></div>${T==='league'&&!p.code?'':'<span class="go">›</span>'}</div>`}).join('')+(cur.partial?'<div class="pnote">Arama devam ediyor…</div>':'')+rawBlock(cur.raw);
+  else h=cur.items.map((p,i)=>skSearchCard(T,p,i)).join('')+(cur.partial?skSkeleton(1):'');
   $('#psr').innerHTML=h;
   try{const on=document.querySelector('#pst .search-type-btn.on');if(on&&on.scrollIntoView&&on.parentElement.scrollWidth>on.parentElement.clientWidth)on.scrollIntoView({block:'nearest',inline:'nearest'});}catch(_){}
   if(T==='match'||T==='all'){}
@@ -9742,7 +9790,9 @@ function mergeSearchPhotos(fullItems, fastItems){
     const match=sameTeam.length===1?sameTeam[0]:(sameName.length===1?sameName[0]:null);
     if(!match)return item;
     const photos=[...(Array.isArray(item.photos)?item.photos:[]),...(Array.isArray(match.photos)?match.photos:[]),item.photo,match.photo,item.logo,match.logo,item.image,match.image].filter((v,i,a)=>typeof v==='string'&&/^https?:\/\//i.test(v)&&a.indexOf(v)===i);
-    return {...item,photos,logo:item.logo||photos[0]||'',photo:item.photo||photos[0]||'',tm:item.tm||match.tm||'',tsdb:item.tsdb||match.tsdb||'',af:item.af||match.af||'',espn:item.espn||match.espn||'',slug:item.slug||match.slug||'',wiki:item.wiki||match.wiki||''};
+    // Madde 3: tam sonuçta kulüp yerine Wikipedia açıklaması gelirse hızlı sonuçtaki kulüp adı korunur.
+    const descRe=/\b(football|footballer|soccer|manager|coach|born|player)\b/i,team=(descRe.test(item.team||'')&&match.team&&!descRe.test(match.team))?match.team:item.team;
+    return {...item,team,pos:item.pos||match.pos||'',teamDesc:team!==item.team?item.team:item.teamDesc,photos,logo:item.logo||photos[0]||'',photo:item.photo||photos[0]||'',tm:item.tm||match.tm||'',tsdb:item.tsdb||match.tsdb||'',af:item.af||match.af||'',espn:item.espn||match.espn||'',slug:item.slug||match.slug||'',wiki:item.wiki||match.wiki||''};
   });
 }
 function prioritizeTransfermarktPlayers(items){
@@ -15522,6 +15572,70 @@ body.light header .top .top-ball.on{background:rgba(11,159,104,.12);border-color
 body.light .sk-shimmer{background:linear-gradient(90deg,#e7ebf0 25%,#f4f6f9 37%,#e7ebf0 63%);background-size:400% 100%}
 @keyframes skShim{0%{background-position:100% 50%}100%{background-position:0 50%}}
 @media (prefers-reduced-motion:reduce){.sk-shimmer{animation:none}}
+</style>
+<style id="sk-search-m3">
+/* Madde 3 (21 Ara): arama ekranı. Kart: büyük fotoğraf/logo, kalın ad, okunaklı alt bilgi, tür etiketi.
+   Görsel yoksa baş harfli renkli yer tutucu; tür sekmeleri yatay kaydırmalı tek satır; iskelet yükleme; klavye açıkken çubuk üstte sabit. */
+#shBody .ps2-head{padding:2px 14px 0!important}
+/* #shBody kendi kaydırma kabı olmasın (overflow:auto yapışkan çubuğu etkisiz bırakıyordu); kaydıran #sheet'tir. */
+#shBody:has(> .ps2-bar){overflow-x:clip!important;overflow-y:visible!important}
+#shBody .psb.ps2-bar{position:sticky;top:55px;z-index:4;background:var(--pro-bg,var(--bg));padding:8px 12px!important;margin:0!important}
+#pst .search-type-grid.skt-row{display:flex!important;flex-wrap:nowrap!important;gap:8px!important;overflow-x:auto!important;overflow-y:hidden;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 12px 10px!important;margin:0!important;grid-template-columns:none!important}
+#pst .search-type-grid.skt-row::-webkit-scrollbar{display:none}
+#pst .search-type-grid.skt-row .search-type-btn{flex:0 0 auto!important;width:auto!important;min-width:44px!important;height:40px!important;min-height:40px!important;display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px!important;padding:0 14px!important;border-radius:999px!important;scroll-snap-align:start;font-weight:800}
+#pst .search-type-grid.skt-row .search-type-btn svg{width:17px!important;height:17px!important}
+#pst .search-type-grid.skt-row .search-type-btn small{font-size:13px!important;white-space:nowrap!important;max-width:none!important}
+#pst .search-type-grid.skt-row .search-type-btn.on{background:var(--pro-brand,#1fc16b)!important;color:#04140b!important;border-color:transparent!important;box-shadow:0 4px 14px rgba(31,193,107,.28)!important}
+@media (pointer:coarse){#pst .search-type-grid.skt-row .search-type-btn{height:44px!important;min-height:44px!important}}
+.skp{position:relative;flex:none;display:inline-grid;place-items:center;width:52px;height:52px;overflow:hidden;background:linear-gradient(135deg,hsl(var(--skp-h,150) 45% 34%),hsl(calc(var(--skp-h,150) + 40) 50% 22%));color:#fff;font-weight:800;font-size:17px;letter-spacing:.02em;border:1px solid rgba(255,255,255,.08)}
+.skp-round{border-radius:50%}
+.skp-sq{border-radius:14px;background:var(--pro-surface-2,#1b242c);color:var(--pro-text,#e8f0e9)}
+.skp-sq .skp-ini{opacity:.8}
+.skp-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 18%;opacity:0;transition:opacity .18s}
+.skp-sq .skp-img{object-fit:contain;padding:7px;box-sizing:border-box;background:var(--pro-surface-2,#1b242c)}
+.skp-img.on{opacity:1}
+body.light .skp-sq,body.light .skp-sq .skp-img{background:#eef2f6}
+#psr .skc,#shBody .skc{display:flex;align-items:center;gap:12px;padding:10px 12px;margin:0 10px 8px;border:1px solid var(--pro-line,var(--line));border-radius:16px;background:var(--pro-surface,var(--card));min-height:72px;box-sizing:border-box;cursor:pointer}
+#psr .skc:active{transform:scale(.99)}
+.skc-meta{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.skc-meta b{font-size:15.5px;font-weight:800;line-height:1.25;color:var(--pro-text,var(--tx));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skc-meta small{font-size:13px;line-height:1.3;color:var(--pro-muted,var(--mut));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skc-l2{display:flex;align-items:center;gap:5px}.skc-l2 span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.skc-flag{width:18px;height:13px;border-radius:2px;object-fit:cover;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.skc-top{display:flex;align-items:center;gap:7px;min-width:0}.skc-top b{min-width:0;flex:0 1 auto}
+.skc-badge{flex:none;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.02em;background:rgba(31,193,107,.13);color:var(--pro-brand,#1fc16b);white-space:nowrap}
+.skc-b-team,.skc-b-league{background:rgba(74,158,255,.14);color:#5aa8ff}.skc-b-coach{background:rgba(245,184,61,.15);color:#e0a52c}
+.skc-b-referee{background:rgba(255,99,99,.14);color:#ff7373}.skc-b-basketball{background:rgba(255,140,50,.15);color:#ff9440}
+body.light .skc-b-team,body.light .skc-b-league{color:#1f64c4}body.light .skc-b-coach{color:#9a6a00}body.light .skc-b-referee{color:#c22f35}body.light .skc-b-basketball{color:#b85a12}body.light .skc-badge.skc-b-player{color:#0b8a58}
+.skc .skc-star{flex:none;width:44px;height:44px;margin:-6px -6px -6px 0;display:grid;place-items:center;font-size:20px;background:none;border:0;color:var(--pro-muted,var(--mut))}
+.skc .skc-star.saved{color:#f5b83d}
+@media (max-width:380px){.skc-badge{font-size:9.5px;padding:2px 6px}.skc-meta small{font-size:12.5px}}
+.skc-skel .skc-ghost{cursor:default}.skc-ghost .skc-meta i{display:block;height:11px;border-radius:6px;margin:4px 0}
+.sk-shimmer{background:linear-gradient(90deg,rgba(255,255,255,.05) 25%,rgba(255,255,255,.12) 37%,rgba(255,255,255,.05) 63%)!important;background-size:400% 100%!important;animation:skShim 1.3s ease infinite}
+body.light .sk-shimmer{background:linear-gradient(90deg,#e7ebf0 25%,#f4f6f9 37%,#e7ebf0 63%)!important;background-size:400% 100%!important}
+@keyframes skShim{0%{background-position:100% 50%}100%{background-position:0 50%}}
+@media (prefers-reduced-motion:reduce){.sk-shimmer{animation:none}}
+.skc-state{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 20px!important}
+.skc-state-ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--pro-surface-2,#1b242c);color:var(--pro-muted,var(--mut))}
+.skc-state-ic svg{width:24px;height:24px}.skc-state-err .skc-state-ic{color:#ff7373}
+.skc-state b{font-size:15px}.skc-state small{font-size:13px;color:var(--pro-muted,var(--mut));max-width:300px}
+.skv-sec{margin:4px 0 14px!important;padding:0!important;border:0!important;background:none!important}
+.skv-sec .search-quick-heading{padding:0 14px;margin-bottom:8px}
+.skv-head{display:flex;align-items:center;justify-content:space-between;padding-right:6px}
+.skv-all{min-height:44px;padding:0 10px;border:0;background:none;color:var(--pro-brand,#1fc16b);font-weight:800;font-size:13px}
+.skv-row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 14px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.skv-row::-webkit-scrollbar{display:none}
+.skv-chips{padding:0 14px!important}
+.skv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 12px}
+@media (min-width:420px){.skv-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.skv-card{flex:0 0 104px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;border:1px solid var(--pro-line,var(--line));border-radius:16px;background:var(--pro-surface,var(--card));color:var(--pro-text,var(--tx));cursor:pointer;scroll-snap-align:start;font:inherit;text-align:center}
+.skv-grid .skv-card{flex:none;width:auto}
+.skv-card .skp{width:64px;height:64px;font-size:20px}
+.skv-card b{font-size:13px;font-weight:800;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:31px}
+.skv-card small{font-size:11px;color:var(--pro-muted,var(--mut));max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skv-card:active{transform:scale(.98)}
+.skv-card:focus-visible,.skc:focus-visible{outline:2px solid var(--pro-brand,#1fc16b);outline-offset:2px}
+#shBody.ps-focus .ps2-head{display:none}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
