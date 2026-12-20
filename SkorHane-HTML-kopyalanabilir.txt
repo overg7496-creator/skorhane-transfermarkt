@@ -11333,7 +11333,7 @@ function playerHTML(it,j,loadingStats,tab,f){
     const selectedCompetition=compMap.has(String(cur.pitchRecentCompetition||''))?String(cur.pitchRecentCompetition):'all';
     const filteredRecent=selectedCompetition==='all'?recent:recent.filter(match=>compKey(match)===selectedCompetition);
     const rated=filteredRecent.filter(x=>x.rating!=null&&Number.isFinite(Number(x.rating)));
-    h+='<div class="player-match-chips" role="tablist"><button type="button" class="pmc'+(selectedCompetition==='all'?' on':'')+'" data-player-match-competition data-value="all">Tümü <small>'+recent.length+'</small></button>'+competitions.map(item=>'<button type="button" class="pmc'+(selectedCompetition===item.code?' on':'')+'" data-player-match-competition data-value="'+esc(item.code)+'">'+esc(item.name)+' <small>'+item.count+'</small></button>').join('')+'</div>';
+    h+='<div class="player-match-chips" role="tablist" aria-label="Müsabaka seç"><button type="button" role="tab" aria-selected="'+(selectedCompetition==='all')+'" class="pmc'+(selectedCompetition==='all'?' on':'')+'" data-player-match-competition data-value="all">Tümü <small>'+recent.length+'</small></button>'+competitions.map(item=>'<button type="button" role="tab" aria-selected="'+(selectedCompetition===item.code)+'" class="pmc'+(selectedCompetition===item.code?' on':'')+'" data-player-match-competition data-value="'+esc(item.code)+'">'+esc(item.name)+' <small>'+item.count+'</small></button>').join('')+'</div>';
     if(filteredRecent.length){const avg=rated.length?(rated.reduce((a,x)=>a+Number(x.rating),0)/rated.length).toFixed(1):'—';h+='<section class="player-form-card player-match-form-summary"><div class="player-match-average"><b>'+avg+'</b><span><strong>Ortalama maç puanı</strong><small>'+rated.length+' maçtan hesaplandı</small></span></div><div class="player-form-chart">'+filteredRecent.slice(0,13).reverse().map((match,index)=>{const value=match.rating==null?null:Number(match.rating),height=value==null?4:Math.max(8,Math.min(100,value*10));const oppT=match.isHome?(match.away||{}):(match.home||{});return `<div class="player-form-bar-wrap" title="${esc(oppT.name||'')}"><b>${value==null?'—':value.toFixed(1)}</b><span class="player-form-bar ${playerRatingBarClass(value)}" style="height:${height}%"></span><small class="pf-opp">${oppT.logo?`<img src="${esc(oppT.logo)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${esc(String(oppT.name||'?').slice(0,1))}'}))">`:`<i>${esc(String(oppT.name||'?').slice(0,1))}</i>`}</small></div>`}).join('')+'</div></section>';
       if(rated.length<filteredRecent.length)h+='<div class="pitch-source-note">Maç kayıtları Supabase’den gösteriliyor. Puanı kayıtlı olmayan maçlarda puan alanı boş bırakıldı.</div>';
       const groups=new Map();for(const match of filteredRecent){const key=compKey(match);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(match)}
@@ -11683,8 +11683,6 @@ document.addEventListener('change',e=>{
   if(e.target.id==='archiveCode'&&cur&&cur.kind==='archive'){cur.archiveCode=e.target.value;renderArchive();return}
   if(e.target.id==='archiveSeason'&&cur&&cur.kind==='archive'){cur.archiveSeason=Number(e.target.value);return}
   if(e.target.matches('[data-heat-player]')&&cur&&cur.kind==='match'){cur.heatPlayerId=e.target.value||'';renderMatch();return}
-  const playerCompetition=e.target.closest('[data-player-match-competition]');
-  if(playerCompetition&&cur&&cur.kind==='player'){cur.pitchRecentCompetition=playerCompetition.dataset.value||'all';renderPlayer();return}
   const sel=e.target.closest('#teamSeason');
   if(sel&&cur&&cur.kind==='team'){changeTeamSeason(Number(sel.value));return}
   const teamComp=e.target.closest('#teamStatsCompetition');
@@ -11985,6 +11983,10 @@ document.addEventListener('click',e=>{
   if(tc&&cur&&cur.kind==='team'){cur.comp=+tc.dataset.tc;renderTeam();return}
   const ro=e.target.closest('[data-roster]');
   if(ro&&cur&&cur.kind==='team'&&cur.roster){const p=cur.roster[+ro.dataset.roster];if(p)openPlayer({name:p.name,team:cur.name,pos:p.pos,pitchId:p.pitchId||p.id||'',logo:p.photo,photos:p.photos||[],pitchCode:ro.dataset.pitchCode||cur.code||'',af:p.afPlayerId||p.af||'',espn:p.espnPlayerId||p.espn||'',tsdb:p.tsdbPlayerId||p.tsdb||'',tm:p.tm||'',slug:p.slug||''});return}
+  // Madde 6 (20 Ara): müsabaka süzgeci düğmeleri tıklanamıyordu. Kök neden: işleyici yalnız "change" dinleyicisindeydi;
+  // <button> "change" olayı üretmez, bu yüzden seçim hiç değişmiyordu. Artık tıklama dinleyicisinde; şerit kaydırması korunur.
+  const playerCompetition=e.target.closest('[data-player-match-competition]');
+  if(playerCompetition&&cur&&cur.kind==='player'){const strip=playerCompetition.closest('.player-match-chips'),left=strip?strip.scrollLeft:0;cur.pitchRecentCompetition=playerCompetition.dataset.value||'all';renderPlayer();const ns=document.querySelector('#shBody .player-match-chips');if(ns){ns.scrollLeft=left;const on=ns.querySelector('.pmc.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'nearest',block:'nearest'});}return}
   const pt=e.target.closest('[data-pt]');
   if(pt&&cur&&cur.kind==='player'){cur.tab=pt.dataset.pt;if(cur.tab==='maclar'||cur.tab==='ozet'){if(!loadPitchPlayerRecent(cur))renderPlayer();}else{renderPlayer();if(cur.tab==='kariyer')maybeStartPitchPlayerCareer(cur,cur.info);if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur);if(cur.tab==='sakatliklar')loadPlayerInjuryArchive(cur);}return}
   const achievementRetry=e.target.closest('[data-player-achievement-retry]');
