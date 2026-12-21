@@ -1207,31 +1207,105 @@ const wdHeightCm = (h) => !h ? null : /Q174728/.test(String(h.unit)) ? Math.roun
 // Madde 17: oyuncu biyografisi Wikidata + Wikipedia. Kimlik doğrulaması: Wikidata kaydı "futbolcu" (P106 = Q937857) olmalı ve
 // Transfermarkt doğum tarihi biliniyorsa birebir tutmalı; bilinmiyorsa ad birebir eşleşen tek kayıt kabul edilir. Aksi hâlde boş döner.
 const WD_FOOTBALLER = "Q937857";
-// Madde 32 (19 Ara): İngilizce Wikipedia oyuncu bilgi kutusunun "Senior career" bölümü (Years | Team | Apps | (Gls)).
-// Kiralık satırları "→ Kulüp (loan)" biçimindedir. Bedel bilgisi bilgi kutusunda yoktur; uydurulmaz.
-function wikiInfoboxSeniorCareer(html) {
-  const src = String(html || ""), i = src.search(/infobox-header[^>]*>\s*Senior career/i);
-  if (i < 0) return [];
-  const rest = src.slice(src.indexOf("</tr>", i) + 5), end = rest.search(/class="infobox-header"/);
-  const block = end >= 0 ? rest.slice(0, end) : rest.slice(0, 20000);
-  const clean = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#8594;|&rarr;/g, "→").replace(/\s+/g, " ").trim();
-  const out = [];
-  for (const m of block.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
-    const th = (m[1].match(/<th[^>]*>([\s\S]*?)<\/th>/) || [])[1], tds = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => clean(x[1]));
-    const years = clean(th);
-    if (!years || /^years$/i.test(years) || !tds.length || !/\d{4}/.test(years)) continue;
-    let team = tds[0] || ""; const loan = /^→|\(loan\)/i.test(team);
-    team = team.replace(/^→\s*/, "").replace(/\s*\(loan\)\s*$/i, "").trim();
-    const y = years.match(/(\d{4})\s*(?:[–-]\s*(\d{4})?)?/) || [];
-    const n = v => { const x = String(v || "").replace(/[()]/g, "").trim(); return /^\d+$/.test(x) ? Number(x) : null; };
-    if (team) out.push({ years, from: y[1] || "", to: y[2] || (/[–-]\s*$/.test(years) ? "" : y[1] || ""), team, loan, apps: n(tds[1]), goals: n(tds[2]) });
-    if (out.length >= 40) break;
+// Madde 32 (19 Ara) + Madde 2 (21 Ara): Wikipedia oyuncu bilgi kutusu (İngilizce ve Türkçe). "Senior career / Profesyonel kariyeri" →
+// kulüp satırları, "International career / Millî takım kariyeri" → millî takım satırları (Yıllar | Takım | Maç | (Gol)).
+// Altyapı ve teknik direktörlük bölümleri ile "Toplam" satırı alınmaz. Kiralık satırları "→ Kulüp (loan / kiralık)" biçimindedir.
+// Aynı takım + aynı dönem iki kez yazılmaz. Bedel bilgisi bilgi kutusunda yoktur; uydurulmaz. Okunamayan maç/gol null kalır (0 yazılmaz).
+function wikiInfoboxCareer(html) {
+  const src = String(html || ""), out = { clubs: [], national: [] };
+  const clean = v => String(v || "").replace(/<(sup|style)\b[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#8594;|&rarr;/g, "→").replace(/\s+/g, " ").trim();
+  const n = v => { const x = String(v || "").replace(/[()\s]/g, ""); return /^\d+$/.test(x) ? Number(x) : null; };
+  const start = src.search(/<table[^>]*class="[^"]*infobox/i);
+  if (start < 0) return out;
+  let section = "", seen = new Set();
+  for (const m of src.slice(start).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const ths = [...m[1].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(x => clean(x[1])), tds = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => clean(x[1]));
+    if (ths.length === 1 && !tds.length) {
+      const h = ths[0].toLowerCase().replace(/î/g, "i");
+      const next = /^(senior career|profesyonel kariyer)/.test(h) ? "clubs" : /^(international career|milli tak[ıi]m kariyer)/.test(h) ? "national" : "-";
+      if (section && section !== "-" && next === "-" && out.clubs.length && out.national.length) break;
+      section = next; continue;
+    }
+    if (section !== "clubs" && section !== "national") continue;
+    const years = ths[0] || "", y = years.replace(/\b0000\b/g, "").match(/(\d{4})\s*(?:([–-])\s*(\d{4})?)?/);
+    let team = tds[0] || "";
+    if (!y || !team) continue;
+    const loan = /^→|\((?:loan|kiral[ıi]k)\)/i.test(team);
+    team = team.replace(/^→\s*/, "").replace(/\s*\((?:loan|kiral[ıi]k)\)\s*$/i, "").trim();
+    const from = y[1], to = y[3] || (y[2] ? "" : y[1]), k = section + "|" + pitchNorm(team) + "|" + from + "|" + to + "|" + loan;
+    if (!team || seen.has(k)) continue;
+    seen.add(k);
+    const row = { years: y[0].replace(/\s+/g, "").replace(/-/g, "–"), from, to, team, apps: n(tds[1]), goals: n(tds[2]) };
+    if (section === "clubs") out.clubs.push({ ...row, loan });
+    else out.national.push({ ...row, youth: /\bU\s?-?\s?\d{2}\b|olympic|olimpiyat|\bB\b|A2/i.test(team) });
+    if (out.clubs.length + out.national.length >= 60) break;
   }
   return out;
+}
+const wikiInfoboxSeniorCareer = html => wikiInfoboxCareer(html).clubs;
+const wdCommonsPage = file => file ? "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(String(file).replace(/ /g, "_")) : "";
+const wdPhotoFile = v => typeof v === "string" && /\.(jpe?g|png|webp)$/i.test(v) ? v : "";
+// Madde 2 (21 Ara): fotoğrafı kaynakta olmayan oyuncular için Wikimedia Commons fotoğrafı (Wikidata P18).
+// Kimlik kuralı: kayıt "futbolcu" (P106) olmalı, doğum tarihi (gün kesinliğinde) Transfermarkt kaydıyla birebir tutmalı ve ya Transfermarkt
+// kimliği (P2446) ya da ad eşleşmeli. Wikidata'daki Transfermarkt kimliği FARKLIYSA ya da birden çok aday kalırsa fotoğraf verilmez.
+// Doğum tarihi bilinmeyen oyuncu hiç sorgulanmaz. Bütün oyuncular TEK sorguda aranır; sonuç kalıcı ortak önbellekte tutulur.
+function wdSameFootballerName(a, b) {
+  const x = pitchNorm(a).split(" ").filter(Boolean), y = pitchNorm(b).split(" ").filter(Boolean);
+  if (!x.length || !y.length) return false;
+  if (x.join(" ") === y.join(" ")) return true;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  return s.length >= 2 && s.every(t => l.includes(t));
+}
+function wikimediaPickPhoto(item, rows) {
+  const same = rows.filter(r => r.born === item.born), tm = String(item.tm || "");
+  const byId = tm ? same.filter(r => r.tms.includes(tm)) : [];
+  const hits = byId.length ? byId : same.filter(r => !(tm && r.tms.length) && r.names.some(n => wdSameFootballerName(item.name, n)));
+  return hits.length === 1 && hits[0].file ? { photo: wdImage(hits[0].file, 240), page: wdCommonsPage(hits[0].file), qid: hits[0].qid } : null;
+}
+async function wikimediaPhotoRows(borns) {
+  const days = [...new Set(borns)].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  if (!days.length) return [];
+  const q = "SELECT ?p ?dob (SAMPLE(?i) AS ?img) (GROUP_CONCAT(DISTINCT ?l;separator=\"|\") AS ?names) (GROUP_CONCAT(DISTINCT ?t;separator=\"|\") AS ?tms) WHERE { VALUES ?dob { " +
+    days.map(d => "\"" + d + "T00:00:00Z\"^^xsd:dateTime").join(" ") + " } ?p wdt:P569 ?dob; wdt:P106 wd:" + WD_FOOTBALLER + "; wdt:P18 ?i. ?p p:P569/psv:P569 ?v. ?v wikibase:timeValue ?dob; wikibase:timePrecision ?prec. FILTER(?prec = 11) " +
+    "OPTIONAL { ?p wdt:P2446 ?t } OPTIONAL { ?p rdfs:label|skos:altLabel ?l FILTER(LANG(?l) IN (\"en\",\"tr\",\"mul\",\"es\",\"fr\",\"de\",\"pt\",\"it\")) } } GROUP BY ?p ?dob";
+  const j = await getJSON("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(q), 1);
+  const val = (b, k) => String(b[k] && b[k].value || "");
+  return ((j && j.results && j.results.bindings) || []).map(b => {
+    let file = ""; try { file = decodeURIComponent(val(b, "img").split("/Special:FilePath/")[1] || ""); } catch (_) {}
+    return { qid: val(b, "p").split("/").pop(), born: val(b, "dob").slice(0, 10), file: wdPhotoFile(file), names: val(b, "names").split("|").filter(Boolean), tms: val(b, "tms").split("|").filter(Boolean) };
+  });
+}
+// items: [{ tm, name, team }] → { "<istek sırası>": { photo, page, qid } }. Doğum tarihi tm_players'tan: önce kimlikle, kimlik yoksa ad + takımla (tek kayıt).
+async function wikimediaPlayerPhotos(env, itemsIn) {
+  const items = itemsIn.slice(0, 40).map(x => ({ tm: String(x.tm || "").replace(/\D/g, "").slice(0, 12), name: String(x.name || "").trim().slice(0, 80), team: String(x.team || "").trim().slice(0, 80), born: "" })).filter(x => x.name);
+  const ids = [...new Set(items.map(x => x.tm).filter(Boolean))], names = [...new Set(items.filter(x => !x.tm && x.team).map(x => x.name.replace(/["\\(),]/g, " ").trim()).filter(Boolean))];
+  const sel = "tm_players?select=tm_id,name,team_name,born:profile_payload->>dateOfBirth&";
+  const [byId, byName] = await Promise.all([
+    ids.length ? profileDbRows(env, sel + "tm_id=in.(" + ids.join(",") + ")&limit=" + ids.length) : [],
+    names.length ? profileDbRows(env, sel + "name=in.(" + encodeURIComponent(names.map(n => "\"" + n + "\"").join(",")) + ")&limit=100") : []
+  ]);
+  const idMap = new Map((byId || []).map(r => [String(r.tm_id), r]));
+  for (const it of items) {
+    let row = it.tm ? idMap.get(it.tm) : null;
+    if (it.tm && row && !wdSameFootballerName(it.name, row.name || "") && !pitchPlayerNameMatches(it.name, row.name || "")) row = null;
+    if (!it.tm && it.team) { const c = (byName || []).filter(r => pitchNorm(r.name) === pitchNorm(it.name) && r.team_name && pitchTeamNameMatches(it.team, r.team_name)); if (c.length === 1) row = c[0]; }
+    if (!row) continue;
+    it.tm = String(row.tm_id || it.tm); const b = String(row.born || "").slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(b)) it.born = b;
+  }
+  const rows = await wikimediaPhotoRows(items.map(x => x.born).filter(Boolean)), out = {};
+  for (const it of items) { if (!it.born) continue; const hit = wikimediaPickPhoto(it, rows); if (hit) out[pitchNorm(it.name) + "|" + pitchNorm(it.team)] = { name: it.name, ...hit }; }
+  return { photos: out, checked: items.filter(x => x.born).length, asked: items.length };
+}
+function wikimediaPlayerPhotosCached(env, items) {
+  const list = items.map(x => [String(x.tm || "").replace(/\D/g, ""), pitchNorm(x.name), pitchNorm(x.team)].join("~")).sort();
+  let h1 = 5381, h2 = 52711; for (const ch of list.join("|")) { const c = ch.charCodeAt(0); h1 = (h1 * 33 ^ c) >>> 0; h2 = (h2 * 31 + c) >>> 0; }
+  return cachedPersist(env, "player-photos:v1:" + list.length + ":" + h1.toString(36) + h2.toString(36), async () => ({ body: await wikimediaPlayerPhotos(env, items), ttl: 604800 }));
 }
 async function wikidataPlayerBio(nameIn, bornIn) {
   const name = String(nameIn || "").trim().slice(0, 100), born = String(bornIn || "").match(/^\d{4}-\d{2}-\d{2}$/) ? String(bornIn) : "";
   if (name.length < 2) return { matched: false, message: "Oyuncu adı gerekli." };
+  // Değişmez kural: doğum tarihiyle doğrulanamayan Wikipedia/Wikidata kaydı kullanılmaz.
+  if (!born) return { matched: false, reason: "no-born", message: "Doğum tarihi bilinmediği için Wikidata kaydı doğrulanamadı." };
   const [full, prefix] = await Promise.all([
     getJSON(WD_API + new URLSearchParams({ action: "query", list: "search", srsearch: name + " haswbstatement:P106=" + WD_FOOTBALLER, srlimit: "10", srnamespace: "0" }), 2).catch(() => null),
     getJSON(WD_API + new URLSearchParams({ action: "wbsearchentities", search: name, language: "en", type: "item", limit: "10" }), 2).catch(() => null)
@@ -1240,13 +1314,8 @@ async function wikidataPlayerBio(nameIn, bornIn) {
   if (!ids.length) return { matched: false, message: "Wikidata'da kayıt bulunamadı." };
   const ents = await wdEntities(ids);
   const players = ids.map(id => ents[id]).filter(e => e && wdClaimIds(e, "P106").includes(WD_FOOTBALLER));
-  let pick = null;
-  if (born) { const same = players.filter(e => wdDate(wdClaimVal(e, "P569")) === born); pick = same.length === 1 ? same[0] : null; }
-  else {
-    const exact = players.filter(e => [e.labels && e.labels.tr && e.labels.tr.value, e.labels && e.labels.en && e.labels.en.value].some(l => l && pitchNorm(l.replace(/\s*\([^)]*\)\s*$/, "")) === pitchNorm(name)));
-    pick = exact.length === 1 ? exact[0] : null;
-  }
-  if (!pick) return { matched: false, message: players.length ? "Wikidata kaydı doğrulanamadı (doğum tarihi ya da ad tutmadı)." : "Wikidata'da futbolcu kaydı bulunamadı." };
+  const same = players.filter(e => wdDate(wdClaimVal(e, "P569")) === born), pick = same.length === 1 ? same[0] : null;
+  if (!pick) return { matched: false, message: players.length ? "Wikidata kaydı doğrulanamadı (doğum tarihi tutmadı)." : "Wikidata'da futbolcu kaydı bulunamadı." };
   const birthPlace = wdClaimIds(pick, "P19")[0] || "", citizen = wdClaimIds(pick, "P27").slice(0, 4);
   // Madde 18: bireysel ödüller (P166, yıl niteleyicisi P585). Madde 32: kulüp geçmişi (P54; başlangıç P580, bitiş P582, maç P1350, gol P1351).
   const awardClaims = wdClaimsWithQuals(pick, "P166"), clubClaims = wdClaimsWithQuals(pick, "P54");
@@ -1255,7 +1324,13 @@ async function wikidataPlayerBio(nameIn, bornIn) {
   for (let i = 0; i < labelIds.length; i += 50) Object.assign(labels, await wdEntities(labelIds.slice(i, i + 50), "labels").catch(() => ({})));
   const tr = pick.sitelinks && pick.sitelinks.trwiki && pick.sitelinks.trwiki.title, en = pick.sitelinks && pick.sitelinks.enwiki && pick.sitelinks.enwiki.title;
   const [about, careerHtml] = await Promise.all([wikiBestSummary(tr, en), en ? wikiParseSection(en, 0).catch(() => "") : Promise.resolve("")]);
-  const infoboxCareer = wikiInfoboxSeniorCareer(careerHtml);
+  // Madde 2 (21 Ara): kulüp + millî takım satırları. İngilizce maddede bölüm yoksa Türkçe maddenin bilgi kutusu okunur (yalnız giriş bölümü).
+  let infobox = wikiInfoboxCareer(careerHtml), infoboxLang = "en";
+  if (tr && !infobox.clubs.length) {
+    const t = wikiInfoboxCareer(await wikiParseSectionLang("tr", tr).catch(() => ""));
+    if (t.clubs.length) { infobox = { clubs: t.clubs, national: t.national.length ? t.national : infobox.national }; infoboxLang = "tr"; }
+  }
+  const infoboxTitle = infoboxLang === "tr" ? tr : en, photoFile = wdPhotoFile(wdClaimVal(pick, "P18"));
   const awardMap = new Map();
   for (const c of awardClaims) {
     const title = wdLabel(labels[c.id]); if (!title) continue;
@@ -1264,14 +1339,14 @@ async function wikidataPlayerBio(nameIn, bornIn) {
     awardMap.set(c.id, g);
   }
   const awards = [...awardMap.values()].map(g => ({ ...g, years: g.years.sort(), count: Math.max(1, g.years.length) })).sort((a, b) => (b.years[b.years.length - 1] || "").localeCompare(a.years[a.years.length - 1] || "") || a.title.localeCompare(b.title, "tr"));
-  const clubs = clubClaims.map(c => {
+  const clubSeen = new Set(), clubs = clubClaims.map(c => {
     const name = wdLabel(labels[c.id]); if (!name) return null;
     const num = v => v && v.amount != null && Number.isFinite(Number(v.amount)) ? Number(v.amount) : null;
-    return { id: c.id, team: name, from: wdDate(c.q.P580) ? String(wdDate(c.q.P580)).slice(0, 4) : "", to: wdDate(c.q.P582) ? String(wdDate(c.q.P582)).slice(0, 4) : "", apps: num(c.q.P1350), goals: num(c.q.P1351), national: /mill[iî]|national|U-?\d{2}\b/i.test(name) };
-  }).filter(Boolean).sort((a, b) => (a.from || "9999").localeCompare(b.from || "9999"));
-  return { matched: true, qid: pick.id, verifiedBy: born ? "birthDate" : "name", birthPlace: wdLabel(labels[birthPlace]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
-    heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", awards, clubs,
-    infoboxCareer, infoboxUrl: en ? "https://en.wikipedia.org/wiki/" + encodeURIComponent(en.replace(/ /g, "_")) : "", source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
+    return { id: c.id, team: name, from: wdDate(c.q.P580) ? String(wdDate(c.q.P580)).slice(0, 4) : "", to: wdDate(c.q.P582) ? String(wdDate(c.q.P582)).slice(0, 4) : "", apps: num(c.q.P1350), goals: num(c.q.P1351), loan: !!(c.q.P1642 && c.q.P1642.id === "Q2914547"), national: /mill[iî]\s+(?:futbol\s+)?tak|national\s+(?:under|association|football|soccer|team|.*team)/i.test(name) };
+  }).filter(x => { if (!x) return false; const k = x.id + "|" + x.from + "|" + x.to; if (clubSeen.has(k)) return false; clubSeen.add(k); return true; }).sort((a, b) => (a.from || "9999").localeCompare(b.from || "9999"));
+  return { matched: true, qid: pick.id, verifiedBy: "birthDate", birthPlace: wdLabel(labels[birthPlace]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
+    photo: photoFile ? wdImage(photoFile, 400) : "", photoPage: wdCommonsPage(photoFile), heightCm: wdHeightCm(wdClaimVal(pick, "P2048")), about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "", awards, clubs,
+    infoboxCareer: infobox.clubs, infoboxNational: infobox.national, infoboxUrl: infoboxTitle ? "https://" + infoboxLang + ".wikipedia.org/wiki/" + encodeURIComponent(infoboxTitle.replace(/ /g, "_")) : "", source: "Wikidata" + (about ? " + Wikipedia (" + about.lang + ")" : "") };
 }
 // ---------- Madde 23: takım başarıları (Wikipedia "Honours" bölümü; kulüp kimliği Wikidata ile) ----------
 // Kimlik: Wikidata'da "futbol kulübü" (P31 = Q476028) kaydı; ad Pitch ad varyantlarıyla eşleşmeli, lig kodundan gelen ülke
@@ -1437,6 +1512,10 @@ function wikiTableRecords(tableHtml) {
 }
 async function wikiParseSection(title, index) {
   const j = await getJSON(WIKI + "action=parse&redirects=1&disableeditsection=1&prop=text&page=" + encodeURIComponent(title.replace(/ /g, "_")) + "&section=" + index, 2);
+  return String(j.parse && j.parse.text && (j.parse.text["*"] || j.parse.text) || "");
+}
+async function wikiParseSectionLang(lang, title) {
+  const j = await getJSON("https://" + lang + ".wikipedia.org/w/api.php?format=json&origin=*&action=parse&redirects=1&disableeditsection=1&prop=text&section=0&page=" + encodeURIComponent(String(title).replace(/ /g, "_")), 2);
   return String(j.parse && j.parse.text && (j.parse.text["*"] || j.parse.text) || "");
 }
 async function wikiSectionsList(title) {
@@ -2933,9 +3012,14 @@ async function playerWikipediaHonours(env, name, teamHint, born = "") {
   const bornIso = /^\d{4}-\d{2}-\d{2}$/.test(String(born || "")) ? String(born) : "";
   if (!bornIso) return { available: false, reason: "no-born" };
   const none = { available: false, groups: [] };
-  const title = await wikiTitle(name);
-  let hon = none, used = "", verified = false;
-  if (title) {
+  // Hız (21 Ara): madde adı çoğu oyuncuda adın kendisidir. Ad araması beklenmeden "Başarılar" bölümü ve doğum tarihi doğrudan bu addan
+  // istenir; doğum tarihi tutar ve kupa varsa arama turuna gerek kalmaz (bir ağ turu az). Tutmazsa önceki sıra aynen işler.
+  const search = wikiTitle(name).then(t => ({ t }), e => ({ e }));
+  let hon = none, used = "", verified = false, title = "";
+  const [direct, directBorn] = await Promise.all([wikiHonours(name).catch(() => none), wikiBirthIso(name).catch(() => "")]);
+  if (directBorn === bornIso && direct && direct.available) { hon = direct; verified = true; used = title = name; }
+  if (!verified) { const r = await search; if (r.e) throw r.e; title = r.t; }
+  if (!verified && title) {
     const [h, wikiBorn] = await Promise.all([wikiHonours(title).catch(() => none), wikiBirthIso(title)]);
     if (wikiBorn && wikiBorn === bornIso) { verified = true; hon = h || none; used = title; }
   }
@@ -7051,7 +7135,7 @@ function wikiHonoursParse(html) {
     const li = strip(m[5].replace(/<ul[\s\S]*$/, ""));
     if (!li || li.length > 220) continue;
     const ci = li.indexOf(":");
-    const title = (ci > 0 ? li.slice(0, ci) : li.replace(/[\d–\-, ]+$/, "")).trim();
+    const title = (ci > 0 ? li.slice(0, ci) : li.replace(/[\d–\-, ]+$/, "")).trim().replace(/\s*\(\d{1,2}\)$/, ""); // "Süper Kupa (1)" → "Süper Kupa" (adet yıllardan sayılır)
     const tail = ci > 0 ? li.slice(ci + 1) : li.slice(title.length);
     if (!title || title.length < 3) continue;
     // Kupa olmayan uzun rekor cümleleri (yılsız, 70+ karakter) alınmaz.
@@ -7074,7 +7158,7 @@ function wikiHonoursParse(html) {
 }
 async function wikiHonours(title, lang = "en") {
   const tr = lang === "tr";
-  return (await cached("wiki-honours:v4:" + (tr ? "tr:" : "") + nkp(title), async () => {
+  return (await cached("wiki-honours:v5:" + (tr ? "tr:" : "") + nkp(title), async () => {
     const base = (tr ? WIKI.replace("//en.", "//tr.") : WIKI) + "action=parse&redirects=1&page=" + encodeURIComponent(String(title || "").replace(/ /g, "_"));
     const sj = await getJSON(base + "&prop=sections", 2);
     const secs = (sj.parse && sj.parse.sections) || [];
@@ -9305,6 +9389,15 @@ async function tmTeamRosterPhotoMap(env, teamName, leagueCode, seasonYear) {
       const key=pitchNorm(member.player_name||""),photo=photoById.get(String(member.tm_id||""))||"";
       if(key&&/^https?:\/\//i.test(photo))photos[key]=photo;
     }
+  }
+  // Madde 2 (21 Ara): Transfermarkt'ta fotoğrafı olmayan kadro oyuncuları için Wikimedia Commons (doğum tarihi doğrulanır; tek ek sorgu,
+  // 7 gün ortak önbellek). Var olan fotoğrafın yerine geçmez; hata olursa harita fotoğrafsız kalan oyuncularla aynen döner.
+  const still=members.filter(row=>/^\d+$/.test(String(row.tm_id||""))&&!photos[pitchNorm(row.player_name||"")]).slice(0,30);
+  if(still.length){
+    try{
+      const r=await wikimediaPlayerPhotosCached(env,still.map(row=>({tm:String(row.tm_id),name:row.player_name,team:name})));
+      for(const w of Object.values(r.body.photos||{})){const key=pitchNorm(w.name);if(key&&!photos[key])photos[key]=w.photo;}
+    }catch(_){}
   }
   return photos;
 }
@@ -17232,7 +17325,12 @@ const WORKER_DEF = {
       } else if (p === "/player-wiki-bio") {
         const name=(q.get("name")||"").trim().slice(0,100),born=(q.get("born")||"").trim().slice(0,10);
         if(!name)return json({error:"Oyuncu adı gerekli."},400);
-        res=await cached("player-wiki-bio:v3:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?86400:3600};});
+        res=await cachedPersist(env,"player-wiki-bio:v4:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?604800:b.reason==="no-born"?1:21600};});
+      } else if (p === "/player-photos") {
+        // Madde 2 (21 Ara): list=tmId~ad~takım|tmId~ad~takım … (en çok 30). Yalnız fotoğrafı olmayan oyuncular sorulur.
+        const items=(q.get("list")||"").slice(0,4000).split("|").slice(0,30).map(x=>{const a=x.split("~");return {tm:a[0]||"",name:(a[1]||"").trim(),team:(a[2]||"").trim()};}).filter(x=>x.name.length>1&&(x.team||/^\d+$/.test(x.tm)));
+        if(!items.length)return json({error:"Oyuncu listesi gerekli."},400);
+        res=await wikimediaPlayerPhotosCached(env,items);
       } else if (p === "/referee-profile") {
         const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100);
         if(!qid&&!name)return json({error:"Hakem adı ya da Wikidata kimliği gerekli."},400);
@@ -18040,7 +18138,7 @@ const WORKER_DEF = {
         const born=/^\d{4}-\d{2}-\d{2}$/.test(String(q.get("born")||""))?String(q.get("born")):"";
         if(!playerName&&!tmId)return json({error:"Oyuncu adı veya oyuncu kimliği gerekli."},400);
         // Madde 3: ağır Wikipedia ayrıştırması kalıcı ortak önbellekte (Supabase) 7 gün; doğrulanamayan/boş sonuç 1 gün; geçici hata 60 sn.
-        const trophyCacheKey="player-honours:v4:"+[pitchNorm(playerName),tmId,born].join(":");
+        const trophyCacheKey="player-honours:v5:"+[pitchNorm(playerName),tmId,born].join(":");
         res=await cachedPersist(env,trophyCacheKey,async()=>{
           const body=await playerAchievementsWithFallback(env,playerName,tmId,teamHint,posHint,born);
           return {body,ttl:body.available?604800:body.transient?60:86400};
@@ -18254,12 +18352,12 @@ const WORKER_DEF = {
       } else if (p === "/pitch-player-photo") {
         const name=(q.get("name")||"").trim().slice(0,100),team=(q.get("team")||"").trim().slice(0,100),player=(q.get("player")||"").trim(),pos=(q.get("pos")||"").trim().slice(0,40),code=canonicalPitchLeagueCode(q.get("code")||""),season=Number(q.get("season")||seasonStartYear());
         if(!name||!team)return json({photo:"",message:"Fotoğraf eşleştirmesi için oyuncu ve takım gerekli."},400);
-        const cacheKey="match-event-photo:v2:"+[player,pitchNorm(name),pitchNorm(team),code,season].join(":");
+        const cacheKey="match-event-photo:v3:"+[player,pitchNorm(name),pitchNorm(team),code,season].join(":");
         res=await cached(cacheKey,async()=>{
           let photo="",source="";
           // Fast path: prepared Transfermarkt squad photo map (one cached lookup per team/season).
           try{
-            const mapResult=await cached("tm:event-team-photo-map:v2:"+[pitchNorm(team),code,season].join(":"),async()=>({
+            const mapResult=await cached("tm:event-team-photo-map:v3:"+[pitchNorm(team),code,season].join(":"),async()=>({
               body:await tmTeamRosterPhotoMap(env,team,code,season),ttl:86400
             }));
             const map=mapResult&&mapResult.body&&typeof mapResult.body==="object"?mapResult.body:{};
@@ -18287,14 +18385,20 @@ const WORKER_DEF = {
             photo=await pitchResolveEspnLineupPhoto(name,team,pos).catch(()=>"");
             if(photo)source="ESPN";
           }
-          return {body:{photo:photo||"",source},ttl:photo?604800:21600};
+          let page="";
+          // Son çare: Wikimedia Commons (doğum tarihi tm_players kaydıyla doğrulanır). Var olan fotoğrafın yerine geçmez.
+          if(!photo) {
+            const w=await wikimediaPlayerPhotosCached(env,[{name,team}]).then(r=>Object.values(r.body.photos||{})[0]).catch(()=>null);
+            if(w){photo=w.photo;page=w.page;source="Wikimedia Commons";}
+          }
+          return {body:{photo:photo||"",source,...(page?{page}:{})},ttl:photo?604800:21600};
         });
       } else if (p === "/pitch-team-player-photos") {
         const teamName = (q.get("team") || "").trim().slice(0, 100);
         const code = canonicalPitchLeagueCode(q.get("code") || "");
         const year = Number(q.get("season") || seasonStartYear());
         if (!teamName || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz takım fotoğrafı isteği." }, 400);
-        const cacheKey = "team-player-photos:v5:" + [pitchNorm(teamName), code || "tm-all", year].join(":");
+        const cacheKey = "team-player-photos:v6:" + [pitchNorm(teamName), code || "tm-all", year].join(":");
         res = await cached(cacheKey, async () => {
           const photos = await tmTeamRosterPhotoMap(env,teamName,code,year).catch(()=>({}));
           if(pitchApiKey(env)){

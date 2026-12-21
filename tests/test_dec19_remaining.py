@@ -562,7 +562,7 @@ class TransferCareerUiTests(unittest.TestCase):
         self.assertEqual(r["noneClass"], [True, True, False])
         self.assertEqual(r["titles"], ["Transfer Geçmişi", "Kulüp Kariyeri"])
         self.assertEqual(r["career"][0], "⇄ Olympiacos 2024 – devam · 21 maç · 2 gol")
-        self.assertEqual(r["career"][1], "↪ Trabzonspor kiralık 2022–2023 · 13 maç · 3 gol")
+        self.assertEqual(r["career"][1], "↪ Trabzonspor Kiralık 2022–2023 · 13 maç · 3 gol")
         self.assertEqual(r["loanTags"], 2)
         self.assertTrue(r["source"])
         self.assertEqual(r["calls"], 1)

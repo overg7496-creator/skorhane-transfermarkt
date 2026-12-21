@@ -89,7 +89,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("lineIsArray:Array.isArray(sample)", self.worker)
         self.assertIn("diagnostics.playerLines+=rows.length", self.worker)
         self.assertIn('metricSummary:pitchPlayerMetricSummary(pitchRows)', self.worker)
-        self.assertIn("team-player-photos:v5:", self.worker)
+        self.assertIn("team-player-photos:v6:", self.worker)
         self.assertIn("tm-team-data:v10:", self.worker)
         self.assertIn("normalizedStatsScope", self.worker)
         self.assertIn("statsSeasonFilter", self.worker)
@@ -163,7 +163,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("pitchAllSettledLimit(relevant, 6", self.worker)
         self.assertIn("match-h2h:transfermarkt:v5:", self.worker)
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
-        self.assertIn("team-player-photos:v5:", self.worker)
+        self.assertIn("team-player-photos:v6:", self.worker)
         # v7 (16 Ara): sezon satırlarına organizasyon kırılımı eklendi; eski profil önbelleği bunu taşımıyordu.
         self.assertIn('PROFILE_EDGE_VERSION = "v7"', self.worker)
         self.assertEqual(self.worker, self.worker_copy)
