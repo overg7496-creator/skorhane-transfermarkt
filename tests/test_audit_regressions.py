@@ -125,8 +125,8 @@ class FrontendAuditRegressionTests(unittest.TestCase):
         self.assertIn("statusConfirmed=!!cur.data&&!cur.fromCacheOnly", HTML)
 
     def test_substitution_row_never_repeats_same_player(self):
-        self.assertIn("incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player||(isSubEv?e.assist:null))", HTML)
-        self.assertIn("sameSubName", HTML)
+        self.assertIn("incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player||(isSub?e.assist:null))", HTML)
+        self.assertIn("same=inName&&name&&matchPlayerKey(inName)===matchPlayerKey(name)", HTML)
 
     def test_event_minute_includes_stoppage_time(self):
         self.assertIn("return Number.isFinite(elapsed)?elapsed+extra:0;", HTML)

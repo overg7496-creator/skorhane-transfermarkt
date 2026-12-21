@@ -19,10 +19,10 @@ const {chromium}=require('playwright');
       const thrice=twice.map(x=>pitchClientEventToApp(x,m));
       const sc=list=>list.map(e=>e.score&&e.score.home+'-'+e.score.away);
       m.events=twice;
-      const host=document.createElement('div');host.id='evtest';host.style.width=window.innerWidth+'px';host.innerHTML=evHTML(m,{});document.body.innerHTML='';document.body.appendChild(host);
+      const host=document.createElement('div');host.id='evtest';host.style.width=window.innerWidth+'px';host.innerHTML=evHTML(m,{});[...document.body.children].forEach(c=>{c.style.setProperty('display','none','important')});document.body.appendChild(host);
       const rows=[...host.querySelectorAll('.match-event-row.goal')];
       const layout=rows.map(row=>{const n=row.querySelector('.match-event-name'),s=row.querySelector('.match-goal-score'),sub=row.querySelector('.match-event-sub');const rn=n.getBoundingClientRect(),rs=s?s.getBoundingClientRect():null;
-        return {score:s?s.textContent:'',sub:sub?sub.textContent.trim():'',scoreCenteredOnName:rs?Math.abs((rs.top+rs.bottom)/2-(rn.top+rn.bottom)/2)<=12:false,nameLines:Math.round(rn.height/ (parseFloat(getComputedStyle(n).lineHeight)||15))}});
+        return {score:s?s.textContent:'',sub:sub?sub.textContent.trim():'',scoreInMiddle:rs?Math.abs((rs.left+rs.right)/2-window.innerWidth/2)<=2&&(rs.right<=rn.left+1||rs.left>=rn.right-1):false,nameLines:Math.round(rn.height/ (parseFloat(getComputedStyle(n).lineHeight)||15))}});
       // Gerçek veri senaryosu (Gaziantep FK–Beşiktaş): ESPN adsız gol olayları + PitchAPI adlı skor zinciri; liste skoru eski (1-2).
       const g={fixture:{id:2,status:{short:'FT'}},teams:{home:{id:'20070',name:'Gaziantep FK'},away:{id:'1895',name:'Beşiktaş'}},goals:{home:1,away:2},pitchTeamMap:{'20070':'home','1895':'away'}};
       const pitchRaw=[{minute:74,team:{id:'1895'},player:{id:'a',name:'Oh Hyeon-Gyu'},score_home:0,score_away:0,type:'goal'},{minute:78,team:{id:'1895'},player:{id:'a',name:'Oh Hyeon-Gyu'},score_home:0,score_away:1,type:'goal'},
