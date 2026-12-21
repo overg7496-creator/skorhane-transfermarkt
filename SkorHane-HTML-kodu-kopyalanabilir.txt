@@ -4124,6 +4124,26 @@ function matchEventIconSVG(kind){
   if(kind==='var')return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2.4" fill="#2563eb"/><path d="M8.5 21h7M12 17.5V21" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round"/><path d="m6 8 1.8 6L9.6 8M11 14l1.6-6 1.6 6m-2.7-1.9h2.2M16 14V8h1.4a1.6 1.6 0 0 1 0 3.3H16m1.4 0L18.8 14" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="#8b9790"/></svg>';
 }
+// Olay satırındaki ad en fazla iki satır: sığmazsa önce ortadaki adlar baş harfe iner (Muammer D. Taşkan), sonra düşer, en son ilk ad
+// kısalır. Soyadı hiçbir zaman kesilmez; tek başına sütundan genişse yazı biraz küçülür. Tam ad title ve aria-label'da durur.
+const skMeasure={ctx:null,cache:new Map()};
+function matchEventTextWidth(text,font){
+  const key=font+'|'+text,hit=skMeasure.cache.get(key);if(hit!=null)return hit;
+  if(!skMeasure.ctx)try{skMeasure.ctx=document.createElement('canvas').getContext('2d')}catch(_){}
+  let w=text.length*7.6;if(skMeasure.ctx){skMeasure.ctx.font=font+' '+(getComputedStyle(document.body).fontFamily||'sans-serif');w=skMeasure.ctx.measureText(text).width}
+  if(skMeasure.cache.size>1500)skMeasure.cache.clear();skMeasure.cache.set(key,w);return w;
+}
+function matchEventFitName(name,width,font,prefix=''){
+  const words=String(name||'').trim().split(/\s+/).filter(Boolean),W=t=>matchEventTextWidth(t,font);let max=width-1;
+  const lines=list=>{let n=1,line='';for(const word of [...(prefix?[prefix]:[]),...list]){const parts=word.match(/[^-]+-?/g)||[word];parts.forEach((part,i)=>{const next=line&&i===0?line+' '+part:line+part;if(line&&W(next)>max){n++;line=part}else line=next;if(W(line)>max){n++;}});}return n};
+  const last=words[words.length-1]||'',widest=Math.max(0,...(last.match(/[^-]+-?/g)||[]).map(W)),shrink=list=>{const full=max;let scale=1;while(scale>.75&&(widest>max||lines(list)>2)){scale-=.05;max=full/scale}return {text:list.join(' '),scale}};
+  if(widest>max)return shrink(words.length>1?[words[0][0]+'.',last]:[last]);
+  let list=words.map((w,i)=>i<words.length-1&&!w.includes('-')&&W(w)>max?w[0]+'.':w);
+  for(let i=1;i<list.length-1&&lines(list)>2;i++)list[i]=list[i][0]+'.';
+  while(list.length>2&&lines(list)>2)list.splice(list.length-2,1);
+  if(list.length>1&&lines(list)>2)list[0]=list[0][0]+'.';
+  return shrink(list);
+}
 function matchEventKey(e){const c=matchEventClock(e),p=e&&(e.player||e.sub_out_player||e.scorer)||{},q=e&&e.sub_in_player||{};return [matchEventCanonicalType(e),c.base??'',playerNameKey(String(p.name||p.full_name||e&&e.player_name||'')).split(' ').pop(),playerNameKey(String(q.name||'')).split(' ').pop()].join('|')}
 // Canlı maçta ilk çizimden sonra gelen olaylar kısa bir süre "yeni" sayılır (giriş animasyonu bir kez oynar).
 function matchFreshEventKeys(view,events,live){
@@ -4167,7 +4187,10 @@ function evHTML(m,view){
     return pressure+(notStarted?'':timeline)+`<section class="match-reference-events mev">${heading}${empty}</section>`;
   }
   const fresh=matchFreshEventKeys(view,E,live);
-  const link=(name,team,pos,cls='')=>name?`<span class="p-link ${cls}" data-player-profile="${esc(name)}" data-player-team="${esc(team||'')}" data-player-pos="${esc(pos||'')}" data-pitch-code="${esc(pitchCode)}">${esc(trPlayerName(name))}</span>`:'';
+  const link=(name,team,pos,cls='',text=null)=>name?`<span class="p-link ${cls}" data-player-profile="${esc(name)}" data-player-team="${esc(team||'')}" data-player-pos="${esc(pos||'')}" data-pitch-code="${esc(pitchCode)}"${text==null?'':` title="${esc(trPlayerName(name))}" aria-label="${esc(trPlayerName(name))}"`}>${esc(text==null?trPlayerName(name):text)}</span>`:'';
+  const shWidth=(document.querySelector('#shBody')||{}).clientWidth||innerWidth||360,copyWidth=Math.max(70,(shWidth-40-52)/2-47);
+  const fitted=(name,team,pos,cls,font,prefix='')=>{if(!name)return '';const f=matchEventFitName(trPlayerName(name),copyWidth,font,prefix),h=link(name,team,pos,cls,f.text);return f.scale<1?`<span style="font-size:${Math.round(f.scale*100)/100}em">${h}</span>`:h};
+  const big=(name,team,pos,cls='')=>fitted(name,team,pos,cls,cls==='event-player-white'?'800 13px':'650 13px'),small=(name,team,pos,cls='',prefix='')=>fitted(name,team,pos,cls,'500 11.5px',prefix);
   const initials=name=>(trPlayerName(name||'').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('')||'•').toLocaleUpperCase('tr-TR');
   const photoHTML=(p,name,team,kind)=>{if(!name)return `<span class="mev-face solo"><i class="mev-ico ${kind}" title="${esc(MATCH_EVENT_LABEL[kind]||'')}">${matchEventIconSVG(kind)}</i></span>`;const url=actorPhoto(p),face=/^https?:\/\//i.test(String(url))?avatar(url,name):`<span class="match-event-avatar" aria-hidden="true">${esc(initials(name))}</span>`,attrs=` data-player-profile="${esc(name)}" data-player-team="${esc(team||'')}" data-player-pos="${esc(p&&p.position||'')}" data-pitch-code="${esc(pitchCode)}"`;return `<span class="mev-face"${attrs}>${face}<i class="mev-ico ${kind}" title="${esc(MATCH_EVENT_LABEL[kind]||'')}">${matchEventIconSVG(kind)}</i></span>`};
   const ordered=E.map((e,i)=>{const c=matchEventOrderClock(m,e);return {e,i,base:c.base,extra:c.extra}}).sort((a,b)=>(a.base??999)-(b.base??999)||a.extra-b.extra||(ledgerPos.has(a.e)&&ledgerPos.has(b.e)?ledgerPos.get(a.e)-ledgerPos.get(b.e):0)||a.i-b.i);
@@ -4181,17 +4204,17 @@ function evHTML(m,view){
     let title='',sub='',who=out,whoName=name;
     if(isSub){
       const same=inName&&name&&matchPlayerKey(inName)===matchPlayerKey(name);who=inName?incoming:out;whoName=inName||name;
-      title=inName?link(inName,team,incoming.position,'event-sub-in'):link(name,team,out.position,'event-sub-out-link')||'Oyuncu değişikliği';
-      sub=inName&&name&&!same?`<span class="event-sub-out">${link(name,team,out.position,'event-sub-out-link')}</span>`:inName?'Oyuna girdi':name?'Oyundan çıktı':'';
+      title=inName?big(inName,team,incoming.position,'event-sub-in'):big(name,team,out.position,'event-sub-out-link')||'Oyuncu değişikliği';
+      sub=inName&&name&&!same?`<span class="event-sub-out">${small(name,team,out.position,'event-sub-out-link')}</span>`:inName?'Oyuna girdi':name?'Oyundan çıktı':'';
     }else if(t==='goal'){
-      title=link(name,team,out.position,'event-player-white')||esc(MATCH_EVENT_LABEL[kind]);if(kind==='own-goal')title+='<span class="own-goal-tag">(K.K)</span>';
-      sub=kind==='goal'?(assistName?`Asist · ${link(assistName,team,assist.position,'event-player-white')}`:'<span class="match-event-noassist">Asist bilgisi yok</span>'):esc(MATCH_EVENT_LABEL[kind])+(assistName&&kind==='penalty'?` · Asist ${link(assistName,team,assist.position,'event-player-white')}`:'');
+      title=big(name,team,out.position,'event-player-white')||esc(MATCH_EVENT_LABEL[kind]);
+      sub=kind==='goal'?(assistName?`Asist · ${small(assistName,team,assist.position,'event-player-white','Asist ·')}`:'<span class="match-event-noassist">Asist bilgisi yok</span>'):esc(MATCH_EVENT_LABEL[kind])+(kind==='own-goal'?' <span class="own-goal-tag">(K.K)</span>':'')+(assistName&&kind==='penalty'?` · Asist ${small(assistName,team,assist.position,'event-player-white')}`:'');
     }else if(t==='card'){
       const label=kind==='second-yellow'?'İkinci Sarı Kart':kind==='red'?'Kırmızı Kart':kind==='yellow'?'Sarı Kart':'Kart',reason=trEventText(e.reason||e.comments||'');
-      title=link(name,team,out.position,'event-player-white')||esc(label);sub=name?esc(label+(reason&&reason!==label?' · '+reason:'')):'Oyuncu bilgisi yok';
+      title=big(name,team,out.position,'event-player-white')||esc(label);sub=name?esc(label+(reason&&reason!==label?' · '+reason:'')):'Oyuncu bilgisi yok';
     }else{
       const detail=kind==='disallowed'?'Gol iptal (VAR)':kind==='var'?(trEventText(e.reason||e.comments||'')||'VAR incelemesi'):trEventText(e.detail||e.reason||e.comments||e.type||'')||'Maç olayı';
-      title=link(name,team,out.position,'')||esc(detail);sub=name?esc(detail):'';
+      title=big(name,team,out.position,'')||esc(detail);sub=name?esc(detail):'';
     }
     const parts=minuteParts(e),minuteText=eventMinuteLabel(e);
     const minute=`<span class="match-event-minute${parts&&parts[1]?' has-extra':''}" aria-label="${esc(parts?parts[0]+'. dakika'+(parts[1]?', uzatma '+parts[1]:''):'Dakika bilinmiyor')}">${parts?`<b>${parts[0]}</b>${parts[1]?`<i>+${parts[1]}</i>`:''}<b>'</b>`:'<b>—</b>'}</span>`;
@@ -4214,7 +4237,8 @@ function evHTML(m,view){
   const bridge=to=>{while(at<to){at++;if(at===2)html+=divider('Devre Arası',scoreAt(45),'ht');else if(at===3)html+=wentToExtraTime?divider('Normal Süre Sonu',scoreAt(90),'rt'):'';else if(at===4)html+=divider('Uzatma Devre Arası',scoreAt(105),'et');}};
   for(const item of ordered){bridge(phase(item));html+=rowHTML(item)}
   bridge(finished?(wentToExtraTime?4:2):Math.min(reached,4));
-  if(finished)html+=divider(status==='AET'?'Uzatmalar Sonu':status==='PEN'?'Maç Sonu · Penaltılar':'Maç Sonu',finalText,'ft');
+  const pens=status==='PEN'?matchShootoutScore(m):null;
+  if(finished)html+=divider(status==='AET'?'Uzatmalar Sonu':'Maç Sonu',finalText,'ft')+(status==='PEN'?divider('Penaltılar',pens?pens.home+'–'+pens.away:'','pens'):'');
   else if(live)html+=`<div class="mev-live"><i></i>${status==='HT'?'Devre arası':'Maç sürüyor'}</div>`;
   return pressure+timeline+`<section class="match-reference-events mev">${heading}<div class="mev-list">${html}</div></section>`;
 }
@@ -5930,6 +5954,8 @@ const MATCH_SPONSOR_NAMES={'tur.1':'Trendyol Süper Lig','tur.2':'Trendyol 1. Li
 function matchRoundLabel(round){
   const v=String(round==null?'':round).trim();if(!v)return '';
   let r;
+  // ESPN eleme maçında tur yerine sonucu İngilizce yazar: "Tenerife win 3-1 on penalties", "X advance 4-3 on aggregate".
+  if((r=v.match(/^(.+?)\s+(?:wins?|won|advances?|leads?)\s+(\d+)\s*-\s*(\d+)\s+on\s+(penalties|aggregate)/i)))return (/pen/i.test(r[4])?'Penaltılarla ':'Toplamda ')+r[2]+'-'+r[3]+' '+r[1]+(/pen/i.test(r[4])||!/^.+?\s+lead/i.test(v)?' kazandı':' önde');
   if((r=v.match(/round of (\d+)/i)))return 'Son '+r[1]+' Turu';
   if(/quarter/i.test(v))return 'Çeyrek Final';
   if(/semi/i.test(v))return 'Yarı Final';
@@ -5940,6 +5966,13 @@ function matchRoundLabel(round){
   if(/qualif/i.test(v))return 'Eleme Turu';
   r=v.match(/(\d+)\s*\.?\s*(?:hafta)?\s*$/i)||v.match(/(?:week|round|matchday|hafta|gw|league phase)\D{0,4}(\d+)/i);
   return r?r[1]+'. Hafta':v;
+}
+// Penaltı serisi skoru (ev sahibi–deplasman). Kaynakta yoksa ya da kazanan takım adla eşleşmiyorsa null döner; skor uydurulmaz.
+function matchShootoutScore(m){
+  const p=m&&m.score&&m.score.penalty;if(p&&p.home!=null&&p.away!=null&&p.home!==''&&p.away!=='')return {home:Number(p.home),away:Number(p.away)};
+  const r=String(m&&m.league&&m.league.round||'').match(/^(.+?)\s+(?:wins?|won|advances?)\s+(\d+)\s*-\s*(\d+)\s+on\s+penalties/i);if(!r)return null;
+  const h=pitchSameSide(r[1],m.teams&&m.teams.home&&m.teams.home.name||''),a=pitchSameSide(r[1],m.teams&&m.teams.away&&m.teams.away.name||'');if(h===a)return null;
+  return h?{home:Number(r[2]),away:Number(r[3])}:{home:Number(r[3]),away:Number(r[2])};
 }
 function matchHeaderLeagueLine(m){
   const code=matchLeagueCode(m),t=lgT(m.league)||{name:''},name=MATCH_SPONSOR_NAMES[code]||t.name||'';
@@ -6919,7 +6952,7 @@ function matchInfoHTML(m){
   const dateText=valid?date.toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul',weekday:'long',day:'numeric',month:'long',year:'numeric'}):'—';
   const timeText=valid?date.toLocaleTimeString('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}):'—';
   const referee=typeof m.referee==='string'?m.referee:(m.referee&& (m.referee.name||m.referee.displayName))||((m.officials||[]).find(o=>/referee|hakem/i.test(String(o.type||o.role||'')))||{}).name||'';
-  const comp=[league.name||'Bilinmiyor',league.round||''].filter(Boolean).join(' · ');
+  const comp=[league.name||'Bilinmiyor',matchRoundLabel(league.round)].filter(Boolean).join(' · ');
   const rows=[['Kulvar',comp],['Şehir',v.city||v.location||m.city||'—'],['Stadyum',v.name||m.stadium||'—'],['Tarih',dateText],['Saat (Türkiye)',timeText],['Türkiye yayın kanalı',matchTurkeyBroadcast(m)],['Hakem',referee||'—']];
   return '<div class="match-info">'+rows.map(([label,value])=>`<div class="match-info-row"><span>${esc(label)}</span><b>${esc(String(value))}</b></div>`).join('')+'<div class="match-info-note">Yayıncı organizasyonun 2026-27 haklarına göre tahmin edilir; maçın kesin TV kanalı yayın akışına göre değişebilir.</div></div>';
 }
@@ -15045,11 +15078,11 @@ body.light .mev{--mev-extra:#b45309;--mev-in:#12803c;--mev-out:#c62836}
 .mev-ico svg{width:16px;height:16px;display:block}
 .mev-face.solo{cursor:default}.mev-face.solo .mev-ico,.match-event-row.home .mev-face.solo .mev-ico{inset:3px;width:32px;height:32px}.mev-face.solo .mev-ico svg{width:20px;height:20px}
 .match-event-copy{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px}
-.match-event-name{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;hyphens:auto;font-size:13px;font-weight:650;line-height:1.22;color:var(--mev-txt)}
+.match-event-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;hyphens:auto;font-size:13px;font-weight:650;line-height:1.22;color:var(--mev-txt)}
 .match-event-row.goal .match-event-name{font-weight:800}
 .match-event-row.k-disallowed .match-event-name,.match-event-row.k-missed-penalty .match-event-name{color:var(--mev-sub);font-weight:650}
 .match-event-row.k-disallowed .match-event-name .p-link{text-decoration:line-through}
-.match-event-sub{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;font-size:11.5px;font-weight:500;line-height:1.25;color:var(--mev-sub)}
+.match-event-sub{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;font-size:11.5px;font-weight:500;line-height:1.25;color:var(--mev-sub)}
 .match-event-sub .p-link{color:inherit;font-weight:600}
 .match-event-noassist{opacity:.8}
 .event-sub-in{color:var(--mev-in)}.match-event-sub .event-sub-out-link,.event-sub-out-link{color:var(--mev-out)}

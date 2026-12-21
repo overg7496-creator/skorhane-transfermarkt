@@ -1,4 +1,4 @@
-"""21 Aralık – Madde 4 (maç olayları ekranı) ve Madde 5 (gol satırındaki skor). Veri: 19–21 Aralık 2026'nın 64 gerçek maçı."""
+"""21 Aralık – Madde 4 (maç olayları ekranı) ve Madde 5 (gol satırındaki skor). Veri: 77 gerçek maç: 19–21 Aralık 2026 (64), 9 Aralık Şampiyonlar Ligi, 17 Aralık Kral Kupası, 2026 Dünya Kupası finali."""
 import json
 import os
 import pathlib
@@ -28,7 +28,7 @@ class GoalLedgerTests(unittest.TestCase):
 
     def test_real_matches(self):
         self.assertEqual(self.r["errors"], [])
-        self.assertGreaterEqual(len(self.r["real"]), 60)
+        self.assertGreaterEqual(len(self.r["real"]), 77)
         self.assertEqual([x["t"] for x in self.r["real"] if not x["ok"]], [])       # her golde +1, son satır = maç skoru
         self.assertEqual([x["t"] for x in self.r["real"] if not x["again"]], [])    # yeniden açınca değişmez
         self.assertEqual([x["t"] for x in self.r["real"] if not x["sameUnderWrongProviderScore"]], [])
@@ -82,6 +82,15 @@ class MatchEventsUiTests(unittest.TestCase):
         self.assertEqual(self.r["errors"], [])
         self.assertEqual(self.r["bad"], [])
         self.assertEqual(self.r["checked"], 120)
+
+    def test_names_keep_surname_in_two_lines(self):
+        for full, shown in zip(["Alexander-Arnold", "Taşkan", "Rodri", "Enes Erol", "Ezeh"], self.r["fit"]):
+            self.assertTrue(shown.endswith(full), shown)
+        self.assertEqual(self.r["fit"][2:4], ["Rodri", "Enes Erol"])
+
+    def test_shootout_score_and_turkish_round(self):
+        self.assertEqual(self.r["pens"], [{"home": 1, "away": 3}, {"home": 5, "away": 4}, None, "Penaltılarla 3-1 Tenerife kazandı",
+                                          "Toplamda 4-3 Lyon kazandı", "Son 16 Turu", "17. Hafta"])
 
     def test_two_sources_never_repeat_a_substitution_or_card(self):
         self.assertEqual(self.r["repeats"], [])

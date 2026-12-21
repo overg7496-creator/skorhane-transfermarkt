@@ -14,7 +14,7 @@ for(const width of [360,390,412,430])for(const theme of ['dark','light']){
       return {n:rows.length,over:[...sec.querySelectorAll('*')].some(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>W+.5||r.left<-.5)}),scroll:document.documentElement.scrollWidth>W,
         mid:rows.every(e=>Math.abs((q(e,'.match-event-minute').left+q(e,'.match-event-minute').right)/2-W/2)<=1.5),
         sides:rows.every(e=>{const c=q(e,'.match-event-copy'),m=q(e,'.match-event-minute');return e.classList.contains('home')?c.right<=m.left:c.left>=m.right}),
-        lines:rows.every(e=>[...e.querySelectorAll('.match-event-name,.match-event-sub')].every(x=>x.scrollHeight<=x.clientHeight+3)),icons:rows.every(e=>e.querySelector('.mev-ico svg'))}});
+        lines:rows.every(e=>[...e.querySelectorAll('.match-event-name,.match-event-sub')].every(x=>x.scrollHeight<=x.clientHeight+3)&&q(e,'.match-event-name').height<=2*1.25*13+2),icons:rows.every(e=>e.querySelector('.mev-ico svg'))}});
     out.checked++;if(r.over||r.scroll||!r.mid||!r.sides||!r.lines||!r.icons||!r.n)out.bad.push([width,theme,m.teams.home.name,r]);
   }
   if(width===360&&theme==='dark'){
@@ -37,6 +37,9 @@ for(const width of [360,390,412,430])for(const theme of ['dark','light']){
     out.dropped=await pg.evaluate(all=>all.reduce((n,m)=>n+m.events.filter(e=>/subst|Card/.test(e.type)).length-mergeMatchEventHistory([],m.events).filter(e=>/subst|Card/.test(e.type)).length,0),all);
     out.keep=await pg.evaluate(()=>{const S=(min,o,i,id)=>({type:'subst',detail:'Substitution',team:{id:'1'},player:{name:o,id},sub_in_player:{name:i},time:{elapsed:min}}),C=(min,n,id,d='Yellow Card')=>({type:'Card',detail:d,team:{id:'1'},player:{name:n,id},time:{elapsed:min}});
       return [[S(60,'A B','C D'),S(60,'E F','G H','p1')],[C(20,'Ali Yılmaz','p1'),C(20,'Veli Yılmaz','p2')],[C(20,'Ali Yılmaz','p1'),C(70,'Ali Yılmaz','')],[C(20,'Ali Yılmaz','p1'),C(20,'Ali Yılmaz','','Red Card')]].map(x=>mergeMatchEventHistory([],x).length)});
+    out.pens=await pg.evaluate(()=>{const M=round=>({fixture:{id:'pp',status:{short:'PEN'}},league:{code:'esp.copa_del_rey',name:'Kral Kupası',round},teams:{home:{id:'1',name:'FC Andorra'},away:{id:'2',name:'Tenerife'}},goals:{home:1,away:1},events:[],lineups:[]});
+      return [matchShootoutScore(M('Tenerife win 3-1 on penalties')),matchShootoutScore(M('Andorra win 5-4 on penalties')),matchShootoutScore(M('Round of 32')),matchRoundLabel('Tenerife win 3-1 on penalties'),matchRoundLabel('Lyon advance 4-3 on aggregate'),matchRoundLabel('Round of 16'),matchRoundLabel('17')]});
+    out.fit=await pg.evaluate(()=>['Trent Alexander-Arnold','Muammer Denizhan Taşkan','Rodri','Enes Erol','Okwuchukwu Francis Ezeh'].map(n=>matchEventFitName(n,87,'650 13px').text));
     // Oyuncuya dokununca profil açılır (satırın gol analizi değil).
     await show(real[2]);await pg.evaluate(()=>{window.__o=[];const f=window.openPlayer;document.querySelector('#shBody .match-event-row.goal .mev-face').click()});await pg.waitForTimeout(150);
     out.tap=await pg.evaluate(()=>cur&&cur.kind+'|'+(cur.name||cur.player&&cur.player.name||''));
