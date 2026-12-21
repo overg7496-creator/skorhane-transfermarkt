@@ -9,7 +9,8 @@ const fs = require('fs'), http = require('http'), path = require('path');
 const { chromium } = require('playwright');
 const HTML = path.resolve(process.argv[2]);
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
-const ymd = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); };
+// Gün anahtarı uygulamadaki gibi İstanbul saatine göre (21:00–24:00 UTC arasında UTC günü bir gün geride kalıyordu).
+const ymd = d => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
 const row = (id, home, away, short, elapsed, gh, ga, kick) => ({ goals: { home: gh, away: ga }, teams: { home: { name: home, logo: '' }, away: { name: away, logo: '' } },
   events: [], league: { id: '', code: 'tur.1', name: 'Süper Lig', country: 'Turkey', season: 2026 }, fixture: { id, date: kick, venue: null, status: { short, elapsed }, referee: '' } });
 (async () => {
