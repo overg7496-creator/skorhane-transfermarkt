@@ -1912,7 +1912,7 @@ setTimeout(dismissSplash,15000);
 
 /* ---------- Kalıcı istemci önbelleği (açılışta anında göster, arkada yenile) ---------- */
 const SK_CACHE_PREFIX='skapi:v1:';
-const SK_CACHE_ROUTES=/^\/(?:tm-league-data|tm-league-achievements|pitch-league-history|pitch-team-standings|pitch-stat-leaders|pitch-team-history|tm-team-data|tm-player-achievements|league|pitch-fixtures|pitch-week-team|pitch-player-recent|player-profile)(?:\?|$)/;
+const SK_CACHE_ROUTES=/^\/(?:tm-league-data|tm-league-achievements|pitch-league-history|pitch-team-standings|pitch-stat-leaders|pitch-team-history|tm-team-data|tm-player-achievements|team-honours|league|pitch-fixtures|pitch-week-team|pitch-player-recent|player-profile)(?:\?|$)/;
 const SK_CACHE_LONG_FRESH=/^\/(?:tm-league-achievements|pitch-league-history)(?:\?|$)/;
 const SK_CACHE_MAX_AGE=7*24*3600e3;
 function skCacheRead(path){
@@ -1928,6 +1928,8 @@ function skCacheGood(path,data){
   if(/^\/pitch-league-history/.test(path))return Array.isArray(data.champions)&&data.champions.length>0&&data.champions.every(item=>item&&item.available);
   if(/^\/tm-league-achievements/.test(path))return data.available===true;
   if(/^\/tm-league-data/.test(path))return data.found===true;
+  if(/^\/tm-player-achievements/.test(path))return !data.transient;
+  if(/^\/team-honours/.test(path))return data.available===true;
   if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&data.rows.length>0&&!data.pending&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
   if(/^\/tm-team-data/.test(path))return data.found===true;
   if(/^\/pitch-fixtures/.test(path))return Array.isArray(data.fixtures)&&data.fixtures.length>0;
@@ -1981,7 +1983,7 @@ function skQuotaSaving(){return SK_QUOTA.list.length>0&&Date.now()-SK_QUOTA.at<1
 async function api(path,timeoutOverride){
   const cacheable=SK_CACHE_ROUTES.test(path)&&!/[?&]refresh=/.test(path);
   if(!cacheable)return apiShared(path,timeoutOverride);
-  const cached=skCacheRead(path),freshMs=SK_CACHE_LONG_FRESH.test(path)?24*3600e3:5*60e3;
+  const cached=skCacheRead(path),freshMs=SK_CACHE_LONG_FRESH.test(path)||(/^\/(?:tm-player-achievements|team-honours)/.test(path)&&cached&&cached.d&&cached.d.available)?24*3600e3:5*60e3;
   if(cached&&SK_CACHE_VOLATILE.test(path)&&Date.now()-cached.t>30*60e3){
     try{const data=await apiShared(path,timeoutOverride);skCacheWrite(path,data);return data}catch(_){return cached.d}
   }
@@ -6510,8 +6512,9 @@ function skMorphAttrs(a,b){
   for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
 }
 function skMorphChildren(from,to){
-  // Sekme geçişindeki çıkan içerik kopyası (match-tab-ghost) canlı yenilemelerde silinmez; animasyon bitince kendisi kaldırılır.
-  const fk=[...from.childNodes].filter(n=>!(n.nodeType===1&&n.classList&&n.classList.contains('match-tab-ghost'))),tk=[...to.childNodes];
+  // Sekme geçişindeki çıkan içerik kopyası (match-tab-ghost/sk-tab-ghost) ve ortak sekme göstergesi (sk-tab-ink) canlı yenilemelerde
+  // silinmez; kopya animasyon bitince kendisi kaldırılır.
+  const fk=[...from.childNodes].filter(n=>!(n.nodeType===1&&n.classList&&(n.classList.contains('match-tab-ghost')||n.classList.contains('sk-tab-ghost')||n.classList.contains('sk-tab-ink')))),tk=[...to.childNodes];
   const n=Math.max(fk.length,tk.length);
   for(let i=0;i<n;i++){
     const a=fk[i],b=tk[i];
@@ -6605,6 +6608,129 @@ function switchMatchTab(next,opts){
     else if(s.pane){const p=s.pane;if(p.animate&&s.dx)p.animate([{transform:'translateX('+s.dx+'px)'},{transform:'translateX(0)'}],{duration:180,easing:'ease-out'});p.style.transform='';}
   };
   body.addEventListener('touchend',end,{passive:true});body.addEventListener('touchcancel',end,{passive:true});
+})();
+// Madde 3.d (21 Ara): ortak sekme bileşeni. Maç ekranındaki davranış (kaydırarak geçiş, kayan gösterge çizgisi, eksen kilidi, kenar
+// direnci, hız/eşik kuralları) bütün ekranlardaki sekme çubuklarına uygulanır: oyuncu/teknik direktör/takım/lig/hakem profilleri,
+// arama türleri, Futbol Merkezi ve yan menü ekranları, alt sekmeler (yarışma filtreleri, kariyer kipi, medya sekmeleri).
+// Sekme değişimi ekranın kendi tıklama işleyicisiyle yapılır (iş mantığı değişmez); bileşen yalnız animasyon, gösterge, görünür alana
+// kaydırma ve parmakla kaydırmayı ekler. "Hareketi azalt" açıksa animasyon yapılmaz. Kenardan (sistem geri hareketi) başlayan
+// dokunuş sekme değiştirmez; tarayıcı/Android geri tuşu geçmişe dokunulmadığı için eskisi gibi ekranı kapatır.
+const SK_TAB_BARS='.stabs:not(.match-tabs),.chips,.search-type-grid,.player-match-chips,.career-mode,.bb-tabs,.md-seg,.md-leagues,.md-teams,.hub-tabs,.team-mx-filter,.team-leader-filter,.reference-segment,.team-competition-chips,.sk-seg,.match-iddaa-tabs,.iddaa-picker-tabs,.kd-tabs';
+const SKTabs=(()=>{
+  const items=bar=>[...bar.children].filter(el=>/^(DIV|BUTTON)$/.test(el.tagName)&&!el.disabled&&!el.classList.contains('sk-tab-ink')&&[...el.attributes].some(a=>a.name.startsWith('data-')&&a.name!=='data-fallbacks'));
+  const active=el=>el.classList.contains('on')||el.classList.contains('active')||el.getAttribute('aria-selected')==='true';
+  const isBar=el=>!!(el&&el.matches&&el.matches(SK_TAB_BARS)&&items(el).length>1);
+  const keyOf=bar=>{const l=items(bar),a=l[0]&&[...l[0].attributes].find(x=>x.name.startsWith('data-'));return (bar.closest('#shBody')?'sh':bar.closest('#pst')?'st':'pg')+'|'+(a?a.name:bar.tagName)+'|'+l.length;};
+  const ease='cubic-bezier(.22,.7,.2,1)',last=new Map();
+  const motion=()=>!(typeof reduceMotion==='function'&&reduceMotion());
+  const paneEls=bar=>{const out=[];for(let n=bar.nextElementSibling;n;n=n.nextElementSibling){if(n.classList.contains('sk-tab-ghost'))continue;const p=getComputedStyle(n).position;if(p==='fixed'||p==='absolute')continue;out.push(n);}return out;};
+  const findBar=key=>[...document.querySelectorAll(SK_TAB_BARS)].find(b=>keyOf(b)===key&&b.isConnected);
+  // Gösterge çizgisi + etkin sekmeyi görünür alana kaydırma.
+  function sync(animate){
+    for(const bar of document.querySelectorAll(SK_TAB_BARS)){
+      const list=items(bar);if(list.length<2)continue;const on=list.find(active);if(!on)continue;
+      const k=keyOf(bar);
+      if(bar.matches('#shBody .stabs')){
+        let ink=bar.querySelector(':scope>.sk-tab-ink');
+        if(!ink){ink=document.createElement('i');ink.className='sk-tab-ink';ink.setAttribute('aria-hidden','true');bar.appendChild(ink);bar.classList.add('sk-has-ink');
+          const prev=last.get(k);ink.style.transition='none';ink.style.width=(prev?prev.w:on.offsetWidth)+'px';ink.style.transform='translateX('+(prev?prev.x:on.offsetLeft)+'px)';void ink.offsetWidth;ink.style.transition='';}
+        bar.classList.add('sk-has-ink');if(!motion())ink.style.transition='none';
+        ink.style.width=on.offsetWidth+'px';ink.style.transform='translateX('+on.offsetLeft+'px)';
+      }
+      const prev=last.get(k);
+      if(!prev||prev.on!==on.textContent){
+        const target=Math.max(0,on.offsetLeft-(bar.clientWidth-on.offsetWidth)/2);
+        if(bar.scrollWidth>bar.clientWidth+2&&Math.abs(bar.scrollLeft-target)>2){try{bar.scrollTo({left:target,behavior:animate!==false&&motion()&&prev?'smooth':'auto'})}catch(_){bar.scrollLeft=target}}
+      }
+      last.set(k,{x:on.offsetLeft,w:on.offsetWidth,on:on.textContent});
+    }
+  }
+  let syncQueued=false;
+  const queueSync=()=>{if(syncQueued)return;syncQueued=true;requestAnimationFrame(()=>{syncQueued=false;try{sync(true)}catch(_){}});};
+  // Geçiş animasyonu: eski içeriğin kopyası (hayalet) bir yana kayar, yeni içerik diğer yandan gelir.
+  function prepare(bar,toEl,offset){
+    const list=items(bar),from=list.findIndex(active),to=list.indexOf(toEl);
+    if(to<0||from<0||to===from)return null;
+    const st={key:keyOf(bar),dir:to>from?1:-1,offset:offset||0,label:toEl.textContent,clones:null,started:performance.now()};
+    if(motion()){const els=paneEls(bar);if(els.length)st.clones=els.map(n=>{const c=n.cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));c.style.transform='';return c;});}
+    return st;
+  }
+  function finish(st){
+    if(!st)return;
+    const step=()=>{
+      const bar=findBar(st.key),on=bar&&items(bar).find(active);
+      if(!bar||!on||on.textContent!==st.label){if(performance.now()-st.started<600)return requestAnimationFrame(step);return;}
+      sync(true);
+      if(!st.clones)return;
+      const els=paneEls(bar);if(!els.length)return;
+      // Kopya, ekranın kendi yeniden çiziminden etkilenmeyen kapsayıcıya (#shBody) konur; konum ekrandaki yerinden hesaplanır.
+      const host=bar.closest('#shBody')||bar.parentElement,w=host.clientWidth||window.innerWidth,dur=Math.max(160,280-Math.abs(st.offset)/w*120);
+      const ghost=document.createElement('div');ghost.className='sk-tab-ghost';ghost.setAttribute('aria-hidden','true');
+      const hr=host.getBoundingClientRect(),er=els[0].getBoundingClientRect();
+      ghost.style.top=(er.top-hr.top+host.scrollTop)+'px';ghost.style.left=(er.left-hr.left+host.scrollLeft)+'px';ghost.style.width=(er.width||w)+'px';
+      st.clones.forEach(c=>ghost.appendChild(c));
+      const prevPos=host.style.position,prevOx=host.style.overflowX;
+      if(getComputedStyle(host).position==='static')host.style.position='relative';host.style.overflowX='hidden';
+      host.appendChild(ghost);
+      const a1=ghost.animate([{transform:'translateX('+st.offset+'px)',opacity:1},{transform:'translateX('+(-st.dir*w)+'px)',opacity:.6}],{duration:dur,easing:ease,fill:'forwards'});
+      els.forEach(n=>n.animate([{transform:'translateX('+(st.dir*w+st.offset)+'px)'},{transform:'translateX(0)'}],{duration:dur,easing:ease}));
+      let done=false;const end=()=>{if(done)return;done=true;ghost.remove();host.style.position=prevPos;host.style.overflowX=prevOx;};
+      a1.onfinish=end;setTimeout(end,dur+150);
+    };
+    requestAnimationFrame(step);
+  }
+  // Dokunarak geçiş: ekranın işleyicisinden önce (yakalama aşaması) eski içerik kopyalanır, sonra animasyon tamamlanır.
+  let synthetic=false;
+  document.addEventListener('click',e=>{
+    if(synthetic)return;const el=e.target&&e.target.closest&&e.target.closest('div,button');if(!el)return;
+    const bar=el.parentElement;if(!isBar(bar)||!items(bar).includes(el)||active(el))return;
+    finish(prepare(bar,el,0));
+  },true);
+  // Parmakla kaydırma: sekme çubuğunun altındaki içerikte yatay hareket.
+  const scrollableX=(el,stop)=>{for(let n=el;n&&n!==stop;n=n.parentElement){if(n.scrollWidth>n.clientWidth+2){const ox=getComputedStyle(n).overflowX;if(ox==='auto'||ox==='scroll')return true}}return false};
+  // Dokunulan yerin üstündeki sekme çubukları (içten dışa). İç çubuk (alt sekme) sonuna gelince hareket dıştaki ana sekmelere geçer.
+  // Sıra: en yakın çubuk (alt sekme), sonra ekranın ana sekme çubuğu (.stabs). Aradaki diğer filtre çubukları kaydırmayla gezilmez.
+  const barsFor=target=>{
+    const found=[];
+    for(let child=target,host=target.parentElement;host&&host!==document.body;child=host,host=host.parentElement){
+      if(isBar(child))return [];
+      for(let s=child.previousElementSibling;s;s=s.previousElementSibling)if(isBar(s))found.push(s);
+    }
+    if(!found.length)return [];
+    const main=found.find(b=>b.classList.contains('stabs'));
+    return main&&main!==found[0]?[found[0],main]:[found[0]];
+  };
+  const pick=(bars,dx)=>{for(const bar of bars){const l=items(bar),i=l.findIndex(active);if(i<0)continue;const j=dx<0?i+1:i-1;if(j>=0&&j<l.length)return {bar,list:l,i,j};}const bar=bars[0],l=items(bar);return {bar,list:l,i:l.findIndex(active),j:-1};};
+  let st=null;
+  document.addEventListener('touchstart',e=>{
+    st=null;if(e.touches.length!==1)return;const t=e.touches[0],tg=e.target;if(!tg||!tg.closest)return;
+    if(t.clientX<18||t.clientX>window.innerWidth-18)return;
+    if(tg.closest('.match-tab-viewport,input,textarea,select,[contenteditable],iframe,canvas,.sk-noswipe,.sk-tab-ghost'))return;
+    const bars=barsFor(tg);if(!bars.length)return;
+    if(scrollableX(tg,bars[bars.length-1].parentElement))return;
+    st={x:t.clientX,y:t.clientY,t:Date.now(),axis:'',bars,p:null,els:[],dx:0};
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(!st.axis){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;st.axis=Math.abs(dx)>Math.abs(dy)*1.25?'x':'y';}
+    if(st.axis!=='x')return;
+    if(e.cancelable)e.preventDefault();
+    const p=pick(st.bars,dx);
+    if(!st.p||st.p.bar!==p.bar){st.els.forEach(n=>{n.style.transform=''});st.p=p;st.els=paneEls(p.bar);}
+    st.dx=p.j<0?dx/4:dx;if(motion())st.els.forEach(n=>{n.style.transform='translateX('+st.dx+'px)'});
+  },{passive:false});
+  const end=()=>{
+    if(!st)return;const s=st;st=null;if(s.axis!=='x')return;
+    const reset=()=>s.els.forEach(n=>{n.style.transform=''});
+    const pk=s.p||pick(s.bars,s.dx),list=pk.list,w=(pk.bar.parentElement&&pk.bar.parentElement.clientWidth)||window.innerWidth;
+    const fast=Math.abs(s.dx)/Math.max(1,Date.now()-s.t)>0.45&&Math.abs(s.dx)>30;
+    const go=(Math.abs(s.dx)>w*0.22||fast)?pk.j:-1;
+    if(go>=0&&go<list.length){const p=prepare(pk.bar,list[go],motion()?s.dx:0);reset();synthetic=true;try{list[go].click()}finally{synthetic=false}finish(p);}
+    else{if(motion()&&s.dx)s.els.forEach(n=>n.animate&&n.animate([{transform:'translateX('+s.dx+'px)'},{transform:'translateX(0)'}],{duration:180,easing:'ease-out'}));reset();}
+  };
+  document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',end,{passive:true});
+  try{new MutationObserver(queueSync).observe(document.body,{childList:true,subtree:true});}catch(_){}
+  return {sync,items,active,barsFor,isBar};
 })();
 function renderMatch(){
   if(!cur||cur.kind!=='match')return;
@@ -8171,6 +8297,14 @@ function ensureTeamRoster(my){
     else api('/roster?code='+encodeURIComponent(cd||'')+'&id='+encodeURIComponent(tid||'')+'&af='+encodeURIComponent(af)+'&tsdb='+encodeURIComponent(my.tsdb||'')+'&name='+encodeURIComponent(my.raw||my.name)+'&season='+encodeURIComponent(season)).then(j=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.roster=mergeTmPartialRoster(j.players||[],my.tmRosterPartial);my.rosterLimited=!!j.limited;my.rosterNote=j.note||'';my.rosterLoading=false;renderTeam()}}).catch(e=>{if(cur===my&&my.rosterReqToken===token&&Number(my.season)===season){my.rerr=e.message||String(e);my.rosterLoading=false;renderTeam()}});
   }
 }
+// Madde 3 (21 Ara): kulüp başarıları takım ekranı açılınca arka planda bir kez yüklenir; sekme açıldığında veri hazır olur.
+function loadTeamHonours(view){
+  if(!view||view.kind!=='team'||view.wikiHonoursLoaded||view.wikiHonoursLoading||!(view.name||view.raw))return;
+  view.wikiHonoursLoading=true;
+  api('/team-honours?'+new URLSearchParams({name:view.name||view.raw||'',code:view.code||''}).toString(),20000).then(r=>{if(cur===view)view.wikiHonours=r||null;})
+    .catch(()=>{if(cur===view)view.wikiHonours={available:false,retry:true,message:'Wikipedia başarı listesi şu anda alınamadı.'};})
+    .finally(()=>{if(cur!==view)return;view.wikiHonoursLoading=false;view.wikiHonoursLoaded=true;if(view.tab==='basarilar')teamTab('basarilar');});
+}
 function teamTab(t){
   cur.tab=t;const my=cur,d=my.data,season=Number(my.season)||currentTeamSeason();
   if(d&&t==='kadro')ensureTeamRoster(my);
@@ -8241,6 +8375,7 @@ function renderTeam(){
   if(!cur||cur.kind!=='team')return;
   $('#shTitle').textContent=cur.name;
   const d=cur.data;
+  if(d&&!cur.honoursPrefetched&&!/^(?:fifa|uefa\.(?:euro|nations))/.test(String(cur.code||''))){const v=cur;v.honoursPrefetched=true;setTimeout(()=>loadTeamHonours(v),0);}
   const seasonList=[...(cur.seasons||[]),...Array.from({length:currentTeamSeason()-2020},(_,i)=>currentTeamSeason()-i)];
   const seasonOptions=[...new Set([Number(cur.season),...seasonList.map(Number)].filter(y=>Number.isFinite(y)&&y>=2021&&y<=currentTeamSeason()+1))].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${Number(cur.season)===y?'selected':''}>${String(y).slice(-2)}-${String(y+1).slice(-2)}</option>`).join('');
   const teamCountry=d&&d.team&&(d.team.country||d.team.country_name)||'';const teamFounded=d&&d.team&&(d.team.founded||d.team.foundation_year)||'';
@@ -8445,7 +8580,7 @@ function renderTeam(){
   if(cur.tab==='basarilar'){
     const achievements=Array.isArray(d.team&&d.team.achievements)?d.team.achievements.filter(item=>item&&item.title):[];
     const championshipCount=d.team?(d.team.championships??d.team.titles??d.team.trophies_count??d.team.league_titles):null;
-    h+='<section class="team-summary-achievements"><div class="team-summary-section-head"><b>Kulüp Başarıları</b><small>Doğrulanmış kulüp kayıtları · '+esc(d.team&&d.team.achievementSource||'Transfermarkt')+'</small></div>';
+    h+='<section class="team-summary-achievements"><div class="team-summary-section-head"><b>Kulüp Başarıları</b><small>Doğrulanmış kulüp kayıtları · '+esc(achievements.length||(championshipCount!=null&&championshipCount!=='')?(d.team&&d.team.achievementSource||'Transfermarkt'):'Wikipedia')+'</small></div>';
     if(achievements.length)h+='<div class="team-summary-achievements-list">'+achievements.map(item=>{
       const details=Array.isArray(item.details)?item.details.slice(0,6).map(entry=>{
         const entity=value=>value&&typeof value==='object'?(value.name||value.value||''):value||'';
@@ -8457,15 +8592,16 @@ function renderTeam(){
     else{
       // Madde 23 (19 Ara): Transfermarkt kaydı yoksa Wikipedia "Honours" bölümü (kulüp kimliği Wikidata + ülke ile doğrulanır).
       const view=cur;
-      if(!view.wikiHonoursLoaded&&!view.wikiHonoursLoading){view.wikiHonoursLoading=true;api('/team-honours?'+new URLSearchParams({name:view.name||'',code:view.code||''}).toString(),20000).then(r=>{if(cur===view)view.wikiHonours=r||null;}).catch(()=>{if(cur===view)view.wikiHonours={available:false,message:'Wikipedia başarı listesi şu anda alınamadı.'};}).finally(()=>{if(cur!==view)return;view.wikiHonoursLoading=false;view.wikiHonoursLoaded=true;if(view.tab==='basarilar')teamTab('basarilar');});}
+      loadTeamHonours(view);
       const wh=view.wikiHonours;
       if(view.wikiHonoursLoading)h+='<div class="team-summary-achievements-empty">Wikipedia başarı listesi yükleniyor…</div>';
       else if(wh&&wh.available){
         const gName=g=>{const t=String(g||'').trim().replace(/\s+(competitions|titles|honours|trophies)$/i,'');return ({domestic:'Yurt içi',national:'Yurt içi',continental:'Kıta',european:'Avrupa',international:'Uluslararası',worldwide:'Dünya',regional:'Bölgesel',other:'Diğer',friendly:'Özel turnuvalar',leagues:'Ligler',league:'Lig',cups:'Kupalar',cup:'Kupa',europe:'Avrupa',intercontinental:'Kıtalar arası',minor:'Diğer',youth:'Altyapı'})[t.toLowerCase()]||honourGroupTR(t)};
         h+=wh.groups.map(g=>'<div class="team-honour-group">'+(g.group?'<h4>'+esc(gName(g.group))+'</h4>':'')+'<div class="team-summary-achievements-list">'+g.items.map(it=>'<div><b>'+esc(it.count)+'</b><small>'+esc(honourTitleTRSafe(it.title,''))+(it.years&&it.years.length?' · '+esc(it.years.length>6?it.years.slice(-6).join(', ')+' …':it.years.join(', ')):'')+'</small></div>').join('')+'</div></div>').join('');
+        if(Array.isArray(wh.runners)&&wh.runners.length)h+='<div class="team-honour-group team-honour-runners"><h4>İkincilikler ve Finaller <small>(kupa sayısına dahil değildir)</small></h4><div class="team-summary-achievements-list">'+wh.runners.map(it=>'<div><b>'+esc(it.count)+'</b><small>'+esc(honourTitleTRSafe(it.title,''))+' · '+(it.place==='third'?'Üçüncü':'İkinci')+(it.years&&it.years.length?' · '+esc(it.years.length>6?it.years.slice(-6).join(', ')+' …':it.years.join(', ')):'')+'</small></div>').join('')+'</div></div>';
         h+='<div class="pnote">Kaynak: <a href="'+esc(wh.url||'')+'" target="_blank" rel="noopener">Wikipedia</a> (İngilizce sayfa, kupa adları Türkçeleştirildi)</div>';
       }
-      else h+='<div class="team-summary-achievements-empty">'+esc(wh&&wh.message||d.team&&d.team.achievementMessage||'Kulüp başarı kaydı bulunamadı. Eksik bilgiler tahmin edilmez.')+'</div>';
+      else h+='<div class="team-summary-achievements-empty">'+esc(wh&&wh.message||d.team&&d.team.achievementMessage||'Kulüp başarı kaydı bulunamadı. Eksik bilgiler tahmin edilmez.')+(wh&&wh.retry?'<br><button type="button" class="data-lab-secondary" data-team-honours-retry>Tekrar dene</button>':'')+'</div>';
     }
     h+='</section>';
   }
@@ -11577,6 +11713,8 @@ function playerHTML(it,j,loadingStats,tab,f){
   }else{
     h+='<div class="player-reference-head">'+avatar(photoSource,pl.name||it.name)+'<div class="player-reference-meta"><h2>'+esc(playerName)+'</h2><small>'+esc(sub||bio['Mevki']||'Futbolcu profili')+'</small><small>'+esc([bio['Uyruk'],bio['Yaş']?bio['Yaş']+' yaş':'',bio['Boy']].filter(Boolean).join(' · '))+'</small></div><div class="player-reference-rating">'+(()=>{const rr=(cur.pitchRecentMatches||[]).map(x=>Number(x.rating)).filter(Number.isFinite);return rr.length?(rr.reduce((a,b)=>a+b,0)/rr.length).toFixed(1):'—'})()+'<small>Son maç ort.</small></div><div class="player-reference-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></div></div>';
   }
+  // Madde 3 (21 Ara): kupalar sekme açılmadan arka planda yüklenir; profil (doğum tarihi) gelince bir kez başlatılır.
+  if(!coach&&cur.info&&!cur.achievementsPrefetched&&(cur.infoLoaded||playerBirthISO(cur.info.bio&&cur.info.bio['Doğum Tarihi']))){const v=cur;v.achievementsPrefetched=true;setTimeout(()=>{if(cur===v&&!v.playerAchievementsLoaded&&!v.playerAchievementsLoading)loadPlayerAchievements(v)},0);}
   const playerTabs=coach?[['profil','Profil'],['kariyer','Kariyer'],['kupalar','Kupalar'],['basarilar','Başarılar']]:[['ozet','Özet'],['analiz','Analiz'],['maclar','Maçlar'],['kariyer','Kariyer'],['piyasa','Piyasa Değeri'],['basarilar','Başarılar'],['sakatliklar','Sakatlıklar'],['transferler','Transferler']];
   h+='<div class="stabs player-reference-tabs">'+playerTabs.map(([key,label])=>'<div class="'+(tab===key?'on':'')+'" data-pt="'+key+'">'+label+'</div>').join('')+'</div>';
   if(tab==='ozet'&&!coach){
@@ -11697,7 +11835,10 @@ function playerHTML(it,j,loadingStats,tab,f){
     const total=key=>{const aliases=({matches:['matches','apps','appearances','m'],goals:['goals','g'],assists:['assists','a']})[key]||[key];const values=se.map(row=>{for(const alias of aliases)if(row&&row[alias]!=null&&row[alias]!=='')return Number(row[alias]);return null}).filter(value=>value!=null&&Number.isFinite(value));return values.length?values.reduce((sum,value)=>sum+value,0):null};
     const careerMatches=total('matches'),careerGoals=total('goals'),careerAssists=total('assists');
     h+='<section class="player-history-section"><div class="player-summary-title"><b>Kariyer Başarıları</b><small>'+esc(j.achievementSource||'Kaynakta doğrulanan kupa ve ödüller')+'</small></div>';
-    if(achievements.length)h+='<div class="player-honours-list">'+achievements.map(item=>{
+    // Madde 3 (21 Ara): ikincilik, finalistlik ve üçüncülük kupa sayılmaz; ayrı bölümde adet yazılmadan gösterilir.
+    const isPlaceItem=item=>!!(item&&(item.place||/^(?:ikinci|üçüncü|finalist|runner[- ]?up|third place)/i.test(String(item.type||''))));
+    const wonItems=achievements.filter(item=>!isPlaceItem(item)),placeItems=achievements.filter(isPlaceItem);
+    const honourList=list=>'<div class="player-honours-list">'+list.map(item=>{
       const title=honourTitleTRSafe(item.title||item.name||item.award||item.competition||item.achievement||'Başarı',/bireysel|individual/i.test(String(item.type||item.category||''))?'individual':'');
       const kindTR=v=>{const t=String(v||'');return honourPlaceTR(t)||honourGroupTR(t)||t;};
       const detail=[item.season||item.year||'',item.country?(typeof trC==='function'?trC(item.country):item.country):'',item.team||item.club?trTeam(item.team||item.club):'',kindTR(item.type||item.category||item.place||'')].filter(Boolean).join(' · ');
@@ -11706,12 +11847,15 @@ function playerHTML(it,j,loadingStats,tab,f){
         const label=[entity(entry&&entry.season),entity(entry&&entry.club),entity(entry&&entry.competition)].filter(Boolean).join(' · ');
         return label?'<small class="player-honour-detail">'+esc(label)+'</small>':'';
       }).join(''):'';
-      return '<article class="player-history-row player-honour-row"><span class="player-history-mark honour-mark">★</span><div><b>'+esc(title)+'</b><small>'+esc(detail||'Kariyer başarısı')+'</small>'+detailRows+'</div><strong>'+esc(item.count==null?'':item.count)+'</strong></article>';
+      return '<article class="player-history-row player-honour-row"><span class="player-history-mark honour-mark">★</span><div><b>'+esc(title)+'</b><small>'+esc(detail||'Kariyer başarısı')+'</small>'+detailRows+'</div><strong>'+esc(item.count==null||isPlaceItem(item)?'':item.count)+'</strong></article>';
     }).join('')+'</div>';
-    else if(cur.playerAchievementsLoading)h+='<div class="empty">Oyuncunun kupa ve turnuva geçmişi yükleniyor…</div>';
+    if(wonItems.length)h+=honourList(wonItems);
+    else if(placeItems.length)h+='<div class="empty"><small>Kaynakta kazanılmış kupa kaydı yok.</small></div>';
+    else if(cur.playerAchievementsLoading||(!cur.playerAchievementsLoaded&&!cur.playerAchievementsError))h+='<div class="empty">Oyuncunun kupa ve turnuva geçmişi yükleniyor…</div>';
     else if(cur.playerAchievementsError)h+='<div class="empty">'+esc(cur.playerAchievementsError)+'<br><button type="button" class="data-lab-secondary" data-player-achievement-retry>Tekrar dene</button></div>';
     else h+='<div class="empty">'+esc(j.achievementMessage||'Bu oyuncu için doğrulanmış kupa veya bireysel ödül kaydı kaynaklarda bulunamadı. Veri uydurulmaz.')+'</div>';
     h+='</section>';
+    if(placeItems.length)h+='<section class="player-history-section player-honours-places"><div class="player-summary-title"><b>İkincilikler ve Finaller</b><small>Kupa sayısına dahil değildir</small></div>'+honourList(placeItems)+'</section>';
     // Madde 18 (19 Ara): Wikidata bireysel ödülleri (P166). Kayıt doğum tarihiyle doğrulanır; yıl yoksa yalnız ödül adı yazılır.
     if(cur&&cur.kind==='player'&&cur.info&&!cur.wikiBioLoaded&&!cur.wikiBioLoading)setTimeout(()=>loadPlayerWikiBio(cur),0);
     const wbA=cur&&cur.wikiBio&&cur.wikiBio.matched&&Array.isArray(cur.wikiBio.awards)?cur.wikiBio.awards:[];
@@ -11948,28 +12092,36 @@ async function loadPlayerAchievements(view,force=false){
   if(!view||view!==cur||view.kind!=='player')return null;
   if(view.playerAchievementsPromise)return view.playerAchievementsPromise;
   if(!force&&view.playerAchievementsLoaded)return view.playerAchievements||[];
-  view.playerAchievementsLoading=true;view.playerAchievementsError='';renderPlayer();
+  // Madde 3 (21 Ara): kimlik doğum tarihiyle doğrulanır; profil bilgisi (doğum tarihi) gelmeden istek atılmaz. Profil açılınca arka planda
+  // önceden yüklenir (prefetch); yalnız Başarılar sekmesi açıksa ekran yeniden çizilir.
+  if(!view.info&&!view.infoLoaded)return null;
+  const paint=()=>{if(cur===view&&view.tab==='basarilar')renderPlayer();};
+  view.playerAchievementsLoading=true;view.playerAchievementsError='';paint();
   const task=(async()=>{
     try{
       const sourceData=view.stats||view.info||{},name=String(view.it&&view.it.name||sourceData.player&&sourceData.player.name||'').trim();
+      const born=playerBirthISO(view.info&&view.info.bio&&view.info.bio['Doğum Tarihi']);
       const team=String(sourceData.currentTeamName||view.it&&view.it.team||view.it&&view.it.teamName||'').trim();
       const position=String(view.it&&(view.it.pos||view.it.position)||sourceData.position||'').trim();
       const tm=String(view.it&&(view.it.tm||view.it.tmId)||sourceData.tmId||sourceData.tm&&sourceData.tm.tm||'').replace(/\D/g,'').slice(0,16);
       const af=String(view.it&&(view.it.af||view.it.afId||view.it.afPlayerId)||sourceData.afId||'').replace(/\D/g,'').slice(0,16);
-      const params=new URLSearchParams({name,team,position});if(tm)params.set('tm',tm);if(af)params.set('af',af);
+      const params=new URLSearchParams({name,team,position});if(tm)params.set('tm',tm);if(af)params.set('af',af);if(born)params.set('born',born);
       const raw=await api('/tm-player-achievements?'+params.toString(),45000);
       if(cur!==view)return null;
       const payload=raw&&raw.data&&typeof raw.data==='object'?raw.data:raw||{};
       view.playerAchievements=Array.isArray(payload.trophies)?payload.trophies:Array.isArray(payload.achievements)?payload.achievements:[];
-      view.playerAchievementsSource=String(payload.source||'Transfermarkt');
+      view.playerAchievementsSource=String(payload.source||'');
+      view.playerAchievementsSourceUrl=/^https:\/\//.test(payload.sourceUrl||'')?payload.sourceUrl:'';
       view.playerAchievementsMessage=String(payload.message||'');
+      // Geçici kaynak hatası: mesaj gösterilir, yeniden dene düğmesi çıkar; doğru veri olmadığı için hiçbir şey ezilmez.
+      if(payload.transient&&!view.playerAchievements.length){view.playerAchievementsError=view.playerAchievementsMessage||'Kupa kaynağı şu anda yanıt vermedi.';view.playerAchievementsLoaded=false;return null;}
       view.playerAchievementsLoaded=true;view.playerAchievementsError='';
       return view.playerAchievements;
     }catch(error){
       if(cur===view){view.playerAchievementsError='Kupa geçmişi şu anda alınamadı. Bağlantıyı kontrol edip yeniden deneyebilirsin.';view.playerAchievementsLoaded=false;}
       return null;
     }finally{
-      if(cur===view){view.playerAchievementsLoading=false;view.playerAchievementsPromise=null;renderPlayer();}
+      if(cur===view){view.playerAchievementsLoading=false;view.playerAchievementsPromise=null;paint();}
     }
   })();
   view.playerAchievementsPromise=task;return task;
@@ -12345,6 +12497,7 @@ document.addEventListener('click',e=>{
   const pt=e.target.closest('[data-pt]');
   if(pt&&cur&&cur.kind==='player'){cur.tab=pt.dataset.pt;if(cur.tab==='maclar'||cur.tab==='ozet'){if(!loadPitchPlayerRecent(cur))renderPlayer();}else{renderPlayer();if(cur.tab==='kariyer')maybeStartPitchPlayerCareer(cur,cur.info);if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur);if(cur.tab==='sakatliklar')loadPlayerInjuryArchive(cur);}return}
   const achievementRetry=e.target.closest('[data-player-achievement-retry]');
+  const teamHonoursRetry=e.target.closest('[data-team-honours-retry]');if(teamHonoursRetry&&cur&&cur.kind==='team'){cur.wikiHonoursLoaded=false;cur.wikiHonours=null;teamTab('basarilar');return}
   if(achievementRetry&&cur&&cur.kind==='player'){cur.playerAchievementsLoaded=false;loadPlayerAchievements(cur,true);return}
   const pf=e.target.closest('[data-pf]');
   if(pf&&cur&&cur.kind==='player'){cur.f=pf.dataset.pf;renderPlayer();return}
@@ -15983,6 +16136,25 @@ body.light .sk-shimmer{background:linear-gradient(90deg,#e7ebf0 25%,#f4f6f9 37%,
 .skv-card:active{transform:scale(.98)}
 .skv-card:focus-visible,.skc:focus-visible{outline:2px solid var(--pro-brand,#1fc16b);outline-offset:2px}
 #shBody.ps-focus .ps2-head{display:none}
+
+/* Madde 3 (21 Ara): Başarılar/Sakatlıklar/Transferler kartları açık temada koyu kalıyor, kupa adları okunmuyordu. */
+#shBody .player-honour-row>div{flex:1 1 auto}#shBody .player-honour-row>strong{margin-left:auto;font-variant-numeric:tabular-nums}
+#shBody .player-honours-places .honour-mark{color:#a8b3bd}#shBody .player-honours-list>.player-history-row:last-child{border-bottom:0}
+body.light #shBody .player-history-section{background:var(--card);border-color:var(--line)}
+body.light #shBody .player-history-row{border-bottom-color:var(--line)}
+body.light #shBody .player-history-row b,body.light #shBody .player-history-row strong,body.light #shBody .player-history-section .player-summary-title b{color:var(--tx)}
+body.light #shBody .player-history-row small,body.light #shBody .player-history-section .player-summary-title small{color:#5b6675}
+body.light #shBody .player-career-milestones>div{background:var(--pro-surface-2,#f1f4f8);border-color:var(--line)}
+body.light #shBody .player-career-milestones b{color:#0b7f45}body.light #shBody .player-career-milestones small{color:#5b6675}
+body.light #shBody .honour-mark{color:#b07d00}body.light #shBody .player-honours-places .honour-mark{color:#7b8794}
+body.light #shBody .injury-mark{background:#fde4e6;color:#b3242f}body.light #shBody .transfer-mark{background:#dcf5e4;color:#0b7f45}
+
+/* Madde 3.d: ortak sekme bileşeni */
+#shBody .stabs.sk-has-ink{position:relative}
+#shBody .stabs.sk-has-ink>div.on{border-bottom-color:transparent!important;box-shadow:none!important}
+#shBody .stabs .sk-tab-ink{position:absolute;left:0;bottom:0;height:3px;border-radius:3px;background:var(--pro-brand,var(--acc,#35d662));transition:transform .28s cubic-bezier(.22,.7,.2,1),width .28s cubic-bezier(.22,.7,.2,1);pointer-events:none;width:0;z-index:1}
+.sk-tab-ghost{position:absolute;pointer-events:none;z-index:2;will-change:transform}
+@media (prefers-reduced-motion:reduce){#shBody .stabs .sk-tab-ink{transition:none}}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).

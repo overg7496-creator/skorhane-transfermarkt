@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 (async()=>{
   const b=await chromium.launch();const res={};
   for(const width of [360,430]){
-    const pg=await b.newPage({viewport:{width,height:800}});await pg.route(/^https?:\/\//,r=>r.abort());
+    const pg=await b.newPage({viewport:{width,height:800}});await pg.emulateMedia({reducedMotion:'reduce'});/* sekme geçişinin kısa ömürlü içerik kopyası sayıma girmesin */await pg.route(/^https?:\/\//,r=>r.abort());
     const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,160)));
     await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(500);
     await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();try{localStorage.clear()}catch(_){}});

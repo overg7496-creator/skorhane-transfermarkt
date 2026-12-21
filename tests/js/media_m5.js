@@ -5,7 +5,7 @@ const shotDir=process.argv[3]||'';
 (async()=>{
   const b=await chromium.launch();const res={};
   for(const theme of ['dark','light'])for(const width of [360,390,412,430]){
-    const pg=await b.newPage({viewport:{width,height:820}});await pg.route(/^https?:\/\//,r=>r.abort());
+    const pg=await b.newPage({viewport:{width,height:820}});await pg.emulateMedia({reducedMotion:'reduce'});/* sekme geçişinin kısa ömürlü içerik kopyası sayıma girmesin */await pg.route(/^https?:\/\//,r=>r.abort());
     const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,160)));
     await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(400);
     await pg.evaluate(t=>{const a=document.getElementById('skAuth');if(a)a.remove();try{localStorage.clear()}catch(_){}document.body.classList.toggle('light',t==='light')},theme);
