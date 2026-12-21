@@ -1,0 +1,717 @@
+{
+"source": "https://www.tff.org/default.aspx?pageID=142&hafta=16..19 (21.12.2026)",
+"tff": [
+{
+"week": 16,
+"date": "2026-11-27",
+"time": "20:00",
+"home": "SMS GRUP SARIYER",
+"away": "İSTANBULSPOR A.Ş.",
+"hg": 1,
+"ag": 0
+},
+{
+"week": 16,
+"date": "2026-11-27",
+"time": "20:00",
+"home": "EMİNEVİM ÜMRANİYESPOR",
+"away": "MANİSA FUTBOL KULÜBÜ",
+"hg": 2,
+"ag": 2
+},
+{
+"week": 16,
+"date": "2026-11-28",
+"time": "13:30",
+"home": "BANDIRMA SPOR",
+"away": "BATMAN PETROL SPOR A.Ş.",
+"hg": 1,
+"ag": 4
+},
+{
+"week": 16,
+"date": "2026-11-28",
+"time": "13:30",
+"home": "EKENLER BETON SİVASSPOR",
+"away": "BODRUM FK",
+"hg": 0,
+"ag": 4
+},
+{
+"week": 16,
+"date": "2026-11-28",
+"time": "16:00",
+"home": "ARTI DEĞER VAN SPOR FUTBOL KULÜBÜ",
+"away": "BURSASPOR",
+"hg": 1,
+"ag": 1
+},
+{
+"week": 16,
+"date": "2026-11-28",
+"time": "19:00",
+"home": "MUĞLASPOR KULÜBÜ",
+"away": "MARDİN 1969 SPOR",
+"hg": 3,
+"ag": 0
+},
+{
+"week": 16,
+"date": "2026-11-29",
+"time": "13:30",
+"home": "ORFA YAPI PENDİKSPOR FUTBOL A.Ş.",
+"away": "ALAGÖZ HOLDİNG IĞDIR FUTBOL KULÜBÜ",
+"hg": 3,
+"ag": 0
+},
+{
+"week": 16,
+"date": "2026-11-29",
+"time": "16:00",
+"home": "ANTALYASPOR A.Ş.",
+"away": "MISIRLICOMTR FATİH KARAGÜMRÜK A.Ş.",
+"hg": 3,
+"ag": 0
+},
+{
+"week": 16,
+"date": "2026-11-29",
+"time": "16:00",
+"home": "BOLUSPOR",
+"away": "TURKA ESENLER EROKSPOR",
+"hg": 0,
+"ag": 2
+},
+{
+"week": 16,
+"date": "2026-11-29",
+"time": "19:00",
+"home": "KEÇTAŞ ANKARA KEÇİÖRENGÜCÜ",
+"away": "METRO HOLDİNG KAYSERİSPOR",
+"hg": 1,
+"ag": 1
+},
+{
+"week": 17,
+"date": "2026-12-05",
+"time": "16:00",
+"home": "MANİSA FUTBOL KULÜBÜ",
+"away": "BANDIRMA SPOR",
+"hg": 0,
+"ag": 0
+},
+{
+"week": 17,
+"date": "2026-12-05",
+"time": "19:00",
+"home": "İSTANBULSPOR A.Ş.",
+"away": "EMİNEVİM ÜMRANİYESPOR",
+"hg": 1,
+"ag": 0
+},
+{
+"week": 17,
+"date": "2026-12-06",
+"time": "13:30",
+"home": "METRO HOLDİNG KAYSERİSPOR",
+"away": "BODRUM FK",
+"hg": 2,
+"ag": 4
+},
+{
+"week": 17,
+"date": "2026-12-06",
+"time": "13:30",
+"home": "BATMAN PETROL SPOR A.Ş.",
+"away": "KEÇTAŞ ANKARA KEÇİÖRENGÜCÜ",
+"hg": 2,
+"ag": 0
+},
+{
+"week": 17,
+"date": "2026-12-06",
+"time": "16:00",
+"home": "MUĞLASPOR KULÜBÜ",
+"away": "ANTALYASPOR A.Ş.",
+"hg": 1,
+"ag": 1
+},
+{
+"week": 17,
+"date": "2026-12-06",
+"time": "19:00",
+"home": "BURSASPOR",
+"away": "BOLUSPOR",
+"hg": 4,
+"ag": 1
+},
+{
+"week": 17,
+"date": "2026-12-07",
+"time": "17:00",
+"home": "ALAGÖZ HOLDİNG IĞDIR FUTBOL KULÜBÜ",
+"away": "EKENLER BETON SİVASSPOR",
+"hg": 1,
+"ag": 0
+},
+{
+"week": 17,
+"date": "2026-12-07",
+"time": "20:00",
+"home": "MISIRLICOMTR FATİH KARAGÜMRÜK A.Ş.",
+"away": "ARTI DEĞER VAN SPOR FUTBOL KULÜBÜ",
+"hg": 3,
+"ag": 1
+},
+{
+"week": 17,
+"date": "2026-12-07",
+"time": "20:00",
+"home": "TURKA ESENLER EROKSPOR",
+"away": "ORFA YAPI PENDİKSPOR FUTBOL A.Ş.",
+"hg": 1,
+"ag": 0
+},
+{
+"week": 17,
+"date": "2026-12-17",
+"time": "17:00",
+"home": "MARDİN 1969 SPOR",
+"away": "SMS GRUP SARIYER",
+"hg": 1,
+"ag": 1
+},
+{
+"week": 18,
+"date": "2026-12-11",
+"time": "20:00",
+"home": "ANTALYASPOR A.Ş.",
+"away": "MANİSA FUTBOL KULÜBÜ",
+"hg": 2,
+"ag": 1
+},
+{
+"week": 18,
+"date": "2026-12-12",
+"time": "13:30",
+"home": "KEÇTAŞ ANKARA KEÇİÖRENGÜCÜ",
+"away": "MARDİN 1969 SPOR",
+"hg": 1,
+"ag": 0
+},
+{
+"week": 18,
+"date": "2026-12-12",
+"time": "13:30",
+"home": "EKENLER BETON SİVASSPOR",
+"away": "MISIRLICOMTR FATİH KARAGÜMRÜK A.Ş.",
+"hg": 1,
+"ag": 2
+},
+{
+"week": 18,
+"date": "2026-12-12",
+"time": "16:00",
+"home": "ORFA YAPI PENDİKSPOR FUTBOL A.Ş.",
+"away": "MUĞLASPOR KULÜBÜ",
+"hg": 1,
+"ag": 2
+},
+{
+"week": 18,
+"date": "2026-12-12",
+"time": "19:00",
+"home": "BODRUM FK",
+"away": "ALAGÖZ HOLDİNG IĞDIR FUTBOL KULÜBÜ",
+"hg": 1,
+"ag": 2
+},
+{
+"week": 18,
+"date": "2026-12-13",
+"time": "13:30",
+"home": "BANDIRMA SPOR",
+"away": "METRO HOLDİNG KAYSERİSPOR",
+"hg": 2,
+"ag": 4
+},
+{
+"week": 18,
+"date": "2026-12-13",
+"time": "13:30",
+"home": "BOLUSPOR",
+"away": "İSTANBULSPOR A.Ş.",
+"hg": 1,
+"ag": 2
+},
+{
+"week": 18,
+"date": "2026-12-13",
+"time": "16:00",
+"home": "EMİNEVİM ÜMRANİYESPOR",
+"away": "BATMAN PETROL SPOR A.Ş.",
+"hg": 2,
+"ag": 0
+},
+{
+"week": 18,
+"date": "2026-12-13",
+"time": "19:00",
+"home": "SMS GRUP SARIYER",
+"away": "BURSASPOR",
+"hg": 0,
+"ag": 2
+},
+{
+"week": 18,
+"date": "2026-12-14",
+"time": "20:00",
+"home": "ARTI DEĞER VAN SPOR FUTBOL KULÜBÜ",
+"away": "TURKA ESENLER EROKSPOR",
+"hg": 0,
+"ag": 2
+},
+{
+"week": 19,
+"date": "2026-12-18",
+"time": "20:00",
+"home": "BURSASPOR",
+"away": "EMİNEVİM ÜMRANİYESPOR",
+"hg": 2,
+"ag": 0
+},
+{
+"week": 19,
+"date": "2026-12-19",
+"time": "13:30",
+"home": "BATMAN PETROL SPOR A.Ş.",
+"away": "ANTALYASPOR A.Ş.",
+"hg": 3,
+"ag": 2
+},
+{
+"week": 19,
+"date": "2026-12-19",
+"time": "16:00",
+"home": "METRO HOLDİNG KAYSERİSPOR",
+"away": "BOLUSPOR",
+"hg": 1,
+"ag": 1
+},
+{
+"week": 19,
+"date": "2026-12-19",
+"time": "16:00",
+"home": "TURKA ESENLER EROKSPOR",
+"away": "BANDIRMA SPOR",
+"hg": 8,
+"ag": 1
+},
+{
+"week": 19,
+"date": "2026-12-19",
+"time": "19:00",
+"home": "MISIRLICOMTR FATİH KARAGÜMRÜK A.Ş.",
+"away": "BODRUM FK",
+"hg": 1,
+"ag": 2
+},
+{
+"week": 19,
+"date": "2026-12-20",
+"time": "13:30",
+"home": "İSTANBULSPOR A.Ş.",
+"away": "EKENLER BETON SİVASSPOR",
+"hg": 3,
+"ag": 0
+},
+{
+"week": 19,
+"date": "2026-12-20",
+"time": "16:00",
+"home": "ALAGÖZ HOLDİNG IĞDIR FUTBOL KULÜBÜ",
+"away": "ARTI DEĞER VAN SPOR FUTBOL KULÜBÜ",
+"hg": 2,
+"ag": 0
+},
+{
+"week": 19,
+"date": "2026-12-20",
+"time": "19:00",
+"home": "MUĞLASPOR KULÜBÜ",
+"away": "KEÇTAŞ ANKARA KEÇİÖRENGÜCÜ",
+"hg": 1,
+"ag": 3
+},
+{
+"week": 19,
+"date": "2026-12-21",
+"time": "17:00",
+"home": "MARDİN 1969 SPOR",
+"away": "ORFA YAPI PENDİKSPOR FUTBOL A.Ş.",
+"hg": 1,
+"ag": 1
+},
+{
+"week": 19,
+"date": "2026-12-21",
+"time": "20:00",
+"home": "MANİSA FUTBOL KULÜBÜ",
+"away": "SMS GRUP SARIYER",
+"hg": 6,
+"ag": 2
+}
+],
+"app": {
+"2026-11-27": [
+{
+"date": "2026-11-27T17:00:00Z",
+"status": "FT",
+"home": "Ümraniyespor",
+"away": "Manisa",
+"hg": 2,
+"ag": 2
+},
+{
+"date": "2026-11-27T17:00:00Z",
+"status": "FT",
+"home": "Sarıyer",
+"away": "İstanbulspor",
+"hg": 1,
+"ag": 0
+}
+],
+"2026-11-28": [
+{
+"date": "2026-11-28T10:30:00Z",
+"status": "FT",
+"home": "Bandırmaspor",
+"away": "Batman Petrolspor",
+"hg": 1,
+"ag": 4
+},
+{
+"date": "2026-11-28T10:30:00Z",
+"status": "FT",
+"home": "Sivasspor",
+"away": "Bodrum FK",
+"hg": 0,
+"ag": 4
+},
+{
+"date": "2026-11-28T13:00:00Z",
+"status": "FT",
+"home": "Vanspor",
+"away": "Bursaspor",
+"hg": 1,
+"ag": 1
+},
+{
+"date": "2026-11-28T16:00:00Z",
+"status": "FT",
+"home": "Muğlaspor",
+"away": "Mardin 1969",
+"hg": 3,
+"ag": 0
+}
+],
+"2026-11-29": [
+{
+"date": "2026-11-29T10:30:00Z",
+"status": "FT",
+"home": "Pendikspor",
+"away": "Iğdır",
+"hg": 3,
+"ag": 0
+},
+{
+"date": "2026-11-29T13:00:00Z",
+"status": "FT",
+"home": "Antalyaspor",
+"away": "Fatih Karagümrük",
+"hg": 3,
+"ag": 0
+},
+{
+"date": "2026-11-29T13:00:00Z",
+"status": "FT",
+"home": "Boluspor",
+"away": "Esenler Erokspor",
+"hg": 0,
+"ag": 2
+},
+{
+"date": "2026-11-29T16:00:00Z",
+"status": "FT",
+"home": "Ankara Keçiörengücü",
+"away": "Kayserispor",
+"hg": 1,
+"ag": 1
+}
+],
+"2026-12-05": [
+{
+"date": "2026-12-05T13:00:00Z",
+"status": "FT",
+"home": "Manisa",
+"away": "Bandırmaspor",
+"hg": 0,
+"ag": 0
+},
+{
+"date": "2026-12-05T16:00:00Z",
+"status": "FT",
+"home": "İstanbulspor",
+"away": "Ümraniyespor",
+"hg": 1,
+"ag": 0
+}
+],
+"2026-12-06": [
+{
+"date": "2026-12-06T10:30:00Z",
+"status": "FT",
+"home": "Batman Petrolspor",
+"away": "Ankara Keçiörengücü",
+"hg": 2,
+"ag": 0
+},
+{
+"date": "2026-12-06T10:30:00Z",
+"status": "FT",
+"home": "Kayserispor",
+"away": "Bodrum FK",
+"hg": 2,
+"ag": 4
+},
+{
+"date": "2026-12-06T13:00:00Z",
+"status": "FT",
+"home": "Muğlaspor",
+"away": "Antalyaspor",
+"hg": 1,
+"ag": 1
+},
+{
+"date": "2026-12-06T16:00:00Z",
+"status": "FT",
+"home": "Bursaspor",
+"away": "Boluspor",
+"hg": 4,
+"ag": 1
+}
+],
+"2026-12-07": [
+{
+"date": "2026-12-07T14:00:00Z",
+"status": "FT",
+"home": "Iğdır",
+"away": "Sivasspor",
+"hg": 1,
+"ag": 0
+},
+{
+"date": "2026-12-07T17:00:00Z",
+"status": "FT",
+"home": "Esenler Erokspor",
+"away": "Pendikspor",
+"hg": 1,
+"ag": 0
+},
+{
+"date": "2026-12-07T17:00:00Z",
+"status": "FT",
+"home": "Fatih Karagümrük",
+"away": "Vanspor",
+"hg": 3,
+"ag": 1
+}
+],
+"2026-12-11": [
+{
+"date": "2026-12-11T17:00:00Z",
+"status": "FT",
+"home": "Antalyaspor",
+"away": "Manisa",
+"hg": 2,
+"ag": 1
+}
+],
+"2026-12-12": [
+{
+"date": "2026-12-12T10:30:00Z",
+"status": "FT",
+"home": "Sivasspor",
+"away": "Fatih Karagümrük",
+"hg": 1,
+"ag": 2
+},
+{
+"date": "2026-12-12T10:30:00Z",
+"status": "FT",
+"home": "Ankara Keçiörengücü",
+"away": "Mardin 1969",
+"hg": 1,
+"ag": 0
+},
+{
+"date": "2026-12-12T13:00:00Z",
+"status": "FT",
+"home": "Pendikspor",
+"away": "Muğlaspor",
+"hg": 1,
+"ag": 2
+},
+{
+"date": "2026-12-12T16:00:00Z",
+"status": "FT",
+"home": "Bodrum FK",
+"away": "Iğdır",
+"hg": 1,
+"ag": 2
+}
+],
+"2026-12-13": [
+{
+"date": "2026-12-13T10:30:00Z",
+"status": "FT",
+"home": "Bandırmaspor",
+"away": "Kayserispor",
+"hg": 2,
+"ag": 4
+},
+{
+"date": "2026-12-13T10:30:00Z",
+"status": "FT",
+"home": "Boluspor",
+"away": "İstanbulspor",
+"hg": 1,
+"ag": 2
+},
+{
+"date": "2026-12-13T13:00:00Z",
+"status": "FT",
+"home": "Ümraniyespor",
+"away": "Batman Petrolspor",
+"hg": 2,
+"ag": 0
+},
+{
+"date": "2026-12-13T16:00:00Z",
+"status": "FT",
+"home": "Sarıyer",
+"away": "Bursaspor",
+"hg": 0,
+"ag": 2
+}
+],
+"2026-12-14": [
+{
+"date": "2026-12-14T17:00:00Z",
+"status": "FT",
+"home": "Vanspor",
+"away": "Esenler Erokspor",
+"hg": 0,
+"ag": 2
+}
+],
+"2026-12-17": [
+{
+"date": "2026-12-17T14:00:00Z",
+"status": "FT",
+"home": "Mardin 1969",
+"away": "Sarıyer",
+"hg": 1,
+"ag": 1
+}
+],
+"2026-12-18": [
+{
+"date": "2026-12-18T17:00:00Z",
+"status": "FT",
+"home": "Bursaspor",
+"away": "Ümraniyespor",
+"hg": 2,
+"ag": 0
+}
+],
+"2026-12-19": [
+{
+"date": "2026-12-19T10:30:00Z",
+"status": "FT",
+"home": "Batman Petrolspor",
+"away": "Antalyaspor",
+"hg": 3,
+"ag": 2
+},
+{
+"date": "2026-12-19T13:00:00Z",
+"status": "FT",
+"home": "Esenler Erokspor",
+"away": "Bandırmaspor",
+"hg": 8,
+"ag": 1
+},
+{
+"date": "2026-12-19T13:00:00Z",
+"status": "FT",
+"home": "Kayserispor",
+"away": "Boluspor",
+"hg": 1,
+"ag": 1
+},
+{
+"date": "2026-12-19T16:00:00Z",
+"status": "FT",
+"home": "Fatih Karagümrük",
+"away": "Bodrum FK",
+"hg": 1,
+"ag": 2
+}
+],
+"2026-12-20": [
+{
+"date": "2026-12-20T10:30:00Z",
+"status": "FT",
+"home": "İstanbulspor",
+"away": "Sivasspor",
+"hg": 3,
+"ag": 0
+},
+{
+"date": "2026-12-20T13:00:00Z",
+"status": "FT",
+"home": "Iğdır",
+"away": "Vanspor",
+"hg": 2,
+"ag": 0
+},
+{
+"date": "2026-12-20T16:00:00Z",
+"status": "FT",
+"home": "Muğlaspor",
+"away": "Ankara Keçiörengücü",
+"hg": 1,
+"ag": 3
+}
+],
+"2026-12-21": [
+{
+"date": "2026-12-21T14:00:00Z",
+"status": "FT",
+"home": "Mardin 1969",
+"away": "Pendikspor",
+"hg": 1,
+"ag": 1
+},
+{
+"date": "2026-12-21T17:00:00Z",
+"status": "FT",
+"home": "Manisa",
+"away": "Sarıyer",
+"hg": 6,
+"ag": 2
+}
+]
+}
+}
