@@ -8,7 +8,7 @@ await pg.goto('file://'+file);await pg.waitForTimeout(400);
 const res=await pg.evaluate(()=>{
   const out={};
   const goalsOf=html=>{const d=document.createElement('div');d.innerHTML=html;return [...d.querySelectorAll('.match-event-row.goal')].map(r=>(r.querySelector('.match-event-minute')||{}).textContent+' '+(r.classList.contains('home')?'EV':'DEP')+' '+((r.querySelector('.match-goal-score')||{}).textContent||'-'))};
-  const cardsOf=html=>{const d=document.createElement('div');d.innerHTML=html;return [...d.querySelectorAll('.match-event-row.card')].map(r=>(r.querySelector('.match-event-minute')||{}).textContent+' '+((r.querySelector('.sh-event-card')||{}).className||'').replace('sh-event-card ','')+' '+((r.querySelector('small')||{}).textContent||''))};
+  const cardsOf=html=>{const d=document.createElement('div');d.innerHTML=html;return [...d.querySelectorAll('.match-event-row.booking')].map(r=>(r.querySelector('.match-event-minute')||{}).textContent+' '+((r.className.match(/k-([\w-]+)/)||[])[1]||'')+' '+((r.querySelector('small')||{}).textContent||''))};
   // --- Gaziantep FK 1-3 Beşiktaş (ESPN e:tur.1:401888228 / PitchAPI m_4EXqjt), gerçek olaylar ---
   const H={id:'20070',name:'Gaziantep FK'},A={id:'1895',name:'Besiktas'};
   const espn=[

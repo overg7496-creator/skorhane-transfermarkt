@@ -12560,6 +12560,29 @@ function pitchEventToApp(event, teams) {
     score,...(scoreBefore?{score_before:scoreBefore,score_basis:"after"}:{}),
   };
 }
+// Madde 5 (21 Ara), gerçek veriyle kanıtlandı: PitchAPI gol olayındaki skor lige göre farklı anlam taşıyor. Süper Lig ve büyük liglerde
+// golden ÖNCEKİ, TFF 1. Lig'de golden SONRAKİ skor geliyor (Manisa FK 6-2 Sarıyer: ilk gol 1-0 diye geliyor). pitchEventToApp her zaman
+// "önceki" sayıp +1 eklediği için TFF 1. Lig'de 1-0 golü 2-0 çıkıyordu. Olay listesi bütün olarak işlenir: skor 0-0'dan başlayıp dakika
+// sırasıyla yeniden hesaplanır; sağlayıcı skoru bu zincirle (önce ya da sonra anlamında) birebir örtüşmüyorsa skor hiç yazılmaz.
+function pitchEventsToApp(list, teams) {
+  const events=(Array.isArray(list)?list:[]).map(event=>pitchEventToApp(event,teams)).filter(Boolean);
+  const ids=(Array.isArray(teams)?teams:[]).map(t=>String(t&&t.id||""));
+  const goals=events.map((e,i)=>({e,i})).filter(x=>x.e.type==="Goal"&&x.e.detail!=="Missed Penalty"&&x.e.score_before);
+  if(!goals.length)return events;
+  const rows=goals.map(({e,i})=>({e,i,raw:e.score_before,side:ids.indexOf(String(e.team&&e.team.id||"")),m:Number(e.time&&e.time.elapsed)||0,x:Number(e.time&&e.time.extra)||0}))
+    .sort((a,b)=>a.m-b.m||a.x-b.x||(a.raw.home+a.raw.away)-(b.raw.home+b.raw.away)||a.i-b.i);
+  const seen=new Set(),chain=rows.filter(r=>{const k=r.side+"|"+r.raw.home+"-"+r.raw.away;if(seen.has(k))return false;seen.add(k);return true;});
+  let basis="";
+  if(chain.every(r=>r.side===0||r.side===1))for(const kind of ["before","after"]){
+    let h=0,a=0;
+    if(chain.every(r=>{const ph=h,pa=a;if(r.side===0)h++;else a++;return kind==="before"?r.raw.home===ph&&r.raw.away===pa:r.raw.home===h&&r.raw.away===a;})){basis=kind;break;}
+  }
+  for(const r of rows){
+    if(basis==="after"){r.e.score={home:r.raw.home,away:r.raw.away};r.e.score_before={home:r.raw.home-(r.side===0?1:0),away:r.raw.away-(r.side===1?1:0)};}
+    else if(!basis){r.e.score={home:null,away:null};r.e.provider_score=r.raw;delete r.e.score_before;delete r.e.score_basis;}
+  }
+  return events;
+}
 function pitchStatsToApp(stats, teams) {
   const source=stats&&typeof stats==="object"?stats:{};
   const unwrap=value=>{
@@ -12957,7 +12980,7 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
     const calculated = appeared ? pitchCalculatedPlayerRating(item, true) : null;
     if (calculated != null) { item.rating = calculated; item.ratingSource = "SkorHane"; }
   }
-  const eventRows = pitchUnwrapList(bundle.events, ["events"]).map(ev => pitchEventToApp(ev, teams));
+  const eventRows = pitchEventsToApp(pitchUnwrapList(bundle.events, ["events"]), teams);
   const statistics = pitchStatsToApp(bundle.stats || {}, teams);
   const playerDetailFor = (player, team) => {
     const id=String(player&&(player.pitchId||player.id||player.player_id)||"");
@@ -13438,7 +13461,7 @@ async function pitchMatchFastById(env, matchId, code, forceRefresh=false) {
       const rawEvents=pitchUnwrapList(liveRoot,["events","match_events"]);
       const home=detail.home_team||{},away=detail.away_team||{};
       const teams=[{id:String(home.id||""),name:home.name||"Ev Sahibi"},{id:String(away.id||""),name:away.name||"Deplasman"}];
-      events=rawEvents.map(event=>pitchEventToApp(event,teams)).filter(Boolean);
+      events=pitchEventsToApp(rawEvents,teams);
     }
   }
   // Dedicated events continue to load independently from the frontend if not in the snapshot.
@@ -13464,7 +13487,7 @@ async function pitchMatchEventsById(env, matchId, forceRefresh=false) {
   const home=detail.home_team||{},away=detail.away_team||{};
   const teams=[{id:String(home.id||""),name:home.name||"Ev Sahibi"},{id:String(away.id||""),name:away.name||"Deplasman"}];
   const raw=pitchUnwrapList(eventResult.body||[],["events"]);
-  const events=raw.map(event=>pitchEventToApp(event,teams)).filter(Boolean);
+  const events=pitchEventsToApp(raw,teams);
   return {events,source:"PitchAPI maç olayları"};
 }
 

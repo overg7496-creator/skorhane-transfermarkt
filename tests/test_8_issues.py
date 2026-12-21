@@ -55,8 +55,10 @@ class MatchEventTests(unittest.TestCase):
     def test_own_goal_only_credited_to_opponent(self):
         exp = ["1' DEP 0–1", "7' DEP 0–2", "9' DEP 0–3"]
         self.assertEqual(self.r["og_final"], exp)
-        self.assertEqual(self.r["og_live_lag"], exp)
-        self.assertEqual(self.r["og_live_lag_lineup"], exp)
+        # Madde 5 (21 Ara): skor henüz 0-2 iken üçüncü gol doğru tarafta görünür, satır skoru ancak maç skoru doğrulayınca yazılır.
+        lag = exp[:2] + ["9' DEP -"]
+        self.assertEqual(self.r["og_live_lag"], lag)
+        self.assertEqual(self.r["og_live_lag_lineup"], lag)
 
     def test_order_and_minutes(self):
         self.assertEqual(self.r["order_45_2"], "45+2,46")
@@ -683,11 +685,11 @@ class MatchEventsDec18Tests(unittest.TestCase):
             self.assertEqual(r["twice"], r["once"])
             self.assertEqual(r["thrice"], r["once"])
             self.assertEqual([x["score"] for x in r["layout"]], ["1–0", "2–0", "2–1", "3–1"])
-            self.assertTrue(all(x["scoreCenteredOnName"] for x in r["layout"]))
+            self.assertTrue(all(x["scoreInMiddle"] for x in r["layout"]))  # Madde 4 (21 Ara): skor orta sütunda, dakikanın altında
             self.assertLessEqual(max(x["nameLines"] for x in r["layout"]), 2)
             self.assertEqual([x["sub"] for x in r["layout"]], ["Asist · Lucas Torreira", "Asist bilgisi yok", "Penaltı golü", "Asist · Barış Alper Yılmaz"])
             self.assertEqual(r["gaz"], ["0–1", "0–2", "1–2", "1–3"])
-            self.assertEqual(r["keptAnon"], 7)
+            self.assertEqual(r["keptAnon"], 6)  # 90+3 golünün adsız kopyası elenir, zincirde olmayan adsız goller kalır
 
 
 class HomeAndMatchDec18Tests(unittest.TestCase):
@@ -732,7 +734,7 @@ class HomeAndMatchDec18Tests(unittest.TestCase):
         self.assertIn("country: m.country || \"\"", src)
         self.assertIn("Number(team.listRedCards||0)", html)
         self.assertIn("match-ht-score", html)
-        self.assertIn("minuteParts?`<b>${minuteParts[1]}</b><i>+${minuteParts[2]}</i><b>'</b>`", html)
+        self.assertIn("${parts[1]?`<i>+${parts[1]}</i>`:''}", html)
 
 
 class UefaMatchLookupDec18Tests(unittest.TestCase):
