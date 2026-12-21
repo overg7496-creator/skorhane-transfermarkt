@@ -162,7 +162,8 @@ async function crawl(page, base, label) {
   const click = sel => async () => tap(() => page.locator(sel).first());
   const back = async () => { const b = page.locator('#shBack'); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await page.waitForTimeout(250); } };
   const closeAll = async () => { for (let i = 0; i < 6 && await page.locator('#sheet').isVisible().catch(() => false); i++) await back(); };
-  const tabsOf = async (sel) => page.$$eval(sel, bs => bs.filter(b => b.offsetParent !== null).map((b, i) => ({ i, text: b.innerText.trim().replace(/\s+/g, ' ').slice(0, 40) })));
+  // Gösterge çizgisi (.sk-tab-ink, aria-hidden) sekme değildir; çubuğun son çocuğu olduğu için sıra numaralarını etkilemez.
+  const tabsOf = async (sel) => page.$$eval(sel, bs => bs.filter(b => b.offsetParent !== null && b.getAttribute('aria-hidden') !== 'true').map((b, i) => ({ i, text: b.innerText.trim().replace(/\s+/g, ' ').slice(0, 40) })));
   async function eachTab(screen, tabSel, scope, subSel) {
     const tabs = await tabsOf(tabSel);
     for (const t of tabs) {
