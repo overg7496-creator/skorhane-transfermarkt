@@ -13,9 +13,11 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn('p === "/tm-player-achievements"', WORKER)
         self.assertIn('"/players/"+encodeURIComponent(id)+"/achievements"', WORKER)
         self.assertIn('"/clubs/"+encodeURIComponent(id)+"/achievements"', WORKER)
-        self.assertIn("playerAchievementsWithFallback(env,playerName,tmId,afId,teamHint,posHint)", WORKER)
-        self.assertIn("tm:player-achievements:v2:", WORKER)
-        self.assertIn("return {body,ttl:quota?21600:body&&body.error?60:body&&body.available?86400:300}", WORKER)
+        self.assertIn("playerAchievementsWithFallback(env,playerName,tmId,teamHint,posHint,born)", WORKER)
+        self.assertIn('"player-honours:v4:"', WORKER)
+        # Madde 3 (21 Ara): başarı yolu API-Football'a gitmez (kota yalnız sakatlıklar); hazır yanıt 7 gün saklanır.
+        path = WORKER[WORKER.index("async function playerAchievementsWithFallback("):]
+        self.assertNotIn("apiFootballJSON", path[:path.index("\n}\n")])
         self.assertIn('apiFootballJSON(env, "/players/profiles", { player:suppliedId })', WORKER)
         self.assertIn('apiFootballJSON(env, "/trophies", { player:playerId })', WORKER)
         self.assertIn('apiFootballJSON(env, "/players/teams", { player:id })', WORKER)

@@ -1,7 +1,7 @@
 // Madde 26-27: Futbol Merkezi girişi, FIFA ve UEFA sıralama ekranları (Türkiye satırı vurgulu, kaynak notu). Ağ yok, 360 px.
 const {chromium}=require('playwright');
 (async()=>{
-  const b=await chromium.launch();const pg=await b.newPage({viewport:{width:360,height:780}});await pg.route(/^https?:\/\//,r=>r.abort());
+  const b=await chromium.launch();const pg=await b.newPage({viewport:{width:360,height:780}});await pg.emulateMedia({reducedMotion:'reduce'});/* sekme geçişinin kısa ömürlü içerik kopyası sayıma girmesin */await pg.route(/^https?:\/\//,r=>r.abort());
   const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,150)));
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(600);await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();});
   const out=await pg.evaluate(async()=>{

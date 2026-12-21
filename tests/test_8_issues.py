@@ -867,7 +867,7 @@ class CoachProfileDec19Tests(unittest.TestCase):
         script = r"""
 import fs from 'fs';
 const src=fs.readFileSync(process.argv[2],'utf8');
-const i=src.indexOf('function wikiHonoursParse(html)'),j=src.indexOf('async function wikiHonours(title)');
+const i=src.indexOf('function wikiHonoursParse(html)'),j=src.indexOf('async function wikiHonours(title');
 const f=new Function(src.slice(i,j)+';return wikiHonoursParse;')();
 const html='<div class="mw-heading3"><h3 id="Player">Player</h3></div><p><b>Galatasaray</b></p><ul><li>Süper Lig: <a>1992–93</a>, 1993–94<sup>[1]</sup></li></ul><div class="mw-heading3"><h3>Manager</h3></div><p><b>Galatasaray</b></p><ul><li>Süper Lig: 2022–23, 2023–24</li><li>Turkish Super Cup: 2023</li></ul><p><b>Individual</b></p><ul><li>Süper Lig Manager of the Season: 2022–23</li></ul>';
 console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.individual,g.items.map(x=>x.title+'|'+x.years.join(','))])));
@@ -882,7 +882,7 @@ console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.individual,g.items.m
         script = r"""
 import fs from 'fs';
 const src=fs.readFileSync(process.argv[2],'utf8');
-const i=src.indexOf('function wikiHonoursParse(html)'),j=src.indexOf('async function wikiHonours(title)');
+const i=src.indexOf('function wikiHonoursParse(html)'),j=src.indexOf('async function wikiHonours(title');
 const f=new Function(src.slice(i,j)+';return wikiHonoursParse;')();
 const html='<div class="mw-heading3"><h3>Manager</h3></div><p><b><a>Barcelona</a></b><br></p><ul><li>La Liga: 2008–09, 2009–10</li><li>Copa del Rey: 2008–09, 2011–12; runner-up: 2010–11</li></ul><p><b>Bayern Munich</b></p><ul><li>Bundesliga: 2013–14</li></ul><p><b>Player</b></p><p><b>Beşiktaş</b></p><ul><li>Süper Lig: 1991–92</li></ul><div class="mw-heading4"><h4>Porto</h4></div><ul><li>UEFA Cup: 2002–03</li></ul>';
 console.log(JSON.stringify(f(html).map(g=>[g.role,g.group,g.items.map(x=>x.title+(x.place?'('+x.place+')':'')+'|'+x.years.join(','))])));
@@ -908,8 +908,9 @@ const src=fs.readFileSync(process.argv[2],'utf8');
 const i=src.indexOf('async function playerWikipediaHonours('),j=src.indexOf('async function playerAchievementsWithFallback(');
 const groups=[{role:'player',group:'Galatasaray',individual:false,items:[{title:'Süper Lig',years:['2022–23','2023–24']},{title:'Turkish Cup',place:'runner-up',years:['2024']}]},{role:'player',group:'Individual',individual:true,items:[{title:'Süper Lig top scorer',years:['2023–24']}]},{role:'manager',group:'X',individual:false,items:[{title:'Y',years:['2030']}]}];
 const pitchNorm=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
-const f=new Function('wikiTitle','wikiHonours','wikiInfobox','pitchTeamNameMatches','pitchNorm',src.slice(i,j)+';return playerWikipediaHonours;')(async()=> 'Mauro Icardi',async()=>({available:true,groups,url:'u'}),async()=>({}),(a,b)=>pitchNorm(a)===pitchNorm(b),pitchNorm);
-const ok=await f({},'Mauro Icardi','Galatasaray');const bad=await f({},'Mauro Icardi','Fenerbahçe');const noTeam=await f({},'Mauro Icardi','');
+// Madde 3 (21 Ara): eşleşme artık kulüp adıyla değil doğum tarihiyle doğrulanır.
+const f=new Function('wikiTitle','wikiHonours','wikiBirthIso','wikidataFootballerByBirth','pitchNorm','nkp',src.slice(i,j)+';return playerWikipediaHonours;')(async()=> 'Mauro Icardi',async()=>({available:true,groups,url:'u'}),async()=>'1993-02-19',async()=>null,pitchNorm,pitchNorm);
+const ok=await f({},'Mauro Icardi','Galatasaray','1993-02-19');const bad=await f({},'Mauro Icardi','Galatasaray','1990-01-01');const noTeam=await f({},'Mauro Icardi','','');
 console.log(JSON.stringify({ok:ok&&ok.trophies.map(t=>[t.title,t.team,t.count,t.type]),bad,noTeam:!!(noTeam&&noTeam.available)}));
 """
         path = ROOT / "tests" / "js" / "player_wiki_honours.mjs"
@@ -917,8 +918,8 @@ console.log(JSON.stringify({ok:ok&&ok.trophies.map(t=>[t.title,t.team,t.count,t.
         out = subprocess.run(["node", str(path), str(WORKER)], capture_output=True, text=True, check=True).stdout
         r = json.loads(out)
         self.assertEqual(r["ok"], [["Süper Lig", "Galatasaray", 2, ""], ["Turkish Cup", "Galatasaray", None, "İkinci"], ["Süper Lig top scorer", "", 1, "Bireysel ödül"]])
-        self.assertIsNone(r["bad"])
-        self.assertTrue(r["noTeam"])
+        self.assertEqual((r["bad"]["available"], r["bad"]["reason"]), (False, "born-mismatch"))
+        self.assertFalse(r["noTeam"])  # doğum tarihi yoksa kimlik doğrulanamaz, kayıt gösterilmez
 
 
 class RefereeSearchDec19Tests(unittest.TestCase):
@@ -996,7 +997,7 @@ class TeamHonoursDec19Tests(unittest.TestCase):
 
     def test_client_source(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("api('/team-honours?'+new URLSearchParams({name:view.name||'',code:view.code||''})", html)
+        self.assertIn("api('/team-honours?'+new URLSearchParams({name:view.name||view.raw||'',code:view.code||''})", html)
 
 
 class LeagueWinnersWikidataDec19Tests(unittest.TestCase):
