@@ -143,6 +143,7 @@ table.tb{width:calc(100% - 16px);margin:6px 8px 0;border-collapse:collapse;font-
 .bd.goal-badge{right:-7px;top:-5px;font-size:12px}.bd.l{right:-16px;left:auto;top:4px;display:flex;flex-direction:column;align-items:center;gap:0;min-width:18px}.bd.l .bd-minute{font-size:9px;line-height:1;font-weight:850;color:#fff;background:rgba(0,0,0,.72);border-radius:4px;padding:1px 2px;text-shadow:none}.bd.l .bd-symbol{font-size:13px;line-height:1}.bd.sub-in{top:27px}
 .pfm{position:absolute;left:8px;font-size:11px;color:rgba(255,255,255,.85);font-weight:700;text-shadow:0 1px 2px #000}
 .pnote{color:var(--mut);font-size:11px;padding:6px 14px 0;text-align:center}
+.pnote a,.wiki-photo-credit a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .sb2{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:12px 8px 0;width:calc(100% - 16px);min-width:0}
 .sb2 .lu{margin:0;min-width:0;width:100%}
 /* Kadro görünümü telefonda ekran genişliğini aşmasın; yatay kaydırma kapalı. */
@@ -11599,6 +11600,11 @@ function playerBirthISO(v){
   return '';
 }
 function transferFeeMissing(fee){const f=String(fee==null?'':fee).trim();return !f||/^[-–—?]+$/.test(f)||/^(unknown|bilinmiyor|n\/a)$/i.test(f);}
+// Bedelsiz transferde ve kiralıktan dönüşte bedel zaten yoktur; "Bedel bilgisi kaynakta yok" yalnız bedeli olabilecek satırda yazar.
+function transferFeeHTML(x){const kind=String(x&&x.kind||''),missing=transferFeeMissing(x&&x.fee);if(missing&&/bedelsiz|dönüş|free|end of loan/i.test(kind))return '';return '<div class="player-transfer-fee'+(missing?' none':'')+'">'+esc(missing?'Bedel bilgisi kaynakta yok':x.fee)+'</div>';}
+function transferClubName(name){const v=String(name||'').trim();return /^(unknown|bilinmiyor|\?|-)?$/i.test(v)?'Bilinmeyen takım':/^(without club|vereinslos)$/i.test(v)?'Kulüpsüz':/^(retired|karriereende)$/i.test(v)?'Futbolu bıraktı':/^career break$/i.test(v)?'Kariyer arası':trTeam(v);}
+// Profil ya da Wikipedia kaydı henüz gelmediyse "bulunamadı" denmez.
+function playerHistoryPending(view){return !!view&&view.kind==='player'&&!!(view.profileLoading||view.wikiBioLoading||!view.wikiBioLoaded&&view.info&&playerBirthISO(view.info.bio&&view.info.bio['Doğum Tarihi']));}
 // Transfermarkt satırında tarih yoksa, hedef kulübün Wikipedia bilgi kutusundaki başlangıç yılı "(yıl: Wikipedia)" olarak gösterilir.
 function transferWikiYear(x){const ibx=cur&&cur.wikiBio&&Array.isArray(cur.wikiBio.infoboxCareer)?cur.wikiBio.infoboxCareer:[];const hit=ibx.filter(c=>c.from&&x&&x.to&&(typeof sameTeamName==='function'?sameTeamName(c.team,x.to):nk(c.team)===nk(x.to)));return hit.length===1?hit[0].from+' (yıl: Wikipedia)':'';}
 async function loadPlayerWikiBio(view){
@@ -11870,11 +11876,15 @@ function playerPitchMetricsHTML(groups){
   if(!cards.length)return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>Son 13 maç</small></div><div class="pitch-metric-unavailable">Bu oyuncunun son 13 maçında sağlayıcı tarafından yayınlanmış ek oyuncu istatistiği bulunamadı. Veri olmayan metrikler sıfır olarak gösterilmez.</div></section>';
   return '<section class="player-bio-card pitch-player-metrics"><div class="player-summary-title"><b>Oyuncu İstatistik Grafikleri</b><small>Son 13 maçta yayınlanan gerçek veriler</small></div><div class="pitch-player-metric-grid">'+cards.join('')+'</div></section>';
 }
+// Boy: kaynak "180", "180 cm" ya da "1,80 m" yazabilir; ekranda tek biçim.
+function playerHeightTR(v){const t=String(v==null?'':v).trim(),m=t.match(/^(\d{3})(?:[.,]0+)?\s*(?:cm)?$/i);if(m)return (Number(m[1])/100).toFixed(2).replace('.',',')+' m';const k=t.match(/^([12])[.,](\d{2})\s*m?$/i);return k?k[1]+','+k[2]+' m':t;}
+function playerNationTR(v){return String(v==null?'':v).split(/\s*,\s*/).filter(Boolean).map(x=>trC(x)).join(', ');}
 function playerHTML(it,j,loadingStats,tab,f){
   const pl=(j&&j.player)||{},coach=it.role==='coach';
   // Teknik direktörde "Mevki bilinmiyor" yerine görevi yazılır.
-  const sub=[it.team,coach?'Teknik Direktör':posTR(it.pos)].filter(Boolean).join(' · ');
-  const bio=j.bio||{},se=j.seasons||[],nat=j.national||[];
+  const bio=j.bio||{},posText=coach?'Teknik Direktör':posTR(it.pos)!=='Mevki bilinmiyor'?posTR(it.pos):trVal('position',bio['Mevki']||'')||'';
+  const sub=[trTeam(it.team||j.currentTeamName||''),posText].filter(Boolean).join(' · ');
+  const se=j.seasons||[],nat=j.national||[];
   const photoSource=(pl.photos&&pl.photos.length?pl.photos:pl.logo||cur.pitchPhoto||it.logo||(!coach&&cur.wikiBio&&cur.wikiBio.matched&&cur.wikiBio.photo)||'');
   const playerIsFav=isPlayerFavorite(it);
 
@@ -11901,11 +11911,11 @@ function playerHTML(it,j,loadingStats,tab,f){
           +'<div class="pvx-club">'+avatarT(overviewTeamLogo,overviewTeamName||'Takım')+'<b>'+esc(trTeam(overviewTeamName||'Takım bilgisi yok'))+'</b></div>'
         +'</div></div>'
         +'<div class="pvx-value"><div><small>Güncel piyasa değeri</small><strong>'+(marketNow?esc(marketNow):'Veri yok')+'</strong></div>'+(contract?'<div class="pvx-contract"><small>Sözleşme</small><b>'+esc(contract)+'</b></div>':'')+'</div>'
-        +'<div class="pvx-facts">'+fact('Yaş',overviewAge)+fact('Uyruk',overviewCountry?trC(overviewCountry):'')+fact('Boy',bio['Boy']||'')+fact('Ayak',overviewFoot?trVal('foot',overviewFoot):'')+fact('Forma',overviewShirt?String(overviewShirt):'')+fact('Kilo',bio['Kilo']||bio['Ağırlık']||'')+'</div>'
+        +'<div class="pvx-facts">'+fact('Yaş',overviewAge)+fact('Uyruk',overviewCountry?trC(overviewCountry):'')+fact('Boy',playerHeightTR(bio['Boy']))+fact('Ayak',overviewFoot?trVal('foot',overviewFoot):'')+fact('Forma',overviewShirt?String(overviewShirt):'')+fact('Kilo',bio['Kilo']||bio['Ağırlık']||'')+'</div>'
         +'</section>';
     }
   }else{
-    h+='<div class="player-reference-head"'+(coach?'':' data-wptm="'+esc(String(j.tmId||it.tm||'').replace(/\D/g,''))+'" data-wpteam="'+esc(overviewTeamName||it.team||'')+'"')+'>'+avatar(photoSource,pl.name||it.name)+'<div class="player-reference-meta"><h2>'+esc(playerName)+'</h2><small>'+esc(sub||bio['Mevki']||'Futbolcu profili')+'</small><small>'+esc([bio['Uyruk'],bio['Yaş']?bio['Yaş']+' yaş':'',bio['Boy']].filter(Boolean).join(' · '))+'</small></div><div class="player-reference-rating">'+(()=>{const rr=(cur.pitchRecentMatches||[]).map(x=>Number(x.rating)).filter(Number.isFinite);return rr.length?(rr.reduce((a,b)=>a+b,0)/rr.length).toFixed(1):'—'})()+'<small>Son maç ort.</small></div><div class="player-reference-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></div></div>';
+    h+='<div class="player-reference-head"'+(coach?'':' data-wptm="'+esc(String(j.tmId||it.tm||'').replace(/\D/g,''))+'" data-wpteam="'+esc(overviewTeamName||it.team||'')+'"')+'>'+avatar(photoSource,pl.name||it.name)+'<div class="player-reference-meta"><h2>'+esc(playerName)+'</h2><small>'+esc(sub||bio['Mevki']||'Futbolcu profili')+'</small><small>'+esc([playerNationTR(bio['Uyruk']),bio['Yaş']?bio['Yaş']+' yaş':'',playerHeightTR(bio['Boy'])].filter(Boolean).join(' · '))+'</small></div><div class="player-reference-rating">'+(()=>{const rr=(cur.pitchRecentMatches||[]).filter(x=>x&&x.rating!=null&&Number(x.rating)>0).map(x=>Number(x.rating));return rr.length?(rr.reduce((a,b)=>a+b,0)/rr.length).toFixed(1):'—'})()+'<small>Son maç ort.</small></div><div class="player-reference-actions"><button type="button" class="player-profile-fav '+(playerIsFav?'is-fav':'')+'" data-player-fav aria-label="'+(playerIsFav?'Favorilerden çıkar':'Favorilere ekle')+'">'+(playerIsFav?'★':'☆')+'</button><button type="button" class="profile-compare-btn" data-compare-player title="Oyuncu karşılaştır">'+comparisonIconSvg()+'</button></div></div>';
   }
   // Madde 3 (21 Ara): kupalar sekme açılmadan arka planda yüklenir; profil (doğum tarihi) gelince bir kez başlatılır.
   if(!coach&&cur.info&&!cur.achievementsPrefetched&&(cur.infoLoaded||playerBirthISO(cur.info.bio&&cur.info.bio['Doğum Tarihi']))){const v=cur;v.achievementsPrefetched=true;setTimeout(()=>{if(cur===v&&!v.playerAchievementsLoaded&&!v.playerAchievementsLoading)loadPlayerAchievements(v)},0);}
@@ -12088,12 +12098,12 @@ function playerHTML(it,j,loadingStats,tab,f){
     h+='</section>';
   }else if(tab==='transferler'&&!coach){
     const transfers=Array.isArray(j.transfers)?j.transfers:[];
-    const wt=transfers.length?[]:wikiTransferRows(cur&&cur.wikiBio),club=(src,name)=>'<span class="ptr-club">'+avatarT(src,name)+'<b>'+esc(trTeam(name))+'</b></span>';
+    const wt=transfers.length?[]:wikiTransferRows(cur&&cur.wikiBio),club=(src,name)=>'<span class="ptr-club">'+avatarT(src,name)+'<b>'+esc(transferClubName(name))+'</b></span>';
     h+='<section class="player-history-section"><div class="player-summary-title"><b>Transfer Geçmişi</b><small>'+(wt.length?'Wikipedia bilgi kutusu':'Transfermarkt kayıtları')+'</small></div>';
-    if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+club(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<span>→</span>'+club(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'</div><small>'+esc([x.date?playerHistoryDate(x.date):transferWikiYear(x)||'Tarih yok',x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee'+(transferFeeMissing(x.fee)?' none':'')+'">'+esc(transferFeeMissing(x.fee)?'Bedel bilgisi kaynakta yok':x.fee)+'</div></article>').join('');
+    if(transfers.length)h+=transfers.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+club(x.fromLogo||tmClubPngUrl(x.fromId),x.from||'Bilinmeyen takım')+'<span>→</span>'+club(x.toLogo||tmClubPngUrl(x.toId),x.to||'Bilinmeyen takım')+'</div><small>'+esc([x.date?playerHistoryDate(x.date):transferWikiYear(x)||'Tarih yok',x.kind||'Transfer'].filter(Boolean).join(' · '))+'</small></div>'+transferFeeHTML(x)+'</article>').join('');
     else{
       if(wt.length)h+=wt.map(x=>'<article class="player-history-row transfer-history-row"><span class="player-history-mark transfer-mark">⇄</span><div class="player-transfer-main"><div class="player-transfer-route">'+club(careerLogoCandidates({team:x.from}),x.from)+'<span>→</span>'+club(careerLogoCandidates({team:x.to}),x.to)+'</div><small>'+esc([x.year,x.loan?'Kiralık':'Transfer'].filter(Boolean).join(' · '))+'</small></div><div class="player-transfer-fee none">Bedel bilgisi kaynakta yok</div></article>').join('');
-      else if(cur&&cur.wikiBioLoading)h+='<div class="empty"><small>Transfer geçmişi yükleniyor…</small></div>';
+      else if(playerHistoryPending(cur))h+='<div class="empty"><small>Transfer geçmişi yükleniyor…</small></div>';
       else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış transfer kaydı bulunamadı.':'Transfer kaydı henüz alınmadı.'))+'</div>';
     }
     h+='</section>';
@@ -12253,7 +12263,7 @@ function playerHTML(it,j,loadingStats,tab,f){
       else if(mode==='toplam')h+=groupTotals(clubRows).map(g=>totalsCard(g.label,g.rows,g.rows.find(r=>!youthInfo(r.team).tag)||g.rows[0])).join('')+groupTotals(natRows).map(g=>totalsCard(g.label,g.rows,g.rows[0])).join('');
       else h+=(clubRows.length?clubRows.map(seasonCard).join(''):'<div class="empty">Kulüp sezon kaydı bulunamadı.</div>');
     }
-    else if(!(cur.wikiBio&&cur.wikiBio.matched&&((cur.wikiBio.infoboxCareer||[]).length||(cur.wikiBio.infoboxNational||[]).length)))h+='<div class="empty">'+esc(playerNoDataMessage(j,'Bu oyuncu için sezon bazlı kariyer kaydı bulunamadı.'))+'</div>';
+    else if(!(cur.wikiBio&&cur.wikiBio.matched&&((cur.wikiBio.infoboxCareer||[]).length||(cur.wikiBio.infoboxNational||[]).length)))h+=playerHistoryPending(cur)?'<div class="empty"><small>Kariyer yükleniyor…</small></div>':'<div class="empty">'+esc(playerNoDataMessage(j,'Bu oyuncu için sezon bazlı kariyer kaydı bulunamadı.'))+'</div>';
     // Madde 2 (21 Ara): sezon kaydı ya da millî takım kaydı yoksa doğum tarihiyle doğrulanmış Wikipedia bilgi kutusu gösterilir.
     const noNat=!natCareer.length&&!natRows.length;
     if((!rows.length||(mode==='milli'&&noNat))&&!loadingStats){
