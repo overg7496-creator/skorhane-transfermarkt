@@ -291,8 +291,11 @@ class HomeRenderSpeedTests(unittest.TestCase):
         # ile birebir aynı (hash). Sıralama ve satır içeriği değişmedi.
         # Madde 9 (20 Ara): yalnız başlamamış 123 satırın skor hücresi değişti ("- -" yerine Türkiye saatiyle başlama zamanı,
         # aria-label "Başlama: Bugün 20:00"); biten maç listesi ("done") birebir aynı kaldı.
-        self.assertEqual(tabs["all"]["hash"], "6da4b604ce63382a")
-        self.assertEqual(tabs["done"]["hash"], "e02ef61163e39d9b")
+        # Madde 6 (21 Ara): 144 lig bölümünün 143'ü birebir aynı; yalnız tur.2 bölümü "1. Lig" yerine "TFF 1. Lig · Türkiye" adıyla
+        # Süper Lig'in hemen altına geçti (eski hash'ler: all 6da4b604ce63382a, done e02ef61163e39d9b).
+        # Ayrıca ülkesi yazılmamış gre.1 maçları (PAOK, Volos…) Türkiye Süper Lig'den çıkıp Yunanistan Süper Lig grubuna geçti.
+        self.assertEqual(tabs["all"]["hash"], "a478d691ae95792f")
+        self.assertEqual(tabs["done"]["hash"], "1e83dd44a0c73cd1")
 
     def test_event_photos_no_per_player_storm_when_team_map_fails(self):
         r = node_json("event_photo_fallback.js", HTML)

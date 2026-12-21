@@ -1464,7 +1464,7 @@ function loadFavLeagues(){try{const v=JSON.parse(localStorage.getItem(FAV_LEAGUE
 state.favLeagues=new Set(loadFavLeagues());
 function saveFavLeagues(){try{localStorage.setItem(FAV_LEAGUE_KEY,JSON.stringify([...state.favLeagues]))}catch(_){}}
 const favLgNorm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').toLocaleLowerCase('tr-TR').replace(/[ıøđłßæœ]/g,c=>({'ı':'i','ø':'o','đ':'d','ł':'l','ß':'ss','æ':'ae','œ':'oe'})[c]).trim();
-function favLgParts(k){const p=String(k).split('|'),name=favLgNorm(p.pop());let c=p.join('|').trim();try{c=trC(c)||c}catch(_){}return {name,country:favLgNorm(c)}}
+function favLgParts(k){const p=String(k).split('|');let name=favLgNorm(p.pop()),c=p.join('|').trim();if(!c&&name===favLgNorm('1. Lig')){name=favLgNorm('TFF 1. Lig');c='Türkiye';}/* eski ülkesiz TFF 1. Lig favorisi */try{c=trC(c)||c}catch(_){}return {name,country:favLgNorm(c)}}
 function sameFavLeague(a,b){const x=favLgParts(a),y=favLgParts(b);return x.name===y.name&&(!x.country||!y.country||x.country===y.country)}
 const favLgName=k=>String(k).split('|').pop().trim().toLocaleLowerCase('tr-TR');
 // Görev 13: resmî ulusal kupa tanıma. Önce sağlayıcı kodu (ESPN), sonra adı; gençlik, kadın, futsal, uluslararası ve kulüpler arası
@@ -1497,11 +1497,13 @@ function homeCountryTier(L){
 }
 function homeLeagueOrder(L){
   const code=String(L&&(L.code||L.slug)||'').toLowerCase(),name=nk(L&&L.name||''),hay=code+' '+name+' '+nk(L&&(L.country||'')||'');
-  const fixed={'tur.1':0,'eng.1':10,'esp.1':20,'ger.1':21,'ita.1':22,'fra.1':23};
+  // Madde 6 (21 Ara): TFF 1. Lig ana sayfada her zaman Süper Lig'in hemen altındadır (önceden 44. sıradaydı, listede kayboluyordu).
+  const fixed={'tur.1':0,'tur.2':1,'eng.1':10,'esp.1':20,'ger.1':21,'ita.1':22,'fra.1':23};
   if(fixed[code]!=null)return fixed[code];
   const r=rank(L);
   // Kod gelmeyen kayıtlar (ör. SportScore) ad/ülke eşleşmesiyle aynı yere düşer.
   if(r===0)return 0;
+  if(r===1&&!isNationalCupLeague(L))return 1;
   const byRank={2:10,3:20,4:21,5:22,6:23};if(byRank[r]!=null&&!isNationalCupLeague(L))return byRank[r];
   const uk=uefaKind(L);if(uk)return {ucl:30,uel:31,uecl:32}[uk];
   if(/fifa\.world|\bworld cup\b|dunya kupasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d|club/.test(hay))return 29;
@@ -1511,7 +1513,6 @@ function homeLeagueOrder(L){
   if(code==='por.1'||r===7)return 41;
   if(code==='ned.1'||r===8)return 42;
   if(/nations league|uluslar ligi/.test(hay))return 43;
-  if(code==='tur.2'||r===1)return 44;
   if(/libertadores|club world cup|kulupler dunya/.test(hay))return 45;
   const tier=homeCountryTier(L),cup=isNationalCupLeague(L);
   // Büyük beş lig ülkesinin ulusal kupaları (FA Cup, Copa del Rey, DFB-Pokal, Coppa Italia, Coupe de France)
@@ -2060,20 +2061,27 @@ function trLeague(raw){
   WORDS.forEach(([re,t])=>{s=s.replace(re,t)});
   return {name:s.replace(/\s+/g,' ').trim()||String(raw||''),country};
 }
+// Madde 6 (21 Ara): kod Türkiye ligiyse kaynağın verdiği eksik ad ("1. Lig", ülkesiz) yerine tam ad ve ülke kullanılır.
+const TR_LEAGUE_CODES={'tur.1':'Süper Lig','tur.2':'TFF 1. Lig','tur.3':'TFF 2. Lig','tur.cup':'Türkiye Kupası','tur.super_cup':'Türkiye Süper Kupası'};
 const lgT=L=>{
   if(!L)return {name:'',country:''};
   {const uk=uefaKind(L);if(uk)return {name:UEFA_NAMES[uk],country:'Avrupa'};}
   const aliases=[L.id,L.code,L.name].filter(x=>x!=null).map(x=>String(x).trim());
   const known=aliases.map(x=>LNAME[x]||LNAME[x.toLowerCase()]).find(Boolean);
-  if(known)return {name:known,country:L.country||''};
+  if(known)return {name:known,country:L.country||(/^tur\./.test(String(L.code||''))?'Türkiye':'')};
+  if(TR_LEAGUE_CODES[L.code])return {name:TR_LEAGUE_CODES[L.code],country:'Türkiye'};
   if(L.code&&leagueNameLooksLikeCode(L.name,L.code)){const cc=LEAGUE_CATALOG_BY_CODE[L.code];if(cc)return {name:cc.name,country:L.country||cc.country}}
   const t=trLeague(L.name);
   // Ülke: açıkça yazılı ülke her zaman önceliklidir (Yunanistan "Süper Lig"i asla Türkiye olmaz); Türkçeye çevrilip aynı gruba toplanır.
   const explicitCountry=(()=>{const raw=String(L.country||'').trim()||String(t.country||'').trim();return raw?(CT[raw]||CODES[raw]||raw):''})();
   const isTrCountry=c=>/^(t[uü]rkiye|turkey)$/i.test(String(c||'').trim());
-  const turkishCtx=L.code==='tur.1'||isTrCountry(explicitCountry)||(!explicitCountry&&(/t[uü]rk|trendyol|s[uü]per\s+lig/i.test(String(L.name||''))));
+  // Lig kodu başka bir ülkeye aitse (ör. gre.1) ülke yazılmamış "Süper Lig" Türkiye sayılmaz: PAOK, Volos gibi Yunan ligi maçları Türkiye
+  // Süper Lig başlığı altında toplanıyordu (21 Ara, gerçek 19 Aralık listesi).
+  const foreignCode=/^[a-z]{3}\.\d/.test(String(L.code||''))&&!/^tur\./.test(String(L.code||''));
+  const turkishCtx=L.code==='tur.1'||isTrCountry(explicitCountry)||(!explicitCountry&&!foreignCode&&(/t[uü]rk|trendyol|s[uü]per\s+lig/i.test(String(L.name||''))));
   if(turkishCtx&&/^(?:turkish\s+)?(?:trendyol\s+)?s[uü]per\s+l[iı]g$/i.test(String(t.name||'').trim()))return {name:'Süper Lig',country:'Türkiye'};
-  return {name:t.name,country:explicitCountry||L.country||t.country||''};
+  const codeCountry=foreignCode&&!explicitCountry&&/^s[uü]per\s+l[iı]g$/i.test(String(t.name||'').trim())&&LEAGUE_CATALOG_BY_CODE[L.code]?LEAGUE_CATALOG_BY_CODE[L.code].country||'':'';
+  return {name:t.name,country:explicitCountry||L.country||t.country||codeCountry};
 };
 const trC=v=>CT[v]||CODES[v]||v;
 function lgDisplayName(row,rows){const n=String(row.name||''),c=String(row.country||'');if(!c||c==='Türkiye'||!Array.isArray(rows))return n;return rows.some(x=>x!==row&&x&&x.name===n)?n+' ('+c+')':n}

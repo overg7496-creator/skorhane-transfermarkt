@@ -12374,13 +12374,20 @@ async function pitchFillUpcomingLineups(env, bundle, code) {
   bundle.lineups = raw;
 }
 
+// Madde 6 (21 Ara) kök neden: PitchAPI "TFF 1. Lig"i ülkesiz ve "1. Lig" adıyla veriyordu; ana sayfada ülkesi boş, Suudi "1. Lig" ile
+// karışabilen bir başlık çıkıyordu. Türkiye ligleri katalogdaki ad, ülke ve lig numarasıyla döner; diğer liglerde kaynak adı kalır,
+// ülke bilinmiyorsa katalogdan eklenir.
+function pitchFixtureLeague(item, code, leagueName) {
+  const src = item && item.league || {}, meta = META[code] || null, turkish = /^tur\./.test(String(code || ""));
+  return { id: turkish && meta && meta[1] || src.id || "", name: turkish && meta ? meta[2] : src.name || leagueName, country: meta && meta[3] || "" };
+}
 function pitchAppFixture(item, code, leagueName, season) {
   const h = item.home_team || {}, a = item.away_team || {};
   const date = item.time_utc || item.date || "";
   const id = String(item.id || item.match_id || "");
   return {
     fixture: { id: "p:" + id, date, status: { short: pitchMatchStatus(item.status), elapsed: item.minute || null }, venue: item.stadium ? { name: item.stadium } : null, referee: item.referee || "" },
-    league: { id: item.league && item.league.id || "", name: item.league && item.league.name || leagueName, code, season: Number(String(season).slice(0,4)) || null, round: item.round_name || item.round || item.matchday || "" },
+    league: { ...pitchFixtureLeague(item, code, leagueName), code, season: Number(String(season).slice(0,4)) || null, round: item.round_name || item.round || item.matchday || "" },
     teams: {
       home: { id: String(h.id || ""), name: h.name || "Ev Sahibi", raw: h.name || "", logo: h.image_url || h.logo || "" },
       away: { id: String(a.id || ""), name: a.name || "Deplasman", raw: a.name || "", logo: a.image_url || a.logo || "" },
