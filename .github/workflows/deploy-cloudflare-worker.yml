@@ -124,7 +124,7 @@ jobs:
             ["TFF 1. Lig direct PitchAPI standings", "/pitch-team-standings?code=tur.2&season=2026"],
             ["Turkish derby H2H lookup", "/match-h2h?home=Fenerbahce&away=Galatasaray&code=tur.1&season=2026"],
             ["PitchAPI league standings and logos", "/pitch-team-standings?code=tur.1&season=2026"],
-            ["Player career achievements", "/tm-player-achievements?tm=132098&name=Harry%20Kane&team=Bayern%20Munich"],
+            ["Player career achievements", "/tm-player-achievements?tm=132098&name=Harry%20Kane&team=Bayern%20Munich&born=1993-07-28"],
             ["Scouting player metadata", "/pitch-stat-leaders?code=tur.2&season=2026&metric=goals&offset=0&limit=1"],
             ["PitchAPI scouting 77 league catalogue", "/pitch-league-catalog"],
             ["Başakşehir Fenerbahçe 5 December match statistics", "/pitch-match-statistics?code=tur.1&home=Istanbul%20Basaksehir&away=Fenerbahce&date=2026-12-05T16%3A00%3A00Z&status=FT&refresh=1"]
@@ -245,7 +245,8 @@ jobs:
               if (!rows.length || missing.length) throw new Error("Puan tablosunda eksik takım arması var: " + JSON.stringify(missing));
             } else if (label === "Player career achievements") {
               if (!Array.isArray(body.trophies) || !Array.isArray(body.achievements) ||
-                  !["Transfermarkt", "API-Football", "Wikipedia"].includes(body.source)) {
+                  // Kimlik doğum tarihiyle doğrulanır (born). Yalnız kaynağın geçici kesintisinde (transient) boş yanıt kabul edilir.
+                  (!body.transient && (!["Transfermarkt", "Wikipedia"].includes(body.source) || !body.trophies.length))) {
                 throw new Error("Oyuncu başarı uç noktası beklenen veri biçimini döndürmedi: " + JSON.stringify(body).slice(0,1200));
               }
               if (body.error) console.warn(label + ": sağlayıcı geçici kotası/sınırı: " + String(body.message || body.error));
