@@ -156,6 +156,7 @@ class TransferListTests(unittest.TestCase):
         return [r[1] for r in self.o[team]["tr"] if r[0] == side]
 
     def test_current_season_is_prepared_before_anyone_asks(self):
+        self.assertEqual(sorted(self.o["idx"]), ["dizin eng", "dizin tur"])          # ülke dizinleri dakikada bir, kullanıcı gelmeden
         self.assertEqual([w for w in self.o["warm"] if w != "kulüp kimlikleri"][:3], ["tur listeleri hazır", "tur.1 güncel 2/6", "eng listeleri hazır"])
         self.assertFalse([q for q in self.o["quiet"] if "transferleri" in q or "List of" in q])   # kullanıcı istediğinde liste sayfası yeniden okunmaz
         self.assertEqual((self.o["first"]["found"], self.o["net"]), (True, {"index": 2, "titles": 1}))
