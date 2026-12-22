@@ -18843,7 +18843,7 @@ async function boardFixtures(env, date, part, size, credit) {
 // BBOARD-BEGIN
 // ---------- Madde 1 (22 Ara): basketbol liste merkezi ----------
 // Kök neden (50 günlük gerçek liste): SportScore'un günlük listesi 200 satırda, UTC 00:00'dan başlayan saat sırasıyla kesiliyor; 50 günün
-// 34'ünde öğleden sonraki ve akşamki maçlar (Avrupa ligleri, bazı günler Türkiye ligleri) hiç gelmiyordu. NCAA maçları ayrıca iki yarışma
+// 37'sinde kesildi; öğleden sonraki ve akşamki maçlar (Avrupa ligleri, bazı günler Türkiye ligleri) hiç gelmiyordu. NCAA maçları ayrıca iki yarışma
 // adıyla iki kez listeleniyordu. Bu nesne günün kalanını yarışma yarışma tamamlar, canlı skoru dakikada bir tek istekle alır, ESPN'in
 // tam listesi olan ligleri (NBA, G League, WNBA, NBL, NCAA) yalnız ESPN'den gösterir (aynı maç tek satır) ve dün, bugün, yarın
 // listelerini kullanıcı açmadan hazır tutar.

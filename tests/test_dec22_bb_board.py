@@ -53,6 +53,8 @@ class BasketballBoardTests(unittest.TestCase):
         self.assertEqual(self.r["nbaDetail"], [True] * 12)    # ayrıntı ekranı için SportScore adresi eklenir
         self.assertEqual(self.r["raw"], [])                   # Türkçeleştirilen adın yanında kaynağın ham adı da gelir
         self.assertGreater(self.r["rawN"], 20)
+        self.assertGreaterEqual(len(self.r["doubled"]), 2)   # kaynağın iki kez yazdığı gerçek maçlar
+        self.assertEqual(set(self.r["doubled"]), {1})
 
     def test_state_survives_sleep_outage_and_stale_feed(self):
         r = self.r
