@@ -4,7 +4,7 @@
 const {chromium}=require('playwright');
 (async()=>{
   const b=await chromium.launch();const result={widths:{},sealedInvalid:null,errors:[]};
-  for(const width of [360,412]){
+  await Promise.all([360,412].map(async width=>{
     const pg=await b.newPage({viewport:{width,height:800}});const errors=[];
     pg.on('pageerror',e=>errors.push(String(e.message||e).slice(0,160)));
     pg.on('console',m=>{if(m.type()==='error'&&!/net::ERR|Failed to load resource|fetch/i.test(m.text()))errors.push('console: '+m.text().slice(0,160))});
@@ -52,6 +52,6 @@ const {chromium}=require('playwright');
     }
     result.widths[width]={games:out,closed};result.errors.push(...errors);
     await pg.close();
-  }
+  }));
   console.log(JSON.stringify(result));await b.close();
 })();

@@ -1,7 +1,9 @@
 // Madde 7 (22 Ara): Keşif Merkezi'nin bütün düğmeleri tarayıcıda (390 px) denenir. Her değişiklik TEK istek ve doğru adres üretir; depo
 // dolarken sade mesaj çıkar ve dolunca kaybolur; bağlantı hatası kendiliğinden yeniden denenir; saklanan sonuç bağlantısız açılır.
 const {chromium}=require('playwright');
-(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844}});const pg=await ctx.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844}});const pg=await ctx.newPage();const errs=[],nav=[];pg.on('pageerror',e=>errs.push(e.message));
+// 22 Ara CI: sayfa test ortasında bir kez yeniden yüklendi (uygulamada yeniden yükleyen kod yok). Tekrarlarsa nereye ve ne zaman gidildiği görünsün.
+const t0=Date.now();pg.on('framenavigated',f=>{if(f===pg.mainFrame())nav.push([Date.now()-t0,f.url().slice(-80)])});pg.on('crash',()=>nav.push([Date.now()-t0,'sayfa çöktü']));process.on('unhandledRejection',e=>{console.error(String(e&&e.stack||e)+'\ngezinmeler: '+JSON.stringify(nav));process.exit(1)});
 const calls=[];let state='ready',fail=0;
 const mk=u=>{const q=u.searchParams,codes=q.get('codes')==='all'?['tur.1','eng.1','esp.1']:q.get('codes').split(','),off=Number(q.get('offset')||0),total=120;
  const rows=Array.from({length:Math.min(50,total-off)},(_,i)=>({rank:off+i+1,id:'p_'+(off+i),name:'Oyuncu '+(off+i),code:codes[i%codes.length],team:'Takım',teams:['Takım'],teamLogo:'',value:q.get('per')==='p90'?0.91:90-off-i,apps:10,pos:'CB',age:24,marketValue:2e6,photo:'',tmId:''}));
