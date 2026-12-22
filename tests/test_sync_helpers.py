@@ -232,7 +232,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("one-player-test", main_workflow)
         self.assertNotIn("TM_LEAGUES:", main_workflow)
         self.assertIn("TM_LEAGUES:", missing_workflow)
-        self.assertIn('cron: "0 20 * * *"', main_workflow)
+        self.assertNotIn("cron:", main_workflow)
         self.assertIn("Scheduled refresh of rotating active-player details", main_workflow)
         self.assertNotRegex(main_workflow, r"(?m)^\s+push:")
 
@@ -343,7 +343,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("skorhane-transfermarkt-", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn('cron: "0 20 * * *"', workflow)
+        self.assertNotIn("cron:", workflow)  # Madde 11: kazıma işi zamanlanmaz
         self.assertNotRegex(workflow, r"(?m)^\s+push:")
         self.assertIn("required: false", workflow[workflow.index("player_id:"):workflow.index("permissions:")])
         self.assertIn("player_ids:", workflow)
@@ -1218,7 +1218,11 @@ class HistoryFallbackTests(unittest.TestCase):
         rotation = (ROOT / ".github" / "workflows" / "transfermarkt-sync.yml").read_text(encoding="utf-8")
         details = (ROOT / ".github" / "workflows" / "refresh-imported-player-details.yml").read_text(encoding="utf-8")
         matches = (ROOT / ".github" / "workflows" / "seed-player-appearances.yml").read_text(encoding="utf-8")
-        self.assertIn('cron: "0 20 * * *"', rotation)
+        # Madde 11 (22 Ara): kazıma gerektiren kaynaklar zamanlanmış çalışmaz; ön denetim tarayıcı testlerini çalıştırmaz.
+        for text in (rotation, matches):
+            self.assertNotIn("schedule:", text)
+            self.assertNotIn("discover -s tests -v", text)
+            self.assertIn('discover -s tests -p "test_sync_*.py" -v', text)
         self.assertIn("refresh-rotation", rotation)
         self.assertNotIn('cron: "17 * * * *"', details)
         self.assertIn("workflow_dispatch:", details)
@@ -1228,7 +1232,6 @@ class HistoryFallbackTests(unittest.TestCase):
         self.assertIn("max-parallel: 27", details)
         self.assertIn('TM_DETAIL_MAX_RUNTIME_SECONDS: "14400"', details)
         self.assertIn("timeout-minutes: 360", details)
-        self.assertIn('cron: "0 10 * * 0"', matches)
         self.assertIn("python sync/sync_transfermarkt.py seed-history", matches)
 
     def test_history_workflow_starts_felipe_api_and_allows_auto_continuation(self):

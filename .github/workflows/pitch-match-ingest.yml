@@ -1,64 +1,37 @@
 name: Pitch maç deposunu güncelle
 
+# Madde 11 (22 Ara): Biten maçları depoya Worker'ın dakikalık görevi işler. Bu iş akışı eskiden aynı işi 10 dakikada bir, 30 ayrı
+# makinede yeniden yapmaya çalışıyor ve INGEST_TOKEN gizli değişkeni birden fazla satır içerdiği için her seferinde kırmızı oluyordu
+# (15 Ara'dan sonra 28 çalışmanın 28'i). Artık günde 4 kez tek makinede depoyu denetler; yalnız gerçek hata kırmızı olur.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "23 1,7,13,19 * * *"
   workflow_dispatch:
     inputs:
       leagues:
-        description: "Virgülle ayrılmış lig kodları (boşsa öncelikli ligler)"
+        description: "Virgülle ayrılmış lig kodları (boşsa yalnız eksik ligler)"
         required: false
         default: ""
 
+# Aynı anda tek çalışma; sıradaki bekler, süren iptal edilmez.
 concurrency:
-  group: pitch-match-ingest-${{ github.event_name }}
+  group: pitch-match-ingest
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  plan:
+  check:
     runs-on: ubuntu-latest
-    outputs:
-      leagues: ${{ steps.p.outputs.leagues }}
+    timeout-minutes: 30
     steps:
-      - id: p
-        env:
-          INPUT_LEAGUES: ${{ github.event.inputs.leagues }}
-        run: |
-          DEFAULT="tur.1,tur.2,eng.1,esp.1,ita.1,ger.1,fra.1,por.1,ned.1,uefa.champions,uefa.europa,uefa.europa.conf,eng.2,bel.1,sco.1,usa.1,bra.1,arg.1,sau.1,gre.1,rus.1,aut.1,sui.1,den.1,swe.1,nor.1,ger.2,esp.2,ita.2,fra.2"
-          L="${INPUT_LEAGUES:-$DEFAULT}"
-          echo "leagues=$(echo "$L" | tr ',' '\n' | sed '/^$/d' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
-  ingest:
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        code: ${{ fromJson(needs.plan.outputs.leagues) }}
-    steps:
-      - name: Biten maçları depoya işle
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Depoyu denetle, eksik varsa tamamlat
         env:
           BASE: https://skor3.overg7496.workers.dev
-          CODE: ${{ matrix.code }}
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
-        run: |
-          # Denetim (15 Ara): INGEST_TOKEN gizli değişkeni satır sonu içerdiği için curl "bad argument (43)" veriyor, her çalıştırma
-          # hiçbir maç işlemeden "başarılı" görünüyordu. Artık bu durum açık hata olarak raporlanır (işlem kırmızı görünür).
-          case "$INGEST_TOKEN" in *$'\n'*|*$'\r'*) echo "::error::INGEST_TOKEN gizli değişkeni birden fazla satır içeriyor; tek satırlık anahtar olarak yeniden kaydedin (Cloudflare'deki INGEST_TOKEN ile aynı değer)."; exit 1;; esac
-          if [ -z "$INGEST_TOKEN" ]; then echo "::error::INGEST_TOKEN tanımlı değil"; exit 1; fi
-          YEAR=$(date -u +%Y); MONTH=$(date -u +%m)
-          if [ "$MONTH" -lt 7 ]; then YEAR=$((YEAR-1)); fi
-          for i in $(seq 1 40); do
-            out=$(curl -sS --max-time 90 -H "x-skorhane-ingest: ${INGEST_TOKEN}" "$BASE/pitch-ingest?code=$CODE&season=$YEAR&max=8" || echo '{"error":"curl"}')
-            echo "$CODE #$i: $(echo "$out" | head -c 300)"
-            case "$out" in *'"error":"curl"'*|*'Bulunamadı'*|*'Yetkisiz'*) echo "::error::$CODE işlenemedi (bağlantı veya yetki hatası)"; exit 1;; esac
-            rem=$(echo "$out" | sed -n 's/.*"remaining":\([0-9]*\).*/\1/p')
-            ing=$(echo "$out" | sed -n 's/.*"ingested":\([0-9]*\).*/\1/p')
-            if [ -z "$rem" ] || [ "$rem" = "0" ]; then break; fi
-            if [ "${ing:-0}" = "0" ]; then sleep 5; fi
-            sleep 1
-          done
+          LEAGUES: ${{ github.event.inputs.leagues }}
+        run: python3 scripts/pitch_store_check.py --leagues "$LEAGUES"

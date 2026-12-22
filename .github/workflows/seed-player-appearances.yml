@@ -1,12 +1,9 @@
 name: SkorHane Oyuncu Maç Geçmişi Ön-Doldurma
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/seed-player-appearances.yml"
-  schedule:
-    - cron: "0 10 * * 0"
+  # Madde 11 (22 Ara): zamanlama kapatıldı. (1) Yeni veri kuralı kazıma gerektiren kaynakların kullanılmasını yasaklıyor;
+  # bu iş Transfermarkt sayfalarını okur. (2) Asıl işten önce bütün tarayıcı testlerini çalıştırdığı, makinede tarayıcı olmadığı
+  # için 15 Ara'dan beri her çalışması kırmızıydı. Mevcut veriler duruyor; el ile çalıştırma açık.
   workflow_dispatch:
     inputs:
       competitions:
@@ -90,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile sync/sync_transfermarkt.py
-          python -m unittest discover -s tests -v
+          python -m unittest discover -s tests -p "test_sync_*.py" -v
 
       - name: Start dedicated Felipe Transfermarkt API v5.0.0
         env:

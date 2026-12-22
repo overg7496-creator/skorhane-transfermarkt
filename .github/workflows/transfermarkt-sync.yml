@@ -1,8 +1,9 @@
 name: SkorHane Transfermarkt Tek Oyuncu Yenileme
 
 on:
-  schedule:
-    - cron: "0 20 * * *"
+  # Madde 11 (22 Ara): zamanlama kapatıldı. (1) Yeni veri kuralı kazıma gerektiren kaynakların kullanılmasını yasaklıyor;
+  # bu iş Transfermarkt sayfalarını okur. (2) Asıl işten önce bütün tarayıcı testlerini çalıştırdığı, makinede tarayıcı olmadığı
+  # için 15 Ara'dan beri her çalışması kırmızıydı. Mevcut veriler duruyor; el ile çalıştırma açık.
   workflow_dispatch:
     inputs:
       mode:
@@ -66,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile sync/sync_transfermarkt.py sync/sync_squads_and_clubs.py
-          python -m unittest discover -s tests -v
+          python -m unittest discover -s tests -p "test_sync_*.py" -v
           node --input-type=module --check < SkorHane-Worker.js
 
       - name: Cache Felipe API uv dependencies

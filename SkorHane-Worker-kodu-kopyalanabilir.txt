@@ -16176,6 +16176,23 @@ async function pitchSeasonStatsStep(env, state) {
     return null;
   }
 }
+// Madde 11 (22 Ara): maç deposunun özeti. Gizli bilgi içermez (lig kodu, maç sayısı, zaman). GitHub'daki denetim iş akışı
+// anahtar istemeden bunu okur: depo güncelse yapılacak iş yoktur; görev durmuşsa gerçek hata olarak raporlanır.
+function pitchStoreStatus(state, updatedAt, nowMs = Date.now()) {
+  const st = state && typeof state === "object" ? state : {}, lg = st.leagues || {};
+  const n = v => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  const leagues = pitchCronLeagueCodes().map(code => {
+    const x = lg[code] || {};
+    return { code, completed: n(x.completed), stored: n(x.stored), missing: n(x.completed) == null || n(x.stored) == null ? null : Math.max(0, n(x.completed) - n(x.stored)),
+      failed: n(x.failed), checkedAt: x.at || null, lastIngestAt: x.lastIngestAt || null, error: x.error ? monSafeText(x.error, 120) : "" };
+  });
+  const sum = k => leagues.reduce((a, l) => a + (l[k] || 0), 0);
+  const tickMs = Number(updatedAt) || 0;
+  return { generatedAt: new Date(nowMs).toISOString(), lastTickAt: tickMs ? new Date(tickMs).toISOString() : null, tickAgeMin: tickMs ? Math.max(0, Math.round((nowMs - tickMs) / 60e3)) : null,
+    leagueCount: leagues.length, completed: sum("completed"), stored: sum("stored"), missing: sum("missing"),
+    staleLeagues: leagues.filter(l => !l.checkedAt || nowMs - Date.parse(l.checkedAt) > 6 * 3600e3).map(l => l.code),
+    storage: { dbBytes: n(st.dbBytes), guardBytes: PITCH_DB_STOP_BYTES, guardActive: Number(st.dbBytes) > PITCH_DB_STOP_BYTES }, leagues };
+}
 async function pitchCronTick(env) {
   if (!pitchApiKey(env)) return;
   const key = "pitch:cron-state:v2";
@@ -17007,6 +17024,13 @@ const WORKER_DEF = {
         } catch (_) {}
         body.ttlTable = QUOTA_TTL_TABLE.map(([kind, ttl]) => ({ kind, ttl }));
         return json(body, 200, { "Cache-Control": "public, max-age=30" });
+      }
+      if (p === "/pitch-store-status") {
+        const body = (await cached("pitch:store-status:v1", async () => {
+          const st = await persistGet(env, "pitch:cron-state:v2");
+          return { body: pitchStoreStatus(st && st.body, st && st.updatedAt), ttl: 60 };
+        })).body;
+        return json(body, 200, { "Cache-Control": "public, max-age=60" });
       }
       if (p === "/version") {
         // Canlıdaki Worker'ın hangi commit'ten yayınlandığı (yayın iş akışı BUILD_SHA değişkenini verir).
