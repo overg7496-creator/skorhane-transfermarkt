@@ -13,6 +13,10 @@
   "observability": { "enabled": true, "logs": { "invocation_logs": true, "head_sampling_rate": 1 } },
   "r2_buckets": [{ "binding": "R2_ARCHIVE", "bucket_name": "skorhane-test" }],
   "kv_namespaces": [{ "binding": "SKORHANE_KV", "id": "b1bf6c2c462e4493920cf0ecc959f420" }],
+  // Madde 1-kota (22 Ara): merkez nesnesi. Ağır işler burada çalışır (ücretsiz planda çağrı başına 30 sn işlemci; Worker'da 10 ms).
+  // Ücretsiz plan yalnız SQLite sınıfını destekler: günde 100.000 istek, 13.000 GB-sn, 5 GB; aşımda ücret çıkmaz, işlem reddedilir.
+  "durable_objects": { "bindings": [{ "name": "SK_HUB", "class_name": "SkHub" }] },
+  "migrations": [{ "tag": "v1-skhub", "new_sqlite_classes": ["SkHub"] }],
   "triggers": { "crons": ["* * * * *"] },
   "assets": {
     "directory": "./public",

@@ -148,7 +148,41 @@ const istDay = (iso) => new Date(Date.parse(iso) + 3 * 3600e3).toISOString().sli
 const digits = (s) => String(s == null ? "" : s).replace(/[^0-9+]/g, "");
 
 // ---------- Bellek önbelleği ----------
-const MEM = new Map();
+// Madde 1-kota (22 Ara): kayıt SAYISININ yanında yaklaşık BOYUT da sınırlanır. Merkez nesnesi (SkHub) bütün kullanıcıların isteğini
+// tek bellekte karşılar; 500 büyük kayıt 128 MB bellek sınırını aşabilirdi. Boyut örneklemeyle kestirilir (tam sayım değildir).
+const MEM_MAX_BYTES = 40e6;
+function approxBytes(v, depth = 0) {
+  if (v == null) return 8;
+  if (typeof v === "string") return 24 + v.length * 1.5;
+  if (typeof v !== "object") return 12;
+  if (depth > 7) return 64;
+  if (Array.isArray(v)) {
+    const n = v.length; if (!n) return 32;
+    const k = Math.min(n, depth > 2 ? 3 : 6); let sum = 0;
+    for (let i = 0; i < k; i++) sum += approxBytes(v[Math.floor(i * n / k)], depth + 1);
+    return 32 + n * 8 + sum / k * n;
+  }
+  const keys = Object.keys(v), n = keys.length, k = Math.min(n, 40); let sum = 0;
+  for (let i = 0; i < k; i++) { const key = keys[Math.floor(i * n / k)]; sum += 24 + approxBytes(v[key], depth + 1); }
+  return 48 + (k ? sum / k * n : 0);
+}
+class SkMem extends Map {
+  set(key, value) {
+    this.delete(key);
+    const bytes = value && typeof value === "object" ? approxBytes(value.body) : 16;
+    if (value && typeof value === "object") value.bytes = bytes;
+    super.set(key, value); this.bytes = (this.bytes || 0) + bytes;
+    while (this.bytes > MEM_MAX_BYTES && this.size > 1) { const first = this.keys().next().value; if (first === key) break; this.delete(first); }
+    return this;
+  }
+  delete(key) {
+    const old = super.get(key);
+    if (old && typeof old === "object") this.bytes = Math.max(0, (this.bytes || 0) - (old.bytes || 16));
+    return super.delete(key);
+  }
+  clear() { this.bytes = 0; super.clear(); }
+}
+const MEM = new SkMem();
 // Cloudflare isolates share module globals between requests. Never store a Promise
 // created by one request in a module-level map: another request may outlive the
 // first one and trigger "promise created by a request that has since ended".
@@ -189,13 +223,18 @@ const QUOTA_PLAN = {
   "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
   oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
   espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu; basketbol (NBA, G League, WNBA, NCAA) canlı skor", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
-  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 40000, use: "Sezon istatistikleri, maç deposu", counter: "İzleme tablosu", note: "Planın sınırı yanıt başlıklarında yayımlanmıyor" },
+  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 40000, use: "Sezon istatistikleri, maç deposu", counter: "İzleme tablosu", note: "Hesap, ücretli planlardan önce açıldığı için kalıcı ve ücretsiz geniş erişimde (günlük sınır yok; 22 Ara'da 2021/22 sezonu okunarak doğrulandı). Dakikada 2.400 istek; iç bütçe 40.000" },
   thesportsdb: { label: "TheSportsDB", period: "day", limit: null, budget: 20000, use: "Arama, takım/lig rozetleri", counter: "İzleme tablosu", note: "Ücretsiz anahtar dakikada ~30 istek; 429'da 60 sn soğuma" },
   "football-data": { label: "football-data.org", period: "day", limit: null, budget: 5000, use: "Yedek maç ayrıntısı", counter: "İzleme tablosu", note: "Ücretsiz plan dakikada 10 istek" },
   wikipedia: { label: "Wikipedia / Wikimedia", period: "day", limit: null, budget: 15000, use: "Teknik direktör, kulüp ve oyuncu bilgisi, ikili rekabet", counter: "İzleme tablosu", note: "Sabit sınır yok; uzun önbellek, aynı sayfa tekrar istenmez" },
   wikidata: { label: "Wikidata", period: "day", limit: null, budget: 5000, use: "Kimlik doğrulama, ödüller, hakemler", counter: "İzleme tablosu", note: "Sorgu hizmeti 429 verebilir; uzun önbellek" },
   "api-basketball": { label: "API-Basketball", period: "day", limit: 100, budget: 90, use: "Basketbol yedek canlı skor (yalnız SportScore kotası dolunca / yanıt vermeyince)", counter: "İzleme tablosu + sağlayıcının kalan hak başlığı" },
   youtube: { label: "YouTube RSS", period: "day", limit: null, budget: 3000, use: "Medya ve özetler (resmî kanal akışı, anahtarsız)", counter: "İzleme tablosu", note: "Kanal başına en az 30 dk önbellek" },
+  "image-cdn": { label: "Görsel sunucuları", period: "day", limit: null, budget: 20000, use: "Fotoğraf ve logo adresinin çalıştığını denetleme", counter: "İzleme tablosu", note: "API kotası harcamaz" },
+  instagram: { label: "Instagram (resmî Graph API)", period: "day", limit: 4800, budget: 3000, use: "Keşfet akışı", counter: "İzleme tablosu", note: "Meta sınırı saatte 200 çağrı" },
+  iddaa: { label: "iddaa.com bülteni", period: "day", limit: null, budget: 1500, use: "Maç önü oran yedeği", counter: "İzleme tablosu" },
+  tff: { label: "TFF", period: "day", limit: null, budget: 500, use: "Resmî fikstür denetimi", counter: "İzleme tablosu" },
+  other: { label: "Diğer dış adresler", period: "day", limit: null, budget: 5000, use: "Ayrı kalemi olmayan seyrek kaynaklar", counter: "İzleme tablosu", note: "Listede ayrı kalemi olmayan bütün adreslerin toplamı" },
   supabase: { label: "Supabase (SkorHane-Free)", period: "day", limit: null, budget: null, use: "Kalıcı önbellek, oyuncu deposu, izleme", counter: "İzleme tablosu", note: "Ücretsiz planda istek sınırı yok; 500 MB veritabanı (460 MB koruması) ve aylık 5 GB çıkış trafiği" },
 };
 // Worker'ın kendi sınırları (dış istek değil): ücretsiz planda günde 100.000 istek, istek başına 10 ms CPU ve 50 alt istek;
@@ -204,12 +243,18 @@ const QUOTA_PLATFORM = {
   workers: { label: "Cloudflare Workers istekleri", period: "day", limit: 100000, budget: 90000, note: "İstek başına 10 ms CPU ve 50 alt istek" },
   "kv-read": { label: "Workers KV okuma", period: "day", limit: 100000, budget: 90000, note: "Okuma engellenmez (boş okuma yazmaya yol açabilir); yalnız izlenir" },
   "kv-write": { label: "Workers KV yazma", period: "day", limit: 1000, budget: 900, note: "Bütçe dolunca yazma yapılmaz" },
+  "do-request": { label: "Merkez nesnesi istekleri (Durable Object)", period: "day", limit: 100000, budget: 90000, note: "Bütçe dolunca Worker istekleri kendisi karşılar" },
+  "do-second": { label: "Merkez nesnesi etkin süre (sn)", period: "day", limit: 101562, budget: 90000, note: "Ücretsiz plan 13.000 GB-sn/gün (0,128 GB bellekle 101.562 sn)" },
+  "do-row-read": { label: "Merkez nesnesi okunan satır (SQLite)", period: "day", limit: 5000000, budget: 4500000, note: "" },
+  "do-row-write": { label: "Merkez nesnesi yazılan satır (SQLite)", period: "day", limit: 100000, budget: 90000, note: "Bütçe dolunca yerel önbelleğe yazılmaz" },
 };
 const QUOTA_HOSTS = [
+  [/^(media(-\d+)?\.api-sports\.io|a\.espncdn\.com|cdn\.pitchapi\.dev|i\.ytimg\.com|(upload|thumb)\.wikimedia\.org|img\.a\.transfermarkt\.technology)$/, "image-cdn"],
+  [/^graph\.(facebook|instagram)\.com$/, "instagram"], [/(^|\.)iddaa\.com$/, "iddaa"], [/(^|\.)tff\.org$/, "tff"],
   [/(^|\.)sportscore\.com$/, "sportscore"], [/^v3\.football\.api-sports\.io$/, "api-football"], [/^v1\.basketball\.api-sports\.io$/, "api-basketball"], [/(^|\.)oddspapi\.io$/, "oddspapi"],
   [/(^|\.)espn\.com$/, "espn"], [/(^|\.)pitchapi\.dev$/, "pitchapi"], [/(^|\.)thesportsdb\.com$/, "thesportsdb"],
   [/(^|\.)football-data\.org$/, "football-data"], [/(^|\.)wikidata\.org$/, "wikidata"], [/(^|\.)(wikipedia|wikimedia)\.org$/, "wikipedia"],
-  [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"],
+  [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"], [/(^|\.)hub\.internal$/, null],
 ];
 const QUOTA = { day: "", base: {}, local: {}, loadedAt: 0, loading: null, hostMemo: new Map() };
 // Gün dakikada bir hesaplanır (her sayımda tarih nesnesi kurulmaz; CPU ölçümünde görünür bir paydı).
@@ -224,7 +269,8 @@ function quotaProviderOf(href) {
   if (!m) return null;
   const host = m[1].toLowerCase();
   if (QUOTA.hostMemo.has(host)) return QUOTA.hostMemo.get(host);
-  let p = null;
+  // Listede olmayan her dış adres "other" kaleminde sayılır: hiçbir dış çağrı sayaçsız kalmaz.
+  let p = "other";
   for (const [re, name] of QUOTA_HOSTS) if (re.test(host)) { p = name; break; }
   if (QUOTA.hostMemo.size > 200) QUOTA.hostMemo.clear();
   QUOTA.hostMemo.set(host, p);
@@ -304,6 +350,7 @@ async function quotaRefresh(env) {
       const base = {};
       for (const r of rows) { const k = String(r.provider || "").slice(2); if (k) base[k] = (base[k] || 0) + (Number(r.ok) || 0) + (Number(r.fail) || 0); }
       QUOTA.base = base; QUOTA.local = {};
+      hubQuotaSave(env && env.__hub, day, base);
     } catch (_) {} finally { QUOTA.loadedAt = Date.now(); QUOTA.loading = null; }
   })();
   return QUOTA.loading;
@@ -330,14 +377,18 @@ function quotaWrapEnv(env) {
   QUOTA_KV_WRAP.set(env, out);
   return out;
 }
-function quotaStatus() {
+function quotaStatus(env) {
   quotaRoll();
   const now = new Date(), month = now.toISOString().slice(0, 7);
   const nextDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+  // Aylık kullanım: biten günlerin toplamı (merkezin günlük kaydı) + bugünün canlı sayacı. OddsPapi zaten aylık sayılır.
+  const hist = hubQuotaMonth(env && env.__hub, month), histFrom = hist.from;
+  const monthOf = (p, used) => { if (quotaPlanOf(p).period === "month") return used; const past = Object.entries(hist.days[p] || {}).reduce((a, [d, n]) => a + (d < QUOTA.day ? n : 0), 0); return past + used; };
   const row = (p, plan) => {
     const used = quotaUsed(p), budget = plan.budget || null;
     return { id: p, label: plan.label, use: plan.use || "", period: plan.period, providerLimit: plan.limit, budget, used,
+      usedToday: plan.period === "month" ? (QUOTA.base[p] || 0) + (QUOTA.local[p] || 0) : used, usedThisMonth: monthOf(p, used), dailyThisMonth: hist.days[p] || {},
       remaining: budget == null ? null : Math.max(0, budget - used), pct: budget ? Math.round(used / budget * 1000) / 10 : null,
       mode: quotaMode(p), counter: plan.counter || "İzleme tablosu", note: plan.note || "", resetsAt: plan.period === "month" ? nextMonth : nextDay,
       ...(p === "oddspapi" ? { providerReportedCount: OP_Q.providerCount ?? null, providerReportedLimit: OP_Q.providerLimit ?? null, providerSyncedAt: OP_Q.syncAt ? new Date(OP_Q.syncAt).toISOString() : null } : {}),
@@ -346,7 +397,7 @@ function quotaStatus() {
   };
   return {
     generatedAt: now.toISOString(), countersLoadedAt: QUOTA.loadedAt ? new Date(QUOTA.loadedAt).toISOString() : null,
-    saving: quotaSavingList(),
+    saving: quotaSavingList(), monthMeasuredFrom: histFrom || QUOTA.day, hub: hubStatus(env),
     providers: Object.entries(QUOTA_PLAN).map(([p, plan]) => row(p, plan)),
     platform: Object.entries(QUOTA_PLATFORM).map(([p, plan]) => row(p, plan)),
     rules: "Bütçe dolunca istek gönderilmez; ekranda son kayıtlı veri ve dürüst bir not gösterilir. %80'de önden yükleme durur ve yenileme aralıkları uzar.",
@@ -533,14 +584,29 @@ function markListStale(list, sinceMs) {
 // yanıtlar burada Supabase'e de yazılır; kaynak hata verirse son iyi yanıt döner.
 const PERSIST_MIN_TTL = 120;
 async function persistGet(env, key) {
-  const row = await profileDbRpc(env, "sk_cache_get", { p_key: String(key).slice(0, 300) });
-  if (!row || typeof row !== "object" || row.body == null) return null;
+  const k = String(key).slice(0, 300), hub = hubOf(env, k);
+  if (hub) {
+    const own = hubCacheGet(hub, k); if (own) return own;
+    // Ortak depoda da olmadığı yeni görülen anahtar 10 dakika yeniden sorulmaz (canlı listeler her yenilemede ~100 ms bekliyordu).
+    if (Date.now() - (hub.absent.get(k) || 0) < 600e3) return null;
+  }
+  const row = await profileDbRpc(env, "sk_cache_get", { p_key: k });
+  if (!row || typeof row !== "object" || row.body == null) {
+    if (hub) { hub.absent.set(k, Date.now()); if (hub.absent.size > 3000) hub.absent.delete(hub.absent.keys().next().value); }
+    return null;
+  }
   const expiresAt = Date.parse(row.expires_at || "");
   const updatedAt = Date.parse(row.updated_at || "");
-  return { body: row.body, remainingMs: Number.isFinite(expiresAt) ? expiresAt - Date.now() : 0, updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0 };
+  const got = { body: row.body, remainingMs: Number.isFinite(expiresAt) ? expiresAt - Date.now() : 0, updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0 };
+  if (hub && got.remainingMs > 0) hubCachePut(hub, k, got.body, got.remainingMs / 1000, got.updatedAt);
+  return got;
 }
 async function persistPut(env, key, body, ttlSeconds) {
-  await profileDbRpc(env, "sk_cache_put", { p_key: String(key).slice(0, 300), p_body: body, p_ttl_seconds: Math.round(ttlSeconds) });
+  const k = String(key).slice(0, 300), ttl = Math.round(ttlSeconds), hub = hubOf(env, k);
+  // Merkezde kayıt önce nesnenin kendi SQLite'ına yazılır (ağ gidiş-dönüşü yok). Kısa ömürlü kayıt yalnız orada kalır; uzun ömürlü
+  // kayıt Supabase'e de yazılır ki merkez kapalıyken (yedek yol) son doğru veri bulunabilsin.
+  if (hub && hubCachePut(hub, k, body, ttl) && ttl < HUB_DB_MIN_TTL) return;
+  await profileDbRpc(env, "sk_cache_put", { p_key: k, p_body: body, p_ttl_seconds: ttl });
 }
 // Ölçüm (pg_stat_statements): sk_cache_put ortalama 120 ms, en kötü 5,7 sn. Önbellek yazımı yanıtı bekletmesin diye
 // mümkünse isteğin waitUntil'i ile arka planda yapılır; çağrılamazsa eskisi gibi beklenir.
@@ -16097,6 +16163,13 @@ async function runPitchDiag(env, req) {
     for (const item of req.items.slice(0, 6)) results.push(await runPitchDiag(env, item));
     return { results };
   }
+  if (kind === "hub") {
+    // Merkez nesnesinin gerçek sınırlarını ölçer: işlemci (Workers Logs'ta okunur) ve tek çağrıdaki alt istek sayısı (yalnız kendi veritabanımız).
+    let x = 0; for (let i = 0; i < Math.min(2e9, Number(req.loops) || 0); i++) x = (x + i * 7) % 1000003;
+    const n = Math.min(120, Number(req.sub) || 0); let okCount = 0, firstError = "";
+    for (let i = 0; i < n; i += 5) await Promise.all(Array.from({ length: Math.min(5, n - i) }, async () => { try { await profileDbRpc(env, "sk_db_size", {}); okCount++; } catch (e) { if (!firstError) firstError = monSafeText(e && e.message || e, 160); } }));
+    return { inHub: !!(env && env.__hub), x, requested: n, ok: okCount, firstError };
+  }
   if (kind === "r2players") {
     // Salt okuma sayım: R2 arşivindeki oyuncu dizini ve ana veritabanıyla kesişim (veri kopyalanmaz, yalnız sayılar döner).
     const map = await r2ArchivePlayerMap(env);
@@ -16109,7 +16182,7 @@ async function runPitchDiag(env, req) {
     const both = Number(ov && ov.both) || 0, dbTotal = Number(ov && ov.dbTotal) || 0;
     return { r2Players: ids.length, r2MultiFolder: multi, r2PerLeague: perLeague, dbPlayers: dbTotal, both, bothWithSnapshot: ov && ov.bothWithSnapshot, r2Only: ids.length - both, dbOnly: dbTotal - both, unique: ids.length + dbTotal - both, overlapError: ov && ov.error || "" };
   }
-  return { error: "kind=league|match|batch|r2players" };
+  return { error: "kind=league|match|batch|hub|r2players" };
 }
 async function runQueuedDiag(env) {
   let reqRow = null;
@@ -16973,8 +17046,242 @@ const SITE_NT_X={'Curacao':'Curaçao','Curaçao':'Curaçao','Cape Verde':'Yeşil
 const SITE_NT_EX=new Set(['World','International','Europe','Asia','Africa','South America','North America','Oceania']);
 const siteNk=n=>String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[ıøđłßæœ]/g,c=>({'ı':'i','ø':'o','đ':'d','ł':'l','ß':'ss','æ':'ae','œ':'oe'})[c]).replace(/[^a-z0-9]+/g,' ').trim();
 const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bChampions League\b/gi,'Şampiyonlar Ligi'],[/\bEuropa Conference League\b|\bConference League\b/gi,'Konferans Ligi'],[/\bEuropa League\b/gi,'Avrupa Ligi'],[/\bNations League\b/gi,'Uluslar Ligi'],[/\bWorld Cup\b/gi,'Dünya Kupası'],[/\bSuper Cup\b/gi,'Süper Kupa'],[/\bLeague Cup\b/gi,'Lig Kupası'],[/\bPremier League\b/gi,'Premier Lig'],[/\bSuper League\b|\bSuper Lig\b|\bSuperliga\b/gi,'Süper Lig'],[/\bFirst Division\b|\bDivision 1\b|\bDivision One\b/gi,'1. Lig'],[/\bSecond Division\b|\bDivision 2\b|\bDivision Two\b/gi,'2. Lig'],[/\bThird Division\b|\bDivision 3\b/gi,'3. Lig'],[/\bFriendly\b|\bFriendlies\b/gi,'Hazırlık Maçları'],[/\bQualifiers?\b|\bQualification\b/gi,'Eleme'],[/\bPlay-?offs?\b/gi,'Play-off'],[/\bWomen'?s\b|\bWomen\b|\bFemenino\b|\bFeminino\b|\bFemminile\b|\bFrauen\b/gi,'Kadınlar'],[/\(W\)/g,'(K)'],[/\bYouth\b/gi,'Gençler'],[/\bReserves?\b/gi,'Yedek'],[/\bAmateur\b/gi,'Amatör'],[/\bLeague\b/gi,'Ligi'],[/\bCup\b/gi,'Kupası'],[/\bDivision\b/gi,'Lig'],[/\bGroup\b/gi,'Grup'],[/\bRegular Season\b/gi,'Normal Sezon'],[/\bRound\b/gi,'Tur'],[/\bPromotion\b/gi,'Yükselme']];
+// HUB-BEGIN
+// ---------- Madde 1-kota (22 Ara): merkez nesnesi (Durable Object, ücretsiz plan) ----------
+// Neden: ücretsiz planda Worker'ın her HTTP çağrısı ve zamanlanmış görevi 10 ms işlemciyle sınırlıdır. Ölçüm (21–22 Ara, 24 saat): /fixtures
+// ortancası 30 ms (p99 122), dakikalık görev 28,7 ms (p99 714); günde 80 çağrı sınıra takılıp kesiliyordu. Cloudflare bu durum için ağır işi
+// Durable Object'e taşımayı önerir (developers.cloudflare.com/workers/platform/limits): nesne çağrısı başına 30 sn işlemci; ücretsiz planda
+// günde 100.000 istek, 13.000 GB-sn etkin süre, 5 milyon satır okuma, 100.000 satır yazma ve toplam 5 GB SQLite. Ücretsiz planda aşımda
+// ücret çıkmaz, işlem reddedilir; o durumda ve her hatada Worker isteği kendisi karşılar (yedek yol).
+// Ek kazançlar: bütün kullanıcılar tek önbelleği paylaşır, aynı anda gelen aynı istek bir kez hesaplanır, kota sayaçları tek yerde toplanır.
+const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_HOST = "hub.internal";
+const HUB_PLACE = { [HUB_MAIN]: "eeur", [HUB_JOBS]: "weur" }; // Türkiye'ye ve veritabanına yakın bölgeler
+const HUB_DB_MIN_TTL = 3600;             // bundan kısa ömürlü kalıcı kayıt yalnız merkezde tutulur
+const HUB_KEEP_STALE_MS = 7 * 86400e3;   // süresi dolan kayıt 7 gün "son doğru kopya" olarak saklanır
+const HUB_RESP_MAX_BYTES = 16e6, HUB_RESP_ITEM_MAX = 2e6, HUB_PART_CHARS = 400000;
+// Bu yollar merkeze gitmez: sürüm sorgusu ve uzun süren canlı akış (nesneyi sürekli etkin tutardı).
+const HUB_LOCAL_PATHS = new Set(["/version", "/pitch-match-live-stream"]);
+// Görev nesnesinin yazıp ana merkezin okuduğu kayıtlar yerel kopyadan okunmaz (eski kalırdı): her zaman ortak depodan.
+const HUB_SHARED_KEYS = /^(pitch:cron|pitch-cron|diag:)/;
+const HUB_GUARD = { downUntil: 0, fails: 0, lastError: "" };
+function hubStub(env, name) {
+  const ns = env && env.SK_HUB;
+  if (!ns || typeof ns.idFromName !== "function" || env.__hub || HUB_GUARD.downUntil > Date.now()) return null;
+  try { return ns.get(ns.idFromName(name), { locationHint: HUB_PLACE[name] || "eeur" }); } catch (e) { hubFailed(e); return null; }
+}
+// Arka arkaya hatada merkez kısa süre denenmez (her istek önce hatayı beklemesin): 2. hatadan sonra 30 sn, sonra 2 dk.
+function hubFailed(error, pauseMs = 0) {
+  HUB_GUARD.fails++; HUB_GUARD.lastError = monSafeText(error && error.message || error, 160);
+  const wait = pauseMs || (HUB_GUARD.fails >= 4 ? 120e3 : HUB_GUARD.fails >= 2 ? 30e3 : 0);
+  if (wait) HUB_GUARD.downUntil = Date.now() + wait;
+  try { console.error("[SkorHane merkez]", JSON.stringify({ fails: HUB_GUARD.fails, pauseMs: wait, error: HUB_GUARD.lastError })); } catch (_) {}
+}
+async function hubForward(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const path = (/^https?:\/\/[^/?#]+([^?#]*)/i.exec(request.url) || [])[1] || "/";
+  if (HUB_LOCAL_PATHS.has(path)) return null;
+  const stub = hubStub(env, HUB_MAIN);
+  if (!stub) return null;
+  try {
+    const r = await stub.fetch(request);
+    const bypass = r.headers.get("X-Hub-Bypass");
+    if (bypass) { try { if (r.body) await r.body.cancel(); } catch (_) {} hubFailed("merkez bütçesi: " + bypass, 600e3); return null; }
+    HUB_GUARD.fails = 0;
+    return r;
+  } catch (e) { hubFailed(e); return null; }
+}
+// Merkez içindeysek ve anahtar yerel tutulabiliyorsa merkez bağlamını verir.
+function hubOf(env, key) {
+  const hub = env && env.__hub;
+  return hub && hub.sql && !HUB_SHARED_KEYS.test(key) ? hub : null;
+}
+function hubExec(hub, query, ...binds) {
+  const cur = hub.sql.exec(query, ...binds), rows = cur.toArray();
+  try { if (cur.rowsRead) quotaCount("do-row-read", cur.rowsRead); if (cur.rowsWritten) quotaCount("do-row-write", cur.rowsWritten); } catch (_) {}
+  return rows;
+}
+function hubCacheGet(hub, key) {
+  try {
+    const rows = hubExec(hub, "SELECT p,exp,upd,b FROM c WHERE k=? ORDER BY p", key);
+    if (!rows.length || rows.some((r, i) => Number(r.p) !== i)) return null;
+    const body = JSON.parse(rows.length === 1 ? rows[0].b : rows.map(r => r.b).join(""));
+    if (body == null) return null;
+    return { body, remainingMs: Number(rows[0].exp) - Date.now(), updatedAt: Number(rows[0].upd) || 0 };
+  } catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); return null; }
+}
+function hubCachePut(hub, key, body, ttlSeconds, updatedAt) {
+  try {
+    if (body == null || quotaMode("do-row-write") === "blocked") return false;
+    const text = JSON.stringify(body);
+    if (!text || text.length > 6e6) return false;
+    const now = Date.now(), exp = now + Math.max(1, ttlSeconds) * 1000, upd = Number(updatedAt) || now, parts = Math.max(1, Math.ceil(text.length / HUB_PART_CHARS));
+    // Parçalı kayıt yarım kalmasın: aynı eşzamanlı blokta yazılır (Durable Object yazmaları bekleme olmadan tek işlemdir).
+    hubExec(hub, "DELETE FROM c WHERE k=? AND p>=?", key, parts);
+    for (let i = 0; i < parts; i++)
+      hubExec(hub, "INSERT INTO c(k,p,exp,upd,b) VALUES(?,?,?,?,?) ON CONFLICT(k,p) DO UPDATE SET exp=excluded.exp,upd=excluded.upd,b=excluded.b", key, i, exp, upd, text.slice(i * HUB_PART_CHARS, (i + 1) * HUB_PART_CHARS));
+    return true;
+  } catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); return false; }
+}
+function hubSweep(hub, nowMs = Date.now()) {
+  if (!hub.sql || nowMs - (hub.sweptAt || 0) < 6 * 3600e3) return 0;
+  try {
+    if (hub.sweptAt == null) { const r = hubExec(hub, "SELECT v FROM meta WHERE k='swept'")[0]; hub.sweptAt = Number(r && r.v) || 0; if (nowMs - hub.sweptAt < 6 * 3600e3) return 0; }
+    hub.sweptAt = nowMs;
+    hubExec(hub, "INSERT INTO meta(k,v) VALUES('swept',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", String(nowMs));
+    const size = Number(hub.sql.databaseSize) || 0, keep = size > 600e6 ? 0 : HUB_KEEP_STALE_MS;
+    hubExec(hub, "DELETE FROM c WHERE exp < ?", nowMs - keep);
+    return 1;
+  } catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); return 0; }
+}
+// Etkin süre ölçümü: en az bir istek ya da arka plan işi sürerken geçen duvar saati (faturalanan "duration" karşılığı).
+function hubBegin(hub) { if (hub.active++ === 0) hub.since = Date.now(); }
+function hubEnd(hub) {
+  if (--hub.active > 0) return;
+  hub.active = 0; hub.ms += Math.max(0, Date.now() - hub.since);
+  const sec = Math.floor(hub.ms / 1000);
+  if (sec > 0) { hub.ms -= sec * 1000; quotaCount("do-second", sec); }
+}
+function hubCreate(ctx) {
+  const hub = { sql: null, active: 0, since: 0, ms: 0, startedAt: Date.now(), inflight: new Map(), absent: new Map(), resp: new Map(), respBytes: 0, stats: { hit: 0, join: 0, run: 0 }, cronAt: 0, sweptAt: null };
+  try {
+    hub.sql = ctx.storage.sql;
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS c (k TEXT NOT NULL, p INTEGER NOT NULL, exp INTEGER NOT NULL, upd INTEGER NOT NULL, b TEXT NOT NULL, PRIMARY KEY (k,p)) WITHOUT ROWID");
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS quota_day (day TEXT NOT NULL, p TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day,p)) WITHOUT ROWID");
+  } catch (e) { hub.sql = null; hub.sqlError = monSafeText(e && e.message || e, 160); }
+  // Arka plan işleri de etkin süreye sayılır.
+  hub.ctx = { waitUntil: p => { hubBegin(hub); const t = Promise.resolve(p).catch(() => {}).finally(() => hubEnd(hub)); try { ctx.waitUntil(t); } catch (_) {} } };
+  return hub;
+}
+// Yanıt önbelleği: Cache-Control'ü public olan yanıtın hazır baytları, kendi süresi kadar tutulur (yeniden JSON'a çevirme yok).
+function hubRespPut(hub, key, rec) {
+  const m = /(?:^|[,\s])max-age=(\d+)/.exec(rec.cc), age = m ? Number(m[1]) : 0;
+  if (rec.status !== 200 || !/\bpublic\b/.test(rec.cc) || age < 1 || rec.buf.byteLength > HUB_RESP_ITEM_MAX) return;
+  hubRespDrop(hub, key);
+  rec.exp = Date.now() + age * 1000; hub.resp.set(key, rec); hub.respBytes += rec.buf.byteLength;
+  while (hub.resp.size > 1 && (hub.respBytes > HUB_RESP_MAX_BYTES || hub.resp.size > 600)) hubRespDrop(hub, hub.resp.keys().next().value);
+}
+function hubRespDrop(hub, key) { const o = hub.resp.get(key); if (o) { hub.respBytes -= o.buf.byteLength; hub.resp.delete(key); } }
+function hubRespMake(rec, how) {
+  const h = new Headers(rec.headers); h.set("X-Hub", how);
+  if (rec.exp) h.set("Cache-Control", rec.cc.replace(/max-age=\d+/, "max-age=" + Math.max(1, Math.ceil((rec.exp - Date.now()) / 1000))));
+  return new Response(rec.status === 204 || rec.status === 304 ? null : rec.buf, { status: rec.status, headers: h });
+}
+class SkHub {
+  constructor(ctx, env) {
+    this.ctx = ctx; this.hub = hubCreate(ctx);
+    this.env = Object.assign(Object.create(Object.getPrototypeOf(env) || Object.prototype), env, { __hub: this.hub });
+  }
+  async fetch(request) {
+    const hub = this.hub, url = new URL(request.url);
+    hubBegin(hub); quotaCount("do-request");
+    try {
+      if (url.hostname === HUB_HOST) return await this.internal(url);
+      // Günlük ücretsiz sınıra yaklaşınca merkez kendini devreden çıkarır; Worker istekleri kendisi karşılar.
+      for (const p of ["do-request", "do-second", "do-row-read"]) if (quotaMode(p) === "blocked") return new Response(null, { status: 503, headers: { "X-Hub-Bypass": p } });
+      hubSweep(hub);
+      const share = request.method === "GET" && !PRIVATE_REQUEST_HEADERS.some(h => request.headers.has(h)) && !url.searchParams.get("refresh") && url.searchParams.get("debug") !== "1";
+      if (!share) return await WORKER_DEF.fetch(request, this.env, hub.ctx);
+      const key = url.origin + url.pathname + url.search, hit = hub.resp.get(key);
+      if (hit && hit.exp > Date.now()) { hub.stats.hit++; quotaCount("workers"); hub.resp.delete(key); hub.resp.set(key, hit); return hubRespMake(hit, "HIT"); }
+      if (hit) hubRespDrop(hub, key);
+      let job = hub.inflight.get(key);
+      if (job) { hub.stats.join++; quotaCount("workers"); return hubRespMake(await job, "JOIN"); }
+      job = (async () => {
+        const r = await WORKER_DEF.fetch(request, this.env, hub.ctx);
+        const rec = { status: r.status, headers: [...r.headers], cc: r.headers.get("Cache-Control") || "", buf: await r.arrayBuffer(), exp: 0 };
+        hubRespPut(hub, key, rec);
+        return rec;
+      })();
+      hub.inflight.set(key, job); hub.stats.run++;
+      hub.ctx.waitUntil(job); // ilk isteyen vazgeçse de hesap biter; sonraki istek hazır yanıtı bulur
+      try { return hubRespMake(await job, "RUN"); } finally { hub.inflight.delete(key); }
+    } finally { hubEnd(hub); }
+  }
+  async internal(url) {
+    const hub = this.hub;
+    if (url.pathname === "/__cron") {
+      // Önceki tur sürüyorsa yeni tur başlatılmaz (en çok 5 dakika beklenir; takılan tur sonsuza dek engellemez).
+      if (hub.cronAt && Date.now() - hub.cronAt < 5 * 60e3) return new Response("busy");
+      const mine = hub.cronAt = Date.now(), tasks = [];
+      try {
+        const ctx = { waitUntil: p => { tasks.push(Promise.resolve(p).catch(() => {})); } };
+        await WORKER_DEF.cronRun({ scheduledTime: Number(url.searchParams.get("t")) || Date.now() }, this.env, ctx);
+        for (let i = 0; i < tasks.length; i++) await tasks[i]; // iş sürerken eklenenler de beklenir
+      } finally { if (hub.cronAt === mine) hub.cronAt = 0; }
+      return new Response("ok");
+    }
+    return new Response("yok", { status: 404 });
+  }
+}
+// Günlük kullanım geçmişi: izleme tablosu 7 gün tutulur; ay toplamı için gün toplamları merkezin SQLite'ında saklanır (günde ~20 satır).
+function hubQuotaSave(hub, day, totals) {
+  if (!hub || !hub.sql) return;
+  try { for (const [p, n] of Object.entries(totals || {})) if (Number(n) > 0) hubExec(hub, "INSERT INTO quota_day(day,p,n) VALUES(?,?,?) ON CONFLICT(day,p) DO UPDATE SET n=max(n,excluded.n) WHERE excluded.n>n", day, String(p).slice(0, 40), Math.round(n)); }
+  catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); }
+}
+function hubQuotaMonth(hub, month) {
+  const out = { from: null, totals: {}, days: {} };
+  if (!hub || !hub.sql) return out;
+  try {
+    for (const r of hubExec(hub, "SELECT day,p,n FROM quota_day WHERE day>=? AND day<=? ORDER BY day", month + "-01", month + "-31")) {
+      if (!out.from) out.from = r.day;
+      out.totals[r.p] = (out.totals[r.p] || 0) + Number(r.n); (out.days[r.p] || (out.days[r.p] = {}))[r.day] = Number(r.n);
+    }
+  } catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); }
+  return out;
+}
+// Geçmiş 7 günün toplamlarını bir kez (ve gün dönümünde dünü kesinleştirmek için) izleme tablosundan alır.
+async function hubQuotaHistory(env) {
+  const hub = env && env.__hub, today = quotaDayUTC();
+  if (!hub || !hub.sql || hub.histDay === today) return;
+  hub.histDay = today;
+  try {
+    const have = new Set(hubExec(hub, "SELECT DISTINCT day FROM quota_day").map(r => r.day));
+    for (let d = 1; d <= 6; d++) {
+      const day = addDays(today, -d);
+      if (d > 1 && have.has(day)) continue; // dün her gün dönümünde bir kez yeniden okunur
+      const rows = await profileDbRows(env, "sk_provider_stats?select=provider,ok,fail&provider=like.q:*&bucket=gte." + day + "T00:00:00Z&bucket=lt." + addDays(day, 1) + "T00:00:00Z&limit=2000");
+      const totals = {};
+      for (const r of Array.isArray(rows) ? rows : []) { const k = String(r.provider || "").slice(2); if (k) totals[k] = (totals[k] || 0) + (Number(r.ok) || 0) + (Number(r.fail) || 0); }
+      hubQuotaSave(hub, day, totals);
+    }
+  } catch (_) { hub.histDay = ""; }
+}
+// Nesnenin çalıştığı veri merkezi (Cloudflare'in herkese açık trace ucu); nesne ömründe bir kez sorulur.
+async function hubPlace(env) {
+  const hub = env && env.__hub;
+  if (!hub || hub.colo != null) return;
+  hub.colo = "";
+  try { const t = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace", { signal: AbortSignal.timeout(3000) })).text(); hub.colo = (/^colo=(\w+)/m.exec(t) || [])[1] || ""; } catch (_) {}
+}
+function hubStatus(env) {
+  const hub = env && env.__hub;
+  if (!hub) return { active: false, reason: HUB_GUARD.downUntil > Date.now() ? "Merkez geçici olarak kapalı; istekler doğrudan Worker'da karşılanıyor." : "İstek Worker'da karşılandı.", lastError: HUB_GUARD.lastError };
+  let db = null; try { db = Number(hub.sql && hub.sql.databaseSize) || null; } catch (_) {}
+  return { active: true, colo: hub.colo || null, startedAt: new Date(hub.startedAt).toISOString(), sqliteBytes: db, sqliteLimitBytes: 1e9, memoryCacheBytes: Math.round(MEM.bytes || 0), memoryCacheItems: MEM.size, responseCacheBytes: hub.respBytes, responseCacheItems: hub.resp.size,
+    responses: { ...hub.stats }, sqlError: hub.sqlError || "" };
+}
+// HUB-END
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
+    // Madde 1-kota: dakikalık görev merkez nesnesinde çalışır (Worker'ın zamanlanmış çağrısı 10 ms işlemciyle sınırlı; ölçülen p50 28,7 ms).
+    const at = Number(event && event.scheduledTime) || Date.now(), stub = hubStub(env, HUB_JOBS);
+    if (stub) {
+      executionCtx.waitUntil((async () => {
+        try {
+          const r = await stub.fetch("https://" + HUB_HOST + "/__cron?t=" + at);
+          await r.text();
+          if (r.ok) return;
+          hubFailed("jobs HTTP " + r.status);
+        } catch (e) { hubFailed(e); }
+        await WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
+      })());
+      return;
+    }
+    return WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
+  },
+  async cronRun(event, env, executionCtx) {
     env = quotaWrapEnv(env); quotaCount("workers");
     MON.env = env; CUR_CTX = executionCtx || null;
     try { executionCtx.waitUntil(quotaRefresh(env)); } catch (_) {}
@@ -16992,6 +17299,9 @@ const WORKER_DEF = {
     executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
   },
   async fetch(request, env, executionCtx) {
+    // Madde 1-kota: ağır işler merkez nesnesinde yapılır; Worker yalnız yönlendirir (birkaç ms altı işlemci). Merkez yanıt veremezse
+    // istek eskisi gibi burada karşılanır (yedek yol).
+    if (!(env && env.__hub)) { const viaHub = await hubForward(request, env); if (viaHub) return viaHub; }
     env = quotaWrapEnv(env); quotaCount("workers");
     try { const t = quotaRefresh(env); if (t && executionCtx && executionCtx.waitUntil) executionCtx.waitUntil(t); } catch (_) {}
     let response = withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);
@@ -17016,8 +17326,8 @@ const WORKER_DEF = {
         // Madde 1.c: herkese açık kota durumu (gizli bilgi yok: anahtar, adres ya da kimlik içermez).
         // Kesin sağlayıcı sayaçları (SportScore izleme toplamı, OddsPapi KV + /v4/account, API-Football kalan hak) da yüklenir;
         // yüklenmezse bu isolate'te o sağlayıcı 0 görünürdü (21 Ara canlı: SportScore 0/8.500 görünüyordu).
-        await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env)]);
-        const body = quotaStatus();
+        await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env), hubQuotaHistory(env), hubPlace(env)]);
+        const body = quotaStatus(env);
         try {
           const st = (await cached("quota:db-size:v1", async () => { const s = await persistGet(env, "pitch:cron-state:v2"); const b = s && s.body || {}; return { body: { dbBytes: Number(b.dbBytes) || null, at: b.dbSizeAt || null }, ttl: 600 }; })).body;
           body.supabaseStorage = { dbBytes: st.dbBytes, measuredAt: st.at, freePlanBytes: 500 * 1024 * 1024, guardBytes: PITCH_DB_STOP_BYTES, guardActive: Number(st.dbBytes) > PITCH_DB_STOP_BYTES };
@@ -18634,4 +18944,5 @@ const WORKER_DEF = {
     }
   },
 };
+export { SkHub };
 export default WORKER_DEF;
