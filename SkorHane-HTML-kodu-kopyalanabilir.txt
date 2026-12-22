@@ -1386,6 +1386,38 @@ html body #shBody .league-best-player-card h3{font-size:12px;letter-spacing:.14e
 })();
 </script>
 <script>
+// Madde 12 (22 Ara): localStorage'ın ~5 MB'ını bütün ekranlar paylaşır. Maç ayrıntısı, günlük fikstür, takım ve API önbellekleri tek
+// tek sınırlıydı ama TOPLAM sınırları yoktu; depo dolunca korumasız ilk yazma (SkorHane AI'nin ~100 karakterlik sohbet numarası) hata
+// veriyordu. Artık her yazma buradan geçer: yeniden indirilebilen kayıtlar toplam 3,5 milyon karakterde tutulur; kota yine dolarsa en
+// eskiden başlayarak silinir ve yazma yinelenir. Favori, oturum, ayar ve kayıtlı oranlar silinmez. Hiçbir yazma hata fırlatmaz.
+const skStore=window.skStore=(()=>{
+  const CACHES=[/^skapi:/,/^sk_tm:/,/^sk_mst:/,/^skorhane\.match-extra-cache/,/^skorhane\.match-detail-cache/,/^skorhane\.fixtures\.day-cache/,/^sk_pps:/,/^skorhane\.searchShowcase\.v/,/^leagueLogos$/];
+  const LIMIT=3500000,rank=k=>CACHES.findIndex(r=>r.test(k));
+  let used=-1,warned=false;
+  const stamp=raw=>{const m=/"(?:t|at|savedAt)":(\d{13})/.exec(raw.slice(0,160));return m?Number(m[1]):0};
+  const rows=()=>{const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),v=localStorage.getItem(k)||'',r=rank(k);if(r>=0)out.push({k,n:k.length+v.length,o:r>2?r:0,t:stamp(v)})}}catch(_){}return out};
+  // Önce tek tek kayıtlar (API, takım, puan durumu) en eskiden; yetmezse büyük tek kayıtlar sırayla silinir.
+  const free=(need,keep)=>{let got=0;for(const x of rows().filter(x=>x.k!==keep).sort((a,b)=>a.o-b.o||a.t-b.t)){if(got>=need)break;try{localStorage.removeItem(x.k);got+=x.n}catch(_){}}if(got)used=-1;return got};
+  const say=text=>{if(warned)return;warned=true;setTimeout(()=>{try{showFavoriteToast('Cihaz hafızası',text)}catch(_){}},0)};
+  const trim=keep=>{const total=rows().reduce((a,x)=>a+x.n,0);used=total;if(total>LIMIT){free(total-LIMIT*.8,keep);used=Math.round(LIMIT*.8)}};
+  const set=(k,v)=>{
+    const key=String(k),value=String(v),cache=rank(key)>=0;
+    try{
+      localStorage.setItem(key,value);
+      if(cache){if(used<0)trim(key);else{used+=value.length;if(used>LIMIT)trim(key)}}
+      return true;
+    }catch(_){}
+    for(const need of [value.length+400000,Infinity]){
+      if(!free(need,key))break;
+      try{localStorage.setItem(key,value);say('Eski kayıtlar temizlendi; uygulama çalışmaya devam ediyor.');return true}catch(_){}
+    }
+    if(!cache)say('Hafıza dolu olduğu için son değişiklik bu cihaza kaydedilemedi.');
+    return false;
+  };
+  const get=(k,fallback=null)=>{try{const v=localStorage.getItem(k);return v==null?fallback:v}catch(_){return fallback}};
+  const del=k=>{try{localStorage.removeItem(k)}catch(_){}};
+  return {set,get,del,trim:()=>trim('')};
+})();
 const $=s=>document.querySelector(s);
 const WORKER_URL='https://skor3.overg7496.workers.dev';
 const LIVE=['1H','2H','ET','BT','P','LIVE','INT','SUSP'], HT=['HT'], DONE=['FT','AET','PEN','AWD','WO'], NS=['NS','TBD','TDB'];
@@ -1442,7 +1474,7 @@ const state={imp:false,loading:false,requesting:false,partial:0,cacheFallback:fa
 const FAV_LEAGUE_KEY='skorhane.favLeagues.v1';
 function loadFavLeagues(){try{const v=JSON.parse(localStorage.getItem(FAV_LEAGUE_KEY)||'[]');return Array.isArray(v)?v.map(String):[]}catch(_){return []}}
 state.favLeagues=new Set(loadFavLeagues());
-function saveFavLeagues(){try{localStorage.setItem(FAV_LEAGUE_KEY,JSON.stringify([...state.favLeagues]))}catch(_){}}
+function saveFavLeagues(){try{skStore.set(FAV_LEAGUE_KEY,JSON.stringify([...state.favLeagues]))}catch(_){}}
 const favLgNorm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').toLocaleLowerCase('tr-TR').replace(/[ıøđłßæœ]/g,c=>({'ı':'i','ø':'o','đ':'d','ł':'l','ß':'ss','æ':'ae','œ':'oe'})[c]).trim();
 function favLgParts(k){const p=String(k).split('|');let name=favLgNorm(p.pop()),c=p.join('|').trim();if(!c&&name===favLgNorm('1. Lig')){name=favLgNorm('TFF 1. Lig');c='Türkiye';}/* eski ülkesiz TFF 1. Lig favorisi */try{c=trC(c)||c}catch(_){}return {name,country:favLgNorm(c)}}
 function sameFavLeague(a,b){const x=favLgParts(a),y=favLgParts(b);return x.name===y.name&&(!x.country||!y.country||x.country===y.country)}
@@ -1508,7 +1540,7 @@ function leagueFavKey(L){const t=lgT(L||{});return (t.country||'')+'|'+t.name}
 const TRACKED_PICK_KEY='skorhane.iddaaPicks';
 let trackedPicks=[];try{const saved=JSON.parse(localStorage.getItem(TRACKED_PICK_KEY)||'[]');trackedPicks=Array.isArray(saved)?saved:[]}catch(_){}
 let oddsPickerMatch=null,oddsPickerData=null,oddsPickerLoading=false,oddsPickerError='',oddsPickerCategory='all',holdTimer=null,holdMatchId='',suppressMatchClickId='',suppressMatchClickUntil=0,suppressLongPressClickUntil=0,suppressLongPressClickPending=false,holdStartX=0,holdStartY=0,holdStartAt=0,holdPointerId=null,holdTouchId=null,holdRowEl=null,oddsPickerRequestId=0;
-function persistTrackedPicks(){try{localStorage.setItem(TRACKED_PICK_KEY,JSON.stringify(trackedPicks.slice(-100)))}catch(_){}}
+function persistTrackedPicks(){try{skStore.set(TRACKED_PICK_KEY,JSON.stringify(trackedPicks.slice(-100)))}catch(_){}}
 const ymd=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 const isToday=()=>ymd(state.date)===ymd(new Date());
 const FIXTURE_DAY_CACHE_KEY='skorhane.fixtures.day-cache.v3';
@@ -1557,7 +1589,7 @@ function persistFixtureDayCache(){
       .sort((a,b)=>(b[0]===today)-(a[0]===today)||(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,21);
     let payload=JSON.stringify(Object.fromEntries(entries));
     while(payload.length>1800000&&entries.length>1){entries.pop();payload=JSON.stringify(Object.fromEntries(entries));}
-    if(payload.length<=1800000)localStorage.setItem(FIXTURE_DAY_CACHE_KEY,payload);
+    if(payload.length<=1800000)skStore.set(FIXTURE_DAY_CACHE_KEY,payload);
   }catch(_){}
 }
 const writeFixtureDayCache=(day,rows)=>{
@@ -1613,7 +1645,7 @@ const stat=m=>m.fixture.status.short;
 const isLive=m=>liveS(stat(m));
 
 /* ---------- Ses efektleri (yalnızca yıldızlı maç bildirimleri) ---------- */
-const soundsEnabled=()=>localStorage.getItem('canliskor.soundEffects')!=='off';
+const soundsEnabled=()=>skStore.get('canliskor.soundEffects')!=='off';
 const NOTIFICATION_PREFS_KEY='skorhane.notificationPreferences.v1';
 const NOTIFICATION_HISTORY_KEY='skorhane.notificationHistory.v1';
 const DEFAULT_NOTIFICATION_PREFS={enabled:true,browser:true,sound:true,quietEnabled:false,quietStart:'23:00',quietEnd:'08:00',events:{goal:true,kickoff:false,halftime:false,fulltime:false}};
@@ -1626,14 +1658,14 @@ function getNotificationPreferences(){
 }
 function saveNotificationPreferences(prefs){
   const safe={...DEFAULT_NOTIFICATION_PREFS,...prefs,events:{...DEFAULT_NOTIFICATION_PREFS.events,...(prefs&&prefs.events||{})}};
-  try{localStorage.setItem(NOTIFICATION_PREFS_KEY,JSON.stringify(safe))}catch(_){}
+  try{skStore.set(NOTIFICATION_PREFS_KEY,JSON.stringify(safe))}catch(_){}
   return safe;
 }
 function loadNotificationHistory(){
   try{const rows=JSON.parse(localStorage.getItem(NOTIFICATION_HISTORY_KEY)||'[]');return Array.isArray(rows)?rows.slice(0,100):[]}catch(_){return []}
 }
 function saveNotificationHistory(rows){
-  try{localStorage.setItem(NOTIFICATION_HISTORY_KEY,JSON.stringify((Array.isArray(rows)?rows:[]).slice(0,100)))}catch(_){}
+  try{skStore.set(NOTIFICATION_HISTORY_KEY,JSON.stringify((Array.isArray(rows)?rows:[]).slice(0,100)))}catch(_){}
   updateNotificationBadge();
 }
 function addNotificationHistory(entry){
@@ -1925,14 +1957,7 @@ function skCacheWrite(path,data){
     if(!skCacheGood(path,data))return;
     const text=JSON.stringify({t:Date.now(),d:data});
     if(text.length>400000)return;
-    try{localStorage.setItem(SK_CACHE_PREFIX+path,text);}
-    catch(_){
-      // Kota doldu: en eski önbellek kayıtlarını sil ve bir kez daha dene.
-      const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SK_CACHE_PREFIX))keys.push(k);}
-      const dated=keys.map(k=>{try{return [k,JSON.parse(localStorage.getItem(k)).t||0]}catch(_){return [k,0]}}).sort((a,b)=>a[1]-b[1]);
-      for(const [k] of dated.slice(0,Math.max(5,Math.ceil(dated.length/2))))localStorage.removeItem(k);
-      localStorage.setItem(SK_CACHE_PREFIX+path,text);
-    }
+    skStore.set(SK_CACHE_PREFIX+path,text);
   }catch(_){}
 }
 const skRevalidating=new Set();
@@ -2349,7 +2374,7 @@ async function load(silent){
     state.capped=res.some(r=>r&&r.capped);
     state.data=dedupe(all);
     writeFixtureDayCache(day,state.data);
-    try{localStorage.favs=JSON.stringify([...state.favs])}catch(_){}
+    try{skStore.set('favs',JSON.stringify([...state.favs]))}catch(_){}
     applyPitchRedCards(day);
     syncLiveMinutes(state.data);observeFavoriteMatchUpdates(state.data);observeSkorHaneMatchStatUpdates(state.data);
     state.partial=fails.length;state.src='';state.loadedAt=Date.now();state.cacheFallback=fails.length>0&&state.data.length>0;
@@ -2407,7 +2432,7 @@ const FINAL_MATCHES=new Map();
 // bitmiş maçı yeniden canlıya çeviremez.
 const FINAL_STORE_KEY='sk_final_matches_v1';
 try{const saved=JSON.parse(localStorage.getItem(FINAL_STORE_KEY)||'{}');for(const [id,v] of Object.entries(saved||{}))if(v&&Date.now()-Number(v.at||0)<36*3600e3&&['FT','AET','PEN','AWD','WO'].includes(v.short))FINAL_MATCHES.set(id,{short:v.short,goals:v.goals||null,at:Number(v.at)})}catch(_){}
-function persistFinalMatches(){try{const out={};for(const [id,v] of FINAL_MATCHES)if(Date.now()-Number(v.at||Date.now())<36*3600e3)out[id]={short:v.short,goals:v.goals,at:v.at||Date.now()};localStorage.setItem(FINAL_STORE_KEY,JSON.stringify(out))}catch(_){}}
+function persistFinalMatches(){try{const out={};for(const [id,v] of FINAL_MATCHES)if(Date.now()-Number(v.at||Date.now())<36*3600e3)out[id]={short:v.short,goals:v.goals,at:v.at||Date.now()};skStore.set(FINAL_STORE_KEY,JSON.stringify(out))}catch(_){}}
 function minuteBase(e){const m=String(e==null?'':e).match(/^(\d+)(?:\+(\d+))?$/);return m?Number(m[1])+(Number(m[2])||0):null}
 function mergeMatchGoals(incoming,previous){if(!incoming)return previous?{...previous}:null;return {home:incoming.home==null&&previous?previous.home:incoming.home,away:incoming.away==null&&previous?previous.away:incoming.away}}
 function setLiveMinute(id,elapsed,status,base){
@@ -2575,7 +2600,7 @@ const BB={data:null,day:'',loading:false,err:'',seq:0};
 function renderSportSwitch(){const el=document.getElementById('sportSwitch');if(!el)return;el.querySelectorAll('[data-sport]').forEach(b=>{const on=b.dataset.sport===state.sport;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false')});}
 function setSport(sport){
   if(sport!=='football'&&sport!=='basketball')return;if(state.sport===sport)return;
-  state.sport=sport;try{localStorage.setItem('skorhane.sport',sport)}catch(_){}
+  state.sport=sport;try{skStore.set('skorhane.sport',sport)}catch(_){}
   renderSportSwitch();
   if(sport==='basketball'){BB.data=null;BB.day='';render();loadBasketball(false);}else{render();load(false);}
 }
@@ -3026,7 +3051,7 @@ function writeMatchDetailCache(id,data){
     const entries=Object.entries(store).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,10);
     let encoded=JSON.stringify(Object.fromEntries(entries));
     while(encoded.length>1100000&&entries.length>1){entries.pop();encoded=JSON.stringify(Object.fromEntries(entries));}
-    if(encoded.length<=1100000)localStorage.setItem(MATCH_DETAIL_CACHE_KEY,encoded);
+    if(encoded.length<=1100000)skStore.set(MATCH_DETAIL_CACHE_KEY,encoded);
   }catch(_){}
   // IndexedDB is the durable copy; localStorage remains the instant synchronous fallback.
   void idbWriteMatchCache('match:'+String(id),data,savedAt);
@@ -3047,7 +3072,7 @@ function writeMatchExtra(kind,match,data){
     const entries=Object.entries(store).sort((a,b)=>(Number(b[1]&&b[1].savedAt)||0)-(Number(a[1]&&a[1].savedAt)||0)).slice(0,45);
     let encoded=JSON.stringify(Object.fromEntries(entries));
     while(encoded.length>600000&&entries.length>1){entries.pop();encoded=JSON.stringify(Object.fromEntries(entries));}
-    if(encoded.length<=600000)localStorage.setItem(MATCH_EXTRA_CACHE_KEY,encoded);
+    if(encoded.length<=600000)skStore.set(MATCH_EXTRA_CACHE_KEY,encoded);
   }catch(_){}
   void idbWriteMatchCache('extra:'+key,data,savedAt);
 }
@@ -3990,7 +4015,7 @@ function logGoalMismatch(match,reason,info){
   if(skGoalLogSeen.has(key))return;skGoalLogSeen.add(key);
   const row={t:new Date().toISOString(),id,home:match&&match.teams&&match.teams.home&&match.teams.home.name||'',away:match&&match.teams&&match.teams.away&&match.teams.away.name||'',reason,...info};
   try{console.warn('[gol-defteri] '+reason,row)}catch(_){}
-  try{const old=JSON.parse(localStorage.getItem('sk_goal_log:v1')||'[]');localStorage.setItem('sk_goal_log:v1',JSON.stringify([row,...(Array.isArray(old)?old:[])].slice(0,40)))}catch(_){}
+  try{const old=JSON.parse(localStorage.getItem('sk_goal_log:v1')||'[]');skStore.set('sk_goal_log:v1',JSON.stringify([row,...(Array.isArray(old)?old:[])].slice(0,40)))}catch(_){}
 }
 // Aynı golün ikinci kaydı mı? Aynı takım, en çok 2 dakika fark, aynı (ya da adsız / kısa adlı) oyuncu; iki kaydın da ham skoru varsa
 // skorun da aynı olması gerekir (aynı oyuncunun iki dakika arayla attığı iki gerçek golün ham skoru farklıdır, silinmez).
@@ -5649,7 +5674,9 @@ function iddaaSavePrematchSnapshot(m,data){
     const all=JSON.parse(localStorage.getItem(IDDAA_PREMATCH_CACHE_KEY)||'{}'),key=iddaaSnapshotMatchKey(m);
     all[key]={source:data.source||'iddaa',provider:data.provider||'OddsPapi',available:true,fixtureId:data.fixtureId||'',markets:data.markets,updatedAt:data.updatedAt||new Date().toISOString(),savedAt:Date.now(),expiresAt:Date.now()+3650*86400000};
     const sorted=Object.entries(all).sort((a,b)=>Number(b[1].savedAt||0)-Number(a[1].savedAt||0)).slice(0,250);
-    localStorage.setItem(IDDAA_PREMATCH_CACHE_KEY,JSON.stringify(Object.fromEntries(sorted)));
+    let text=JSON.stringify(Object.fromEntries(sorted));
+    while(text.length>700000&&sorted.length>1){sorted.length=Math.floor(sorted.length*.8);text=JSON.stringify(Object.fromEntries(sorted));}
+    skStore.set(IDDAA_PREMATCH_CACHE_KEY,text);
   }catch(_){}
 }
 function iddaaMarketCategories(market){
@@ -6016,7 +6043,7 @@ const pitchPhotoSrcCache=new Map();
 // Oyuncu fotoğraf adresleri kalıcı saklanır: aynı maç/takım ikinci kez açıldığında fotoğraflar anında gelir.
 (function(){
   try{const raw=JSON.parse(localStorage.getItem('sk_pps:v1')||'[]');if(Array.isArray(raw))raw.forEach(([k,v])=>{if(k&&/^https?:/.test(v))pitchPhotoSrcCache.set(k,v)})}catch(_){}
-  let t=0;const save=()=>{t=0;try{localStorage.setItem('sk_pps:v1',JSON.stringify([...pitchPhotoSrcCache.entries()].slice(-900)))}catch(_){}};
+  let t=0;const save=()=>{t=0;try{skStore.set('sk_pps:v1',JSON.stringify([...pitchPhotoSrcCache.entries()].slice(-900)))}catch(_){}};
   const set=pitchPhotoSrcCache.set.bind(pitchPhotoSrcCache);
   pitchPhotoSrcCache.set=function(k,v){const r=set(k,v);if(!t)t=setTimeout(save,1500);return r};
 })();
@@ -6969,7 +6996,7 @@ async function fetchStandingsWithFallback(code,season){
   }
 }
 function readStandingsPersist(key){try{const o=JSON.parse(localStorage.getItem('sk_mst:'+key)||'null');if(o&&o.v&&Date.now()-Number(o.t||0)<12*3600e3)return o;}catch(_){}return null}
-function writeStandingsPersist(key,v){try{localStorage.setItem('sk_mst:'+key,JSON.stringify({t:Date.now(),v}))}catch(_){}}
+function writeStandingsPersist(key,v){try{skStore.set('sk_mst:'+key,JSON.stringify({t:Date.now(),v}))}catch(_){}}
 // Maç açılır açılmaz puan durumu arka planda hazırlanır; sekme açıldığında veri bellekte/yerelde hazırdır.
 async function prefetchMatchStandings(view){
   if(!view||view.kind!=='match'||!view.data||view.stPrefetchStarted)return;
@@ -7903,8 +7930,8 @@ let FAVS=null,favsLoading=false;
 // Denetim: /favs hata nesnesi veya eksik alanlı yanıt döndürdüğünde FAVS.teams.find TypeError atıyor ve menü (☰) hiç açılmıyordu.
 function normalizeFavs(j){return {teams:Array.isArray(j&&j.teams)?j.teams:[],players:Array.isArray(j&&j.players)?j.players:[]}}
 let drawerOpen=false,drawerView='home';
-const currentLang=()=>localStorage.getItem('canliskor.language')||'tr';
-const currentTheme=()=>localStorage.getItem('canliskor.theme')||'dark';
+const currentLang=()=>skStore.get('canliskor.language')||'tr';
+const currentTheme=()=>skStore.get('canliskor.theme')||'dark';
 const currentSoundSetting=()=>soundsEnabled()?'on':'off';
 const LEAGUE_PNGS={'af-318':'https://media.api-sports.io/football/leagues/318.png','af-321':'https://media.api-sports.io/football/leagues/321.png','eng.1':'https://media.api-sports.io/football/leagues/39.png','esp.1':'https://media.api-sports.io/football/leagues/140.png','ger.1':'https://media.api-sports.io/football/leagues/78.png','ita.1':'https://media.api-sports.io/football/leagues/135.png','fra.1':'https://media.api-sports.io/football/leagues/61.png','tur.1':'https://media.api-sports.io/football/leagues/203.png','aut.1':'https://media.api-sports.io/football/leagues/218.png','aut.2':'https://media.api-sports.io/football/leagues/219.png','bel.1':'https://media.api-sports.io/football/leagues/144.png','bel.2':'https://media.api-sports.io/football/leagues/145.png','uefa.champions':'https://media.api-sports.io/football/leagues/2.png','uefa.europa':'https://media.api-sports.io/football/leagues/3.png','uefa.europa.conf':'https://media.api-sports.io/football/leagues/848.png','uefa.nations':'https://media.api-sports.io/football/leagues/5.png','uefa.euro':'https://media.api-sports.io/football/leagues/4.png','fifa.world':'https://media.api-sports.io/football/leagues/1.png','tur.cup':'https://media.api-sports.io/football/leagues/206.png','tur.2':'https://media.api-sports.io/football/leagues/204.png','eng.fa':'https://media.api-sports.io/football/leagues/45.png','eng.league_cup':'https://media.api-sports.io/football/leagues/48.png','esp.copa_del_rey':'https://media.api-sports.io/football/leagues/143.png','ita.coppa_italia':'https://media.api-sports.io/football/leagues/137.png','ger.dfb_pokal':'https://media.api-sports.io/football/leagues/81.png'};
 const LEAGUE_ID_PNGS={318:LEAGUE_PNGS['af-318'],321:LEAGUE_PNGS['af-321'],1:LEAGUE_PNGS['fifa.world'],2:LEAGUE_PNGS['uefa.champions'],3:LEAGUE_PNGS['uefa.europa'],4:LEAGUE_PNGS['uefa.euro'],5:LEAGUE_PNGS['uefa.nations'],39:LEAGUE_PNGS['eng.1'],61:LEAGUE_PNGS['fra.1'],78:LEAGUE_PNGS['ger.1'],135:LEAGUE_PNGS['ita.1'],140:LEAGUE_PNGS['esp.1'],203:LEAGUE_PNGS['tur.1'],218:LEAGUE_PNGS['aut.1'],219:LEAGUE_PNGS['aut.2'],144:LEAGUE_PNGS['bel.1'],145:LEAGUE_PNGS['bel.2'],848:LEAGUE_PNGS['uefa.europa.conf'],206:LEAGUE_PNGS['tur.cup'],204:LEAGUE_PNGS['tur.2'],45:LEAGUE_PNGS['eng.fa'],48:LEAGUE_PNGS['eng.league_cup'],143:LEAGUE_PNGS['esp.copa_del_rey'],137:LEAGUE_PNGS['ita.coppa_italia'],81:LEAGUE_PNGS['ger.dfb_pokal']};
@@ -7955,8 +7982,8 @@ function translateTree(root=document){
   const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=walk.nextNode())){if(!textOriginals.has(n))textOriginals.set(n,n.nodeValue);const original=textOriginals.get(n),translated=translateText(original);if(n.nodeValue!==translated)n.nodeValue=translated;}
   root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el=>{let saved=attrOriginals.get(el);if(!saved){saved={};for(const key of ['placeholder','title','aria-label'])if(el.hasAttribute(key))saved[key]=el.getAttribute(key);attrOriginals.set(el,saved)}for(const key of ['placeholder','title','aria-label'])if(saved[key]!==undefined){const translated=translateText(saved[key]);if(el.getAttribute(key)!==translated)el.setAttribute(key,translated)}});
 }
-function applyLanguage(lang){localStorage.setItem('canliskor.language',lang==='en'?'en':'tr');document.documentElement.lang=lang==='en'?'en':'tr';translateTree();if(drawerOpen)renderDrawer();}
-function applyTheme(theme){const value=theme==='light'?'light':'dark';localStorage.setItem('canliskor.theme',value);document.body.classList.toggle('light',value==='light');}
+function applyLanguage(lang){skStore.set('canliskor.language',lang==='en'?'en':'tr');document.documentElement.lang=lang==='en'?'en':'tr';translateTree();if(drawerOpen)renderDrawer();}
+function applyTheme(theme){const value=theme==='light'?'light':'dark';skStore.set('canliskor.theme',value);document.body.classList.toggle('light',value==='light');}
 function openDrawer(){drawerOpen=true;drawerView='home';$('#drawerBackdrop').hidden=false;document.body.classList.add('drawer-open');requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));renderDrawer();if(!FAVS&&!favsLoading){favsLoading=true;api('/favs').then(j=>{FAVS=normalizeFavs(j);if(drawerOpen&&drawerView==='home')renderDrawer()}).catch(()=>{}).finally(()=>{favsLoading=false})}loadLeagueLogos()}
 window.__skRefreshDrawer=()=>{if(typeof drawerOpen!=='undefined'&&drawerOpen)renderDrawer()};
 function closeDrawer(){const back=$('#drawerBackdrop');if(!drawerOpen)return;drawerOpen=false;back.classList.remove('open');document.body.classList.remove('drawer-open');setTimeout(()=>{if(!drawerOpen)back.hidden=true},290)}
@@ -8021,7 +8048,7 @@ function runMatchSimulation(){
   out.innerHTML=`${esc(home)} ${gh} : ${ga} ${esc(away)}<small>Rastgele simülasyon sonucu</small>`;
 }
 let LEAGUE_LOGOS=(()=>{try{return {...JSON.parse(localStorage.leagueLogos||'{}'),...LEAGUE_PNGS}}catch(_){return {...LEAGUE_PNGS}}})(),leagueLogoLoading=false,leagueLogoLoaded=false,leagueLogoRounds=0;
-function loadLeagueLogos(){if(leagueLogoLoaded||leagueLogoLoading)return;leagueLogoLoading=true;api('/league-logos?v=12').then(j=>{LEAGUE_LOGOS={...LEAGUE_LOGOS,...Object.fromEntries((j.logos||[]).filter(x=>x.logo).map(x=>[x.code,x.logo])),...LEAGUE_PNGS};try{localStorage.leagueLogos=JSON.stringify(LEAGUE_LOGOS)}catch(_){}if(j&&j.pending>0&&(leagueLogoRounds=(typeof leagueLogoRounds==='number'?leagueLogoRounds:0)+1)<8)setTimeout(()=>{leagueLogoLoaded=false;loadLeagueLogos()},1500);else leagueLogoLoaded=true;if(drawerOpen)renderDrawer();if(cur&&cur.kind==='league')renderCur();else if(cur&&cur.kind==='search'&&cur.type==='league')renderSearch();else if(!sheetOpen)render()}).catch(()=>{leagueLogoLoaded=false}).finally(()=>{leagueLogoLoading=false})}
+function loadLeagueLogos(){if(leagueLogoLoaded||leagueLogoLoading)return;leagueLogoLoading=true;api('/league-logos?v=12').then(j=>{LEAGUE_LOGOS={...LEAGUE_LOGOS,...Object.fromEntries((j.logos||[]).filter(x=>x.logo).map(x=>[x.code,x.logo])),...LEAGUE_PNGS};try{skStore.set('leagueLogos',JSON.stringify(LEAGUE_LOGOS))}catch(_){}if(j&&j.pending>0&&(leagueLogoRounds=(typeof leagueLogoRounds==='number'?leagueLogoRounds:0)+1)<8)setTimeout(()=>{leagueLogoLoaded=false;loadLeagueLogos()},1500);else leagueLogoLoaded=true;if(drawerOpen)renderDrawer();if(cur&&cur.kind==='league')renderCur();else if(cur&&cur.kind==='search'&&cur.type==='league')renderSearch();else if(!sheetOpen)render()}).catch(()=>{leagueLogoLoaded=false}).finally(()=>{leagueLogoLoading=false})}
 function leagueSearchLogoSources(item){const code=String(item.code||'').trim();const af=String(item.af||(code.match(/^af-(\d+)$/i)||[])[1]||'');const afId=af;const byId=LEAGUE_ID_PNGS[Number(afId)]||'';const espn=code&&!/^af-\d+$/i.test(code)?'https://a.espncdn.com/i/leaguelogos/soccer/500/'+encodeURIComponent(code.toLowerCase())+'.png':'';const candidates=[item.logo,item.apiLogo,item.badge,item.logoCandidates,byId,afId?'https://media.api-sports.io/football/leagues/'+encodeURIComponent(afId)+'.png':'',LEAGUE_PNGS[code],LEAGUE_LOGOS[code],LEAGUE_LOGOS[afId],espn].flat(Infinity);return photoList(candidates);}
 function openMenu(){
   showSheet();cur={kind:'menu',prev:null};renderMenu();
@@ -8046,7 +8073,7 @@ function teamKey(m,side){
 function currentTeamSeason(){const d=new Date();return d.getMonth()>=6?d.getFullYear():d.getFullYear()-1;}
 function teamSnapKey(my,season){return 'sk_tm:v1:'+String(my.id&&String(my.id).startsWith('t_')?my.id:'')+'|'+String(my.code||'')+'|'+String(my.raw||my.name||'').toLowerCase()+'|'+season}
 function teamSnapRead(my,season){try{const v=JSON.parse(localStorage.getItem(teamSnapKey(my,season))||'null');return v&&v.d&&Date.now()-v.t<7*864e5?v.d:null}catch(_){return null}}
-function teamSnapWrite(my,season,j){try{if(!j||!j.team)return;const str=JSON.stringify({t:Date.now(),d:j});if(str.length>450000)return;localStorage.setItem(teamSnapKey(my,season),str)}catch(_){try{Object.keys(localStorage).filter(k=>k.startsWith('sk_tm:v1:')).slice(0,20).forEach(k=>localStorage.removeItem(k))}catch(__){}}}
+function teamSnapWrite(my,season,j){try{if(!j||!j.team)return;const str=JSON.stringify({t:Date.now(),d:j});if(str.length>450000)return;skStore.set(teamSnapKey(my,season),str)}catch(_){}}
 function renderTeamSeasonSummaryHTML(my){
   const ts=my.teamSeason,num=(v,d=0)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
   const seasonLabel=isCalendarSeasonLeague(my.code)?String(my.season):String(my.season)+'/'+String(Number(my.season)+1);
@@ -8155,7 +8182,7 @@ const TEAM_FAV_KEY='skorhane.teamFavorites.v1';
 function readTeamFavorites(){try{const v=JSON.parse(localStorage.getItem(TEAM_FAV_KEY)||'[]');return Array.isArray(v)?v:[]}catch(_){return []}}
 function isTeamFavorite(name){const key=pitchClientTeamKey(name);return readTeamFavorites().includes(key)}
 function readTeamFavoriteNames(){try{const rows=JSON.parse(localStorage.getItem('skorhane.teamFavoriteNames.v1')||'[]');return Array.isArray(rows)?rows:[]}catch(_){return []}}
-function toggleTeamFavorite(name){const key=pitchClientTeamKey(name),list=readTeamFavorites(),next=list.includes(key)?list.filter(x=>x!==key):[...list,key];try{localStorage.setItem(TEAM_FAV_KEY,JSON.stringify(next));const names=readTeamFavoriteNames(),filtered=names.filter(x=>pitchClientTeamKey(x.name||x)!==key);if(!list.includes(key))filtered.push({name:String(name||'').trim(),key});localStorage.setItem('skorhane.teamFavoriteNames.v1',JSON.stringify(filtered))}catch(_){}if(cur&&cur.kind==='team')renderTeam()}
+function toggleTeamFavorite(name){const key=pitchClientTeamKey(name),list=readTeamFavorites(),next=list.includes(key)?list.filter(x=>x!==key):[...list,key];try{skStore.set(TEAM_FAV_KEY,JSON.stringify(next));const names=readTeamFavoriteNames(),filtered=names.filter(x=>pitchClientTeamKey(x.name||x)!==key);if(!list.includes(key))filtered.push({name:String(name||'').trim(),key});skStore.set('skorhane.teamFavoriteNames.v1',JSON.stringify(filtered))}catch(_){}if(cur&&cur.kind==='team')renderTeam()}
 function openTeam(key){
   stopPitchLiveStream(cur);
   let a;try{a=JSON.parse(key)}catch(_){return}
@@ -9519,7 +9546,7 @@ function togglePlayerFavorite(item){
   if(!item)return;
   const saved=dedupePlayerFavorites(readPlayerFavorites()),id=playerFavoriteId(item),probe={...item,id},exists=saved.some(row=>samePlayerFavorite(row,probe));
   const next=exists?saved.filter(row=>!samePlayerFavorite(row,probe)):[...saved,{id,name:item.name||'',team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||'',tm:item.tm||'',af:item.af||'',espn:item.espn||'',tsdb:item.tsdb||'',slug:item.slug||'',wiki:item.wiki||''}];
-  try{localStorage.setItem(PLAYER_FAV_STORAGE_KEY,JSON.stringify(next))}catch(_){}
+  try{skStore.set(PLAYER_FAV_STORAGE_KEY,JSON.stringify(next))}catch(_){}
   if(window.__skScheduleCloud)window.__skScheduleCloud();
   if(cur&&cur.kind==='player')renderPlayer();
   if(cur&&cur.kind==='search')renderSearch();
@@ -9569,7 +9596,7 @@ const SEARCH_SHOWCASE_STORE_KEY='skorhane.searchShowcase.v1';
 function persistSearchShowcase(){
   try{
     const players=[...SEARCH_SHOWCASE_PLAYER_CACHE.entries()],entities=[...SEARCH_SHOWCASE_ENTITY_CACHE.entries()];
-    localStorage.setItem(SEARCH_SHOWCASE_STORE_KEY,JSON.stringify({t:Date.now(),players,entities}));
+    skStore.set(SEARCH_SHOWCASE_STORE_KEY,JSON.stringify({t:Date.now(),players,entities}));
   }catch(_){}
 }
 function restoreSearchShowcase(){
@@ -9633,7 +9660,7 @@ async function loadSearchShowcasePlayers(view){
 async function prefetchSearchShowcase(){
   if(typeof skQuotaSaving==='function'&&skQuotaSaving())return;
   // Ana ekran istekleriyle yarışmasın: en fazla 12 saatte bir denenir (sonuç alınamayan isimler her açılışta tekrar istenmez).
-  try{const k='skorhane.searchShowcase.tried',t=Number(localStorage.getItem(k)||0);if(Date.now()-t<12*3600e3)return;localStorage.setItem(k,String(Date.now()))}catch(_){}
+  try{const k='skorhane.searchShowcase.tried',t=Number(localStorage.getItem(k)||0);if(Date.now()-t<12*3600e3)return;skStore.set(k,String(Date.now()))}catch(_){}
   // Arama ekranı açılmadan önce örnek futbolcu/teknik direktör/takım verileri arka planda hazırlanır.
   const jobs=[];
   for(const name of SEARCH_EXAMPLES.player){
@@ -10088,7 +10115,7 @@ function rememberSearch(type,it){
   if(!small.photo&&Array.isArray(it.photos)&&typeof it.photos[0]==='string')small.photo=it.photos[0];
   const key=type+':'+searchShowcaseNameKey(small.name);
   const next=[{t:type,it:small,at:Date.now()},...readRecentSearches().filter(x=>x.t+':'+searchShowcaseNameKey(x.it.name)!==key)].slice(0,10);
-  try{localStorage.setItem(SEARCH_RECENT_KEY,JSON.stringify(next))}catch(_){}
+  try{skStore.set(SEARCH_RECENT_KEY,JSON.stringify(next))}catch(_){}
 }
 const SEARCH_TYPE_LABEL={player:'Futbolcu',team:'Takım',league:'Lig',coach:'Teknik direktör',referee:'Hakem',basketball:'Basketbolcu'};
 function searchRecentHTML(){
@@ -12412,7 +12439,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('change',e=>{
   const theme=e.target.closest('#themeSelect');if(theme){applyTheme(theme.value);return}
   const lang=e.target.closest('#languageSelect');if(lang){applyLanguage(lang.value);return}
-  const sound=e.target.closest('#soundSelect');if(sound){localStorage.setItem('canliskor.soundEffects',sound.value==='off'?'off':'on');return}
+  const sound=e.target.closest('#soundSelect');if(sound){skStore.set('canliskor.soundEffects',sound.value==='off'?'off':'on');return}
   const notifTime=e.target.closest('[data-notif-time]');
   if(notifTime){
     const prefs=getNotificationPreferences(),key=notifTime.dataset.notifTime;
@@ -12525,7 +12552,7 @@ document.addEventListener('click',e=>{
   const id=String(mf.dataset.id);
   if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}
   else{state.favs.add(id);const match=state.data.find(m=>String(m.fixture.id)===id);if(match){favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match));if(window.SKAUTH){SKAUTH.noteFav('team',match.teams.home.name);SKAUTH.noteFav('team',match.teams.away.name);SKAUTH.noteFav('league',leagueFavKey(match.league))}}}
-  try{localStorage.favs=JSON.stringify([...state.favs])}catch(_){}
+  try{skStore.set('favs',JSON.stringify([...state.favs]))}catch(_){}
   render();
 },true);
 document.addEventListener('click',e=>{
@@ -12560,7 +12587,7 @@ document.addEventListener('click',e=>{
   }
   const matchIddaaTab=e.target.closest('[data-match-iddaa-tab]');if(matchIddaaTab&&cur&&cur.kind==='match'){cur.matchIddaaCategory=matchIddaaTab.dataset.matchIddaaTab||'all';renderMatch();return}
   const matchIddaaCollapse=e.target.closest('[data-match-iddaa-collapse]');if(matchIddaaCollapse){const market=matchIddaaCollapse.closest('.match-iddaa-market');if(market){market.classList.toggle('collapsed');matchIddaaCollapse.textContent=market.classList.contains('collapsed')?'⌄':'⌃';}return}
-  const playerSearchStar=e.target.closest('[data-player-search-star]');if(playerSearchStar&&cur&&cur.kind==='search'&&cur.items){const item=cur.items[Number(playerSearchStar.dataset.playerSearchStar)];if(item){const key='skorhane_player_favorites_v1';let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||'[]')}catch(_){}const id=String(item.af||item.espn||item.tsdb||item.name);const exists=saved.some(x=>String(x.id)===id);saved=exists?saved.filter(x=>String(x.id)!==id):[...saved,{id,name:item.name,team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||''}];localStorage.setItem(key,JSON.stringify(saved));playerSearchStar.classList.toggle('saved',!exists);playerSearchStar.textContent=exists?'☆':'★';playerSearchStar.setAttribute('aria-label',exists?'Favorilerden çıkar':'Favorilerden çıkar');}return}
+  const playerSearchStar=e.target.closest('[data-player-search-star]');if(playerSearchStar&&cur&&cur.kind==='search'&&cur.items){const item=cur.items[Number(playerSearchStar.dataset.playerSearchStar)];if(item){const key='skorhane_player_favorites_v1';let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||'[]')}catch(_){}const id=String(item.af||item.espn||item.tsdb||item.name);const exists=saved.some(x=>String(x.id)===id);saved=exists?saved.filter(x=>String(x.id)!==id):[...saved,{id,name:item.name,team:item.team||'',photo:(item.photos&&item.photos[0])||item.logo||item.photo||''}];skStore.set(key,JSON.stringify(saved));playerSearchStar.classList.toggle('saved',!exists);playerSearchStar.textContent=exists?'☆':'★';playerSearchStar.setAttribute('aria-label',exists?'Favorilerden çıkar':'Favorilerden çıkar');}return}
   const hubPage=e.target.closest('[data-hub-page]');if(hubPage&&cur&&cur.kind==='hub'){openHub(hubPage.dataset.hubPage);return}
   const hubOpen=e.target.closest('[data-hub-open]');if(hubOpen&&cur&&cur.kind==='hub'){if(hubOpen.dataset.hubOpen==='archive')openArchive();return}
   const hubNt=e.target.closest('[data-hub-nt]');if(hubNt&&cur&&cur.kind==='hub'){openNationalTeam(hubNt.dataset.hubNt);return}
@@ -12632,7 +12659,7 @@ document.addEventListener('click',e=>{
   if(da){const action=da.dataset.drawerAction;if(action==='notifications'){openNotificationCenter()}else if(action==='settings'){drawerView='settings';renderDrawer()}else if(action==='profile'){drawerView='profile';renderDrawer()}else if(action==='simulate'){drawerView='simulate';renderDrawer()}else if(action==='syshealth'){drawerView='syshealth';renderDrawer();skHealthLoad(false)}else if(action==='back'){drawerView=(drawerView==='notifications'||drawerView==='syshealth')?'settings':'home';renderDrawer()}else if(action==='scouting'){closeDrawer();openScouting()}else if(action==='discover'){closeDrawer();if(window.SKDISCOVER)window.SKDISCOVER.open()}else if(action==='games'){closeDrawer();if(window.SKGAMES)window.SKGAMES.open()}else if(action==='archive'){closeDrawer();openArchive()}else if(action==='hub'){closeDrawer();openHub('home')}else if(action==='uefa'||action==='fifa'||action==='media'){closeDrawer();openHub(action)}else if(action==='skai'){closeDrawer();const trigger=$('#skAiMatchOpen');if(trigger)trigger.click()}return}
   if(e.target.closest('#simRun')){runMatchSimulation();return}
   const f=e.target.closest('.fav');
-  if(f){const id=String(f.dataset.id);if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}else{state.favs.add(id);const match=state.data.find(m=>String(m.fixture.id)===id);if(match)favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match))}localStorage.favs=JSON.stringify([...state.favs]);render();return}
+  if(f){const id=String(f.dataset.id);if(state.favs.has(id)){state.favs.delete(id);favoriteSoundSnapshots.delete(id)}else{state.favs.add(id);const match=state.data.find(m=>String(m.fixture.id)===id);if(match)favoriteSoundSnapshots.set(id,makeFavoriteSnapshot(match))}skStore.set('favs',JSON.stringify([...state.favs]));render();return}
   const standingsRetry=e.target.closest('[data-match-standings-retry]');
   if(standingsRetry&&cur&&cur.kind==='match'){cur.matchStErr='';cur.matchStLoadedKey='';cur.matchStAttempts=0;loadMatchStandings();return}
   const playerBack=e.target.closest('[data-match-player-back]');
@@ -13356,7 +13383,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const THREAD_KEY='skorhane.ai.activeThread.v1';
   const byId=id=>document.getElementById(id);
   const overlay=byId('skAiOverlay'),messagesEl=byId('skAiMessages'),inputEl=byId('skAiInput');
-  let token=localStorage.getItem(TOKEN_KEY)||'',conversationId='',scopeKey='',busy=false,pendingImage=null,answerLength='auto',memoryEnabled=false;
+  let token=skStore.get(TOKEN_KEY)||'',conversationId='',scopeKey='',busy=false,pendingImage=null,answerLength='auto',memoryEnabled=false;
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const format=(s,sources=[])=>{
     const value=String(s==null?'':s);
@@ -13591,7 +13618,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
   const ensureSession=async()=>{
     const data=await api('session');
     if(!data.session_token)throw new Error('AI oturumu başlatılamadı.');
-    token=data.session_token;localStorage.setItem(TOKEN_KEY,token);
+    token=data.session_token;skStore.set(TOKEN_KEY,token);
   };
   const scrollBottom=()=>{messagesEl.scrollTop=messagesEl.scrollHeight};
   const setError=message=>{
@@ -13716,7 +13743,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       title:ctx?ctx.label+' analizi':'Yeni sohbet'
     });
     conversationId=String(created.conversation.id);scopeKey=nextScope;
-    localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+    skStore.set(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
   };
   const loadMessages=async()=>{
     messagesEl.innerHTML='';
@@ -13724,10 +13751,19 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       const result=await api('messages',{conversation_id:conversationId});
       const rows=Array.isArray(result.messages)?result.messages:[];
       if(!rows.length){renderEmpty();return}
-      rows.forEach(row=>{
-        const meta=row.metadata&&typeof row.metadata==='object'?row.metadata:{};
-        renderMessage(row.role,row.content,{id:row.id,followups:meta.followups,confidence:meta.confidence,sources:meta.sources,generated_at:meta.generated_at,created_at:row.created_at});
-      });
+      // Madde 12: çok uzun sohbette yalnız son 60 mesaj çizilir; eskiler istenince eklenir (geçmişin tamamı sunucuda durur).
+      const draw=from=>{
+        messagesEl.innerHTML='';
+        rows.slice(from).forEach(row=>{
+          const meta=row.metadata&&typeof row.metadata==='object'?row.metadata:{};
+          renderMessage(row.role,row.content,{id:row.id,followups:meta.followups,confidence:meta.confidence,sources:meta.sources,generated_at:meta.generated_at,created_at:row.created_at});
+        });
+        if(from>0){
+          const more=document.createElement('button');more.type='button';more.className='sk-ai-chip sk-ai-older';more.textContent='Önceki '+from+' mesajı göster';
+          more.addEventListener('click',()=>{draw(Math.max(0,from-60));messagesEl.scrollTop=0});messagesEl.prepend(more);
+        }
+      };
+      draw(Math.max(0,rows.length-60));
     }catch(error){
       if(error.status===404){await newThread();renderEmpty();return}
       renderEmpty();setError(error.message)
@@ -13811,7 +13847,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
       renderMessage('assistant',result.reply,{id:result.assistant_message_id,followups:result.followups,confidence:result.confidence,sources:result.sources,generated_at:result.generated_at});
       if(result.conversation_id&&result.conversation_id!==conversationId){
         conversationId=result.conversation_id;
-        localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+        skStore.set(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
       }
     }catch(error){
       const wait=byId('skAiTyping');if(wait)wait.remove();
@@ -13871,7 +13907,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     loadConversation:async(id,scope)=>{
       conversationId=String(id||'');
       scopeKey=String(scope||'main');
-      localStorage.setItem(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
+      skStore.set(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey}));
       overlay.hidden=false;overlay.setAttribute('aria-hidden','false');
       await loadMessages();
     }
@@ -14140,7 +14176,7 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
     players.addEventListener('pointerup',event=>{if(drag&&event.pointerId===drag.pointerId)drag=null});
     players.addEventListener('pointercancel',()=>{drag=null});
     $('#skTacSave',body).addEventListener('click',()=>{
-      try{localStorage.setItem(key,JSON.stringify({formation:stateT.formation,names:stateT.names,positions:stateT.positions,saved_at:new Date().toISOString()}));$('#skTacSave',body).textContent='Kaydedildi ✓'}catch(_){alert('Taktik bu cihazda kaydedilemedi. Depolama alanını kontrol et.')}
+      try{skStore.set(key,JSON.stringify({formation:stateT.formation,names:stateT.names,positions:stateT.positions,saved_at:new Date().toISOString()}));$('#skTacSave',body).textContent='Kaydedildi ✓'}catch(_){alert('Taktik bu cihazda kaydedilemedi. Depolama alanını kontrol et.')}
     });
     $('#skTacAsk',body).addEventListener('click',()=>{
       const data={formation:stateT.formation,players:stateT.names.map((name,i)=>({name,role:formations[stateT.formation][i][0],x:stateT.positions[i].x,y:stateT.positions[i].y})),team:ctx.label};
@@ -14682,7 +14718,7 @@ const SESSION_KEY='skorhane.auth.v1',GUEST_KEY='skorhane.guest.v1',USAGE_KEY='sk
 const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(_){return d}};
-const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
+const write=(k,v)=>{try{skStore.set(k,JSON.stringify(v))}catch(_){}};
 let session=read(SESSION_KEY,null),mode='login',busy=false,view='main';
 const TR_ERR=[[/invalid login credentials/i,'E-posta veya şifre hatalı.'],[/email not confirmed/i,'E-posta adresin henüz doğrulanmadı. Gelen kutundaki bağlantıya tıkla.'],[/already registered|already been registered|user already/i,'Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene.'],[/password should be at least|weak.?password|at least 6/i,'Şifre en az 6 karakter olmalı.'],[/valid email|invalid email|unable to validate email/i,'Geçerli bir e-posta adresi gir.'],[/rate limit|too many/i,'Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.'],[/provider is not enabled|unsupported provider/i,'Google girişi henüz etkinleştirilmemiş. E-posta ile devam edebilirsin.'],[/network|failed to fetch/i,'İnternet bağlantısı kurulamadı.']];
 const trErr=m=>{const t=String(m||'');for(const [re,msg] of TR_ERR)if(re.test(t))return msg;return t||'Bir hata oluştu.'};
@@ -14909,7 +14945,7 @@ window.SKAUTH={
       else if(act==='login'){closeDrawerSafe();openAuth();setMode('login')}
       else if(act==='logout'){await signOut();closeDrawerSafe()}
       else if(act==='rmPhoto'){try{if(user()){const token=await freshToken();if(token){const m={...meta()};delete m.avatar_data;const u=await call('/auth/v1/user',{method:'PUT',body:{data:{...m,avatar_data:null}},token});session.user=u;write(SESSION_KEY,session);}}else{const l=read(SK_LOCAL_PROFILE_KEY,{});delete l.avatar;write(SK_LOCAL_PROFILE_KEY,l);}}catch(_){}window.renderDrawer()}
-      else if(act==='rmPlayer'){const id=b.dataset.id,list=readPlayerFavorites().filter(r=>String(r.id)!==String(id));try{localStorage.setItem(PLAYER_FAV_STORAGE_KEY,JSON.stringify(list))}catch(_){}scheduleCloud();window.renderDrawer()}
+      else if(act==='rmPlayer'){const id=b.dataset.id,list=readPlayerFavorites().filter(r=>String(r.id)!==String(id));try{skStore.set(PLAYER_FAV_STORAGE_KEY,JSON.stringify(list))}catch(_){}scheduleCloud();window.renderDrawer()}
       else if(act==='rmLeague'){removeFavLeagueKey(b.dataset.key);saveFavLeagues();scheduleCloud();render();window.renderDrawer()}
       else if(act==='addLeague'){view='addLeague';window.renderDrawer()}
       else if(act==='addPlayer'){skPlItems=[];view='addPlayer';window.renderDrawer()}
@@ -14949,7 +14985,7 @@ function pullCloud(){
     if(Array.isArray(sk.favPlayers)&&typeof readPlayerFavorites==='function'){
       const have=readPlayerFavorites();
       const merged=typeof dedupePlayerFavorites==='function'?dedupePlayerFavorites([...have,...sk.favPlayers]):have;
-      localStorage.setItem(PLAYER_FAV_STORAGE_KEY,JSON.stringify(merged));
+      skStore.set(PLAYER_FAV_STORAGE_KEY,JSON.stringify(merged));
     }
     if(sk.stats){const cur=read(STATS_KEY,{league:{},team:{}});for(const kind of ['league','team'])for(const [k,v] of Object.entries(sk.stats[kind]||{}))cur[kind][k]=Math.max(cur[kind][k]||0,v);write(STATS_KEY,cur)}
     const u=read(USAGE_KEY,{seconds:0,days:{}});if((sk.usage||0)>u.seconds){u.seconds=sk.usage;write(USAGE_KEY,u)}
@@ -16434,7 +16470,7 @@ function skHealthHTML(){
 async function skHealthLoad(force){
   const input=document.getElementById('skhToken');let tok=input?input.value.trim():skHealthToken();
   if(!tok){skHealthState={loading:false,data:null,error:''};if(drawerOpen&&drawerView==='syshealth')renderDrawer();return}
-  try{localStorage.setItem('sk_admin_token',tok)}catch(_){}
+  try{skStore.set('sk_admin_token',tok)}catch(_){}
   skHealthState={loading:true,data:skHealthState.data,error:''};if(drawerOpen&&drawerView==='syshealth')renderDrawer();
   try{
     const r=await fetch(WORKER_URL+'/admin/health',{headers:{'x-admin-token':tok},cache:'no-store',signal:AbortSignal.timeout(20000)});
