@@ -1,8 +1,9 @@
 name: Sync Transfermarkt Competition Champions
 
 on:
-  schedule:
-    - cron: "20 3 * * 0"
+  # Madde 11 (22 Ara): zamanlama kapatıldı. Yeni veri kuralı kazıma gerektiren kaynakların kullanılmasını yasaklıyor;
+  # bu iş Transfermarkt sayfalarını okur.
+  # Mevcut şampiyon kayıtları duruyor; el ile çalıştırma açık.
   # Boş yarışma listesi hatası düzeltildiğinde şampiyon verisi ilk kez otomatik yüklensin.
   push:
     branches:
