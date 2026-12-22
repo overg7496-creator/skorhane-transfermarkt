@@ -98,7 +98,7 @@ class BasketballAndSearchUiTests(unittest.TestCase):
             self.assertIn("teamQid=Q100", r["playerCall"])
             self.assertTrue(r["verified"])
             self.assertEqual(r["matchKind"], "bbmatch")
-            self.assertEqual(r["quarters"], ["", "1. Ç", "2. Ç", "3. Ç", "4. Ç", "T"])
+            self.assertEqual(r["quarters"], ["", "1. P", "2. P", "3. P", "4. P", "T"])
             self.assertEqual(r["qRow"][1:], ["22", "18", "14", "26", "80"])
             self.assertIn("bulunamadı", r["unmatchedMsg"])
             for k in ("teamOverflow", "squadOverflow", "matchOverflow", "pageOverflow"):

@@ -304,8 +304,11 @@ async function crawl(page, base, label) {
 
   // 9) BASKETBOL
   await step('basketball', 'liste', '#list', click('#sportSwitch [data-sport="basketball"]'));
-  const bb = await page.$eval('#list [data-bbm], #list .m[data-m]', e => e.dataset.bbm || e.dataset.m).catch(() => '');
-  if (bb) { await step('basketball', 'maç', '#shBody', click(`#list [data-bbm="${bb}"], #list .m[data-m="${bb}"]`)); await closeAll(); }
+  // Eski seçici ([data-bbm]) hiçbir satıra uymuyordu; maç ve takım adımları hiç çalışmıyordu (22 Ara).
+  if (await page.$('#list .bb-row .bb-st')) {
+    await step('basketball', 'maç', '#shBody', click('#list .bb-row .bb-st')); await closeAll();
+    await step('basketball', 'takım', '#shBody', click('#list .bb-row .bb-tn')); await closeAll();
+  }
   await page.locator('#sportSwitch [data-sport="football"]').click().catch(() => {});
   return steps;
 }
