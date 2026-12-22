@@ -29,6 +29,16 @@ class CpuReportTests(unittest.TestCase):
         self.assertNotIn('"operator": "p50"', src)  # API p50 kabul etmiyor (canlı 400); median kullanılır
         self.assertIn('"operator": "median"', src)
 
+    def test_worker_and_hub_are_reported_separately(self):
+        src = (ROOT / "scripts" / "worker_cpu_report.py").read_text(encoding="utf-8")
+        self.assertIn('"$workers.executionModel"', src)
+        self.assertIn('("stateless", "Worker (10 ms sınırı): yol bazında")', src)
+        self.assertIn('("durableObject", "Merkez nesnesi (çağrı başına 30 sn): yol bazında")', src)
+        for name in ("durableObjectsInvocationsAdaptiveGroups", "durableObjectsPeriodicGroups", "durableObjectsSqlStorageGroups"):
+            self.assertIn(name, src)
+        wf = (ROOT / ".github" / "workflows" / "worker-cpu-metrics.yml").read_text(encoding="utf-8")
+        self.assertIn("MINUTES: ${{ github.event.inputs.minutes }}", wf)
+
 
 if __name__ == "__main__":
     unittest.main()

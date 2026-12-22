@@ -23,7 +23,7 @@ class TeamNormCpuTests(unittest.TestCase):
         self.assertIn("const TEAM_VARIANTS_MEMO = new Map();", s)
         self.assertIn("const old=unique[i],oldDate=uniqueDates[i];", s)
         self.assertIn('const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + date.replace(/-/g, "")', s)
-        self.assertIn("await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env)]);", s)
+        self.assertIn("await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env), hubQuotaHistory(env), hubPlace(env)]);", s)
 
 
 class PitchMatchSlimTests(unittest.TestCase):

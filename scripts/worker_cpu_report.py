@@ -4,12 +4,17 @@
 2) Workers Observability (Workers Logs) sorgu API'si: yol ve tetikleyici (fetch/scheduled) bazında olay sayısı, CPU p50/p99/en çok,
    ve sonucu "ok" olmayan (exceededCpu vb.) çağrılar. wrangler tail KULLANILMAZ; günlük içeriği değil, yalnız toplu sayılar okunur.
 Anahtar çıktıya yazılmaz. Ücretsiz plan: Workers Logs günde 0,5 GB alır, sınırda kayıt almayı durdurur (ücret çıkmaz).
+22 Ara (Madde 1-kota): Worker çağrıları (10 ms işlemci sınırı) ile merkez nesnesinin (Durable Object, çağrı başına 30 sn) çağrıları ayrı
+tablolanır; nesnenin günlük ücretsiz kullanımı (istek, GB-sn, satır) Cloudflare'in kendi sayaçlarından okunur. MINUTES verilirse yalnız
+son o kadar dakika ölçülür (yayından sonrasını ayırmak için).
 """
 import datetime, json, os, re, sys, urllib.request
 
 TOKEN = os.environ.get("CF_TOKEN", "")
 ACCOUNT = os.environ.get("CF_ACCOUNT", "")
 HOURS = max(1, min(24 * 7, int(os.environ.get("HOURS") or "24")))
+MINUTES = max(0, min(1440, int(os.environ.get("MINUTES") or "0")))
+WINDOW = f"son {MINUTES} dakika" if MINUTES else f"son {HOURS} saat"
 SCRIPT = "skor3"
 
 
@@ -38,12 +43,12 @@ def norm_path(p):
 
 def graphql(now, frm):
     hours = min(HOURS, 24)
-    frm = now - datetime.timedelta(hours=hours)
+    frm = now - (datetime.timedelta(minutes=MINUTES) if MINUTES else datetime.timedelta(hours=hours))
     q = """query($a:string!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){
       workersInvocationsAdaptive(limit:50,filter:{scriptName:"skor3",datetime_geq:$f,datetime_leq:$t},orderBy:[sum_requests_DESC]){
         sum{requests subrequests errors} quantiles{cpuTimeP50 cpuTimeP90 cpuTimeP99 cpuTimeP999 wallTimeP50 wallTimeP99} dimensions{status}}}}}"""
     data, err = post("https://api.cloudflare.com/client/v4/graphql", {"query": q, "variables": {"a": ACCOUNT, "f": frm.isoformat().replace("+00:00", "Z"), "t": now.isoformat().replace("+00:00", "Z")}})
-    lines = [f"## skor3 – durum bazında, son {hours} saat ({frm:%Y-%m-%d %H:%M} – {now:%H:%M} UTC)", ""]
+    lines = [f"## skor3 – durum bazında, {WINDOW} ({frm:%Y-%m-%d %H:%M} – {now:%H:%M} UTC)", ""]
     if err or (data and data.get("errors")):
         return lines + ["GraphQL hatası: " + (err or json.dumps(data["errors"])[:400])]
     lines += ["| durum | istek | alt istek/istek | CPU p50 ms | CPU p90 ms | CPU p99 ms | CPU p99.9 ms | duvar p50 ms |", "|---|---|---|---|---|---|---|---|"]
@@ -55,12 +60,42 @@ def graphql(now, frm):
     return lines
 
 
+def durable(now):
+    """Merkez nesnesinin ücretsiz sınırlara göre gerçek kullanımı (Cloudflare'in faturalama sayaçları; UTC günü)."""
+    day = now.replace(hour=0, minute=0, second=0)
+    out = [f"## Merkez nesnesi (Durable Object) – bugün ({day:%Y-%m-%d} 00:00 – {now:%H:%M} UTC)", ""]
+    v = {"a": ACCOUNT, "f": day.isoformat().replace("+00:00", "Z"), "t": now.isoformat().replace("+00:00", "Z")}
+
+    def q(name, body):
+        text = "query($a:string!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){" + name + "(limit:100,filter:{datetime_geq:$f,datetime_leq:$t})" + body + "}}}"
+        data, err = post("https://api.cloudflare.com/client/v4/graphql", {"query": text, "variables": v})
+        if err or (data and data.get("errors")):
+            return None, err or json.dumps(data["errors"])[:300]
+        return data["data"]["viewer"]["accounts"][0][name], None
+    rows, err = q("durableObjectsInvocationsAdaptiveGroups", "{sum{requests errors} quantiles{wallTimeP50 wallTimeP99} dimensions{status}}")
+    req = sum(r["sum"]["requests"] for r in rows) if rows else 0
+    out.append("İstekler sorgu hatası: " + err if err else f"- İstek: **{req}** / 100.000 (" + (", ".join(f"{r['dimensions']['status']} {r['sum']['requests']}" for r in rows) or "yok") + ")")
+    rows, err = q("durableObjectsPeriodicGroups", "{sum{activeTime cpuTime duration rowsRead rowsWritten subrequests exceededCpuErrors exceededMemoryErrors}}")
+    if err:
+        out.append("Süre sorgu hatası: " + err)
+    else:
+        t = {}
+        for r in rows:
+            for k, x in r["sum"].items(): t[k] = t.get(k, 0) + (x or 0)
+        out += [f"- Etkin süre: **{t.get('duration', 0):.0f} GB-sn** / 13.000 (etkin {t.get('activeTime', 0)/1e6:.0f} sn, işlemci {t.get('cpuTime', 0)/1e6:.0f} sn)",
+                f"- SQLite okunan satır: {t.get('rowsRead', 0)} / 5.000.000; yazılan satır: {t.get('rowsWritten', 0)} / 100.000; alt istek: {t.get('subrequests', 0)}",
+                f"- İşlemci sınırı hatası: {t.get('exceededCpuErrors', 0)}; bellek sınırı hatası: {t.get('exceededMemoryErrors', 0)}"]
+    rows, err = q("durableObjectsSqlStorageGroups", "{max{storedBytes}}")
+    out.append("Depo sorgu hatası: " + err if err else f"- SQLite boyutu: {sum((r['max']['storedBytes'] or 0) for r in rows)/1e6:.1f} MB / 5.000 MB")
+    return out + [""]
+
+
 def telemetry(now):
     base = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/workers/observability/telemetry/query"
     to = int(now.timestamp() * 1000)
-    frm = to - HOURS * 3600 * 1000
+    frm = to - (MINUTES * 60 if MINUTES else HOURS * 3600) * 1000
     flt = [{"key": "$metadata.service", "operation": "eq", "type": "string", "value": SCRIPT}]
-    out = [f"## skor3 – Workers Logs, son {HOURS} saat", ""]
+    out = [f"## skor3 – Workers Logs, {WINDOW}", ""]
 
     def run(qid, filters, group_key):
         body = {"queryId": qid, "timeframe": {"from": frm, "to": to}, "view": "calculations", "limit": 200,
@@ -98,18 +133,15 @@ def telemetry(now):
         head = "| " + " | ".join(keys) + " | olay | CPU p50 | CPU p99 | CPU en çok | CPU ort. | CPU toplam ms |"
         return [f"### {title}", "", head, "|" + "---|" * (len(keys) + 6), *rows, "", f"(bytes_read: {(res.get('statistics') or {}).get('bytes_read', '?')})", ""]
 
-    d, e = run("skor-cpu-by-path", [{"key": "$workers.eventType", "operation": "eq", "type": "string", "value": "fetch"}], ["$workers.event.request.url"])
-    out += table("İstekler: yol bazında (CPU toplamına göre)", d, e, ["$workers.event.request.url"])
-    d, e = run("skor-cpu-not-ok", [{"key": "$workers.outcome", "operation": "neq", "type": "string", "value": "ok"}], ["$workers.event.request.url", "$workers.outcome"])
-    out += table("Sonucu 'ok' olmayan çağrılar (exceededCpu vb.)", d, e, ["$workers.event.request.url", "$workers.outcome"])
-    # Alan adları değişirse görülsün: "request" içeren anahtarlar (yalnız adlar; değer okunmaz).
-    kd, ke = post(base.replace("/query", "/keys"), {"timeframe": {"from": frm, "to": to}, "datasets": ["cloudflare-workers"], "filters": flt, "limit": 1000})
-    names = sorted({str(k.get("key")) for k in ((kd or {}).get("result") or []) if "request" in str(k.get("key", ""))})
-    out += ["### İstek alanları", "", ", ".join(names[:40]) or ("(alınamadı) " + str(ke)[:300]), ""]
-    d, e = run("skor-cpu-by-trigger", [], ["$workers.eventType", "$workers.outcome"])
-    out += table("Tetikleyici bazında (fetch / scheduled)", d, e, ["$workers.eventType", "$workers.outcome"])
-    d, e = run("skor-cpu-cron", [{"key": "$workers.eventType", "operation": "eq", "type": "string", "value": "scheduled"}], ["$workers.event.cron"])
-    out += table("Zamanlanmış iş (cron)", d, e, ["$workers.event.cron"])
+    # Worker çağrısı ile merkez nesnesi çağrısı aynı serviste görünür; ayıran alan $workers.executionModel (stateless / durableObject).
+    d, e = run("skor-cpu-by-trigger", [], ["$workers.executionModel", "$workers.eventType", "$workers.outcome"])
+    out += table("Çalışma biçimi ve tetikleyici (stateless = Worker, 10 ms; durableObject = merkez, 30 sn)", d, e, ["$workers.executionModel", "$workers.eventType", "$workers.outcome"])
+    for model, title in (("stateless", "Worker (10 ms sınırı): yol bazında"), ("durableObject", "Merkez nesnesi (çağrı başına 30 sn): yol bazında")):
+        only = [{"key": "$workers.executionModel", "operation": "eq", "type": "string", "value": model}]
+        d, e = run("skor-cpu-path-" + model, only, ["$workers.event.request.url"])
+        out += table(title, d, e, ["$workers.event.request.url"])
+    d, e = run("skor-cpu-not-ok", [{"key": "$workers.outcome", "operation": "neq", "type": "string", "value": "ok"}], ["$workers.event.request.url", "$workers.outcome", "$workers.executionModel"])
+    out += table("Sonucu 'ok' olmayan çağrılar (exceededCpu vb.)", d, e, ["$workers.event.request.url", "$workers.outcome", "$workers.executionModel"])
     return out
 
 
@@ -117,8 +149,8 @@ def main():
     if not TOKEN or not ACCOUNT:
         print("CF_TOKEN / CF_ACCOUNT yok"); return 1
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    lines = graphql(now, None) + [""] + telemetry(now)
-    lines += ["", "Ücretsiz plan sınırı: istek başına 10 ms CPU, 50 alt istek. Workers Logs ücretsiz: günde 0,5 GB, 7 gün saklama."]
+    lines = graphql(now, None) + [""] + durable(now) + telemetry(now)
+    lines += ["", "Ücretsiz plan sınırı: Worker çağrısı başına 10 ms CPU, 50 alt istek; merkez nesnesinde çağrı başına 30 sn CPU. Workers Logs ücretsiz: günde 0,5 GB, 7 gün saklama."]
     text = "\n".join(lines)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

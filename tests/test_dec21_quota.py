@@ -41,7 +41,7 @@ class QuotaManagerTests(unittest.TestCase):
         self.assertEqual(self.r["modes"], {"79": "normal", "80": "saving", "100": "blocked"})
         self.assertIn("sportscore", self.r["saving"])
         self.assertEqual(self.r["ttl"], [180, 7])
-        self.assertIsNone(self.r["unknownHost"])
+        self.assertEqual(self.r["unknownHost"], "other")  # 22 Ara: listede olmayan adres de sayılır
 
     def test_kv_counter(self):
         kv = self.r["kv"]
@@ -55,6 +55,7 @@ class QuotaManagerTests(unittest.TestCase):
         f = self.r["refresh"]
         self.assertEqual(f["reads"], 1)  # 5 dk dolmadan ikinci okuma yok
         self.assertEqual(f["espn"], 153)  # 152 tablodan + 1 yerel
+        self.assertEqual(f["pending"], 3)
         self.assertEqual(f["ss"], 7000)
         self.assertIn("provider=like.q:*", f["query"])
         self.assertEqual(f["row"], {"provider": "q:espn", "ok": 1, "hourly": True})
@@ -63,7 +64,7 @@ class QuotaManagerTests(unittest.TestCase):
         st = self.r["status"]
         for p in ["sportscore", "api-football", "oddspapi", "espn", "pitchapi", "wikipedia", "wikidata", "youtube", "supabase"]:
             self.assertIn(p, st["providers"])
-        self.assertEqual(st["platform"], ["workers", "kv-read", "kv-write"])
+        self.assertEqual(st["platform"], ["workers", "kv-read", "kv-write", "do-request", "do-second", "do-row-read", "do-row-write"])
         self.assertFalse(st["secretLike"])
         self.assertEqual((st["ssBudget"], st["ssLimit"]), (8500, 10000))
         self.assertEqual(self.r["mark"][0], {"items": [1], "quotaLimited": True, "quotaMessage": "kota"})
