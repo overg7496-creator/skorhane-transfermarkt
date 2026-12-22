@@ -20096,7 +20096,7 @@ const AR_LEDGER = 2;
 function arLedger(hub) {
   if (hub.arLed || (hub.arLed = (hubExec(hub, "SELECT next FROM arl WHERE code='#arc'")[0] || {}).next === AR_LEDGER)) return false; const all = new Map();
   for (const { code } of hubExec(hub, "SELECT DISTINCT code FROM ars WHERE st<9 ORDER BY code")) { const cc = arCc(code), C = all.get(cc) || all.set(cc, new Map()).get(cc); for (const r of hubExec(hub, "SELECT y,j FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code)) { let T = []; try { T = JSON.parse(r.j).teams || []; } catch (_) {} for (const t of T) arLearn(C, t, r.y); } }
-  hubExec(hub, "DELETE FROM arc"); for (const [cc, C] of all) for (const [k, v] of C) hubExec(hub, "INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?)", cc, k, ...v); hub.arClub = null; hub.atCr = null; hub.atOw = null; hubExec(hub, "INSERT INTO arl(code,next,s) VALUES('#arc',?,'{}') ON CONFLICT(code) DO UPDATE SET next=excluded.next", AR_LEDGER); hub.arLed = true; return true;
+  hubExec(hub, "DELETE FROM arc"); for (const [cc, C] of all) for (const [k, v] of C) hubExec(hub, "INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?)", cc, k, ...v); hub.arClub = null; hub.atCr = null; hub.atOw = null; hubExec(hub, "INSERT INTO arl(code,next,s) VALUES('#arc',?,'{}') ON CONFLICT(code) DO UPDATE SET next=excluded.next", AR_LEDGER); hub.arLed = true; return all.size > 0;
 }
 // Madde kimliği (yönlendirmeler Wikipedia'da çözülür): aynı maddeye çıkan eski ve yeni ad aynı kulüptür (Büyükşehir Belediye Erzurumspor → Erzurumspor F.K.).
 // Aynı sezonda iki ayrı takım aynı maddeye çıkıyorsa ("Türkiye'deki kulüpler listesi" gibi) o madde kulüp kimliği sayılmaz. T: madde → kimlik, K: anahtar → kimlikler, Q: kimlik → anahtarlar, F: anahtar → kuruluş yılı
