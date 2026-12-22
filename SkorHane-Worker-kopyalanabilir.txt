@@ -5029,7 +5029,7 @@ async function ssDailyUsed(env) {
   }
   return SS_Q.base + SS_Q.local;
 }
-async function ssGet(env, path, params) {
+async function ssGet(env, path, params, once) { // once: hata anında yeniden denenmez (liste merkezi kendi takvimiyle dener)
   const sport = String(params && params.sport || "football");
   if (sport !== "basketball") throw Object.assign(new Error("SportScore yalnız basketbol için kullanılıyor; futbol isteği gönderilmedi."), { policy: true });
   const used = await ssDailyUsed(env);
@@ -5038,10 +5038,11 @@ async function ssGet(env, path, params) {
   const t0 = Date.now();
   const r = await fetch(SS + path + "?" + new URLSearchParams(params), {
     headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {},   // isteğe bağlı: dakikada 6000 istek
+    signal: AbortSignal.timeout(9000),
   });
   monRecord("sportscore", Date.now() - t0, r.ok || r.status === 404, path + (sport !== "football" ? ":" + sport : ""), r.ok ? null : new Error("SportScore HTTP " + r.status));
   if (!r.ok) {
-    if (r.status >= 500 || r.status === 429) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {} }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
+    if (!once && (r.status >= 500 || r.status === 429)) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {} }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
     throw new Error("SportScore HTTP " + r.status);
   }
   return r.json();
@@ -17175,7 +17176,7 @@ const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bC
 const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
 const HUB_RUNNERS = 24, HUB_WAIT_MS = 4000;
 // Merkezin kendi kayıtlarını okuyan yollar işçiye verilmez.
-const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status"]); // liste yolu tek iç çağrıdır; işçi harcamaz
+const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status"]); // liste yolu tek iç çağrıdır; işçi harcamaz
 const HUB_PLACE = { [HUB_MAIN]: "eeur", [HUB_JOBS]: "weur" }; // Türkiye'ye ve veritabanına yakın bölgeler
 const HUB_DB_MIN_TTL = 3600;             // bundan kısa ömürlü kalıcı kayıt yalnız merkezde tutulur
 const HUB_KEEP_STALE_MS = 7 * 86400e3;   // süresi dolan kayıt 7 gün "son doğru kopya" olarak saklanır
@@ -17208,7 +17209,7 @@ async function hubForward(request, env) {
     const bypass = r.headers.get("X-Hub-Bypass");
     if (bypass) { try { if (r.body) await r.body.cancel(); } catch (_) {} hubFailed("merkez bütçesi: " + bypass, 600e3); return null; }
     HUB_GUARD.fails = 0;
-    if (r.headers.get("X-Hub-Local")) { if (r.headers.get("X-Board")) BD_GUARD.until = Date.now() + 20e3; try { if (r.body) await r.body.cancel(); } catch (_) {} return null; }
+    if (r.headers.get("X-Hub-Local")) { const xb = r.headers.get("X-Board"); if (xb) (xb === "bb" ? BB_GUARD : BD_GUARD).until = Date.now() + 20e3; try { if (r.body) await r.body.cancel(); } catch (_) {} return null; }
     return r;
   } catch (e) { hubFailed(e); return null; }
 }
@@ -18768,7 +18769,7 @@ async function bdStep(hub) {
   } finally { s.busy = null; }
 }
 async function bdOp(hub, env, name, q) {
-  hub.bdOn = true;
+  hub.bdOn = true; if (name === BB_OBJ) return bbOp(hub, env, q);
   if (name === BD_SRC) {
     const s = bdSlow(hub);
     if (q.op === "step") return { meta: await bdStep(hub) };
@@ -18800,7 +18801,7 @@ async function boardAsk(env, name, q, timeoutMs = 12e3) {
 const BD_TURN = [1, -1, 1, 2, 1, -1, 3, 1, -1, 4, 1, 2, -1, 5, 1, -2, 6, 1, -1, 3];
 async function boardPump(env, at = Date.now()) {
   const today = bdIst(at), other = addDays(today, BD_TURN[Math.floor(at / 60e3) % BD_TURN.length]), log = [];
-  await Promise.all([[BD_SRC, { op: "step" }], [BD_PREFIX + today, { op: "touch", date: today }], [BD_PREFIX + other, { op: "touch", date: other }]].map(async ([n, q]) => { try { const { text, stats, live, ...m } = await boardAsk(env, n, q, 25e3); log.push([n, m]); } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } }));
+  await Promise.all([[BB_OBJ, { op: "step" }], [BD_SRC, { op: "step" }], [BD_PREFIX + today, { op: "touch", date: today }], [BD_PREFIX + other, { op: "touch", date: other }]].map(async ([n, q]) => { try { const { text, stats, live, ...m } = await boardAsk(env, n, q, 25e3); log.push([n, m]); } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } }));
   return log;
 }
 // Wikipedia / OpenLigaDB maçının ayrıntısı: goller, hakem, stat; kaynak ve tarih birlikte döner.
@@ -18839,6 +18840,637 @@ async function boardFixtures(env, date, part, size, credit) {
   return json({ source: o.source, parts: extra ? PARTS : parts, partSize: len, response: o.response.filter(r => codes.has(r.league.code) !== extra && (credit || !r.credit)), incomplete: o.incomplete, failedLeagues: 0, staleLeagues: 0, updatedAt: o.updatedAt }, 200, head);
 }
 // BOARD-END
+// BBOARD-BEGIN
+// ---------- Madde 1 (22 Ara): basketbol liste merkezi ----------
+// Kök neden (50 günlük gerçek liste): SportScore'un günlük listesi 200 satırda, UTC 00:00'dan başlayan saat sırasıyla kesiliyor; 50 günün
+// 34'ünde öğleden sonraki ve akşamki maçlar (Avrupa ligleri, bazı günler Türkiye ligleri) hiç gelmiyordu. NCAA maçları ayrıca iki yarışma
+// adıyla iki kez listeleniyordu. Bu nesne günün kalanını yarışma yarışma tamamlar, canlı skoru dakikada bir tek istekle alır, ESPN'in
+// tam listesi olan ligleri (NBA, G League, WNBA, NBL, NCAA) yalnız ESPN'den gösterir (aynı maç tek satır) ve dün, bugün, yarın
+// listelerini kullanıcı açmadan hazır tutar.
+const BB_OBJ = BD_PREFIX + "bb", BB_CUT = 200, BB_NEVER = 41024448e5, BB_KEEP_S = 400 * 86400, BB_STEP_MAX = 16;
+// ESPN'in tam listesi olan ligler: [ESPN kodu, SportScore yarışma adresi, logo].
+const BB_ESPN = [["nba", "national-basketball-association", "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png"], ["nba-development", "national-basketball-association-g-league", "https://a.espncdn.com/combiner/i?img=/i/teamlogos/leagues/500/nba_gleague.png"],
+  ["wnba", "womens-national-basketball-association", "https://a.espncdn.com/i/teamlogos/leagues/500/wnba.png"], ["nbl", "national-basketball-league", "https://a.espncdn.com/i/teamlogos/leagues/500/nbl.png"],
+  ["mens-college-basketball", "national-collegiate-athletic-association", "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_MensBasketball.png"], ["womens-college-basketball", "womens-national-collegiate-athletic-association", "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_WomensBasketball.png"]];
+const BB_ESPN_OF = new Map(BB_ESPN.map(x => [x[1], x]));
+// SportScore'un NCAA satırları hiç kullanılmaz (iki yarışma adıyla iki kez gelir; okul adları tutarsız).
+const BB_DROP = new Set(["ncaa-division-i-mens-basketball", "national-collegiate-athletic-association", "womens-national-collegiate-athletic-association"]);
+// Yarışma kataloğu: "#bölüm" ve önem sırasıyla "adres|Türkçe ad|ülke (kaynaktakinden farklıysa)". Sıra ana sayfa sırasıdır (madde 2).
+const BB_COMPS_TEXT = `#TR
+basketbol-super-ligi|Basketbol Süper Ligi
+turkish-basketball-first-league|Türkiye Basketbol Ligi
+turkish-womens-basketball-super-league|Kadınlar Basketbol Süper Ligi
+turkish-basketball-league-women|Türkiye Kadınlar Basketbol Ligi
+turkiye-basketbol-2-ligi|Türkiye Basketbol 2. Ligi
+turkey-wkbbl|Kadınlar Bölgesel Basketbol Ligi
+#EL
+euroleague|EuroLeague|Avrupa
+#NBA
+national-basketball-association|NBA
+#EU
+fiba-basketball-world-cup-european-qualifiers|Dünya Kupası Avrupa Elemeleri|Avrupa
+europe-basketball-championship-qualifier|EuroBasket Elemeleri|Avrupa
+eurocup-basketball|EuroCup|Avrupa
+basketball-champions-league|Basketbol Şampiyonlar Ligi|Avrupa
+liga-asociacion-de-clubs-de-baloncesto|Liga ACB
+copa-del-rey-de-baloncesto|Kral Kupası
+lega-basket-serie-a|Lega Basket Serie A
+basketball-bundesliga|Basketball Bundesliga
+ligue-nationale-de-basket-pro-a|LNB Pro A
+france-basketball-cup|Fransa Kupası
+greek-basket-league|Yunanistan Basketbol Ligi
+greece-basketball-cup|Yunanistan Kupası
+adriatic-basketball-association-league|ABA Ligi|Adriyatik
+vtb-united-league|VTB Birleşik Ligi
+lietuvos-krepsinio-lyga|Litvanya Basketbol Ligi
+ligat-haal|İsrail Süper Ligi
+fiba-europe-cup|FIBA Avrupa Kupası|Avrupa
+euroleague-women|Kadınlar EuroLeague|Avrupa
+eurocup-women|Kadınlar EuroCup|Avrupa
+europe-womens-basketball-championship-qualifier|Kadınlar EuroBasket Elemeleri|Avrupa
+european-north-basketball-league|Avrupa Kuzey Ligi|Avrupa
+serbia-basketball-league|Sırbistan Basketbol Ligi
+serbia-basketball-cup|Sırbistan Kupası
+polska-liga-koszykowk|Polonya Basketbol Ligi
+bnxt|BNXT Ligi|Belçika–Hollanda
+favbet-premijer-liga|Premijer Liga
+croatia-basketball-cup|Hırvatistan Kupası
+liga-nova-kbm|Slovenya Basketbol Ligi
+slovenia-basketball-cup|Slovenya Kupası
+narodni-basketbalova-liga|Çekya Basketbol Ligi
+czech-basketball-cup|Çekya Kupası
+nemzeti-bajnoksag-ia|Macaristan 1. Ligi
+liga-nationala-de-baschet-masculin|Romanya 1. Ligi
+bulgaria-national-basketball-league|Bulgaristan Basketbol Ligi
+estonia-and-latvia-basketball-league|Estonya–Letonya Ligi|Estonya–Letonya
+liga-portuguesa-de-basquetebol|Portekiz Basketbol Ligi
+portugal-basketball-cup|Portekiz Kupası
+belgium-basketball-cup|Belçika Kupası
+dutch-basketball-cup|Hollanda Kupası
+british-super-league-basketball|Super League Basketball
+korisliiga|Korisliiga
+finland-cup|Finlandiya Kupası
+svenska-basketligan|Basketligan
+danish-basketball-league|Basketligaen
+danish-basketball-cup|Danimarka Kupası
+firi-ligaen|Firi-ligaen
+iceland-basketball-premier-league|İzlanda Premier Ligi
+iceland-cup|İzlanda Kupası
+swiss-basketball-league|İsviçre Basketbol Ligi
+austrian-basketball-superliga|Avusturya Süper Ligi
+austria-basketball-cup|Avusturya Kupası
+slovenska-basketbalova-liga|Slovakya Basketbol Ligi
+ukrainian-basketball-superleague|Ukrayna Süper Ligi
+russia-basketball-cup|Rusya Kupası
+winline-basket-cup|Winline Basket Cup
+lithuania-cup|Litvanya Kupası
+israel-basketball-league-cup|İsrail Lig Kupası
+cypriot-basketball-division-a|Kıbrıs 1. Ligi
+georgia-super-league|Gürcistan Süper Ligi
+bih-prvenstvo-league|Bosna Hersek Ligi
+macedonian-first-league|Kuzey Makedonya 1. Ligi
+adriatic-basketball-d2|ABA Ligi 2|Adriyatik
+superliga|Kosova Süper Ligi
+albania-super-league|Arnavutluk Süper Ligi
+belarus-premier-league|Belarus Premier Ligi
+malta-national-league|Malta Ulusal Ligi
+basketball-ireland|İrlanda Ligi
+spain-primera-feb|Primera FEB
+lega-nazionale-pallacanestro-serie-a2|Serie A2
+2basketball-bundesliga-proa|2. Bundesliga ProA
+ligue-nationale-de-basket-pro-b|LNB Pro B
+greece-a2|Yunanistan A2 Ligi
+basketball-super-league|Rusya Süper Ligi
+israel-basketball-league|İsrail Ulusal Ligi
+nacionaline-krepsinio-lyga|Litvanya 2. Ligi
+poland-1st-division|Polonya 1. Ligi
+croatia-prva-liga|Prva Liga
+romania-liga-1|Romanya 2. Ligi
+hungary-nb-ll|Macaristan 2. Ligi
+estonia-1-liiga|Estonya 1. Ligi
+mens-1st-division-a|Finlandiya 1. Lig A Grubu
+finland-division-1b|Finlandiya 1. Lig B Grubu
+superettan-basket|Superettan
+norway-division-1|Norveç 1. Ligi
+iceland-basketball-division-1|İzlanda 1. Ligi
+switzerland-nlb|İsviçre 2. Ligi
+austria-basketball-zweite-liga|Avusturya 2. Ligi
+belgian-basketball-league-2|Belçika 2. Ligi
+czech-liga1-basketball-league|Çekya 1. Ligi
+portugal-proliga|Portekiz Proliga
+georgia-a-league|Gürcistan A Ligi
+north-macedonia-2nd-league|Kuzey Makedonya 2. Ligi
+british-nbl-div-1-trophy|İngiltere NBL Kupası
+commonwealth-basketball-games|İngiltere Hazırlık Turnuvası
+2basketball-bundesliga-prob|2. Bundesliga ProB
+serie-b-basket|Serie B
+spain-segunda-feb|Segunda FEB
+france-nationale-1|Nationale 1
+poland-2-liga|Polonya 2. Ligi
+russia-major-league|Rusya Yüksek Ligi
+portugal-nacional-1a|Portekiz 1. Ulusal Lig
+portugal-nacional-2a|Portekiz 2. Ulusal Lig
+spain-tercera-feb|Tercera FEB
+liga-femenina-de-baloncesto|İspanya Kadınlar Ligi
+italian-lega-basket-serie-a-women|İtalya Kadınlar Serie A1
+france-ligue-feminine-de-basketball|Fransa Kadınlar Ligi
+france-womens-basketball-cup|Fransa Kadınlar Kupası
+damen-basketball-bundesliga|Almanya Kadınlar Bundesliga
+greek-a1-womens-basket-league|Yunanistan Kadınlar A1 Ligi
+russian-womens-basketball-premier-league|Rusya Kadınlar Premier Ligi
+russia-womans-cup|Rusya Kadınlar Kupası
+adriatic-womens-basketball-league|Kadınlar ABA Ligi|Adriyatik
+central-europe-women-league|Orta Avrupa Kadınlar Ligi|Avrupa
+baltic-womens-league|Baltık Kadınlar Ligi|Baltık
+basket-liga-kobiet|Polonya Kadınlar Ligi
+zenska-basketbalova-liga|Çekya Kadınlar Ligi
+czech-womens-basketball-cup|Çekya Kadınlar Kupası
+hungary-womens-diva|Macaristan Kadınlar A Ligi
+liga-nationala-de-baschet-feminin|Romanya Kadınlar Ligi
+romanian-womens-basketball-cup|Romanya Kadınlar Kupası
+israel-womens-premier-league|İsrail Kadınlar Premier Ligi
+israel-womens-national-cup|İsrail Kadınlar Kupası
+serbia-womens-zenska-kosarkaska-liga1|Sırbistan Kadınlar 1. Ligi
+prva-zenska-liga|Hırvatistan Kadınlar Ligi
+croatia-womens-basketball-cup|Hırvatistan Kadınlar Kupası
+liga-nova-kbm-women|Slovenya Kadınlar Ligi
+slovenia-womens-basketball-cup|Slovenya Kadınlar Kupası
+slovak-womens-basketball-extraliga|Slovakya Kadınlar Ligi
+belgium-womans-div-1|Belçika Kadınlar 1. Ligi
+netherlands-bundesliga-women|Hollanda Kadınlar Ligi
+liga-feminina-de-basquetebol|Portekiz Kadınlar Ligi
+portugal-womens-basketball-cup|Portekiz Kadınlar Kupası
+lithuanian-womens-basketball-league|Litvanya Kadınlar Ligi
+lithuania-womens-basketball-cup|Litvanya Kadınlar Kupası
+estonia-womens-nacional-korvpalli-meistriliiga|Estonya Kadınlar Ligi
+naisten-korisliiga|Finlandiya Kadınlar Ligi
+svenska-basketligan-dam|İsveç Kadınlar Ligi
+dameligaen|Danimarka Kadınlar Ligi
+danmark-womans-cup|Danimarka Kadınlar Kupası
+firi-ligaen-kvinner|Norveç Kadınlar Ligi
+iceland-womens-basketball-premier-league|İzlanda Kadınlar Premier Ligi
+british-womans-basketball-league|Britanya Kadınlar Ligi
+swiss-basketball-league-women|İsviçre Kadınlar Ligi
+swiss-womens-basketball-cup|İsviçre Kadınlar Kupası
+austria-womens-bdsl|Avusturya Kadınlar Ligi
+ukrainian-womens-basketball-superleague|Ukrayna Kadınlar Süper Ligi
+cyprus-womens-division-a|Kıbrıs Kadınlar 1. Ligi
+bih-womens-league|Bosna Hersek Kadınlar Ligi
+malta-national-league-women|Malta Kadınlar Ligi
+spain-lf-challenge-women|İspanya Kadınlar LF Challenge
+spain-womens-liga-2|İspanya Kadınlar 2. Ligi
+italy-women-a2|İtalya Kadınlar Serie A2
+russia-womens-super-league|Rusya Kadınlar Süper Ligi
+russia-womens-major-league|Rusya Kadınlar Yüksek Ligi
+russia-higher-league-women|Rusya Kadınlar 1. Ligi
+poland-1-liga-women|Polonya Kadınlar 1. Ligi
+czech-womens-liga1|Çekya Kadınlar 1. Ligi
+serbia-womens-zenska-kosarkaska-liga2|Sırbistan Kadınlar 2. Ligi
+finland-i-divisioona-women|Finlandiya Kadınlar 1. Ligi
+lithuania-division-b-women|Litvanya Kadınlar B Ligi
+portugal-womens-div-1|Portekiz Kadınlar 1. Lig
+portuguese-div-2-women|Portekiz Kadınlar 2. Lig
+portuguese-div-3w|Portekiz Kadınlar 3. Lig
+russia-vtb-united-youth-league|VTB Gençler Ligi
+france-lnb-espoirs-u21|Fransa U21 Ligi
+france-basketball-league-u21|Fransa U21 Basketbol Ligi
+spain-basketball-league-u22|İspanya U22 Ligi
+hungary-nb-1a-u21|Macaristan U21 Ligi
+portugal-u21-championship|Portekiz U21 Ligi
+georgia-championship-u22|Gürcistan U22 Ligi
+austrian-u19-womens-championship|Avusturya U19 Kadınlar Ligi
+#XX
+national-basketball-association-g-league|NBA G League
+womens-national-basketball-association|WNBA|ABD
+chinese-basketball-association|Çin Basketbol Ligi (CBA)
+bleague-premier|B.League Premier
+national-basketball-league|NBL
+korean-basketball-league|Kore Basketbol Ligi (KBL)
+novo-basquete-brasil|Novo Basquete Brasil (NBB)
+argentinian-liga-nacional-de-bosquetbol|Arjantin Liga Nacional
+national-collegiate-athletic-association|NCAA (Erkekler)
+womens-national-collegiate-athletic-association|NCAA (Kadınlar)
+fiba-basketball-world-cup-americas-qualifiers|Dünya Kupası Amerika Elemeleri|Amerika
+fiba-basketball-world-cup-asian-qualifiers|Dünya Kupası Asya Elemeleri|Asya
+fiba-asia-cup-qualifiers|FIBA Asya Kupası Elemeleri|Asya
+fiba-americup-qualification|AmeriCup Elemeleri|Amerika
+champions-league-americas|Amerika Şampiyonlar Ligi|Amerika
+fiba-basketball-africa-league|Afrika Basketbol Ligi (BAL)|Afrika
+east-asia-super-league|Doğu Asya Süper Ligi|Asya
+liga-sudamericana-de-basquetbol|Güney Amerika Ligi|Güney Amerika
+philippine-basketball-governors-cup|PBA Governors' Cup
+puerto-rico-superior-nacional-women|Porto Riko Kadınlar Süper Ligi
+liga-nacional-de-baloncesto-profesional|Meksika Basketbol Ligi (LNBP)
+liga-profesional-de-baloncesto|Venezuela Basketbol Ligi
+venezuela-lpb|Venezuela LPB
+uruguay-liga-uruguaya|Uruguay Basketbol Ligi
+liga-de-baloncesto|Kolombiya Basketbol Ligi
+chile-liga-nacional-basketball|Şili Basketbol Ligi
+argentina-liga-nacional|Liga Argentina
+federacion-boliviana-de-basquetbol|Bolivya Basketbol Ligi
+paraguay-primera|Paraguay 1. Ligi
+dominican-republic-tbs|Dominik TBS Turnuvası
+bleague-one|B.League One
+bleague-next|B.League Next
+cba-club-cup|CBA Kulüpler Kupası
+china-national-basketball-league|Çin Ulusal Basketbol Ligi (NBL)
+china-taipei-professional-basketball-league|Tayvan TPBL|Çin Taipeisi
+china-taipei-p-league|Tayvan P. League+|Çin Taipeisi
+china-hong-kong-basketball-league|Hong Kong Basketbol Ligi|Hong Kong
+iran-basketball-super-league|İran Süper Ligi
+lebanon-federation-libanaise-de-basketball|Lübnan Basketbol Ligi
+saudi-arabia-premier-league|Suudi Arabistan Premier Ligi
+qatari-basketball-league|Katar Basketbol Ligi
+bahrain-premier-league|Bahreyn Premier Ligi
+bahrain-cup|Bahreyn Kupası
+uae-league|BAE Basketbol Ligi
+kazakhstan-national-league|Kazakistan Ulusal Ligi
+tunisia-basketball-league|Tunus Pro A Ligi
+tunisia-nationale-1|Tunus 1. Ulusal Lig
+morocco-d1-league|Fas 1. Ligi
+algeria-super-division|Cezayir Süper Ligi
+algerian-national-first-division|Cezayir 1. Ligi
+campeonato-nacional-de-angola|Angola Basketbol Ligi
+cote-divoire-champn1|Fildişi Sahili 1. Ligi
+ghana-abl|Gana Basketbol Ligi
+fiba-east-africa-basketball-champions-cup|Doğu Afrika Şampiyonlar Kupası|Afrika
+malaysia-major-basketball-league|Malezya Basketbol Ligi
+malaysia-maba-cup|Malezya MABA Kupası
+singapore-nbl-division-1|Singapur 1. Ligi
+vietnam-proam-basketball-championship|Vietnam ProAm Şampiyonası|Vietnam
+philippines-mpbl|Filipinler MPBL
+the-asian-tournament|The Asian Tournament|Asya
+international|Uluslararası Hazırlık Maçları|Uluslararası
+club-friendship|Kulüpler Hazırlık Maçları|Uluslararası
+south-korea-d-league|Kore D Ligi
+china-basketball-development-league|Çin Gelişim Ligi
+zhejiang-city-basketball-league|Zhejiang Şehirler Ligi
+higher-league|Kazakistan Yüksek Ligi
+salvador-liga-mayor-basketball|El Salvador Liga Mayor
+el-salvador-lnb-tercera|El Salvador 3. Ligi
+nicaragua-championship|Nikaragua Ligi|Nikaragua
+guatemala-primera-division|Guatemala 1. Ligi
+mexico-cibapac|Meksika CIBAPAC
+mexico-abe-league|Meksika Üniversiteler Ligi (ABE)
+brazil-liga-ouro|Brezilya Liga Ouro
+brazil-paulista-second-basketball|Brezilya Paulista 2. Ligi
+argentina-ldd|Arjantin Gelişim Ligi
+uruguay-tercera-de-ascenso|Uruguay 3. Ligi
+philippines-national-collegiate-athletic-association|Filipinler NCAA
+philippines-university-athletic-association|Filipinler UAAP
+philippines-ucal|Filipinler UCAL
+korean-university-basketball-league|Kore Üniversiteler Ligi
+asian-university-basketball-league|Asya Üniversiteler Ligi|Asya
+china-taiwan-university-basketball-association|Tayvan Üniversiteler Ligi (UBA)|Çin Taipeisi
+asean-university-games-mens-basketball|ASEAN Üniversite Oyunları|Asya
+womens-national-basketball-league|Avustralya Kadınlar Ligi (WNBL)
+china-womens-basketball-association|Çin Kadınlar Ligi (WCBA)
+wcba-club-cup|WCBA Kulüpler Kupası
+japan-womens-basketball-league|Japonya Kadınlar Ligi (W League)
+womens-korean-basketball-league|Kore Kadınlar Ligi (WKBL)
+new-zealand-basketball-league-womens|Yeni Zelanda Kadınlar Ligi
+argentina-womens-llf|Arjantin Kadınlar Ligi
+chile-womens-liga-nacional|Şili Kadınlar Ligi
+brazil-womens-paulista-basketball|Brezilya Paulista Kadınlar Ligi
+fiba-basketball-africa-women-league|Afrika Kadınlar Ligi|Afrika
+fiba-east-african-basketball-championship-cup-women|Doğu Afrika Kadınlar Kupası|Afrika
+asia-cup-womens-division-b|Kadınlar Asya Kupası B Grubu|Asya
+campeonato-nacional-de-angola-women|Angola Kadınlar Ligi
+tunisia-womens-league|Tunus Kadınlar Ligi
+algeria-national-a-women|Cezayir Kadınlar Ligi
+morocco-womens-d1-league|Fas Kadınlar 1. Ligi
+cote-divoire-womens-champn1|Fildişi Sahili Kadınlar 1. Ligi
+ghana-womens-basketball-abl|Gana Kadınlar Ligi
+syrian-womens-championship|Suriye Kadınlar Ligi
+china-hong-kong-womens-basketball-league|Hong Kong Kadınlar Ligi|Hong Kong
+chinese-hong-kong-womens-basketball-championship|Hong Kong Kadınlar Şampiyonası|Hong Kong
+vietnam-womens-national-league|Vietnam Kadınlar Ligi
+paraguay-lncf-women|Paraguay Kadınlar Ligi
+mexico-abe-league-women|Meksika Kadınlar Üniversiteler Ligi
+costa-rica-lsb-women|Kosta Rika Kadınlar Ligi
+el-salvador-womens-liga|El Salvador Kadınlar Ligi
+guatemala-womens-primera-div|Guatemala Kadınlar 1. Ligi
+philippines-uaap-womens|Filipinler UAAP Kadınlar
+asean-university-games-womens-basketball|ASEAN Üniversite Oyunları (Kadınlar)|Asya
+australia-nbl1-women|Avustralya NBL1 Kadınlar
+international-women|Uluslararası Kadınlar Hazırlık Maçları|Uluslararası
+chile-liga-u21|Şili U21 Ligi
+costa-rica-championship-u24|Kosta Rika U24 Ligi
+el-salvador-fesabal-u21|El Salvador U21 Ligi
+indonesia-championship-u21|Endonezya U21 Şampiyonası
+philippines-uaap-u19|Filipinler UAAP U19
+brazil-campcarioca-u22|Brezilya Carioca U22
+brazil-championship-u23w|Brezilya U23 Kadınlar Şampiyonası
+brazil-icc-u23-women|Brezilya U23 Kadınlar Kupası
+brazil-campeonato-paulista-u20|Brezilya Paulista U20
+brazil-fpb-u20|Brezilya FPB U20
+brazil-fpb-women-u20|Brezilya FPB U20 Kadınlar`;
+const BB_EU = new Set("Albania,Andorra,Armenia,Austria,Azerbaijan,Belarus,Belgium,Bosnia,Bosnia and Herzegovina,Bulgaria,Croatia,Cyprus,Czech Republic,Denmark,England,Estonia,FYR Macedonia,North Macedonia,Finland,France,Georgia,Germany,Great Britain,Greece,Hungary,Iceland,Ireland,Israel,Italy,Kosovo,Latvia,Lithuania,Luxembourg,Malta,Moldova,Montenegro,Netherlands,Norway,Poland,Portugal,Romania,Russia,Scotland,Serbia,Slovakia,Slovenia,Spain,Sweden,Switzerland,Ukraine".split(","));
+const BB_CT = { "Korea Republic": "Güney Kore", "FYR Macedonia": "Kuzey Makedonya", Costa: "Kosta Rika", PARA: "Paraguay", "Great Britain": "Büyük Britanya", "Hong Kong, China": "Hong Kong", "Hong Kong China": "Hong Kong", "Puerto Rico": "Porto Riko", "Slovakia Republic": "Slovakya", Bahamas: "Bahamalar", Mongolia: "Moğolistan", Palestine: "Filistin", Barbados: "Barbados", Guyana: "Guyana", Fiji: "Fiji", Luxembourg: "Lüksemburg", Azerbaijan: "Azerbaycan", Latvia: "Letonya", "Sri Lanka": "Sri Lanka", Maldives: "Maldivler", Nepal: "Nepal", Bosnia: "Bosna Hersek" };
+const bbCountry = v => { const s = String(v || "").trim(); return BB_CT[s] || siteCountry(s); };
+let BB_TABLE = null;
+function bbTable() {
+  if (BB_TABLE) return BB_TABLE;
+  const base = { "#TR": 1, "#EL": 100, "#NBA": 101, "#EU": 200, "#XX": 1000 }; let i = 0; BB_TABLE = new Map();
+  for (const line of BB_COMPS_TEXT.split("\n")) { if (base[line]) { i = base[line]; continue; } const [slug, name, country] = line.split("|"); if (slug) BB_TABLE.set(slug, { o: i++, n: name, c: country || "" }); }
+  return BB_TABLE;
+}
+// Katalogda olmayan (yeni çıkan) yarışma: ülkesine göre doğru bölümün sonuna konur; kupa adları Türkçeleşir, lig adı kaynaktaki gibi kalır.
+function bbComp(S, slug) {
+  const t = bbTable().get(slug), k = S.comps[slug] || {}, raw = k.c || "", e = BB_ESPN_OF.get(slug), logo = e ? e[2] : k.l || "";
+  if (t) return { slug, name: t.n, country: t.c || bbCountry(raw) || (e ? "ABD" : ""), order: t.o, logo };
+  const name = k.n || slug.replace(/-/g, " "), women = /wom[ae]n|feme?nin|\(w\)|kvinner|zensk/i.test(name), young = (name.match(/\bU-?(\d\d)\b/i) || [])[1], cup = /\b(cup|kupa|copa|coppa|pokal|coupe|trophy)\b/i.test(name), sup = /super ?cup|supercup|president/i.test(name), tr = raw === "Turkey", land = bbCountry(raw);
+  const order = (tr ? (cup || sup ? 1.5 : 60) : BB_EU.has(raw) || !raw && /euro/i.test(name) ? 900 : 1900) + (women ? .2 : 0) + (young ? .4 : 0);
+  return { slug, country: land, order, logo, name: land && cup ? land + (women ? " Kadınlar" : "") + (young ? " U" + young : "") + (sup ? " Süper Kupası" : " Kupası") : name };
+}
+// ---------- Takım adları ----------
+const BB_WOMEN_END = /\s*(?:\([wW]\)|\s[Ww]omen'?s?|\sW)$/, BB_NATION = /^(fiba-(basketball-world-cup|asia-cup|americup)|europe-(womens-)?basketball|eurobasket|asia-cup|international)/;
+const BB_TR_TOK = Object.fromEntries("besiktas:Beşiktaş,bahcesehir:Bahçeşehir,cayirova:Çayırova,korfez:Körfez,pinar:Pınar,karsiyaka:Karşıyaka,tofas:TOFAŞ,kulubu:Kulübü,turk:Türk,ankaragucu:Ankaragücü,balikesir:Balıkesir,buyuksehir:Büyükşehir,buyukcekmece:Büyükçekmece,darussafaka:Darüşşafaka,fenerbahce:Fenerbahçe,genclik:Gençlik,genc:Genç,goztepe:Göztepe,kahramanmaras:Kahramanmaraş,kecioren:Keçiören,baglum:Bağlum,bsb:BŞB,hali:Halı,itu:İTÜ,aliaga:Aliağa,bayrampasa:Bayrampaşa,beylikduzu:Beylikdüzü,corlu:Çorlu,corum:Çorum,ibb:İBB,ilkler:İlkler,sehri:Şehri,usak:Uşak,kagitspor:Kâğıtspor,gelisim:Gelişim,kutahya:Kütahya,tesvikiye:Teşvikiye,darica:Darıca,istanbulgucu:İstanbulgücü,kirklareli:Kırklareli,istanbul:İstanbul,izmir:İzmir,botas:BOTAŞ,cbk:ÇBK,aydin:Aydın,kadin:Kadın,universitesi:Üniversitesi,eskisehir:Eskişehir,nigde:Niğde,mugla:Muğla,sanliurfa:Şanlıurfa,canakkale:Çanakkale,tekirdag:Tekirdağ,elazig:Elazığ,diyarbakir:Diyarbakır,gumushane:Gümüşhane,uskudar:Üsküdar,atasehir:Ataşehir,cankaya:Çankaya,yalova:Yalova,bagcilar:Bağcılar,kadikoy:Kadıköy,umraniye:Ümraniye,maltepe:Maltepe,duzce:Düzce,karsi:Karşı,ogretmenler:Öğretmenler,cukurova:Çukurova,hatay:Hatay,kirsehir:Kırşehir,nevsehir:Nevşehir,cigli:Çiğli,sisli:Şişli,besevler:Beşevler,edremit:Edremit,ayvalik:Ayvalık,sinop:Sinop,gebze:Gebze".split(",").map(x => x.split(":")));
+// Yalnız kelime çevirisiyle doğru yazılamayan adlar (takım adresi → ad).
+const BB_TR_FIX = { "anadolu-efes-istanbul": "Anadolu Efes", "darussafaka-basketball": "Darüşşafaka", "mersin-bsb": "Mersin Büyükşehir", "antalya-bsb": "Antalya Büyükşehir", "besiktas-jk": "Beşiktaş", "tofas-spor-kulubu": "TOFAŞ", "petkim-spor": "Petkimspor", "abb-egospor": "ABB EGO Spor", "botas-spor": "BOTAŞ" };
+// Avrupa kupalarında da Türkçe yazılacak Türk takımları (adres kökü).
+const BB_TR_CLUB = /^(anadolu-efes|bahcesehir-koleji|besiktas|bursaspor|darussafaka|fenerbahce|galatasaray|glint-korfez|manisa|medical-park-trabzonspor|petkim|pinar-karsiyaka|tofas|trabzonspor|turk-telekom|emlak-konut|cbk-mersin|botas|kayseri|nesibe-aydin|ogm-ormanspor|merkezefendi|gaziantep|buyukcekmece|goztepe)(-|$)/;
+function bbTeamName(name, slug, compSlug, country) {
+  let s = String(name || "").replace(/\s+/g, " ").trim(); const w = BB_WOMEN_END.test(s); if (w) s = s.replace(BB_WOMEN_END, "").trim();
+  const root = String(slug || "").replace(/-(women|w)$/, "");
+  if (BB_NATION.test(compSlug)) s = bbCountry(s);
+  else if (BB_TR_FIX[root]) s = BB_TR_FIX[root];
+  else if (country === "Türkiye" || BB_TR_CLUB.test(root)) s = s.split(" ").map(t => BB_TR_TOK[t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i")] || t).join(" ");
+  return s + (w ? " (K)" : "");
+}
+// ---------- Kaynak satırları ----------
+// Ortak satır: { u: maç adresi, t: ISO saat, c: yarışma, h/a: [ad, adres, logo], st, x: durum metni, p: ilerleme (0 başlamadı … 9 bitti), s: [ev, dep] | null }
+const bbSum = r => r.s ? (r.s[0] || 0) + (r.s[1] || 0) : -1;
+function bbSsState(m) {
+  const st = String(m.status || "").toLowerCase(), l = String(m.status_text || "").toLowerCase(), all = st + " " + l, num = v => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v), h = num(m.home_score), a = num(m.away_score), s = h == null || a == null ? null : [h, a];
+  if (/cancel/.test(all)) return { st: "CANC", x: "İptal", p: 0, s: null };
+  if (/postpon|delay/.test(all)) return { st: "PST", x: "Ertelendi", p: 0, s: null };
+  if (/interrupt|suspend|abandon/.test(all)) return { st: "PST", x: "Yarıda kaldı", p: 1, s };
+  // Basketbolda maç 0–0 bitmez: kaynak skoru bilmiyordur, 0 yazılmaz.
+  if (/finish|ended/.test(st)) return { st: /overtime|extra|\bot\b/.test(l) ? "AET" : "FT", x: "", p: 9, s: s && s[0] + s[1] > 0 ? s : null };
+  if (/live|in_?play/.test(st)) {
+    const over = /over|end/.test(l.replace("overtime", "")), q = Number((l.match(/(\d)(?:st|nd|rd|th)/) || [])[1]) || ({ first: 1, second: 2, third: 3, fourth: 4 })[(l.match(/first|second|third|fourth/) || [])[0]] || 0;
+    if (/overtime|extra|\bot\b/.test(l)) return { st: "LIVE", x: "Uzatma", p: 5, s };
+    if (q) return { st: q === 2 && over ? "HT" : "LIVE", x: q === 2 && over ? "Devre arası" : q + ". Periyot" + (over ? " sonu" : ""), p: q + (over ? .5 : 0), s };
+    if (/half/.test(l)) return { st: "HT", x: "Devre arası", p: 2.5, s };
+    return { st: "LIVE", x: "Canlı", p: .5, s };
+  }
+  return { st: "NS", x: "", p: 0, s: null };
+}
+function bbSsRow(m) {
+  const t = Date.parse(m && m.time), h = String(m && m.home || "").trim(), a = String(m && m.away || "").trim(); if (!h || !a || !Number.isFinite(t)) return null;
+  return { u: String(m.url || "").split("/").filter(Boolean)[2] || "", t: new Date(t).toISOString(), c: String(m.competition_slug || ""), h: [h, m.home_slug || "", m.home_logo || ""], a: [a, m.away_slug || "", m.away_logo || ""], ...bbSsState(m) };
+}
+function bbEspnRow(e, lg) {
+  const c = e && e.competitions && e.competitions[0], side = k => { const x = (c && c.competitors || []).find(t => t.homeAway === k); return x && x.team ? x : null; }, h = side("home"), a = side("away"), t = Date.parse(e && e.date); if (!h || !a || !Number.isFinite(t)) return null;
+  const s0 = e.status || c.status || {}, st = bbEspnStatus(s0, lg === "mens-college-basketball"), nm = x => x.team.displayName || x.team.name || "", sc = x => bbScoreOf(x.score, st.status), per = Number(s0.period) || 0;
+  const live = st.status === "LIVE" || st.status === "HT", s = sc(h) == null || sc(a) == null ? null : [sc(h), sc(a)];
+  return { u: "", i: String(e.id), t: new Date(t).toISOString(), h: [nm(h), String(h.team.id || ""), h.team.logo || ""], a: [nm(a), String(a.team.id || ""), a.team.logo || ""], st: st.status, x: st.text.replace("Çeyrek", "Periyot"), p: live ? per + (st.status === "HT" || /sonu/.test(st.text) ? .5 : 0) : /^(FT|AET)$/.test(st.status) ? 9 : 0, s, ...(c.timeValid === false && st.status === "NS" ? { tbd: 1 } : {}) };
+}
+// ---------- Nesne: board-bb ----------
+// Gün kaydı (UTC günü): m = günün ilk 200 satırı, c = yarışma yarışma tamamlanan satırlar (z: son sorulma zamanı), e = ESPN günleri (ABD günü).
+const bbUtc = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10), bbGap = (d, today) => Math.round((Date.parse(d) - Date.parse(today)) / 864e5);
+const bbOpen = (r, now) => r.p < 9 && r.st !== "CANC" && r.x !== "Ertelendi" && Date.parse(r.t) <= now;
+function bbState(hub) {
+  if (hub.bb) return hub.bb;
+  const get = k => { const c = hubCacheGet(hub, "bb:" + k); return c ? c.body : null; };
+  return (hub.bb = { get, comps: get("comps") || {}, live: get("live") || { at: 0, n: 0, rows: {} }, days: new Map(), lists: new Map(), want: new Map(), jobs: new Map(), dirty: new Map(), busy: 0, pause: Number((get("pause") || {}).until) || 0, err: "", ver: 0 });
+}
+function bbDay(S, d) {
+  let x = S.days.get(d); if (x) S.days.delete(d); else x = { d, m: S.get("m:" + d) || { rows: null, n: 0, cut: "", at: 0, next: 0, fails: 0 }, c: S.get("c:" + d) || { z: {}, by: {} }, e: S.get("e:" + d) || {} };
+  S.days.set(d, x); if (S.days.size > 16) for (const k of S.days.keys()) { if (S.days.size <= 16) break; if (!["m:", "c:", "e:"].some(p => S.dirty.has(p + k))) S.days.delete(k); }
+  return x;
+}
+const bbMark = (S, k, v) => { S.dirty.set(k, v); S.ver++; };
+function bbFlush(hub, S) { for (const [k, v] of S.dirty) hubCachePutText(hub, "bb:" + k, JSON.stringify(v), BB_KEEP_S); S.dirty.clear(); }
+function bbLearn(S, m, r) {
+  const o = S.comps[r.c], day = r.t.slice(0, 10), logo = m.competition_logo || o && o.l || "";
+  if (!r.c || o && o.n && (o.l || "") === logo && Math.abs(bbGap(day, o.s || "2000-01-01")) < 20) return;
+  S.comps[r.c] = { n: String(m.competition || o && o.n || ""), c: String(m.country || o && o.c || ""), l: logo, s: !o || !o.s || day > o.s ? day : o.s }; bbMark(S, "comps", S.comps);
+}
+function bbFail(S, src, e, now) {
+  src.fails = (src.fails || 0) + 1; src.err = S.err = monSafeText(e && e.message || e, 140); src.next = now + (e && e.quota ? 10 * 60e3 : Math.min(15 * 60e3, 20e3 * 2 ** Math.min(6, src.fails)));
+  if (/HTTP 429/.test(src.err)) { S.pause = now + 3 * 60e3; bbMark(S, "pause", { until: S.pause }); } // sağlayıcı yavaşlatınca tamamlama turu 3 dakika durur
+}
+async function bbSsFetch(env, S, params) {
+  const j = await ssGet(env, "v1/fixtures/", { sport: "basketball", ...params, limit: BB_CUT }, true), raw = Array.isArray(j) ? j : j && (j.matches || j.fixtures || j.results); if (!Array.isArray(raw)) throw new Error("SportScore yanıtı beklenen biçimde değil");
+  const rows = []; for (const m of raw) { const r = bbSsRow(m); if (!r) continue; bbLearn(S, m, r); if (!BB_DROP.has(r.c)) rows.push(r); }
+  return { rows, n: raw.length, cut: raw.length >= BB_CUT ? new Date(Date.parse(raw[raw.length - 1].time)).toISOString() : "" };
+}
+const bbLiveKey = r => r.c + "|" + r.u + "|" + r.t.slice(0, 10), bbIsLive = (S, r, now) => { const o = S.live.rows[bbLiveKey(r)]; return !!(o && !o.gone && now - o.at < 4 * 60e3); };
+// Son 15 dakikada bugünün listesini açan oldu mu? Oldu ise canlı akış dakikada bir, olmadıysa 5 dakikada bir sorulur (istek tasarrufu).
+const bbEye = (S, now) => [...S.want].some(([d, t]) => now - t < 15 * 60e3 && Math.abs(bbGap(d, bdIst(now))) <= 1);
+// Sonucu beklenen maçların yeniden sorulma zamanı (başlangıçtan 110 dk sonra; canlı akıştan çıkınca bbLive ayrıca öne çeker).
+function bbRowsNext(S, rows, now) {
+  let next = BB_NEVER; const soonMs = bbEye(S, now) ? 4 * 60e3 : 12 * 60e3;
+  for (const r of rows) {
+    if (r.p >= 9 || r.st === "CANC" || BB_ESPN_OF.has(r.c)) continue; const end = Date.parse(r.t) + 110 * 60e3, late = now - end;
+    if (late < 0) next = Math.min(next, end); else if (bbIsLive(S, r, now)) next = Math.min(next, now + 5 * 60e3); else if (late < 36e5) next = Math.min(next, now + soonMs); else if (late < 6 * 36e5) next = Math.min(next, now + 20 * 60e3); else if (late < 36 * 36e5) next = Math.min(next, now + 3 * 36e5); else if (late < 5 * 864e5) next = Math.min(next, now + 864e5);
+  }
+  return next;
+}
+async function bbMainJob(env, S, d) {
+  const x = bbDay(S, d), m = x.m, now = Date.now();
+  try {
+    const r = await bbSsFetch(env, S, { date: d }); if (!r.n && m.n > 5) throw new Error("boş yanıt (önceki " + m.n + ")"); // boş yanıt doğru veriyi ezmez
+    const gap = bbGap(d, bbUtc(now)), cap = gap > 1 ? 6 * 36e5 : gap === 1 ? 36e5 : gap === 0 ? 15 * 60e3 : gap === -1 ? 6 * 36e5 : BB_NEVER;
+    Object.assign(m, r, { at: now, fails: 0, err: "" }); m.next = Math.min(now + cap, bbRowsNext(S, r.rows, now)); S.err = "";
+  } catch (e) { bbFail(S, m, e, now); }
+  bbMark(S, "m:" + d, m);
+}
+async function bbCompJob(env, S, d, slug) {
+  const x = bbDay(S, d), now = Date.now(), o = x.c.by[slug];
+  try {
+    const r = await bbSsFetch(env, S, { date: d, competition: slug }); x.c.z[slug] = now; S.err = "";
+    if (!r.rows.length && o && o.rows.length && !o.gone) { o.gone = 1; o.next = now + 10 * 60e3; } // satırlar ilk boş yanıtta silinmez, 10 dk sonra yeniden sorulur
+    else if (r.rows.length) x.c.by[slug] = { rows: r.rows, at: now, next: bbRowsNext(S, r.rows, now), fails: 0 }; else if (o) { if (o.rows.some(q => q.p >= 9)) o.next = BB_NEVER; else delete x.c.by[slug]; }
+  } catch (e) { const s = o || { rows: [], at: 0, next: 0, fails: 0 }; bbFail(S, s, e, now); if (o) x.c.by[slug] = s; }
+  bbMark(S, "c:" + d, x.c);
+}
+// Bir maç canlı akıştan çıkınca ya da yalnız akışta görülünce kaynağı 45 sn sonra yeniden sorulur.
+function bbTouch(S, r, now) {
+  const x = bbDay(S, r.t.slice(0, 10)), by = x.c.by[r.c], main = x.m.rows && x.m.rows.some(q => q.u === r.u && q.c === r.c);
+  if (main) x.m.next = Math.min(x.m.next, now + 45e3);
+  else if (by) { by.next = Math.min(by.next, now + 45e3); bbMark(S, "c:" + x.d, x.c); } else { x.c.by[r.c] = { rows: [r], at: 0, next: now + 45e3, fails: 0 }; bbMark(S, "c:" + x.d, x.c); }
+}
+async function bbLiveJob(env, S) {
+  const now = Date.now(), L = S.live;
+  try {
+    const j = await ssGet(env, "v1/basketball/live/", { sport: "basketball" }, true); if (!j || !Array.isArray(j.matches)) throw new Error("canlı yanıt beklenen biçimde değil");
+    const seen = new Set();
+    for (const m of j.matches) {
+      const r = bbSsRow(m); if (!r || BB_DROP.has(r.c) || BB_ESPN_OF.has(r.c)) continue; bbLearn(S, m, r); const k = bbLiveKey(r), o = L.rows[k]; seen.add(k);
+      // Sağlayıcının ara önbelleği bazen dakikalar öncesinin kopyasını verir (ölçüldü): geri giden skor 5 dakika boyunca kabul edilmez.
+      const back = o && (r.p < o.p || r.p === o.p && bbSum(r) < bbSum(o)); if (back && now - o.ch < 5 * 60e3) { o.at = now; delete o.gone; continue; }
+      L.rows[k] = { ...r, at: now, ch: !o || back || r.p !== o.p || bbSum(r) !== bbSum(o) ? now : o.ch };
+      if (!o) { const x = bbDay(S, r.t.slice(0, 10)); if (!(x.m.rows || []).some(q => q.u === r.u && q.c === r.c) && !((x.c.by[r.c] || {}).rows || []).some(q => q.u === r.u)) bbTouch(S, r, now); }
+    }
+    for (const [k, o] of Object.entries(L.rows)) { if (!seen.has(k) && !o.gone) { o.gone = now; bbTouch(S, o, now); } if (now - o.at > 8 * 36e5) delete L.rows[k]; }
+    L.at = now; L.n = seen.size; L.fails = 0; delete L.err; S.err = "";
+  } catch (e) { L.at = now; L.fails = (L.fails || 0) + 1; L.err = S.err = monSafeText(e && e.message || e, 140); }
+  bbMark(S, "live", L);
+}
+// Canlı akış yalnız süren ya da başlamak üzere olan maç varken sorulur; ayrıca 10 dakikada bir (listede olmayan maçlar için).
+function bbLiveDue(S, now, every) {
+  if (now - S.live.at < every || S.live.fails > 3 && now - S.live.at < 5 * 60e3) return false; if (S.live.n || now - S.live.at > 10 * 60e3) return true;
+  for (const d of [bbUtc(now - 4 * 36e5), bbUtc(now)]) { const x = bbDay(S, d); for (const list of [x.m.rows || [], ...Object.values(x.c.by).map(b => b.rows)]) if (list.some(r => !BB_ESPN_OF.has(r.c) && r.p < 9 && r.st !== "CANC" && Date.parse(r.t) - now < 2 * 60e3 && now - Date.parse(r.t) < 3.5 * 36e5)) return true; }
+  return false;
+}
+async function bbEspnJob(env, S, lg, d) {
+  const x = bbDay(S, d), s = x.e[lg] || (x.e[lg] = { rows: null, at: 0, next: 0, fails: 0 }), now = Date.now();
+  try {
+    const j = await getJSON("https://site.api.espn.com/apis/site/v2/sports/basketball/" + lg + "/scoreboard?dates=" + d.replace(/-/g, "") + (lg.includes("college") ? "&groups=50&limit=400" : "&limit=200"), 2), ev = j && j.events; if (!Array.isArray(ev)) throw new Error("ESPN yanıtı beklenen biçimde değil");
+    const rows = ev.map(e => bbEspnRow(e, lg)).filter(Boolean); if (!rows.length && s.rows && s.rows.length > 2) throw new Error("boş yanıt");
+    const gap = bbGap(d, bbUtc(now - 5 * 36e5)); let next = now + (gap > 1 ? 6 * 36e5 : gap === 1 ? 2 * 36e5 : gap === 0 ? 30 * 60e3 : 6 * 36e5);
+    for (const r of rows) { const t = Date.parse(r.t); if (r.p >= 9 || r.st === "CANC") continue; if (r.p > 0) next = Math.min(next, now + 35e3); else if (r.st === "NS" && t > now) next = Math.min(next, Math.max(t, now + 60e3)); else if (r.st === "NS" && now - t < 4 * 36e5) next = Math.min(next, now + 60e3); }
+    if (gap < -1 && rows.every(r => r.p >= 9 || r.st === "CANC" || r.st === "PST")) next = BB_NEVER;
+    Object.assign(s, { rows, at: now, next: next === BB_NEVER ? next : now + quotaTtl("espn", next - now), fails: 0, err: "" });
+  } catch (e) { const k = S.err; bbFail(S, s, e, now); S.err = k; }
+  bbMark(S, "e:" + d, x.e);
+}
+// Kesik günde sorulacak yarışmalar (önem sırasıyla). Maç günü başlayınca bütün katalog bir kez daha sorulur (saat ve gün değişiklikleri).
+function bbSweepList(S, d, now) {
+  const x = bbDay(S, d); if (!x.m.cut) return []; const today = bbUtc(now), start = Date.parse(d + "T00:03:00Z"), z = x.c.z;
+  const all = [...new Set([...bbTable().keys(), ...Object.keys(S.comps)])].filter(k => { if (BB_DROP.has(k) || BB_ESPN_OF.has(k)) return false; const at = z[k] || 0; return !at || d === today && at < start || d > today && now - at > 36 * 36e5; });
+  return all.map(k => [bbComp(S, k).order, k]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+}
+const bbJob = (S, k, f) => { let p = S.jobs.get(k); if (!p) { p = f().catch(() => {}).finally(() => S.jobs.delete(k)); S.jobs.set(k, p); } return p; };
+async function bbPool(list, width) { let i = 0; await Promise.all(Array.from({ length: Math.min(width, list.length) }, async () => { while (i < list.length) await list[i++](); })); }
+// Bir günün vadesi gelen işleri. `ss`: bu turda SportScore'a gidebilecek istek hakkı.
+function bbDue(env, S, days, now, ss, espnMax, maps) {
+  const out = [], stop = S.pause > now || quotaMode("sportscore") === "blocked";
+  if (!stop) for (const d of days) if (ss.n > 0 && bbDay(S, d).m.next <= now && !S.jobs.has("m" + d)) { ss.n--; out.push(() => bbJob(S, "m" + d, () => bbMainJob(env, S, d))); }
+  if (!stop) for (const d of days) for (const [k, b] of Object.entries(bbDay(S, d).c.by)) if (ss.n > 0 && b.next <= now && !S.jobs.has("c" + d + k)) { ss.n--; out.push(() => bbJob(S, "c" + d + k, () => bbCompJob(env, S, d, k))); }
+  let e = 0; for (const d of maps) for (const [lg] of BB_ESPN) if (e < espnMax && ((bbDay(S, d).e[lg] || {}).next || 0) <= now && !S.jobs.has("e" + d + lg)) { e++; out.push(() => bbJob(S, "e" + d + lg, () => bbEspnJob(env, S, lg, d))); }
+  return out;
+}
+function bbSweep(env, S, days, now, ss) {
+  const out = []; if (S.pause > now) return out; const used = quotaUsed("sportscore"), cap = QUOTA_PLAN.sportscore.budget, today = bbUtc(now);
+  for (const d of days) {
+    const near = Math.abs(bbGap(d, today)) <= 1; if (ss.n <= 0) break; if (used > cap * (near ? .85 : .45)) continue; // eski günler yalnız günlük hakkın yarısından azı harcanmışken tamamlanır
+    for (const k of bbSweepList(S, d, now)) { if (ss.n <= 0) break; if (S.jobs.has("c" + d + k)) continue; ss.n--; out.push(() => bbJob(S, "c" + d + k, () => bbCompJob(env, S, d, k))); }
+  }
+  return out;
+}
+// Dakikalık adım: canlı skor, vadesi gelen günler ve sonuçlar, ESPN, kalan haklarla kesik günlerin tamamlanması (en çok 16 SportScore isteği).
+async function bbStep(hub, env) {
+  const S = bbState(hub), now = Date.now(), today = bbUtc(now); if (S.busy && now - S.busy < 50e3) return { busy: true }; S.busy = now;
+  try {
+    const ss = { n: BB_STEP_MAX }, at = n => addDays(today, n), wish = [...S.want].filter(([, t]) => now - t < 20 * 60e3).flatMap(([d]) => [d, addDays(d, -1)]), near = [0, -1, 1, 2].map(at), days = [...new Set([...near, ...wish, at(-2), at(-3)])];
+    if (bbLiveDue(S, now, bbEye(S, now) ? 50e3 : 290e3) && S.pause <= now) { ss.n--; await bbJob(S, "live", () => bbLiveJob(env, S)); }
+    await bbPool(bbDue(env, S, days, now, ss, 10, [0, -1, 1, -2, 2].map(at)), 5);
+    const fill = bbSweep(env, S, [...new Set([...near, ...wish, ...[-2, -3, -4, -5, -6, -7].map(at)])], Date.now(), ss); await bbPool(fill, 4);
+    // Son bir haftanın eski günleri sırayla yüklenir (her turda bir gün).
+    if (!fill.length && ss.n > 0) { const old = [-4, -5, -6, -7].map(at).find(d => bbDay(S, d).m.next <= now); if (old) await bbJob(S, "m" + old, () => bbMainJob(env, S, old)); }
+    bbFlush(hub, S); const left = near.map(d => [d, bbSweepList(S, d, Date.now()).length]);
+    return { live: S.live.n, sent: BB_STEP_MAX - ss.n, left: Object.fromEntries(left), ...(S.err ? { err: S.err } : {}) };
+  } finally { S.busy = 0; }
+}
+// ---------- Günün listesi ----------
+// Aynı maçın iki kaydından iyisi: ilerlemesi (sonra sayısı, sonra tazeliği) önde olan.
+const bbBest = (a, b) => b.p !== a.p ? (b.p > a.p ? b : a) : bbSum(b) !== bbSum(a) ? (bbSum(b) > bbSum(a) ? b : a) : (b.at || 0) >= (a.at || 0) ? b : a;
+function bbBuild(S, date, now) {
+  const days = [addDays(date, -1), date], mine = r => istDay(r.t) === date, by = new Map(), put = (r, at) => { if (!mine(r)) return; const k = r.c + "|" + r.u, o = by.get(k), n = { ...r, at }; by.set(k, o ? bbBest(o, n) : n); };
+  for (const d of days) { const x = bbDay(S, d); for (const r of x.m.rows || []) put(r, x.m.at); for (const b of Object.values(x.c.by)) for (const r of b.rows) put(r, b.at); }
+  for (const r of Object.values(S.live.rows)) put(r, r.at);
+  // ESPN'in tam listesi olan ligler: iki günü de okunduysa yalnız ESPN satırları; SportScore satırı maç adresini (ayrıntı ekranı) ekler.
+  const espn = [], full = new Set();
+  for (const [lg, slug] of BB_ESPN) { const got = days.map(d => bbDay(S, d).e[lg]); if (got.every(s => s && s.rows)) full.add(slug); const seen = new Set(); for (const s of got) for (const r of s && s.rows || []) if (mine(r) && !seen.has(r.i)) { seen.add(r.i); espn.push({ ...r, c: slug, lg }); } }
+  const ss = [...by.values()], fold = s => pitchNorm(String(s || "").replace(/^LA /, "Los Angeles "));
+  for (const e of espn) { const m = ss.find(r => r.c === e.c && Math.abs(Date.parse(r.t) - Date.parse(e.t)) <= 20 * 60e3 && (fold(r.h[0]) === fold(e.h[0]) || fold(r.a[0]) === fold(e.a[0]))); if (m) { e.u = m.u; e.m = m; } }
+  // Aynı yarışmada aynı iki takımın aynı gün ikinci kaydı (kaynak saat değişikliğinde eski satırı bırakıyor): ilerlemiş olan kalır.
+  const pair = new Map(); let doubles = 0;
+  for (const r of ss) { if (full.has(r.c)) continue; const k = r.c + "|" + [r.h[1] || r.h[0], r.a[1] || r.a[0]].sort().join("|"), o = pair.get(k); if (o) doubles++; pair.set(k, o ? bbBest(o, r) : r); }
+  const comps = new Map(), info = c => { let i = comps.get(c); if (!i) comps.set(c, i = bbComp(S, c)); return i; }, out = [];
+  for (const r of [...pair.values(), ...espn.filter(e => full.has(e.c) || !ss.some(q => q.c === e.c))]) {
+    const L = info(r.c), t = Date.parse(r.t), side = (v, i) => {
+      // raw: SportScore'daki ham ad. Maç ve takım ayrıntısı sunucuda bu adla doğrulanır (yanlış maç/takım açılmaz).
+      const o = r.m ? (i ? r.m.a : r.m.h) : r.lg ? null : v, name = r.lg ? v[0] : bbTeamName(v[0], v[1], r.c, L.country); return { name, slug: o ? o[1] : "", logo: v[2], score: r.s ? r.s[i] : null, ...(o && o[0] !== name ? { raw: o[0] } : {}) }; }, wait = r.st === "NS" && now - t > 3.2 * 36e5;
+    out.push({ id: r.lg ? "espn:" + r.lg + ":" + r.i : "ss:" + (r.u || r.h[1] + "-" + r.a[1]) + ":" + r.t.slice(0, 10), slug: r.u, time: r.t, status: r.st, statusText: wait ? (now - t < 36 * 36e5 ? "Sonuç bekleniyor" : "Sonuç yok") : r.p === 9 && !r.s ? "Skor yok" : r.x, src: r.lg ? "ESPN" : "SportScore", league: L, home: side(r.h, 0), away: side(r.a, 1), ...(wait ? { pending: true } : {}), ...(r.tbd ? { tbd: true } : {}) });
+  }
+  out.sort((a, b) => a.league.order - b.league.order || (a.time < b.time ? -1 : a.time > b.time ? 1 : a.home.name.localeCompare(b.home.name, "tr")));
+  return { items: out, doubles, full: full.size };
+}
+function bbTtl(items, now) { let t = 600; for (const m of items) { if (m.status === "LIVE" || m.status === "HT") return 30; const d = (Date.parse(m.time) - now) / 1000; if (m.status === "NS" && !m.pending) t = Math.min(t, d <= 0 ? 60 : Math.max(30, d)); } return t; }
+async function bbListOp(hub, env, date) {
+  const S = bbState(hub), now = Date.now(), days = [date, addDays(date, -1)]; S.want.set(date, now); if (S.want.size > 40) S.want.delete(S.want.keys().next().value);
+  let L = S.lists.get(date); const ss = { n: 14 }, jobs = [];
+  if (S.pause <= now && Math.abs(bbGap(date, bdIst(now))) <= 1 && bbLiveDue(S, now, 40e3)) { ss.n--; jobs.push(() => bbJob(S, "live", () => bbLiveJob(env, S))); }
+  jobs.push(...bbDue(env, S, days, now, { n: Math.min(ss.n, 6) }, 12, days));
+  if (jobs.length) {
+    const run = bbPool(jobs, 6).then(async () => {
+      // Kesik bir gün ilk kez açılıyorsa en önemli yarışmalar (Türkiye, EuroLeague, büyük ligler) hemen, kalanı dakikalık adımlarda gelir.
+      if (days.some(d => bbDay(S, d).m.cut && !Object.keys(bbDay(S, d).c.z).length)) await bbPool(bbSweep(env, S, days, Date.now(), { n: 10 }), 5);
+    }).finally(() => bbFlush(hub, S)); hub.ctx.waitUntil(run);
+    let t; await Promise.race([run, new Promise(r => { t = setTimeout(r, L ? 2000 : 7000); })]); clearTimeout(t);
+  }
+  const at = Date.now(); L = S.lists.get(date);
+  if (!L || L.ver !== S.ver || at - L.at > 60e3) {
+    const main = days.map(d => bbDay(S, d).m), b = bbBuild(S, date, at), down = main[0].rows == null || main[0].fails > 2 && at - main[0].at > 30 * 60e3; let items = b.items, abk = null;
+    // SportScore bu gün için hiç yanıt vermediyse ücretsiz yedek (API-Basketball, günde en çok 90 istek) araya girer.
+    if (down) { abk = await bbAbkItems(env, date).catch(e => ({ items: [], error: monSafeText(e && e.message || e, 120) })); if (abk.items.length) items = bbMergeSources(items, [{ label: "API-Basketball", list: abk.items }]).items.map(m => m.league.order == null ? { ...m, league: { ...m.league, country: bbCountry(m.league.country), slug: "", order: 1950 } } : m); }
+    const left = days.map(d => bbSweepList(S, d, at).filter(k => !bbDay(S, d).c.z[k]).length), src = {}; for (const m of items) src[m.src] = (src[m.src] || 0) + 1;
+    if (!items.length && main[0].rows == null && !b.full) throw new Error(S.err || "basketbol kaynakları yanıt vermedi");
+    const blocked = quotaMode("sportscore") === "blocked", ttl = Math.min(bbTtl(items, at), left.some(Boolean) || down ? 60 : 600);
+    const body = { date, board: 1, source: Object.keys(src).join(" + ") || "SportScore", items, count: items.length, incomplete: left.some(Boolean), leaguesLeft: left[0] + left[1], sources: { SportScore: { items: src.SportScore || 0, quotaLimited: blocked, at: main[0].at ? new Date(main[0].at).toISOString() : null }, ESPN: { items: src.ESPN || 0 }, ...(abk ? { "API-Basketball": { items: abk.items.length, remaining: abk.remaining ?? null, error: abk.error || abk.skipped || "" } } : {}) },
+      notice: blocked ? "SportScore günlük basketbol istek sınırı doldu; skorlar ESPN" + (abk && abk.items.length ? " ve API-Basketball" : "") + " üzerinden güncelleniyor." : down ? "SportScore şu anda yanıt vermiyor; skorlar ESPN" + (abk && abk.items.length ? " ve API-Basketball" : "") + " üzerinden güncelleniyor." : "", updatedAt: new Date(at).toISOString() };
+    L = { at, ver: S.ver, ttl, doubles: b.doubles, text: JSON.stringify(body) }; S.lists.set(date, L); if (S.lists.size > 6) S.lists.delete(S.lists.keys().next().value);
+  }
+  return { meta: { ttl: Math.max(5, L.ttl - Math.floor((Date.now() - L.at) / 1000)) }, text: L.text };
+}
+async function bbOp(hub, env, q) {
+  hub.bdOn = true;
+  if (q.op === "step") return { meta: await bbStep(hub, env) };
+  if (q.op === "status") {
+    const S = bbState(hub), now = Date.now(), days = {}; for (let n = -7; n <= 2; n++) { const d = addDays(bbUtc(now), n), x = bbDay(S, d); days[d] = { first: x.m.n, cut: x.m.cut || "", at: x.m.at ? new Date(x.m.at).toISOString() : null, next: x.m.next < BB_NEVER ? new Date(x.m.next || now).toISOString() : null, err: x.m.err || "", asked: Object.keys(x.c.z).length, withMatches: Object.values(x.c.by).filter(b => b.rows.length).length, rows: Object.values(x.c.by).reduce((n, b) => n + b.rows.length, 0), left: bbSweepList(S, d, now).length, espn: Object.fromEntries(Object.entries(x.e).map(([k, s]) => [k, s.rows ? s.rows.length : null])) }; }
+    return { meta: { now: new Date(now).toISOString(), comps: Object.keys(S.comps).length, unknown: Object.keys(S.comps).filter(k => !bbTable().has(k) && !BB_DROP.has(k)), live: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > now ? new Date(S.pause).toISOString() : null, err: S.err, quota: { used: quotaUsed("sportscore"), budget: QUOTA_PLAN.sportscore.budget }, days } };
+  }
+  const date = String(q.date || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("tarih gerekli");
+  return bbListOp(hub, env, date);
+}
+// ---------- Çağıran taraf ----------
+const BB_GUARD = { until: 0, error: "" };
+async function bbBoardList(env, date) {
+  const key = "bb-board:" + date, now = Date.now(), hit = MEM.get(key); if (hit && now - hit.at < hit.ttl) return { text: hit.body, state: "HIT", left: hit.ttl - (now - hit.at) };
+  const old = () => hit ? { text: hit.body, state: "STALE", left: 0 } : null; if (BB_GUARD.until > now || !(env && env.SK_HUB)) return old();
+  try { const r = await boardAsk(env, BB_OBJ, { op: "list", date }, 10e3), ttl = Math.max(5, Number(r.ttl) || 30) * 1000; MEM.set(key, { body: r.text, at: Date.now(), ttl }); return { text: r.text, state: "MISS", left: ttl }; }
+  catch (e) { BB_GUARD.until = Date.now() + 20e3; BB_GUARD.error = monSafeText(e && e.message || e, 160); return old(); }
+}
+// Yedek yol: merkez yanıt vermezse SportScore'un ilk 200 satırı + ESPN (eski davranış; kesik gün tamamlanmaz).
+async function bbLegacyList(env, date) {
+  const today=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
+  let ss=null,ssErr=null;
+  try{
+    ss=await cachedPersist(env,"basketball:v2:"+date,async()=>{
+      const j=await ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300});
+      const rows=Array.isArray(j)?j:(j.fixtures||j.matches||j.results||j.data||[]);
+      const items=rows.filter(m=>!BB_DROP.has(String(m.competition_slug||""))).map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);const sl=String(m.url||"").split("/").filter(Boolean)[2]||"";return {id:k?k.slug+":"+k.id:String(m.id||sl||""),slug:sl,time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",slug:m.home_slug||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",slug:m.away_slug||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
+      const live=items.some(x=>x.status==="LIVE"||x.status==="HT");
+      // Madde 1.c: SportScore %80'i geçince canlı liste 90 yerine 270 sn paylaşılır (istek sıklığı üçte bire iner).
+      return {body:{date,source:"SportScore",items,count:items.length},ttl:date===today?(live?(quotaSaving("sportscore")?270:90):600):date<today?21600:1800};
+    });
+  }catch(e){ssErr=e;}
+  const base=ss&&ss.body&&Array.isArray(ss.body.items)?ss.body:{date,source:"SportScore",items:[]};
+  const ssDown=!ss||/STALE/.test(String(ss.state||""))||!!base.quotaLimited;
+  const [espn,abk]=await Promise.all([
+    bbEspnItems(date).catch(e=>({items:[],errors:[String(e&&e.message||e).slice(0,80)]})),
+    ssDown?bbAbkItems(env,date).catch(e=>({items:[],error:String(e&&e.message||e).slice(0,160)})):Promise.resolve(null)
+  ]);
+  const merged=bbMergeSources(base.items,[{label:"ESPN",list:espn.items},...(abk?[{label:"API-Basketball",list:abk.items}]:[])]);
+  const anyLive=merged.items.some(x=>x.status==="LIVE"||x.status==="HT");
+  const ssNote=ssErr&&ssErr.quota||base.quotaLimited?"SportScore günlük basketbol istek sınırı doldu; skorlar ESPN"+(abk&&abk.items&&abk.items.length?" ve API-Basketball":"")+" üzerinden güncelleniyor.":ssDown?"SportScore şu anda yanıt vermiyor; skorlar ESPN"+(abk&&abk.items&&abk.items.length?" ve API-Basketball":"")+" üzerinden güncelleniyor.":"";
+  const body={...base,date,items:merged.items,count:merged.items.length,source:[...new Set(merged.items.map(x=>x.src))].join(" + ")||"SportScore",
+    sources:{SportScore:{items:(base.items||[]).length,state:ss?String(ss.state||""):"ERROR",quotaLimited:!!(ssErr&&ssErr.quota||base.quotaLimited)},ESPN:{...merged.stats.ESPN,errors:espn.errors||[]},...(abk?{"API-Basketball":{...(merged.stats["API-Basketball"]||{received:0,matched:0,added:0}),remaining:abk.remaining??null,limit:abk.limit??null,at:abk.at||"",skipped:abk.skipped||"",error:abk.error||""}}:{})},
+    notice:ssNote};
+  if(!merged.items.length&&ssErr&&ssErr.quota){body.quotaLimited=true;body.message=String(ssErr.message||ssErr);}
+  else if(!merged.items.length&&ssErr)throw ssErr;
+  else{delete body.quotaLimited;delete body.quotaMessage;}
+  // Boş liste (tüm kaynaklar kapalı) kısa paylaşılır: kaynak açılınca doğru veri 2 dk içinde görünür. Kaynaklardan biri
+  // eksikken (SportScore kotası) geçmiş gün de 30 dk'dan uzun tutulmaz; ertesi gün SportScore satırları geri gelir.
+  const leftS=!merged.items.length?120:date===today?(anyLive?60:300):date<today?(ssDown?1800:21600):1800;
+  return {body,state:ss?String(ss.state||"MISS").replace("STALE","MISS"):"MISS",left:leftS*1000};
+}
+// BBOARD-END
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
     // Madde 1-kota: dakikalık görev merkez nesnesinde çalışır (Worker'ın zamanlanmış çağrısı 10 ms işlemciyle sınırlı; ölçülen p50 28,7 ms).
@@ -19122,42 +19754,17 @@ const WORKER_DEF = {
         const key=(q.get("key")||"").trim().slice(0,20);
         if(!key)return json({available:true,awards:Object.keys(AWARD_ENWIKI)},200);
         res=await cachedPersist(env,"awards:v2:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
+      } else if (p === "/basketball-status") {
+        const m=await boardAsk(env,BB_OBJ,{op:"status"},15e3).then(({text,stats,live,ms,...m})=>m,e=>({error:monSafeText(e&&e.message||e,160)}));
+        return json({...m,guard:BB_GUARD.until>Date.now()?BB_GUARD.error||"açık":""},200,{"Cache-Control":"public, max-age=20"});
       } else if (p === "/basketball") {
-        // Madde 46-48: basketbol maç listesi (SportScore). Canlıda 90 sn, diğer günlerde 30 dk ortak önbellek; günlük koruma ssGet'te.
-        // Madde 10 (20 Ara): ESPN (NBA/G League/WNBA/NCAA, her zaman) ve API-Basketball (yalnız SportScore kotası dolu / yanıt yok)
-        // ek kaynak olarak birleştirilir; aynı maç tek satır kalır.
+        // Madde 1 (22 Ara): liste basketbol merkezinden gelir (SportScore'un kesilen günleri tamamlanmış, ESPN ile birleşik, önceden hazır).
+        // Merkez yanıt vermezse eski yol (bbLegacyList) çalışır.
         const date=/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
-        const today=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
-        let ss=null,ssErr=null;
-        try{
-          ss=await cachedPersist(env,"basketball:v2:"+date,async()=>{
-            const j=await ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300});
-            const rows=Array.isArray(j)?j:(j.fixtures||j.matches||j.results||j.data||[]);
-            const items=rows.map(m=>{const st=ssStatus(m);const k=ssIdOf(m.url);const sl=String(m.url||"").split("/").filter(Boolean)[2]||"";return {id:k?k.slug+":"+k.id:String(m.id||sl||""),slug:sl,time:m.time||m.start_time||"",status:st.short==="1H"?"LIVE":st.short,statusText:String(m.status_text||""),league:{name:m.competition||"",country:m.country||"",logo:m.competition_logo||"",popular:!!m.competition_popular},home:{name:m.home||"",slug:m.home_slug||"",logo:m.home_logo||"",score:ssScore(m.home_score,st.short)},away:{name:m.away||"",slug:m.away_slug||"",logo:m.away_logo||"",score:ssScore(m.away_score,st.short)}};}).filter(x=>x.home.name&&x.away.name);
-            const live=items.some(x=>x.status==="LIVE"||x.status==="HT");
-            // Madde 1.c: SportScore %80'i geçince canlı liste 90 yerine 270 sn paylaşılır (istek sıklığı üçte bire iner).
-            return {body:{date,source:"SportScore",items,count:items.length,sample:q.get("debug")==="1"&&rows[0]?Object.keys(rows[0]).slice(0,40):undefined},ttl:date===today?(live?(quotaSaving("sportscore")?270:90):600):date<today?21600:1800};
-          });
-        }catch(e){ssErr=e;}
-        const base=ss&&ss.body&&Array.isArray(ss.body.items)?ss.body:{date,source:"SportScore",items:[]};
-        const ssDown=!ss||/STALE/.test(String(ss.state||""))||!!base.quotaLimited;
-        const [espn,abk]=await Promise.all([
-          bbEspnItems(date).catch(e=>({items:[],errors:[String(e&&e.message||e).slice(0,80)]})),
-          ssDown?bbAbkItems(env,date).catch(e=>({items:[],error:String(e&&e.message||e).slice(0,160)})):Promise.resolve(null)
-        ]);
-        const merged=bbMergeSources(base.items,[{label:"ESPN",list:espn.items},...(abk?[{label:"API-Basketball",list:abk.items}]:[])]);
-        const anyLive=merged.items.some(x=>x.status==="LIVE"||x.status==="HT");
-        const ssNote=ssErr&&ssErr.quota||base.quotaLimited?"SportScore günlük basketbol istek sınırı doldu; skorlar ESPN"+(abk&&abk.items&&abk.items.length?" ve API-Basketball":"")+" üzerinden güncelleniyor.":ssDown?"SportScore şu anda yanıt vermiyor; skorlar ESPN"+(abk&&abk.items&&abk.items.length?" ve API-Basketball":"")+" üzerinden güncelleniyor.":"";
-        const body={...base,date,items:merged.items,count:merged.items.length,source:[...new Set(merged.items.map(x=>x.src))].join(" + ")||"SportScore",
-          sources:{SportScore:{items:(base.items||[]).length,state:ss?String(ss.state||""):"ERROR",quotaLimited:!!(ssErr&&ssErr.quota||base.quotaLimited)},ESPN:{...merged.stats.ESPN,errors:espn.errors||[]},...(abk?{"API-Basketball":{...(merged.stats["API-Basketball"]||{received:0,matched:0,added:0}),remaining:abk.remaining??null,limit:abk.limit??null,at:abk.at||"",skipped:abk.skipped||"",error:abk.error||""}}:{})},
-          notice:ssNote};
-        if(!merged.items.length&&ssErr&&ssErr.quota){body.quotaLimited=true;body.message=String(ssErr.message||ssErr);}
-        else if(!merged.items.length&&ssErr)throw ssErr;
-        else{delete body.quotaLimited;delete body.quotaMessage;}
-        // Boş liste (tüm kaynaklar kapalı) kısa paylaşılır: kaynak açılınca doğru veri 2 dk içinde görünür. Kaynaklardan biri
-        // eksikken (SportScore kotası) geçmiş gün de 30 dk'dan uzun tutulmaz; ertesi gün SportScore satırları geri gelir.
-        const leftS=!merged.items.length?120:date===today?(anyLive?60:300):date<today?(ssDown?1800:21600):1800;
-        res={body,state:ss?String(ss.state||"MISS").replace("STALE","MISS"):"MISS",left:leftS*1000};
+        const hit=await bbBoardList(env,date);
+        if(hit)return new Response(hit.text,{status:200,headers:{...CORS,"Content-Type":"application/json; charset=utf-8","X-Cache":hit.state,"Cache-Control":hit.state==="STALE"?"no-store":"public, max-age="+Math.max(1,Math.floor(hit.left/1000))}});
+        if(env.__hub&&!env.__hub.remote)return new Response(null,{status:503,headers:{"X-Hub-Local":"1","X-Board":"bb"}});
+        res=await bbLegacyList(env,date);
       } else if (p === "/bb-team") {
         // Madde 47: basketbol takım profili (SportScore takım + Wikidata/Wikipedia). Kimlik doğrulanamazsa available:false.
         const slug=(q.get("slug")||"").trim().slice(0,80),name=(q.get("name")||"").trim().slice(0,80),country=(q.get("country")||"").trim().slice(0,60);

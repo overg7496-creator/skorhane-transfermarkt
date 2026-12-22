@@ -2658,35 +2658,42 @@ async function loadBasketball(silent){
   BB.loading=false;if(state.sport==='basketball')render();
   try{dismissSplash()}catch(_){}
 }
-function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Çeyrek').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return 'Ert.';if(st==='CANC')return 'İptal';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}):'';}
+function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Periyot').replace(/Çeyrek/,'Periyot').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return m.statusText==='Yarıda kaldı'?'Yarıda kaldı':'Ert.';if(st==='CANC')return 'İptal';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}):'';}
 // Madde 10 (20 Ara): satırın kaynağı (SportScore, ESPN, API-Basketball) etiketlenir; alt bilgi yalnız kullanılan kaynakları listeler.
 const BB_SRC={SportScore:['SportScore','https://sportscore.com/','Powered by SportScore'],ESPN:['ESPN','https://www.espn.com/nba/scoreboard','ESPN'],'API-Basketball':['API','https://api-sports.io/','API-Basketball (api-sports.io)']};
 function bbCredits(items){const used=[...new Set((items||[]).map(m=>m.src||'SportScore'))];if(!used.length)used.push('SportScore');return used.map(k=>{const c=BB_SRC[k]||[k,'',k];return c[1]?'<a href="'+c[1]+'" target="_blank" rel="noopener">'+esc(c[2])+'</a>':esc(c[2]);}).join(' · ');}
 function bbSrcTag(m){const k=m&&m.src;if(!k||k==='SportScore')return '';const c=BB_SRC[k]||[k];return '<small class="bb-src" title="Skor kaynağı: '+esc(k)+'">'+esc(c[0])+'</small>';}
+// Skoru ya da sonucu kaynakta olmayan maç: tahmin edilmez, saatin altında yazılır.
+function bbStateNote(m){const t=m.pending?(m.statusText||'Sonuç bekleniyor'):/^(FT|AET)$/.test(m.status)&&m.home.score==null?'Skor yok':m.tbd&&m.status==='NS'?'Saat kesin değil':'';return t?'<small class="bb-wait">'+esc(t)+'</small>':'';}
+// Lig sırası sunucudan gelir (league.order: Türkiye ligleri, EuroLeague, NBA, diğer Avrupa, sonra diğerleri); eski biçimli yanıtta yaklaşık sıra kullanılır.
+function bbLeagueOrder(L){if(L.order!=null&&Number.isFinite(+L.order))return +L.order;const n=(L.name||'').toLowerCase(),c=(L.country||'').toLowerCase();return /(turkey|türkiye)/.test(c)?1:/euroleague/.test(n)?100:/^nba$|national basketball association/.test(n)?101:/eurocup|champions/.test(n)?200:L.popular?300:1900;}
+const bbLeagueKey=L=>L.slug||(L.country||'')+'|'+L.name;
 function renderBasketball(){
   const tabs=[['all','Tümü'],['live','Canlı'],['done','Biten'],['soon','Başlayacak']];
   const items=(BB.data&&Array.isArray(BB.data.items)?BB.data.items:[]);
   const liveN=items.filter(m=>m.status==='LIVE'||m.status==='HT').length;
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<div class="t ${state.tab===k?'on':''}" data-k="${k}">${l}${k==='live'&&liveN?'<span class="n">'+liveN+'</span>':''}</div>`).join('');
   const bq=skFold(state.q);
-  const f=items.filter(m=>(state.tab==='live'?(m.status==='LIVE'||m.status==='HT'):state.tab==='done'?/^(FT|AET)$/.test(m.status):state.tab==='soon'?m.status==='NS':true)&&bbMatchesQuery(m,bq));
-  let h='';
+  const f=items.filter(m=>(state.tab==='live'?(m.status==='LIVE'||m.status==='HT'):state.tab==='done'?/^(FT|AET)$/.test(m.status):state.tab==='soon'?m.status==='NS'&&!m.pending:true)&&bbMatchesQuery(m,bq));
+  let h='',sections=null;
   if(BB.loading&&!BB.data)h='<div class="empty">Basketbol maçları yükleniyor…</div>';
   else if(BB.err&&!items.length)h='<div class="empty">'+esc(BB.err)+'</div>';
   else if(!f.length)h='<div class="empty">'+(items.length?(bq?'“'+esc(state.q.trim())+'” ile eşleşen basketbol maçı yok.':'Bu filtrede maç yok.'):'Bu tarihte listelenen basketbol maçı yok.')+'</div>';
   else{
-    const groups=new Map();for(const m of f){const k=(m.league.country||'')+'|'+m.league.name;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
-    const rank=k=>{const g=groups.get(k)[0].league,n=(g.name||'').toLowerCase(),c=(g.country||'').toLowerCase();return /^nba$|national basketball association/.test(n)?0:/euroleague/.test(n)?1:/(turkey|türkiye)/.test(c)?2:/eurocup|champions/.test(n)?3:g.popular?4:10;};
-    const keys=[...groups.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'tr'));
-    h=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return '<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v),ix=items.indexOf(m);return '<div class="bb-row'+(live?' live':'')+'" data-bb-row="'+ix+'" role="button" tabindex="0"><span class="bb-st">'+esc(bbStatusText(m)).replace(' · ','<br>')+bbSrcTag(m)+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="home" data-bb-row="'+ix+'">'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="away" data-bb-row="'+ix+'">'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>';}).join('');
-    h+='<div class="pnote">Basketbol verileri: '+bbCredits(items)+'</div>';
+    const groups=new Map();for(const m of f){const k=bbLeagueKey(m.league);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
+    const ord=new Map([...groups].map(([k,v])=>[k,bbLeagueOrder(v[0].league)])),name=k=>groups.get(k)[0].league.name||'';
+    const keys=[...groups.keys()].sort((a,b)=>ord.get(a)-ord.get(b)||name(a).localeCompare(name(b),'tr'));
+    sections=keys.map(k=>{const ms=groups.get(k),L=ms[0].league;return {n:ms.length,html:'<section class="lg bb-lg"><div class="lh">'+(L.logo?'<img src="'+esc(L.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(L.name||'Diğer')+'</b>'+(L.country?'<small>'+esc(trC(L.country))+'</small>':'')+'</div>'+ms.map(m=>{const live=m.status==='LIVE'||m.status==='HT',sc=v=>v==null?'':String(v),ix=items.indexOf(m);return '<div class="bb-row'+(live?' live':'')+'" data-bb-row="'+ix+'" role="button" tabindex="0"><span class="bb-st">'+esc(bbStatusText(m)).replace(' · ','<br>')+bbStateNote(m)+bbSrcTag(m)+'</span><div class="bb-teams"><div>'+(m.home.logo?'<img src="'+esc(m.home.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="home" data-bb-row="'+ix+'">'+esc(m.home.name)+'</span><b>'+esc(sc(m.home.score))+'</b></div><div>'+(m.away.logo?'<img src="'+esc(m.away.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="bb-tn" data-bb-team="away" data-bb-row="'+ix+'">'+esc(m.away.name)+'</span><b>'+esc(sc(m.away.score))+'</b></div></div></div>';}).join('')+'</section>'};});
+    // Kaynak günün listesini parça parça veriyor: tamamlanana dek kaç ligin sorulacağı yazılır (eksik liste tam gibi gösterilmez).
+    const left=BB.data&&BB.data.incomplete?Number(BB.data.leaguesLeft)||0:0;
+    sections.push({n:0,html:(left?'<div class="pnote" role="status">Günün listesi tamamlanıyor: '+left+' lig sorgusu kaldı.</div>':'')+'<div class="pnote">Basketbol verileri: '+bbCredits(items)+'</div>'});
     // Madde 10: SportScore kotası dolunca skorlar ESPN / API-Basketball'dan gelir; durum dürüstçe yazılır.
     if(BB.note&&!BB.err)h='<div class="pnote bb-quota-note" role="status">'+esc(BB.note)+'</div>'+h;
     // Madde 1.b: kota dolduğunda son kayıtlı liste gösterilir; üstünde dürüst not bulunur (veri uydurulmaz, boşla ezilmez).
     if(BB.err)h='<div class="pnote bb-quota-note" role="status">'+esc(BB.err)+'</div>'+h;
   }
-  homeListReset().innerHTML=h;
-  const c=$('#cnt');if(c)c.textContent=items.length?items.length+' maç':'';
+  if(sections)setHomeListSections(h,sections);else homeListReset().innerHTML=h;
+  const c=$('#cnt');if(c)c.textContent=items.length?items.length+' maç · '+new Set(items.map(m=>bbLeagueKey(m.league))).size+' lig':'';
 }
 // ===== Madde 47 (19 Ara): basketbol takım profili, oyuncu profili ve maç detayı (çeyrek skorları) =====
 // Takım adına dokununca takım profili, satırın geri kalanına dokununca maç detayı açılır. Kimlik doğrulanamazsa sunucu
@@ -2696,7 +2703,7 @@ const bbPos=v=>{const s=String(v||'').trim();return BB_POS_TR[s.toUpperCase()]||
 function bbFind(idx){const items=(BB.data&&Array.isArray(BB.data.items)?BB.data.items:[]);return items[+idx]||null;}
 function openBbTeam(t){
   if(!t||!(t.slug||t.name))return;
-  showSheet();cur={kind:'bbteam',slug:t.slug||'',name:t.name||'',logo:t.logo||'',country:t.country||'',data:null,loading:true,tab:'profil',prev:cur};
+  showSheet();cur={kind:'bbteam',slug:t.slug||'',name:t.name||'',label:t.label||t.name||'',logo:t.logo||'',country:t.country||'',data:null,loading:true,tab:'profil',prev:cur};
   renderBbTeam();const my=cur;
   api('/bb-team?'+new URLSearchParams({slug:my.slug,name:my.name,country:my.country}).toString(),20000)
     .then(r=>{if(cur===my)my.data=r||{available:false,message:'Takım bilgisi bulunamadı.'};})
@@ -2710,7 +2717,7 @@ function bbHonoursHTML(h){
 }
 function renderBbTeam(){
   if(!cur||cur.kind!=='bbteam')return;
-  const d=cur.data||{},ok=d.available,name=ok&&d.wdName||d.name||cur.name;
+  const d=cur.data||{},ok=d.available,name=ok&&d.wdName||cur.label||d.name||cur.name;
   $('#shTitle').textContent=name||'Takım';
   const logo=d.logo||d.ssLogo||cur.logo;
   let h='<section class="referee-profile bb-profile"><div class="referee-profile-head"><div class="referee-profile-avatar">'+(/^https:\/\//.test(logo||'')?'<img src="'+esc(logo)+'" alt="" style="object-fit:contain;padding:6px" referrerpolicy="no-referrer" onerror="this.remove()">':'🏀')+'</div><div><h2>'+esc(name)+'</h2><small>'+esc(['Basketbol takımı',(d.country||cur.country)?trC(d.country||cur.country):''].filter(Boolean).join(' · '))+'</small></div></div>';
@@ -2767,17 +2774,17 @@ function openBbMatch(m){
   if(!m.slug){showSheet();cur={kind:'bbmatch',m,data:{available:false,message:'Bu maç '+(m.src||'ek kaynak')+' listesinden geliyor. Çeyrek skorları ve istatistikler bu maç için kaynakta bulunmuyor; skor ve durum listede güncelleniyor.'},loading:false,prev:cur};renderBbMatch();return;}
   showSheet();cur={kind:'bbmatch',m,data:null,loading:true,prev:cur};
   renderBbMatch();const my=cur;
-  api('/bb-match?'+new URLSearchParams({slug:m.slug,home:m.home.name,away:m.away.name,date:String(m.time||'').slice(0,10)}).toString(),20000)
+  api('/bb-match?'+new URLSearchParams({slug:m.slug,home:m.home.raw||m.home.name,away:m.away.raw||m.away.name,date:String(m.time||'').slice(0,10)}).toString(),20000)
     .then(r=>{if(cur===my)my.data=r||{available:false,message:'Maç ayrıntısı bulunamadı.'};})
     .catch(()=>{if(cur===my)my.data={available:false,error:true,message:'Maç ayrıntısı şu anda alınamadı. Bağlantını kontrol edip yeniden dene.'};})
     .finally(()=>{if(cur!==my)return;my.loading=false;renderBbMatch();});
 }
-function bbPeriodLabel(l){const m=String(l).match(/^Q(\d)$/i);if(m)return m[1]+'. Ç';if(/^OT\d*$/i.test(l))return 'UZ'+(String(l).slice(2)||'');return l;}
+function bbPeriodLabel(l){const m=String(l).match(/^Q(\d)$/i);if(m)return m[1]+'. P';if(/^OT\d*$/i.test(l))return 'UZ'+(String(l).slice(2)||'');return l;}
 function renderBbMatch(){
   if(!cur||cur.kind!=='bbmatch')return;
   const m=cur.m,d=cur.data||{},ok=d.available;
   $('#shTitle').textContent=m.home.name+' – '+m.away.name;
-  const sc=v=>v==null?'–':String(v),H=ok?d.home:m.home,A=ok?d.away:m.away;
+  const sc=v=>v==null?'–':String(v),H=ok?{...d.home,name:m.home.name}:m.home,A=ok?{...d.away,name:m.away.name}:m.away;
   let h='<section class="bb-match"><div class="bb-mhead"><button type="button" class="bb-mteam" data-bb-mteam="home">'+(H.logo?'<img src="'+esc(H.logo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(H.name)+'</b></button><div class="bb-mscore"><b>'+sc(H.score)+' – '+sc(A.score)+'</b><small>'+esc(bbStatusText(ok?{...m,status:d.status,statusText:d.statusText}:m))+'</small></div><button type="button" class="bb-mteam" data-bb-mteam="away">'+(A.logo?'<img src="'+esc(A.logo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<b>'+esc(A.name)+'</b></button></div>';
   if(cur.loading)h+='<div class="empty">Maç ayrıntısı yükleniyor…</div>';
   else if(!ok){h+='<div class="empty">'+esc(d.message||'Bu maç için ayrıntı bulunamadı.')+'</div>';h+='<div class="pnote">Skor kaynağı: '+bbCredits([m])+'</div>';}
@@ -2786,7 +2793,7 @@ function renderBbMatch(){
     if(d.periods.length){
       h+='<div class="bb-q"><table><thead><tr><th></th>'+d.periods.map(p=>'<th>'+esc(bbPeriodLabel(p.label))+'</th>').join('')+'<th>T</th></tr></thead><tbody>'
         +[['home',H],['away',A]].map(([k,t])=>'<tr><td>'+esc(t.name)+'</td>'+d.periods.map(p=>'<td>'+sc(p[k])+'</td>').join('')+'<td><b>'+sc(t.score)+'</b></td></tr>').join('')+'</tbody></table></div>';
-    }else h+='<div class="empty">'+esc(d.periodsMessage||'Çeyrek skorları kaynakta yok.')+'</div>';
+    }else h+='<div class="empty">'+esc(d.periodsMessage||'Periyot skorları kaynakta yok.')+'</div>';
     if(d.stats.length)h+='<div class="bb-stats"><h3>Takım istatistikleri</h3>'+d.stats.map(s=>'<div class="bb-st-row"><b>'+esc(s.home==null?'–':s.home)+'</b><span>'+esc(s.label)+'</span><b>'+esc(s.away==null?'–':s.away)+'</b></div>').join('')+'</div>';
     const top=side=>(d.box[side]||[]).filter(p=>p.pts!=null).sort((a,b)=>b.pts-a.pts).slice(0,5);
     if(top('home').length||top('away').length)h+='<div class="bb-stats"><h3>En skorerler</h3>'+[['home',H],['away',A]].map(([k,t])=>'<div class="bb-box"><small>'+esc(t.name)+'</small>'+top(k).map(p=>'<div class="bb-box-row"><span>'+esc(p.name)+'</span><b>'+p.pts+' sayı</b><small>'+[p.reb!=null?p.reb+' rib':'',p.ast!=null?p.ast+' ast':'',p.min?p.min+' dk':''].filter(Boolean).join(' · ')+'</small></div>').join('')+'</div>').join('')+'</div>';
@@ -2796,13 +2803,13 @@ function renderBbMatch(){
 }
 document.addEventListener('click',e=>{
   const tn=e.target.closest('[data-bb-team]');
-  if(tn&&state.sport==='basketball'&&!cur){const m=bbFind(tn.dataset.bbRow),side=tn.dataset.bbTeam;if(m&&m[side]){e.stopPropagation();openBbTeam({slug:m[side].slug,name:m[side].name,logo:m[side].logo,country:m.league.country||''});}return;}
+  if(tn&&state.sport==='basketball'&&!cur){const m=bbFind(tn.dataset.bbRow),side=tn.dataset.bbTeam;if(m&&m[side]){e.stopPropagation();openBbTeam({slug:m[side].slug,name:m[side].raw||m[side].name,label:m[side].name,logo:m[side].logo,country:m.league.country||''});}return;}
   const row=e.target.closest('[data-bb-row]');
   if(row&&state.sport==='basketball'&&!cur&&!tn){const m=bbFind(row.dataset.bbRow);if(m)openBbMatch(m);return;}
   if(!cur)return;
   const bt=e.target.closest('[data-bb-tab]');if(bt&&cur.kind==='bbteam'){cur.tab=bt.dataset.bbTab;renderBbTeam();return;}
   const bp=e.target.closest('[data-bb-player]');if(bp&&cur.kind==='bbteam'){const p=(cur.data&&cur.data.squad||[])[+bp.dataset.bbPlayer];if(p)openBbPlayer({name:p.name,photo:p.photo,country:p.country,heightCm:p.heightCm,teamQid:cur.data&&cur.data.qid||'',ss:p});return;}
-  const mt=e.target.closest('[data-bb-mteam]');if(mt&&cur.kind==='bbmatch'){const s=mt.dataset.bbMteam,t=(cur.data&&cur.data.available?cur.data[s]:null)||cur.m[s];if(t)openBbTeam({slug:t.slug||cur.m[s].slug,name:t.name,logo:t.logo,country:cur.m.league.country||''});return;}
+  const mt=e.target.closest('[data-bb-mteam]');if(mt&&cur.kind==='bbmatch'){const s=mt.dataset.bbMteam,t=(cur.data&&cur.data.available?cur.data[s]:null)||cur.m[s];if(t)openBbTeam({slug:t.slug||cur.m[s].slug,name:cur.m[s].raw||t.name,label:cur.m[s].name,logo:t.logo,country:cur.m.league.country||''});return;}
 },true);
 function render(){
   renderSportSwitch();
@@ -12987,8 +12994,9 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .bb-stats{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.bb-stats h3{margin:0 0 6px;font-size:14px}
 .bb-st-row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.bb-st-row:first-of-type{border-top:0}.bb-st-row span{text-align:center;color:var(--mut)}.bb-st-row b:last-child{text-align:right}
 .bb-box{padding:6px 0}.bb-box>small{color:var(--mut);font-weight:800}.bb-box-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding:5px 0;border-top:1px solid var(--line);font-size:13px}.bb-box-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bb-box-row small{grid-column:1/-1;color:var(--mut);font-size:11.5px}
-.bb-row.live .bb-st{color:#e5534b;font-weight:800}
+.bb-row.live .bb-st{color:#e5534b;font-weight:800;font-size:10.5px;letter-spacing:-.01em;margin:0 -4px}
 .bb-st{font-size:12px;color:var(--mut);text-align:center;line-height:1.2}
+.bb-wait{display:block;margin-top:2px;font-size:9px;line-height:1.15;color:var(--mut)}
 .bb-src{display:block;margin-top:2px;font-size:9px;font-weight:700;letter-spacing:.02em;color:var(--mut);opacity:.85}
 .bb-teams>div{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:6px;font-size:13.5px;min-height:22px}
 /* Madde 10: logo yoksa (ya da yüklenemeyip kaldırılırsa) ad 18 px'lik logo sütununa düşüp tek harfe iniyordu; sütunlar sabitlendi. */
