@@ -14,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(script, *args):
-    r = subprocess.run(["node", str(ROOT / "tests/js" / script), *args], capture_output=True, text=True, timeout=120)
+    env = dict(os.environ)
+    if script.endswith("_ui.js"):  # Playwright CI'da küresel kurulu
+        env["NODE_PATH"] = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
+    r = subprocess.run(["node", str(ROOT / "tests/js" / script), *args], capture_output=True, text=True, timeout=120, env=env)
     assert r.returncode == 0, r.stderr[-3000:]
     return json.loads(r.stdout.strip().splitlines()[-1])
 
