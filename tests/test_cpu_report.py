@@ -40,5 +40,15 @@ class CpuReportTests(unittest.TestCase):
         self.assertIn("MINUTES: ${{ github.event.inputs.minutes }}", wf)
 
 
+    def test_own_counter_is_compared_with_cloudflare(self):
+        own = {"do-second": {"used": 7295, "budget": 80000, "providerLimit": 101562}, "do-row-read": {"used": 4720608, "budget": 4000000, "providerLimit": 5000000}}
+        out = "\n".join(wcr.compare_own({"do-second": 106425.4, "do-row-read": 5637045, "do-request": 30229}, own))
+        self.assertIn("| etkin saniye | 106425 | 7295 | %+1358.9 | 80000 | 101562 | %104.8 |", out)
+        self.assertIn("| okunan satır | 5637045 | 4720608 | %+19.4 | 4000000 | 5000000 | %112.7 |", out)
+        self.assertIn("| istek | 30229 | ? | ? | ? | ? | ? |", out)   # sayaç okunamazsa 0 yazılmaz
+        self.assertIn("| yazılan satır | ? | ? |", out)
+        self.assertEqual(len(wcr.compare_own({}, {"error": "x"})), 9)
+
+
 if __name__ == "__main__":
     unittest.main()

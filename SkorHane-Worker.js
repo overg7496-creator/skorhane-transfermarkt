@@ -281,9 +281,11 @@ const QUOTA_PLATFORM = {
   "kv-read": { label: "Workers KV okuma", period: "day", limit: 100000, budget: 90000, note: "Okuma engellenmez (boş okuma yazmaya yol açabilir); yalnız izlenir" },
   "kv-write": { label: "Workers KV yazma", period: "day", limit: 1000, budget: 900, note: "Bütçe dolunca yazma yapılmaz" },
   "do-request": { label: "Merkez nesnesi istekleri (Durable Object)", period: "day", limit: 100000, budget: 90000, note: "Bütçe dolunca Worker istekleri kendisi karşılar" },
-  "do-second": { label: "Merkez nesnesi etkin süre (sn)", period: "day", limit: 101562, budget: 90000, note: "Ücretsiz plan 13.000 GB-sn/gün (0,128 GB bellekle 101.562 sn)" },
-  "do-row-read": { label: "Merkez nesnesi okunan satır (SQLite)", period: "day", limit: 5000000, budget: 4500000, note: "" },
-  "do-row-write": { label: "Merkez nesnesi yazılan satır (SQLite)", period: "day", limit: 100000, budget: 90000, note: "Bütçe dolunca yerel önbelleğe yazılmaz" },
+  // 22 Ara: Cloudflare'in kendi sayacı bizimkinden %6–16 yüksek çıktı (istek 30.229/28.372, okunan satır 5,64/4,72 milyon, yazılan satır 86.193/76.461);
+  // bütçeler bu pay düşülerek konur. Arka plan işleri (depo, arşiv) %80'den önce durur; kalan hak kullanıcı isteklerinindir.
+  "do-second": { label: "Merkez nesnesi etkin süre (sn)", period: "day", limit: 101562, budget: 80000, note: "Ücretsiz plan 13.000 GB-sn/gün (0,128 GB bellekle 101.562 sn)" },
+  "do-row-read": { label: "Merkez nesnesi okunan satır (SQLite)", period: "day", limit: 5000000, budget: 4000000, note: "Arka plan doldurma %80'de durur" },
+  "do-row-write": { label: "Merkez nesnesi yazılan satır (SQLite)", period: "day", limit: 100000, budget: 80000, note: "Bütçe dolunca yerel önbelleğe yazılmaz" },
 };
 const QUOTA_HOSTS = [
   [/^(media(-\d+)?\.api-sports\.io|a\.espncdn\.com|cdn\.pitchapi\.dev|i\.ytimg\.com|(upload|thumb)\.wikimedia\.org|img\.a\.transfermarkt\.technology)$/, "image-cdn"],
@@ -472,9 +474,34 @@ function quotaMarkStale(body, error) {
   return { ...body, quotaLimited: true, quotaMessage: String(error.message || "").slice(0, 240) };
 }
 // QUOTA-END
+// ---------- Süre sınırı (madde 1-kota, 22 Ara) ----------
+// Kök neden: AbortSignal.timeout'un zamanlayıcısı istek bitince de sürer. Merkez nesnesi (Durable Object) bekleyen zamanlayıcı varken uykuya geçemez ve bu
+// süre günlük 13.000 GB-sn'lik ücretsiz haktan düşer. Cloudflare'in dakika dökümünde 0,1 sn'lik PitchAPI isteği 18,0 sn, Wikipedia isteği 9,0 sn, ESPN
+// isteği 5,0 sn sayılıyordu: 22 Ara'da 525 sn işlemci süresine karşılık 106.425 sn (hak 101.562 sn). skTimeout'un zamanlayıcısı yanıtın gövdesi okununca, istek
+// düşünce ya da yanıt hatalıysa hemen kapanır. Yarışan beklemeler (skRace) da iş bitince zamanlayıcısını kapatır.
+const SK_TIMERS = new WeakMap(), SK_READS = ["text", "json", "arrayBuffer", "blob", "bytes", "formData"];
+function skTimeout(ms) {
+  const c = new AbortController(), until = Date.now() + ms; let t = 0;
+  const o = { off() { clearTimeout(t); t = 0; }, on(least) { if (!t && !c.signal.aborted) t = setTimeout(() => { t = 0; c.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")); }, Math.max(least || 1, until - Date.now())); } };
+  o.on(); SK_TIMERS.set(c.signal, o); return c.signal;
+}
+function skTimeoutEnd(signal) { const o = signal && SK_TIMERS.get(signal); if (o) o.off(); }
+async function skTimed(job, signal) {
+  const o = SK_TIMERS.get(signal); let r; try { r = await job; } catch (e) { o.off(); throw e; }
+  if (!r || !r.body || !r.ok) { o.off(); return r; }
+  // Gövdesi hiç okunmayan yanıtta sayaç bir saniye sonra kapanır; gövde daha sonra okunursa kalan süreyle (en az 2 sn) yeniden kurulur.
+  const unread = setTimeout(o.off, 1000);
+  try { for (const k of SK_READS) if (typeof r[k] === "function") { const read = r[k]; Object.defineProperty(r, k, { configurable: true, writable: true, value: (...a) => { clearTimeout(unread); o.on(2000); return Promise.resolve(read.apply(r, a)).finally(o.off); } }); } }
+  catch (_) { clearTimeout(unread); o.off(); }
+  return r;
+}
+function skRace(job, ms, late) {
+  let t; const p = Promise.resolve(job), limit = new Promise((done, fail) => { t = setTimeout(() => late instanceof Error ? fail(late) : done(late), ms); }), end = () => clearTimeout(t);
+  p.then(end, end); return Promise.race([p, limit]);
+}
 if (typeof globalThis.fetch === "function" && !globalThis.__skSubreqWrapped) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = function (...args) { SUBREQ.n++; return quotaFetch(originalFetch, this, args); };
+  globalThis.fetch = function (...args) { SUBREQ.n++; const r = quotaFetch(originalFetch, this, args), sig = args[1] && args[1].signal; return sig && SK_TIMERS.has(sig) ? skTimed(r, sig) : r; };
   globalThis.__skSubreqWrapped = true;
 }
 const MON = { buckets: new Map(), lastFlush: Date.now(), flushing: false, env: null, quota: null, startedAt: Date.now() };
@@ -553,11 +580,12 @@ async function monWrite(env, stats, live) {
   // Kendi isteği ölçülmez (sonsuz döngü olmasın); doğrudan PostgREST çağrısı.
   const config = profileSupabaseConfig(env);
   const r = await fetch(config.base + "/rest/v1/rpc/sk_monitor_record", {
-    method: "POST", signal: AbortSignal.timeout(8000),
+    method: "POST", signal: skTimeout(8000),
     headers: { apikey: config.key, Authorization: "Bearer " + config.key, "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ p_stats: stats, p_live: live })
   });
   if (!r.ok) throw new Error("sk_monitor_record HTTP " + r.status);
+  await r.text();   // okunmayan yanıt bağlantıyı ve süre sayacını açık tutar
 }
 function monMaybeFlush(force) {
   if (MON.flushing || !MON.env) return null;
@@ -818,7 +846,7 @@ async function igFetchAccount(env, username) {
   const igLogin = /^IG/.test(String(env.IG_ACCESS_TOKEN || ""));
   const url = (igLogin ? "https://graph.instagram.com/v21.0/me" : "https://graph.facebook.com/v21.0/" + encodeURIComponent(env.IG_USER_ID)) + "?fields=" + encodeURIComponent(fields) + "&access_token=" + encodeURIComponent(env.IG_ACCESS_TOKEN);
   const t0 = Date.now();
-  const r = await fetch(url, { headers: { Accept: "application/json" } });
+  const r = await fetch(url, { headers: { Accept: "application/json" }, signal: skTimeout(12000) });
   const j = await r.json().catch(() => ({}));
   monRecord("instagram", Date.now() - t0, r.ok, "business_discovery", r.ok ? null : new Error("HTTP " + r.status + " " + ((j.error && j.error.code) || "")));
   if (!r.ok || !j.business_discovery) {
@@ -865,7 +893,7 @@ async function getJSON1(url) {
   for (const [u, hd] of attempts) {
     try {
       const h = /(?:wikipedia|wikimedia|wikidata)\.org/i.test(u) ? { Accept: "application/json", "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" } : hd;
-      const r = await fetch(u, { signal: AbortSignal.timeout(/fly\.dev|onrender|transfermarkt|understat|query\.wikidata/.test(u) ? 15000 : 6000), headers: h });
+      const r = await fetch(u, { signal: skTimeout(/fly\.dev|onrender|transfermarkt|understat|query\.wikidata/.test(u) ? 15000 : 6000), headers: h });
       if (r.ok) return r.json();
       last = new Error((u.includes("espn") ? "ESPN" : "Sunucu") + " HTTP " + r.status);
     } catch (e) { last = e && e.name === "TimeoutError" ? new Error("Sunucu HTTP 504 (zaman aşımı)") : e; }
@@ -1115,7 +1143,7 @@ async function scoreboardFetch(code, dates, budget) {
     budget.left--;
     try {
       const t0 = Date.now();
-      const r = await fetch(hosts[i] + code + "/scoreboard?dates=" + dates, { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } }).catch(e => { monRecord("espn", Date.now() - t0, false, "scoreboard/" + code, e && e.name === "TimeoutError" ? new Error("ESPN zaman aşımı") : e); throw e; });
+      const r = await fetch(hosts[i] + code + "/scoreboard?dates=" + dates, { signal: skTimeout(5000), headers: { Accept: "application/json" } }).catch(e => { monRecord("espn", Date.now() - t0, false, "scoreboard/" + code, e && e.name === "TimeoutError" ? new Error("ESPN zaman aşımı") : e); throw e; });
       monRecord("espn", Date.now() - t0, r.ok || r.status === 404 || r.status === 400, "scoreboard/" + code, r.ok ? null : new Error("ESPN HTTP " + r.status));
       if (r.ok) return await r.json();
       last = new Error("ESPN HTTP " + r.status); last.status = r.status;
@@ -1724,7 +1752,7 @@ function fifaModuleParse(text) {
 }
 async function fifaRankingModuleData() {
   return (await cached("fifa-module:v1", async () => {
-    const r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(FIFA_MODULE.replace(/ /g, "_")) + "&action=raw", { headers: { "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(FIFA_MODULE.replace(/ /g, "_")) + "&action=raw", { headers: { "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" }, signal: skTimeout(8000) });
     if (!r.ok) throw new Error("Wikipedia FIFA modülü HTTP " + r.status);
     const d = fifaModuleParse(await r.text());
     if (d.rows.length < 150) throw new Error("FIFA modülü beklenen biçimde değil (" + d.rows.length + " satır).");
@@ -1969,7 +1997,7 @@ async function wdYoutubeChannels(qid) {
 }
 async function youtubeChannelFeed(channelId) {
   return (await cached("yt-feed:v1:" + channelId, async () => {
-    const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + channelId, { signal: AbortSignal.timeout(6000), headers: { Accept: "application/atom+xml" } });
+    const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + channelId, { signal: skTimeout(6000), headers: { Accept: "application/atom+xml" } });
     if (!r.ok) throw new Error("YouTube akışı HTTP " + r.status);
     const xml = await r.text();
     const dec = v => String(v || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -2010,7 +2038,7 @@ async function youtubeEmbeddable(env, ids) {
     const part = ids.slice(i, i + 50);
     const r = await cached("yt-embed:v1:" + part.join(","), async () => {
       if (!(await ytUnitsUse(env, 1))) return { body: null, ttl: 600 };
-      const res = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status&maxResults=50&id=" + part.join(",") + "&key=" + encodeURIComponent(key), { signal: AbortSignal.timeout(6000) });
+      const res = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status&maxResults=50&id=" + part.join(",") + "&key=" + encodeURIComponent(key), { signal: skTimeout(6000) });
       if (!res.ok) return { body: null, ttl: 600 };
       const j = await res.json(), m = {};
       for (const it of (j && j.items) || []) if (it && it.id && it.status) m[it.id] = it.status.embeddable !== false && it.status.privacyStatus !== "private";
@@ -2135,7 +2163,7 @@ function hlTeamMatch(title, names) {
 async function youtubeUploadsFeed(channelId) {
   const pid = "UULF" + channelId.slice(2);
   return (await cached("yt-feed:v2:" + pid, async () => {
-    const r = await fetch("https://www.youtube.com/feeds/videos.xml?playlist_id=" + pid, { signal: AbortSignal.timeout(6000), headers: { Accept: "application/atom+xml" } });
+    const r = await fetch("https://www.youtube.com/feeds/videos.xml?playlist_id=" + pid, { signal: skTimeout(6000), headers: { Accept: "application/atom+xml" } });
     if (!r.ok) throw new Error("YouTube akışı HTTP " + r.status);
     const xml = await r.text();
     const dec = v => String(v || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -2215,7 +2243,7 @@ async function youtubeVideoMeta(env, ids) {
     const part = ids.slice(i, i + 50);
     const r = await cached("yt-meta:v1:" + part.join(","), async () => {
       if (!(await ytUnitsUse(env, 1))) return { body: null, ttl: 600 };
-      const res = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status,contentDetails&maxResults=50&id=" + part.join(",") + "&key=" + encodeURIComponent(key), { signal: AbortSignal.timeout(6000) });
+      const res = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status,contentDetails&maxResults=50&id=" + part.join(",") + "&key=" + encodeURIComponent(key), { signal: skTimeout(6000) });
       if (!res.ok) return { body: null, ttl: 600 };
       const j = await res.json(), m = {};
       for (const it of (j && j.items) || []) {
@@ -2690,7 +2718,7 @@ async function tsdbPremiumJSON(env, path) {
   if (!key) throw new Error("THESPORTSDB_API_KEY tanımlı değil");
   const r = await fetch("https://www.thesportsdb.com/api/v2/json/" + path, {
     headers: { "X-API-KEY": key, Accept: "application/json" },
-    signal: AbortSignal.timeout(12000),
+    signal: skTimeout(12000),
   });
   if (!r.ok) throw new Error(r.status === 429 ? "TheSportsDB istek sınırı doldu; daha sonra yeniden deneyin" : "TheSportsDB v2 HTTP " + r.status);
   return r.json();
@@ -2770,7 +2798,7 @@ async function apiFootballJSON(env, path, params = {}, opts = null) {
   afQuotaGuard(category);
   const url = API_FOOTBALL_BASE + path + "?" + new URLSearchParams(params);
   const t0 = Date.now();
-  const r = await fetch(url, { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(url, { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: skTimeout(12000) });
   if (typeof monRecord === "function") monRecord("af:" + category + ":" + String(path).split("?")[0].slice(0, 40), Date.now() - t0, r.ok, path);
   await afQuotaRecord(env, r, false);
   if (!r.ok) {
@@ -3546,7 +3574,7 @@ const soccerDataKey = env => env && (env.SOCCER_DATA_KEY || "");
 async function soccerDataJSON(env, path) {
   const key = soccerDataKey(env);
   if (!key) throw new Error("SOCCER_DATA_KEY tanımlı değil");
-  const r = await fetch(SOCCER_DATA_BASE + path, { headers: { "X-Api-Key": key, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(SOCCER_DATA_BASE + path, { headers: { "X-Api-Key": key, Accept: "application/json" }, signal: skTimeout(12000) });
   if (!r.ok) throw new Error("Soccer Data HTTP " + r.status);
   const data = await r.json();
   if (data && data.error) throw new Error("Soccer Data: " + (data.error.message || data.error));
@@ -3639,7 +3667,7 @@ async function sportmonksJSON(env, path, params = {}) {
   if (!token) throw new Error("SPORTMONKS_API_TOKEN tanımlı değil");
   const query = new URLSearchParams({ ...params, api_token: token });
   const response = await fetch(SPORTMONKS_BASE + path + (path.includes("?") ? "&" : "?") + query.toString(), {
-    headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000),
+    headers: { Accept: "application/json" }, signal: skTimeout(15000),
   });
   if (!response.ok) throw new Error("Sportmonks HTTP " + response.status);
   const data = await response.json();
@@ -3788,7 +3816,7 @@ async function tsdbLeagueFixtures(env, code, year) {
       .sort((a, b) => Date.parse(a.fixture.date) - Date.parse(b.fixture.date));
   }
   const data = await cached("tsdb-season-fixtures:" + id + ":" + year, async () => {
-    const response = await fetch(TSDB + "eventsseason.php?" + new URLSearchParams({ id, s: season }), { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(TSDB + "eventsseason.php?" + new URLSearchParams({ id, s: season }), { signal: skTimeout(10000) });
     if (!response.ok) throw new Error(response.status === 429 ? "TheSportsDB istek sınırı doldu; daha sonra yeniden deneyin" : "TheSportsDB HTTP " + response.status);
     return { body: await response.json(), ttl: 1800 };
   });
@@ -3828,7 +3856,7 @@ async function footballDataJSON(env, path, extraHeaders = {}) {
   const token = footballDataToken(env);
   if (!token) throw new Error("FOOTBALL_DATA_TOKEN tanımlı değil");
   const r = await fetch("https://api.football-data.org/v4" + path, {
-    headers: { "X-Auth-Token": token, Accept: "application/json", ...extraHeaders }, signal: AbortSignal.timeout(10000),
+    headers: { "X-Auth-Token": token, Accept: "application/json", ...extraHeaders }, signal: skTimeout(10000),
   });
   if (!r.ok) throw new Error("football-data.org HTTP " + r.status);
   return r.json();
@@ -4225,7 +4253,7 @@ async function worldFootballHTML(url) {
         Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
         Referer: "https://www.worldfootball.net/",
-      }, signal: AbortSignal.timeout(10000) });
+      }, signal: skTimeout(10000) });
       if (r.ok) return r.text();
       if (attempt >= 1 || !(r.status === 429 || r.status >= 500)) throw new Error("worldfootball.net HTTP " + r.status);
     } catch (e) {
@@ -4457,7 +4485,7 @@ async function pitchApiJSONRaw(env, path) {
   try {
     r = await fetch(PITCH_API_BASE + path, {
       headers: { "X-API-KEY": key, Accept: "application/json" },
-      signal: AbortSignal.timeout(18000),
+      signal: skTimeout(18000),
     });
   } catch (e) { if (!ownLimitError(e)) pitchBreakerRecord(0); throw e; }
   if (r.status === 429) {
@@ -5038,11 +5066,11 @@ async function ssGet(env, path, params, once) { // once: hata anında yeniden de
   const t0 = Date.now();
   const r = await fetch(SS + path + "?" + new URLSearchParams(params), {
     headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {},   // isteğe bağlı: dakikada 6000 istek
-    signal: AbortSignal.timeout(9000),
+    signal: skTimeout(9000),
   });
   monRecord("sportscore", Date.now() - t0, r.ok || r.status === 404, path + (sport !== "football" ? ":" + sport : ""), r.ok ? null : new Error("SportScore HTTP " + r.status));
   if (!r.ok) {
-    if (!once && (r.status >= 500 || r.status === 429)) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {} }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
+    if (!once && (r.status >= 500 || r.status === 429)) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {}, signal: skTimeout(9000) }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
     throw new Error("SportScore HTTP " + r.status);
   }
   return r.json();
@@ -5142,7 +5170,7 @@ async function bbAbkItems(env, date) {
   if (ABK_DISABLED.day === day) return { items: [], skipped: ABK_DISABLED.reason };
   const today = BB_TR_DAY.format(new Date());
   const r = await cachedPersist(env, "bb-abk:v1:" + date, async () => {
-    const resp = await fetch("https://v1.basketball.api-sports.io/games?" + new URLSearchParams({ date, timezone: "Europe/Istanbul" }), { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+    const resp = await fetch("https://v1.basketball.api-sports.io/games?" + new URLSearchParams({ date, timezone: "Europe/Istanbul" }), { headers: { "x-apisports-key": key, Accept: "application/json" }, signal: skTimeout(10000) });
     const rh = resp.headers.get("x-ratelimit-requests-remaining"), lh = resp.headers.get("x-ratelimit-requests-limit");
     const remaining = rh == null || rh === "" ? NaN : Number(rh), limit = lh == null || lh === "" ? NaN : Number(lh);
     if (Number.isFinite(remaining)) { ABK_Q.day = day; ABK_Q.remaining = remaining; ABK_Q.limit = Number.isFinite(limit) ? limit : 100; }
@@ -6371,7 +6399,7 @@ async function tmDbRows(env, query) {
   const url = base + "/rest/v1/" + query;
   const response = await fetch(url, {
     headers: { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" },
-    signal: AbortSignal.timeout(8000)
+    signal: skTimeout(8000)
   });
   if (!response.ok) {
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
@@ -6402,7 +6430,7 @@ async function tmDbRpc(env, functionName, payload) {
     method: "POST",
     headers: { apikey: key, Authorization: "Bearer " + key, Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(payload || {}),
-    signal: AbortSignal.timeout(8000)
+    signal: skTimeout(8000)
   });
   if (!response.ok) {
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
@@ -6454,7 +6482,7 @@ async function profileDbRowsRaw(env, query, opts = {}) {
     try {
       response = await fetch(config.base + "/rest/v1/" + query, {
         headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" },
-        signal: AbortSignal.timeout(14000)
+        signal: skTimeout(14000)
       });
     } catch (error) {
       lastError = error;
@@ -6496,7 +6524,7 @@ async function oldProfileRows(env, query) {
   try {
     const response = await fetch(config.base + "/rest/v1/" + query, {
       headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" },
-      signal: AbortSignal.timeout(9000)
+      signal: skTimeout(9000)
     });
     if (!response.ok) return [];
     const rows = await response.json();
@@ -6688,7 +6716,7 @@ async function profileDbRpcRaw(env, functionName, payload) {
     method: "POST",
     headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(payload || {}),
-    signal: AbortSignal.timeout(8000)
+    signal: skTimeout(8000)
   });
   if (!response.ok) {
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
@@ -7961,7 +7989,7 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
 }
 // Understat: asist verisi (yalnızca Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1 ve Rusya Ligi; lig asistleri)
 async function usJSON(path) {
-  const r = await fetch("https://understat.com/" + path, { signal: AbortSignal.timeout(8000), headers: { "X-Requested-With": "XMLHttpRequest", Referer: "https://understat.com/", "User-Agent": BROWSER_H["User-Agent"], Accept: "application/json, text/javascript, */*" } });
+  const r = await fetch("https://understat.com/" + path, { signal: skTimeout(8000), headers: { "X-Requested-With": "XMLHttpRequest", Referer: "https://understat.com/", "User-Agent": BROWSER_H["User-Agent"], Accept: "application/json, text/javascript, */*" } });
   if (!r.ok) throw new Error("Understat HTTP " + r.status);
   return r.json();
 }
@@ -8744,7 +8772,7 @@ async function tmClubNameById(env, id) {
     const hit = await cachedPersist(env, "tm:club-name:v1:" + clean, async () => {
       let name = "";
       try {
-        const r = await fetch("https://tmapi-alpha.transfermarkt.technology/club/" + clean, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0" } });
+        const r = await fetch("https://tmapi-alpha.transfermarkt.technology/club/" + clean, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0" }, signal: skTimeout(8000) });
         if (r.ok) { const j = await r.json(); name = String(j && j.data && (j.data.name || j.data.officialName) || "").trim(); }
       } catch (_) {}
       return { body: { name }, ttl: name ? 2592000 : 900 };
@@ -9931,7 +9959,7 @@ function h2hWikiAsOf(text) {
 }
 async function wikiRawSection(title, index) {
   return (await cached("wiki-raw:v1:" + title + ":" + index, async () => {
-    const r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw&section=" + index, { headers: H2H_WIKI_UA, signal: AbortSignal.timeout(8000) });
+    const r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw&section=" + index, { headers: H2H_WIKI_UA, signal: skTimeout(8000) });
     if (!r.ok) throw new Error("Wikipedia HTTP " + r.status);
     return { body: (await r.text()).slice(0, 200000), ttl: 21600 };
   })).body;
@@ -10907,7 +10935,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
       }
     }).catch(()=>{});
     if(executionCtx&&typeof executionCtx.waitUntil==="function")executionCtx.waitUntil(logoTask);
-    await Promise.race([logoTask,new Promise(resolve=>setTimeout(resolve,120))]);
+    await skRace(logoTask,120);
   }
   return { part: part || "all", role: coach ? "coach" : "player", tmId: String(out.tmId || tmId || ""), pitchCode: out.tm && out.tm.pitchCode || out.pitchCode || pitchCode || "", pitchYear: out.tm && out.tm.pitchYear || out.pitchYear || pitchYear || "", currentTeamName: (out.tm && out.tm.currentTeamName) || bio["Şu Anki Takım"] || out.currentTeamName || "", currentTeamId: out.tm && out.tm.currentTeamId || "", currentTeamLogo: out.tm && out.tm.currentTeamLogo || "", clubDirectory: Array.isArray(out.tm && out.tm.clubDirectory) ? out.tm.clubDirectory : [], player: { name: nm, logo: photo, photos, slug: slug || "" }, about: out.trAbout || (out.wk && out.wk.about) || "", aboutLang: out.trAbout ? "tr" : out.wk && out.wk.about ? "en" : "", bio, seasons: sp.seasons, national: out.national || [], coach: out.coachRows || [], honours: out.honours || null, transfers, injuries: out.tm && out.tm.injuries || [], absences: out.tm && out.tm.absences || [], marketValueHistory: out.tm && out.tm.marketValueHistory || [], recentMatches: out.tm && out.tm.recentMatches || [], tmRefreshRequired: !!(out.tm && out.tm.refreshRequired), tmRefreshQueued: !!(out.tm && out.tm.refreshQueued), tmRefreshConfigured: out.tm ? !!out.tm.refreshConfigured : null, tmRefreshReason: out.tm && out.tm.refreshReason || "", tmRefreshState: out.tm && out.tm.refreshState || "", tmRefreshRetryAt: out.tm && out.tm.refreshRetryAt || "", sources: st, stats: null };
 }
@@ -13698,10 +13726,7 @@ async function pitchEnrichLineupPhotos(env, match, apiRows=[], leagueCode='', se
 
   // Final image fallback: use the already imported Transfermarkt team rosters
   // after the match's own rows and the match store have been checked.
-  await Promise.race([
-    pitchEnrichTransfermarktLineupPhotos(env, match, leagueCode, seasonYear).catch(()=>null),
-    new Promise(resolve=>setTimeout(resolve,3500))
-  ]);
+  await skRace(pitchEnrichTransfermarktLineupPhotos(env, match, leagueCode, seasonYear).catch(()=>null),3500);
   return match;
 }
 
@@ -13800,7 +13825,7 @@ async function pitchMatchFastById(env, matchId, code, forceRefresh=false) {
   const shouldPollLive=["1H","HT","2H","ET","P","SUSP","INT","BT"].includes(matchStatus)||nearLive;
   if(shouldPollLive){
     const livePromise=cached("pitch:match-live:"+PITCH_MATCH_CACHE_VERSION+":"+matchId,async()=>({body:await pitchApiJSON(env,"/v1/matches/"+encodeURIComponent(matchId)+"/live"),ttl:10})).then(x=>x.body).catch(()=>null);
-    const livePayload=await Promise.race([livePromise,new Promise(resolve=>setTimeout(()=>resolve(null),450))]);
+    const livePayload=await skRace(livePromise,450,null);
     if(livePayload){
       detail=pitchMergeLiveSummary(detail,livePayload);
       let liveRoot=livePayload;
@@ -13905,7 +13930,7 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
   const leagueName = detail.league && detail.league.name || fixture && fixture.league && fixture.league.name || "";
   const season = detail.season || fixture && fixture.season || "";
   [bundle.apiFootballRatings,bundle.liveSnapshot]=await Promise.all([
-    Promise.race([apiRatingsPromise,new Promise(resolve=>setTimeout(()=>resolve([]),live?900:1100))]),
+    skRace(apiRatingsPromise,live?900:1100,[]),
     livePromise
   ]);
   if(bundle.liveSnapshot){
@@ -13977,9 +14002,9 @@ async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefre
     // formation plus X=row/Y=column grid. Query both in parallel and apply only a complete,
     // name-matched grid (never infer from shirt/list order).
     const [tsdbResult,espnResult,afResult]=await Promise.all([
-      Promise.race([tsdbMatchLineups(app.teams.home.name,app.teams.away.name,app.fixture&&app.fixture.date,true).catch(()=>[]),new Promise(resolve=>setTimeout(()=>resolve([]),2400))]),
-      Promise.race([espnMatchSpecificLineups(code||"",app.teams.home.name,app.teams.away.name,app.fixture&&app.fixture.date).catch(()=>[]),new Promise(resolve=>setTimeout(()=>resolve([]),2400))]),
-      Promise.race([apiFootballMatchLineups(env,app.teams.home.name,app.teams.away.name,app.fixture&&app.fixture.date).catch(()=>[]),new Promise(resolve=>setTimeout(()=>resolve([]),2400))])
+      skRace(tsdbMatchLineups(app.teams.home.name,app.teams.away.name,app.fixture&&app.fixture.date,true).catch(()=>[]),2400,[]),
+      skRace(espnMatchSpecificLineups(code||"",app.teams.home.name,app.teams.away.name,app.fixture&&app.fixture.date).catch(()=>[]),2400,[]),
+      skRace(apiFootballMatchLineups(env,app.teams.home.name,app.teams.away.name,app.fixture&&app.fixture.date).catch(()=>[]),2400,[])
     ]);
     if(tsdbResult.length)app.lineups=mergeDetailedLineupPositions(app.lineups,tsdbResult);
     if(espnResult.length)app.lineups=mergeDetailedLineupPositions(app.lineups,espnResult,"ESPN maç kadrosu (Opta)",true);
@@ -15382,7 +15407,7 @@ async function opQuotaLoad(env){
   // Sağlayıcının kendi sayacı (/v4/account kotaya sayılmaz) 6 saatte bir okunur; sayaç başlamadan önceki kullanım da hesaba katılır.
   if(env&&(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY)&&Date.now()-(OP_Q.syncAt||0)>6*3600e3){
     OP_Q.syncAt=Date.now();
-    try{const r=await fetch('https://api.oddspapi.io/v4/account?apiKey='+encodeURIComponent(String(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY).trim()),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(6000)});
+    try{const r=await fetch('https://api.oddspapi.io/v4/account?apiKey='+encodeURIComponent(String(env.ODDSPAPI_KEY||env.ODDSPAPI_API_KEY).trim()),{headers:{Accept:'application/json'},signal:skTimeout(6000)});
       OP_Q.accountStatus=r.status;
       if(r.ok){const j=await r.json();const a=j&&(j.data||j);
         // Madde 44: alan adları canlıda doğrulanabilsin diye yalnız ADLAR saklanır (değer, anahtar ya da kimlik saklanmaz).
@@ -15420,7 +15445,7 @@ async function oddsPapiJSON(env,path,params={}){
   const url=new URL('https://api.oddspapi.io/v4/'+String(path||'').replace(/^\/+/,''));
   for(const [k,v] of Object.entries(params||{}))if(v!==undefined&&v!==null&&v!=='')url.searchParams.set(k,String(v));
   url.searchParams.set('apiKey',key);
-  const response=await fetch(url.toString(),{headers:{'Accept':'application/json'},signal:AbortSignal.timeout(12000)});
+  const response=await fetch(url.toString(),{headers:{'Accept':'application/json'},signal:skTimeout(12000)});
   await opQuotaCount(env,pathName);
   if(response.status===429){let detail='';try{detail=(await response.text()).slice(0,300)}catch(_){}
     if(/REQUEST_LIMIT_EXCEEDED/i.test(detail)){OP_Q.m=Math.max(OP_Q.m,OP_MONTH_SAFE);if(env&&env.SKORHANE_KV){try{await env.SKORHANE_KV.put('op:m:'+opDayParts().month,String(OP_Q.m),{expirationTtl:40*86400});}catch(_){}}const e=new Error('Oran sağlayıcısının aylık ücretsiz kotası doldu.');e.quota=true;e.retryAt=altRetryAt('month');throw e;}
@@ -15872,7 +15897,7 @@ async function altLeagueDay(env, prov, code, date) {
       const u = new URL("https://api.dino.markets/v2/odds");
       u.searchParams.set("league", map[0]); u.searchParams.set("start_after", from); u.searchParams.set("start_before", to); u.searchParams.set("limit", "25");
       u.searchParams.set("markets", "moneyline_3way,total,spread,both_teams_to_score,double_chance,draw_no_bet,corners_total,cards_total");
-      const r = await fetch(u.toString(), { headers: { Authorization: "Bearer " + key, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+      const r = await fetch(u.toString(), { headers: { Authorization: "Bearer " + key, Accept: "application/json" }, signal: skTimeout(12000) });
       const body = r.ok ? await r.json() : null;
       const priced = body && Array.isArray(body.events) ? body.events.filter(ev => (ev.books || []).length).length : 0;
       await altQuotaRecord(env, prov, Number(r.headers.get("x-requests-last")) || priced, r.headers);
@@ -15884,7 +15909,7 @@ async function altLeagueDay(env, prov, code, date) {
     const u = new URL("https://api.the-odds-api.com/v4/sports/" + map[1] + "/odds");
     u.searchParams.set("regions", "eu"); u.searchParams.set("markets", "h2h,totals,spreads"); u.searchParams.set("oddsFormat", "decimal");
     u.searchParams.set("commenceTimeFrom", from); u.searchParams.set("commenceTimeTo", to); u.searchParams.set("apiKey", key);
-    const r = await fetch(u.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+    const r = await fetch(u.toString(), { headers: { Accept: "application/json" }, signal: skTimeout(12000) });
     await altQuotaRecord(env, prov, Number(r.headers.get("x-requests-last")) || (r.ok ? 3 : 0), r.headers);
     if (r.status === 429 || (r.status === 401 && r.headers.get("x-requests-remaining") === "0")) { const e = new Error("The Odds API kredisi doldu."); e.quota = true; e.retryAt = altRetryAt("month"); throw e; }
     if (!r.ok) throw new Error("The Odds API HTTP " + r.status);
@@ -15952,7 +15977,7 @@ async function altOddsForMatch(env, code, home, away, date) {
 async function nosyIddaaFetch(env,path,params={}){
   const key=String(env.NOSYAPI_KEY||env.NOSYAPI_API_KEY||'').trim();if(!key)throw new Error('NOSYAPI_KEY gizli değişkeni tanımlı değil.');
   const url=new URL('https://www.nosyapi.com/apiv2/service/'+path);for(const [k,v] of Object.entries(params))if(v!=null&&v!=='')url.searchParams.set(k,String(v));
-  const response=await fetch(url.toString(),{headers:{'X-NSYP':key,'Accept':'application/json'}});if(!response.ok)throw new Error('NosyAPI HTTP '+response.status);
+  const response=await fetch(url.toString(),{headers:{'X-NSYP':key,'Accept':'application/json'},signal:skTimeout(12000)});if(!response.ok)throw new Error('NosyAPI HTTP '+response.status);
   const body=await response.json();if(body&&body.status&&body.status!=='success')throw new Error(body.messageTR||body.message||'NosyAPI veri hatası');return body;
 }
 function nosyIddaaNormalize(value){return pitchNorm(String(value||'')).replace(/[^a-z0-9]+/g,' ').trim();}
@@ -17374,16 +17399,33 @@ function hubSweep(hub, nowMs = Date.now()) {
     return 1;
   } catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); return 0; }
 }
-// Etkin süre ölçümü: en az bir istek ya da arka plan işi sürerken geçen duvar saati (faturalanan "duration" karşılığı).
+// Etkin süre ölçümü: en az bir istek ya da arka plan işi sürerken geçen duvar saati (faturalanan "duration" karşılığı; açık zamanlayıcı bırakılmadığı
+// sürece, bkz. skTimeout). Merkez kendi süresini; işçi, depo, liste ve görev nesnesinin yanıt süresini ise onu çağıran sayar. Yanıttan sonra arkada süren
+// iş nesnenin kendisinde sayılır. Saniyenin küsuratı bellek boşalınca kaybolmasın diye olasılıkla yuvarlanır (toplamın ortalaması doğrudur).
+const hubSeconds = ms => { const v = Math.max(0, Number(ms) || 0); return Math.floor(v / 1000) + (Math.random() * 1000 < v % 1000 ? 1 : 0); };
+const hubSpent = ms => { const n = hubSeconds(ms); if (n) quotaCount("do-second", n); };
 function hubBegin(hub) { if (hub.active++ === 0) hub.since = Date.now(); }
 function hubEnd(hub) {
   if (--hub.active > 0) return;
   hub.active = 0;
-  if (hub.remote || hub.st || hub.bdOn) return; // işçinin, deponun ve liste merkezinin etkin süresini çağıran sayar (kendi son sayımı bellek boşalınca kaybolurdu)
-  hub.ms += Math.max(0, Date.now() - hub.since);
-  const sec = Math.floor(hub.ms / 1000);
-  if (sec > 0) { hub.ms -= sec * 1000; quotaCount("do-second", sec); }
+  if (hub.remote) return;
+  if (hub.job) { const tail = Date.now() - Math.max(hub.since, hub.paid || 0); if (tail > 100) hubSpent(tail); hubStow(hub); return; }
+  hubSpent(hub.ms + Date.now() - hub.since); hub.ms = 0;
   hubPark(hub);
+}
+// Çağrılan nesnede yanıttan sonra kalan sayımlar (arka plan işi) uykuda kaybolmasın: belleğe değil SQLite'a taşınır, sonraki çağrının yanıtıyla döner.
+// Çağıran ya da merkez aynı isolate'teyse sayımları zaten o yazar.
+const HUB_HERE = { main: false };
+function hubStow(hub) {
+  if (!hub.sql || !MON.buckets.size || hub.same || HUB_HERE.main) return;
+  try { const text = JSON.stringify(monTake()); hub.sql.exec("INSERT INTO meta(k,v) VALUES('stow',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", text); hub.stowed = true; }
+  catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); }
+}
+function hubUnstow(hub) {
+  if (hub.stowed === false || !hub.sql) return;
+  hub.stowed = false;
+  try { const row = hubExec(hub, "SELECT v FROM meta WHERE k='stow'")[0]; if (!row) return; hubExec(hub, "DELETE FROM meta WHERE k='stow'"); monMerge(JSON.parse(row.v)); }
+  catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); }
 }
 // Boşta kalan nesnenin belleği ~10 sn sonra silinir (Cloudflare "hibernation"). İzleme tablosuna henüz yazılmamış sayımlar kaybolmasın
 // diye her etkin sürenin sonunda SQLite'a konur; bellek yeniden kurulunca geri alınır (aynı isolate yaşıyorsa iki kez eklenmez).
@@ -17398,7 +17440,7 @@ function hubPark(hub) {
 }
 function hubWake(hub) {
   if (hub.main) return;
-  hub.main = true; hub.pool = Array.from({ length: HUB_RUNNERS }, (_, i) => ({ i, busy: 0, hold: 0, doneSeq: 0, downUntil: 0, fails: 0, runs: 0 }));
+  hub.main = HUB_HERE.main = true; hub.pool = Array.from({ length: HUB_RUNNERS }, (_, i) => ({ i, busy: 0, hold: 0, doneSeq: 0, downUntil: 0, fails: 0, runs: 0 }));
   if (!hub.sql) return;
   try {
     quotaRoll();
@@ -17523,7 +17565,7 @@ class SkHub {
   }
   async fetch(request) {
     const hub = this.hub, url = new URL(request.url);
-    hubBegin(hub); if (url.hostname !== HUB_HOST || !["/__run", "/__store", "/__board"].includes(url.pathname)) quotaCount("do-request"); // işçiye, depoya ve liste merkezine giden isteği çağıran sayar
+    hubBegin(hub); if (url.hostname !== HUB_HOST || !["/__run", "/__store", "/__board", "/__cron"].includes(url.pathname)) quotaCount("do-request"); // işçiye, depoya, listeye ve göreve giden isteği çağıran sayar
     try {
       if (url.hostname === HUB_HOST) return await this.internal(url, request);
       hubWake(hub);
@@ -17569,18 +17611,18 @@ class SkHub {
       return new Response(readable, { headers: { "X-Run": "1" } });
     }
     if (url.pathname === "/__store") {
-      const job = await request.json(), t0 = Date.now(), same = job.iso === isoId(); let out;
-      if (!same) quotaAdopt(job.quota);
+      const job = await request.json(), t0 = Date.now(), same = job.iso === isoId(); let out; hub.job = "depo"; hub.same = same;
+      hubUnstow(hub); if (!same) quotaAdopt(job.quota);
       try { out = { data: await stOp(hub, this.env, Number(url.searchParams.get("y")), job) }; if (job.op !== "fill") out.ready = stReady(hub, String(job.code || "")); } catch (e) { out = { error: monSafeText(e && e.message || e, 160) }; try { console.error("[SkorHane depo]", JSON.stringify({ op: job.op, y: url.searchParams.get("y"), error: out.error })); } catch (_) {} }
-      out.ms = Date.now() - t0; out.stats = same ? [] : monTake();
+      out.ms = Date.now() - t0; hub.paid = Date.now(); out.stats = same ? [] : monTake();
       return new Response(JSON.stringify(out), { headers: { "content-type": "application/json" } });
     }
     if (url.pathname === "/__board") {
-      const job = await request.json(), t0 = Date.now(), same = job.iso === isoId(); let meta, text = "";
-      if (!same) { quotaAdopt(job.quota); liveAdopt(job.live); }
+      const job = await request.json(), t0 = Date.now(), same = job.iso === isoId(); let meta, text = ""; hub.job = "liste"; hub.same = same;
+      hubUnstow(hub); if (!same) { quotaAdopt(job.quota); liveAdopt(job.live); }
       try { const out = await bdOp(hub, this.env, String(url.searchParams.get("n") || ""), job); meta = out.meta || {}; text = out.text || ""; }
       catch (e) { meta = { error: monSafeText(e && e.message || e, 160) }; try { console.error("[SkorHane liste]", JSON.stringify({ op: job.op, n: url.searchParams.get("n"), error: meta.error })); } catch (_) {} }
-      return new Response(hubFrame({ ...meta, ms: Date.now() - t0, stats: same ? [] : monTake(), live: same ? null : liveShare(t0) }, [text]));
+      hub.paid = Date.now(); return new Response(hubFrame({ ...meta, ms: Date.now() - t0, stats: same ? [] : monTake(), live: same ? null : liveShare(t0) }, [text]));
     }
     if (url.pathname === "/__cache") {
       hubWake(hub);
@@ -17603,14 +17645,16 @@ class SkHub {
     }
     if (url.pathname === "/__cron") {
       // Önceki tur sürüyorsa yeni tur başlatılmaz (en çok 5 dakika beklenir; takılan tur sonsuza dek engellemez).
-      if (hub.cronAt && Date.now() - hub.cronAt < 5 * 60e3) return new Response("busy");
-      const mine = hub.cronAt = Date.now(), tasks = [];
+      if (hub.cronAt && Date.now() - hub.cronAt < 5 * 60e3) return new Response(JSON.stringify({ busy: true }));
+      // Kota toplamları çağrıyla gelir, bu nesnenin sayımları yanıtla döner: her dakika ayrıca tablo okunmaz ve yazılmaz.
+      let job = {}; try { job = await request.json(); } catch (_) {}
+      const mine = hub.cronAt = Date.now(), tasks = [], same = job.iso === isoId(); hub.job = "görev"; hub.same = same; hubUnstow(hub); if (!same && job.quota) quotaAdopt(job.quota);
       try {
         const ctx = { waitUntil: p => { tasks.push(Promise.resolve(p).catch(() => {})); } };
         await WORKER_DEF.cronRun({ scheduledTime: Number(url.searchParams.get("t")) || Date.now() }, this.env, ctx);
         for (let i = 0; i < tasks.length; i++) await tasks[i]; // iş sürerken eklenenler de beklenir
       } finally { if (hub.cronAt === mine) hub.cronAt = 0; }
-      return new Response("ok");
+      hub.paid = Date.now(); return new Response(JSON.stringify({ ms: hub.paid - mine, stats: same || !job.quota ? [] : monTake() }));
     }
     return new Response("yok", { status: 404 });
   }
@@ -17654,7 +17698,7 @@ async function hubPlace(env) {
   const hub = env && env.__hub;
   if (!hub || hub.colo != null) return;
   hub.colo = "";
-  try { const t = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace", { signal: AbortSignal.timeout(3000) })).text(); hub.colo = (/^colo=(\w+)/m.exec(t) || [])[1] || ""; } catch (_) {}
+  try { const t = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace", { signal: skTimeout(3000) })).text(); hub.colo = (/^colo=(\w+)/m.exec(t) || [])[1] || ""; } catch (_) {}
 }
 function hubStatus(env) {
   const hub = env && env.__hub;
@@ -17941,6 +17985,8 @@ async function stOfficial(hub, env, code, year) {
   hubCachePut(hub, key, body, 400 * 86400);
   return body;
 }
+// Arka plan doldurma (maç deposu, arşiv) merkez haklarının bütçesinin %60'ında durur; kalan hak kullanıcı isteklerinindir.
+const hubPaused = () => ["do-request", "do-second", "do-row-read", "do-row-write"].find(p => quotaUsed(p) > .6 * QUOTA_PLATFORM[p].budget) || "";
 async function stFill(hub, env, year) {
   const now = Date.now(), st = stInit(hub);
   if (st.busy && now - st.busy < 4 * 60e3) return { busy: true, more: false };
@@ -17948,7 +17994,7 @@ async function stFill(hub, env, year) {
   try {
     const idle = Number((hubExec(hub, "SELECT v FROM meta WHERE k='idle'")[0] || {}).v) || 0;
     if (idle > now) return { more: false, idle: true, next: idle };
-    for (const p of ["do-request", "do-second", "do-row-read", "do-row-write"]) if (quotaUsed(p) > .6 * QUOTA_PLATFORM[p].budget) return { more: false, paused: p };
+    const full = hubPaused(); if (full) return { more: false, paused: full };
     if (quotaUsed("pitchapi") > ST_DAY_REQUESTS) return { more: false, paused: "pitchapi" };
     if (Number(hub.sql.databaseSize) > ST_MAX_BYTES) return { more: false, paused: "storage" };
     // 1) Zamanı gelen lig listeleri (hiç bakılmamış ligler önce)
@@ -18270,13 +18316,14 @@ async function stOp(hub, env, year, q) {
   throw new Error("bilinmeyen işlem");
 }
 // Depo nesnesine çağrı: kota toplamları birlikte gider, nesnenin kendi sayımları yanıtla döner (tek yerde toplanır).
-const ST_USE = { ms: 0 };
 async function storeAsk(env, year, q, timeoutMs = 20e3) {
   const peer = hubPeer(env, ST_PREFIX + year); if (!peer) throw new Error("depo yok");
   quotaCount("do-request");
-  const r = await peer.fetch("https://" + HUB_HOST + "/__store?y=" + year, { method: "POST", body: JSON.stringify({ ...q, iso: isoId(), quota: quotaTotals() }), signal: AbortSignal.timeout(timeoutMs) });
-  const out = await r.json();
-  monMerge(out.stats || []); ST_USE.ms += Number(out.ms) || 0; const sec = Math.floor(ST_USE.ms / 1000); if (sec > 0) { ST_USE.ms -= sec * 1000; quotaCount("do-second", sec); }
+  const limit = skTimeout(timeoutMs), out = await (async () => { try {
+    const r = await peer.fetch("https://" + HUB_HOST + "/__store?y=" + year, { method: "POST", body: JSON.stringify({ ...q, iso: isoId(), quota: quotaTotals() }), signal: limit });
+    return await r.json();
+  } finally { skTimeoutEnd(limit); } })();
+  monMerge(out.stats || []); hubSpent(out.ms);
   if (out.error) throw new Error(out.error);
   return out;
 }
@@ -18761,7 +18808,7 @@ async function bdFillLogos(hub, env, bd, rows) {
 async function bdLiveDetail(env, bd, rows) {
   const now = Date.now(), list = rows.filter(m => String(m.fixture.id).startsWith("p:") && bdLiveS(m.fixture.status.short) && !m.fixture.status.statusSource);
   const due = list.map(m => [m, bd.live.get(m.pitchId)]).filter(([, v]) => !v || now - v.at > BD_LIVE_TTL).sort((a, b) => (a[1] ? a[1].at : 0) - (b[1] ? b[1].at : 0)).slice(0, quotaSaving("pitchapi") ? 0 : BD_LIVE_MAX);
-  if (due.length) await Promise.race([Promise.all(due.map(async ([m]) => { try { bd.live.set(m.pitchId, { at: Date.now(), v: bdPitchLive(await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(m.pitchId) + "/live")) }); } catch (_) { const o = bd.live.get(m.pitchId); if (o) o.at = Date.now() - BD_LIVE_TTL + 10e3; } })), new Promise(r => setTimeout(r, 2000))]);
+  if (due.length) await skRace(Promise.all(due.map(async ([m]) => { try { bd.live.set(m.pitchId, { at: Date.now(), v: bdPitchLive(await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(m.pitchId) + "/live")) }); } catch (_) { const o = bd.live.get(m.pitchId); if (o) o.at = Date.now() - BD_LIVE_TTL + 10e3; } })), 2000);
   for (const m of list) {
     const v = (bd.live.get(m.pitchId) || {}).v; if (!v || Date.now() - bd.live.get(m.pitchId).at > 180e3 || bdStage(v.sh) < 2) continue;
     const g = m.goals, sum = x => (x.h ?? x.home ?? 0) + (x.a ?? x.away ?? 0); if (v.h == null || v.a == null || bdDone(v.sh) && Date.now() - Date.parse(m.fixture.date) < 80 * 60e3) continue;
@@ -18824,7 +18871,7 @@ async function bdSlowRun(hub, k) {
   const put = (rows, next) => { s.rows.set(k, rows); Object.assign(j, { at: Date.now(), next, fails: 0, err: "" }); hubCachePut(hub, "rows:" + k, rows, BD_YEAR_S); };
   try {
     if (k[0] === "w") {
-      const [, t, zone] = BD_CUPS.find(c => c[0] === code), y = t.includes("{Y}") ? new Date().getUTCFullYear() : year, title = bdCupTitle(t, y), r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw", { headers: H2H_WIKI_UA, signal: AbortSignal.timeout(9000) });
+      const [, t, zone] = BD_CUPS.find(c => c[0] === code), y = t.includes("{Y}") ? new Date().getUTCFullYear() : year, title = bdCupTitle(t, y), r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw", { headers: H2H_WIKI_UA, signal: skTimeout(9000) });
       if (!r.ok) { const e = new Error("Wikipedia HTTP " + r.status); e.status = r.status; e.wait = Number(r.headers.get("Retry-After")) || 0; throw e; }
       let list = bdWikiRows((await r.text()).slice(0, 600000), code, title, zone, y); const old = bdSlowRows(hub, k).filter(x => x.cr && x.cr.t === title), credit = { n: "Wikipedia", t: title, d: bdIst() };
       if (list.length * 2 < old.length) throw new Error("sayfa beklenenden kısa (" + list.length + "/" + old.length + ")"); // boşaltılan/bozulan sayfa doğru veriyi ezmez
@@ -18835,7 +18882,7 @@ async function bdSlowRun(hub, k) {
       const short = BD_OLDB.find(c => c[1] === code)[0], old = bdSlowRows(hub, k).filter(x => x.y === year), hot = old.filter(x => !x.fin && now - Date.parse(x.t) > -5 * 60e3 && now - Date.parse(x.t) < 150 * 60e3), full = !j.full || now - j.full > 6 * 3600e3;
       const urls = full ? [year] : [...new Set(hot.map(x => year + "/" + x.go))].slice(0, 2); let list = old;
       for (const u of urls) {
-        const r = await fetch("https://api.openligadb.de/getmatchdata/" + short + "/" + u, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error("OpenLigaDB HTTP " + r.status);
+        const r = await fetch("https://api.openligadb.de/getmatchdata/" + short + "/" + u, { headers: { Accept: "application/json" }, signal: skTimeout(9000) }); if (!r.ok) throw new Error("OpenLigaDB HTTP " + r.status);
         const raw = await r.json(), got = bdOldbRows(raw, code), order = new Map(raw.map(m => ["o:" + m.matchID, m.group && m.group.groupOrderID])); for (const x of got) { x.go = order.get(x.id) || 0; x.y = year; x.cr = { n: "OpenLigaDB" }; }
         if (full) { if (got.length * 2 < old.length) throw new Error("liste beklenenden kısa"); list = got; } else { const by = new Map(got.map(x => [x.id, x])); list = list.map(x => by.get(x.id) || x); }
       }
@@ -18874,13 +18921,14 @@ async function bdOp(hub, env, name, q) {
   return bdAnswer(bd);
 }
 // ---------- Çağıran taraf ----------
-const BD_USE = { ms: 0 };
 async function boardAsk(env, name, q, timeoutMs = 12e3) {
   const peer = hubPeer(env, name); if (!peer) throw new Error("liste merkezi yok");
   quotaCount("do-request");
-  const r = await peer.fetch("https://" + HUB_HOST + "/__board?n=" + name, { method: "POST", body: JSON.stringify({ ...q, iso: isoId(), quota: quotaTotals(), live: liveShare(), t: Date.now() }), signal: AbortSignal.timeout(timeoutMs) });
-  const { meta, rest } = hubUnframe(await r.text());
-  monMerge(meta.stats || []); liveAdopt(meta.live); BD_USE.ms += Number(meta.ms) || 0; const sec = Math.floor(BD_USE.ms / 1000); if (sec > 0) { BD_USE.ms -= sec * 1000; quotaCount("do-second", sec); }
+  const limit = skTimeout(timeoutMs), { meta, rest } = await (async () => { try {
+    const r = await peer.fetch("https://" + HUB_HOST + "/__board?n=" + name, { method: "POST", body: JSON.stringify({ ...q, iso: isoId(), quota: quotaTotals(), live: liveShare(), t: Date.now() }), signal: limit });
+    return hubUnframe(await r.text());
+  } finally { skTimeoutEnd(limit); } })();
+  monMerge(meta.stats || []); liveAdopt(meta.live); hubSpent(meta.ms);
   if (meta.error) throw new Error(meta.error);
   return { ...meta, text: rest };
 }
@@ -19936,16 +19984,20 @@ function arDb(hub) {
   hubExec(hub, "CREATE TABLE IF NOT EXISTS arc(cc TEXT NOT NULL,k TEXT NOT NULL,e TEXT NOT NULL,p TEXT NOT NULL,g TEXT NOT NULL,PRIMARY KEY(cc,k)) WITHOUT ROWID"); // kulüp (ülke + ad) → ESPN ve PitchAPI kimliği, arma
   hubExec(hub, "CREATE TABLE IF NOT EXISTS atn(t TEXT NOT NULL,cc TEXT NOT NULL,k TEXT NOT NULL,q TEXT,f INTEGER,PRIMARY KEY(t,cc)) WITHOUT ROWID"); // kulübün lig tablolarındaki madde adları → ülke ve ad anahtarı
   hubExec(hub, "CREATE INDEX IF NOT EXISTS atnk ON atn(k)");
+  // Satır okuma hakkı (günde 5 milyon): bir takım ekranı lig tablosunun tamamını üç kez, madde adlarının tamamını bir kez tarıyordu (≈13.000 satır; 22 Ara'da
+  // tek saatte 2,7 milyon). Ülke aralığı ve bu dizinlerle yalnız gereken satırlar okunur. Koşullu dizinler yalnız bekleyen birkaç satırı tutar.
+  for (const x of ["atnc ON atn(cc)", "atnw ON atn(cc) WHERE q IS NULL", "arst ON ars(title)", "arsw ON ars(at) WHERE st=1", "arck ON arc(k)"]) hubExec(hub, "CREATE INDEX IF NOT EXISTS " + x);
   hubExec(hub, "CREATE TABLE IF NOT EXISTS arl(code TEXT PRIMARY KEY,next INTEGER NOT NULL,s TEXT NOT NULL) WITHOUT ROWID");
   hubExec(hub, "CREATE TABLE IF NOT EXISTS are(code TEXT NOT NULL,y INTEGER NOT NULL,at INTEGER NOT NULL,j TEXT NOT NULL,PRIMARY KEY(code,y)) WITHOUT ROWID");
 }
+const arNext = (hub, k) => Number((hubExec(hub, "SELECT v FROM meta WHERE k=?", "ar:" + k)[0] || {}).v) || 0, arNextSet = (hub, k, at) => hubExec(hub, "INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", "ar:" + k, String(Math.round(at)));
 const arPause = hub => Number(hubCacheGet(hub, "ar:pause")?.body || 0);
 // 429/5xx: bildirilen süre kadar (yoksa 1, 2, 4… dakika, en çok 1 saat) hiçbir sayfa istenmez.
 function arStop(hub, status, retry) {
   const n = hub.arFails = (hub.arFails || 0) + 1; if (status === 429 || status >= 500) hubCachePut(hub, "ar:pause", Date.now() + Math.max(Number(retry) * 1000 || 0, Math.min(3600e3, 60e3 * 2 ** Math.min(6, n - 1))), 7200);
   const e = new Error("Wikipedia HTTP " + status); e.pause = true; return e;
 }
-const arPost = (url, body) => fetch(url, { method: "POST", headers: { ...H2H_WIKI_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString(), signal: AbortSignal.timeout(20000) });
+const arPost = (url, body) => fetch(url, { method: "POST", headers: { ...H2H_WIKI_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString(), signal: skTimeout(20000) });
 // Wikipedia'nın resmî API'si: tek istekte birçok sayfanın güncel metni; ad düzeltmeleri ve yönlendirmeler çözülmüş gelir.
 async function arApi(hub, titles, lang) {
   const r = await arPost("https://" + lang + ".wikipedia.org/w/api.php", { action: "query", format: "json", formatversion: "2", prop: "revisions", rvslots: "main", rvprop: "content|timestamp", redirects: "1", maxlag: "5", titles: titles.join("|") });
@@ -19981,7 +20033,7 @@ async function arPages(hub, titles, lang = "en") {
 // ESPN'in yıllık maç listesi → sade satırlar [ISO tarih, ev, dep, evGol, depGol, evKimlik, depKimlik, tur, sezon yılı, maç kimliği]. Yalnız bitmiş maçlar.
 async function arEspnYear(hub, code, year) {
   const row = hubExec(hub, "SELECT at,j FROM are WHERE code=? AND y=?", code, year)[0], now = Date.now(), cur = new Date(now).getUTCFullYear(); if (row && (year < cur - 1 || now - row.at < 7 * 864e5)) return JSON.parse(row.j);
-  const t0 = Date.now(), r = await fetch(SITE + code + "/scoreboard?dates=" + year + "&limit=1000", { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) }); monRecord("espn", Date.now() - t0, r.ok || r.status === 404 || r.status === 400, "arşiv/" + code, r.ok ? null : new Error("ESPN HTTP " + r.status));
+  const t0 = Date.now(), r = await fetch(SITE + code + "/scoreboard?dates=" + year + "&limit=1000", { headers: { Accept: "application/json" }, signal: skTimeout(20000) }); monRecord("espn", Date.now() - t0, r.ok || r.status === 404 || r.status === 400, "arşiv/" + code, r.ok ? null : new Error("ESPN HTTP " + r.status));
   if (!r.ok && r.status !== 404 && r.status !== 400) throw new Error("ESPN HTTP " + r.status);
   const ev = r.ok ? (await r.json()).events || [] : [], out = [], seen = new Set();
   for (const e of ev) { const c = e.competitions && e.competitions[0], st = (e.status && e.status.type) || {}; if (!c || !(st.completed || st.state === "post") || /POSTPONED|CANCEL|ABANDON|FORFEIT/i.test(st.name || "")) continue; const s = k => (c.competitors || []).find(x => x.homeAway === k), h = s("home"), a = s("away"); if (!h || !a || !h.team || !a.team) continue;
@@ -20134,7 +20186,7 @@ function arTitles(hub, cc, list) { const mem = hub.arTt || (hub.arTt = new Set()
 function arTitlesAll(hub) { if (hubExec(hub, "SELECT 1 FROM atl WHERE cc='#ad'").length) return; const by = new Map(); for (const r of hubExec(hub, "SELECT code,tm FROM ars WHERE st<9")) { const cc = arCc(r.code), s = by.get(cc) || by.set(cc, new Set()).get(cc); for (const t of JSON.parse(r.tm || "[]")) s.add(t[1] || t[0]); } for (const [cc, s] of by) arTitles(hub, cc, [...s]); hubExec(hub, "INSERT OR REPLACE INTO atl(cc,at,n) VALUES('#ad',?,1)", Date.now()); }
 function arSave(hub, code, y, rec, st) {
   hubExec(hub, "INSERT INTO ars(code,y,title,label,st,at,cov,tm,j) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(code,y) DO UPDATE SET title=excluded.title,label=excluded.label,st=excluded.st,at=excluded.at,cov=excluded.cov,tm=excluded.tm,j=excluded.j", code, y, rec ? rec.title : "", rec ? rec.label : "", st, Date.now(), rec ? JSON.stringify(arCover(rec)) : "{}", rec ? JSON.stringify(arMini(rec)) : "", rec ? JSON.stringify(rec) : "");
-  if (!rec) return; const cc = arCc(code), C = arClubs(hub, cc); arTitles(hub, cc, rec.teams.map(t => t.l || t.n));
+  hub.atYr = null; if (!rec) return; const cc = arCc(code), C = arClubs(hub, cc); arTitles(hub, cc, rec.teams.map(t => t.l || t.n));
   // Kulüp kimliği defteri: yalnız sonuçları eşleşen takımlar girer; satır yeni bilgi (kimlik ya da arma) geldiğinde yazılır.
   for (const t of rec.teams) for (const [k, v] of arLearn(C, t, y)) hubExec(hub, "INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?) ON CONFLICT(cc,k) DO UPDATE SET e=excluded.e,p=excluded.p,g=excluded.g", cc, k, ...v);
 }
@@ -20144,13 +20196,13 @@ const AR_LEDGER = 2;
 function arLedger(hub) {
   if (hub.arLed || (hub.arLed = (hubExec(hub, "SELECT next FROM arl WHERE code='#arc'")[0] || {}).next === AR_LEDGER)) return false; const all = new Map();
   for (const { code } of hubExec(hub, "SELECT DISTINCT code FROM ars WHERE st<9 ORDER BY code")) { const cc = arCc(code), C = all.get(cc) || all.set(cc, new Map()).get(cc); for (const r of hubExec(hub, "SELECT y,j FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code)) { let T = []; try { T = JSON.parse(r.j).teams || []; } catch (_) {} for (const t of T) arLearn(C, t, r.y); } }
-  hubExec(hub, "DELETE FROM arc"); for (const [cc, C] of all) for (const [k, v] of C) hubExec(hub, "INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?)", cc, k, ...v); hub.arClub = null; hub.atCr = null; hub.atOw = null; hubExec(hub, "INSERT INTO arl(code,next,s) VALUES('#arc',?,'{}') ON CONFLICT(code) DO UPDATE SET next=excluded.next", AR_LEDGER); hub.arLed = true; return all.size > 0;
+  hubExec(hub, "DELETE FROM arc"); for (const [cc, C] of all) for (const [k, v] of C) hubExec(hub, "INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?)", cc, k, ...v); hub.arClub = null; hub.atCr = null; hubExec(hub, "INSERT INTO arl(code,next,s) VALUES('#arc',?,'{}') ON CONFLICT(code) DO UPDATE SET next=excluded.next", AR_LEDGER); hub.arLed = true; return all.size > 0;
 }
 // Madde kimliği (yönlendirmeler Wikipedia'da çözülür): aynı maddeye çıkan eski ve yeni ad aynı kulüptür (Büyükşehir Belediye Erzurumspor → Erzurumspor F.K.).
 // Aynı sezonda iki ayrı takım aynı maddeye çıkıyorsa ("Türkiye'deki kulüpler listesi" gibi) o madde kulüp kimliği sayılmaz. T: madde → kimlik, K: anahtar → kimlikler, Q: kimlik → anahtarlar, F: anahtar → kuruluş yılı
 function arSame(hub, cc) {
   const mem = hub.arQm || (hub.arQm = new Map()); if (mem.has(cc)) return mem.get(cc); const T = new Map(), K = new Map(), Q = new Map(), F = new Map(), add = (M, a, b) => (M.get(a) || M.set(a, new Set()).get(a)).add(b), rows = hubExec(hub, "SELECT t,k,q,f FROM atn WHERE cc=? AND q<>''", cc); for (const r of rows) { T.set(r.t, r.q); if (r.f) F.set(r.k, Math.min(r.f, F.get(r.k) || 9999)); }
-  const bad = new Set(); if (rows.length) for (const r of hubExec(hub, "SELECT code,tm FROM ars WHERE code LIKE ? AND st<9", cc.replace(/\.w$/, "") + ".%")) { if (arCc(r.code) !== cc) continue; const seen = new Map(); for (const t of JSON.parse(r.tm || "[]")) { const l = t[1] == null ? "" : t[1] || t[0], q = l && T.get(l); if (!q) continue; const n = arKey(t[0]), o = seen.get(q); if (o && o !== n) bad.add(q); seen.set(q, n); } }
+  const bad = new Set(); if (rows.length) for (const Y of atYears(hub, cc)) { const seen = new Map(); for (const { r: t } of Y.tm) { const l = t[1] == null ? "" : t[1] || t[0], q = l && T.get(l); if (!q) continue; const n = arKey(t[0]), o = seen.get(q); if (o && o !== n) bad.add(q); seen.set(q, n); } }
   for (const r of rows) if (bad.has(r.q)) T.delete(r.t); else { add(K, r.k, r.q); add(Q, r.q, r.k); } const out = { T, K, Q, F }; mem.set(cc, out); return out;
 }
 // Ülkenin kulüpleri: ad anahtarı → [ESPN kimliği, PitchAPI kimliği, arma]. Arma: PitchAPI dosya adı, "E" = ESPN'de var, "" = kaynaklarda yok.
@@ -20164,6 +20216,7 @@ function arClubs(hub, cc) { const mem = hub.arClub || (hub.arClub = new Map()); 
 } return mem.get(cc); }
 // Kaynaktaki bağlantı (madde adı) önce gelir; ad yalnız bağlantı yazılmamışsa ya da defterde yoksa kullanılır.
 const arClub = (C, n, l) => (l && C.get(arLk(l))) || C.get(arKey(n)) || null;
+const arLand = cc => { const b = cc.replace(/\.w$/, ""); return [b + ".", b + "/"]; };   // "tur." ile başlayan kodlar: birincil anahtar aralığı ("/" noktadan sonraki karakterdir)
 const arRow = (hub, code, y) => hubExec(hub, "SELECT title,label,st,at,cov,j FROM ars WHERE code=? AND y=?", code, y)[0] || null;
 // Boş ya da yarım okunan sayfa eldeki dolu kaydı ezmez.
 function arKeep(hub, code, y, rec) { const old = arRow(hub, code, y); if (!old || !old.j) return false; const a = JSON.parse(old.cov), b = arCover(rec); return (a.t && !b.t) || a.m > b.m * 2 || (a.g > 3 && !b.g); }
@@ -20216,16 +20269,17 @@ async function arDateOne(hub, env, code, y, j) {
   arSave(hub, code, y, rec, 2); return rec;
 }
 async function arStep(hub, env) {
-  arDb(hub); const now = Date.now(); if (hub.arBusy && now - hub.arBusy < 90e3) return { busy: true }; hub.arBusy = now; const out = {};
+  arDb(hub); const now = Date.now(); if (hub.arBusy && now - hub.arBusy < 90e3) return { busy: true }; const full = hubPaused(); if (full) return { paused: full }; const next = arNext(hub, "step"); if (next > now) return { idle: true, next }; hub.arBusy = now; const out = {};
   try {
     if (arLedger(hub)) return { ledger: true };
     if (!quotaSaving("wikipedia") && arPause(hub) <= now) {
       const st = new Map(hubExec(hub, "SELECT code,next,s FROM arl").map(r => [r.code, { next: r.next, s: JSON.parse(r.s) }])), open = [...AR_LEAGUES.keys()].map((c, i) => ({ c, i, x: st.get(c) })).filter(q => !q.x || q.x.next <= now && (!q.x.s.done || q.x.s.v !== AR_V) || q.x && (q.x.s.v !== AR_V || q.x.s.k !== AR_LEAGUES.get(q.c).key));
       const first = AR_FIRST.map(c => open.find(q => q.c === c)).find(Boolean), pick = first || open.sort((a, b) => (a.x ? a.x.s.n : 0) - (b.x ? b.x.s.n : 0) || a.i - b.i)[0];
       // Öncelikli ligler bitince dakikalar bölüşülür: bir dakika lig sezonları, bir dakika takım sezonları.
-      if (!first && (!pick || Math.floor(now / 60e3) % 2) && !(hub.atDone && now - hub.atDone < 3 * 3600e3)) { if (!pick) out.chain = "bitti"; try { out.team = await atFill(hub, env); if (out.team === "bitti" && !pick) hub.atDone = now; } catch (e) { out.team = "hata " + monSafeText(e && e.message || e, 100); } } else if (pick) try { out.chain = await arChain(hub, pick.c); } catch (e) { out.chain = pick.c + " hata " + monSafeText(e && e.message || e, 100); if (!(e && e.pause)) { const s = arState(hub, pick.c); s.err = (s.err || 0) + 1; if (s.err >= 6) { s.err = 0; s.miss++; s.y--; } arStateSave(hub, pick.c, s, now + 5 * 60e3 * s.err); } } else out.chain = "bitti";
+      if (!first && (!pick || Math.floor(now / 60e3) % 2) && arNext(hub, "team") <= now) { if (!pick) out.chain = "bitti"; try { out.team = await atFill(hub, env); if (out.team === "bitti" && !pick) arNextSet(hub, "team", now + 3 * 3600e3); } catch (e) { out.team = "hata " + monSafeText(e && e.message || e, 100); } } else if (pick) try { out.chain = await arChain(hub, pick.c); } catch (e) { out.chain = pick.c + " hata " + monSafeText(e && e.message || e, 100); if (!(e && e.pause)) { const s = arState(hub, pick.c); s.err = (s.err || 0) + 1; if (s.err >= 6) { s.err = 0; s.miss++; s.y--; } arStateSave(hub, pick.c, s, now + 5 * 60e3 * s.err); } } else out.chain = "bitti";
     } else out.chain = "bekliyor";
     if (!quotaSaving("espn")) for (const r of hubExec(hub, "SELECT code,y,j FROM ars WHERE st=1 ORDER BY at DESC LIMIT 2")) try { await arDateOne(hub, env, r.code, r.y, r.j); (out.dates = out.dates || []).push(r.code + ":" + r.y); } catch (e) { hubExec(hub, "UPDATE ars SET at=0 WHERE code=? AND y=?", r.code, r.y); out.dateErr = monSafeText(e && e.message || e, 100); }
+    if (out.chain === "bitti" && (!out.team || out.team === "bitti") && !out.dates && !out.dateErr) arNextSet(hub, "step", now + 30 * 60e3);   // yapılacak iş yok: yarım saat sonra yeniden bakılır
   } finally { hub.arBusy = 0; }
   return out;
 }
@@ -20558,9 +20612,9 @@ function atBlocks(tm) {
 }
 // Ülkenin arşivlenmiş bütün sezon tabloları (bellekte; yeni sezon yazılınca tazelenir)
 function atYears(hub, cc) {
-  const w = /\.w$/.test(cc), like = cc.replace(/\.w$/, "") + ".%", sig = hubExec(hub, "SELECT COUNT(*) n,MAX(at) a FROM ars WHERE code LIKE ? AND st<9", like)[0], mem = hub.atYr || (hub.atYr = new Map()), o = mem.get(cc), s = sig.n + ":" + sig.a; if (o && o.s === s) return o.l;
-  const l = hubExec(hub, "SELECT code,y,label,tm,cov FROM ars WHERE code LIKE ? AND st<9 ORDER BY y DESC,code", like).filter(r => (arCc(r.code) !== cc.replace(/\.w$/, "")) === w).map(r => { let tm = [], c = {}; try { tm = JSON.parse(r.tm || "[]"); c = JSON.parse(r.cov); } catch (_) {} return { code: r.code, y: r.y, label: r.label, c: c.c || "", cs: (c.cs || []).map(z => z[1]), tm: atBlocks(tm).map(([t, w]) => { const a = t[1] == null ? "" : t[1] || t[0], l = a ? arLk(a, r.y) : arKey(t[0]); return { r: t, w, n: arKey(t[0]), l, a: a && l === arLk(a) ? a : "" }; }) }; });
-  mem.set(cc, { s, l }); return l;
+  const w = /\.w$/.test(cc), mem = hub.atYr || (hub.atYr = new Map()); if (mem.has(cc)) return mem.get(cc);   // yazan yalnız bu nesnedir: yeni sezon yazılınca bellek silinir (arSave)
+  const l = hubExec(hub, "SELECT code,y,label,tm,cov FROM ars WHERE code>=? AND code<? AND st<9 ORDER BY y DESC,code", ...arLand(cc)).filter(r => (arCc(r.code) !== cc.replace(/\.w$/, "")) === w).map(r => { let tm = [], c = {}; try { tm = JSON.parse(r.tm || "[]"); c = JSON.parse(r.cov); } catch (_) {} return { code: r.code, y: r.y, label: r.label, c: c.c || "", cs: (c.cs || []).map(z => z[1]), tm: atBlocks(tm).map(([t, w]) => { const a = t[1] == null ? "" : t[1] || t[0], l = a ? arLk(a, r.y) : arKey(t[0]); return { r: t, w, n: arKey(t[0]), l, a: a && l === arLk(a) ? a : "" }; }) }; });
+  mem.set(cc, l); return l;
 }
 // Kulübün bilinen adları. Kimlik (ESPN/PitchAPI) defterdeki adlara götürür; ad tek başına yalnız başka bir kulübün maddesine bağlanmıyorsa kullanılır.
 function atNames(hub, cc, q) {
@@ -20600,7 +20654,7 @@ async function atIndex(hub, cc) {
   const base = cc.replace(/\.w$/, ""), row = hubExec(hub, "SELECT at,n FROM atl WHERE cc=?", base)[0]; if (row && Date.now() - row.at < (row.n ? 30 : 1) * 864e5) return row.n > 0; const land = AT_LAND[base]; if (!land || quotaSaving("wikidata")) return !!(row && row.n);
   const jobs = hub.atIx || (hub.atIx = new Map()); if (!jobs.has(base)) jobs.set(base, (async () => {
     const wiki = l => "<https://" + l + ".wikipedia.org/>", opt = (v, of, l) => "OPTIONAL { ?" + v + "x schema:about ?" + of + "; schema:isPartOf " + wiki(l) + "; schema:name ?" + v + ". }", q = "SELECT ?a ?b ?e ?t WHERE { VALUES ?l { " + land.split(",").map(x => "wd:Q" + x).join(" ") + " } ?c wdt:P17 ?l; wdt:P641 wd:Q2736. ?s wdt:P5138 ?c. " + opt("e", "s", "en") + " " + opt("t", "s", "tr") + " " + opt("a", "c", "en") + " " + opt("b", "c", "tr") + " }", t0 = Date.now(); let r;
-    try { r = await fetch("https://query.wikidata.org/sparql?query=" + encodeURIComponent(q), { headers: { Accept: "text/csv", ...H2H_WIKI_UA }, signal: AbortSignal.timeout(25e3) }); if (!r.ok) throw new Error("Wikidata " + r.status); const rows = atCsv(await r.text()), M = new Map(); monRecord("wikidata", Date.now() - t0, true, "takım sezonu dizini", null);
+    try { r = await fetch("https://query.wikidata.org/sparql?query=" + encodeURIComponent(q), { headers: { Accept: "text/csv", ...H2H_WIKI_UA }, signal: skTimeout(25e3) }); if (!r.ok) throw new Error("Wikidata " + r.status); const rows = atCsv(await r.text()), M = new Map(); monRecord("wikidata", Date.now() - t0, true, "takım sezonu dizini", null);
       for (const [a, b, e, t] of rows) { const n = a || b, k = arLk(n); if (!k) continue; const wo = AT_WOMEN.test(a + " " + b), id = base + (wo ? ".w" : "") + "|" + k, o = M.get(id) || { a: "", b: "", y: {} }; o.a = o.a || a; o.b = o.b || b; for (const [x, i, end] of [[e, 0, /season$/i], [t, 1, /sezonu$/i]]) { const y = atYearOf(x); if (y && end.test(x.trim()) && !AT_OTHER.test(x) && (wo || !AT_WOMEN.test(x))) { const c = o.y[y] || (o.y[y] = [[], []]); if (!c[i].includes(x) && c[i].length < 3) c[i].push(x); } } if (Object.keys(o.y).length) M.set(id, o); }
       for (const [id, o] of M) hubExec(hub, "INSERT INTO atx(cc,k,en,tr,j) VALUES(?,?,?,?,?) ON CONFLICT(cc,k) DO UPDATE SET en=excluded.en,tr=excluded.tr,j=excluded.j", ...id.split("|"), o.a, o.b, JSON.stringify(o.y)); hubExec(hub, "INSERT INTO atl(cc,at,n) VALUES(?,?,?) ON CONFLICT(cc) DO UPDATE SET at=excluded.at,n=excluded.n", base, Date.now(), M.size); return M.size > 0;
     } catch (e) { monRecord("wikidata", Date.now() - t0, false, "takım sezonu dizini", e); hubExec(hub, "INSERT INTO atl(cc,at,n) VALUES(?,?,?) ON CONFLICT(cc) DO UPDATE SET at=excluded.at", base, Date.now() - (row && row.n ? 30 : 1) * 864e5 + 600e3, row ? row.n : 0); return !!(row && row.n); }
@@ -20608,9 +20662,9 @@ async function atIndex(hub, cc) {
 }
 // Arşivi olan ülkelerin dizinleri kullanıcı gelmeden, dakikada bir ülke hazırlanır (ilk açılışta 5–12 sn beklenmesin).
 async function atIndexNext(hub) {
-  const now = Date.now(); if ((hub.atIxAll && now - hub.atIxAll < 3600e3) || quotaSaving("wikidata")) return ""; const have = new Map(hubExec(hub, "SELECT cc,at,n FROM atl").map(r => [r.cc, r]));
+  const now = Date.now(); if (arNext(hub, "ix") > now || quotaSaving("wikidata")) return ""; const have = new Map(hubExec(hub, "SELECT cc,at,n FROM atl").map(r => [r.cc, r]));
   for (const { code } of hubExec(hub, "SELECT code FROM arl")) { if (code[0] === "#") continue; const cc = arCc(code).replace(/\.w$/, ""), r = have.get(cc); if (!AT_LAND[cc] || (r && now - r.at < (r.n ? 30 : 1) * 864e5)) continue; await atIndex(hub, cc); return "dizin " + cc; }
-  hub.atIxAll = now; return "";
+  arNextSet(hub, "ix", now + 3600e3); return "";
 }
 // Türkçe Vikipedi'deki kulüp sezonu maddelerinin çoğu Wikidata'da kulübüne bağlı değildir (2026-27'de 48 maddenin 9'u bağlı). Başlıkları ayda bir tek aramayla
 // toplanır ve kulübün KESİN adıyla (ya da aşağıdaki açık ad değişikliğiyle) eşlenir; benzer ad kullanılmaz: Kayseri Erciyesspor, Kayserispor değildir.
@@ -20705,7 +20759,7 @@ function atSquadFix(sq, sc, sure, all, lm, over) {
 const AT_WPOS = new Map(Object.entries({ KL: "Q201330 Q172964", DF: "Q336286 Q90173132 Q268258 Q904289 Q5508224 Q124355618 Q124650007 Q3522468 Q1489923", OS: "Q193592 Q8025128 Q18691898 Q6008848 Q90326494 Q16501245 Q1201458", FV: "Q280658 Q9731197 Q11681748 Q6037916 Q3446915 Q1369558 Q114358158 Q114358150 Q2827965 Q1642283 Q543457" }).flatMap(([k, v]) => v.split(" ").map(q => [q, k]))), atWpos = v => { const s = new Set(String(v || "").split(" ").map(q => AT_WPOS.get(q)).filter(Boolean)); return ["KL", "DF", "OS", "FV"].filter(k => s.has(k)).join(""); };
 const atFaceKeys = P => { const u = new Set(), add = (l, n) => { if (l !== 0 && (l || n)) u.add(l || n); }; for (const r of P.sq) add(r[1], r[0]); for (const r of P.tr) add(r[2], r[1]); for (const l of [P.g.slice(0, 30), P.gt || [], P.as || [], P.f.ss || [], P.f.ls || []]) for (const r of l) add(r[1], r[0]); return [...u]; };
 function atFacesOf(hub, keys) { const out = {}, miss = [], now = Date.now(); for (const l of keys) { const r = hubExec(hub, "SELECT f,b,p,at FROM atw WHERE l=?", l)[0]; if (r && now - r.at < (r.f ? 365 : 60) * 864e5) { if (r.f || r.b || r.p) out[l] = r.p ? [r.f, r.b, r.p] : [r.f, r.b]; } else miss.push(l); } return { out, miss }; }
-async function atSparql(q, what) { const t0 = Date.now(); try { const r = await fetch("https://query.wikidata.org/sparql", { method: "POST", headers: { Accept: "text/csv", ...H2H_WIKI_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ query: q }).toString(), signal: AbortSignal.timeout(20e3) }); if (!r.ok) throw new Error("Wikidata " + r.status); const rows = atCsv(await r.text()); monRecord("wikidata", Date.now() - t0, true, what, null); return rows; } catch (e) { monRecord("wikidata", Date.now() - t0, false, what, e); throw e; } }
+async function atSparql(q, what) { const t0 = Date.now(); try { const r = await fetch("https://query.wikidata.org/sparql", { method: "POST", headers: { Accept: "text/csv", ...H2H_WIKI_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ query: q }).toString(), signal: skTimeout(20e3) }); if (!r.ok) throw new Error("Wikidata " + r.status); const rows = atCsv(await r.text()); monRecord("wikidata", Date.now() - t0, true, what, null); return rows; } catch (e) { monRecord("wikidata", Date.now() - t0, false, what, e); throw e; } }
 async function atFacesRead(hub, miss) {
   if (!miss.length || quotaSaving("wikidata")) return; const list = miss.slice(0, 320), wiki = l => /^tr:/.test(l) ? "tr" : "en", bare = l => l.replace(/^tr:/, ""), got = new Map(), now = Date.now(), tail = " OPTIONAL { ?p wdt:P18 ?i } OPTIONAL { ?p p:P569/psv:P569 ?v. ?v wikibase:timePrecision 11; wikibase:timeValue ?d } OPTIONAL { ?p wdt:P413 ?z } }", pick = "(SAMPLE(?i) AS ?img) (MIN(?d) AS ?dob) (GROUP_CONCAT(DISTINCT STRAFTER(STR(?z), \"/entity/\"); separator=\" \") AS ?pos)", photo = v => { let f = ""; try { f = decodeURIComponent(String(v || "").split("/Special:FilePath/")[1] || ""); } catch (_) {} return wdPhotoFile(f); }, day = v => /^\d{4}-\d\d-\d\d/.test(v || "") ? v.slice(0, 10) : "";
   const rows = await atSparql("SELECT ?t ?w " + pick + " WHERE { VALUES (?t ?w) { " + list.map(l => "(" + JSON.stringify(bare(l)) + "@" + wiki(l) + " <https://" + wiki(l) + ".wikipedia.org/>)").join(" ") + " } ?a schema:name ?t; schema:isPartOf ?w; schema:about ?p. ?p wdt:P106 wd:" + WD_FOOTBALLER + "." + tail + " GROUP BY ?t ?w", "oyuncu yüzleri"); for (const [t, w, i, d, z] of rows) got.set((/\/\/tr\./.test(w) ? "tr:" : "") + t, [photo(i), day(d), atWpos(z)]);
@@ -20749,18 +20803,18 @@ async function atBatch(hub, cc, y, split, part) {
 }
 // Lig tablolarındaki kulüp bağlantıları 50'şer 50'şer Wikipedia'ya sorulur (bir kez; yönlendirme sonrası madde kimliği saklanır).
 async function atClubIds(hub, only) {
-  const l = hubExec(hub, "SELECT DISTINCT t FROM atn WHERE q IS NULL" + (only ? " AND cc=?" : "") + " LIMIT 50", ...(only ? [only] : [])).map(r => r.t); if (!l.length || quotaSaving("wikipedia")) return false;
+  const l = [...new Set(hubExec(hub, "SELECT t FROM atn INDEXED BY atnw WHERE q IS NULL" + (only ? " AND cc=?" : "") + " LIMIT 50", ...(only ? [only] : [])).map(r => r.t))]; if (!l.length || quotaSaving("wikipedia")) return false;
   const got = await arItems(hub, l, "en"), ids = [...new Set(got.values())], F = new Map(); if (ids.length && !quotaSaving("wikidata")) try { for (const [q, y] of await atSparql('SELECT ?q (MIN(YEAR(?d)) AS ?y) WHERE { VALUES ?p { ' + ids.map(x => "wd:" + x).join(" ") + ' } ?p wdt:P571 ?d. BIND(STRAFTER(STR(?p), "/entity/") AS ?q) } GROUP BY ?q', "kulüp kuruluş yılı")) F.set(q, Number(y) || null); } catch (_) {}
   for (const t of l) hubExec(hub, "UPDATE atn SET q=?,f=? WHERE t=?", got.get(t) || "", F.get(got.get(t)) || null, t); hub.arQm = null; hub.arClub = null; hub.atCr = null; return true;
 }
 // Süren sezon: sık açılan liglerde takımların sezon sayfaları ve ülkenin transfer listeleri günde bir önceden okunur; Transferler sekmesi ilk açılışta beklemez.
 const AT_WARM = ["tur.1", "eng.1", "esp.1", "ger.1", "ita.1", "fra.1"];
 async function atWarm(hub, env) {
-  const now = Date.now(), tried = hub.atTry || (hub.atTry = {});
+  const now = Date.now(), tried = k => arNext(hub, "try:" + k) > now, skip = k => arNextSet(hub, "try:" + k, now + 3600e3);   // bir saat yeniden denenmez (uykuda silinmesin diye SQLite'ta)
   for (const c of AT_WARM) {
     const def = AR_LEAGUES.get(c); if (!def) continue; const cc = arCc(c), y = arNow(def), id = "#" + c, done = hubExec(hub, "SELECT at FROM atl WHERE cc=?", id)[0]; if (done && now - done.at < 20 * 3600e3) continue;
-    if (!(tried[cc] && now - tried[cc] < 3600e3) && atMoveNeed(hub, cc, y, true, y).need.length) { tried[cc] = now; return cc + " listeleri " + await atMovePages(hub, cc, y, true, y); }
-    if (tried[id] && now - tried[id] < 3600e3) continue; let T = null; const kept = hubExec(hub, "SELECT at,j FROM are WHERE code=? AND y=?", id, y)[0]; if (kept && now - kept.at < 20 * 3600e3) T = JSON.parse(kept.j); else { const m = new Map(); try { for (const r of await arPitchYear(env, c, y)) { m.set(r[5], r[1]); m.set(r[6], r[2]); } } catch (_) {} if (!m.size) { tried[id] = now; continue; } T = [...m]; hubExec(hub, "INSERT INTO are(code,y,at,j) VALUES(?,?,?,?) ON CONFLICT(code,y) DO UPDATE SET at=excluded.at,j=excluded.j", id, y, now, JSON.stringify(T)); }
+    if (!tried(cc) && atMoveNeed(hub, cc, y, true, y).need.length) { skip(cc); return cc + " listeleri " + await atMovePages(hub, cc, y, true, y); }
+    if (tried(id)) continue; let T = null; const kept = hubExec(hub, "SELECT at,j FROM are WHERE code=? AND y=?", id, y)[0]; if (kept && now - kept.at < 20 * 3600e3) T = JSON.parse(kept.j); else { const m = new Map(); try { for (const r of await arPitchYear(env, c, y)) { m.set(r[5], r[1]); m.set(r[6], r[2]); } } catch (_) {} if (!m.size) { skip(id); continue; } T = [...m]; hubExec(hub, "INSERT INTO are(code,y,at,j) VALUES(?,?,?,?) ON CONFLICT(code,y) DO UPDATE SET at=excluded.at,j=excluded.j", id, y, now, JSON.stringify(T)); }
     if (!await atIndex(hub, cc)) continue; const todo = [];
     for (const [pid, name] of T) { const q = { id: pid, name }, N = atNames(hub, cc, q), { club, k } = atClubFor(hub, cc, N, q, y), g = k && atGet(hub, cc, k, y); if (!k || (g && g.st !== 8 && !atStale(g, y, y))) continue; const P = atPagesOf(hub, cc, N.set)[y]; if (P && (P[0].length || P[1].length)) todo.push({ k, club, set: new Set([...N.set, k]), T: P }); }
     if (todo.length) { const part = todo.slice(0, AT_BATCH); return c + " güncel " + await atBatch(hub, cc, y, true, part) + "/" + part.length; }
@@ -20769,7 +20823,8 @@ async function atWarm(hub, env) {
   return "";
 }
 async function atFill(hub, env) {
-  atDb(hub); const used = Number(hubExec(hub, "SELECT COALESCE(SUM(n),0) b FROM art")[0].b) || 0; if (used > AT_CAP) { for (const r of hubExec(hub, "SELECT cc,k,y FROM art WHERE st=1 ORDER BY at LIMIT 40")) hubExec(hub, "DELETE FROM art WHERE cc=? AND k=? AND y=?", r.cc, r.k, r.y); return "yer açıldı"; }
+  // Yer denetimi bütün sayfaları okur: 12 saatte bir (günde en çok ~30 MB eklenir; sınır 250 MB).
+  atDb(hub); const used = arNext(hub, "cap") > Date.now() ? 0 : Number(hubExec(hub, "SELECT COALESCE(SUM(n),0) b FROM art")[0].b) || 0; if (used && used <= AT_CAP) arNextSet(hub, "cap", Date.now() + 12 * 3600e3); if (used > AT_CAP) { for (const r of hubExec(hub, "SELECT cc,k,y FROM art WHERE st=1 ORDER BY at LIMIT 40")) hubExec(hub, "DELETE FROM art WHERE cc=? AND k=? AND y=?", r.cc, r.k, r.y); return "yer açıldı"; }
   if (await atTitlesTr(hub)) return "Türkçe dizin"; if (await atClubIds(hub, "tur") || (Math.floor(Date.now() / 60e3) % 3 === 0 && await atClubIds(hub))) return "kulüp kimlikleri"; { const w = await atIndexNext(hub); if (w) return w; } if (env) { const w = await atWarm(hub, env); if (w) return w; }
   const st = new Map(hubExec(hub, "SELECT code,y FROM atf").map(r => [r.code, r.y])), next = AT_FILL.filter(c => AR_LEAGUES.has(c)).map((c, i) => { const def = AR_LEAGUES.get(c), cur = arNow(def), y = st.has(c) ? st.get(c) : cur - 1; return { c, y, i, floor: c === "tur.1" ? def.from : cur - 30, rank: y + (c === "tur.1" ? 10 : 0) }; }).filter(x => x.y >= x.floor).sort((a, b) => b.rank - a.rank || a.i - b.i);
   for (const x of next.slice(0, 8)) {
@@ -20853,8 +20908,8 @@ function atMoveDb(hub) { if (hub.atMv) return; hub.atMv = true; hubExec(hub, "CR
 // Süren sezonun sayfası günde bir, geçen sezonunki 45 günde bir yenilenir; eskiler kalıcıdır. Bulunmayan sayfa 120 gün sonra yeniden aranır.
 function atMoveNeed(hub, cc, y, split, cur) { atMoveDb(hub); const W = atWindows(cc, y, split), have = new Map(hubExec(hub, "SELECT pid,st,at FROM atp WHERE cc=?", cc).map(r => [r.pid, r])), now = Date.now(); return { W, first: W.length > 0 && !W.some(([p]) => have.has(p)), need: W.filter(([p]) => { const r = have.get(p); if (!r) return true; const d = now - r.at; return y >= cur ? d > (r.st === 1 ? 1 : 2) * 864e5 : r.st === 9 ? d > 120 * 864e5 : y === cur - 1 && d > 45 * 864e5; }) }; }
 // Karşı kulüp hangi ülkenin defterinde? Önce maddenin kesin adı, sonra yalnız tek ülkede geçen ad; belirsizse kayıt yapılmaz.
-function atOwners(hub) { const n = (hubExec(hub, "SELECT COUNT(*) n FROM arc")[0] || {}).n || 0; if (hub.atOw && hub.atOw.n === n) return hub.atOw.m; const m = new Map(); for (const r of hubExec(hub, "SELECT cc,k FROM arc")) if (!/\.w$/.test(r.cc)) (m.get(r.k) || m.set(r.k, []).get(r.k)).push(r.cc); hub.atOw = { n, m }; return m; }
-function atWhere(hub, n, l) { const t = String(l || "").replace(/^tr:/, ""); if (t) { const r = hubExec(hub, "SELECT cc,k FROM atx WHERE " + (/^tr:/.test(l) ? "tr" : "en") + "=? LIMIT 2", t); if (r.length === 1 && !/\.w$/.test(r[0].cc)) return [r[0].cc, r[0].k]; } const all = atOwners(hub); for (const k of [arLk(l), arKey(n)]) { const c = k && all.get(k); if (c && c.length === 1) return [c[0], k]; } return null; }
+const atOwners = (hub, k) => hubExec(hub, "SELECT cc FROM arc WHERE k=? LIMIT 12", k).map(r => r.cc).filter(cc => !/\.w$/.test(cc));
+function atWhere(hub, n, l) { const t = String(l || "").replace(/^tr:/, ""); if (t) { const r = hubExec(hub, "SELECT cc,k FROM atx WHERE " + (/^tr:/.test(l) ? "tr" : "en") + "=? LIMIT 2", t); if (r.length === 1 && !/\.w$/.test(r[0].cc)) return [r[0].cc, r[0].k]; } for (const k of [arLk(l), arKey(n)]) { const c = k && atOwners(hub, k); if (c && c.length === 1) return [c[0], k]; } return null; }
 async function atMovePages(hub, cc, y, split, cur) {
   const { W, need, first } = atMoveNeed(hub, cc, y, split, cur); if (!need.length) return "hazır"; if (quotaSaving("wikipedia") || arPause(hub) > Date.now()) return first ? "bekle" : "hazır"; const jobs = hub.atMj || (hub.atMj = new Map()), id = cc + y;
   if (!jobs.has(id)) jobs.set(id, (async () => {
@@ -20918,7 +20973,7 @@ function atBlend(A, F, Q) {
 async function atCareer(hub, cc, k, y, split, title, cur) {
   atMoveDb(hub); const row = hubExec(hub, "SELECT at,j FROM atm WHERE cc=? AND y=? AND k=? AND pid='q'", cc, y, k)[0]; if (row && Date.now() - row.at < (y >= cur ? 7 : 120) * 864e5) return JSON.parse(row.j).r; if (!title || quotaSaving("wikidata")) return row ? JSON.parse(row.j).r : null;
   const a = split ? y + "-05-15" : (y - 1) + "-11-15", b = split ? (y + 1) + "-05-15" : y + "-11-15", T = v => '"' + v + 'T00:00:00Z"^^xsd:dateTime', name = String(title).replace(/^tr:/, "").replace(/["\\]/g, "\\$&"), lang = /^tr:/.test(title) ? "tr" : "en", wiki = l => "<https://" + l + ".wikipedia.org/>", end = (v, p) => "?m pqv:" + p + " ?" + v + "v. ?" + v + "v wikibase:timeValue ?" + v + "; wikibase:timePrecision ?" + v + "p. FILTER(?" + v + "p>=10 && ?" + v + ">=" + T(a) + " && ?" + v + "<" + T(b) + ")", art = (v, of, l) => "OPTIONAL { ?" + v + "x schema:about ?" + of + "; schema:isPartOf " + wiki(l) + "; schema:name ?" + v + ". }", lab = (v, of) => "OPTIONAL { ?" + of + " rdfs:label ?" + v + " FILTER(LANG(?" + v + ")=\"en\") }";
-  const ask = async q => { const t0 = Date.now(); try { const r = await fetch("https://query.wikidata.org/sparql", { method: "POST", headers: { Accept: "text/csv", "Content-Type": "application/x-www-form-urlencoded", ...H2H_WIKI_UA }, body: "query=" + encodeURIComponent(q), signal: AbortSignal.timeout(2e4) }); if (!r.ok) throw new Error("Wikidata " + r.status); const out = atCsv(await r.text()); monRecord("wikidata", Date.now() - t0, true, "transfer kaydı", null); return out; } catch (e) { monRecord("wikidata", Date.now() - t0, false, "transfer kaydı", e); throw e; } };
+  const ask = async q => { const t0 = Date.now(); try { const r = await fetch("https://query.wikidata.org/sparql", { method: "POST", headers: { Accept: "text/csv", "Content-Type": "application/x-www-form-urlencoded", ...H2H_WIKI_UA }, body: "query=" + encodeURIComponent(q), signal: skTimeout(2e4) }); if (!r.ok) throw new Error("Wikidata " + r.status); const out = atCsv(await r.text()); monRecord("wikidata", Date.now() - t0, true, "transfer kaydı", null); return out; } catch (e) { monRecord("wikidata", Date.now() - t0, false, "transfer kaydı", e); throw e; } };
   try {
     const M = await ask("SELECT ?p ?n ?a ?t ?s ?sp ?e ?ep ?x WHERE { ?z schema:name \"" + name + "\"@" + lang + "; schema:isPartOf " + wiki(lang) + "; schema:about ?c. ?p p:P54 ?m. ?m ps:P54 ?c. { " + end("s", "P580") + " } UNION { " + end("e", "P582") + " } FILTER NOT EXISTS { ?p wdt:P21 wd:Q6581072 } OPTIONAL { ?m pq:P1642 ?x } " + lab("n", "p") + " " + art("a", "p", "en") + " " + art("t", "p", "tr") + " } LIMIT 150"); const ids = [...new Set(M.map(r => r[0].split("/").pop()))], out = [];
     if (ids.length) {
@@ -20944,23 +20999,25 @@ async function atMoves(hub, cc, y, split, cur, set, k, title, P, live) {
 // ARCHIVE-END
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
-    // Madde 1-kota: dakikalık görev merkez nesnesinde çalışır (Worker'ın zamanlanmış çağrısı 10 ms işlemciyle sınırlı; ölçülen p50 28,7 ms).
+    // Madde 1-kota: dakikalık işler nesnelerde çalışır; burası yalnız çağırır ve bekler (Worker'da beklemek ücretsizdir, nesnede bekleyen süre günlük
+    // haktan düşer). Günün toplamları önce okunur ve her çağrıyla gider; böylece bütün nesneler aynı kota sınırına uyar.
     const at = Number(event && event.scheduledTime) || Date.now(), stub = hubStub(env, HUB_JOBS);
-    // Madde 7: 77 ligin maç deposu her dakika kendi nesnesinde doldurulur; burada yalnız çağrı yapılır, ağır iş nesnededir.
-    if (stub) executionCtx.waitUntil(Promise.all([storePump(env), boardPump(env, at)]).then(() => { MON.env = env; return monMaybeFlush(true); }).catch(() => {}));
-    if (stub) {
-      executionCtx.waitUntil((async () => {
+    if (!stub) return WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
+    executionCtx.waitUntil((async () => {
+      MON.env = env; CUR_CTX = executionCtx;
+      try { await quotaRefresh(env); } catch (_) {}
+      const jobs = async () => {
         try {
-          const r = await stub.fetch("https://" + HUB_HOST + "/__cron?t=" + at);
-          await r.text();
-          if (r.ok) return;
+          quotaCount("do-request");
+          const r = await stub.fetch("https://" + HUB_HOST + "/__cron?t=" + at, { method: "POST", body: JSON.stringify({ iso: isoId(), quota: quotaTotals() }) }), out = r.ok ? await r.json() : null;
+          if (out) { monMerge(out.stats || []); hubSpent(out.ms); return; }
           hubFailed("jobs HTTP " + r.status);
         } catch (e) { hubFailed(e); }
         await WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
-      })());
-      return;
-    }
-    return WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
+      };
+      await Promise.all([jobs(), storePump(env), boardPump(env, at)]);
+      await monMaybeFlush(true);
+    })().catch(() => {}));
   },
   async cronRun(event, env, executionCtx) {
     env = quotaWrapEnv(env); quotaCount("workers");
@@ -20972,12 +21029,12 @@ const WORKER_DEF = {
     // sınırına takılıp durum kaydı yazılamadan kesiliyordu (istek harcandı, veri işlenmedi). Artık 5 dakikada bir o dakikanın
     // çağrısı YALNIZ sakatlık adımına ayrılır (PitchAPI adımı saatte 12 tikin 1'ini atlar).
     if (minute % 5 === 2 && env.SKORHANE_KV) {
-      executionCtx.waitUntil(injuryCronTick(env).catch(() => {}).finally(() => monMaybeFlush(true)));
+      executionCtx.waitUntil(injuryCronTick(env).catch(() => {}).finally(() => monMaybeFlush(!env.__hub)));
       return;
     }
     // Madde 1.c: PitchAPI %80'i geçince arka plan maç deposu iki dakikada bir çalışır.
-    if (quotaSaving("pitchapi") && minute % 2 === 1) { executionCtx.waitUntil(Promise.resolve(monMaybeFlush(true))); return; }
-    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(true)));
+    if (quotaSaving("pitchapi") && minute % 2 === 1) { executionCtx.waitUntil(Promise.resolve(monMaybeFlush(!env.__hub))); return; }
+    executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(!env.__hub)));
   },
   async fetch(request, env, executionCtx) {
     // Madde 1-kota: ağır işler merkez nesnesinde yapılır; Worker yalnız yönlendirir (birkaç ms altı işlemci). Merkez yanıt veremezse
@@ -21190,7 +21247,7 @@ const WORKER_DEF = {
             // 20 Ara: "okan buruk" Tümü'nde bulunamıyordu; teknik direktör (Wikipedia) ve hakem (Wikidata) bölümleri de eklendi.
             // Hakem araması 3+ harfte ve en çok 1,5 sn beklenir; geç kalırsa arka planda tamamlanıp kendi önbelleğine yazılır.
             const refJob=term.length>=3?refereeSearchCached(term):Promise.resolve({items:[],ok:true});
-            const refTimed=Promise.race([refJob.then(r=>({items:r.items,partial:!r.ok})),new Promise(r=>setTimeout(()=>r({items:[],partial:true,late:true}),1500))]);
+            const refTimed=skRace(refJob.then(r=>({items:r.items,partial:!r.ok})),1500,{items:[],partial:true,late:true});
             const [pl,tm,lg,co,rf]=await Promise.all([...["player","team","league","coach"].map(t=>searchAll(env,term,t,true,{fastMs:900}).catch(()=>({items:[],allFailed:true,partial:true}))),refTimed]);
             if(rf.late){try{if(CUR_CTX&&typeof CUR_CTX.waitUntil==="function")CUR_CTX.waitUntil(refJob.catch(()=>{}));}catch(_){}}
             const sections={player:(pl.items||[]).slice(0,5),team:(tm.items||[]).slice(0,5),league:(lg.items||[]).slice(0,5),coach:(co.items||[]).slice(0,3),referee:(rf.items||[]).slice(0,3)};
@@ -21578,7 +21635,7 @@ const WORKER_DEF = {
         try { res = await cached("roster:v11:" + [code,id,afRequested,tsdb,year,teamSearchKey(name)].join(":"), async () => {
           // Kök neden (16 Ara canlı ölçüm): kaynaklar sırayla bekleniyordu; Trabzonspor adla açılınca yanıt 22,6 sn sürüyor,
           // uygulamadaki istek zaman aşımına düşüyordu. Güncel sezonda kaynaklar artık paralel ve her biri süre sınırlı.
-          const within = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("zaman aşımı")), ms))]);
+          const within = (promise, ms) => skRace(promise, ms, new Error("zaman aşımı"));
           const current = year === seasonStartYear();
           let resolvedAf = afRequested, afRosterError = "", data = null, players = [];
           const afTask = (async () => {
@@ -21723,7 +21780,7 @@ const WORKER_DEF = {
           try {
             const variant = String(url.searchParams.get("variant") || "");
             const tail = variant === "captioned" ? "embed/captioned/?cr=1&v=14&wp=540&rd=https%3A%2F%2Fskorhane.app&rp=%2F" : variant === "plain" ? "embed/?cr=1&v=14&wp=540" : "embed/";
-            const r = await fetch("https://www.instagram.com/" + m[1] + "/" + m[2] + "/" + tail, { headers: url.searchParams.get("hdr") === "frame" ? { "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8", "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "cross-site", "Upgrade-Insecure-Requests": "1" } : { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36", "Accept": "text/html", "Accept-Language": "en-US,en;q=0.9" } });
+            const r = await fetch("https://www.instagram.com/" + m[1] + "/" + m[2] + "/" + tail, { headers: url.searchParams.get("hdr") === "frame" ? { "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8", "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "cross-site", "Upgrade-Insecure-Requests": "1" } : { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36", "Accept": "text/html", "Accept-Language": "en-US,en;q=0.9" }, signal: skTimeout(10000) });
             const t = await r.text();
             const broken = /link to this photo or video may be broken|may have been removed|bağlantısı bozuk/i.test(t);
             out = { status: r.status, xfo: r.headers.get("x-frame-options") || "", frameAncestors: ((r.headers.get("content-security-policy") || "").match(/frame-ancestors[^;]*/) || [""])[0], coop: r.headers.get("cross-origin-opener-policy") || "", corp: r.headers.get("cross-origin-resource-policy") || "", len: t.length, broken, hasVideo: /video_url|EmbeddedMediaVideo|data-video|\.mp4/i.test(t), hasMedia: /EmbeddedMedia|embedded-media/i.test(t), sample: t.slice(0, 200).replace(/\s+/g, " ") };
@@ -21895,10 +21952,7 @@ const WORKER_DEF = {
               tmSides.push({team,startXI:starters.map(toEntry),substitutes:substitutes.map(toEntry)});
             }
             const tmMatch={lineups:tmSides,events:[]};
-            await Promise.race([
-              pitchEnrichTransfermarktLineupPhotos(env,tmMatch,tmCode,tmSeason).catch(()=>null),
-              new Promise(resolve=>setTimeout(resolve,3000))
-            ]);
+            await skRace(pitchEnrichTransfermarktLineupPhotos(env,tmMatch,tmCode,tmSeason).catch(()=>null),3000);
             for(const side of tmMatch.lineups){
               const teamId=String(side.team&&side.team.id||"");
               for(const entry of [...(side.startXI||[]),...(side.substitutes||[])]){

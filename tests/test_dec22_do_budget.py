@@ -1,0 +1,72 @@
+"""Madde 1-kota (22 Ara): merkez nesnelerinin (Durable Object) günlük süre ve satır hakkı — sahte ağ, gerçek Worker kodu.
+
+Canlı ölçüm (22 Ara 21:09 UTC): 525 sn işlemci süresine karşılık 106.425 sn etkin süre. Neden: istek bittikten sonra da çalışan süre sayaçları."""
+import json, os, re, subprocess, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKER = ROOT / "SkorHane-Worker.js"
+
+
+class ObjectBudgetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        env = {**os.environ, "NODE_NO_WARNINGS": "1"}
+        out = subprocess.run(["node", str(ROOT / "tests" / "js" / "do_budget.mjs"), str(WORKER)], capture_output=True, text=True, timeout=120, env=env)
+        assert out.returncode == 0, out.stderr[-2000:]
+        cls.r = json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_no_timer_stays_open_after_a_request(self):
+        t = self.r["timers"]
+        self.assertGreater(t["reading"], 0)  # gövde okunana kadar sınır sürer
+        self.assertEqual([t[k] for k in ("json", "text", "buffer", "missingOpen", "brokenOpen", "slowOpen", "raceOpen", "unreadLater", "lateOpen", "end")], [0] * 10)
+        self.assertEqual((t["missing"], t["broken"], t["slow"], t["slowMs"], t["clone"], t["lateRead"]), (404, "fetch failed", "TimeoutError", True, 1, 1))
+        self.assertEqual(t["race"], [5, "geç", "iş", "süre"])
+        self.assertEqual(self.r["open"], 0)  # dakikalık görev bittikten sonra da açık sayaç yok
+
+    def test_seconds_are_not_lost_by_rounding(self):
+        self.assertTrue(self.r["round"])
+        self.assertEqual(self.r["roundZero"], [0, 0, 0, 3])
+
+    def test_counts_after_the_answer_survive_sleep_once(self):
+        s = self.r["stow"]
+        self.assertEqual((s["before"], s["left"], s["next"], s["again"]), (0, 0, 3, 0))
+
+    def test_every_object_gets_the_totals_of_the_day(self):
+        c = self.r["cron"]
+        self.assertEqual(c["paths"], ["/__board", "/__cron", "/__store"])
+        self.assertTrue(c["totals"] and c["used"])
+        self.assertEqual(c["flush"], 1)  # bütün nesnelerin sayımı tek yazma
+        self.assertLessEqual(c["reads"], 3)
+        self.assertEqual(c["paused"], "do-row-read")  # %60 geçilince arka plan doldurma durur
+        self.assertLessEqual(c["fills"], 2)
+
+    def test_budgets_leave_room_for_the_measured_difference(self):
+        for k, (limit, budget) in self.r["budgets"].items():
+            self.assertLessEqual(budget, limit * .9, k)
+        for k in ("do-second", "do-row-read", "do-row-write"):
+            self.assertLessEqual(self.r["budgets"][k][1], self.r["budgets"][k][0] * .8, k)
+
+    def test_source_rules(self):
+        s = WORKER.read_text(encoding="utf-8")
+        code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("//"))
+        self.assertNotIn("AbortSignal.timeout(", code)
+        for m in re.finditer(r"Promise\.race\(", code):  # yarışan bekleme zamanlayıcısını kapatmalı
+            self.assertIn("clearTimeout(", code[max(0, m.start() - 400):m.start() + 700], code[m.start():m.start() + 160])
+        # Süre sınırı olmayan dış istek yok: yalnız canlı akış (nesneye girmez), kendi hedefimiz ve tarayıcı betiği ayrıdır.
+        free = []
+        for m in re.finditer(r"(?<![\w.])fetch\(", code):
+            d, k = 0, m.end() - 1
+            while True:
+                d += {"(": 1, ")": -1}.get(code[k], 0)
+                if d == 0:
+                    break
+                k += 1
+            call = code[m.start():k + 1]
+            if "signal" not in call and not re.match(r"fetch\((request|location\.href|url, opt|r\))", call) and "/live/stream" not in call:
+                free.append(call[:160])
+        self.assertEqual(free, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

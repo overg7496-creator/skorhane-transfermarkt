@@ -2,8 +2,10 @@
 // sonucu bilinmeyen maçta uyarı işareti görünür. Masaüstü Chromium, 360 px mobil boyut taklidi (gerçek Android değildir).
 const {chromium}=require('playwright');
 const file=process.argv[2];
-const iso=min=>new Date(Date.now()+min*60000).toISOString();
-const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
+// Saat sabit başlar (18:00 TSİ): İstanbul'da gece yarısına yakın çalışınca maçlar başka güne düşüyor ve test saate göre kırılıyordu.
+const SHIFT=Date.parse('2026-12-22T15:00:00Z')-Date.now(),NOW=()=>Date.now()+SHIFT;
+const iso=min=>new Date(NOW()+min*60000).toISOString();
+const today=()=>new Date(NOW()+3*3600e3).toISOString().slice(0,10);
 const mk=(id,code,name,country,st,h,a,g,x={})=>({fixture:{id,date:x.date||iso(-60),status:{short:st,elapsed:st==='2H'?67:null},...(x.pending?{pending:true}:{})},league:{id:'e:'+code,code,name,country,round:x.round||'',logo:''},teams:{home:{id:h,name:h,logo:''},away:{id:a,name:a,logo:''}},goals:{home:g?g[0]:null,away:g?g[1]:null},...(x.alt?{alt:x.alt}:{}),...(x.credit?{credit:x.credit}:{})});
 const credit={n:'Wikipedia',t:'2026–27 Turkish Cup',d:'2026-12-22'};
 const cup=mk('w:tur.cup:2026:konyaspor:umraniyespor','tur.cup','Türkiye Kupası','Türkiye','NS','Konyaspor','Ümraniyespor',null,{pending:true,credit,round:'5. Tur',date:iso(-150)});
@@ -13,6 +15,7 @@ const rows=[mk('e:eng.1:1','eng.1','Premier Lig','İngiltere','2H','Arsenal','Ch
   const open=async(opts={})=>{
     const ctx=await b.newContext({viewport:{width:360,height:800}}),pg=await ctx.newPage(),seen=[],errors=[],mode={all:opts.all||'ok'};
     pg.on('pageerror',e=>errors.push(String(e.message||e).slice(0,160)));
+    await pg.addInitScript(off=>{const D=Date;window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+off)}static now(){return D.now()+off}}},SHIFT);
     await pg.addInitScript(f=>{try{if(!localStorage.getItem('favs'))localStorage.setItem('favs',JSON.stringify(f))}catch(_){}},opts.favs||[]);
     await pg.route('**/*',async r=>{const u=r.request().url();if(u.startsWith('file:')||u.startsWith('data:')||u.startsWith('blob:'))return r.continue();
       if(!/workers\.dev|supabase\.co/.test(u))return r.fulfill({status:404,body:''});

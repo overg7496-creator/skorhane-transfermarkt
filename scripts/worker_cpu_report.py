@@ -16,6 +16,7 @@ HOURS = max(1, min(24 * 7, int(os.environ.get("HOURS") or "24")))
 MINUTES = max(0, min(1440, int(os.environ.get("MINUTES") or "0")))
 WINDOW = f"son {MINUTES} dakika" if MINUTES else f"son {HOURS} saat"
 SCRIPT = "skor3"
+QUOTA_URL = "https://skor3.overg7496.workers.dev/quota-status"
 
 
 def post(url, body):
@@ -88,6 +89,39 @@ def durable(now):
     rows, err = q("durableObjectsSqlStorageGroups", "{max{storedBytes}}")
     out.append("Depo sorgu hatası: " + err if err else f"- SQLite boyutu: {sum((r['max']['storedBytes'] or 0) for r in rows)/1e6:.1f} MB / 5.000 MB")
     return out + [""]
+
+
+OWN = {"do-request": "istek", "do-second": "etkin saniye", "do-row-read": "okunan satır", "do-row-write": "yazılan satır"}
+
+
+def compare_own(cf, own):
+    """Cloudflare'in sayacı ile uygulamanın kendi sayacı (/quota-status) yan yana: koruma kendi sayacımıza göre çalıştığı için fark burada izlenir."""
+    out = ["## Merkez hakları: Cloudflare sayacı ve bizim sayacımız (bugün)", "", "| hak | Cloudflare | bizim sayaç | fark | bütçemiz | plan sınırı | kullanılan |", "|---|---|---|---|---|---|---|"]
+    for k, label in OWN.items():
+        a, b = cf.get(k), own.get(k) or {}
+        used, limit = b.get("used"), b.get("providerLimit")
+        diff = f"%{(a - used) / used * 100:+.1f}" if a is not None and used else "?"
+        out.append(f"| {label} | {'?' if a is None else round(a)} | {'?' if used is None else used} | {diff} | {b.get('budget') or '?'} | {limit or '?'} | {f'%{a / limit * 100:.1f}' if a is not None and limit else '?'} |")
+    return out + [""]
+
+
+def own_counters():
+    try:
+        with urllib.request.urlopen(urllib.request.Request(QUOTA_URL, headers={"Accept": "application/json", "User-Agent": "worker-metrics"}), timeout=30) as r:
+            return {x["id"]: x for x in json.load(r).get("platform", [])}
+    except Exception as e:  # noqa: BLE001 — rapor bu bölüm olmadan da çıkar
+        return {"error": str(e)[:120]}
+
+
+def day_totals(now):
+    v = {"a": ACCOUNT, "f": now.replace(hour=0, minute=0, second=0).isoformat().replace("+00:00", "Z"), "t": now.isoformat().replace("+00:00", "Z")}
+    text = "query($a:string!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){p:durableObjectsPeriodicGroups(limit:1,filter:{datetime_geq:$f,datetime_leq:$t}){sum{activeTime rowsRead rowsWritten}} i:durableObjectsInvocationsAdaptiveGroups(limit:1,filter:{datetime_geq:$f,datetime_leq:$t}){sum{requests}}}}}"
+    data, err = post("https://api.cloudflare.com/client/v4/graphql", {"query": text, "variables": v})
+    if err or not data or data.get("errors"):
+        return {}
+    a = data["data"]["viewer"]["accounts"][0]
+    p, i = (a["p"] or [{"sum": {}}])[0]["sum"], (a["i"] or [{"sum": {}}])[0]["sum"]
+    return {"do-request": i.get("requests"), "do-second": (p.get("activeTime") or 0) / 1e6, "do-row-read": p.get("rowsRead"), "do-row-write": p.get("rowsWritten")}
 
 
 def durable_detail(now):
@@ -179,7 +213,7 @@ def main():
     if not TOKEN or not ACCOUNT:
         print("CF_TOKEN / CF_ACCOUNT yok"); return 1
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    lines = graphql(now, None) + [""] + durable(now) + durable_detail(now) + ([] if os.environ.get("ONLY_DO") == "1" else telemetry(now))
+    lines = graphql(now, None) + [""] + durable(now) + compare_own(day_totals(now), own_counters()) + durable_detail(now) + ([] if os.environ.get("ONLY_DO") == "1" else telemetry(now))
     lines += ["", "Ücretsiz plan sınırı: Worker çağrısı başına 10 ms CPU, 50 alt istek; merkez nesnesinde çağrı başına 30 sn CPU. Workers Logs ücretsiz: günde 0,5 GB, 7 gün saklama."]
     text = "\n".join(lines)
     print(text)
