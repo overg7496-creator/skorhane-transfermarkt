@@ -34,7 +34,7 @@ const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => { store
 const ask = q => T.boardAsk({ ...env, __hub: null }, T.AR_OBJ, q, 60e3), get = async p => { const r = await W.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j }; };
 for (const c of [...T.AR_LEAGUES.keys()]) if (!["tur.1", "tur.2"].includes(c)) T.AR_LEAGUES.delete(c);
 const o = {}, sql = (q, ...b) => stores["board-arc"].sql.exec(q, ...b);
-for (let i = 0; i < 80; i++) { const s = await ask({ op: "step" }), m = s && s.meta || s; clock += 60e3; if (m.chain === "bitti" && i > 30) break; }
+for (let i = 0; i < 160; i++) { const s = await ask({ op: "step" }), m = s && s.meta || s; clock += 60e3; if (m.chain === "bitti" && m.team === "bitti") { o.steps = i; break; } }
 // Armalar: PitchAPI dosya adı ("e2…" ile başlayabilir) ve ESPN kimliği; aynı anahtara düşen yabancı kulüp karışmaz.
 const hash = "e2d6f896" + "0".repeat(56), keyOf = t => (sql("SELECT k FROM atn WHERE t=? AND cc='tur'", t).toArray()[0] || {}).k; for (const [t, e, p, g] of [["MKE Ankaragücü", "", "t_ANK", hash], ["Trabzonspor", "997", "", "E"]]) sql("INSERT OR REPLACE INTO arc(cc,k,e,p,g) VALUES('tur',?,?,?,?)", keyOf(t), e, p, g);
 for (const [cc, t, k] of [["ecu", "Barcelona S.C.", "barcelona"], ["esp", "FC Barcelona", "barcelona"]]) { sql("INSERT INTO atn(t,cc,k) VALUES(?,?,?)", t, cc, k); sql("INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?)", cc, k, "", "", cc === "esp" ? "a".repeat(64) : "b".repeat(64)); }

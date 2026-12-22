@@ -145,5 +145,107 @@ class TeamSeasonScreenTests(unittest.TestCase):
             self.assertIn("Bu takımın 2015/16 sezonu kaynaklarda bulunamadı.", r["none"])
 
 
+class TransferListTests(unittest.TestCase):
+    """Madde 16: kulüp sayfası + Türkçe lig listesi + İngilizce ülke listesi + Wikidata tek listede birleşir; hiçbir hareket iki kez sayılmaz."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.o = run("team_moves.mjs", str(ROOT / "SkorHane-Worker.js"))
+
+    def names(self, team, side):
+        return [r[1] for r in self.o[team]["tr"] if r[0] == side]
+
+    def test_current_season_is_prepared_before_anyone_asks(self):
+        self.assertEqual([w for w in self.o["warm"] if w != "kulüp kimlikleri"][:3], ["tur listeleri hazır", "tur.1 güncel 2/6", "eng listeleri hazır"])
+        self.assertFalse([q for q in self.o["quiet"] if "transferleri" in q or "List of" in q])   # kullanıcı istediğinde liste sayfası yeniden okunmaz
+        self.assertEqual((self.o["first"]["found"], self.o["net"]), (True, {"index": 2, "titles": 1}))
+        self.assertIn("max-age=600", self.o["keep"][0])                       # listesi henüz birleşmemiş yanıt saatlerce saklanmaz
+
+    def test_leftovers_of_last_year_are_not_shown(self):
+        # İngilizce 2026 yaz sayfası 2025'ten kopyalanmış: Onuachu, Sané, Muslera… geçen yılın transferi.
+        shown = {r[1] for t in ("tra", "gal", "sam", "goz") for r in self.o[t]["tr"]}
+        self.assertFalse(shown & {"Paul Onuachu", "Wagner Pina", "Leroy Sané", "Fernando Muslera", "Logi Tómasson", "Eski Oyuncu", "Öteki Eski"})
+        self.assertEqual(self.o["left"], [7, 0])
+        self.assertEqual([r[1] for r in self.o["prev"]], ["Paul Onuachu", "Wagner Pina"])            # kendi yılında duruyorlar
+
+    def test_same_person_under_two_spellings_is_counted_once(self):
+        self.assertEqual(self.names("tra", 1), ["Mohamed Salah", "Bedelsiz Gelen", "Tammy Kiralık", "Tammy Kiralık"])
+        self.assertEqual(self.names("gal", 1), ["Aleksey Batrakov", "Rafael Leão", "Lesley Ugochukwu", "Jankat Yılmaz"])
+        self.assertEqual(self.o["alike"], [True, True, False, False, False])
+
+    def test_loan_and_purchase_in_one_season_stay_apart(self):
+        tammy = [r for r in self.o["tra"]["tr"] if r[1] == "Tammy Kiralık"]
+        self.assertEqual([(r[0], r[6], r[7]) for r in tammy], [(1, "k", 2000000), (1, "b", 15000000), (0, "d", 0)])
+        self.assertEqual(self.o["fee"], [["k", 2000000, "€"], ["", 0, ""], ["b", 5000000, "€"], ["k", 0, ""], ["s", 0, ""], ["d", 0, ""], ["s", 0, ""]])
+
+    def test_press_claims_and_free_words_are_not_fees_or_clubs(self):
+        rows = {r[1]: r for r in self.o["tra"]["tr"]}
+        self.assertEqual(rows["Mohamed Salah"][6:], ["s", 0])                # dipnottaki 9 milyon € gösterilmez
+        self.assertEqual(rows["Bedelsiz Gelen"][4], "")                      # "Bedelsiz" kulüp adı değildir
+        self.assertEqual(self.o["sam"]["tr"], [[1, "Elliot Watt", "tr:Elliot Watt", "", "Motherwell", "", "u", 0], [0, "Franck Atoen", 0, "OS", "Dunkerque", "", "k", 0]])
+
+    def test_clubs_without_own_list_use_other_clubs_and_career_records(self):
+        self.assertEqual((self.names("goz", 1), self.names("goz", 0), self.o["goz"]["ti"]), (["Harry Yedek", "Yedek Oyuncu"], ["Uğur Kaan Yıldız"], ["x", "x"]))
+        self.assertEqual((self.names("kay", 1), self.names("kay", 0), self.o["kay"]["ti"]), (["Kariyer Oyuncusu"], ["Uğurcan Kale"], ["q", "x"]))
+        self.assertEqual((self.names("liv", 1), self.names("liv", 0), self.o["liv"]["ti"]), (["Uğurcan Kale"], ["Mohamed Salah", "Harry Yedek"], ["w", "w"]))
+
+    def test_split_pages_windows_and_old_formats(self):
+        self.assertEqual([r[1] for r in self.o["split"]["tr"]], ["Haziran Oyuncusu", "İkinci Haziran", "Temmuz Oyuncusu"])
+        self.assertEqual((self.o["scope"]["rows"], self.o["scope"]["x"][0][2:]), (1, [1, "Zinedine Zidane", "Juventus", "2001-07-01", "b"]))
+        self.assertEqual([(r[3], r[5]) for r in self.o["winter"]["x"]], [("Eylül Kiralığı", "2010-09-03"), ("Ocak Transferi", "2011-01-31")])
+        self.assertEqual(self.o["winter"]["old"], 1)                          # 2009 tarihli satır 2010/11 listesine girmez
+        self.assertEqual([r[3:6] for r in self.o["months"]["x"]], [["Hamilton", "", "Y"], ["Kış Oyuncusu", "Sivasspor", "K"], ["Kış Oyuncusu", "Kayserispor", "K"]])
+        self.assertEqual(self.o["once"], [["OS", "X", "2026-07-01", "k"], ["", "Y", "", "k"], ["", "X", "", "b"]])
+
+    def test_positions_come_from_wikidata_when_the_list_has_none(self):
+        self.assertEqual((self.o["tra"]["fc"]["tr:Felipe Augusto"], self.o["wpos"]), (["", "2004-01-01", "OSFV"], ["OSFV", "KL", "", ""]))
+
+    def test_turkish_titles_match_exact_club_names_only(self):
+        self.assertEqual((self.o["pages"], self.o["galPages"]), ([2026, 2012], [2026]))   # Kayseri Erciyesspor (2010) ve kadın takımı (2024) karışmaz
+
+    def test_different_clubs_with_one_short_name_stay_apart(self):
+        self.assertEqual(self.o["lk"], ["malaga", "cd malaga", "cd malaga", "vitoria", "vitoria fc", "erzurumspor 1968", "erzurumspor", "toulouse", "toulouse 1937 67", "america futebol clube mg", "america futebol clube rn", "fenerbahce", "albion rovers", "bradford park avenue", "bradford city", "trabzonspor", "rangers", "ancona"])
+        self.assertEqual(self.o["ledger"], [True, False, 0])                  # kulüp defteri bir kez yeniden kurulur, eski anahtar kalmaz
+
+    def test_renamed_club_keeps_its_old_seasons(self):
+        goztepe, eyup, chelsea, everton, kayseri = self.o["hist"]
+        self.assertEqual((goztepe, kayseri), ([2025, 2024], [2025, 2024]))    # "Göztepe A.Ş." maddesi "Göztepe S.K."ye yönleniyor
+        self.assertEqual(eyup, [])                                            # yalnız baraj grubunda oynayan kulüp o ligin takımı değildir
+        self.assertEqual(chelsea, [2025])                                     # kuruluşundan önceki sezon, başka adla: birleşen eski kulüp
+        self.assertEqual(everton, [2025, 2024])                               # bağlantı kulübün sezon sayfasına gidiyor
+
+    def test_second_table_without_heading_is_named(self):
+        self.assertEqual(self.o["groups"], [["", 6], ["Baraj Grubu", 3]])
+        self.assertEqual(self.o["names"], [["", "Baraj Grubu"], ["Normal Sezon", "Şampiyonluk Grubu", "Orta Grup", "Küme Düşme Grubu", "Baraj Grubu"], ["1. Grup", "2. Grup", "Final Grubu"], [""], ["Doğu Konferansı", "Batı Konferansı"]])
+
+
+class TransferListScreenTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "m.json"
+            f.write_text(json.dumps(run("team_moves.mjs", str(ROOT / "SkorHane-Worker.js"))["sample"]), encoding="utf-8")
+            cls.runs = run("team_moves_ui.js", str(ROOT / "public/index.html"), str(f))["runs"]
+
+    def test_no_errors_overflow_or_small_buttons(self):
+        self.assertEqual([(r["w"], r["errors"], r["bad"]) for r in self.runs], [(w, [], []) for w in (360, 390, 412, 430)])
+
+    def test_rows_appear_at_once_and_grow_when_lists_arrive(self):
+        for r in self.runs:
+            self.assertEqual((len(r["first"]["rows"]), r["first"]["wait"], len(r["full"]["rows"]), r["full"]["wait"]), (2, True, 4, False))
+            self.assertEqual([s[:2] for s in r["full"]["sums"]], [["Gelen", "4"], ["Giden", "1"]])
+            self.assertEqual([s[0] for s in r["full"]["seg"]], ["Gelen", "Giden"])
+            self.assertEqual(r["out"]["rows"], ["MI Mauro Icardi Forvet Kulüpsüz kaldı Serbest 30 Haz 2026"])
+            self.assertIn("LU Lesley Ugochukwu Orta Saha Burnley Kiralık 13 Tem 2026", r["full"]["rows"])
+
+    def test_partial_lists_say_so_and_every_source_is_named(self):
+        for r in self.runs:
+            self.assertEqual((r["full"]["note"], len(r["thin"]["rows"])), ("", 2))
+            self.assertIn("liste eksik olabilir", r["thin"]["note"])
+            self.assertEqual(r["full"]["src"], ["Wikipedia – 2026–27 Galatasaray S.K. season", "Türkçe Vikipedi – 2026-27 Süper Lig transferleri"])
+            self.assertEqual(len(r["thin"]["src"]), 3)
+            self.assertIn("CC BY-SA 4.0", r["thin"]["lic"])
+
+
 if __name__ == "__main__":
     unittest.main()
