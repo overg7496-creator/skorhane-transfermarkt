@@ -10,6 +10,7 @@ const mk=(id,code,st,h,a)=>({fixture:{id,date:new Date().toISOString(),status:{s
     if(!/workers\.dev|supabase\.co/.test(u))return r.fulfill({status:404,body:''});
     const url=new URL(u);
     if(url.pathname==='/fixtures'){const part=url.searchParams.get('part'),size=url.searchParams.get('size');seen.push(part+':'+(size||'-'));
+      if(part==='all')return r.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"error":"x","useParts":true}'});
       if(part==='3')return r.fulfill({status:500,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"error":"x"}'});
       const body=part==='s'?{response:[]}:{parts:8,partSize:20,response:[mk('e:p'+part+':1','l'+part,'FT','h'+part,'a'+part),mk('e:dup:1','dup','2H','hd','ad')]};
       return r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(body)});}
@@ -20,7 +21,7 @@ const mk=(id,code,st,h,a)=>({fixture:{id,date:new Date().toISOString(),status:{s
   const info=await pg.evaluate(()=>({ids:(state.data||[]).map(m=>m.fixture&&m.fixture.id),overflow:document.documentElement.scrollWidth>window.innerWidth+1}));
   const parts=[...new Set(seen)].sort();
   const ids=info.ids;
-  console.log(JSON.stringify({parts,allSized:seen.filter(x=>!x.startsWith('s:')).every(x=>x.endsWith(':20')),partCount:new Set(seen.map(x=>x.split(':')[0])).size,
+  console.log(JSON.stringify({parts,allSized:seen.filter(x=>!/^(s|all):/.test(x)).every(x=>x.endsWith(':20')),partCount:new Set(seen.map(x=>x.split(':')[0])).size,
     matches:ids.length,dupOnce:ids.filter(x=>x==='e:dup:1').length,failedPartMissing:!ids.includes('e:p3:1'),othersShown:['e:p0:1','e:p7:1'].every(x=>ids.includes(x)),overflow:info.overflow,errors}));
   await b.close();
 })();

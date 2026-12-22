@@ -29,24 +29,29 @@ def has_playwright():
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
-class LeagueLogosPendingTests(unittest.TestCase):
+class LeagueLogosTests(unittest.TestCase):
+    """22 Ara: 310 lig kodunun 176'sında amblem adresi ("soccer/500/<kod>.png") 404 veriyordu; artık doğrulanmış sabit tablo."""
+
     @classmethod
     def setUpClass(cls):
-        cls.r = run_node("league_logos_pending.mjs", WORKER)
+        cls.r = run_node("league_logos.mjs", WORKER)
 
-    def test_pending_reaches_zero(self):
-        # Eski sürüm 95'te takılı kalıyordu (her uygulama açılışı 8 ek istek).
-        self.assertEqual(self.r["pendingEnd"], 0)
-        self.assertLessEqual(self.r["calls"], 16)
-        self.assertEqual(self.r["rounds"], sorted(self.r["rounds"], reverse=True))
+    def test_static_answer_without_outside_requests(self):
+        self.assertEqual((self.r["status"], self.r["pending"], self.r["calls"]), (200, 0, 0))
+        self.assertEqual(self.r["cc"], "public, max-age=21600")
 
-    def test_each_call_stays_under_subrequest_limit(self):
-        # 28 lig × 2 ESPN sunucusu = 56 alt istek, ücretsiz plan sınırı 50'yi aşıyordu.
-        self.assertLessEqual(self.r["maxEspn"], 24)
+    def test_every_league_has_a_checked_crest(self):
+        # Amblemi doğrulanamayan 11 yarışma amblemsiz kalır (başka yarışmanın amblemi bağlanmaz).
+        self.assertEqual(self.r["missing"], ["campeones.cup", "club.friendly", "concacaf.confederations_playoff", "concacaf.u23", "concacaf.w.gold", "global.arnold.clark_cup",
+                                             "global.club_challenge", "global.pinatar_cup", "global.u20.intercontinental_cup", "global.w.finalissima", "nonfifa"])
+        self.assertEqual((self.r["logos"], self.r["odd"]), (self.r["leagues"] - 11, []))
 
-    def test_no_bookkeeping_keys_leak_into_logos(self):
-        self.assertEqual(self.r["bogus"], 0)
-        self.assertGreater(self.r["logos"], 100)
+    def test_wrong_crests_found_by_eye_are_not_used(self):
+        # API-Football'da 698 Lig Kupası'nı, 359 St Patrick's kulübünü, 199 Yunan ligini; ESPN'de 2243 Asya Kupası'nı gösteriyor.
+        x = self.r["some"]
+        self.assertEqual((x["eng.w.fa"], x["irl.cup"], x["gre.cup"]), tuple("https://flagcdn.com/w40/%s.png" % c for c in ("gb-eng", "ie", "gr")))
+        self.assertEqual(x["afc.cup"], "https://a.espncdn.com/i/leaguelogos/soccer/500/2246.png")
+        self.assertEqual([x[c].rsplit("/", 1)[1] for c in ("tur.1", "tur.2", "tur.3", "tur.cup", "ger.w.1")], ["203.png", "204.png", "205.png", "206.png", "82.png"])
 
 
 @unittest.skipUnless(has_playwright(), "playwright gerekli")

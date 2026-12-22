@@ -107,6 +107,7 @@ jobs:
           const day = get("year") + "-" + get("month") + "-" + get("day");
           const checks = [
             ["daily fixtures", "/fixtures?date=" + encodeURIComponent(day) + "&part=0"],
+            ["whole-day match list", "/fixtures?date=" + encodeURIComponent(day) + "&part=all"],
             ["Transfermarkt team bundle", "/tm-team-data?code=tur.1&name=Galatasaray&season=2026"],
             ["PitchAPI player form and stats", "/pitch-player-recent?name=Victor%20Osimhen&team=Galatasaray&code=tur.1&season=2026&tm=401923&limit=13&debug=1"],
             ["Bundesliga Harry Kane profile", "/player-profile?tm=132098"],
@@ -285,6 +286,14 @@ jobs:
               } else {
                 console.log(label + ": " + count + " değer · kaynak " + String(body.source || "belirtilmedi"));
               }
+            } else if (label === "whole-day match list") {
+              // Madde 1 (22 Ara): bütün kaynakların birleştiği tek liste. Aynı maç iki kez görünemez; Wikipedia satırı kaynağını ve tarihini taşır.
+              const rows = Array.isArray(body.response) ? body.response : [];
+              const keys = rows.map(row => row.teams.home.name + "|" + row.teams.away.name + "|" + String(row.fixture.date).slice(0, 10));
+              const unsourced = rows.filter(row => /^[wo]:/.test(row.fixture.id) && !(row.credit && row.credit.n)).length;
+              if (body.board !== 1 || new Set(keys).size !== keys.length || unsourced) throw new Error("Günün toplu listesi bozuk: " + JSON.stringify({ board: body.board, matches: rows.length, unique: new Set(keys).size, unsourced }));
+              if (body.incomplete) console.warn("::warning::" + label + ": kaynaklardan biri şu anda yanıt vermiyor: " + JSON.stringify(body.sources));
+              console.log(label + ": " + rows.length + " maç · " + new Set(rows.map(row => row.league.code || row.league.name)).size + " lig · " + JSON.stringify(body.sources));
             } else if (label === "daily fixtures") {
               const rows = Array.isArray(body.response) ? body.response : [];
               console.log(label + ": " + rows.length + " maç");
@@ -293,21 +302,17 @@ jobs:
           }));
           JS
 
-      # Workers Caching anahtarı Worker sürümünü içerir: her dağıtımdan sonra ilk ziyaretçi bugünün maç listesini soğuk
-      # açar. Uygulamanın istediği URL'lerin aynısı (part=0..N&size=20 ve part=s) bir kez istenir. Bütçe: dağıtım başına
-      # en çok 21 Worker isteği; sağlayıcı çağrıları ilk ziyaretçinin zaten yapacağı çağrılardır (ek kota yok, bayat veri yok).
+      # Dağıtımdan sonra bugün, yarın ve dünün listesi bir kez istenir: uygulamanın açılışta istediği URL'lerin aynısı (part=all). Eski
+      # uygulama sürümlerinin parçaları (part=N&size=20, part=s) aynı hazır listeden türetilir, ayrıca ısıtılmaz. Bütçe: 3 istek.
       - name: Warm shared cache for today's fixtures
         continue-on-error: true
         run: |
           set -uo pipefail
           base="https://skor3.overg7496.workers.dev"
-          day=$(TZ=Europe/Istanbul date +%F)
-          parts=$(curl -fsS --max-time 30 "$base/fixtures?date=$day&part=0&size=20" | python3 -c 'import json,sys; p=json.load(sys.stdin).get("parts"); print(p if isinstance(p,int) and 1<=p<=20 else 1)' || echo 1)
-          for p in $(seq 1 $((parts-1))) s; do
-            if [ "$p" = "s" ]; then url="$base/fixtures?date=$day&part=s"; else url="$base/fixtures?date=$day&part=$p&size=20"; fi
-            curl -sS -o /dev/null --max-time 30 -w "part $p: %{http_code} %{time_total}s\n" "$url" || true
+          for shift in 0 1 -1; do
+            day=$(TZ=Europe/Istanbul date -d "$shift day" +%F)
+            curl -sS -o /dev/null --max-time 30 -w "$day: %{http_code} %{time_total}s\n" "$base/fixtures?date=$day&part=all" || true
           done
-          echo "Isıtılan gün: $day · parça: $parts + s"
 
       # Web sitesi (Aşama 3) duman testi: sunucuda üretilen sayfalar, site haritası, robots, PWA dosyaları. Veri sayfaları
       # kaynak geçici yanıt vermezse dürüst 503 sayfası döner (kabul); veri gerektirmeyen sayfalar 200 olmalı.

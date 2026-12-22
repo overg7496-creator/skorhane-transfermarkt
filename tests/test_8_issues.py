@@ -290,8 +290,9 @@ class FixturePartBudgetTests(unittest.TestCase):
         self.assertEqual(r["outOfRange"]["sub"], 0)
 
     def test_home_page_loads_eight_parts_and_survives_one_failing(self):
+        # 22 Ara: liste önce tek istekle istenir; liste merkezi "parçalı iste" derse bu yol çalışır.
         r = node_json("home_parts.js", HTML)
-        self.assertEqual(r["partCount"], 9)
+        self.assertEqual(r["partCount"], 10)
         self.assertTrue(r["allSized"])
         self.assertEqual(r["dupOnce"], 1)
         self.assertTrue(r["failedPartMissing"])

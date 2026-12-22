@@ -115,7 +115,8 @@ class FrontendAuditRegressionTests(unittest.TestCase):
         self.assertIn("SK_CACHE_VOLATILE.test(path)&&Date.now()-cached.t>30*60e3", HTML)
 
     def test_retry_cap_for_long_routes(self):
-        self.assertIn("const maxAttempts=retryable?(longRoute||/^\\/fixtures\\?/.test(path)?2:3):1", HTML)
+        # 22 Ara: günün toplu listesi (part=all) tek deneme yapar; yedeği parçalı yoldur
+        self.assertIn("const maxAttempts=retryable&&!/[?&]part=all(?:&|$)/.test(path)?(longRoute||/^\\/fixtures\\?/.test(path)?2:3):1", HTML)
 
     def test_open_live_match_polls_slower_when_hidden_or_streaming(self):
         self.assertIn("timer=setTimeout(loadMatch,document.hidden?30000:(my.liveStreamController?15000:6000));", HTML)
