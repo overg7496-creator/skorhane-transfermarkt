@@ -15,7 +15,7 @@ def ok_events(r):
     return (r["gaz_after_pitch_merge"] == exp and r["repeat50_goals"] == 4 and r["diff_score_dup"] == 4
             and r["same_player_two_goals"] == 2 and r["og_live_lag"] == ["1' DEP 0–1", "7' DEP 0–2", "9' DEP -"]
             and all(" yellow " in c for c in r["stream_cards"]) and r["order_45_2"] == "45+2,46")
-def ok_scout(r): return r["byLeague"] == {"eng.1": 60, "esp.1": 60, "ger.1": 60, "tur.1": 60} and r["single_ger"] == [60, "ger.1"]
+def ok_scout(r): return r["byLeague"] == {"eng.1": 60, "esp.1": 60, "ger.1": 60, "tur.1": 60} and r["single_ger"] == [60, "ger.1"] and len(r["calls"]) == 2
 def ok_ai(r): return (not r["open_text_has_old"]) and r["chat_call"] == ["chat:∅"] and not r["reopen_has_old"] and r["resume_loads"]
 def ok_player(r): return r["race"]["recentCount"] == 8 and r["race"]["last"] and not r["switch_b_has_a_data"] and not r["error"]["stillLoadingForever"]
 def ok_nat(r): return len(r["milli"]) == 3 and "52 maç · 35 gol" in r["toplam_nat"]
