@@ -10,6 +10,8 @@ function grab(name) {
 const make = (extra = '') => new Function('ctx', `
   const { MON, SS_Q, AF_Q, OP_Q, profileDbRows, sleep } = ctx;
   const monMaybeFlush = () => null; const monRecord = (...a) => ctx.mon.push(a);
+  // Merkez nesnesinin işlevleri bu testte yok sayılır (tests/js/hub.mjs onları gerçek kodla dener).
+  const hubQuotaMonth = () => ({ from: null, totals: {}, days: {} }), hubStatus = () => ({ active: false }), hubQuotaSave = () => {};
   ${block}
   ${extra}
   return { QUOTA, QUOTA_PLAN, QUOTA_PLATFORM, quotaFetch, quotaUsed, quotaMode, quotaSavingList, quotaStatus, quotaWrapEnv, quotaRefresh, quotaMarkStale, quotaTtl, quotaProviderOf,
@@ -67,10 +69,14 @@ const URLS = {
   const ctx = baseCtx(); let reads = 0;
   ctx.profileDbRows = async (env, q) => { reads++; ctx.lastQuery = q; return [{ provider: 'q:espn', ok: 100, fail: 2 }, { provider: 'q:espn', ok: 50, fail: 0 }, { provider: 'q:sportscore', ok: 7000, fail: 0 }]; };
   const Q = make()(ctx);
+  // Tabloya henüz yazılmamış sayımlar tazelemede kaybolmaz (o günün kovasında 3 bekleyen istek; dünkü kova sayılmaz).
+  const bucket = new Date(Math.floor(Date.now() / 3600e3) * 3600e3).toISOString();
+  ctx.MON.buckets.set(bucket + '|q:wikidata', { bucket, provider: 'q:wikidata', ok: 3, fail: 0 }); ctx.MON.buckets.set('2020-01-01T00:00:00.000Z|q:wikidata', { bucket: '2020-01-01T00:00:00.000Z', provider: 'q:wikidata', ok: 9, fail: 0 });
   await Q.quotaRefresh({}); await Q.quotaRefresh({});
+  const pending = Q.quotaUsed('wikidata'); ctx.MON.buckets.clear();
   await Q.quotaFetch(async () => ({}), null, [URLS.espn]);
   const row = [...ctx.MON.buckets.values()][0];
-  out.refresh = { reads, espn: Q.quotaUsed('espn'), ss: Q.quotaUsed('sportscore'), query: ctx.lastQuery, row: row && { provider: row.provider, ok: row.ok, hourly: /T\d\d:00:00\.000Z$/.test(row.bucket) } };
+  out.refresh = { pending, reads, espn: Q.quotaUsed('espn'), ss: Q.quotaUsed('sportscore'), query: ctx.lastQuery, row: row && { provider: row.provider, ok: row.ok, hourly: /T\d\d:00:00\.000Z$/.test(row.bucket) } };
 }
 // 5) Durum çıktısı: tüm sağlayıcılar, gizli bilgi yok; kota notu son veriyi değiştirmez.
 {

@@ -349,7 +349,10 @@ async function quotaRefresh(env) {
       if (QUOTA.day !== day || !Array.isArray(rows)) return;
       const base = {};
       for (const r of rows) { const k = String(r.provider || "").slice(2); if (k) base[k] = (base[k] || 0) + (Number(r.ok) || 0) + (Number(r.fail) || 0); }
-      QUOTA.base = base; QUOTA.local = {};
+      // Henüz tabloya yazılmamış sayımlar (izleme kovalarında bekleyenler) tazelemede kaybolmaz.
+      const pending = {};
+      for (const r of MON.buckets.values()) if (String(r.provider).startsWith("q:") && String(r.bucket).slice(0, 10) === day) { const k = r.provider.slice(2); pending[k] = (pending[k] || 0) + (r.ok || 0) + (r.fail || 0); }
+      QUOTA.base = base; QUOTA.local = pending;
       hubQuotaSave(env && env.__hub, day, base);
     } catch (_) {} finally { QUOTA.loadedAt = Date.now(); QUOTA.loading = null; }
   })();
@@ -17062,7 +17065,7 @@ const HUB_RESP_MAX_BYTES = 16e6, HUB_RESP_ITEM_MAX = 2e6, HUB_PART_CHARS = 40000
 // Bu yollar merkeze gitmez: sürüm sorgusu ve uzun süren canlı akış (nesneyi sürekli etkin tutardı).
 const HUB_LOCAL_PATHS = new Set(["/version", "/pitch-match-live-stream"]);
 // Görev nesnesinin yazıp ana merkezin okuduğu kayıtlar yerel kopyadan okunmaz (eski kalırdı): her zaman ortak depodan.
-const HUB_SHARED_KEYS = /^(pitch:cron|pitch-cron|diag:)/;
+const HUB_SHARED_KEYS = /^(pitch:cron|pitch:ingest-fail|diag:)/;
 const HUB_GUARD = { downUntil: 0, fails: 0, lastError: "" };
 function hubStub(env, name) {
   const ns = env && env.SK_HUB;
