@@ -47,7 +47,7 @@ class WorkerAuditRegressionTests(unittest.TestCase):
 
     def test_ratings_race_timer_has_real_delay(self):
         self.assertNotIn("resolve([],live?900:1100)", WORKER)
-        self.assertIn("setTimeout(()=>resolve([]),live?900:1100)", WORKER)
+        self.assertIn("skRace(apiRatingsPromise,live?900:1100,[])", WORKER)
 
     def test_sportscore_fallback_is_lazy_in_match_route(self):
         start = WORKER.index('} else if (p === "/match") {')

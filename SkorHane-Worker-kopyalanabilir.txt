@@ -17418,7 +17418,7 @@ function hubEnd(hub) {
 const HUB_HERE = { main: false };
 function hubStow(hub) {
   if (!hub.sql || !MON.buckets.size || hub.same || HUB_HERE.main) return;
-  try { const text = JSON.stringify(monTake()); hub.sql.exec("INSERT INTO meta(k,v) VALUES('stow',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", text); hub.stowed = true; }
+  try { quotaCount("do-row-write", 2); const text = JSON.stringify(monTake()); hub.sql.exec("INSERT INTO meta(k,v) VALUES('stow',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", text); hub.stowed = true; }
   catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); }
 }
 function hubUnstow(hub) {
