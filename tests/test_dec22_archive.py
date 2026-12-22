@@ -76,6 +76,9 @@ class SeasonArchiveTests(unittest.TestCase):
     def test_empty_page_does_not_erase_a_full_record(self):
         self.assertEqual(self.o["keep"], 30)
 
+    def test_women_and_men_clubs_with_the_same_name_are_kept_apart(self):
+        self.assertEqual(self.o["ledger"], ["eng", "eng.w", "usa", "usa.w", "ksa.w", "ksa"])
+
     def test_champion_field_shapes(self):
         c = self.o["champs"]
         self.assertEqual([x[0] for x in c[0]], ["Torneo Inicial", "Torneo Final", "Süper Final"])

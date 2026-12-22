@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import { pathToFileURL } from "node:url";
 const NOW = Date.parse("2026-12-22T12:00:00Z"), RD = Date; let clock = NOW; globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } };
 const src = process.argv[2] || new URL("../../SkorHane-Worker.js", import.meta.url).pathname, tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "arc-")), "w.mjs");
-fs.writeFileSync(tmp, fs.readFileSync(src, "utf8") + "\nexport const __t = { MEM, AR_OBJ, AR_LEAGUES, boardAsk, arSeasonPage, arChampions, arAwardTR, pitchUniqueMatches };\n");
+fs.writeFileSync(tmp, fs.readFileSync(src, "utf8") + "\nexport const __t = { MEM, AR_OBJ, AR_LEAGUES, boardAsk, arSeasonPage, arChampions, arAwardTR, arCc, pitchUniqueMatches };\n");
 // ——— küçük lig: 6 takım, çift devre = 30 maç ———
 const N = [["GAL", "Galatasaray S.K. (football)", "Galatasaray"], ["FEN", "Fenerbahçe S.K. (football)", "Fenerbahçe"], ["BJK", "Beşiktaş J.K.", "Beşiktaş"], ["TRA", "Trabzonspor", "Trabzonspor"], ["KON", "Konyaspor", "Konyaspor"], ["BUC", "Bucaspor", "Bucaspor"]];
 const games = seed => N.flatMap((h, i) => N.map((a, j) => i === j ? null : [i, j, (i * 3 + j * 5 + seed) % 4, (i * 2 + j + seed * 3) % 3]).filter(Boolean));
@@ -52,6 +52,7 @@ const tm = (await get("/tm-league-data?code=tur.1&season=2015")).j, st = (await 
 o.old = { tm: tm && Object.keys(tm).slice(0, 8), st: JSON.stringify(st || {}).length, zero: /"points":0,/.test(JSON.stringify(st || {})), fx: fx && (fx.fixtures || []).length, lg: lg && [(lg.tables || []).length, (lg.fixtures || []).length], hist: hist && [hist.archive, hist.seasons.length, hist.seasons[0].champion.name, hist.seasons[0].topScorer] };
 // Ekran testi bu yanıtları kullanır
 o.sample = { season: s15, list: (await get("/season-list?code=tur.1")).j, history: hist };
+o.ledger = ["eng.1", "eng.w.1", "usa.1", "usa.nwsl", "ksa.wpl", "ksa.1"].map(T.arCc);
 // Boş gelen sayfa dolu kaydı ezmez: 2025/26 yeniden istenir.
 pages.set(title(2025), "{{Infobox football league season\n| season = 2025–26\n}}\n"); const { default: _d } = W; o.keep = (await get("/season-archive?code=tur.1&season=2025")).j.m.length;
 // Şampiyon alanı biçimleri
