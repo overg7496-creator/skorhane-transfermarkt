@@ -7,11 +7,13 @@ function grab(name) {
   let d = 0, k = src.indexOf('{', src.indexOf(')', i)); for (;; k++) { if (src[k] == '{') d++; else if (src[k] == '}') { d--; if (!d) break; } }
   return src.slice(i, k + 1);
 }
+const pendingToday = /\nconst monPendingToday = \(\) => \{[\s\S]*?\n\};/.exec(src)[0];
 const make = (extra = '') => new Function('ctx', `
   const { MON, SS_Q, AF_Q, OP_Q, profileDbRows, sleep } = ctx;
   const monMaybeFlush = () => null; const monRecord = (...a) => ctx.mon.push(a);
   // Merkez nesnesinin işlevleri bu testte yok sayılır (tests/js/hub.mjs onları gerçek kodla dener).
   const hubQuotaMonth = () => ({ from: null, totals: {}, days: {} }), hubStatus = () => ({ active: false }), hubQuotaSave = () => {};
+  ${pendingToday}
   ${block}
   ${extra}
   return { QUOTA, QUOTA_PLAN, QUOTA_PLATFORM, quotaFetch, quotaUsed, quotaMode, quotaSavingList, quotaStatus, quotaWrapEnv, quotaRefresh, quotaMarkStale, quotaTtl, quotaProviderOf,

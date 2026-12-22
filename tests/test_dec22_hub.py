@@ -31,7 +31,7 @@ class HubTests(unittest.TestCase):
     def test_local_paths_and_private_requests(self):
         self.assertEqual(self.r["local"]["forwarded"], 0)
         self.assertEqual(self.r["local"]["hub"], [None, None, None])
-        self.assertEqual(self.r["notShared"], [None, None, None])  # yetkili ya da ?refresh= isteği hazır yanıttan verilmez
+        self.assertEqual(self.r["notShared"], ["RUN", "RUN", "RUN"])  # yetkili ya da ?refresh= isteği hazır yanıttan verilmez (HIT/JOIN olmaz)
 
     def test_persistent_cache_in_hub(self):
         p = self.r["persist"]

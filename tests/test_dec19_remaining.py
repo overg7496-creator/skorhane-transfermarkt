@@ -383,6 +383,7 @@ class SportScoreGuardTests(unittest.TestCase):
         js = textwrap.dedent("""
         const SS_CAP = { football: 8300, basketball: 7300 };
         const SS_Q = { day: "", base: 0, local: 0, at: 0 };
+const quotaViaHub = () => false, QUOTA = { base: {}, local: {} };
         let dbTotal = 1000, reads = 0, now = Date.parse("2026-12-19T12:00:00Z");
         Date.now = () => now;
         const profileDbRows = async () => { reads++; return [{ ok: dbTotal, fail: 0 }]; };

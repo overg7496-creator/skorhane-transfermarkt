@@ -3,7 +3,7 @@ import fs from 'fs';
 const src=fs.readFileSync(process.argv[2],'utf8');
 const grab=name=>{const re=new RegExp('(?:^|\\n)(?:async )?function '+name+'\\s*\\(');const m=re.exec(src);if(!m)throw new Error('yok: '+name);const i=m.index+(src[m.index]==='\n'?1:0);let d=0,k=src.indexOf('{',src.indexOf(')',i));for(;k<src.length;k++){if(src[k]=='{')d++;else if(src[k]=='}'){d--;if(!d)break}}return src.slice(i,k+1)};
 const constLine=name=>{const m=new RegExp('\\nconst '+name+'\\b[^\\n]*').exec(src);return m?m[0]:''};
-const code=[constLine('SB_LIVE'),'const FINAL_SEEN = new Map();',constLine('FINAL_SET'),constLine('pitchNorm'),grab('pitchEventToApp'),grab('clockParts'),grab('elapsedMinutes'),grab('statusOf'),grab('applyFinalGuard'),grab('normEvent')].join('\n');
+const code=[constLine('SB_LIVE'),'const FINAL_SEEN = new Map(), LIVE_TRACK = new Map();',constLine('FINAL_SET'),constLine('pitchNorm'),grab('pitchEventToApp'),grab('clockParts'),grab('elapsedMinutes'),grab('statusOf'),grab('applyFinalGuard'),grab('normEvent')].join('\n');
 const api=new Function(code+';return {pitchEventToApp,statusOf,applyFinalGuard,normEvent};')();
 const out={};
 const teams=[{id:'t_13kqMs',name:'Gaziantep FK'},{id:'t_0QAIlC',name:'Beşiktaş'}];

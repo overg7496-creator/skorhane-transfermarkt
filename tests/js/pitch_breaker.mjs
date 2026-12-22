@@ -5,7 +5,8 @@ const grab=name=>{const i=src.indexOf(name);let d=0,k=src.indexOf('{',src.indexO
 const brk=src.slice(src.indexOf('const PITCH_BREAKER'),src.indexOf('\n',src.indexOf('const PITCH_BREAKER')));
 let calls=0,plan=[];
 globalThis.fetch=async()=>{calls++;const p=plan.shift()||{s:200};if(p.s==='net')throw new Error('net');return new Response(JSON.stringify(p.b||{data:{ok:1}}),{status:p.s,headers:p.h||{}})};
-const api=new Function(brk+'\nconst PITCH_API_BASE="https://x";function pitchApiKey(){return "k"}\n'+grab('function pitchBreakerError')+'\n'+grab('function pitchBreakerRecord')+'\n'+grab('async function pitchApiJSONRaw')+';return {pitchApiJSONRaw,PITCH_BREAKER};')();
+const lim=/\nconst ownLimitError\b[^\n]*/.exec(src)[0];
+const api=new Function(brk+lim+'\nconst PITCH_API_BASE="https://x";function pitchApiKey(){return "k"}\n'+grab('function pitchBreakerError')+'\n'+grab('function pitchBreakerRecord')+'\n'+grab('async function pitchApiJSONRaw')+';return {pitchApiJSONRaw,PITCH_BREAKER};')();
 const env={};const out={};
 const tryCall=async()=>{try{await api.pitchApiJSONRaw(env,'/v1/x');return 'ok'}catch(e){return (e.code||'')+':'+e.status}};
 plan=[{s:400,b:{error:{code:'BAD'}}}];out.r400=await tryCall();out.afterBad=await tryCall();out.calls400=calls;

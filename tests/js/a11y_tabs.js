@@ -7,7 +7,8 @@ const {chromium}=require('playwright');const fs=require('fs'),zlib=require('zlib
   await pg.clock.setFixedTime(new Date('2026-12-19T20:00:00+03:00'));
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(600);
   await pg.evaluate(input=>{try{const a=document.getElementById('skAuth');if(a)a.remove()}catch(_){}state.date=new Date('2026-12-19T12:00:00+03:00');state.data=dedupe(input);state.loading=false;state.tab='all';render();},rows);
-  await pg.waitForTimeout(300);
+  await pg.waitForFunction(()=>document.querySelector('#tabs>.t[role="tab"]')&&document.querySelector('#list .fav[data-id][role]'),null,{timeout:15000}).catch(()=>{}); // yük altında sabit süre yetmiyordu
+  await pg.waitForTimeout(150);
   const before=await pg.evaluate(()=>({
     tablist:document.querySelector('#tabs').getAttribute('role'),
     tabs:[...document.querySelectorAll('#tabs>.t')].map(t=>[t.dataset.k,t.getAttribute('role'),t.getAttribute('aria-selected'),t.getAttribute('tabindex')]),
