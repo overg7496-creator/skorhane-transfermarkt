@@ -19798,13 +19798,15 @@ function arBoxScorers(v) {
 const AR_SEC = [["g", /^(?:top |leading |season |league )*(?:goal ?-?scorers?|scorers?|scoring|goalscoring|goals)(?: list| table)?$|top (?:goal ?)?scorers?|goal ?scorers/i, /goal|total/i], ["a", /assist/i, /assist|total/i], ["cs", /clean ?sheet/i, /clean|sheet|total/i], ["yc", /^(?:most )?yellow cards?/i, /yellow|card/i], ["rc", /^(?:most )?red cards?/i, /red|card/i]];
 // Sayfanın tamamı. Dönen: { tables, matrix[], scorers, assists, cs, awards, box, need[] } — need: gömülü tablo şablonları ("Template:2022–23 Süper Lig table").
 // Aynı sezon içindeki ayrı şampiyonalar (Latin Amerika): "Torneo Apertura > Top goalscorers" → "Apertura"
-const AR_HALVES = [[/apertura/i, "Apertura"], [/clausura/i, "Clausura"], [/torneo inicial|^inicial/i, "Torneo Inicial"], [/torneo final|^final$/i, "Torneo Final"], [/bicentenario/i, "Bicentenario"], [/metropolitano/i, "Metropolitano"], [/^nacional/i, "Nacional"], [/campe[oó]n de liga|annual|aggregate/i, "Yıllık Toplam"], [/superfinal/i, "Süper Final"]];
+const AR_HALVES = [[/apertura/i, "Apertura"], [/clausura/i, "Clausura"], [/torneo inicial|^inicial/i, "Torneo Inicial"], [/torneo final|^final$/i, "Torneo Final"], [/bicentenario/i, "Bicentenario"], [/metropolitano/i, "Metropolitano"], [/^nacional/i, "Nacional"], [/campe[oó]n de liga|annual|aggregate/i, "Yıllık Toplam"], [/superfinal|super champions|copa campeonato/i, "Süper Final"]];
 const arHalf = heads => { for (const h of [...heads].reverse()) { const x = AR_HALVES.find(q => q[0].test(h)); if (x) return x[1]; } return ""; };
 // Bilgi kutusundaki şampiyon alanı: "'''Apertura:'''<br>[[Toluca]] (12th title)<br>'''Clausura:'''<br>[[Cruz Azul]]" → [["Apertura","Toluca",12],["Clausura","Cruz Azul",0]]
 function arChampions(v) {
   const s = String(v || "").replace(/<\/?small>/gi, " "), out = []; let lab = "";
-  for (const m of s.matchAll(/\[\[(?!File:|Image:)([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]|\b(\d{1,3})(?:st|nd|rd|th)\b|(Apertura|Clausura|Torneo Inicial|Torneo Final|Inicial|Campe[oó]n de Liga|Superfinal|Metropolitano|Nacional|Bicentenario)\b(?=[^\]\[|]{0,12}:)/gi)) {
-    if (m[4]) { lab = arHalf([m[4]]); continue; } if (m[3]) { const x = out[out.length - 1]; if (x) x[2] = Math.max(x[2], Number(m[3])); continue; } // "3rd Premiership title, 47th Scottish title" → ülke şampiyonluğu toplamı
+  for (const m of s.matchAll(/\[\[(?!File:|Image:)([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]|\b(\d{1,3})(?:st|nd|rd|th)\b|(Apertura|Clausura|Torneo Inicial|Torneo Final|Inicial|Campe[oó]n de Liga|Superfinal|Metropolitano|Nacional|Bicentenario)\b(?=[^\]\[|]{0,12}:)|\(([^()\d]{2,40})\)/gi)) {
+    if (m[4]) { lab = arHalf([m[4]]); continue; } if (/^\s*:/.test(s.slice(m.index + m[0].length))) { const x = arHalf([m[2] || m[1] || ""]); if (x) { lab = x; continue; } } // "[[Copa Campeonato|Super Champions]]: …"
+    if (m[5]) { const x = out[out.length - 1]; if (x && !x[0]) x[0] = arHalf([m[5]]) || (/^[A-Z][a-zA-Z]{1,4}$/.test(m[5]) && /[A-Z].*[A-Z]$/.test(m[5]) ? m[5] : ""); continue; }
+    if (m[3]) { const x = out[out.length - 1]; if (x) x[2] = Math.max(x[2], Number(m[3])); continue; } // "3rd Premiership title, 47th Scottish title" → ülke şampiyonluğu toplamı
    
     const n = arText(m[2] || m[1]); if (!n || /^List of|season|champions$|division|premier league/i.test(m[1]) || /title|season|league|\bcup\b|division|relegat|promot|champion|shield|\d(?:st|nd|rd|th)\b|\b(?:19|20)\d\d\s*[–-]/i.test(n) || out.some(x => x[1] === n && x[0] === lab)) continue; out.push([lab, n, 0]);
   }
@@ -20059,7 +20061,12 @@ function arSave(hub, code, y, rec, st) {
   for (const t of rec.teams) if (t.e || t.p) for (const k of new Set([arKey(t.l || ""), arKey(t.n)])) { if (!k) continue; const o = C.get(k) || ["", "", ""], v = [o[0] || t.e || "", o[1] || t.p || "", o[2].length > 1 ? o[2] : t.g && t.g.length > 1 ? t.g : o[2] || t.g || ""]; if (v.join() === o.join()) continue; C.set(k, v); hubExec(hub, "INSERT INTO arc(cc,k,e,p,g) VALUES(?,?,?,?,?) ON CONFLICT(cc,k) DO UPDATE SET e=excluded.e,p=excluded.p,g=excluded.g", cc, k, ...v); }
 }
 // Ülkenin kulüpleri: ad anahtarı → [ESPN kimliği, PitchAPI kimliği, arma]. Arma: PitchAPI dosya adı, "E" = ESPN'de var, "" = kaynaklarda yok.
-function arClubs(hub, cc) { const mem = hub.arClub || (hub.arClub = new Map()); if (!mem.has(cc)) mem.set(cc, new Map(hubExec(hub, "SELECT k,e,p,g FROM arc WHERE cc=?", cc).map(r => [r.k, [r.e, r.p, r.g]]))); return mem.get(cc); }
+function arClubs(hub, cc) { const mem = hub.arClub || (hub.arClub = new Map()); if (!mem.has(cc)) {
+  const C = new Map(hubExec(hub, "SELECT k,e,p,g FROM arc WHERE cc=?", cc).map(r => [r.k, [r.e, r.p, r.g]])), best = new Map(), put = (id, g) => { if (id && g && g.length > (best.get(id) || "").length) best.set(id, g); };
+  // Kulübün eski ve yeni adı ("Los Angeles Galaxy", "LA Galaxy") aynı kimliğe bağlıysa aynı armayı paylaşır.
+  for (const v of C.values()) { put(v[0], v[2]); put(v[1], v[2]); } for (const v of C.values()) for (const id of [v[0], v[1]]) { const g = best.get(id) || ""; if (g.length > (v[2] || "").length) v[2] = g; }
+  mem.set(cc, C);
+} return mem.get(cc); }
 // Kaynaktaki bağlantı (madde adı) önce gelir; ad yalnız bağlantı yazılmamışsa ya da defterde yoksa kullanılır.
 const arClub = (C, n, l) => (l && C.get(arKey(l))) || C.get(arKey(n)) || null;
 const arRow = (hub, code, y) => hubExec(hub, "SELECT title,label,st,at,cov,j FROM ars WHERE code=? AND y=?", code, y)[0] || null;
@@ -20082,12 +20089,16 @@ const arStateSave = (hub, code, s, next) => hubExec(hub, "INSERT INTO arl(code,n
 // y yılının sayfa adı: son bulunan kalıp ya da (o kalıp daha yeni bir döneme aitse) listede bilinen eski ad.
 const arTitle = (def, s, y) => { const o = def.old.filter(x => y <= x.to && !(s.at != null && s.at <= x.to)).sort((a, b) => a.to - b.to)[0]; return arFill(o ? o.pat : s.pat, y); };
 // Sayfanın anlattığı sezon istenen yıl mı? Ayrık sezonlu ligde tek yıllık ad (ör. "1959 Milli Lig", "1929 La Liga") bir önceki yılın yerine oturur.
-const arFits = (hub, code, p, y) => { const id = p && arYear(p.title); if (!id) return false; if (id.y !== y && !(id.y === y + 1 && !id.split && /\//.test((arRow(hub, code, y + 1) || {}).label || ""))) return false; return !arScope(code, p.title).re ? !hubExec(hub, "SELECT 1 FROM ars WHERE title=? AND code<>? LIMIT 1", p.title, code).length : true; };
+// Yılı bir kayan başlık ("1959–60 sezonu yok, 1959 var") ancak ligin bilinen adlarından biriyle ortak sözcük taşıyorsa kabul edilir:
+// yönlendirme "2010 in association football" gibi ilgisiz bir maddeye çıkabilir.
+const arWords = t => new Set(pitchNorm(String(t || "").replace(/\{[SY]\}|\b\d{2,4}(?:[–-]\d{2,4})?\b/g, " ")).split(" ").filter(w => w.length > 1 && !/^(?:in|of|the|season|football|soccer|association|men|mens)$/.test(w)));
+const arLike = (hub, code, title, y) => { const def = AR_LEAGUES.get(code), w = arWords(title), near = hubExec(hub, "SELECT title FROM ars WHERE code=? AND title<>'' ORDER BY ABS(y-?) LIMIT 1", code, y)[0], names = [def.pat, ...def.old.map(o => o.pat), near && near.title, arState(hub, code).prev]; return !w.size || names.some(n => [...arWords(n)].some(x => w.has(x))); };
+const arFits = (hub, code, p, y) => { const id = p && arYear(p.title); if (!id || (id.y !== y && !arLike(hub, code, p.title, y))) return false; if (id.y !== y && !(id.y === y + 1 && !id.split && /\//.test((arRow(hub, code, y + 1) || {}).label || ""))) return false; return !arScope(code, p.title).re ? !hubExec(hub, "SELECT 1 FROM ars WHERE title=? AND code<>? LIMIT 1", p.title, code).length : true; };
 async function arChain(hub, code) {
   const def = AR_LEAGUES.get(code), s = arState(hub, code), want = []; for (let y = s.y; y >= def.from && want.length < AR_BATCH; y--) want.push([y, arTitle(def, s, y)]);
   if (!want.length) { s.done = 1; arStateSave(hub, code, s, Date.now() + 30 * 864e5); return { code, done: true }; }
   const got = await arPages(hub, want.map(x => x[1])), list = [];
-  for (const [y, t] of want) { const p = got.get(t); if (!arFits(hub, code, p, y) && !(list.length && !arYear(p && p.title || "")?.split && arYear(p && p.title || "")?.y === y + 1 && arYear(list[list.length - 1].p.title)?.split)) break; list.push({ y, p }); s.prev = arPrev(p.text); s.miss = 0; s.y = y - 1; }
+  for (const [y, t] of want) { const p = got.get(t); if (!arFits(hub, code, p, y) && !(list.length && !arYear(p && p.title || "")?.split && arYear(p && p.title || "")?.y === y + 1 && arYear(list[list.length - 1].p.title)?.split && arLike(hub, code, p.title, y))) break; list.push({ y, p }); s.prev = arPrev(p.text); s.miss = 0; s.y = y - 1; }
   let extra = false; if (!list.length) {
     // Ad değişmiş (ör. "Süper Lig" → "1.Lig"): bir sonraki sezonun "önceki sezon" bağlantısı izlenir.
     extra = true; const y = s.y, tries = [...new Set([s.prev, ...def.old.filter(o => y <= o.to).map(o => arFill(o.pat, y)), arFill(s.pat, y), arFill(def.pat, y)].filter(Boolean))].filter(t => t !== want[0][1]), g2 = tries.length ? await arPages(hub, tries) : new Map(); let hit = null;
@@ -20136,8 +20147,8 @@ const arSource = r => ({ name: "Wikipedia", license: "CC BY-SA 4.0", title: r.ti
 async function arOp(hub, env, q) {
   arDb(hub); const code = String(q.code || "");
   if (q.op === "step") return { meta: await arStep(hub, env) };
-  if (q.op === "season") { const row = await arSeason(hub, env, code, Number(q.y)); if (!row) return { meta: { none: true } }; const r = JSON.parse(row.j), clubs = arClubs(hub, code.split(".")[0]); r.source = arSource(r); for (const t of r.teams) { const c = arClub(clubs, t.n, t.l); if (!c) continue; if (!t.e && c[0]) t.e = c[0]; if (!t.p && c[1]) t.p = c[1]; if (c[2] && (!t.g || c[2].length > t.g.length)) t.g = c[2]; } return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
-  if (q.op === "list") { const clubs = arClubs(hub, code.split(".")[0]), s = AR_LEAGUES.has(code) ? arState(hub, code) : null; return { meta: { code, done: !!(s && s.done), ...(s && !s.done ? { from: AR_LEAGUES.get(code).from, next: s.y } : {}), rows: hubExec(hub, "SELECT y,label,title,st,cov FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code).map(r => { const v = JSON.parse(r.cov), e = n => { const c = n && arClub(clubs, n, ""); return c && c[2] ? c[2] === "E" ? c[0] : c[2] : ""; }, ce = [e(v.c || v.cs && v.cs[0][1]), e(v.c2), e(v.c3)]; return { y: r.y, label: r.label, title: r.title, ...v, ...(ce.some(Boolean) ? { ce } : {}) }; }) } }; }
+  if (q.op === "season") { const row = await arSeason(hub, env, code, Number(q.y)); if (!row || row.st === 9) return { meta: { none: true } }; const r = JSON.parse(row.j), clubs = arClubs(hub, code.split(".")[0]); r.source = arSource(r); for (const t of r.teams) { const c = arClub(clubs, t.n, t.l); if (!c) continue; if (!t.e && c[0]) t.e = c[0]; if (!t.p && c[1]) t.p = c[1]; if (c[2] && (!t.g || c[2].length > t.g.length)) t.g = c[2]; } return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
+  if (q.op === "list") { const clubs = arClubs(hub, code.split(".")[0]), s = AR_LEAGUES.has(code) ? arState(hub, code) : null; return { meta: { code, done: !!(s && s.done), ...(s && !s.done ? { from: AR_LEAGUES.get(code).from, next: s.y } : {}), rows: hubExec(hub, "SELECT y,label,title,st,cov FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code).map(r => { const v = JSON.parse(r.cov), e = n => { const c = n && arClub(clubs, n, ""); return c && c[2] ? c[2] === "E" ? c[0] : c[2] : ""; }, ce = [e(v.c || v.cs && v.cs[0][1]), e(v.c2), e(v.c3)]; return { y: r.y, label: r.label, title: r.title, ...v, ...(ce.some(Boolean) ? { ce } : {}), ...(v.cs ? { cse: v.cs.map(z => e(z[1])) } : {}) }; }) } }; }
   const by = hubExec(hub, "SELECT code,COUNT(*) n,MIN(y) lo,MAX(y) hi,SUM(st=1) w FROM ars WHERE st<9 GROUP BY code"), st = hubExec(hub, "SELECT code,s FROM arl").map(r => [r.code, JSON.parse(r.s)]);
   return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
 }
@@ -20207,7 +20218,7 @@ const pastLeaderless = (code, y) => ({ found: false, source: "", code, requested
 async function archiveHistory(env, code) {
   const rows = await archiveYears(env, code), def = AR_LEAGUES.get(code); if (!def || rows.length < 5 || !rows.done) return null;
   const club = (n, e) => n ? { name: n, clubId: "", logo: arLogo(e), source: "Wikipedia" } : null;
-  return { code, available: true, archive: true, source: "Wikipedia", message: "", seasons: rows.map(x => ({ year: x.y, season: x.label.replace("–", "/"), champion: club(x.c || (x.cs || []).map(z => z[1]).join(" / "), x.ce && x.ce[0]), second: club(x.c2, x.ce && x.ce[1]), third: club(x.c3, x.ce && x.ce[2]), ...(x.cs ? { champions: x.cs.map(z => ({ stage: z[0], name: z[1] })) } : {}), ...(x.no ? { vacant: true } : {}), ...(x.k ? { topScorer: { name: x.k[0], goals: x.k[1] } } : {}) })) };
+  return { code, available: true, archive: true, source: "Wikipedia", message: "", seasons: rows.map(x => ({ year: x.y, season: x.label.replace("–", "/"), champion: club(x.c || (x.cs || []).map(z => z[1]).join(" / "), x.ce && x.ce[0]), second: club(x.c2, x.ce && x.ce[1]), third: club(x.c3, x.ce && x.ce[2]), ...(x.cs ? { champions: x.cs.map((z, i) => ({ stage: z[0], name: z[1], logo: arLogo((x.cse || [])[i]) })) } : {}), ...(x.no ? { vacant: true } : {}), ...(x.k ? { topScorer: { name: x.k[0], goals: x.k[1] } } : {}) })) };
 }
 // ARCHIVE-END
 const WORKER_DEF = {

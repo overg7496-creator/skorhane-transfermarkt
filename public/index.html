@@ -7813,10 +7813,7 @@ function leagueHistoryHTML(my){
   if(my.historyError&&!h)return '<div class="empty"><b>Tarihçe alınamadı.</b><br><button type="button" data-lhist-retry="1">Tekrar dene</button></div>';
   const list=h&&Array.isArray(h.seasons)?h.seasons:[];
   if(!list.length)return '<div class="empty">'+esc(h&&h.message||'Bu lig için tarihçe verisi bulunamadı.')+'</div>';
-  const nm=(my.data&&my.data.name)||my.name||'Lig';
-  const medal={1:'#f4c542',2:'#c3ccd4',3:'#d08a52'};
-  const chip=(t,pos)=>t?'<div class="lh2-podium" style="--m:'+medal[pos]+'">'+avatarT(t.logo,t.name)+'<span><i>'+pos+'</i>'+esc(t.name)+'</span></div>':'';
-  return '<div class="lh2">'+list.map(e=>'<article class="lh2-card"'+(h.archive?' data-lhist-season="'+Number(e.year)+'" role="button" tabindex="0" aria-label="'+esc((e.season||e.year)+' sezonunu aç')+'"':'')+'><header><b>'+esc(h.archive&&e.season||leagueSeasonText(my.code,e.year))+'</b><small>'+esc(nm)+'</small></header>'+(e.champions&&e.champions.length>1?e.champions.map(c=>'<div class="lh2-champ">'+avatarT('',c.name)+'<div><small>'+esc(c.stage?c.stage.toLocaleUpperCase('tr-TR')+' ŞAMPİYONU':'ORTAK ŞAMPİYON')+'</small><b>'+esc(trTeam(c.name))+'</b></div></div>').join(''):e.vacant?'<div class="lh2-champ none">Bu sezon şampiyonluk verilmedi</div>':e.champion?'<div class="lh2-champ">'+avatarT(e.champion.logo,e.champion.name)+'<div><small>ŞAMPİYON</small><b>'+esc(e.champion.name)+'</b></div><span class="lh2-cup">🏆</span></div>'+(e.champion.conflict?'<div class="lh2-conflict">Kaynaklar farklı: '+esc(e.champion.source||'Transfermarkt')+' “'+esc(e.champion.name)+'”, '+esc(e.champion.conflict.source||'Wikidata')+' “'+esc(e.champion.conflict.name)+'” gösteriyor.</div>':''):'<div class="lh2-champ none">Şampiyon bilgisi yok</div>')+'<div class="lh2-rest">'+chip(e.second,2)+chip(e.third,3)+'</div>'+(e.topScorer?'<div class="lh2-king">Gol kralı: '+esc(e.topScorer.name)+(e.topScorer.goals?' ('+Number(e.topScorer.goals)+')':'')+'</div>':'')+'</article>').join('')+'</div>'+(h.archive?'<div class="arc-src">Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve krallıklar açılır.</div>':'');
+  return arcHistoryHTML(my);
 }
 async function loadLeagueHistory(my){
   if(!my||my!==cur||my.kind!=='league'||my.historyLoading||my.history)return;
@@ -8053,8 +8050,26 @@ function loadArcYears(my){
   if(!my||my.arcYearsAsked||!ARC_LEAGUE_RE.test(String(my.code||'')))return;my.arcYearsAsked=true;
   api('/season-list?code='+encodeURIComponent(my.code)).then(j=>{if(!j||!Array.isArray(j.rows))return;const m=new Map(j.rows.map(r=>[Number(r.y),String(r.label||'').replace('–','/')]));if(!j.done&&j.from)for(let y=Number(j.from);y<arcNowSeason(my.code);y++)if(!m.has(y)&&(j.next==null||y<=j.next))m.set(y,'');my.arcYears=m;if(cur===my)renderLeague()}).catch(()=>{my.arcYearsAsked=false});
 }
-document.addEventListener('click',e=>{const am=e.target.closest('[data-arcm]');if(am&&cur&&cur.kind==='league'&&cur.arc){const b=cur.arc.fixtures.find(x=>String(x.fixture.id)===am.dataset.arcm);if(b)openMatch(am.dataset.arcm,b);return}const v=e.target.closest('[data-arcview]');if(v&&cur&&cur.kind==='league'){cur.arcView=v.dataset.arcview;renderLeague();return}const h=e.target.closest('[data-lhist-season]');if(h&&cur&&cur.kind==='league'){changeLeagueSeason(h.dataset.lhistSeason);const b=$('#shBody');if(b)b.scrollTop=0}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-arch-all]')&&cur&&cur.kind==='league'){cur.arcHistAll=true;renderLeague();return}const am=e.target.closest('[data-arcm]');if(am&&cur&&cur.kind==='league'&&cur.arc){const b=cur.arc.fixtures.find(x=>String(x.fixture.id)===am.dataset.arcm);if(b)openMatch(am.dataset.arcm,b);return}const v=e.target.closest('[data-arcview]');if(v&&cur&&cur.kind==='league'){cur.arcView=v.dataset.arcview;renderLeague();return}const h=e.target.closest('[data-lhist-season]');if(h&&cur&&cur.kind==='league'){changeLeagueSeason(h.dataset.lhistSeason);const b=$('#shBody');if(b)b.scrollTop=0}});
 document.addEventListener('change',e=>{const s=e.target.closest('[data-arcteam]');if(s&&cur&&cur.kind==='league'){cur.arcTeam=s.value;renderLeague()}});
+// Tarihçe: en çok şampiyon olanlar + sezon sezon şampiyon, ilk üç ve gol kralı. Satıra dokununca o sezon açılır (arşivi olan liglerde).
+const ARC_ERA={0:'ler',1:'lar',2:'ler',3:'lar',4:'lar',5:'ler',6:'lar',7:'ler',8:'ler',9:'lar'};
+function arcHistoryHTML(my){
+  const h=my.history,list=h&&Array.isArray(h.seasons)?h.seasons:[],all=!!my.arcHistAll,crest=(l,n)=>'<span class="arc-hc">'+avatarT(l||'',n)+'</span>',rows=all?list:list.slice(0,20);
+  // Şampiyonluk sayısı eldeki sezonlardan sayılır; kulüp eski adıyla da olsa aynı armayla tek kulüptür.
+  const club=new Map(),add=(n,l)=>{if(!n)return;const k=l||n,x=club.get(k)||{name:n,logo:l,n:0};x.n++;club.set(k,x)};
+  for(const e of list){if(e.champions&&e.champions.length>1){const seen=new Set();for(const c of e.champions)if(c.stage!=='Supporters’ Shield'&&c.stage!=='Yıllık Toplam'&&c.stage!=='Süper Final'&&!seen.has(c.stage+c.name)){seen.add(c.stage+c.name);add(c.name,c.logo)}}else if(e.champion&&!e.vacant)add(e.champion.name,e.champion.logo)}
+  const top=[...club.values()].sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'tr')),max=top.length?top[0].n:1,oldest=list.length?String(list[list.length-1].season||list[list.length-1].year):'';
+  const best=list.length>=10&&top.length?'<section class="arc-card arc-top"><header><b>En çok şampiyon olanlar</b><small>'+esc(oldest)+' – bugün</small></header>'+top.slice(0,5).map(c=>'<div class="arc-tr">'+crest(c.logo,c.name)+'<span class="nm"><b>'+esc(trTeam(c.name))+'</b><i style="width:'+Math.max(4,Math.round(c.n/max*100))+'%"></i></span><strong>'+c.n+'</strong></div>').join('')+'</section>':'';
+  let era='';const row=e=>{
+    const d=Math.floor(Number(e.year)/10),head=list.length>12&&d!==era?'<div class="arc-era">'+d*10+'\''+(d%100===0||d%10===0?'ler':ARC_ERA[d%10])+'</div>':'';era=d;
+    const sub=[e.second&&'2. '+trTeam(e.second.name),e.third&&'3. '+trTeam(e.third.name)].filter(Boolean).join(' · '),king=e.topScorer?'Gol kralı: '+e.topScorer.name+(e.topScorer.goals?' ('+Number(e.topScorer.goals)+')':''):'',tap=h.archive;
+    const main=e.champions&&e.champions.length>1?e.champions.map(c=>'<span class="ch">'+crest(c.logo,c.name)+'<b>'+esc(trTeam(c.name))+'</b>'+(c.stage?'<em>'+esc(c.stage)+'</em>':'')+'</span>').join(''):e.vacant?'<span class="ch no">Bu sezon şampiyonluk verilmedi</span>':e.champion?'<span class="ch">'+crest(e.champion.logo,e.champion.name)+'<b>'+esc(trTeam(e.champion.name))+'</b></span>':'<span class="ch no">Şampiyon bilgisi yok</span>';
+    const clash=e.champion&&e.champion.conflict?'<small class="warn">Kaynaklar farklı: '+esc(e.champion.source||'Transfermarkt')+' “'+esc(e.champion.name)+'”, '+esc(e.champion.conflict.source||'Wikidata')+' “'+esc(e.champion.conflict.name)+'” gösteriyor.</small>':'';
+    return head+'<'+(tap?'button type="button" data-lhist-season="'+Number(e.year)+'" aria-label="'+esc((e.season||e.year)+' sezonunu aç')+'"':'div')+' class="arc-hr"><span class="yr">'+esc(h.archive&&e.season||leagueSeasonText(my.code,e.year))+'</span><span class="mn">'+main+(sub?'<small>'+esc(sub)+'</small>':'')+(king?'<small>'+esc(king)+'</small>':'')+clash+'</span>'+(tap?'<span class="go" aria-hidden="true">›</span>':'')+'</'+(tap?'button':'div')+'>';
+  };
+  return best+'<section class="arc-card arc-hist"><header><b>Şampiyonlar</b><small>'+list.length+' sezon</small></header>'+rows.map(row).join('')+(list.length>rows.length?'<button type="button" class="arc-more" data-arch-all>Bütün sezonları göster ('+list.length+')</button>':'')+'</section>'+(h.archive?'<div class="arc-src">Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.</div>':h.source?'<div class="arc-src">Kaynak: '+esc(h.source)+'</div>':'');
+}
 /* ARC-END */
 function renderLeague(){
   if(!cur||cur.kind!=='league')return;
@@ -16577,6 +16592,29 @@ body.light #shBody .arc-tt i.rsw{color:#15803d}body.light #shBody .arc-tt i.rsl{
 #shBody .arc-mx td.x{background:var(--pro-surface-2)}#shBody .arc-mx i.rsw{color:#22c55e}#shBody .arc-mx i.rsl{color:#f43f5e}#shBody .arc-mx i.rsd{color:var(--pro-text-2)}
 body.light #shBody .arc-mx i.rsw{color:#15803d}body.light #shBody .arc-mx i.rsl{color:#b91c1c}
 #shBody .lh2-card[data-lhist-season]{cursor:pointer}#shBody .lh2-king{padding:0 14px 12px;color:var(--pro-muted);font-size:12px}
+
+/* Tarihçe */
+#shBody .arc-hr{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:56px;padding:9px 12px 9px 14px;border:0;border-top:1px solid var(--pro-line);border-radius:0;background:none;color:var(--pro-text);text-align:left;font-family:inherit}
+#shBody button.arc-hr{cursor:pointer}
+#shBody button.arc-hr:active{background:var(--pro-surface-2)}
+#shBody .arc-hr .yr{font-size:13px;font-weight:600;color:var(--pro-muted);font-variant-numeric:tabular-nums}
+#shBody .arc-hr .mn{display:flex;flex-direction:column;gap:4px;min-width:0}
+#shBody .arc-hr .ch{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px}
+#shBody .arc-hr .ch b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:700;color:var(--pro-strong)}
+#shBody .arc-hr .ch em{flex:none;font-style:normal;font-size:11px;color:var(--pro-muted)}
+#shBody .arc-hr .ch.no{color:var(--pro-muted);font-size:13px}
+#shBody .arc-hr small{display:block;font-size:12px;line-height:1.35;color:var(--pro-muted)}
+#shBody .arc-hr small.warn{color:var(--pro-text-2)}
+#shBody .arc-hr .go{color:var(--pro-muted-2,var(--pro-muted));font-size:18px;line-height:1}
+#shBody .arc-hc{flex:none;display:flex;width:24px;height:24px}
+#shBody .arc-hc>*{width:24px!important;height:24px!important;border-radius:0!important;background:none!important;box-shadow:none!important;border:0!important;padding:0!important}
+#shBody .arc-hc img{width:24px;height:24px;object-fit:contain}
+#shBody .arc-era{padding:12px 14px 6px;border-top:1px solid var(--pro-line);font-size:12px;font-weight:700;color:var(--pro-text-2);background:var(--pro-surface-2)}
+#shBody .arc-tr{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:44px;padding:5px 14px;border-top:1px solid var(--pro-line)}
+#shBody .arc-tr .nm{display:flex;flex-direction:column;gap:5px;min-width:0}
+#shBody .arc-tr .nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;color:var(--pro-text)}
+#shBody .arc-tr .nm i{display:block;height:4px;border-radius:2px;background:var(--pro-brand)}
+#shBody .arc-tr strong{font-size:16px;color:var(--pro-strong);font-variant-numeric:tabular-nums}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
