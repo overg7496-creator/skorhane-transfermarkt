@@ -59,8 +59,9 @@ def run(group):
 
 def main():
     os.chdir(ROOT)
+    sys.path.insert(0, str(ROOT))  # testlerin bir kısmı "tests." paket adıyla içe aktarır
     todo = groups()
-    workers = int(sys.argv[1]) if len(sys.argv) > 1 else (os.cpu_count() or 2) + 1
+    workers = int(sys.argv[1]) if len(sys.argv) > 1 else max(2, os.cpu_count() or 2)
     start, results, ci = time.time(), [], os.environ.get("GITHUB_ACTIONS") == "true"
     print(f"{sum(n for _, n in todo)} test, {len(todo)} parça, {workers} eşzamanlı işlem", flush=True)
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:

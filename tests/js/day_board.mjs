@@ -88,7 +88,7 @@ const out = {};
 // 2) Dakikalık hazırlık: yavaş kaynaklar dakikada en çok 1 Wikipedia sayfası + 2 OpenLigaDB ligi
 setNow("2026-12-22T09:00:00Z");
 { const max = { wiki: 0, oldb: 0, sub: 0 };
-  for (let i = 0; i < 26; i++) { const a = net.calls.length; perCall.length = 0; await T.boardPump(env); await settle(); const c = net.calls.slice(a); max.wiki = Math.max(max.wiki, c.filter(x => x.startsWith("en.wikipedia")).length); max.oldb = Math.max(max.oldb, c.filter(x => x.startsWith("api.openligadb")).length); max.sub = Math.max(max.sub, ...perCall.map(x => x[1])); tick(60e3); }
+  for (let i = 0; i < 26; i++) { const a = net.calls.length; perCall.length = 0; await T.boardPump(env); await settle(); const c = net.calls.slice(a); max.wiki = Math.max(max.wiki, c.filter(x => x.startsWith("en.wikipedia") && x.includes("title=")).length); max.arc = Math.max(max.arc || 0, c.filter(x => x.startsWith("en.wikipedia") && !x.includes("title=")).length); max.oldb = Math.max(max.oldb, c.filter(x => x.startsWith("api.openligadb")).length); max.sub = Math.max(max.sub, ...perCall.map(x => x[1])); tick(60e3); }
   const st = (await get("/board-status?date=2026-12-22")).j; out.pump = { ...max, quota: ["openligadb", "wikipedia", "espn", "pitchapi"].map(k => (T.quotaTotals()[k] || 0) > 0), statusJobs: st.slow.jobs.length, cup: st.slow.jobs.find(j => j.k === "w:tur.cup"), day: [st.day.matches, st.day.leagues, st.day.bySource] }; }
 
 // 3) 22 Aralık: Türkiye Kupası beşinci tur ilk günü

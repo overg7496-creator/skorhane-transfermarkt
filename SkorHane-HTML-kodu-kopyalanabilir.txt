@@ -639,8 +639,7 @@ body.drawer-open{overflow:hidden}
 
 .iddaa-picker-source{border:1px solid var(--line,#2a3140);border-radius:12px;padding:8px 10px;margin:0 0 10px;display:flex;flex-direction:column;gap:2px}.iddaa-picker-source small{opacity:.75;font-size:11.5px;line-height:1.35}.iddaa-picker-tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.iddaa-picker-tabs .iddaa-picker-tab{flex:0 0 auto;white-space:nowrap}
 
-.player-transfer-route>.ptr-club{color:inherit}.ptr-club{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}.ptr-club b{min-width:0;overflow-wrap:anywhere}#shBody .player-transfer-fee.none{color:var(--mut,#91a096)}body.light #shBody .player-transfer-fee.none{color:#5b6875}.player-transfer-fee.none{font-size:11px;opacity:1;font-weight:500;text-align:right;max-width:92px;line-height:1.25}.loan-tag{font-style:normal;font-size:10.5px;font-weight:700;border:1px solid var(--line,#2a3140);border-radius:999px;padding:1px 6px;margin-left:4px;opacity:.85}
-.lh2-conflict{font-size:11.5px;line-height:1.35;margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:rgba(240,180,60,.12);border:1px solid rgba(240,180,60,.35);color:inherit}</style>
+.player-transfer-route>.ptr-club{color:inherit}.ptr-club{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}.ptr-club b{min-width:0;overflow-wrap:anywhere}#shBody .player-transfer-fee.none{color:var(--mut,#91a096)}body.light #shBody .player-transfer-fee.none{color:#5b6875}.player-transfer-fee.none{font-size:11px;opacity:1;font-weight:500;text-align:right;max-width:92px;line-height:1.25}.loan-tag{font-style:normal;font-size:10.5px;font-weight:700;border:1px solid var(--line,#2a3140);border-radius:999px;padding:1px 6px;margin-left:4px;opacity:.85}</style>
 <style id="iddaa-picker-visible-fix">
 .m{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:pointer}
 
@@ -1173,13 +1172,6 @@ html body #shBody .team-leader-row:first-child{background:linear-gradient(120deg
 html body #shBody .team-leader-value{font-size:22px;font-weight:800;color:#f4c542}
 </style>
 <style id="skorhane-league-v2">
-.lh2{display:grid;gap:10px;padding:2px 0 10px}
-.lh2-card{background:#0f1a14;border:1px solid #ffffff12;border-radius:20px;padding:14px;position:relative;overflow:hidden}
-.lh2-card header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}.lh2-card header b{font-size:20px;font-weight:800;letter-spacing:-.01em;color:#fff}.lh2-card header small{color:#8ea297;font-size:11px}
-.lh2-champ{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:linear-gradient(120deg,#33290c,#142019);border:1px solid #f4c54244}
-.lh2-champ .avt{width:46px;height:46px;flex:none}.lh2-champ div{flex:1;min-width:0}.lh2-champ small{display:block;font-size:10px;letter-spacing:.14em;color:#f4c542}.lh2-champ b{display:block;font-size:17px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lh2-cup{font-size:22px}.lh2-champ.none{color:#8ea297;font-size:13px}
-.lh2-rest{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.lh2-podium{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;background:#0a120d;border:1px solid #ffffff10;min-width:0}.lh2-podium .avt{width:28px;height:28px;flex:none}.lh2-podium span{font-size:12.5px;color:#d7e4db;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lh2-podium i{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--m);color:#14110a;font-size:10px;font-weight:800;margin-right:6px}
 .ld2-first{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:linear-gradient(120deg,#33290c,#142019);border:1px solid #f4c54255;margin-bottom:8px;cursor:pointer;position:relative}
 .ld2-first .avw,.ld2-first .avt{width:54px;height:54px;flex:none}.ld2-crown{position:absolute;top:-6px;left:-6px;width:22px;height:22px;border-radius:50%;background:#f4c542;color:#14110a;font-weight:800;font-size:12px;display:grid;place-items:center}
 .ld2-name{flex:1;min-width:0}.ld2-name b{display:block;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ld2-name small{display:block;font-size:11.5px;color:#8ea297;margin-top:2px}
@@ -7923,7 +7915,7 @@ function ptRows(model,i,mode){
 const ptForm=f=>'<span class="ptf">'+f.map(x=>'<i class="'+(x[0]==='G'?'rsw':x[0]==='B'?'rsd':'rsl')+'" title="'+esc((x[4]?'Ev: ':'Dep: ')+x[1]+' '+x[2]+(x[3]?' · '+x[3]:''))+'">'+x[0]+'</i>').join('')+'</span>';
 function ptInner(key){
   const m=PT_MODELS.get(key);if(!m)return '';const ready=!!(m.split&&m.split.some(Boolean)),dated=ready&&m.split.some(s=>s&&[...s.values()].some(x=>x.f.length));let mode=PT_MODES[key]||'g';if((mode!=='g'&&!ready)||(mode==='f'&&!dated))mode='g';
-  const seg='<div class="pt-seg" role="tablist" aria-label="Puan durumu görünümü">'+PT_TABS.map(([k,l])=>{const off=k!=='g'&&(!ready||(k==='f'&&!dated));return '<button type="button" role="tab" data-pt="'+esc(key)+'|'+k+'" aria-selected="'+(mode===k)+'" class="'+(mode===k?'on':'')+(off?' off':'')+'"'+(off?' aria-disabled="true"':'')+'>'+l+'</button>'}).join('')+'</div>';
+  const seg='<div class="pt-seg" role="tablist" aria-label="Puan durumu görünümü">'+PT_TABS.map(([k,l])=>{const off=k!=='g'&&(!ready||(k==='f'&&!dated));return '<button type="button" role="tab" data-ptv="'+esc(key)+'|'+k+'" aria-selected="'+(mode===k)+'" class="'+(mode===k?'on':'')+(off?' off':'')+'"'+(off?' aria-disabled="true"':'')+'>'+l+'</button>'}).join('')+'</div>';
   const why=ready?(dated?'':'Maç tarihleri kaynakta yayımlanmadığı için form gösterilemiyor.'):m.loading?'İç saha, deplasman ve form hesaplanıyor…':m.note||'';
   const me=(Array.isArray(m.me)?m.me:[m.me]).filter(Boolean),zones=new Map();
   const body=m.tables.map((t,i)=>{
@@ -7939,7 +7931,7 @@ function ptInner(key){
 }
 function ptBox(key,model){PT_MODELS.set(key,{...(PT_MODELS.get(key)||{}),...model});if(PT_MODELS.size>40)PT_MODELS.delete(PT_MODELS.keys().next().value);return '<div class="pt-box" data-ptbox="'+esc(key)+'">'+ptInner(key)+'</div>'}
 function ptRefresh(key){document.querySelectorAll('[data-ptbox]').forEach(el=>{if(el.dataset.ptbox===key)el.innerHTML=ptInner(key)})}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-pt]');if(!b)return;e.stopPropagation();const i=b.dataset.pt.lastIndexOf('|'),key=b.dataset.pt.slice(0,i),mode=b.dataset.pt.slice(i+1);if(b.classList.contains('off')){return}PT_MODES[key]=mode;ptRefresh(key)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ptv]');if(!b)return;e.stopPropagation();const i=b.dataset.ptv.lastIndexOf('|'),key=b.dataset.ptv.slice(0,i),mode=b.dataset.ptv.slice(i+1);if(b.classList.contains('off')){return}PT_MODES[key]=mode;ptRefresh(key)},true);
 // Maç listesinden iç saha/deplasman/form. fx: [{h,a,hs,as,d,id}] (h/a takım anahtarı). Tabloyla uyuşmayan (eksik) sonuçtan görünüm üretilmez.
 function ptSplit(table,fx,opt){
   const S=new Map(),get=k=>{let s=S.get(k);if(!s)S.set(k,s={h:[0,0,0,0,0,0],a:[0,0,0,0,0,0],f:[]});return s},keys=new Set(table.rows.map(r=>ptKey(r.team))),dated=fx.length>0&&fx.filter(x=>x.d).length>=fx.length*.97;
@@ -16591,7 +16583,6 @@ body.light #shBody .arc-tt i.rsw{color:#15803d}body.light #shBody .arc-tt i.rsl{
 #shBody .arc-mx th .avt{width:22px;height:22px;margin:0 auto;background:none;border:0;box-shadow:none}#shBody .arc-mx th .avt img{width:100%;height:100%;object-fit:contain}#shBody .arc-mx th em{font-style:normal;color:var(--pro-muted);font-size:11px}
 #shBody .arc-mx td.x{background:var(--pro-surface-2)}#shBody .arc-mx i.rsw{color:#22c55e}#shBody .arc-mx i.rsl{color:#f43f5e}#shBody .arc-mx i.rsd{color:var(--pro-text-2)}
 body.light #shBody .arc-mx i.rsw{color:#15803d}body.light #shBody .arc-mx i.rsl{color:#b91c1c}
-#shBody .lh2-card[data-lhist-season]{cursor:pointer}#shBody .lh2-king{padding:0 14px 12px;color:var(--pro-muted);font-size:12px}
 
 /* Tarihçe */
 #shBody .arc-hr{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:56px;padding:9px 12px 9px 14px;border:0;border-top:1px solid var(--pro-line);border-radius:0;background:none;color:var(--pro-text);text-align:left;font-family:inherit}

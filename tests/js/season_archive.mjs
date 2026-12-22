@@ -50,6 +50,8 @@ o.s09 = await get("/season-archive?code=tur.1&season=2009").then(r => [r.status,
 // Eski adresler geçmiş sezonda arşivi kullanır.
 const tm = (await get("/tm-league-data?code=tur.1&season=2015")).j, st = (await get("/standings?league=tur.1&season=2015")).j, fx = (await get("/pitch-fixtures?code=tur.1&season=2015")).j, lg = (await get("/league?code=tur.1&season=2015")).j, hist = (await get("/league-history?code=tur.1")).j;
 o.old = { tm: tm && Object.keys(tm).slice(0, 8), st: JSON.stringify(st || {}).length, zero: /"points":0,/.test(JSON.stringify(st || {})), fx: fx && (fx.fixtures || []).length, lg: lg && [(lg.tables || []).length, (lg.fixtures || []).length], hist: hist && [hist.archive, hist.seasons.length, hist.seasons[0].champion.name, hist.seasons[0].topScorer] };
+// Ekran testi bu yanıtları kullanır
+o.sample = { season: s15, list: (await get("/season-list?code=tur.1")).j, history: hist };
 // Boş gelen sayfa dolu kaydı ezmez: 2025/26 yeniden istenir.
 pages.set(title(2025), "{{Infobox football league season\n| season = 2025–26\n}}\n"); const { default: _d } = W; o.keep = (await get("/season-archive?code=tur.1&season=2025")).j.m.length;
 // Şampiyon alanı biçimleri

@@ -4,7 +4,9 @@ Kök nedenler: eski sezonun gol kralları yalnız bugünkü oyuncuların tablosu
 ESPN Süper Lig 2010/11 tablosunda herkese 0 puan veriyordu, fikstür 2022 öncesinde hiç yoktu.
 """
 import json
+import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -116,6 +118,44 @@ class SeasonScreenTests(unittest.TestCase):
         self.assertEqual(h["top"], ["Galatasaray 16", "Fenerbahçe 7"])
         self.assertEqual(h["eras"], ["2020'ler", "2010'lar", "2000'ler"])
         self.assertEqual(self.o["past"], [True, False])
+
+
+class SeasonBrowserTests(unittest.TestCase):
+    """Masaüstü Chromium'da dokunmatik benzetim; gerçek Android cihaz değildir."""
+
+    @classmethod
+    def setUpClass(cls):
+        sample = run("season_archive.mjs", str(ROOT / "SkorHane-Worker.js"))["sample"]
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "ornek.json")
+            Path(f).write_text(json.dumps(sample), encoding="utf-8")
+            cls.o = run("season_ui.js", str(ROOT / "public/index.html"), f)
+
+    def test_all_widths_and_themes(self):
+        self.assertEqual([(r["w"], r["theme"]) for r in self.o], [(360, "dark"), (390, "light"), (412, "dark"), (430, "light")])
+        for r in self.o:
+            self.assertEqual((r["errors"], r["bad"]), ([], []), r["w"])
+            self.assertEqual(r["tabs"], ["Özet", "Maçlar", "Puan Durumu", "İstatistikler", "En İyi Oyuncular", "Tarihçe"])
+            self.assertEqual(r["seasonReqs"], ["/season-archive"])    # sezonun tamamı tek istekle açılır
+            self.assertIn("Kaynak: Wikipedia", r["overview"])
+            self.assertEqual((r["history"], r["opened"], r["openReqs"]), (16, [2012, "ozet"], 1))
+            self.assertTrue(r["playerTab"])
+
+    def test_standings_views_differ_and_sum_up(self):
+        for r in self.o:
+            cells = {k: [x.split("|") for x in r[k]] for k in ("general", "h", "a", "f")}
+            self.assertEqual([len(v) for v in cells.values()], [6, 6, 6, 6])
+            total = {c[1]: int(c[2]) for c in cells["general"]}
+            for c in cells["h"]:
+                away = next(x for x in cells["a"] if x[1] == c[1])
+                self.assertEqual(int(c[2]) + int(away[2]), total[c[1]])
+            self.assertTrue(all(len(c[2].split()) == 5 for c in cells["f"]))
+
+    def test_matches_open_on_the_last_week(self):
+        for r in self.o:
+            self.assertTrue(r["week"][0].startswith("10. Hafta"), r["week"])
+            self.assertEqual(r["week"][1:], [11, 3])
+            self.assertEqual(r["leaders"][0], "1 MJ Mário Jardel Galatasaray 22")
 
 
 if __name__ == "__main__":

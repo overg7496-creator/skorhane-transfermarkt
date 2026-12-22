@@ -47,6 +47,7 @@ class DayBoardTests(unittest.TestCase):
     def test_minute_job_budget(self):
         p = self.r["pump"]
         self.assertLessEqual(p["wiki"], 1)
+        self.assertLessEqual(p["arc"], 3)                    # sezon arşivi (madde 10) kendi nesnesinde, dakikada en çok üç istek
         self.assertLessEqual(p["oldb"], 2)
         self.assertLessEqual(p["sub"], 45)                   # nesne başına alt istek (sınır 50)
         self.assertEqual(p["quota"], [True] * 4)             # dört kaynak da merkezî kotada sayılır
