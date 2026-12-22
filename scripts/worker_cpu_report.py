@@ -90,6 +90,28 @@ def durable(now):
     return out + [""]
 
 
+def durable_detail(now):
+    """Nesne nesne ve saat saat etkin süre / satır: hangi nesnenin hakkı tükettiği görülür (adlar koddaki sabit adlardır, kişisel veri değildir)."""
+    day = now.replace(hour=0, minute=0, second=0)
+    v = {"a": ACCOUNT, "f": day.isoformat().replace("+00:00", "Z"), "t": now.isoformat().replace("+00:00", "Z")}
+    intro, err = post("https://api.cloudflare.com/client/v4/graphql", {"query": '{__type(name:"AccountDurableObjectsPeriodicGroupsDimensions"){fields{name}}}'})
+    dims = [f["name"] for f in ((intro or {}).get("data") or {}).get("__type", {}).get("fields", [])] if intro and (intro.get("data") or {}).get("__type") else []
+    out = ["## Merkez nesneleri: nesne ve saat dökümü (bugün)", "", "Alanlar: " + ", ".join(dims or [err or "okunamadı"]), ""]
+    who = "name" if "name" in dims else "objectName" if "objectName" in dims else "objectId"
+    for title, dim, top in (("nesne", who, 45), ("saat (UTC)", "datetimeHour", 30)):
+        text = "query($a:string!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){durableObjectsPeriodicGroups(limit:1000,filter:{datetime_geq:$f,datetime_leq:$t}){sum{activeTime duration cpuTime rowsRead rowsWritten subrequests} dimensions{" + dim + "}}}}}"
+        data, e2 = post("https://api.cloudflare.com/client/v4/graphql", {"query": text, "variables": v})
+        if e2 or (data and data.get("errors")):
+            out += [f"{title}: sorgu hatası " + (e2 or json.dumps(data["errors"])[:300]), ""]; continue
+        rows = data["data"]["viewer"]["accounts"][0]["durableObjectsPeriodicGroups"]
+        rows.sort(key=(lambda r: str(r["dimensions"][dim])) if dim == "datetimeHour" else (lambda r: -(r["sum"]["activeTime"] or 0)))
+        out += [f"| {title} | etkin sn | GB-sn | işlemci sn | okunan satır | yazılan satır | alt istek |", "|---|---|---|---|---|---|---|"]
+        for r in rows[:top]:
+            x = r["sum"]; out.append(f"| {r['dimensions'][dim]} | {(x['activeTime'] or 0)/1e6:.0f} | {x['duration'] or 0:.0f} | {(x['cpuTime'] or 0)/1e6:.1f} | {x['rowsRead']} | {x['rowsWritten']} | {x['subrequests']} |")
+        out.append("")
+    return out
+
+
 def telemetry(now):
     base = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/workers/observability/telemetry/query"
     to = int(now.timestamp() * 1000)
@@ -149,7 +171,7 @@ def main():
     if not TOKEN or not ACCOUNT:
         print("CF_TOKEN / CF_ACCOUNT yok"); return 1
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    lines = graphql(now, None) + [""] + durable(now) + telemetry(now)
+    lines = graphql(now, None) + [""] + durable(now) + durable_detail(now) + ([] if os.environ.get("ONLY_DO") == "1" else telemetry(now))
     lines += ["", "Ücretsiz plan sınırı: Worker çağrısı başına 10 ms CPU, 50 alt istek; merkez nesnesinde çağrı başına 30 sn CPU. Workers Logs ücretsiz: günde 0,5 GB, 7 gün saklama."]
     text = "\n".join(lines)
     print(text)
