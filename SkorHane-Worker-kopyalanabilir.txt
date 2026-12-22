@@ -1081,7 +1081,6 @@ async function pitchTurkeyFirstLeagueFixturesForDay(env,date){
 // vardır ve alınamayan lig için son başarılı liste gösterilir.
 const SB_BUDGET = 42;           // /fixtures parçası başına en fazla ESPN skor tablosu isteği (40 lig + 2 yedek; ek kaynaklarla <50)
 const SB_LAST = new Map();      // lig+gün -> son başarılı liste (yedek)
-const SB_MODE = new Map();      // gün -> 'day' (ESPN tarih aralığını reddettiyse o gün için tek gün biçimi)
 const SB_LIVE = ["1H","2H","HT","BT","ET","P","LIVE","INT","SUSP"], SB_DONE = ["FT","AET","PEN","AWD","WO","CANC","ABD","PST"];
 function scoreboardTtl(list, date, todayTR) {
   const rows = Array.isArray(list) ? list : [];
@@ -1095,6 +1094,17 @@ function scoreboardTtl(list, date, todayTR) {
   if (date < todayTR) return rows.length ? 21600 : 21600;
   return rows.length ? 600 : 900;                                  // hepsi bitti / o gün maç yok
 }
+// ESPN tarih biçimi (22 Ara 2026, kök neden): "20261201-20261231" gibi ARALIKLAR artık bütün liglerde HTTP 400 ile reddediliyor;
+// tek gün (YYYYAAGG), ay (YYYYAA) ve yıl (YYYY) çalışıyor. Reddedilen aralık yüzünden sezon fikstürü (Premier Lig 2012/13'te 380
+// yerine 15 maç), ESPN kadro yedeği ve yedek gün listesi sessizce boş kalıyordu. ESPN'in günü New York saatiyle kesilir
+// (6 ligde 117 maçla ölçüldü: gün başından +4,0 ile +28,0 saat arası).
+function espnUsDay(ms) {
+  const t = new Date(ms), y = t.getUTCFullYear(), sun = (m, n) => { const d = new Date(Date.UTC(y, m, 1)); return Date.UTC(y, m, 1 + (7 - d.getUTCDay()) % 7 + 7 * (n - 1)); };
+  const summer = ms >= sun(2, 2) + 7 * 3600e3 && ms < sun(10, 1) + 6 * 3600e3;       // ABD yaz saati: Mart'ın 2. pazarı – Kasım'ın 1. pazarı
+  return new Date(ms - (summer ? 4 : 5) * 3600e3).toISOString().slice(0, 10).replace(/-/g, "");
+}
+// İstanbul gecesi (00.00–07.00) başlayan maçlar ESPN'in bir önceki gününe düşer: bu bölgelerde önceki gün de istenir.
+const SB_LATE = /^(?:usa|mex|can|arg|bra|chi|col|per|uru|par|ecu|ven|bol|crc|gua|hon|slv|jam|por|conmebol|concacaf|fifa|club)\./;
 async function scoreboardFetch(code, dates, budget) {
   // Tek ESPN skor tablosu isteği; 5xx'te bütçe varsa yalnızca bir kez yedek sunucu denenir. 404 = o gün/lig yok.
   const hosts = [SITE, SITE.replace("//site.api.espn.com/", "//site.web.api.espn.com/")];
@@ -1118,15 +1128,12 @@ async function scoreboardFetch(code, dates, budget) {
   throw last || new Error("ESPN yanıt vermedi");
 }
 async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null) {
-  // ESPN günleri ABD saatine göre keser: önceki ve sonraki günü de alıp İstanbul gününe göre süzüyoruz.
-  // Aralık reddedilirse (HTTP 400) yalnızca o günü isteriz.
+  // ESPN günleri New York saatiyle keser (espnUsDay): o gün istenir, gece maçı olabilen bölgelerde önceki gün de eklenir ve sonuç
+  // İstanbul gününe göre süzülür.
   const slice = Array.isArray(leagueList) ? leagueList : LEAGUES.slice(part * partSize, (part + 1) * partSize);
   if (!slice.length) return [];
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  // Madde 1.a (21 Ara, CPU): İstanbul günü D, ABD saatiyle (UTC-5…-8) D-1 13:00–16:00 ile D 13:00–16:00 arasına düşer; ESPN'in
-  // "yarın" günü (D+1) hiçbir zaman İstanbul'un D gününe ait maç içermez. Üç gün yerine iki gün istenir: yanıt ~%33 küçülür,
-  // ayrıştırma CPU'su azalır, süzme sonucu aynı kalır (istDay(...) === date).
-  const rangeMode = addDays(date, -1).replace(/-/g, "") + "-" + date.replace(/-/g, ""), dayMode = date.replace(/-/g, "");
+  const usDay = espnUsDay(Date.parse(date + "T20:30:00Z")), usPrev = espnUsDay(Date.parse(date + "T00:00:00Z"));
   const budget = { left: SB_BUDGET, pending: slice.length };
   let failedLeagues = 0, staleLeagues = 0; const failReasons = {}, failedCodes = [];
   const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
@@ -1138,22 +1145,16 @@ async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null)
       const res = await cached(key, async () => {
         let j;
         const emptyTtl = date < todayTR ? 21600 : 900;
-        // ESPN bazı günlerde tarih aralığını (dün-bugün-yarın) 400 ile reddediyor. İlk reddedişte o gün için
-        // tek gün biçimine kalıcı geçilir; böylece her lig iki istek harcamaz (bütçe tükenip ligler boş kalıyordu).
-        const tryMode = async (mode) => scoreboardFetch(code, mode === "day" ? dayMode : rangeMode, budget);
-        let mode = SB_MODE.get(date) || "range";
-        try { j = await tryMode(mode); }
-        catch (e) {
-          if (e && e.status === 404) return { body: [], ttl: emptyTtl };
-          if (e && e.status === 400 && mode === "range") {
-            SB_MODE.set(date, "day"); if (SB_MODE.size > 60) SB_MODE.delete(SB_MODE.keys().next().value);
-            try { j = await tryMode("day"); }
-            catch (e2) { if (e2 && (e2.status === 404 || e2.status === 400)) return { body: [], ttl: emptyTtl }; throw e2; }
-          } else if (e && e.status === 400) return { body: [], ttl: emptyTtl };
-          else throw e;
+        try { j = await scoreboardFetch(code, usDay, budget); }
+        catch (e) { if (e && (e.status === 404 || e.status === 400)) return { body: [], ttl: emptyTtl }; throw e; }
+        // Önceki gün yalnız bütçe yetiyorsa istenir; alınamazsa o günün listesi yine de gösterilir ama kısa süre saklanır.
+        let prevMissing = false;
+        if (SB_LATE.test(code)) {
+          if (budget.left > budget.pending) { try { const p = await scoreboardFetch(code, usPrev, budget), seen = new Set((j.events || []).map(e => String(e.id))); j = { ...j, events: [...(p.events || []).filter(e => !seen.has(String(e.id))), ...(j.events || [])] }; } catch (e) { prevMissing = !(e && (e.status === 404 || e.status === 400)); } }
+          else prevMissing = true;
         }
         const list = parse(code, j);
-        return { body: list, ttl: quotaTtl("espn", scoreboardTtl(list, date, todayTR)) };
+        return { body: list, ttl: quotaTtl("espn", prevMissing ? Math.min(120, scoreboardTtl(list, date, todayTR)) : scoreboardTtl(list, date, todayTR)) };
       });
       if (res.state === "STALE") { staleLeagues++; return markListStale(res.body, (SB_LAST.get(lastKey) || {}).at); }
       SB_LAST.set(lastKey, { at: Date.now(), list: res.body });
@@ -1173,8 +1174,6 @@ async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null)
     .sort((a, b) => (b.live - a.live) || (a.i - b.i));
   const results = new Array(slice.length);
   let cursor = 0;
-  // Gün biçimi henüz bilinmiyorsa önce tek ligle yokla (paralel isteklerin hepsi reddedilen biçimle başlamasın).
-  if (!SB_MODE.has(date) && order.length) { results[order[0].i] = await loadLeague(order[0].code); cursor = 1; }
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (cursor < order.length) { const it = order[cursor++]; results[it.i] = await loadLeague(it.code); }
   }));
@@ -2674,11 +2673,9 @@ function seasonStartYear() {
   const now = new Date(Date.now() + 3 * 3600e3);
   return now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
 }
+// Sezonun 12 ayı (Temmuz–Haziran), ESPN'in kabul ettiği YYYYAA biçiminde.
 function seasonMonths(year) {
-  return Array.from({ length: 12 }, (_, i) => {
-    const from = new Date(Date.UTC(year, 6 + i, 1)), to = new Date(Date.UTC(year, 7 + i, 0));
-    return [from.toISOString().slice(0, 10).replace(/-/g, ""), to.toISOString().slice(0, 10).replace(/-/g, "")];
-  });
+  return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(year, 6 + i, 1)).toISOString().slice(0, 7).replace("-", ""));
 }
 const TSDB_LEAGUE_IDS = {
   "eng.1": "4328", "esp.1": "4335", "ger.1": "4331", "ita.1": "4332", "fra.1": "4334",
@@ -4099,7 +4096,7 @@ async function footballDataLeagueLeaders(env, code, year, kind) {
 }
 async function leagueFixtures(env, code, year) {
   const espnFixtures = async () => {
-    const per = await Promise.allSettled(seasonMonths(year).map(([from, to]) => getJSON(SITE + code + "/scoreboard?dates=" + from + "-" + to + "&limit=1000")));
+    const per = await Promise.allSettled(seasonMonths(year).map(month => getJSON(SITE + code + "/scoreboard?dates=" + month + "&limit=500")));
     const events = new Map(); let ok = 0;
     for (const result of per) if (result.status === "fulfilled") {
       ok++;
@@ -5577,10 +5574,10 @@ async function espnMatchSpecificLineups(code, home, away, date) {
   if (!META[code] || !home || !away) return [];
   const day = String(date || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
-  const start = addDays(day, -1).replace(/-/g, ""), end = addDays(day, 1).replace(/-/g, "");
+  const kick = Date.parse(date), usDay = espnUsDay(Number.isFinite(kick) ? kick : Date.parse(day + "T15:00:00Z"));
   let board;
   try {
-    board = await cached("pitch:espn-lineup-board:" + code + ":" + day, async () => ({ body: await getJSON(SITE + code + "/scoreboard?dates=" + start + "-" + end + "&limit=100"), ttl: 900 }));
+    board = await cached("pitch:espn-lineup-board:v2:" + code + ":" + usDay, async () => ({ body: await getJSON(SITE + code + "/scoreboard?dates=" + usDay + "&limit=100"), ttl: 900 }));
   } catch (_) { return []; }
   const targetTime = Date.parse(date);
   const candidates = (board.body && board.body.events || []).filter(event => {
@@ -5846,9 +5843,8 @@ async function footballDataMatchDetail(env, id) {
   // If the schedule provider omits lineups, use ESPN's event details when the same fixture is available.
   if (!match.lineups.length && code && match.fixture.date) {
     try {
-      const day = String(match.fixture.date).slice(0, 10), range = addDays(day, -1).replace(/-/g, "") + "-" + addDays(day, 1).replace(/-/g, "");
-      const board = await getJSON(SITE + code + "/scoreboard?dates=" + range + "&limit=100");
-      const targetTime = Date.parse(match.fixture.date), events = (board.events || []).filter(e => {
+      const targetTime = Date.parse(match.fixture.date), board = await getJSON(SITE + code + "/scoreboard?dates=" + espnUsDay(targetTime) + "&limit=100");
+      const events = (board.events || []).filter(e => {
         const c = e.competitions && e.competitions[0], home = c && c.competitors && c.competitors.find(t => t.homeAway === "home"), away = c && c.competitors && c.competitors.find(t => t.homeAway === "away");
         return home && away && nameLike(home.team.displayName || home.team.name, match.teams.home.name) && nameLike(away.team.displayName || away.team.name, match.teams.away.name);
       }).sort((a, b) => Math.abs(Date.parse(a.date) - targetTime) - Math.abs(Date.parse(b.date) - targetTime));
@@ -18440,31 +18436,36 @@ function bdWikiScore(raw) {
 // Sayfanın bütün maç kutuları → sade satırlar. Yarım/boş kutular (takımı ya da tarihi yazılmamış) atlanır.
 function bdWikiRows(text, code, title, zone, year) {
   const src = String(text || "").replace(/<!--[\s\S]*?-->/g, ""), out = [], seen = new Map(), last = /\d{4}[–-]\d{2}/.test(title) ? year + 1 : year;
-  const re = /^(={2,5})\s*(.*?)\s*\1\s*$|\{\{\s*foot\s?ball\s?box(?:\s+collapsible)?\s*(?=[|\n])/gim, heads = []; let m;
+  const re = /^(={2,5})\s*(.*?)\s*\1\s*$|\{\{\s*foot\s?ball\s?box(?:\s+collapsible)?\s*(?=[|\n])|\{\{\s*OneLegResult\s*(?=\|)|'''\s*(\d{1,2} [A-Z][a-z]+ \d{4})\s*'''/gim, heads = [], legs = []; let m, legDay = "";
   while ((m = re.exec(src))) {
-    if (m[1]) { // "Matches", "Seeding" gibi ara başlıklar turun adını silmez
+    if (m[3]) { legDay = m[3]; continue; } // {{OneLegResult}} tablolarında gün ara satırda yazar (Çekya Kupası)
+    if (m[1]) { legDay = ""; // "Matches", "Seeding" gibi ara başlıklar turun adını silmez
       const h = wikiTextClean(m[2]); if (/^(matches|summary|results|seedings?|upsets|bracket|competition schedule|national stage|knockout stage|fixtures)$/i.test(h)) continue;
       heads.length = Math.max(0, m[1].length - 2); heads[m[1].length - 2] = h; continue;
     }
     let depth = 1, end = m.index + 2; // eşleşen "}}"
     while (depth && end < src.length) { const two = src.slice(end, end + 2); if (two === "{{") { depth++; end += 2; } else if (two === "}}") { depth--; end += 2; } else end++; }
-    const f = {}; let d = 0, cur = "", body = src.slice(m.index + m[0].length, end - 2) + "|";
+    const f = {}, oneLeg = /OneLegResult/i.test(m[0]), pos = []; let d = 0, cur = "", body = src.slice(m.index + m[0].length, end - 2) + "|";
     for (let i = 0; i < body.length; i++) {
       const two = body.slice(i, i + 2);
       if (two === "[[" || two === "{{") { d++; cur += two; i++; } else if (two === "]]" || two === "}}") { d--; cur += two; i++; }
-      else if (body[i] === "|" && d <= 0) { const at = cur.indexOf("="); if (at > 0) { const k = cur.slice(0, at).trim().toLowerCase(); if (/^[a-z]+\d?$/.test(k)) f[k] = cur.slice(at + 1).trim(); } cur = ""; } else cur += body[i];
+      else if (body[i] === "|" && d <= 0) { pos.push(cur.trim()); const at = cur.indexOf("="); if (at > 0) { const k = cur.slice(0, at).trim().toLowerCase(); if (/^[a-z]+\d?$/.test(k)) f[k] = cur.slice(at + 1).trim(); } cur = ""; } else cur += body[i];
     }
     re.lastIndex = end;
+    if (oneLeg) { const [, h, , score, a] = pos, pso = /\{\{\s*(?:pso|penalties|pens?)\s*\|\s*([\d]+\s*[-–—−]\s*[\d]+)/i.exec(score || ""); // "|ev||skor|deplasman"; saat ve gol yok
+      Object.assign(f, { team1: h || "", team2: a || "", date: legDay, score: String(score || "").replace(/\{\{[^{}]*\}\}/g, " "), penaltyscore: pso ? pso[1] : "", aet: /\{\{\s*(?:aet|a\.e\.t)/i.test(score || "") ? "yes" : "" }); }
     const home = bdWikiTeam(f.team1 || ""), away = bdWikiTeam(f.team2 || ""), day = bdWikiDate(f.date || "", year, last);
     if (!home.name || !away.name || !day || /^(tbd|tba|winner|loser|bye)/i.test(home.name) || /^(tbd|tba|winner|loser|bye)/i.test(away.name)) continue;
     const at = bdWikiTime(f.time || "", day, zone), sc = bdWikiScore(f.score), pen = /(\d{1,2})\s*[-–—−]\s*(\d{1,2})/.exec(wikiTextClean(f.penaltyscore || ""));
     const hd = heads.filter(h => h && /round|final|stage|phase|group|matchday|last \d|play-?\s?off|leg \d|path/i.test(h)).map(h => bdRoundTR(h.replace(/\s*\((?:1\/\d+|[^)]*path)\)/i, "")));
     const g1 = bdWikiGoals(f.goals1), g2 = bdWikiGoals(f.goals2), full = sc.sc && g1.length === sc.sc[0] && g2.length === sc.sc[1];
-    const base = "w:" + code + ":" + year + ":" + (bdName(home.name).t.join("-") || "x") + ":" + (bdName(away.name).t.join("-") || "x"), n = (seen.get(base) || 0) + 1; seen.set(base, n);
-    out.push({ id: n > 1 ? base + ":" + n : base, c: code, t: at || day + "T09:00:00Z", d: day, u: at ? 0 : 1, h: home.name, a: away.name, l: [home.level, away.level], sc: sc.sc, st: sc.st,
+    const base = "w:" + code + ":" + year + ":" + (bdName(home.name).t.join("-") || "x") + ":" + (bdName(away.name).t.join("-") || "x"), n = oneLeg ? 1 : (seen.get(base) || 0) + 1; if (!oneLeg) seen.set(base, n);
+    (oneLeg ? legs : out).push({ id: n > 1 ? base + ":" + n : base, c: code, t: at || day + "T09:00:00Z", d: day, u: at ? 0 : 1, h: home.name, a: away.name, l: [home.level, away.level], sc: sc.sc, st: sc.st,
       et: sc.aet || /^(y|yes|true|1|aet|a\.e\.t)/i.test(wikiTextClean(f.aet || "")) ? 1 : 0, pn: pen ? [Number(pen[1]), Number(pen[2])] : null, r: hd.length > 1 && (/Grubu$/.test(hd[hd.length - 1]) || hd[hd.length - 1].includes(hd[hd.length - 2])) ? hd[hd.length - 1] : hd.slice(-2).join(" · "),
       g: full ? [g1, g2] : null, ref: wikiTextClean(f.referee || "").slice(0, 80), v: [wikiTextClean(f.stadium || ""), wikiTextClean(f.location || "")].map(x => x.slice(0, 80)), att: Number(wikiTextClean(f.attendance || "").replace(/[^\d]/g, "")) || null });
   }
+  // Özet tablosu ile maç kutusu aynı sayfada olabilir: kutusu olan maç bir daha eklenmez (aynı maç iki satır olmaz).
+  for (const x of legs) { const [, , , h, a] = x.id.split(":"), back = x.id.split(":").slice(0, 3).join(":") + ":" + a + ":" + h; if (!seen.has(x.id) && !seen.has(back)) { seen.set(x.id, 1); out.push(x); } }
   return out;
 }
 // ---------- Kaynak satırları → uygulama satırı ----------
@@ -19756,7 +19757,7 @@ const WORKER_DEF = {
         res=await cachedPersist(env,"awards:v2:"+key,async()=>{const b=await awardWinners(key).catch(e=>({available:false,message:"Wikidata sorgusu başarısız: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?86400:1800};});
       } else if (p === "/basketball-status") {
         const m=await boardAsk(env,BB_OBJ,{op:"status"},15e3).then(({text,stats,live,ms,...m})=>m,e=>({error:monSafeText(e&&e.message||e,160)}));
-        return json({...m,guard:BB_GUARD.until>Date.now()?BB_GUARD.error||"açık":""},200,{"Cache-Control":"public, max-age=20"});
+        return json({...m,keys:{sportscore:!!env.SPORTSCORE_KEY,bsd:!!env.BSD_API_KEY,highlightly:!!env.HIGHLIGHTLY_API_KEY},guard:BB_GUARD.until>Date.now()?BB_GUARD.error||"açık":""},200,{"Cache-Control":"public, max-age=20"});
       } else if (p === "/basketball") {
         // Madde 1 (22 Ara): liste basketbol merkezinden gelir (SportScore'un kesilen günleri tamamlanmış, ESPN ile birleşik, önceden hazır).
         // Merkez yanıt vermezse eski yol (bbLegacyList) çalışır.

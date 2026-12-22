@@ -174,8 +174,9 @@ empty:scoreboardTtl([],"2026-01-02","2026-01-02"),past:scoreboardTtl([m("FT",-9e
 
 
 class ScoreboardModeRegressionTests(unittest.TestCase):
-    def test_range_rejection_switches_whole_day_once(self):
-        # ESPN tarih aralığını 400 ile reddedince her lig 2 istek harcıyor, bütçe bitip ligler boş kalıyordu.
-        self.assertIn("const SB_MODE = new Map();", WORKER)
-        self.assertIn('SB_MODE.set(date, "day")', WORKER)
-        self.assertIn("if (!SB_MODE.has(date) && order.length) { results[order[0].i] = await loadLeague(order[0].code); cursor = 1; }", WORKER)
+    def test_date_ranges_are_never_sent(self):
+        # ESPN tarih aralığını 400 ile reddedince her lig 2 istek harcıyor, bütçe bitip ligler boş kalıyordu. 22 Ara 2026'dan beri
+        # aralık hiç kabul edilmiyor: tek gün/ay biçimi kullanılır (davranış testi: tests/test_dec22_espn_dates.py).
+        self.assertNotIn("rangeMode", WORKER)
+        self.assertNotIn("SB_MODE", WORKER)
+        self.assertIn("function espnUsDay(ms)", WORKER)
