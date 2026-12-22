@@ -61,7 +61,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
     def test_live_stat_routes_bypass_route_cache_and_do_not_cache_incomplete_batches(self):
         for token in (
             "pitch-leaders:v6:",
-            "pitch:stat-leaders-store:v2:",
+            "pitch:stat-leaders-store:v3:",
             "pitch:week-team:v19:",
             "pitch:team-stats:v17:",
             "Number(body&&body.failedMatches)>0?1:",
@@ -111,11 +111,11 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("clearPitchStatsRefreshIfIdle(my);renderLeague()", self.html)
         self.assertIn("pitchStatsRefresh", self.html)
 
-    def test_scouting_current_season_snapshot_is_short_lived_and_versioned(self):
-        self.assertIn("function scoutingSnapshotKey(code,season,metric){return ['v5'", self.html)
-        self.assertIn("function scoutingSnapshotMaxAge(season)", self.html)
-        self.assertIn("15*60*1000", self.html)
-        self.assertIn("Date.now()-savedAt<scoutingSnapshotMaxAge(season)", self.html)
+    def test_scouting_snapshot_is_versioned_and_only_shown_until_the_answer_arrives(self):
+        self.assertIn("SCOUT_SNAPSHOT_DB='skorhane-scouting-v4'", self.html)
+        self.assertIn("indexedDB.deleteDatabase('skorhane-scouting-v3')", self.html)          # eski tarama kayıtları silinir
+        self.assertIn("if(!scoutBusy(data.coverage))scoutSnapshotPut(path,data);", self.html)  # yarım veri saklanmaz
+        self.assertIn("const kept=await scoutSnapshotGet(path);", self.html)                   # saklanan sonuçtan sonra ağ yine sorulur
 
     def test_team_and_league_navigation_retries_transient_upstream_failures(self):
         self.assertIn("my.teamLoadRetryCount", self.html)

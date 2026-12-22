@@ -1,0 +1,34 @@
+// Madde 7 (22 Ara): Keşif Merkezi'nin bütün düğmeleri tarayıcıda (390 px) denenir. Her değişiklik TEK istek ve doğru adres üretir; depo
+// dolarken sade mesaj çıkar ve dolunca kaybolur; bağlantı hatası kendiliğinden yeniden denenir; saklanan sonuç bağlantısız açılır.
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844}});const pg=await ctx.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+const calls=[];let state='ready',fail=0;
+const mk=u=>{const q=u.searchParams,codes=q.get('codes')==='all'?['tur.1','eng.1','esp.1']:q.get('codes').split(','),off=Number(q.get('offset')||0),total=120;
+ const rows=Array.from({length:Math.min(50,total-off)},(_,i)=>({rank:off+i+1,id:'p_'+(off+i),name:'Oyuncu '+(off+i),code:codes[i%codes.length],team:'Takım',teams:['Takım'],teamLogo:'',value:q.get('per')==='p90'?0.91:90-off-i,apps:10,pos:'CB',age:24,marketValue:2e6,photo:'',tmId:''}));
+ const busy=state==='fill';
+ return {year:+q.get('season'),metric:q.get('metric'),per:q.get('per')||'total',total,pool:300,offset:off,limit:50,rows,coverage:{leagues:codes.length,ready:busy?0:codes.length,filling:busy?codes.length:0,waiting:0,empty:0,unavailable:0,completed:300,stored:busy?100:300,missing:busy?200:0,noStats:0},leagues:codes.map(c=>({code:c,state:busy?'filling':'ready',completed:100,stored:busy?33:100,noStats:0,players:40})),updatedAt:new Date().toISOString()}};
+await pg.route('**/*',r=>{const s=r.request().url();if(s.startsWith('file:')||s.startsWith('data:'))return r.continue();const u=new URL(s);const h={'access-control-allow-origin':'*'};
+ if(u.pathname==='/pitch-scout'){calls.push(u.search);if(fail>0){fail--;return r.fulfill({status:502,headers:h,contentType:'application/json',body:'{"error":"x"}'})}return r.fulfill({status:200,contentType:'application/json',headers:h,body:JSON.stringify(mk(u))})}
+ return r.fulfill({status:200,contentType:'application/json',headers:h,body:'{}'})});
+await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(500);await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove()});
+const out={};const last=()=>calls[calls.length-1],count=()=>calls.length;const wait=ms=>pg.waitForTimeout(ms);
+await pg.evaluate(()=>openScouting());await wait(500);out.open=[count(),last()];out.rows=await pg.evaluate(()=>document.querySelectorAll('.scx-row').length);
+await pg.click('[data-scout-show-more]');await wait(300);out.more=[last(),await pg.evaluate(()=>document.querySelectorAll('.scx-row').length),await pg.evaluate(()=>document.querySelector('[data-scout-show-more]')&&document.querySelector('[data-scout-show-more]').textContent)];
+await pg.click('[data-scout-group="hucum"]');await wait(100);let n=count();await pg.click('[data-scout-metric-chip="goals"]');await wait(400);out.metric=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-val').textContent)];
+n=count();await pg.click('[data-scout-per="p90"]');await wait(300);out.per=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-val').textContent)];
+await pg.click('[data-scx-dd="pos"]>summary');await wait(100);n=count();await pg.click('[data-scout-position="CB"]');await pg.click('[data-scout-position="LB"]');await wait(700);out.pos=[count()-n,last()];
+await pg.click('[data-scx-dd="lg"]>summary');await wait(100);n=count();await pg.click('[data-scout-preset="big5"]');await wait(300);out.big5=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-lgsplit').textContent.slice(0,60))];
+n=count();await pg.click('.sc-lglist [data-scout-lg="tur.1"]');await pg.click('.sc-lglist [data-scout-lg="ned.1"]');await wait(900);out.leagues=[count()-n,last()];
+n=count();await pg.fill('[data-scout-query]','osi');await wait(800);out.query=[count()-n,last()];await pg.fill('[data-scout-query]','');await wait(700);
+n=count();await pg.selectOption('[data-scout-filter="season"]','2023');await wait(300);out.season=[count()-n,last()];
+// doldurma mesajı
+state='fill';await pg.click('[data-scout-preset="tur"]');await wait(300);out.fillText=await pg.evaluate(()=>{const e=document.querySelector('.scx-fill');return e&&e.textContent});out.timerSet=await pg.evaluate(()=>!!cur.timer);
+state='ready';await pg.evaluate(()=>loadScouting(cur,{silent:true}));await wait(300);out.fillGone=await pg.evaluate(()=>!document.querySelector('.scx-fill')&&!document.querySelector('.scx-note.warn'));out.noTimer=await pg.evaluate(()=>{const c=cur.coverage;return c.filling+c.waiting===0});
+// gerçekten eksik veri: yalnız o zaman uyarı
+out.warn=await pg.evaluate(()=>{const keep=cur.leagueState;cur.leagueState=new Map([['tur.1',{code:'tur.1',state:'ready',completed:100,stored:80,noStats:20,players:5}],['lva.1',{code:'lva.1',state:'noseason',completed:0,stored:0,noStats:0,players:0}]]);renderScouting();const t=[...document.querySelectorAll('.scx-note.warn')].map(e=>e.textContent);cur.leagueState=keep;renderScouting();return t});
+// hata: iki kez 502, üçüncüde başarı
+fail=2;n=count();await pg.evaluate(()=>{cur.rows=[];cur.season=2022;loadScouting(cur)});await wait(8500);out.retry=[count()-n,await pg.evaluate(()=>[cur.error,cur.rows.length])];
+// çevrimdışı: saklanan sonuç anında açılır
+fail=99;await pg.evaluate(()=>openScouting());await wait(400);out.offline=await pg.evaluate(()=>[cur.rows.length,document.querySelectorAll('.scx-row').length,cur.error]);
+out.errs=errs;out.text=await pg.evaluate(()=>/PitchAPI isteği|[Tt]arama|[Kk]ısmi|sağlayıcı eşleşmesi|undefined|NaN|\[object/.test(document.querySelector('#shBody').textContent));
+console.log(JSON.stringify(out));await b.close();})();

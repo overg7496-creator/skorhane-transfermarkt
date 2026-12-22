@@ -21,6 +21,8 @@ const {chromium}=require('playwright');
       hubUefa:()=>{window.loadHubData=()=>{};hideSheet();openHub('uefa');cur.data={available:true,asOf:'2026-12-01',associations:Array.from({length:30},(_,i)=>({rank:i+1,name:'Turkey',points:50-i})),clubs:Array.from({length:30},(_,i)=>({rank:i+1,name:'Galatasaray',country:'Turkey',points:80-i}))};renderHub();return '#shBody .hub-tabs';},
       search:()=>{hideSheet();openSearch();return '#pst .search-type-grid';},
     };
+    // Geçiş animasyonu eklendi mi? Yavaş makinede 40 ms sonra animasyon bitmiş olabilir; bu yüzden eklenme anı izlenir.
+    const watchGhost=()=>{let seen=false;const o=new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)if(n.classList&&n.classList.contains('sk-tab-ghost'))seen=true;});o.observe(document.body,{childList:true,subtree:true});return()=>{seen=seen||!!document.querySelector('.sk-tab-ghost');o.disconnect();return seen;};};
     const res={};
     const tabState=sel=>{const bar=document.querySelector(sel);if(!bar)return null;const l=SKTabs.items(bar);return {n:l.length,i:l.findIndex(SKTabs.active),label:(l.find(SKTabs.active)||{}).textContent};};
     for(const [name,open] of Object.entries(screens)){
@@ -29,8 +31,8 @@ const {chromium}=require('playwright');
         let bar=document.querySelector(sel);if(!bar){res[name]={missing:true};continue;}
         r.start=tabState(sel);
         // 1) dokunarak geçiş (ikinci sekme)
-        SKTabs.items(bar)[1].click();await wait(40);
-        r.ghostDuringTap=!!document.querySelector('.sk-tab-ghost');
+        const ghost=watchGhost();SKTabs.items(bar)[1].click();await wait(40);
+        r.ghostDuringTap=ghost();
         await wait(450);r.afterTap=tabState(sel);r.ghostLeft=!!document.querySelector('.sk-tab-ghost');
         bar=document.querySelector(sel);const ink=bar.querySelector('.sk-tab-ink'),on=SKTabs.items(bar).find(SKTabs.active);
         r.ink=!!ink&&Math.abs(parseFloat((ink.style.transform.match(/-?[\d.]+/)||[0])[0])-on.offsetLeft)<2;
@@ -55,7 +57,7 @@ const {chromium}=require('playwright');
       const ms=[mk(1,'2026-11-01T17:00:00Z','FT',2,0),mk(2,'2026-11-08T17:00:00Z','FT',1,1),mk(3,'2027-01-10T17:00:00Z','NS',null,null)];
       showSheet();cur={kind:'team',name:'Galatasaray',raw:'Galatasaray',code:'tur.1',tab:'maclar',comp:-1,teamMatchFilter:'recent',season:2026,data:{team:{id:1,name:'Galatasaray',country:'Turkey'},groups:[{name:'Süper Lig',matches:ms},{name:'Türkiye Kupası',matches:[ms[0]]}]}};renderTeam();await wait(120);
       const chips=document.querySelector('#shBody [data-tc]').parentElement;r.chipsBar=SKTabs.isBar(chips);
-      SKTabs.items(chips)[1].click();await wait(40);r.chipGhost=!!document.querySelector('.sk-tab-ghost');await wait(400);r.chipAfter=cur.comp;
+      const ghost=watchGhost();SKTabs.items(chips)[1].click();await wait(40);r.chipGhost=ghost();await wait(400);r.chipAfter=cur.comp;
       document.querySelector('#shBody [data-tc="-1"]').click();await wait(400);
       const list=()=>{const f=document.querySelector('#shBody .team-mx-filter');let n=f.nextElementSibling;while(n&&n.classList.contains('sk-tab-ghost'))n=n.nextElementSibling;return n||f;};
       const touch=(el,type,x,y)=>{const t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type==='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))};

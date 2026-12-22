@@ -8,7 +8,7 @@ const {chromium}=require('playwright');
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(800);
   await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();openScouting();});
   await pg.waitForTimeout(600);
-  await pg.evaluate(()=>{cur.ddlg=true;if(!Array.isArray(cur.scoutLeagues)||!cur.scoutLeagues.length)cur.scoutLeagues=SCOUT_CATALOG_FALLBACK.slice();renderScouting();});
+  await pg.evaluate(()=>{cur.ddlg=true;renderScouting();});
   const out={errors};
   // Lig arama
   await pg.evaluate(()=>{const i=document.querySelector('[data-scout-league-query]');i.__mark='orig';i.focus();});
@@ -28,6 +28,6 @@ const {chromium}=require('playwright');
   out.playerInputKept=s2;out.playerFocusKept=f2;
   out.playerValue=await pg.evaluate(()=>document.querySelector('[data-scout-query]').value);
   // "Daha fazla" düğmesi tek dinleyici: iki render sonrası bir tık durumu bir kez değiştirir
-  out.showMoreSingle=await pg.evaluate(()=>{cur.rows=Array.from({length:30},(_,i)=>({player:'P'+i,team:'T',value:30-i}));cur.query='';renderScouting();renderScouting();const btn=document.querySelector('#shBody [data-scout-show-more]');if(!btn)return 'no-button';const before=!!cur.showAll;btn.click();return !!cur.showAll!==before;});
+  out.showMoreSingle=await pg.evaluate(()=>{cur.rows=Array.from({length:30},(_,i)=>({id:'p'+i,name:'P'+i,code:'tur.1',team:'T',value:30-i}));cur.total=80;cur.query='';cur.loading=false;cur.error='';renderScouting();renderScouting();const btn=document.querySelector('#shBody [data-scout-show-more]');if(!btn)return 'no-button';let n=0;const old=loadScouting;loadScouting=()=>{n++};btn.click();loadScouting=old;return n===1;});
   console.log(JSON.stringify(out));await b.close();
 })();

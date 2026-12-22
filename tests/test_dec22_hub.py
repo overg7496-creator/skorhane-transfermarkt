@@ -48,7 +48,9 @@ class HubTests(unittest.TestCase):
 
     def test_cron_runs_in_its_own_object(self):
         c = self.r["cron"]
-        self.assertEqual(c["first"], [["jobs-v1", "weur"]])
+        self.assertIn(["jobs-v1", "weur"], c["first"])
+        # Madde 7: aynı dakikada maç deposu nesneleri de çağrılır; başka nesne uyandırılmaz
+        self.assertEqual([x for x in c["first"] if x[0] != "jobs-v1" and not (re.fullmatch(r"pitch-20\d\d", x[0]) and x[1] == "eeur")], [])
         self.assertTrue(c["state"] and c["localCalls"])
         self.assertEqual((c["busy"], c["after"]), ("busy", "ok"))
 

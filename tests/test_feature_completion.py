@@ -56,15 +56,17 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("Math.min(8, Number(requestedLimit) || 8)", WORKER)
         self.assertIn("offset+=60", WORKER)
 
-    def test_scouting_filters_are_client_side_and_keep_player_identity(self):
+    def test_scouting_filters_reach_the_server_and_keep_player_identity(self):
+        # Madde 7 (22 Ara): süzme ve sıralama maç deposunda yapılır; bütün süzgeçler tek adrestedir.
+        for part in ("p.set('pos'", "p.set('ageMin'", "p.set('ageMax'", "p.set('mvMin'", "p.set('mvMax'", "p.set('q'"):
+            self.assertIn(part, HTML)
         self.assertIn('data-scout-filter="position"', HTML)
         self.assertIn('data-scout-filter="ageMin"', HTML)
         self.assertIn('data-scout-filter="ageMax"', HTML)
         self.assertIn('data-scout-filter="maxMarketValue"', HTML)
         self.assertIn("row.tmId||''", HTML)
         self.assertIn("playerLink.dataset.playerTmId||''", HTML)
-        self.assertIn("if(key==='position')cur.position=value", HTML)
-        self.assertIn("else if(key==='maxMarketValue')cur.maxMarketValue=value", HTML)
+        self.assertIn("else if(key==='maxMarketValue'){cur.maxMarketValue=value;", HTML)
 
     def test_unclassified_provider_cards_are_not_defaulted_to_yellow(self):
         self.assertIn('detail=/RED/.test(card)?"Red Card":/YELLOW/.test(card)?"Yellow Card":"Card"', WORKER)
@@ -151,7 +153,6 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
             self.assertIn(metric+":", WORKER)
         self.assertIn('data-scout-filter="minMarketValue"', HTML)
         self.assertIn("if(value==null||!Number.isFinite(value)||value<=0)return null;", WORKER)
-        self.assertIn("tarama sonucu kısmi olarak işaretlendi", HTML)
         self.assertIn("pitchExpectedMissingAnalytics(error)", WORKER)
 
     def test_player_recent_cache_version_refreshes_new_skorhane_rating_fields(self):
@@ -232,14 +233,10 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_scouting_turkish_league_aliases_and_fast_partial_scan(self):
         for alias in ("Trendyol Süper Lig", "Turkish Super Lig", "Turkey Super Lig"):
             self.assertIn(alias, WORKER)
-        self.assertIn("requestPage(league,0,2)", HTML)
-        self.assertIn("limit=8", HTML)
-        self.assertIn("offset+slot*8", HTML)
-        self.assertIn("view.failedPageRequests", HTML)
-        self.assertIn("Maç listesi isteği doğrulanamadı", HTML)
-        self.assertIn("Tüm '+rows.length+' oyuncuyu göster", HTML)
-        self.assertIn("rows.slice(0,15)", HTML)
-        self.assertIn("const complete=view.failedMatches===0&&view.failedPageRequests===0", HTML)
+        # Madde 7 (22 Ara): telefon artık maç taramaz; tek istek atar ve teknik/kısmi tarama uyarısı yoktur.
+        self.assertIn("return '/pitch-scout?'+p.toString();", HTML)
+        for old in ("requestPage(league,0,2)", "view.failedPageRequests", "Maç listesi isteği doğrulanamadı", "tarama tamamlanmadan sonuç", "loadScoutingBatch"):
+            self.assertNotIn(old, HTML)
 
     def test_coach_photos_are_normalized_from_pitchapi_photo_variants(self):
         self.assertIn("coach.photo_url", WORKER)

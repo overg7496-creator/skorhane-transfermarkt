@@ -98,10 +98,13 @@ class WorkerEventTests(unittest.TestCase):
 class ScreenTests(unittest.TestCase):
     def test_scouting_four_leagues(self):
         r = node_json("scout_multi.js", HTML)
-        self.assertEqual(r["code"], "__multi__")
+        self.assertEqual(r["selected"], "eng.1,esp.1,ger.1,tur.1")
+        self.assertEqual(r["calls"], ["tur.1", "eng.1,esp.1,ger.1,tur.1"])      # dört lig için tek istek
         self.assertEqual(r["byLeague"], {"eng.1": 60, "esp.1": 60, "ger.1": 60, "tur.1": 60})
+        self.assertEqual(r["rows"], [240, 240, {"eng.1": 60, "esp.1": 60, "ger.1": 60, "tur.1": 60}, False])
+        self.assertIn("Aramanla eşleşen oyuncu yok", r["empty_filter"])
         self.assertEqual(r["single_ger"], [60, "ger.1"])
-        self.assertIn("Premier Lig: 60", r["split"])
+        self.assertIn("Premier Lig (İngiltere): 60", r["split"])
 
     def test_ai_opens_clean_and_keeps_history(self):
         r = node_json("ai_fresh.js", HTML)
