@@ -7611,7 +7611,7 @@ function fixtureWeekModel(fixtures){
     return {mode:'round',options:rounds.map(value=>({key:'round:'+value,value,label:fixtureRoundLabel(value)}))};
   }
   // Sağlayıcı hafta numarası vermiyor: gerçek maç haftası maçlardan kurulur. Haftalar tam kurulamıyorsa numara uydurulmaz, yalnız tarih yazılır.
-  const wk=matchWeekGroups(list,side=>String(side&&(side.id||side.key||side.name)||'')),byFixture=new Map(),iso=m=>new Date(m.fixture.date).toISOString().slice(0,10),ok=m=>!Number.isNaN(new Date(m.fixture.date).getTime());
+  const wk=matchWeekGroups(list,side=>String(side&&(side.id||side.key||side.name)||'')),byFixture=new Map(),iso=m=>new Date(m.fixture.date).toLocaleDateString('en-CA'),ok=m=>!Number.isNaN(new Date(m.fixture.date).getTime());
   const show=(d,o)=>new Date(d+'T12:00:00Z').toLocaleDateString('tr-TR',o||{day:'2-digit',month:'short'}),options=wk.groups.filter(g=>g.some(ok)).map((g,index)=>{
     const dates=[...new Set(g.filter(ok).map(iso))].sort(),mid=dates[dates.length>>1],near=dates.filter(d=>Math.abs(new Date(d)-new Date(mid))<=4*86400000),key='week:'+dates.slice(0,10).join(',')+':'+index;
     g.forEach(m=>byFixture.set(String(m.fixture.id),key));
