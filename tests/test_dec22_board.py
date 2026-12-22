@@ -157,5 +157,16 @@ class HomeBoardUiTests(unittest.TestCase):
         self.assertEqual((d["all"], d["parts"], d["n"], d["errors"]), (1, ["0", "1", "2", "3", "4", "5", "6", "7", "s"], 3, []))
 
 
+class ShowcasePrefetchTests(unittest.TestCase):
+    """Ekran gezgini (22 Ara) buldu: arama vitrini ön yüklemesinde iki kol son işi birlikte alınca yakalanmamış JS hatası çıkıyordu."""
+
+    def test_every_job_runs_once_even_when_workers_wait(self):
+        root = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
+        run = subprocess.run(["node", str(ROOT / "tests/js/showcase_prefetch.js"), str(INDEX)], capture_output=True, text=True, env={**os.environ, "NODE_PATH": root}, timeout=90)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        r = json.loads(run.stdout.strip().splitlines()[-1])
+        self.assertEqual(r["runs"], [{"calls": r["total"], "error": ""}, {"calls": r["total"] - 1, "error": ""}])
+
+
 if __name__ == "__main__":
     unittest.main()

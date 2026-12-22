@@ -9563,7 +9563,7 @@ async function prefetchSearchShowcase(){
   }
   // Ölçüm: bu arka plan işi açılıştan ~9 sn sonra ~40 isteği 6'şar paralel atıyor ve o anda açılan maç/oyuncu
   // sayfasının istekleriyle yarışıyordu. Artık en fazla 2 paralel; kullanıcı bir sayfa açıkken (sheet) bekler.
-  let i=0;await Promise.all(Array.from({length:2},async()=>{while(i<jobs.length){let w=0;while(typeof sheetOpen!=='undefined'&&sheetOpen&&!(cur&&cur.kind==='search')&&w++<40)await new Promise(r=>setTimeout(r,1500));const job=jobs[i++];await job()}}));
+  let i=0;await Promise.all(Array.from({length:2},async()=>{while(i<jobs.length){let w=0;while(typeof sheetOpen!=='undefined'&&sheetOpen&&!(cur&&cur.kind==='search')&&w++<40)await new Promise(r=>setTimeout(r,1500));const job=jobs[i++];if(!job)return;await job()}}));
   persistSearchShowcase();
   if(cur&&cur.kind==='search'&&!cur.q)renderSearch();
 }
