@@ -350,6 +350,8 @@ function quotaFetchError(p, e) {
   return e;
 }
 // Bizim korumamızın durdurduğu istek (alt istek sınırı, kota bütçesi, açık devre kesici): sağlayıcı arızası değildir.
+// İşi merkezden alan nesne (son 2 dk): sayaçları kendisi okumaz ve yazmaz, merkez toplar.
+const quotaViaHub = () => Date.now() - (QUOTA.viaHubAt || 0) < 120e3;
 const ownLimitError = e => !!(e && (e.subreqLimit || e.quota || e.code === "CIRCUIT_OPEN"));
 async function quotaRefresh(env) {
   quotaRoll();
@@ -501,7 +503,6 @@ function quotaAdopt(totals) {
 }
 const quotaTotals = () => { quotaRoll(); const out = {}; for (const p of new Set([...Object.keys(QUOTA.base), ...Object.keys(QUOTA.local)])) if (p !== "oddspapi") out[p] = quotaUsed(p); return out; };
 // Son 2 dakikada merkezden iş alan isolate sayaçları kendisi okumaz/yazmaz: merkez tek noktadan okur ve yazar.
-const quotaViaHub = () => Date.now() - (QUOTA.viaHubAt || 0) < 120e3;
 function liveTrackSnapshot() {
   const now = Date.now(), rows = [];
   for (const [id, t] of LIVE_TRACK) {
