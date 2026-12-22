@@ -1134,7 +1134,8 @@ async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null)
   if (!slice.length) return [];
   const todayTR = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const usDay = espnUsDay(Date.parse(date + "T20:30:00Z")), usPrev = espnUsDay(Date.parse(date + "T00:00:00Z"));
-  const budget = { left: SB_BUDGET, pending: slice.length };
+  // Önceki gün istekleri de bütçeye sığar: 20 liglik parça en çok 26, 40 liglik eski parça en çok 42 ESPN isteği yapar.
+  const budget = { left: Math.min(SB_BUDGET, slice.length + 6), pending: slice.length };
   let failedLeagues = 0, staleLeagues = 0; const failReasons = {}, failedCodes = [];
   const parse = (code, j) => (j.events || []).map((e) => { try { return listMatch(code, e); } catch (_) { return null; } })
     .filter((m) => m && istDay(m.fixture.date) === date);
@@ -1154,7 +1155,8 @@ async function dayList(env, date, part, partSize = PART_SIZE, leagueList = null)
           else prevMissing = true;
         }
         const list = parse(code, j);
-        return { body: list, ttl: quotaTtl("espn", prevMissing ? Math.min(120, scoreboardTtl(list, date, todayTR)) : scoreboardTtl(list, date, todayTR)) };
+        if (prevMissing) return { body: list, ttl: quotaTtl("espn", Math.min(120, scoreboardTtl(list, date, todayTR))) };
+        return { body: list, ttl: quotaTtl("espn", scoreboardTtl(list, date, todayTR)) };
       });
       if (res.state === "STALE") { staleLeagues++; return markListStale(res.body, (SB_LAST.get(lastKey) || {}).at); }
       SB_LAST.set(lastKey, { at: Date.now(), list: res.body });
