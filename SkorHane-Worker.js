@@ -19743,7 +19743,7 @@ function arInfobox(src) {
 function arBoxScorers(v) {
   const s = String(v || ""), all = arNum((/(\d{1,2})\s*(?:goals|gol|each)/i.exec(arText(s.replace(/<br\s*\/?>/gi, " \n "))) || [])[1]), out = [];
   for (const part of s.replace(/\{\{\s*(?:ubl|unbulleted list|plainlist|flatlist|hlist)\s*\|/gi, "\n").split(/<br\s*\/?>|\n\s*\*?|\{\{\s*•\s*\}\}|(?<=\]\])\s*,\s*(?=\[\[)|\s+and\s+(?=\[\[)/i)) {
-    const n = arLink(part) ? arText((/\[\[[^\]]*\]\]/.exec(part) || [])[0]) : arText(part).replace(/[(\d–-].*$/, "").trim(); if (!n || /^\d|goals?\)?$|^\W/i.test(n)) continue; const own = /(\d{1,2})\s*(?:goals|gol)|[(–-]\s*(\d{1,2})\s*\)?\s*$/i.exec(arText(part));
+    const n = arLink(part) ? arText((/\[\[[^\]]*\]\]/.exec(part) || [])[0]) : arText(part).replace(/[(\d–-].*$/, "").trim(); if (!n || /goals?\)?$/i.test(n) || !/^\p{L}/u.test(n)) continue; const own = /(\d{1,2})\s*(?:goals|gol)|[(–-]\s*(\d{1,2})\s*\)?\s*$/i.exec(arText(part));
     out.push({ r: 1, n: n.slice(0, 60), l: arLink(part), f: arFlag(part), t: "", v: own ? Number(own[1] || own[2]) : all });
   }
   return out.filter(x => x.v);
@@ -19811,41 +19811,53 @@ const arPattern = t => { const m = /(?:^|\s)(\d{4})(?:[–-]\d{2,4})?(?=\s|$)/.e
 const arPrev = src => { const m = /\|\s*(?:prevseason|prev_season|prev|last_season|previous|last)\s*=\s*([^\n]*)/i.exec(src); return m ? arLink(m[1]) : ""; };
 function arDb(hub) {
   if (hub.arReady) return; hub.arReady = true;
-  hubExec(hub, "CREATE TABLE IF NOT EXISTS ars(code TEXT NOT NULL,y INTEGER NOT NULL,title TEXT NOT NULL,label TEXT NOT NULL,st INTEGER NOT NULL,at INTEGER NOT NULL,cov TEXT NOT NULL,j TEXT NOT NULL,PRIMARY KEY(code,y)) WITHOUT ROWID");
+  hubExec(hub, "CREATE TABLE IF NOT EXISTS ars(code TEXT NOT NULL,y INTEGER NOT NULL,title TEXT NOT NULL,label TEXT NOT NULL,st INTEGER NOT NULL,at INTEGER NOT NULL,cov TEXT NOT NULL,tm TEXT NOT NULL,j TEXT NOT NULL,PRIMARY KEY(code,y)) WITHOUT ROWID");
+  hubExec(hub, "CREATE TABLE IF NOT EXISTS arc(cc TEXT NOT NULL,k TEXT NOT NULL,e TEXT NOT NULL,PRIMARY KEY(cc,k)) WITHOUT ROWID"); // kulüp (ülke + ad) → ESPN kimliği: eski sezonlarda logo
   hubExec(hub, "CREATE TABLE IF NOT EXISTS arl(code TEXT PRIMARY KEY,next INTEGER NOT NULL,s TEXT NOT NULL) WITHOUT ROWID");
   hubExec(hub, "CREATE TABLE IF NOT EXISTS are(code TEXT NOT NULL,y INTEGER NOT NULL,at INTEGER NOT NULL,j TEXT NOT NULL,PRIMARY KEY(code,y)) WITHOUT ROWID");
 }
 const arPause = hub => Number(hubCacheGet(hub, "ar:pause")?.body || 0);
-// Wikipedia'nın resmî toplu dışa aktarma sayfası: tek istekte çok sayfa (yalnız güncel sürüm). 429'da bildirilen süre kadar (en az 5 dk) durulur.
-async function arExport(hub, titles) {
-  if (arPause(hub) > Date.now()) { const e = new Error("Wikipedia kısa süreli istek sınırında"); e.pause = true; throw e; }
-  const t0 = Date.now(), r = await fetch("https://en.wikipedia.org/w/index.php", { method: "POST", headers: { ...H2H_WIKI_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ title: "Special:Export", pages: titles.join("\n"), curonly: "1", action: "submit" }).toString(), signal: AbortSignal.timeout(20000) });
-  if (!r.ok) { if (r.status === 429 || r.status >= 500) { hub.arStep429 = (hub.arStep429 || 0) + 1; hubCachePut(hub, "ar:pause", Date.now() + Math.max(Number(r.headers.get("Retry-After")) * 1000 || 0, Math.min(3600e3, 60e3 * 2 ** Math.min(6, hub.arStep429 - 1))), 7200); } throw new Error("Wikipedia HTTP " + r.status); }
-  hub.arStep429 = 0; const x = await r.text(), out = new Map(), un = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, "&"); let at = 0;
+// 429/5xx: bildirilen süre kadar (yoksa 1, 2, 4… dakika, en çok 1 saat) hiçbir sayfa istenmez.
+function arStop(hub, status, retry) {
+  const n = hub.arFails = (hub.arFails || 0) + 1; if (status === 429 || status >= 500) hubCachePut(hub, "ar:pause", Date.now() + Math.max(Number(retry) * 1000 || 0, Math.min(3600e3, 60e3 * 2 ** Math.min(6, n - 1))), 7200);
+  const e = new Error("Wikipedia HTTP " + status); e.pause = true; return e;
+}
+const arPost = (url, body) => fetch(url, { method: "POST", headers: { ...H2H_WIKI_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString(), signal: AbortSignal.timeout(20000) });
+// Wikipedia'nın resmî API'si: tek istekte birçok sayfanın güncel metni; ad düzeltmeleri ve yönlendirmeler çözülmüş gelir.
+async function arApi(hub, titles) {
+  const r = await arPost("https://en.wikipedia.org/w/api.php", { action: "query", format: "json", formatversion: "2", prop: "revisions", rvslots: "main", rvprop: "content|timestamp", redirects: "1", maxlag: "5", titles: titles.join("|") });
+  if (!r.ok) throw arStop(hub, r.status, r.headers.get("Retry-After")); const j = await r.json(); if (j.error) throw arStop(hub, j.error.code === "maxlag" ? 503 : 400, r.headers.get("Retry-After"));
+  const q = j.query || {}, to = new Map([...(q.normalized || []), ...(q.redirects || [])].map(x => [x.from, x.to])), pages = new Map(), out = new Map();
+  for (const p of q.pages || []) { const v = p.revisions && p.revisions[0]; if (v && !p.missing) pages.set(p.title, { title: p.title, ts: String(v.timestamp || "").slice(0, 10), text: String(v.slots && v.slots.main && v.slots.main.content || "") }); }
+  for (const t of titles) { let u = t; for (let i = 0; i < 6 && to.has(u); i++) u = to.get(u); if (pages.has(u)) out.set(t, pages.get(u)); } return out;
+}
+// Yedek: resmî toplu dışa aktarma sayfası (Special:Export). Yönlendirme sayfanın kendisi olarak gelir, bir kez izlenir.
+async function arExport(hub, titles, follow = true) {
+  const r = await arPost("https://en.wikipedia.org/w/index.php", { title: "Special:Export", pages: titles.join("\n"), curonly: "1", action: "submit" }); if (!r.ok) throw arStop(hub, r.status, r.headers.get("Retry-After"));
+  const x = await r.text(), got = new Map(), out = new Map(), hop = new Map(), un = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, "&"), norm = t => t.replace(/_/g, " ").trim().replace(/^./, c => c.toUpperCase()); let at = 0;
   while ((at = x.indexOf("<page>", at)) >= 0) {
-    const end = x.indexOf("</page>", at), title = un(x.slice(x.indexOf("<title>", at) + 7, x.indexOf("</title>", at))), ts = x.indexOf("<timestamp>", at), tx = x.indexOf("<text", at); if (end < 0) break;
-    let text = ""; if (tx > 0 && tx < end) { const open = x.indexOf(">", tx); if (x[open - 1] !== "/") { const close = x.indexOf("</text>", open); text = un(x.slice(open + 1, close > 0 && close < end ? close : end)); } }
-    const rd = /^\s*#\s*redirect\s*:?\s*\[\[\s*:?([^\]|#]+)/i.exec(text); out.set(title, { title, ts: ts > 0 && ts < end ? x.slice(ts + 11, ts + 21) : "", text, to: rd ? rd[1].replace(/_/g, " ").trim() : "" }); at = end;
+    const end = x.indexOf("</page>", at); if (end < 0) break; const title = un(x.slice(x.indexOf("<title>", at) + 7, x.indexOf("</title>", at))), ts = x.indexOf("<timestamp>", at), tx = x.indexOf("<text", at); let text = "";
+    if (tx > 0 && tx < end) { const open = x.indexOf(">", tx); if (x[open - 1] !== "/") { const close = x.indexOf("</text>", open); text = un(x.slice(open + 1, close > 0 && close < end ? close : end)); } }
+    got.set(title, { title, ts: ts > 0 && ts < end ? x.slice(ts + 11, ts + 21) : "", text }); at = end;
   }
-  hub.arMs = Date.now() - t0; return out;
+  for (const t of titles) { const p = got.get(norm(t)); if (!p) continue; const rd = /^\s*#\s*redirect\s*:?\s*\[\[\s*:?([^\]|#]+)/i.exec(p.text); if (rd) hop.set(t, norm(rd[1])); else out.set(t, p); }
+  if (hop.size && follow) { const more = await arExport(hub, [...new Set(hop.values())], false); for (const [t, u] of hop) if (more.has(u)) out.set(t, more.get(u)); } return out;
 }
-// Başlıklar → sayfalar (yönlendirmeler bir kez izlenir). Dönen harita istenen başlıkla anahtarlanır.
+// Başlıklar → sayfalar (istenen başlıkla anahtarlanır; olmayan sayfa haritada yoktur). API art arda üç kez yanıt vermezse yedek yol denenir.
 async function arPages(hub, titles) {
-  const got = await arExport(hub, titles), res = new Map(), hop = new Map(), norm = t => t.replace(/_/g, " ").trim().replace(/^./, c => c.toUpperCase());
-  for (const t of titles) { const p = got.get(norm(t)); if (!p) continue; if (p.to) hop.set(t, norm(p.to)); else res.set(t, p); }
-  const more = [...new Set(hop.values())].filter(t => !got.has(t)); const g2 = more.length ? await arExport(hub, more) : new Map();
-  for (const [t, u] of hop) { const p = got.get(u) || g2.get(u); if (p && !p.to) res.set(t, p); }
-  return res;
+  if (arPause(hub) > Date.now()) { const e = new Error("Wikipedia kısa süreli istek sınırında"); e.pause = true; throw e; }
+  const t0 = Date.now(), via = (hub.arFails || 0) % 4 === 3 || (hub.arVia === "export" && !(hub.arFails || 0)) ? "export" : "api", list = [...new Set(titles)];
+  try { const out = await (via === "api" ? arApi : arExport)(hub, list); hub.arFails = 0; hub.arVia = via; monRecord("wikipedia", Date.now() - t0, true, "arşiv/" + via, null); return out; } catch (e) { monRecord("wikipedia", Date.now() - t0, false, "arşiv/" + via, e); throw e; }
 }
-// ESPN'in yıllık maç listesi → sade satırlar [ISO tarih, ev, dep, evGol, depGol, evKimlik, depKimlik, tur]. Yalnız bitmiş maçlar.
+// ESPN'in yıllık maç listesi → sade satırlar [ISO tarih, ev, dep, evGol, depGol, evKimlik, depKimlik, tur, sezon yılı, maç kimliği]. Yalnız bitmiş maçlar.
 async function arEspnYear(hub, code, year) {
   const row = hubExec(hub, "SELECT at,j FROM are WHERE code=? AND y=?", code, year)[0], now = Date.now(), cur = new Date(now).getUTCFullYear(); if (row && (year < cur - 1 || now - row.at < 7 * 864e5)) return JSON.parse(row.j);
   const t0 = Date.now(), r = await fetch(SITE + code + "/scoreboard?dates=" + year + "&limit=1000", { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) }); monRecord("espn", Date.now() - t0, r.ok || r.status === 404 || r.status === 400, "arşiv/" + code, r.ok ? null : new Error("ESPN HTTP " + r.status));
   if (!r.ok && r.status !== 404 && r.status !== 400) throw new Error("ESPN HTTP " + r.status);
   const ev = r.ok ? (await r.json()).events || [] : [], out = [], seen = new Set();
   for (const e of ev) { const c = e.competitions && e.competitions[0], st = (e.status && e.status.type) || {}; if (!c || !(st.completed || st.state === "post") || /POSTPONED|CANCEL|ABANDON|FORFEIT/i.test(st.name || "")) continue; const s = k => (c.competitors || []).find(x => x.homeAway === k), h = s("home"), a = s("away"); if (!h || !a || !h.team || !a.team) continue;
-    const slug = String(e.season && e.season.slug || ""), k = [String(e.date).slice(0, 10), h.team.id, a.team.id].join("|"); if (seen.has(k)) continue; seen.add(k);
-    out.push([String(e.date), h.team.displayName || h.team.name || "", a.team.displayName || a.team.name || "", Number(h.score), Number(a.score), String(h.team.id || ""), String(a.team.id || ""), /regular|season/i.test(slug) ? "" : slug.slice(0, 40)]); }
+    const slug = String(e.season && e.season.slug || ""), sy = Number((/(?:19|20)\d\d/.exec(slug) || [0])[0]), k = [String(e.date).slice(0, 10), h.team.id, a.team.id, sy].join("|"); if (seen.has(k)) continue; seen.add(k);
+    out.push([String(e.date), h.team.displayName || h.team.name || "", a.team.displayName || a.team.name || "", Number(h.score), Number(a.score), String(h.team.id || ""), String(a.team.id || ""), /regular|season/i.test(slug) ? "" : slug.slice(0, 40), sy, String(e.id || "")]); }
   if (r.ok) hubExec(hub, "INSERT INTO are(code,y,at,j) VALUES(?,?,?,?) ON CONFLICT(code,y) DO UPDATE SET at=excluded.at,j=excluded.j", code, year, Date.now(), JSON.stringify(out));
   return out;
 }
@@ -19868,11 +19880,11 @@ function arDates(rec, rows) {
   if (!rows.length) return; const own = !rec.m.length, map = arPairTeams(rec.teams, rec.m, rows);
   if (own) {
     // Matris yok: takımlar tablodan bilinir; tabloda karşılığı olmayan maç (play-off, kupa) alınmaz.
-    for (const r of rows) { const h = map.get(r[5]), a = map.get(r[6]); if (h == null || a == null || !Number.isFinite(r[3]) || !Number.isFinite(r[4])) continue; rec.m.push([h, a, r[3], r[4], r[0].replace(/:00Z$/, "Z"), 0]); }
+    for (const r of rows) { const h = map.get(r[5]), a = map.get(r[6]); if (h == null || a == null || !Number.isFinite(r[3]) || !Number.isFinite(r[4])) continue; rec.m.push([h, a, r[3], r[4], r[0], 0, r[9] || 0]); }
     rec.msrc = "ESPN";
   } else {
     const by = new Map(); for (const r of rows) { const h = map.get(r[5]), a = map.get(r[6]); if (h == null || a == null) continue; const k = h + "-" + a; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
-    for (const m of rec.m) { const c = by.get(m[0] + "-" + m[1]) || [], i = c.findIndex(r => r[3] === m[2] && r[4] === m[3]), r = i >= 0 ? c.splice(i, 1)[0] : c.length === 1 ? c.splice(0, 1)[0] : null; m[4] = r ? r[0].replace(/:00Z$/, "Z") : m[4] || 0; }
+    for (const m of rec.m) { const c = by.get(m[0] + "-" + m[1]) || [], i = c.findIndex(r => r[3] === m[2] && r[4] === m[3]), r = i >= 0 ? c.splice(i, 1)[0] : c.length === 1 ? c.splice(0, 1)[0] : null; if (r) { m[4] = r[0]; m[6] = r[9] || 0; } }
   }
   for (const [id, i] of map) if (!rec.teams[i].e) rec.teams[i].e = id;
 }
@@ -19913,7 +19925,7 @@ function arBuild(code, y, page, tpls) {
   if (P.boxScorers.length) rec.king = P.boxScorers.filter(x => x.v <= 70).slice(0, 6).map(x => [x.n, x.f, x.t, x.v, x.l]);
   const seen = new Set(); for (const a of P.awards) { const tr = arAwardTR(a.a), k = tr + a.n; if (tr && !seen.has(k)) { seen.add(k); rec.aw.push([tr, a.n, a.t]); } } rec.aw = rec.aw.slice(0, 14);
   // Bilgi kutusu: yalnız adlar ve sayılar alınır (İngilizce açıklama metni taşınmaz)
-  const bx = P.box, raw = (...k) => k.map(x => bx[x]).find(Boolean) || "", names = v => { const l = [...String(v).replace(/<small>[\s\S]*?<\/small>/gi, "").matchAll(/\[\[(?!File:|Image:)([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/gi)].map(m => arText(m[2] || m[1])).filter(x => x && !/title|season|\d|league|cup|division|relegat|promot|champion/i.test(x)); return [...new Set(l)].slice(0, 8); };
+  const bx = P.box, raw = (...k) => k.map(x => bx[x]).find(Boolean) || "", names = v => { const l = [...String(v).replace(/<small>[\s\S]*?<\/small>/gi, "").matchAll(/\[\[(?!File:|Image:)([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/gi)].map(m => arText(m[2] || m[1])).filter(x => x && !/title|season|league|\bcup\b|division|relegat|promot|champion|\d(?:st|nd|rd|th)\b|\b(?:19|20)\d\d\s*[–-]/i.test(x)); return [...new Set(l)].slice(0, 8); };
   const cr = raw("winners", "champions", "champion", "winner"), champ = names(cr).slice(0, 2), nth = [...arText(cr).matchAll(/(\d+)(?:st|nd|rd|th)\b/g)], rel = names(raw("relegated", "relegate")), pro = names(raw("promoted")), goals = arNum(bx["total goals"]) || arNum(bx.goals), att = arNum(bx["average attendance"]) || arNum(bx.attendance);
   if (champ.length === 1) rec.f.c = champ[0]; if (champ.length === 1 && nth.length === 1) rec.f.cn = Number(nth[0][1]); if (rel.length) rec.f.r = rel; if (pro.length) rec.f.u = pro; if (goals) rec.f.g = goals; if (att && att > 200) rec.f.a = att;
   return rec;
@@ -19927,8 +19939,15 @@ function arCheck(t, m, phases) {
   const wp = t.wp || 3; let n = 0; for (const r of t.rows) { const z = c[r[0]]; if (z[1] === r[3] && z[4] === r[6] && z[5] === r[7]) continue; n++; r[8] = z[1] * wp + z[2] + (r[9] || 0); [r[3], r[4], r[5], r[6], r[7]] = [z[1], z[2], z[3], z[4], z[5]]; }
   return [...v, n];
 }
-const arCover = r => ({ t: r.tables.length ? r.tables[0].rows.length : 0, m: r.m.length, d: r.m.filter(m => m[4]).length, g: (r.lead.g || []).length || (r.king || []).length, gl: (r.lead.g || []).length, a: (r.lead.a || []).length, aw: r.aw.length, ok: r.chk && r.chk[0] ? r.chk[0] : null });
-function arSave(hub, code, y, rec, st) { hubExec(hub, "INSERT INTO ars(code,y,title,label,st,at,cov,j) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(code,y) DO UPDATE SET title=excluded.title,label=excluded.label,st=excluded.st,at=excluded.at,cov=excluded.cov,j=excluded.j", code, y, rec ? rec.title : "", rec ? rec.label : "", st, Date.now(), rec ? JSON.stringify(arCover(rec)) : "{}", rec ? JSON.stringify(rec) : ""); }
+const arCover = r => ({ c: r.f.c || (r.tables[0] && r.tables.length === 1 && r.tables[0].rows[0] ? r.teams[r.tables[0].rows[0][0]].n : ""), t: r.tables.length ? r.tables[0].rows.length : 0, m: r.m.length, d: r.m.filter(m => m[4]).length, g: (r.lead.g || []).length || (r.king || []).length, gl: (r.lead.g || []).length, a: (r.lead.a || []).length, aw: r.aw.length, ok: r.chk && r.chk[0] ? r.chk[0] : null });
+// tm: takım profilinin eski sezonları için kısa tablo [ad, bağlantı, grup, sıra, O, G, B, M, A, Y, P, bölge]
+const arMini = r => r.tables.flatMap(t => t.rows.map(q => [r.teams[q[0]].n, r.teams[q[0]].l === r.teams[q[0]].n ? "" : r.teams[q[0]].l, t.g, q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[10]]));
+function arSave(hub, code, y, rec, st) {
+  hubExec(hub, "INSERT INTO ars(code,y,title,label,st,at,cov,tm,j) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(code,y) DO UPDATE SET title=excluded.title,label=excluded.label,st=excluded.st,at=excluded.at,cov=excluded.cov,tm=excluded.tm,j=excluded.j", code, y, rec ? rec.title : "", rec ? rec.label : "", st, Date.now(), rec ? JSON.stringify(arCover(rec)) : "{}", rec ? JSON.stringify(arMini(rec)) : "", rec ? JSON.stringify(rec) : "");
+  if (!rec) return; const cc = code.split(".")[0], mem = hub.arClub || (hub.arClub = new Map()); // yeni kimlikler yalnız bir kez yazılır
+  for (const t of rec.teams) if (t.e) for (const k of new Set([arKey(t.l || ""), arKey(t.n)])) if (k && !arClubs(hub, cc).has(k)) { mem.get(cc).set(k, t.e); hubExec(hub, "INSERT OR IGNORE INTO arc(cc,k,e) VALUES(?,?,?)", cc, k, t.e); }
+}
+function arClubs(hub, cc) { const mem = hub.arClub || (hub.arClub = new Map()); if (!mem.has(cc)) mem.set(cc, new Map(hubExec(hub, "SELECT k,e FROM arc WHERE cc=?", cc).map(r => [r.k, r.e]))); return mem.get(cc); }
 const arRow = (hub, code, y) => hubExec(hub, "SELECT title,label,st,at,cov,j FROM ars WHERE code=? AND y=?", code, y)[0] || null;
 // Boş ya da yarım okunan sayfa eldeki dolu kaydı ezmez.
 function arKeep(hub, code, y, rec) { const old = arRow(hub, code, y); if (!old || !old.j) return false; const a = JSON.parse(old.cov), b = arCover(rec); return (a.t && !b.t) || a.m > b.m * 2 || (a.g > 3 && !b.g); }
@@ -19968,7 +19987,10 @@ async function arChain(hub, code) {
 async function arDateOne(hub, code, y, j) {
   const rec = JSON.parse(j), split = /\//.test(rec.label), rows = []; for (const yy of split ? [y, y + 1] : [y]) rows.push(...await arEspnYear(hub, code, yy));
   // Ayrık sezon: Temmuz–Haziran; COVID gibi uzayan sezonda skor eşleşmesi zaten yanlış yılı eler.
-  const from = split ? y + "-06-20" : y + "-01-01", to = split ? (y + 1) + "-08-20" : y + "-12-31"; arDates(rec, rows.filter(r => r[0].slice(0, 10) >= from && r[0].slice(0, 10) <= to));
+  const from = split ? y + "-06-20" : y + "-01-01", to = split ? (y + 1) + "-08-20" : y + "-12-31"; let mine = rows.filter(r => r[0].slice(0, 10) >= from && r[0].slice(0, 10) <= to);
+  // ESPN bazı yıllara başka sezonun maçlarını da koymuş (Premier Lig 2009/10'a 2013/14 maçları): satırın kendi sezon yılı esas alınır.
+  if (mine.filter(r => r[8] === y).length >= mine.length * .3) mine = mine.filter(r => !r[8] || r[8] === y);
+  arDates(rec, mine);
   if (!rec.chk && rec.m.length && rec.tables[0]) { const c = arFromMatrix(rec.m); let ok = 0, near = 0; for (const r of rec.tables[0].rows) { const z = c[r[0]]; if (z && z[0] === r[2] && z[4] === r[6] && z[5] === r[7]) ok++; else if (z && Math.abs(z[0] - r[2]) <= 2) near++; } rec.chk = [[ok, near, rec.tables[0].rows.length - ok - near]]; if (rec.msrc && ok + near < rec.tables[0].rows.length * .7) { rec.m = []; delete rec.msrc; delete rec.chk; } }
   arSave(hub, code, y, rec, 2); return rec;
 }
@@ -19999,10 +20021,40 @@ const arSource = r => ({ name: "Wikipedia", license: "CC BY-SA 4.0", title: r.ti
 async function arOp(hub, env, q) {
   arDb(hub); const code = String(q.code || "");
   if (q.op === "step") return { meta: await arStep(hub) };
-  if (q.op === "season") { const row = await arSeason(hub, code, Number(q.y)); if (!row) return { meta: { none: true } }; const r = JSON.parse(row.j); r.source = arSource(r); return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
+  if (q.op === "season") { const row = await arSeason(hub, code, Number(q.y)); if (!row) return { meta: { none: true } }; const r = JSON.parse(row.j), clubs = arClubs(hub, code.split(".")[0]); r.source = arSource(r); for (const t of r.teams) if (!t.e) t.e = clubs.get(arKey(t.l || "")) || clubs.get(arKey(t.n)) || ""; return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
   if (q.op === "list") { const s = AR_LEAGUES.has(code) ? arState(hub, code) : null; return { meta: { code, done: !!(s && s.done), rows: hubExec(hub, "SELECT y,label,title,st,cov FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code).map(r => ({ y: r.y, label: r.label, title: r.title, ...JSON.parse(r.cov) })) } }; }
   const by = hubExec(hub, "SELECT code,COUNT(*) n,MIN(y) lo,MAX(y) hi,SUM(st=1) w FROM ars WHERE st<9 GROUP BY code"), st = hubExec(hub, "SELECT code,s FROM arl").map(r => [r.code, JSON.parse(r.s)]);
-  return { meta: { leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
+  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
+}
+
+// ---------- Arşiv → uygulamanın kendi biçimleri (eski uygulama sürümleri de doğru veriyi görür) ----------
+// Geçmiş sezonun tek doğru kaynağı arşivdir: ESPN'in 0 puanlı tablosu ve "bugünün oyuncularının geçmişi" gol listesi yerine geçer.
+const AR_PITCH_FROM = 2022;                                           // PitchAPI'de bu sezondan itibaren maç ve oyuncu verisi var
+const arPast = (code, y) => { const d = AR_LEAGUES.get(code); return !!d && y >= d.from - 1 && y < arNow(d); };
+const isPastSeason = (code, y) => AR_LEAGUES.has(code) ? y < arNow(AR_LEAGUES.get(code)) : y < seasonStartYear();
+async function archiveSeason(env, code, y) {
+  if (!arPast(code, y)) return null;
+  const hit = await cached("arc:v1:" + code + ":" + y, async () => { const a = await boardAsk(env, AR_OBJ, { op: "season", code, y }, 25e3); return { body: a.text ? JSON.parse(a.text) : { none: true }, ttl: a.text ? 3600 : 600 }; }).catch(() => null);
+  return hit && hit.body && !hit.body.none ? hit.body : null;
+}
+async function archiveYears(env, code) {
+  if (!AR_LEAGUES.has(code)) return [];
+  const hit = await cached("arc-list:v1:" + code, async () => { const { rows, done } = await boardAsk(env, AR_OBJ, { op: "list", code }, 12e3); return { body: { rows, done }, ttl: done ? 21600 : 300 }; }).catch(() => null);
+  return hit && hit.body && hit.body.rows || [];
+}
+const arLogo = e => e ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + e + ".png" : "";
+const arTeamOf = (r, i) => { const t = r.teams[i]; return { id: t.e || "", name: t.n, raw: t.n, logo: arLogo(t.e), wiki: t.l || "" }; };
+// Bölge rengi: istemci İngilizce anahtar kelimeye bakar; Türkçe açıklama ayrıca "zone" alanında gider.
+const arDesc = z => !z ? "" : /^Küme düşme/.test(z) ? "Relegation" : /Şampiyonlar Ligi|Şampiyon Kulüpler|yükselme|Yükselme|^Şampiyon|Libertadores|^Play-off/.test(z) ? "Champions League" : "Europa";
+const archiveCredit = r => ({ ...r.source, text: "Kaynak: Wikipedia – " + r.title + (r.ts ? " (" + r.ts.split("-").reverse().join(".") + ")" : ""), ...(r.msrc === "ESPN" ? { matches: "ESPN" } : r.m.some(m => m[4]) ? { dates: "ESPN" } : {}) });
+const archiveNote = r => { const c = r.chk && r.chk[0], n = c ? (c[3] || 0) : 0, d = c && !n ? c[2] : 0; return n ? "Kaynaktaki tablo kendi içinde tutarsız olduğundan " + n + " takımın satırı maç sonuçlarından hesaplandı." : d && r.m.length ? "Kaynakta tablo ile maç sonuçları " + d + " takımda farklı; resmî tablo gösteriliyor." : ""; };
+const archiveTables = r => r.tables.map(t => ({ name: t.g || "", rows: t.rows.map(q => ({ rank: q[1], team: arTeamOf(r, q[0]), played: q[2], win: q[3], draw: q[4], lose: q[5], gf: q[6], ga: q[7], diff: q[6] != null && q[7] != null ? q[6] - q[7] : null, points: q[8], ...(q[9] ? { adjust: q[9] } : {}), desc: arDesc(q[10]), zone: q[10] || (q[11] === "C" ? "Şampiyon" : ""), ...(q[11] === "C" ? { champion: true } : {}) })) }));
+const archiveFixtures = (r, name) => r.m.map((m, i) => ({ fixture: { id: m[6] ? Number(m[6]) || m[6] : "arc:" + r.code + ":" + r.y + ":" + i, date: m[4] || null, status: { short: "FT", long: "Maç bitti", elapsed: 90 } }, league: { id: r.code, code: r.code, name, season: r.y, round: "", ...(r.ph[m[5]] ? { group: r.ph[m[5]] } : {}) }, teams: { home: arTeamOf(r, m[0]), away: arTeamOf(r, m[1]) }, goals: { home: m[2], away: m[3] }, ...(m[6] ? {} : { noDetail: true }) })).sort((a, b) => (Date.parse(a.fixture.date || "") || 9e15) - (Date.parse(b.fixture.date || "") || 9e15));
+const archiveLeaders = (r, k) => { const l = r.lead[k] && r.lead[k].length ? r.lead[k] : k === "g" ? r.king || [] : []; let rank = 0, last = null; return l.map((x, i) => { if (x[3] !== last) { rank = i + 1; last = x[3]; } return { rank, player: x[0], team: x[2] || "", value: x[3], nationality: x[1] || "", logo: "", playerId: "", wiki: x[4] || "" }; }); };
+// /tm-league-data, /league, /pitch-team-standings ve /standings aynı kayıttan üretilir.
+async function archiveLeagueBody(env, code, y) {
+  const r = await archiveSeason(env, code, y); if (!r) return null; const goals = archiveLeaders(r, "g"), assists = archiveLeaders(r, "a"), extra = { cleanSheets: archiveLeaders(r, "cs"), yellow: archiveLeaders(r, "yc"), red: archiveLeaders(r, "rc") }, years = await archiveYears(env, code), full = !!(r.lead.g && r.lead.g.length);
+  return { r, goals, assists, extra, seasons: [...new Set([seasonStartYear(), ...years.map(x => x.y), y])].sort((a, b) => b - a), tables: archiveTables(r), notice: archiveNote(r), credit: archiveCredit(r), awards: r.aw.map(a => ({ award: a[0], player: a[1], team: a[2] })), facts: r.f, goalsNote: goals.length && !full ? "Kaynakta yalnız gol kralı var; sıralamanın devamı yayımlanmamış." : "" };
 }
 // ARCHIVE-END
 const WORKER_DEF = {
