@@ -109,6 +109,14 @@ def durable_detail(now):
         for r in rows[:top]:
             x = r["sum"]; out.append(f"| {r['dimensions'][dim]} | {(x['activeTime'] or 0)/1e6:.0f} | {x['duration'] or 0:.0f} | {(x['cpuTime'] or 0)/1e6:.1f} | {x['rowsRead']} | {x['rowsWritten']} | {x['subrequests']} |")
         out.append("")
+    # Örnek nesnelerin dakika dakika etkin süresi: iş bittikten sonra da sayılan bekleme (açık zamanlayıcı) burada görülür.
+    for nm in [x for x in os.environ.get("DO_NAMES", "").split(",") if x]:
+        text = "query($a:string!,$f:Time!,$t:Time!,$n:string!){viewer{accounts(filter:{accountTag:$a}){durableObjectsPeriodicGroups(limit:2000,orderBy:[datetimeMinute_ASC],filter:{datetime_geq:$f,datetime_leq:$t,name:$n}){sum{activeTime cpuTime rowsRead subrequests} dimensions{datetimeMinute}}}}}"
+        data, e2 = post("https://api.cloudflare.com/client/v4/graphql", {"query": text, "variables": {**v, "n": nm}})
+        if e2 or (data and data.get("errors")):
+            out += [f"{nm}: sorgu hatası " + (e2 or json.dumps(data["errors"])[:300]), ""]; continue
+        rows = data["data"]["viewer"]["accounts"][0]["durableObjectsPeriodicGroups"]
+        out += [f"### {nm}: {len(rows)} dakika (dakika: etkin sn / işlemci ms / alt istek)", "", " ".join(f"{r['dimensions']['datetimeMinute'][11:16]}={(r['sum']['activeTime'] or 0)/1e6:.1f}/{(r['sum']['cpuTime'] or 0)/1e3:.0f}/{r['sum']['subrequests']}" for r in rows[-70:]), ""]
     return out
 
 
