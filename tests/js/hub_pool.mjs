@@ -5,7 +5,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skpool-')), src = fs.readFileSync(process.argv[2], 'utf8'), OLD = process.argv[3] === 'old';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skpool-')), src = fs.readFileSync(process.argv[2], 'utf8')
+  // Havuz, liste merkezinden (madde 1) önceki en ağır yükle sınanır: günlük liste merkezi kapalı sayılır, parçalar işçilere dağıtılır.
+  .replace('["/quota-status", "/fixtures", "/board-status"]', '["/quota-status"]').replace('const BD_GUARD = { until: 0,', 'const BD_GUARD = { until: 1e15,').replace('if (env.__hub && !env.__hub.remote && !SITE_INTERNAL.has(request)) return', 'if (false) return'), OLD = process.argv[3] === 'old';
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const als = new AsyncLocalStorage(), J = (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json', ...h } });
 const EXPORTS = ['persistGet', 'persistPut', 'MON', 'QUOTA', 'quotaUsed', 'quotaTotals', 'hubStatus', 'PITCH_BREAKER', 'pitchApiJSON', 'LIVE_TRACK', 'FINAL_SEEN', 'liveTrackFixtures', 'applyFinalGuard', 'hubCacheGet', 'HUB_RUNNERS'].concat(OLD ? [] : ['liveShare', 'liveAdopt', 'monMerge', 'hubWake']).filter(n => new RegExp('(function|const|let) ' + n + '\\b').test(src));

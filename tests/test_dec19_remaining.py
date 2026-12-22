@@ -168,9 +168,9 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
         self.assertLess(r["fastMs"] * 4, r["refMs"])
 
     def test_day_cache_kept_in_memory_even_if_storage_full(self):
-        start = self.html.index("const writeFixtureDayCache=(day,rows)=>{")
+        start = self.html.index("const writeFixtureDayCache=(day,rows,whole)=>{")
         body = self.html[start:start + 700]
-        self.assertIn("fixtureDayCache()[day]={savedAt:Date.now(),rows};", body)
+        self.assertIn("fixtureDayCache()[day]={savedAt:Date.now(),rows,", body)
         self.assertNotIn("localStorage.setItem", body)
         self.assertIn("(b[0]===today)-(a[0]===today)", self.html)
 
@@ -241,7 +241,7 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
         self.assertIn("let response = withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);", self.src)
         self.assertNotIn('return json(res.body, 200, { "X-Cache": res.state });', self.src)
         # 7.: web sitesinin iç çağrı yakalaması (SITE_INTERNAL) aynı paylaşılan önbellek süresini sayfaya taşır.
-        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 6)  # 21 Ara: SportScore futbol maç yolu (s:) kaldırıldı
+        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 7)  # 22 Ara: Wikipedia/OpenLigaDB maçı eklendi; 21 Ara: SportScore futbol maç yolu (s:) kaldırıldı
         self.assertIn('if (SITE_INTERNAL.has(request)) { SITE_INTERNAL.set(request, res); return new Response(null', self.src)
         self.assertNotIn("no-cache, no-transform", self.src)  # canlı akış (SSE) önbelleğe girmemeli
         self.assertNotIn("cachedEdge", self.src)  # Cache API workers.dev'de etkisiz
@@ -294,8 +294,10 @@ class HomeRenderSpeedTests(unittest.TestCase):
         # Madde 6 (21 Ara): 144 lig bölümünün 143'ü birebir aynı; yalnız tur.2 bölümü "1. Lig" yerine "TFF 1. Lig · Türkiye" adıyla
         # Süper Lig'in hemen altına geçti (eski hash'ler: all 6da4b604ce63382a, done e02ef61163e39d9b).
         # Ayrıca ülkesi yazılmamış gre.1 maçları (PAOK, Volos…) Türkiye Süper Lig'den çıkıp Yunanistan Süper Lig grubuna geçti.
-        self.assertEqual(tabs["all"]["hash"], "a478d691ae95792f")
-        self.assertEqual(tabs["done"]["hash"], "1e83dd44a0c73cd1")
+        # Madde 1 (22 Ara): bölüm bölüm karşılaştırıldı; maç satırları aynı. 19 lig başlığında marka adı yarım çevrilmiyor ("Ligi One" → "League
+        # One"), ikiye bölünmüş J1 League tek bölüm oldu (144 → 143) ve 4 başlıktan ölü amblem adresi (404) kalktı.
+        self.assertEqual((tabs["all"]["sections"], tabs["all"]["hash"]), (143, "5362894d67746953"))
+        self.assertEqual(tabs["done"]["hash"], "81986a1275153189")
 
     def test_event_photos_no_per_player_storm_when_team_map_fails(self):
         r = node_json("event_photo_fallback.js", HTML)
@@ -730,8 +732,7 @@ class TeamMediaPrefetchAndWarmTests(unittest.TestCase):
         wf = (ROOT / ".github" / "workflows" / "deploy-cloudflare-worker.yml").read_text(encoding="utf-8")
         step = wf.split("Warm shared cache for today's fixtures", 1)[1]
         self.assertIn("continue-on-error: true", step)
-        self.assertIn("part=$p&size=20", step)
-        self.assertIn("part=s", step)
+        self.assertIn("fixtures?date=$day&part=all", step)  # 22 Ara: liste tek istekle gelir; parçalar aynı listeden türetilir
         self.assertIn("TZ=Europe/Istanbul", step)
         self.assertIn("const FIXTURE_PART_SIZE=20;", HTML.read_text(encoding="utf-8"))
 

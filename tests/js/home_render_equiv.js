@@ -7,7 +7,9 @@
 const {chromium}=require('playwright');const fs=require('fs'),zlib=require('zlib'),path=require('path'),crypto=require('crypto');
 (async()=>{
   const rows=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'..','fixtures','fixtures_day_2026-12-19.json.gz'))).toString());
-  const b=await chromium.launch();const pg=await b.newPage({viewport:{width:390,height:844}});await pg.route(/^https?:\/\//,r=>r.abort());
+  const b=await chromium.launch();const pg=await b.newPage({viewport:{width:390,height:844}});// Ağ kapalı; görseller 1×1 saydam PNG ile yanıtlanır (açılmayan lig amblemi listeden kaldırıldığı için hash zamana bağlı olmasın).
+  const PX=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');
+  await pg.route(/^https?:\/\//,r=>r.request().resourceType()==='image'?r.fulfill({status:200,contentType:'image/png',body:PX}):r.abort());
   const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,150)));
   await pg.clock.setFixedTime(new Date('2026-12-19T20:00:00+03:00'));
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(800);
@@ -51,7 +53,7 @@ const {chromium}=require('playwright');const fs=require('fs'),zlib=require('zlib
       return {rows:el.querySelectorAll('.m').length||(new DOMParser().parseFromString(finalHTML,'text/html').querySelectorAll('.m').length),sections:keys.length,firstRows,busy,syncMs:Math.round(syncMs),
         orderSame:JSON.stringify(domKeys)===JSON.stringify(keys),domSections:domKeys.length,finalHTML,syncSame:syncHTML==null?null:syncHTML===finalHTML,cancelled:syncHTML==null?null:cancelled};
     },k);
-    r.hash=crypto.createHash('sha1').update(r.finalHTML).digest('hex').slice(0,16);r.len=r.finalHTML.length;delete r.finalHTML;
+    r.hash=crypto.createHash('sha1').update(r.finalHTML).digest('hex').slice(0,16);r.len=r.finalHTML.length;if(process.env.SKH_DUMP)fs.writeFileSync(process.env.SKH_DUMP+'_'+k+'.html',r.finalHTML);delete r.finalHTML;
     out.tabs[k]=r;
   }
   out.errors=errors;console.log(JSON.stringify(out));await b.close();
