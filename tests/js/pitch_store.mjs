@@ -33,6 +33,10 @@ globalThis.fetch = async (url, opt) => {
   if (u.pathname.includes('/rest/v1/')) return J([]);
   return J({}, 404);
 };
+// Sabit saat: depo kuralları maçın yaşına bakar (ör. maçtan 30 saat sonraki tek düzeltme okuması). Gerçek saatle test, takvim ilerledikçe
+// kendiliğinden bozuluyordu (22 Ara 12.45'ten sonra 21 Aralık maçının düzeltme okuması 8. adıma denk geldi).
+const RealDate = Date, realNow = RealDate.now, T0 = RealDate.parse('2026-12-22T09:00:00Z'), started = realNow(); let shift = 0;
+globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(T0 + realNow() - started + shift); } static now() { return T0 + realNow() - started + shift; } };
 const M = await import(file), { SkHub, __t: T } = M, { SL, SP, ST_SI, ST_TI } = T;
 const sqlStats = { read: 0, written: 0 };
 const makeStorage = () => {
@@ -48,8 +52,6 @@ const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => {
 const env = { ...base, SK_HUB: ns }, restart = () => { for (const k in objects) delete objects[k]; };
 T.stCodes.memo = ['tur.1', 'eng.1', 'tur.2', 'bra.1', 'lva.1'];
 const Y = T.seasonStartYear(), out = { year: Y, codes: 0 };
-// Zamanı ileri almak için sahte saat (depo Date.now kullanır)
-const realNow = Date.now; let shift = 0; Date.now = () => realNow() + shift;
 const call = (q, y = Y) => T.storeCall(env, y, q), rows = (y, q, ...b) => stores['pitch-' + y].db.prepare(q).all(...b);
 T.ST_PACE.gapMs = 0; // testte çağrılar arasında beklenmez (aralık 13. adımda ölçülür)
 const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i++) { const l = await T.storePump(env); log.push(...l); const last = l[l.length - 1]; if (!last || last[0] === 'hata' || !l.some(x => x[1] && x[1].more)) break; } return log; };
@@ -179,5 +181,5 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
   out.rate = { limited: net.limited, stopped: mine[mine.length - 1][1].more === false && !mine[mine.length - 1][1].idle, used, mid: mid.missing, fails, during, end: [end.state, end.missing], calls: log.filter(x => x[0] === Y).length, paced: took >= 40, quiet: again.length > 0 };
 }
 T.stCodes.memo = null; out.codes = T.stCodes().length;
-Date.now = realNow;
+globalThis.Date = RealDate;
 console.log(JSON.stringify(out));

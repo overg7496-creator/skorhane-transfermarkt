@@ -8139,7 +8139,8 @@ function renderMenu(){
 /* ---------- Takım sayfası ---------- */
 function teamKey(m,side){
   const mm=String(m.fixture.id).match(/^e:([^:]+):/),t=m.teams[side];
-  return JSON.stringify([mm&&/^\d+$/.test(String(t.id))?t.id:'',mm?mm[1]:'',t.raw||t.name,t.name]);
+  // Lig kodu her kaynakta gönderilir (PitchAPI "p:", Wikipedia "w:" satırları): kodsuz istek /team'i 41 alt istekle bütün liglerde arattırıyordu.
+  return JSON.stringify([mm&&/^\d+$/.test(String(t.id))?t.id:'',mm?mm[1]:String(m.league&&m.league.code||''),t.raw||t.name,t.name]);
 }
 function currentTeamSeason(){const d=new Date();return d.getMonth()>=6?d.getFullYear():d.getFullYear()-1;}
 function teamSnapKey(my,season){return 'sk_tm:v1:'+String(my.id&&String(my.id).startsWith('t_')?my.id:'')+'|'+String(my.code||'')+'|'+String(my.raw||my.name||'').toLowerCase()+'|'+season}
@@ -8294,13 +8295,24 @@ const TEAM_COMP_NAME_CODES=[
   ['bel.1',['first division a']],['gre.1',['super league 1']],['rou.1',['liga i']],['srb.1',['super liga']],['svk.1',['1. liga']],
   ['chi.1',['liga de primera']],['par.1',['division profesional']],['den.2',['1. division']],['sui.2',['challenge league']],
   ['bra.paulista',['paulista a1']],['usa.usl.one',['usl league one']],['jpn.3',['j3 league']],['ksa.wpl',["women's premier league"]],
-  ['ksa.2',['saudi first division']],['kor.2',['k league 2']],['ind.1',['indian super league']],['tha.1',['thai league 1']]
+  ['ksa.2',['saudi first division']],['kor.2',['k league 2']],['ind.1',['indian super league']],['tha.1',['thai league 1','thai premier league','thai league']]
 ];
 function teamCompetitionCodeFromName(value){
   const n=pitchClientTeamKey(value);if(!n)return '';
-  for(const [code,names] of TEAM_COMP_NAME_CODES)if(names.some(name=>{const k=pitchClientTeamKey(name);return n===k||n.includes(k)||k.includes(n)}))return code;
-  return '';
+  // Önce birebir ad; sonra yalnız kendi ülkesinin ya da sponsorunun sözcüğü artan ad. Eskiden "içinde geçiyor" yetiyordu: Thai Premier League
+  // ve Austrian Bundesliga İngiltere/Almanya, Brazilian Serie A İtalya sayılıyor, takıma yanlış ligin istatistiği soruluyordu.
+  if(!TEAM_COMP_KEYS)TEAM_COMP_KEYS=TEAM_COMP_NAME_CODES.flatMap(([code,names])=>names.map(name=>[code,pitchClientTeamKey(name)]));
+  const exact=TEAM_COMP_KEYS.find(x=>x[1]===n);if(exact)return exact[0];
+  let best=null;
+  for(const [code,k] of TEAM_COMP_KEYS){
+    const at=(' '+n+' ').indexOf(' '+k+' ');if(at<0||best&&best[1].length>=k.length)continue;
+    const own=new Set((TEAM_COMP_EXTRA[code.split('.')[0]]||'').split(' ')),rest=(' '+n+' ').replace(' '+k+' ',' ').trim().split(' ').filter(Boolean);
+    if(rest.every(w=>own.has(w)||/^(19|20)?\d\d$/.test(w)))best=[code,k];
+  }
+  return best?best[0]:'';
 }
+let TEAM_COMP_KEYS=null;
+const TEAM_COMP_EXTRA={eng:'english england ingiltere barclays efl sky bet emirates carabao the',esp:'spanish spain espana ispanya ea sports santander hypermotion',ger:'german germany deutschland almanya',ita:'italian italy italya tim enilive bkt frecciarossa',fra:'french france fransa uber eats mcdonald s mcdonalds bkt',tur:'turkish turkey turkiye trendyol spor toto tff ziraat nesine',ned:'dutch netherlands hollanda vriendenloterij toto',por:'portuguese portugal portekiz betclic bwin nos placard',bel:'belgian belgium belcika',sco:'scottish scotland iskocya cinch william hill viaplay',bra:'brazilian brazil brasil brezilya betano',arg:'argentine argentina arjantin axion',uefa:'uefa european',fifa:'fifa',conmebol:'conmebol',concacaf:'concacaf',caf:'caf totalenergies',afc:'afc',gre:'greek greece stoiximan yunanistan',rou:'romanian romania romanya',srb:'serbian serbia sirbistan mozzart',den:'danish denmark danimarka',sui:'swiss switzerland isvicre dieci',tha:'thai thailand tayland bmw',ind:'indian hero hindistan',ksa:'saudi roshn suudi'};
 function teamCompetitionOptions(d,withAll=false){
   const out=[],seen=new Set();
   const push=(code,name)=>{code=String(code||'').trim();name=String(name||'').trim();if(!code||seen.has(code))return;seen.add(code);out.push({code,name:name||code})};
