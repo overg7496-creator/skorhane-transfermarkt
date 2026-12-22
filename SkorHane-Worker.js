@@ -4805,7 +4805,7 @@ async function pitchLeagueInfoForCode(env, code, requestedYear = "", catalogueOv
     candidates=[candidates[0]];
   }
   const league=candidates[0];
-  if(!league)throw new Error("PitchAPI'de "+meta[2]+" ("+code+") için eşleşen lig bulunamadı.");
+  if(!league)throw new Error("PitchAPI'de "+meta[2]+" ("+code+") için eşleşen lig bulunamadı.",{cause:"noLeague"}); // arıza değil: kaynak bu ligi yayımlamıyor
   const seasons=normalizedSeasons(league);
   if(!seasons.length&&league.season)seasons.push(String(league.season));
   seasons.sort((a,b)=>(Number((b.match(/\d{4}/)||[])[0])||0)-(Number((a.match(/\d{4}/)||[])[0])||0));
@@ -21111,6 +21111,8 @@ const WORKER_DEF = {
       if (SITE_INTERNAL.has(request)) { SITE_INTERNAL.set(request, res); return new Response(null, { status: 200, headers: { "X-Cache": String(res.state || ""), "Cache-Control": sharedCacheControl(res, q) } }); }
       return json(res.body, 200, { "X-Cache": res.state, "X-Subrequests": String(SUBREQ.n - subreqStart), "Cache-Control": sharedCacheControl(res, q) });
     } catch (e) {
+      // Kaynağın hiç yayımlamadığı lig (ör. Türkiye Kupası PitchAPI'de yok) hata değildir: 502 yerine boş ve açıklamalı yanıt, 1 saat önbellek.
+      if(e&&e.cause==="noLeague")return json({found:false,available:false,noLeague:true,tables:[],rounds:[],fixtures:[],rows:[],champions:[],players:[],bestEleven:[],message:"Bu organizasyon için kaynakta veri yayımlanmıyor."},200,{"X-Cache":"NO-LEAGUE","Cache-Control":"public, max-age=600, s-maxage=3600"});
       const route=String(p||"unknown").slice(0,100);
       const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2,8);
       console.error("[SkorHane Worker] route failure",JSON.stringify({route,requestId,message:String(e&&e.message||e).slice(0,500),status:e&&e.status||null}));

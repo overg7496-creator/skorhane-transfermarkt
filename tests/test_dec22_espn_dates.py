@@ -56,5 +56,29 @@ class EspnDateTests(unittest.TestCase):
         self.assertIn("keys:{sportscore:!!env.SPORTSCORE_KEY,bsd:!!env.BSD_API_KEY,highlightly:!!env.HIGHLIGHTLY_API_KEY}", WORKER)
 
 
+class TeamLeagueCodeTests(unittest.TestCase):
+    """Ekran gezgini (22 Ara): maçtan açılan Tayland takımı 4 sn sürdü ve İngiltere istatistiği istendi; Türkiye Kupası tablosu 502 verdi."""
+
+    @classmethod
+    def setUpClass(cls):
+        r = subprocess.run(["node", str(ROOT / "tests/js/team_comp_codes.mjs"), str(ROOT / "public/index.html"), str(ROOT / "SkorHane-Worker.js")], capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr[-3000:]
+        cls.o = json.loads(r.stdout.strip().splitlines()[-1])
+
+    def test_competition_name_never_borrows_another_country(self):
+        n = self.o["names"]
+        self.assertEqual({k: n[k] for k in ("Premier League", "Barclays Premier League", "English Premier League", "Trendyol Süper Lig", "Bundesliga", "Serie A", "LaLiga EA Sports", "Championship")},
+                         {"Premier League": "eng.1", "Barclays Premier League": "eng.1", "English Premier League": "eng.1", "Trendyol Süper Lig": "tur.1", "Bundesliga": "ger.1", "Serie A": "ita.1", "LaLiga EA Sports": "esp.1", "Championship": "eng.2"})
+        self.assertEqual([n["Thai Premier League"], n["Brazilian Serie A"], n["CAF Champions League"], n["Scottish League Cup"], n["League Cup"], n["European Championship"], n["2026 FIFA World Cup"], n["Ziraat Türkiye Kupası"]],
+                         ["tha.1", "bra.1", "caf.champions", "sco.cis", "eng.league_cup", "uefa.euro", "fifa.world", "tur.cup"])
+        self.assertEqual({n[k] for k in ("Russian Premier League", "Egyptian Premier League", "Austrian Bundesliga", "Serie A Ecuador", "Super League", "Club Friendly", "")}, {""})
+
+    def test_team_key_carries_league_code_for_every_source(self):
+        self.assertEqual(self.o["keys"], [["", "tha.1", "Rayong FC"], ["", "tur.cup", "Rayong FC"], ["18851", "ind.1", "Rayong FC"]])
+
+    def test_league_missing_at_source_is_not_an_error(self):
+        self.assertEqual(self.o["route"], [[200, True, 0, 0, True, False]] * 2)
+
+
 if __name__ == "__main__":
     unittest.main()
