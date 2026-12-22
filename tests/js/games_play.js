@@ -2,15 +2,18 @@
 // hamlelerle oyun sonuna gidilir; hata, takılma, taşma ve "tekrar oyna/oyunlara dön" akışı ölçülür. Gerçek cihaz testi değildir.
 const {chromium}=require('playwright');
 (async()=>{
-  const b=await chromium.launch();const pg=await b.newPage({viewport:{width:360,height:780}});const errors=[];
+  const b=await chromium.launch(),HALF=2,rows=[];
+  // Oyunlar iki sayfaya bölünür ve aynı anda oynanır; her oyun yine bir kez oynanır.
+  await Promise.all(Array.from({length:HALF},async(_,part)=>{
+  const pg=await b.newPage({viewport:{width:360,height:780}});const errors=[];
   pg.on('pageerror',e=>errors.push(String(e.message||e).slice(0,160)));
   await pg.route(/^https?:\/\//,r=>r.abort());
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(500);
   await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();window.SKGAMES.open();});
   await pg.waitForTimeout(300);
   const ids=await pg.evaluate(()=>[...document.querySelectorAll('#skGames .sg-card[data-game]')].map(x=>x.dataset.game));
-  const out=[];
-  for(const id of ids){
+  for(const [n,id] of ids.entries()){
+    if(n%HALF!==part)continue;
     const e0=errors.length;
     await pg.evaluate(id=>{document.querySelector('#skGames [data-g="hub"]')?.click();},id);
     await pg.evaluate(id=>{const c=document.querySelector('#skGames .sg-card[data-game="'+id+'"]');if(c)c.click();},id);
@@ -30,7 +33,8 @@ const {chromium}=require('playwright');
       if(stuck>80)break;
     }
     const endText=await pg.evaluate(()=>(document.getElementById('skGames')||{}).innerText.replace(/\s+/g,' ').slice(-140));
-    out.push({id,ended,clicks,stuck:stuck>80,overflow,newErrors:errors.slice(e0),endText});
+    rows.push({n,id,ended,clicks,stuck:stuck>80,overflow,newErrors:errors.slice(e0),endText});
   }
-  console.log(JSON.stringify(out));await b.close();
+  }));
+  console.log(JSON.stringify(rows.sort((x,y)=>x.n-y.n)));await b.close();
 })();
