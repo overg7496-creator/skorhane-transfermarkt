@@ -22177,7 +22177,7 @@ const WORKER_DEF = {
           const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
           const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||"");
           const make=async()=>{
-            const found=await pitchMatchLookup(env,code,date,home,away,year,forceRefresh,pid),body=pitchMatchSlim(pitchMatchBodyDedupe(await bookFinal(env,canonicalPitchLeagueCode(code),pid||String(found&&found.pitch&&found.pitch.id||""),found)));
+            const body=pitchMatchSlim(pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh,pid).then(x=>bookFinal(env,canonicalPitchLeagueCode(code),pid||String(x&&x.pitch&&x.pitch.id||""),x))));
             const st=statusOf(body),live=LIVE.includes(st),finished=["FT","AET","PEN"].includes(st);
             return { body, ttl:forceRefresh?10:live?12:finished?3600:pitchNsTtl(body) };
           };
