@@ -17,7 +17,7 @@ const ROUTES = [
   [/^\/fixtures\?date=2026-12-19/, 'fixtures-2026-12-19.json'], [/^\/standings\?league=tur\.1/, 'standings-tur1.json'],
   [/^\/pitch-fixtures\?code=tur\.1/, 'pitch-fixtures-tur1.json'], [/^\/pitch-stat-leaders\?code=tur\.1/, 'leaders-tur1.json'],
   [/^\/pitch-match-(data|detail)\?/, 'match-konya-eyup.json'], [/^\/tm-team-data\?code=tur\.1&name=Galatasaray/, 'team-galatasaray.json'],
-  [/^\/player-profile\?tm=401923/, 'player-osimhen.json'], [/^\/referee-profile\?/, 'referee-meler.json'],
+  [/^\/player-profile\?tm=401923/, 'player-osimhen.json'], [/^\/referee-profile\?/, 'referee-meler.json'], [/^\/referee-stats\?name=Halil\+Umut\+Meler&country=/, 'referee-stats-meler.json'],
   [/^\/rankings\?kind=fifa/, 'rank-fifa.json'], [/^\/rankings\?kind=uefa/, 'rank-uefa.json'], [/^\/search\?q=galatasaray/, 'search-galatasaray.json'],
 ];
 const STALE = new Set();
@@ -60,6 +60,7 @@ for (const [k, p] of Object.entries(pages)) {
   if (k === 'robots') out[k].text = body;
   // Görünen takım adları uygulamadaki gibi Türkçeleşir (kaynak "Eyupspor", "Istanbul Basaksehir"); adresler özgün adla kalır.
   if (k === 'matches') out[k].names = { tr: body.includes('>Eyüpspor<') && body.includes('>İstanbul Başakşehir<'), raw: />Eyupspor<|>Istanbul Basaksehir</.test(body), url: body.includes('/mac/super-lig/2026-12-19/konyaspor-eyupspor') };
+  if (k === 'referee') { const c = body.indexOf('<h2>Hakem istatistikleri</h2>'); out[k].stats = c < 0 ? '' : body.slice(c, body.indexOf('</section>', c)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
   if (k === 'match') out[k].has = { events: body.includes('Maç olayları'), lineups: body.includes('Kadrolar'), stats: body.includes('İstatistikler'), referee: body.includes('/hakem/yigit-arslan'), table: body.includes('puan durumu'), score: /class="big">1 - 0</.test(body), possession: body.includes('Topla oynama') };
   if (k === 'player') out[k].has = { nat: body.includes('Nijerya'), pos: body.includes('Santrfor'), seasons: body.includes('Sezonlar'), birth: body.includes('"birthDate":"1998-12-29"') };
   if (k === 'team') out[k].has = { squad: body.includes('Kadro'), playerLink: body.includes('/oyuncu/ugurcan-cakir-292199'), rank: body.includes('Sıra') };

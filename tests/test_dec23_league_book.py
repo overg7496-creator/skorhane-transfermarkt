@@ -108,6 +108,7 @@ class LeagueBookTests(unittest.TestCase):
         self.assertEqual(s["ids"], ["e:por.1:401885485", "e:por.1:401885487", "e:por.1:401885492"])
         self.assertEqual(s["goals"], s["score"])                                                           # oyuncu golleri + kendi kalesine = skor
         self.assertEqual((s["starters"], s["gk"], s["minutes"]), ([22] * 3, [2] * 3, [[990, 990]] * 3))
+        self.assertEqual((s["pens"], s["refs"]), ([0, 2, 0], ["David Silva", "Luís Godinho", "João António Ferreira Gonçalves"]))   # madde 22: ESPN satırında verilen penaltı ve hakem
         self.assertEqual((s["est"], s["unknown"]), ([-1], [",,"]))                                          # verilmeyen değer boş kalır, puan üretilmez
 
     def test_players_keep_one_identity(self):

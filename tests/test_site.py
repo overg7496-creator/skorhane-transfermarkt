@@ -73,6 +73,13 @@ class SiteRenderTests(unittest.TestCase):
         self.assertEqual(self.r["referee"]["ld"], ["Person"])
         self.assertNotIn("BOZUK", sum((p.get("ld", []) for p in self.r.values() if isinstance(p, dict)), []))
 
+    def test_referee_page_shows_our_own_statistics(self):
+        # 23 Ara (madde 22): kart, penaltı ve sonuç istatistikleri kendi maç kayıtlarımızdan; örnek sayısı ve lig ayrımı yazılır, bilinmeyen ölçü sıfır değil tiredir
+        s = self.r["referee"]["stats"]
+        for text in ("Son 34 maçtan hesaplandı.", "Maç başı sarı kart 4,18", "Maç başı kırmızı kart 0,21", "Maç başı penaltı 0,37 (30 maçtan)", "Maç başı faul 23,88", "Ev sahibi galibiyeti %47", "Beraberlik %24", "Deplasman galibiyeti %29",
+                     "Süper Lig 2026/27 10 4,10 0,20 0,40", "UEFA Şampiyonlar Ligi 2026/27 4 3,25 0,00 —", "Süper Lig 2025/26 20 4,40 0,25 0,35"):
+            self.assertIn(text, s)
+
     def test_match_page_content_matches_source(self):
         m = self.r["match"]
         self.assertEqual(m["h1"], "Konyaspor - Eyüpspor")
