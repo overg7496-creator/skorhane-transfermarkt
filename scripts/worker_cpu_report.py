@@ -176,6 +176,17 @@ def subrequests(now):
     rows = data["data"]["viewer"]["accounts"][0][name]
     out += ["| " + " | ".join(keys) + " | istek |", "|" + "---|" * (len(keys) + 1)]
     out += ["| " + " | ".join(str(r["dimensions"][k]) for k in keys) + f" | {r['sum']['subrequests']} |" for r in rows]
+    if host and code and "datetimeHour" in dims:  # başarısız yanıtlar saat saat: "ne zamandan beri" sorusunun yanıtı
+        text = text.replace("limit:400,orderBy:[sum_subrequests_DESC]", "limit:2000,orderBy:[datetimeHour_ASC]").replace("dimensions{" + " ".join(keys) + "}", "dimensions{datetimeHour " + host + " " + code + "}")
+        data, e3 = gql(text, {"a": ACCOUNT, "s": SCRIPT, "f": frm.isoformat().replace("+00:00", "Z"), "t": now.isoformat().replace("+00:00", "Z")})
+        if e3 or (data and data.get("errors")):
+            return out + ["", "saat dökümü hatası " + (e3 or json.dumps(data["errors"])[:300]), ""]
+        by = {}
+        for r in data["data"]["viewer"]["accounts"][0][name]:
+            d = r["dimensions"]
+            if d[host] and int(d[code] or 0) >= 400:
+                by.setdefault((d[host], d[code]), []).append(f"{d['datetimeHour'][8:13].replace('T', ' ')}={r['sum']['subrequests']}")
+        out += ["", "Başarısız yanıtlar, gün saat=istek:", ""] + [f"- {h} {c}: " + " ".join(v) for (h, c), v in sorted(by.items(), key=lambda x: -len(x[1]))[:25]]
     return out + [""]
 
 
