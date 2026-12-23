@@ -51,7 +51,10 @@ class KickoffLabelTests(unittest.TestCase):
             self.assertIn("saat belli değil", h["n5"])
             self.assertEqual(h["f1"], "2 - 1 Maç Sonu")
             self.assertTrue(r["below"].endswith("21:45"))                    # alt bilgi de Türkiye saati
-            self.assertEqual(r["leagueRow"], ["Yarın", "Bugün"])
+            # Lig ekranı: gün başlıkta, saat solda; ertelenen maçta ve saati açıklanmamış maçta uydurma saat yazılmaz.
+            row = r["leagueRow"]
+            self.assertEqual((row[0], row[2]), ("Yarın", "Bugün"))
+            self.assertTrue(row[1].startswith("21:45 ") and row[3].startswith("Ertelendi ") and row[5].startswith("— "), row)
             self.assertEqual(r["searchTimes"], ["Yarın 21:45", "20:00"])
             self.assertFalse(r["searchOverflow"])
             self.assertFalse(r["ovf"])

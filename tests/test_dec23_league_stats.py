@@ -51,7 +51,7 @@ class LeagueStatsScreenTests(unittest.TestCase):
             self.assertEqual(r["team"][0], ["points_pm", "goals", "conceded", "possession", "xg_pm", "shots_pm", "clean_sheets", "run_unbeaten"])
             self.assertEqual(r["team"][1], "2,98 Maç başı gol 2,84 Maç başı xG %49 Karşılıklı gol %59 2,5 gol üstü 3,95 Sarı kart 0,15 Kırmızı kart 9,4 Korner 26,0 Faul")
             self.assertEqual(r["team"][2], "Ev sahibi %46 Beraberlik %19 Konuk %35")  # toplam 100
-            self.assertEqual(r["team"][3], "1 Galatasaray 16 maç 2,44")
+            self.assertEqual(r["team"][3], "GAL 1 Galatasaray 16 maç 2,44")   # arması açılmayan kulübün yerinde baş harfleri
             self.assertEqual(r["teamRows"], [17, 4])                  # "Tümünü gör" açar, aynı dokunuş takım profilini açmaz; "Daha az göster" kapatır
             self.assertEqual(r["teamGroups"], [["one", 8], ["sonuc", 13], ["hucum", 13], ["kurma", 6], ["savunma", 15], ["disiplin", 3], ["egilim", 2]])
             self.assertEqual(r["series"], ["Süren galibiyet serisi", "En uzun galibiyet serisi", "Süren yenilmezlik serisi", "En uzun yenilmezlik serisi"])
@@ -93,8 +93,10 @@ class LeagueStatsScreenTests(unittest.TestCase):
         self.assertIn("Kaynak: ESPN.", foot)
         self.assertEqual((lst, asked), ([50, False], 0))
         self.assertEqual(self.s["past"], ["En uzun galibiyet serisi", "En uzun yenilmezlik serisi"])  # biten sezonda "süren seri" olmaz
-        self.assertEqual(self.s["cup"], [True, "1\nTakım A\n2 maç\n3,00", "Lig ortalamaları\n3 maç"])  # oyuncu verisi yoksa yazılır; takım sıralaması biten maçlardan
-        self.assertTrue(self.s["empty"])
+        # Oyuncu verisi olmayan kupa: boş "Oyuncu" bölümü yerine biten maçlardan takım sıralaması; kupada maç başı puan anlamsızdır, gösterilmez.
+        self.assertEqual(self.s["cup"], [False, ["goals", "conceded", "clean_sheets"], "TA\n1\nTakım A\n2 maç\n5", "Kupa ortalamaları\n3 maç"])
+        self.assertIn("maclar", self.s["empty"])                       # hiç maçı oynanmamış sezon: karşılığı olmayan sekmeler çizilmez
+        self.assertFalse({"istat", "liderler"} & set(self.s["empty"]))
 
     def test_old_serial_requests_are_gone(self):
         h = HTML.read_text(encoding="utf-8")

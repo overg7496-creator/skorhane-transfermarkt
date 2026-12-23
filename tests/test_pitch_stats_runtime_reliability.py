@@ -108,7 +108,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("my.pitchRecentForceRefresh", self.html)
         self.assertIn("my.pitchRecentRefreshAfterPending", self.html)
         self.assertIn("if(cur.pitchRecentRequestPending)cur.pitchRecentRefreshAfterPending=true;else loadPitchPlayerRecent(cur);", self.html)
-        self.assertIn("clearPitchStatsRefreshIfIdle(my);renderLeague()", self.html)
+        self.assertRegex(self.html, r"finally\{if\(mine\(\)\)\{[^}]*clearPitchStatsRefreshIfIdle\(my\);if\(cur===my\)renderLeague\(\)")
         self.assertIn("pitchStatsRefresh", self.html)
 
     def test_scouting_snapshot_is_versioned_and_only_shown_until_the_answer_arrives(self):
@@ -127,7 +127,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("async function loadPitchLeagueStandings(my)", self.html)
         self.assertIn("/pitch-team-standings?code=", self.html)
         self.assertIn("competitionRoundsHTML(rounds)", self.html)
-        self.assertIn("cur.pitchStandingsRounds", self.html)
+        self.assertIn("my.pitchStandingsRounds", self.html)
 
     def test_copyable_sources_are_exact_mirrors_of_the_deploy_sources(self):
         self.assertEqual(self.html_copy, self.html)

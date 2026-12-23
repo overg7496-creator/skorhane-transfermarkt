@@ -932,7 +932,8 @@ function listMatch(code, ev, metaOverride) {
   if (!c) return null;
   const h = c.competitors.find((x) => x.homeAway === "home"), a = c.competitors.find((x) => x.homeAway === "away");
   if (!h || !a) return null;
-  const s = statusOf(ev.status);if (s.short === "NS" && c.timeValid === false) s.short = "TBD"; // ESPN'in işareti: gün belli, saat değil
+  const s = statusOf(ev.status);
+  if (s.short === "NS" && c.timeValid === false) s.short = "TBD"; // ESPN'in işareti: gün belli, saat değil
   const weekValues = [ev.week, c.week, ev.round, c.round, ...(Array.isArray(c.notes) ? c.notes : []), ...(Array.isArray(ev.notes) ? ev.notes : [])]
     .map(x => x && typeof x === "object" ? (x.displayName || x.name || x.headline || x.text || x.number || "") : x)
     .filter(x => x !== undefined && x !== null && String(x).trim());
@@ -4142,7 +4143,8 @@ function mergeFixtureRows(groups) {
     }
     const oldStatus = existing.fixture.status && existing.fixture.status.short;
     const newStatus = incoming.fixture.status && incoming.fixture.status.short;
-    if ((!oldStatus || oldStatus === "NS") && newStatus && newStatus !== "NS") existing.fixture.status = incoming.fixture.status;
+    const waiting = s => !s || s === "NS" || s === "TBD";
+    if (newStatus && waiting(oldStatus) && (!waiting(newStatus) || oldStatus === "TBD" && newStatus === "NS")) { if (oldStatus === "TBD" && incoming.fixture.date) existing.fixture.date = incoming.fixture.date; existing.fixture.status = incoming.fixture.status; }
     if (!existing.fixture.venue && incoming.fixture.venue) existing.fixture.venue = incoming.fixture.venue;
     if (existing.goals && incoming.goals) {
       if (existing.goals.home == null && incoming.goals.home != null) existing.goals.home = incoming.goals.home;

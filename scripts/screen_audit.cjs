@@ -252,7 +252,7 @@ async function crawl(page, base, label) {
   const lg = await page.$eval('#list .lgh[data-lg="tur.1"], #list .lgh[data-lg]', e => e.dataset.lg).catch(() => '');
   if (lg) {
     await step('league', 'açılış ' + lg, '#shBody', click(`#list .lgh[data-lg="${lg}"]`));
-    await eachTab('league', '#shBody .stabs.league-main-tabs > div', '#shBody', '#shBody .chips > *');
+    await eachTab('league', '#shBody .stabs.league-main-tabs > div', '#shBody', '#shBody .chips > *, #shBody .ds-seg > button');
     await closeAll();
   }
 
