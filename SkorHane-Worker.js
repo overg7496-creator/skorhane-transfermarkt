@@ -18924,10 +18924,10 @@ const BD_TURN = [1, -1, 1, 2, 1, -1, 3, 1, -1, 4, 1, 2, -1, 5, 1, -2, 6, 1, -1, 
 async function boardPump(env, at = Date.now()) {
   // Gece yarısına yakın, yarının ilk maçlarının kadrosu da izlenir: yarının listesi her dakika yoklanır.
   const today = bdIst(at), next = bdIst(at + XI_BEFORE), other = next !== today ? next : addDays(today, BD_TURN[Math.floor(at / 60e3) % BD_TURN.length]), log = [], boards = [];
-  const ask = async (n, q) => { try { const { text, stats, live, xi, ...m } = await boardAsk(env, n, q, 25e3); log.push([n, m]); if (n === AR_OBJ && m.chain === "bitti" && !m.dates) AR_IDLE.until = at + 30 * 60e3; if (xi && xi.length) boards.push({ date: q.date, xi }); } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } };
+  const ask = async (n, q, ms = 25e3) => { try { const { text, stats, live, xi, ...m } = await boardAsk(env, n, q, ms); log.push([n, m]); if (n === AR_OBJ) AR_IDLE.until = m.next > at ? Math.min(m.next, at + 30 * 60e3) : 0; if (xi && xi.length) boards.push({ date: q.date, xi }); } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } };
   // Kadro yoklaması yalnız iki günün listesini bekler; basketbol, arşiv ve yavaş kaynak adımları (en çok 25 sn) onu geciktirmez.
   const lineups = async () => { await Promise.all([ask(BD_PREFIX + today, { op: "touch", date: today }), ask(BD_PREFIX + other, { op: "touch", date: other })]); if (boards.length) try { log.push([XI_OBJ, await xiPump(env, at, boards)]); } catch (e) { monRecord("lineup", 0, false, XI_OBJ, e); log.push([XI_OBJ, "hata " + monSafeText(e && e.message || e, 120)]); } };
-  await Promise.all([lineups(), ask(BB_OBJ, { op: "step" }), ...(at < AR_IDLE.until ? [] : [ask(AR_OBJ, { op: "step" })]), ask(BD_SRC, { op: "step" })]);
+  await Promise.all([lineups(), ask(BB_OBJ, { op: "step" }), ...(at < AR_IDLE.until ? [] : [ask(AR_OBJ, { op: "step" }, 40e3)]), ask(BD_SRC, { op: "step" })]);
   return log;
 }
 // Wikipedia / OpenLigaDB maçının ayrıntısı: goller, hakem, stat; kaynak ve tarih birlikte döner.
@@ -19715,7 +19715,7 @@ async function bbLegacyList(env, date) {
 // Bu nesne her ligin sezon sayfalarını Wikipedia'dan en eskiye kadar okur: puan tablosu, sonuç matrisi, gol/asist/kaleci listeleri, ödüller.
 // Tablo matristen yeniden hesaplanarak sağlanır; maç tarihleri ESPN'in yıllık listesinden, skor ve takım birebir tutarsa eklenir.
 const AR_OBJ = BD_PREFIX + "arc", AR_V = 1, AR_BATCH = 10, AR_NEVER = 41024448e5;
-const AR_IDLE = { until: 0 }; // zincir bitince pompa merkezi yarım saatte bir yoklar
+const AR_IDLE = { until: 0 }; // arşiv de defterler de boştaysa pompa nesneyi bir sonraki işin zamanına (en çok yarım saat) kadar uyandırmaz
 // kod | sezon sayfası adı ({S}=2010–11, {Y}=2010) | ilk sezon | önceki adlar ("ad@son sezon"; zincir bağlantısı kopan yerler için)
 const AR_LEAGUES_TEXT = `tur.1|{S} Süper Lig|1958|{S} 1.Lig@2000
 tur.2|{S} TFF 1. Lig|1963
@@ -20418,11 +20418,13 @@ async function arSeason(hub, env, code, y) {
 const arSource = r => ({ name: "Wikipedia", license: "CC BY-SA 4.0", title: r.title, date: r.ts, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(r.title.replace(/ /g, "_")) });
 async function arOp(hub, env, q) {
   arDb(hub); const code = String(q.code || "");
-  if (q.op === "step") return { meta: await arStep(hub, env) }; if (q.op === "team") return atOp(hub, env, q);
+  // Dakikalık adım: önce zamanı gelen lig defterleri, sonra arşiv. Wikipedia'dan defter okunan dakikada arşiv bekler (kaynağa aynı dakikada ikinci seri istek gitmez).
+  if (q.op === "step") { const b = await ofStep(hub).catch(e => ({ err: monSafeText(e && e.message || e, 100) })), m = b.wiki ? { chain: "bekliyor" } : await arStep(hub, env), now = Date.now(), arc = arNext(hub, "step"); return { meta: { ...m, book: b.did, ...(b.err ? { bookErr: b.err } : {}), next: b.wiki || arc <= now ? now : Math.min(arc, b.next || now) } }; }
+  if (q.op === "book") return { meta: {}, text: await ofGet(hub, code, Number(q.y), q.ready) || "" }; if (q.op === "team") return atOp(hub, env, q);
   if (q.op === "season") { const row = await arSeason(hub, env, code, Number(q.y)); if (!row || row.st === 9) return { meta: { none: true } }; const r = arRead(row), clubs = arClubs(hub, arCc(code)); r.source = arSource(r); for (const t of r.teams) { const c = arClub(clubs, t.n, t.l); if (!c) continue; if (!t.e && c[0]) t.e = c[0]; if (!t.p && c[1]) t.p = c[1]; if (c[2] && (!t.g || c[2].length > t.g.length)) t.g = c[2]; } return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
   if (q.op === "list") { const clubs = arClubs(hub, arCc(code)), s = AR_LEAGUES.has(code) ? arState(hub, code) : null; return { meta: { code, done: !!(s && s.done), ...(s && !s.done ? { from: AR_LEAGUES.get(code).from, next: s.y } : {}), rows: hubExec(hub, "SELECT y,label,title,st,cov FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code).map(r => { const v = JSON.parse(r.cov), e = n => { const c = n && arClub(clubs, n, ""); return c && c[2] ? c[2] === "E" ? c[0] : c[2] : ""; }, ce = [e(v.c || v.cs && v.cs[0][1]), e(v.c2), e(v.c3)]; return { y: r.y, label: r.label, title: r.title, ...v, ...(ce.some(Boolean) ? { ce } : {}), ...(v.cs ? { cse: v.cs.map(z => e(z[1])) } : {}) }; }) } }; }
   const by = hubExec(hub, "SELECT code,COUNT(*) n,MIN(y) lo,MAX(y) hi,SUM(st=1) w FROM ars WHERE st<9 GROUP BY code"), st = hubExec(hub, "SELECT code,s FROM arl WHERE code<>'#arc'").map(r => [r.code, JSON.parse(r.s)]);
-  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
+  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, books: ofStatus(hub), by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
 }
 
 // ---------- Arşiv → uygulamanın kendi biçimleri (eski uygulama sürümleri de doğru veriyi görür) ----------
@@ -21208,15 +21210,19 @@ function ofJob(hub, code, y) {
 }
 async function ofGet(hub, code, y, ready) {
   ofDb(hub); const row = hubExec(hub, "SELECT at,nxt,j FROM arb WHERE k=?", "b:" + code + ":" + y)[0], now = Date.now(), good = row && row.j && row.j.startsWith('{"v":' + OF_V + ","); if (good && (row.nxt > now || ready) || row && !row.j && row.nxt > now) return row.j;
-  if (ready && !good) { hub.ctx.waitUntil(ofJob(hub, code, y).catch(() => null)); return ""; } const job = ofJob(hub, code, y); if (good && now - row.at < 36 * 36e5) { hub.ctx.waitUntil(job.catch(() => null)); return row.j; } return await job;
+  if (ready && !good) { hub.ctx.waitUntil(ofJob(hub, code, y).catch(() => null)); return ""; } const job = ofJob(hub, code, y); hub.ctx.waitUntil(job.catch(() => null)); return good && now - row.at < 36 * 36e5 ? row.j : await job; // soran vazgeçse de defter kurulur, sonraki istek hazır bulur
 }
 // Dakikalık adım: güncel sezonlarda zamanı gelen en çok iki defter. Hiç kurulmamış ligler bir kez sıraya yazılır; sonra yalnız zamanı gelen satır okunur.
 async function ofStep(hub) {
   ofDb(hub); const now = Date.now(), years = stActiveYears(), codes = stCodes(), seed = OF_V + ":" + years.join("-") + ":" + codes.length, old = hubExec(hub, "SELECT v FROM meta WHERE k='ar:book'")[0];
   if (!old || old.v !== seed) { years.forEach(y => codes.forEach((c, i) => hubExec(hub, "INSERT INTO arb(k,at,nxt,j) VALUES(?,0,?,'') ON CONFLICT(k) DO NOTHING", "b:" + c + ":" + y, i + 1))); hubExec(hub, "INSERT INTO meta(k,v) VALUES('ar:book',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", seed); }
-  const out = [], rows = hubExec(hub, "SELECT k,nxt FROM arb WHERE nxt<=? ORDER BY nxt LIMIT 12", now); if (hubPaused()) return { paused: 1 };
-  for (const r of rows) { if (out.length >= 2) break; const [, c, y] = r.k.split(":"), e = arHasEspn(c, Number(y)); if (e ? quotaSaving("espn") : quotaSaving("wikipedia") || arPause(hub) > now) continue; if (!years.includes(Number(y))) { hubExec(hub, "UPDATE arb SET nxt=? WHERE k=?", now + 60 * 864e5, r.k); continue; } try { await ofJob(hub, c, Number(y)); out.push(c); } catch (x) { out.push(c + " hata " + monSafeText(x && x.message || x, 80)); } if (!e) break; }
-  return { did: out, next: Number((hubExec(hub, "SELECT nxt FROM arb ORDER BY nxt LIMIT 1")[0] || {}).nxt) || 0 };
+  const out = [], rows = hubExec(hub, "SELECT k,nxt FROM arb WHERE nxt<=? ORDER BY nxt LIMIT 12", now); let wiki = false; if (hubPaused()) return { paused: 1 };
+  for (const r of rows) { if (out.length >= 2) break; const [, c, y] = r.k.split(":"), e = arHasEspn(c, Number(y)); if (e ? quotaSaving("espn") : quotaSaving("wikipedia") || arPause(hub) > now) continue; if (!years.includes(Number(y))) { hubExec(hub, "UPDATE arb SET nxt=? WHERE k=?", now + 60 * 864e5, r.k); continue; } try { await ofJob(hub, c, Number(y)); out.push(c); } catch (x) { out.push(c + " hata " + monSafeText(x && x.message || x, 80)); } if (!e) { wiki = true; break; } }
+  return { did: out, wiki, next: Number((hubExec(hub, "SELECT nxt FROM arb ORDER BY nxt LIMIT 1")[0] || {}).nxt) || 0 };
+}
+function ofStatus(hub) {
+  ofDb(hub); const now = Date.now(), rows = hubExec(hub, "SELECT k,at,nxt,(j<>'') AS ok FROM arb WHERE k LIKE 'b:%'");
+  return { total: rows.length, ready: rows.filter(r => r.ok).length, due: rows.filter(r => r.nxt <= now).length, next: rows.length ? new Date(Math.min(...rows.map(r => Number(r.nxt)))).toISOString() : null, missing: rows.filter(r => !r.ok).map(r => r.k.slice(2)) };
 }
 // ---------- Okuyan taraf ----------
 // Defter hazır değilse ya da nesne yanıt vermezse null: tablo eskisi gibi yalnız PitchAPI maçlarından çıkar, ekran beklemez.
