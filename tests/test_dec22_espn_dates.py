@@ -77,7 +77,8 @@ class TeamLeagueCodeTests(unittest.TestCase):
         self.assertEqual(self.o["keys"], [["", "tha.1", "Rayong FC"], ["", "tur.cup", "Rayong FC"], ["18851", "ind.1", "Rayong FC"]])
 
     def test_league_missing_at_source_is_not_an_error(self):
-        self.assertEqual(self.o["route"], [[200, True, 0, 0, True, False]] * 2)
+        # 23 Ara: Türkiye Kupası artık kendi defterinden gelir; defter yokken yanıt hata değil, açıklamalı boş liste ("hazırlanıyor") olur.
+        self.assertEqual(self.o["route"], [[200, False, 0, False, True, False], [200, False, False, 0, True, False]])
 
 
 if __name__ == "__main__":

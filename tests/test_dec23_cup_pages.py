@@ -110,6 +110,10 @@ class CupPageTests(unittest.TestCase):
     def test_league_without_player_stats_is_not_pending(self):
         self.assertEqual(self.r["nostats"], ["nostats", "filling", "ready", 1, 1])
 
+    def test_continental_cup_names_and_no_outside_crest_search(self):
+        self.assertEqual(self.r["zones"], ["CAF Şampiyonlar Ligi", "CAF Konfederasyon Kupası", "Körfez Kulüpler Şampiyonlar Ligi grup aşaması", "Arap Kulüpler Şampiyonlar Kupası", "Şampiyonlar Ligi 1. ön eleme turu", "AFC Şampiyonlar Ligi 2 grup aşaması", "CAF Şampiyonlar Ligi", "Küme düşme"])
+        self.assertEqual(self.r["outside"], 0)
+
     def test_half_filled_result_grid_is_kept(self):
         self.assertEqual(self.r["grid"], {"full": [6, 30], "half": [6, 20], "other": [6, 0]})
 
