@@ -431,13 +431,19 @@ class HomeCupOrderTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
 class LeagueCountTests(unittest.TestCase):
-    """Görev 5: lig özeti — çift gelen tablo 270 yerine 135; benzersiz maç kimliği; fikstür/kalan/ertelenen ayrı (simülasyon)."""
+    """Görev 5: lig özeti — aynı maç iki kez gelse de bir kez sayılır; oynanan/kalan/ertelenen ayrı; maç listesi yoksa sayı uydurulmaz (simülasyon)."""
 
     def test_counts(self):
         r = node_json("league_counts.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["noFixturesPlayed"], "135")
-        self.assertEqual((r["played"], r["total"], r["remaining"], r["postponed"], r["goals"]), ("3", "5", "1", "1", "8"))
+        self.assertIsNone(r["none"])
+        n = r["nums"]
+        self.assertEqual((n["done"], n["total"], n["post"], n["goals"], n["home"], n["draw"], n["away"]), (3, 5, 1, 8, 2, 1, 0))
+        self.assertIn("3 / 5 maç oynandı", r["league"])
+        self.assertIn("1 maç kaldı · 1 ertelendi", r["league"])
+        self.assertRegex(r["league"], r"8\s*Gol 2,67\s*Maç başı gol")
+        self.assertNotIn("oynandı", r["cup"])                  # kupada toplam maç sayısı kura çekilmeden bilinmez: yalnız biten maç yazılır
+        self.assertRegex(r["cup"], r"3\s*Biten maç")
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

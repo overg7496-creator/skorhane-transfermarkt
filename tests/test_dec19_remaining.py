@@ -611,6 +611,12 @@ class LeagueArchiveScanFixTests(unittest.TestCase):
         self.assertLessEqual(self.r["espnKor"], 36)
         self.assertGreater(self.r["espnKor"], 0)
 
+    def test_table_leader_is_not_the_champion_where_a_final_decides(self):
+        # 23 Ara: Uruguay'da yıllık tablonun lideri şampiyon diye yazılıyordu (2020'de Nacional yerine Liverpool)
+        uru, jpn = self.r["table"]
+        self.assertEqual(uru, [])
+        self.assertEqual(jpn, [[y, "Birinci jpn", "ESPN"] for y in (2025, 2024, 2023)])
+
     def test_sparql_timeout_falls_back_to_wikidata_api(self):
         i = self.r["isl"]
         self.assertEqual(i["err"], "")

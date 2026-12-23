@@ -13,8 +13,8 @@ await pg.goto('file://'+file);await pg.waitForTimeout(400);await pg.evaluate(()=
 const start=Date.now();
 await pg.evaluate(()=>openLeague('Süper Lig','tur.1'));
 const out={};
-await pg.waitForTimeout(80);out.after80ms=await pg.evaluate(()=>/Lig verileri yükleniyor/.test(document.getElementById('shBody').textContent)?'TAM SAYFA BEKLİYOR':'iskelet çizildi');
-const tStand=await pg.waitForFunction(()=>document.querySelectorAll('#shBody .league-overview-standings tr, #shBody .league-overview-standings .st-row, #shBody .league-overview-standings [data-team]').length>3,null,{timeout:8000}).then(()=>Date.now()-start).catch(()=>-1);
+await pg.waitForTimeout(80);out.after80ms=await pg.evaluate(()=>document.querySelector('#shBody .ds-head .ds-name')&&document.querySelectorAll('#shBody .ds-sk').length>5?'iskelet çizildi':'TAM SAYFA BEKLİYOR');
+const tStand=await pg.waitForFunction(()=>document.querySelectorAll('#shBody .ds-table tr [data-team], #shBody .ds-table td[data-team]').length>3,null,{timeout:8000}).then(()=>Date.now()-start).catch(()=>-1);
 out.standings_visible_ms=tStand;
 out.request_order=log.filter(x=>/league|standings/.test(x[0])).map(x=>x[0]+'@'+(x[1]-start)+'ms');
 // Madde 9: istatistik isteği ekranla birlikte başlar, donmuş /tm-league-data yanıtı artık istenmez

@@ -22,10 +22,11 @@ globalThis.fetch = async (url, opt) => {
 const w = (await import(file)).default, env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', PITCH_API_KEY: 'p' };
 const get = async p => { const r = await w.fetch(new Request('https://w.dev' + p), env, { waitUntil() {}, passThroughOnException() {} }), j = await r.json(); return { status: r.status, matches: j.matchCount, eleven: (j.bestEleven || []).length, rounds: [...new Set((j.bestEleven || []).map(p => p.name.slice(3, 4)))].sort().join(''), late: (j.players || []).some(p => p.name.startsWith(late.id)), source: [...new Set((j.bestEleven || []).map(p => p.ratingSource))].join(), formation: j.formation, message: j.message, error: j.error }; };
 // Uygulamanın kendi kodu: hafta modeli ve istek
-const i = html.indexOf('function fixtureRoundValue(m){'), part = html.slice(i, html.indexOf('// Ülke adı (Türkçe/İngilizce) → ISO-3166 kodu', i));
+const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('bulunamadı: ' + a); return html.slice(i, j) + '\n'; };
+const part = "const TR_TZ='Europe/Istanbul',lsFx=my=>my.pitchFixtures||[],pitchClientTeamKey=x=>String(x||'').toLowerCase();" + cut('const TR_DAYKEY_FMT=', '\n') + cut('function fixtureRoundValue(m){', '// Ülke adı (Türkçe/İngilizce) → ISO-3166 kodu') + cut('const lgStore=', '// Açılışta gösterilecek tur');
 const paths = [], my = { kind: 'league', code: 'tur.1', season: 2026, pitchFixtures: list.map(m => ({ fixture: { id: 'p:' + m.id, date: m.date, status: { short: 'FT' } }, league: { round: '' }, teams: { home: m.home_team, away: m.away_team }, goals: { home: 2, away: 1 } })) };
-const app = new Function('cur', 'api', 'renderLeague', 'stat', 'DONE', 'currentTeamSeason', 'clearPitchStatsRefreshIfIdle', part + ';return {fixtureWeekModel,loadPitchWeekTeam}')(my, async p => { paths.push(p); return { bestEleven: [], failedMatches: 0 }; }, () => {}, m => m.fixture.status.short, ['FT'], () => 2026, () => {});
-const model = app.fixtureWeekModel(my.pitchFixtures), out = { weeks: model.options.length, app: [] };
+const app = new Function('cur', 'api', 'renderLeague', 'stat', 'DONE', 'currentTeamSeason', 'clearPitchStatsRefreshIfIdle', part + ';return {rounds:my=>lgModel(my).rounds,loadPitchWeekTeam}')(my, async p => { paths.push(p); return { bestEleven: [], failedMatches: 0 }; }, () => {}, m => m.fixture.status.short, ['FT'], () => 2026, () => {});
+const model = { options: app.rounds(my) }, out = { weeks: model.options.length, app: [] };
 for (const o of model.options) { await app.loadPitchWeekTeam(my, o.key); out.app.push(await get(paths[paths.length - 1])); }
 out.key = model.options[2].key; out.path = paths[2];
 out.old = await get('/pitch-week-team?code=tur.1&season=2026&week=' + encodeURIComponent(model.options[3].key)); // telefonda kurulu eski sürüm: kimlik yollamaz

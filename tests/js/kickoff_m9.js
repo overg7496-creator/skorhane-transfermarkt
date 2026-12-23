@@ -40,8 +40,8 @@ const shot=process.argv[3]||'';
       }
       r.header=hdr;
       // Lig fikstürü satırı ve takım satırı
-      const box=document.createElement('div');box.innerHTML=leagueFixture(ms[1])+leagueFixture(ms[3]);document.body.appendChild(box);
-      r.leagueRow=[...box.querySelectorAll('.sc')].map(x=>x.innerText.replace(/\s+/g,' ').trim());box.remove();
+      const box=document.createElement('div');box.innerHTML='<div class="ds">'+lgList([ms[1],ms[3],ms[4]],{})+'</div>';document.body.appendChild(box);
+      r.leagueRow=[...box.querySelectorAll('.ds-day,.ds-m')].map(x=>x.innerText.replace(/\s+/g,' ').trim());box.remove();
       // Arama ekranı maç satırı: başka günün maçında gün de yazılır
       showSheet();cur={kind:'search',type:'match',q:'bes',items:[ms[1],ms[0]],fastItems:null,partial:false};if(typeof renderSearch==='function')renderSearch();await wait(40);
       r.searchTimes=[...document.querySelectorAll('#shBody .ps2-match-time')].map(x=>x.innerText.replace(/\s+/g,' ').trim());

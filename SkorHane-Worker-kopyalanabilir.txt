@@ -116,7 +116,7 @@ const PITCH_CATALOG_ONLY_LEAGUES = [
   ["bra.paulista", null, "Paulista A1", "Brezilya"],
   ["usa.usl.one", null, "USL League One", "ABD"],
   ["jpn.3", null, "J3 League", "Japonya"],
-  ["ksa.wpl", null, "Women's Premier League", "S. Arabistan"],
+  ["ksa.wpl", null, "Kadınlar Premier Ligi", "S. Arabistan"],
   ["ksa.2", null, "Saudi First Division", "S. Arabistan"],
   ["kor.2", null, "K League 2", "G. Kore"],
 ];
@@ -933,6 +933,7 @@ function listMatch(code, ev, metaOverride) {
   const h = c.competitors.find((x) => x.homeAway === "home"), a = c.competitors.find((x) => x.homeAway === "away");
   if (!h || !a) return null;
   const s = statusOf(ev.status);
+  if (s.short === "NS" && c.timeValid === false) s.short = "TBD"; // ESPN'in işareti: gün belli, saat değil
   const weekValues = [ev.week, c.week, ev.round, c.round, ...(Array.isArray(c.notes) ? c.notes : []), ...(Array.isArray(ev.notes) ? ev.notes : [])]
     .map(x => x && typeof x === "object" ? (x.displayName || x.name || x.headline || x.text || x.number || "") : x)
     .filter(x => x !== undefined && x !== null && String(x).trim());
@@ -4142,7 +4143,8 @@ function mergeFixtureRows(groups) {
     }
     const oldStatus = existing.fixture.status && existing.fixture.status.short;
     const newStatus = incoming.fixture.status && incoming.fixture.status.short;
-    if ((!oldStatus || oldStatus === "NS") && newStatus && newStatus !== "NS") existing.fixture.status = incoming.fixture.status;
+    const waiting = s => !s || s === "NS" || s === "TBD";
+    if (newStatus && waiting(oldStatus) && (!waiting(newStatus) || oldStatus === "TBD" && newStatus === "NS")) { if (oldStatus === "TBD" && incoming.fixture.date) existing.fixture.date = incoming.fixture.date; existing.fixture.status = incoming.fixture.status; }
     if (!existing.fixture.venue && incoming.fixture.venue) existing.fixture.venue = incoming.fixture.venue;
     if (existing.goals && incoming.goals) {
       if (existing.goals.home == null && incoming.goals.home != null) existing.goals.home = incoming.goals.home;
@@ -8321,9 +8323,12 @@ async function wikidataLeagueWinnersCached(env, code) {
   });
   return got.body;
 }
+// Şampiyonu final, play-off ya da dönemler belirleyen ligler: tek tablonun ilk sırası şampiyon değildir (23 Ara: Uruguay 2020'de Nacional yerine Liverpool,
+// 2013'te Danubio yerine Wanderers yazıyordu). Bu liglerde ESPN tablosundan şampiyon çıkarılmaz.
+const HIST_FINALS = /^(?:uru|mex|arg|col|ecu|ven|par|per|bol|chi|crc|gua|hon|slv|usa|can|aus|ind|idn|bel|kor|den)\.1$/;
 async function leagueHistoryData(env, code) {
   const canonical = canonicalPitchLeagueCode(code) || String(code || "").trim();
-  { const arc = await archiveHistory(env, canonical).catch(() => null); if (arc) return arc; }
+  const arc = await archiveHistory(env, canonical).catch(() => null); if (arc && arc.archive) return arc;
   const euro = euroFinalsList(canonical);
   if (euro) {
     const list = euro.map(f => ({ year: f.finalYear - 1, season: (f.finalYear - 1) + "/" + String(f.finalYear).slice(-2), champion: { name: f.champion, ...euroClubRef(f.champion), source: "UEFA" }, second: { name: f.runnerUp, ...euroClubRef(f.runnerUp), source: "UEFA" }, third: null, finalOnly: true })).sort((a, b) => b.year - a.year);
@@ -8357,9 +8362,9 @@ async function leagueHistoryData(env, code) {
   }
   const tmClubs = new Map(dbRows.filter(r => r.club_id && r.club_name).map(r => [String(r.club_id), { name: r.club_name, logo: r.logo_url || transfermarktClubLogoUrl(r.club_id) }]));
   const latestFinished = seasonStartYear() - 1;
-  if (META[canonical] && /^[a-z]{3}\.\d$/.test(canonical)) {
-    const years = Array.from({ length: 34 }, (_, i) => latestFinished - i);
-    const need = years.filter(y => { const e = seasons.get(y); return !e || !e.champion || !e.second || !e.third; });
+  if (META[canonical] && /^[a-z]{3}\.\d$/.test(canonical) && !HIST_FINALS.test(canonical)) {
+    const years = Array.from({ length: 34 }, (_, i) => latestFinished - i), read = new Set(arc ? arc.seasons.filter(x => x.champion).map(x => x.year) : []);
+    const need = years.filter(y => { const e = seasons.get(y); return !read.has(y) && (!e || !e.champion || !e.second || !e.third); });
     const same = (a, b) => { const x = pitchNorm(a), y = pitchNorm(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
     // Madde 52 (19 Ara ölçüm): ESPN'de sezonu olmayan liglerde her yıl 3 deneme yapılıyordu (kor.1: istek başına 106 alt istek; ücretsiz
     // plan sınırı 50). Alt istek bütçesi (en çok 36) ve art arda 4 boş/başarısız yıldan sonra durma.
@@ -8398,12 +8403,14 @@ async function leagueHistoryData(env, code) {
       wikidataAdded++;
     }
   }
-  const list = [...seasons.values()].filter(e => e.champion || e.second || e.third).sort((a, b) => b.year - a.year);
+  // Lig arşivi daha dolarken de okunmuş sezonların ilk üçü Wikipedia sezon sayfasından gelir; o sezonda öbür kaynakların yerini alır.
+  for (const row of arc ? arc.seasons : []) if (row.champion || row.vacant) seasons.set(row.year, row);
+  const list = [...seasons.values()].filter(e => e.champion || e.second || e.third || e.vacant).sort((a, b) => b.year - a.year);
   // Aynı Transfermarkt kimliğine bağlanan Wikidata şampiyonları (eski/yeni ad: "Ulsan Hyundai" → "Ulsan HD") tek adla sayılır.
   const latestName = new Map();
   for (const e of list) if (e.champion && e.champion.clubId && !latestName.has(e.champion.clubId)) latestName.set(e.champion.clubId, e.champion.name);
   for (const e of list) if (e.champion && e.champion.source === "Wikidata" && e.champion.clubId && latestName.get(e.champion.clubId) !== e.champion.name) { e.champion.sourceName = e.champion.name; e.champion.name = latestName.get(e.champion.clubId); }
-  return { code: canonical, seasons: list, available: list.length > 0, wikidataAdded, conflicts, tmYearShift, wikidataError: wd.error || "", message: list.length ? "" : (wd.error ? "Tarihçe kaynağına şu anda ulaşılamadı; biraz sonra tekrar deneyin." : "Bu lig için tarihçe verisi bulunamadı.") };
+  return { code: canonical, seasons: list, available: list.length > 0, ...(arc ? { filling: true } : {}), wikidataAdded, conflicts, tmYearShift, wikidataError: wd.error || "", message: list.length ? "" : (wd.error ? "Tarihçe kaynağına şu anda ulaşılamadı; biraz sonra tekrar deneyin." : "Bu lig için tarihçe verisi bulunamadı.") };
 }
 async function tmLeagueAchievements(env,code) {
   const canonical=canonicalPitchLeagueCode(code)||String(code||"").trim();
@@ -12651,13 +12658,20 @@ function pitchFixtureLeague(item, code, leagueName) {
   const src = item && item.league || {}, meta = META[code] || null, turkish = /^tur\./.test(String(code || ""));
   return { id: turkish && meta && meta[1] || src.id || "", name: turkish && meta ? meta[2] : src.name || leagueName, country: meta && meta[3] || "" };
 }
+// Başlama saati açıklanmamış maç: kaynak yalnız günü ya da yer tutucu olarak 00.00 UTC'yi verir; Türkiye saatiyle "03:00" gerçek saatmiş gibi
+// görünürdü. Amerika kıtasında ve orada da oynanan turnuvalarda 00.00 UTC gerçek (akşam) başlama saatidir, dokunulmaz.
+const PITCH_EVENING = /^(?:usa|mex|can|crc|gua|hon|slv|pan|jam|bra|arg|chi|col|ecu|par|per|uru|ven|bol|conmebol|concacaf|fifa|club|global)\b/;
+function pitchOpenStatus(status, date, code) {
+  const d = String(date || "");
+  return status === "NS" && d && (!/T\d\d:\d\d/.test(d) || /T00:00(?::00(?:\.0+)?)?(?:Z|\+00:?00)?$/.test(d) && !PITCH_EVENING.test(String(code || ""))) ? "TBD" : status;
+}
 function pitchAppFixture(item, code, leagueName, season) {
   const h = item.home_team || {}, a = item.away_team || {};
   const date = item.time_utc || item.date || "";
   // PitchAPI listesinde olmayan (ya da sonucu hiç işlenmemiş) maç defterden gelir; ayrıntısı ESPN kimliğiyle açılır.
   const espn = item.ext && item.xid || "", id = espn ? "" : String(item.id || item.match_id || "");
   return {
-    fixture: { id: espn || "p:" + id, date, status: { short: pitchMatchStatus(item.status), elapsed: item.minute || null }, venue: item.stadium ? { name: item.stadium } : null, referee: item.referee || "" },
+    fixture: { id: espn || "p:" + id, date, status: { short: pitchOpenStatus(pitchMatchStatus(item.status), date, code), elapsed: item.minute || null }, venue: item.stadium ? { name: item.stadium } : null, referee: item.referee || "" },
     league: { ...pitchFixtureLeague(item, code, leagueName), code, season: Number(String(season).slice(0,4)) || null, round: item.round_name || item.round || item.matchday || "" },
     teams: {
       home: { id: String(h.id || ""), name: h.name || "Ev Sahibi", raw: h.name || "", logo: h.image_url || h.logo || "" },
@@ -13497,7 +13511,7 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
     errors: bundle.errors || {},
   };
   return {
-    fixture: { id: "p:" + pitch.id, date, status: { short: status, elapsed: detail.elapsed || detail.minute || null }, venue: (detail.stadium || f.stadium) ? { name: detail.stadium || f.stadium } : null, referee: detail.referee || f.referee || "" },
+    fixture: { id: "p:" + pitch.id, date, status: { short: pitchOpenStatus(status, date, code), elapsed: detail.elapsed || detail.minute || null }, venue: (detail.stadium || f.stadium) ? { name: detail.stadium || f.stadium } : null, referee: detail.referee || f.referee || "" },
     league: { id: detail.league && detail.league.id || f.league && f.league.id || "", name: detail.league && detail.league.name || leagueName, code, season: Number(String(season).slice(0,4)) || null, round: detail.round_name || detail.round || f.round_name || "" },
     teams: { home: { id: String(h.id || ""), name: h.name || "Ev Sahibi", raw: h.name || "", logo: h.image_url || h.logo || "" }, away: { id: String(a.id || ""), name: a.name || "Deplasman", raw: a.name || "", logo: a.image_url || a.logo || "" } },
     goals: { home: detail.score_home == null ? (f.score_home == null ? null : Number(f.score_home)) : Number(detail.score_home), away: detail.score_away == null ? (f.score_away == null ? null : Number(f.score_away)) : Number(detail.score_away) },
@@ -16759,6 +16773,7 @@ function siteStatus(m) {
   if (SITE_DONE.has(st)) return { done: true, text: st === "PEN" ? "Pen." : st === "AET" ? "UZ" : "MS", long: st === "PEN" ? "Penaltılarla bitti" : st === "AET" ? "Uzatmalarda bitti" : "Maç sonu" };
   if (st === "PST") return { text: "Ert.", long: "Ertelendi" };
   if (st === "CANC" || st === "ABD") return { text: "İpt.", long: "İptal / yarıda kaldı" };
+  if (st === "TBD") return { ns: true, text: "—", long: "Saat belli değil" };
   return { ns: true, text: siteFmt(SITE_TIME, m && m.fixture && m.fixture.date) || "—", long: "Başlamadı" };
 }
 function siteMatchPath(code, m) {
@@ -16904,7 +16919,7 @@ async function siteMatch(ctx, slug, day, pair) {
   const HN = siteTeamName(match.teams.home.name), AN = siteTeamName(match.teams.away.name);
   const ref = String(match.referee || match.fixture && match.fixture.referee || "").trim();
   const venue = String(match.stadium || match.fixture && match.fixture.venue && match.fixture.venue.name || "").trim();
-  const when = siteFmt(SITE_DAY, match.fixture.date) + " " + siteFmt(SITE_TIME, match.fixture.date);
+  const open = match.fixture.status && match.fixture.status.short === "TBD", when = siteFmt(SITE_DAY, match.fixture.date) + (open ? "" : " " + siteFmt(SITE_TIME, match.fixture.date));
   const rd = String(match.league && match.league.round || base.league && base.league.round || "").trim(), round = /^\d+$/.test(rd) ? rd + ". hafta" : rd.replace(/^Hafta (\d+)$/, "$1. hafta");
   const score = siteScore(match);
   const hero = `<section class="card" aria-label="Skor"><div class="hero"><div class="tm">${siteLogo(match.teams.home.logo, "", 56)}${hp ? `<a href="${hp}">${sx(HN)}</a>` : sx(HN)}</div>
@@ -16920,7 +16935,7 @@ async function siteMatch(ctx, slug, day, pair) {
     path: ctx.path, section: "maclar", main, aside, live: !!s.live, cap: s.done ? 3600 : s.live ? 15 : 300, ogType: "website",
     crumbs: [["Maçlar", "/maclar/" + day], [L.name, "/lig/" + L.slug], [`${HN} - ${AN}`, ""]],
     appLink: siteAppLink({ ac: "mac", id, t: day }), sources: match.credit ? match.credit.n : "PitchAPI" + (det.body && det.body.match && det.body.match.statisticsSource ? ", " + det.body.match.statisticsSource : ""),
-    jsonld: [{ "@context": "https://schema.org", "@type": "SportsEvent", name: `${HN} - ${AN}`, sport: "Futbol", startDate: match.fixture.date, eventStatus: statusLd,
+    jsonld: [{ "@context": "https://schema.org", "@type": "SportsEvent", name: `${HN} - ${AN}`, sport: "Futbol", startDate: open ? String(match.fixture.date).slice(0, 10) : match.fixture.date, eventStatus: statusLd,
       location: venue ? { "@type": "Place", name: venue } : undefined, homeTeam: { "@type": "SportsTeam", name: HN }, awayTeam: { "@type": "SportsTeam", name: AN },
       superEvent: { "@type": "SportsEvent", name: L.name }, url: ctx.origin + ctx.path }] });
 }
@@ -20813,9 +20828,9 @@ const saneTables = (tables, past) => (Array.isArray(tables) ? tables : []).filte
 const pastLeaderless = (code, y) => ({ found: false, source: "", code, requestedCode: code, season: y, seasons: [], goals: [], assists: [], standings: [], goalLeadersAvailable: false, assistLeadersAvailable: false, hasSupabaseLeaderboardData: false, leaders: {}, metricAvailability: {}, leaderboardCoverage: { complete: false, expectedPlayers: 0, completedPlayers: 0, missingPlayers: 0, version: 5 }, errors: { goals: "Bu sezon için doğrulanabilir krallık listesi bulunamadı.", assists: "Bu sezon için doğrulanabilir krallık listesi bulunamadı." } });
 // Tarihçe: arşivi tamamlanan ligde her sezonun şampiyonu, ikincisi, üçüncüsü ve gol kralı aynı kaynaktan gelir.
 async function archiveHistory(env, code) {
-  const rows = await archiveYears(env, code), def = AR_LEAGUES.get(code); if (!def || rows.length < 5 || !rows.done) return null;
+  const rows = await archiveYears(env, code), def = AR_LEAGUES.get(code); if (!def || !rows.length) return null;
   const club = (n, e) => n ? { name: n, clubId: "", logo: arLogo(e), source: "Wikipedia" } : null;
-  return { code, available: true, archive: true, source: "Wikipedia", message: "", seasons: rows.map(x => ({ year: x.y, season: x.label.replace("–", "/"), champion: club(x.c || (x.cs || []).map(z => z[1]).join(" / "), x.ce && x.ce[0]), second: club(x.c2, x.ce && x.ce[1]), third: club(x.c3, x.ce && x.ce[2]), ...(x.cs ? { champions: x.cs.map((z, i) => ({ stage: z[0], name: z[1], logo: arLogo((x.cse || [])[i]) })) } : {}), ...(x.no ? { vacant: true } : {}), ...(x.k ? { topScorer: { name: x.k[0], goals: x.k[1] } } : {}) })) };
+  return { code, available: true, archive: !!rows.done && rows.length > 4, source: "Wikipedia", message: "", seasons: rows.map(x => ({ year: x.y, season: x.label.replace("–", "/"), champion: club(x.c || (x.cs || []).map(z => z[1]).join(" / "), x.ce && x.ce[0]), second: club(x.c2, x.ce && x.ce[1]), third: club(x.c3, x.ce && x.ce[2]), ...(x.cs ? { champions: x.cs.map((z, i) => ({ stage: z[0], name: z[1], logo: arLogo((x.cse || [])[i]) })) } : {}), ...(x.no ? { vacant: true } : {}), ...(x.k ? { topScorer: { name: x.k[0], goals: x.k[1] } } : {}) })) };
 }
 // ---------- Takım sezonu: Wikipedia "[sezon] [kulüp] season" sayfası → bütün kulvarların maçları, goller, kadro, transferler ----------
 const AT_COMPS = [
@@ -23134,7 +23149,7 @@ const WORKER_DEF = {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v8:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? 43200 : 600 }; });
+        res = await cachedPersist(env, "league-history:v9:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? (body.filling ? 10800 : 43200) : 600 }; });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200).replace(/^(week:[\d,-]+):\d{1,3}$/,"$1"); // 22 Ara'dan beri ekran hafta anahtarının sonuna sıra no ekliyordu; istek reddediliyor, sekme hiç açılmıyordu
         const ids=[...new Set((q.get("ids")||"").split(",").map(x=>x.replace(/^p:/,"")).filter(x=>/^m_[A-Za-z0-9]{4,16}$/.test(x)))].slice(0,60).sort();

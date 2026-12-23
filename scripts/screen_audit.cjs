@@ -217,9 +217,13 @@ async function crawl(page, base, label) {
     await page.locator(`#list .m[data-m="${ft}"]`).first().click().catch(() => {});
     await page.waitForTimeout(1500);
     const kadro = page.locator('#shBody .stabs.match-tabs > [data-mt]', { hasText: 'Kadro' });
-    if (await kadro.count()) { await kadro.first().click().catch(() => {}); await page.waitForFunction(() => document.querySelector('#shBody [data-player-profile]'), null, { timeout: 20000 }).catch(() => {}); }
-    if (await page.locator('#shBody [data-player-profile]').count()) {
-      await step('player', 'açılış', '#shBody', click('#shBody [data-player-profile]'));
+    // Kayan sekmenin kopyası (.sk-tab-ghost) ve kapalı ekranda kalan öğeler sayılmaz: yalnız ekranda gerçekten görünen bağlantıya tıklanır.
+    // Kadrosu yayımlanmayan maçta (ör. Türkiye Kupası) oyuncu, Özet sekmesindeki golcülerden açılır.
+    const PLAYER = '#shBody [data-player-profile]:not(.sk-tab-ghost *):visible', TEAM = '#shBody [data-team]:not(.sk-tab-ghost *):visible', settled = () => page.waitForFunction(() => !document.querySelector('.sk-tab-ghost'), null, { timeout: 5000 }).catch(() => {});
+    if (await kadro.count()) { await kadro.first().click().catch(() => {}); await page.waitForTimeout(400); await settled(); await page.locator(PLAYER).first().waitFor({ timeout: 12000 }).catch(() => {}); }
+    if (!(await page.locator(PLAYER).count())) { await page.locator('#shBody .stabs.match-tabs > [data-mt]', { hasText: 'Özet' }).first().click().catch(() => {}); await page.waitForTimeout(400); await settled(); await page.locator(PLAYER).first().waitFor({ timeout: 5000 }).catch(() => {}); }
+    if (await page.locator(PLAYER).count()) {
+      await step('player', 'açılış', '#shBody', click(PLAYER));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
       await eachTab('player', '#shBody .stabs.player-reference-tabs > div', '#shBody', '#shBody .chips > *');
       // Oyuncu karşılaştırma laboratuvarı: açılış ve ikinci oyuncu araması
@@ -229,14 +233,14 @@ async function crawl(page, base, label) {
         await page.evaluate(() => { try { window.SkorHaneModules && window.SkorHaneModules.close(); } catch (_) {} }).catch(() => {});
       }
       await back();
-    } else steps.push({ run: label, screen: 'player', tab: 'açılış', skipped: true, note: 'kadroda oyuncu bağlantısı bulunamadı' });
+    } else steps.push({ run: label, screen: 'player', tab: 'açılış', skipped: true, note: 'maçta görünür oyuncu bağlantısı bulunamadı' });
     // Oyuncudan geri dönüş maç ekranını kapatmış olabilir: takım bağlantısı yoksa maçı yeniden aç.
-    if (!(await page.locator('#shBody [data-team]').count())) {
+    if (!(await page.locator(TEAM).count())) {
       if (!(await page.locator('#sheet:not([hidden])').count())) await page.locator(`#list .m[data-m="${ft}"]`).first().click().catch(() => {});
-      await page.waitForFunction(() => document.querySelector('#shBody [data-team]'), null, { timeout: 15000 }).catch(() => {});
+      await page.locator(TEAM).first().waitFor({ timeout: 15000 }).catch(() => {});
     }
-    if (await page.locator('#shBody [data-team]').count()) {
-      await step('team', 'açılış', '#shBody', click('#shBody [data-team]'));
+    if (await page.locator(TEAM).count()) {
+      await step('team', 'açılış', '#shBody', click(TEAM));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
       await eachTab('team', '#shBody .stabs.team-reference-tabs > div', '#shBody', '#shBody .chips > *');
       if (await page.locator('#shBody [data-compare-team]').count()) {
@@ -252,7 +256,7 @@ async function crawl(page, base, label) {
   const lg = await page.$eval('#list .lgh[data-lg="tur.1"], #list .lgh[data-lg]', e => e.dataset.lg).catch(() => '');
   if (lg) {
     await step('league', 'açılış ' + lg, '#shBody', click(`#list .lgh[data-lg="${lg}"]`));
-    await eachTab('league', '#shBody .stabs.league-main-tabs > div', '#shBody', '#shBody .chips > *');
+    await eachTab('league', '#shBody .stabs.league-main-tabs > div', '#shBody', '#shBody .chips > *, #shBody .ds-seg > button');
     await closeAll();
   }
 
