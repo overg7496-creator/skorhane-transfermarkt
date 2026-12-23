@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; import os 
 const [, , workerFile, dayFile, lineupFile] = process.argv, gz = f => JSON.parse(zlib.gunzipSync(fs.readFileSync(f))), fx = gz(dayFile), lx = gz(lineupFile);
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "xi-")), "w.mjs");
 fs.writeFileSync(tmp, fs.readFileSync(workerFile, "utf8") + `
-export const __t = { boardPump, boardAsk, xiWanted, xiDue, xiFull, XI_OBJ, XI_ASKS, storeCall, stCodes, stInit, stAlike, MEM, SP, PITCH_EXTRA_LEAGUE_ALIASES, PITCH_COUNTRY_CODES, pitchNorm, quotaTotals, stImg, parseSummary, QUOTA_PLAN, PITCH_BREAKER };
+export const __t = { MON, boardPump, boardAsk, xiWanted, xiDue, xiFull, XI_OBJ, XI_ASKS, storeCall, stCodes, stInit, stAlike, MEM, SP, PITCH_EXTRA_LEAGUE_ALIASES, PITCH_COUNTRY_CODES, pitchNorm, quotaTotals, stImg, parseSummary, QUOTA_PLAN, PITCH_BREAKER };
 `);
 const RealDate = Date; let off = 0;
 globalThis.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(RealDate.now() + off); } static now() { return RealDate.now() + off; } };
@@ -12,7 +12,7 @@ const setNow = iso => { off = RealDate.parse(iso) - RealDate.now(); }, tick = ms
 const reply = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 
 // ---- kaynaklar: kadronun yayımlandığı an (ESPN ve PitchAPI ayrı) ----
-const REAL = "401885358", REALP = lx.pitch.match_id, HOME = lx.espn.rosters[0].team.id, pub = { espn: {}, pitch: {} }, net = { calls: [], down: new Set(), extra: [], slow: 0 };
+const REAL = "401885358", REALP = lx.pitch.match_id, HOME = lx.espn.rosters[0].team.id, pub = { espn: {}, pitch: {} }, net = { calls: [], down: new Set(), refuse: new Set() };
 const REGION = { uefa: "UEFA", fifa: "WORLD", conmebol: "CONMEBOL", concacaf: "CONCACAF", caf: "CAF", afc: "AFC" };
 const out = {}, D = "2026-12-22", events = [...fx.espn["20261222"]], pitchRows = [...fx.pitch[D]], days = { "20261222": events }, pitchDays = { [D]: pitchRows };
 const allEvents = () => Object.values(days).flat(), isOut = (t, id) => pub[t][id] && Date.now() >= Date.parse(pub[t][id]);
@@ -28,10 +28,10 @@ let W, T;
 globalThis.fetch = async url => {
   const u = new URL(String(url && url.url || url)), p = u.pathname; net.calls.push([hm(), u.hostname, p + u.search]);
   for (const d of net.down) if (u.hostname.includes(d)) return reply({ error: "x" }, 503);
+  for (const d of net.refuse) if (u.hostname.includes(d)) return reply({ code: 403 }, 403);
+  if (/^(?:site\.web|sports\.core)\.api\.espn\.com$/.test(u.hostname)) return reply({ code: 403 }, 403); // gerçekte de Worker'a hep 403 veriyorlar (24 saatte 1.822 istekten 1.822'si)
   if (/espn\.com$/.test(u.hostname)) {
     if (p.endsWith("/all/scoreboard")) return reply({ events: days[u.searchParams.get("dates")] || [] });
-    let m = /\/leagues\/([\w.-]+)\/events\/(\d+)\/competitions\/\d+\/competitors\/(\d+)\/roster$/.exec(p);
-    if (m) { const j = summary(m[2]), r = j.rosters.find(x => String(x.team.id) === m[3]); return r ? reply({ entries: r.roster.map(e => ({ playerId: Number(e.athlete.id) || 1, starter: e.starter, jersey: e.jersey })) }) : reply({ error: "takım yok" }, 404); }
     if (p.endsWith("/summary")) return reply(summary(u.searchParams.get("event")));
     return reply({});
   }
@@ -57,7 +57,7 @@ const settle = async () => { for (let i = 0; i < tasks.length; i++) await Promis
 const sleep = () => { for (const k in objects) delete objects[k]; T.MEM.clear(); }, wipe = () => { sleep(); for (const k in stores) delete stores[k]; Object.assign(T.PITCH_BREAKER, { until: 0, fails: [] }); }; // saat geri alındığı için kesici de sıfırlanır
 // Dakikalık görev: her dakika nesneler uyumuş olabilir (gerçekte ~10 sn sonra uyurlar)
 const minutes = async (n, each) => { for (let i = 0; i < n; i++) { T.MEM.clear(); await T.boardPump(env); await settle(); if (each) await each(i); tick(60e3); if (i % 3 === 2) sleep(); } };
-const lineupCalls = (l = net.calls) => ({ light: l.filter(c => /competitors\/\d+\/roster$/.test(c[2])).length, full: l.filter(c => /\/summary\?/.test(c[2])).length, pitch: l.filter(c => /\/lineups$/.test(c[2])).length });
+const lineupCalls = (l = net.calls) => ({ closed: l.filter(c => /^(?:site\.web|sports\.core)\./.test(c[1])).length, espn: l.filter(c => /\/summary\?/.test(c[2])).length, pitch: l.filter(c => /\/lineups$/.test(c[2])).length });
 const row = async (id, d = D) => (await get("/fixtures?date=" + d + "&part=all")).j.response.find(m => [m.fixture.id, ...(m.alt || [])].includes(id));
 
 // ---- maç deposu: Portekiz ligi oyuncuları (PitchAPI'deki gerçek kimlikler ve numaralar) + karışabilecek adaşlar ----
@@ -88,6 +88,11 @@ const fill = (skip = new Set()) => { const s = stores["pitch-2026"] ||= store(),
 // 2) Tahminî kadro asla resmî sayılmaz; ESPN kapalıyken PitchAPI, PitchAPI kapalıyken ESPN yeter; ikisi de kapalıysa bekler
 for (const [name, start, down] of [["pitchOnly", "20:03", ["espn.com"]], ["espnOnly", "19:51", ["pitchapi.dev"]], ["none", "20:08", ["espn.com", "pitchapi.dev"]]]) { wipe(); setNow("2026-12-22T" + start + ":20Z"); if (name !== "espnOnly") pub.espn = {}; if (name === "none") pub.pitch = {}; fill(); await get("/fixtures?date=" + D + "&part=all"); await settle(); let at = "", src = ""; await minutes(1); down.forEach(d => net.down.add(d)); if (name !== "espnOnly") pub.espn[REAL] = "2026-12-22T19:54:22Z"; if (name === "none") pub.pitch[REALP] = "2026-12-22T20:09:00Z";
   await minutes(name === "none" ? 4 : 8, async () => { const r = await get("/match-xi?id=e:por.1:" + REAL + "&pid=" + REALP); if (r.j.found && !at) { at = hm(); src = r.j.src; } }); net.down.clear(); out[name] = [at, src]; }
+
+// 2b) Kaynak isteği reddederse (HTTP 403) kadro uydurulmaz; hata izlemede ve /lineup-status ucunda adıyla görünür, kaynak açılınca kadro o dakika gelir
+{ wipe(); setNow("2026-12-22T19:51:20Z"); pub.espn = {}; pub.pitch = {}; fill(); await get("/fixtures?date=" + D + "&part=all"); await settle(); pub.espn[REAL] = "2026-12-22T19:52:00Z"; net.refuse.add("espn.com"); T.MON.buckets.clear();
+  await minutes(3); T.MEM.clear(); const s = (await get("/lineup-status")).j, m = [...T.MON.buckets.values()].filter(r => r.provider === "espn" && /^kadro\//.test(r.last_scope)); const shut = { found: s.matches, fails: s.last.fails, error: s.last.error, waiting: s.last.waiting.filter(x => x.id === "e:por.1:" + REAL).map(x => x.match), mon: m.length > 0 && m.every(r => r.fail > 0 && /HTTP 403/.test(r.last_error)) };
+  net.refuse.clear(); await minutes(1); T.MEM.clear(); const o = (await get("/lineup-status")).j; out.refused = { ...shut, after: [(await get("/match-xi?id=e:por.1:" + REAL)).j.found, o.last.fails, o.last.waiting.some(x => x.id === "e:por.1:" + REAL)] }; pub.espn[REAL] = "2026-12-22T19:54:22Z"; pub.pitch[REALP] = "2026-12-22T20:09:00Z"; }
 
 // 3) Yoğun dakika: aynı saatte 120 maç. Her çağrının kendi 50 alt istek hakkı vardır; hiçbir maç atlanmaz
 { wipe(); setNow("2026-12-22T14:00:20Z"); const word = n => { let h = (n + 1) * 2654435761 >>> 0, w = ""; for (let i = 0; i < 9; i++) { w += "abcdefghijklmnoprstuvyz"[h % 23]; h = (h * 1103515245 + 12345) >>> 0; } return w[0].toUpperCase() + w.slice(1); }, many = Array.from({ length: 120 }, (_, i) => { const e = structuredClone(events.find(x => x.id === REAL)); e.id = String(500000000 + i); e.date = "2026-12-22T15:00Z"; e.competitions[0].competitors.forEach((c, k) => { c.team = { ...c.team, id: String(70000 + i * 2 + k), displayName: word(i * 2 + k) }; }); pub.espn[e.id] = "2026-12-22T14:01:00Z"; return e; });

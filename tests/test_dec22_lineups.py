@@ -1,6 +1,6 @@
 """22 Aralık 2026 · Madde 21 ve 13: resmî ilk 11'in erken gelmesi, oyuncu fotoğrafları ve formalı silüet.
 
-Kadro merkezi (`board-xi`) başlamaya 80 dakika kala her maçı ESPN'in hafif kadro ucundan ve PitchAPI'den yoklar, ilk geleni saklar.
+Kadro merkezi (`board-xi`) başlamaya 80 dakika kala her maçı ESPN'in maç özetinden ve PitchAPI'den yoklar, ilk geleni saklar.
 Veriler gerçektir: 22 Aralık 2026 Sporting – Estoril; ESPN 19:54'te, PitchAPI 20:09'da yayımladı (başlama 20:45 UTC).
 """
 import json
@@ -60,8 +60,8 @@ class LineupCenterTests(unittest.TestCase):
 
     def test_polling_stays_small_and_stops_when_found(self):
         f = self.o["flow"]
-        self.assertLessEqual(f["calls"]["light"], 25)
-        self.assertEqual((f["calls"]["full"], f["afterFound"]), (1, 0))
+        self.assertLessEqual(f["calls"]["espn"], 26)
+        self.assertEqual((f["calls"]["closed"], f["afterFound"]), (0, 0))  # Worker'a kapalı ESPN sunucularına istek gitmez
         self.assertLessEqual(f["calls"]["pitch"], 14)
 
     def test_first_source_wins_and_the_other_takes_over(self):
@@ -69,9 +69,16 @@ class LineupCenterTests(unittest.TestCase):
         self.assertEqual(self.o["espnOnly"], ["19:55", "ESPN"])       # PitchAPI yok
         self.assertEqual(self.o["none"], ["", ""])                    # ikisi de yok: kadro uydurulmaz
 
+    def test_a_refusing_source_is_never_silent(self):
+        r = self.o["refused"]                                         # 23 Ara: ESPN'in hafif ucu her isteğe 403 veriyordu, hiçbir yerde görünmüyordu
+        self.assertEqual((r["found"], r["error"], r["mon"]), (0, "ESPN HTTP 403", True))
+        self.assertGreater(r["fails"], 0)
+        self.assertEqual(r["waiting"], ["Sporting CP – Estoril"])
+        self.assertEqual(r["after"], [True, 0, False])                # kaynak açılınca aynı dakikada gelir
+
     def test_busiest_minute_fits_the_request_limit(self):
         p = self.o["peak"]
-        self.assertEqual((p["n"], p["first"]["light"], p["found"], p["flagged"]), (120, 120, 120, 120))
+        self.assertEqual((p["n"], p["first"]["espn"], p["found"], p["flagged"]), (120, 120, 120, 120))
         self.assertLessEqual(p["maxSub"], 45)                         # istek başına 50 alt istek sınırı
         self.assertEqual(self.o["midnight"], [True, 1])               # gece yarısını aşan maç
 
