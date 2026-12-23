@@ -64,7 +64,8 @@ class LeagueScreenTests(unittest.TestCase):
                 self.assertEqual(r[key], self.r[key], (r["w"], key))
 
     def test_opening_a_league_costs_five_requests(self):
-        self.assertEqual(self.r["first"], ["/league", "/league-history", "/league-stats", "/pitch-fixtures", "/pitch-team-standings"])
+        # beş istek ekranı çizer; altıncısı eksik fotoğrafların tek toplu sorgusudur ve ekran çizildikten sonra gider
+        self.assertEqual(self.r["first"], ["/league", "/league-history", "/league-stats", "/pitch-fixtures", "/pitch-team-standings", "/player-photos"])
 
     def test_overview_opens_with_the_current_week(self):
         self.assertEqual(self.r["head"], ["Süper Lig", "Türkiye · 1. düzey lig", "2026/27"])
@@ -115,6 +116,9 @@ class LeagueScreenTests(unittest.TestCase):
         self.assertEqual(self.r["est"][:4], ["ozet,maclar,puan,istat,tarihce,medya,ozetler", "2026", ["Takım", "Çizelge"], 10])
         self.assertEqual(self.r["ger"], ["Almanya · Kadınlar 1. düzey lig", "Kaynak: OpenLigaDB (ODbL)"])
         self.assertEqual(self.r["cwc"], [2025, "2025", "Dünya · Kulüpler turnuvası", "Final"])
+
+    def test_a_stale_table_is_shown_at_once_and_refreshed_once(self):
+        self.assertEqual(self.s["stale"], [1, "FCI Levadia", 2, "Paide Linnameeskond"])
 
     def test_slow_failing_and_live_answers(self):
         s = self.s
