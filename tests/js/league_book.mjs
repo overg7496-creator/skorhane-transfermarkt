@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import zlib from 'zlib';
 const RD = Date; let clock = RD.parse('2026-12-23T03:00:00Z'); globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skbook-')), file = path.join(dir, 'w.mjs'); process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
-fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { ofRows, ofEspn, ofWikiBook, ofTables, bookJoin, bookTables, bookCredit, arBuild, arHasEspn, arDesc, pitchUniqueMatches, pitchIsCompletedMatch, stCodes, storePump, storeCall, boardAsk, seasonStartYear, leagueMatches, META, PITCH_LEAGUE_ALIASES, PITCH_EXTRA_LEAGUE_ALIASES, AR_OBJ, AR_LEAGUES, MEM, ST_PACE, ST_LIST_V, SL, SP, SITE, SITE_V2, stEspnRow, stEspnRoles, QUOTA, QUOTA_PLATFORM };');
+fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { ofRows, ofEspn, ofWikiBook, ofTables, bookJoin, bookTables, bookCredit, cupKind, ofCodes, arBuild, arHasEspn, arDesc, pitchUniqueMatches, pitchIsCompletedMatch, stCodes, storePump, storeCall, boardAsk, seasonStartYear, leagueMatches, META, PITCH_LEAGUE_ALIASES, PITCH_EXTRA_LEAGUE_ALIASES, AR_OBJ, AR_LEAGUES, MEM, ST_PACE, ST_LIST_V, SL, SP, SITE, SITE_V2, stEspnRow, stEspnRoles, QUOTA, QUOTA_PLATFORM };');
 const FX = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../fixtures/league_book.json.gz', import.meta.url))).toString());
 // Madde 9: ESPN'in gerçek İngiltere Ulusal Lig yanıtları (gol ve asist sıralaması, yıllık sonuç listeleri)
 const NAT = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../fixtures/league_stats.json.gz', import.meta.url))).toString()).espn; FX.espn['eng.5:2026'] = { list: NAT.list, tab: {} };
@@ -54,7 +54,7 @@ const store = () => { const db = new DatabaseSync(':memory:'); return { db, sql:
 const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => { stores[id] ||= store(); objects[id] ||= new M.SkHub({ storage: stores[id], waitUntil: p => tasks.push(p) }, { ...B, SK_HUB: ns }); return objects[id].fetch(r instanceof Request ? r : new Request(r, init)); } }) }, env = { ...B, SK_HUB: ns }, ctx = { waitUntil: p => tasks.push(p) };
 const get = async p => { const r = await M.default.fetch(new Request('https://skor.example' + p), env, ctx), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j }; }, settle = async () => { while (tasks.length) await tasks.shift().catch?.(() => null); }, ask = q => T.boardAsk({ ...env, __hub: null }, T.AR_OBJ, q, 60e3);
 const forget = () => { T.MEM.clear(); for (const k in objects) delete objects[k]; };
-T.stCodes.memo = ['por.1', 'tur.2', 'arg.1']; // güncel sezonda sıraya yazılan ligler
+for (const c of Object.keys(T.META)) T.cupKind(c); T.stCodes.memo = T.ofCodes.memo = ['por.1', 'tur.2', 'arg.1']; // güncel sezonda sıraya yazılan ligler (yarışmaların kaynak türü gerçek 77 ligle bir kez belirlenir)
 {
   const p = await get('/pitch-team-standings?code=por.1&season=2026'), t = p.j.tables[0].rows, ben = t.find(r => /Benfica/.test(r.team.name)); await settle();
   out.http = { status: p.status, official: p.j.official, credit: p.j.credit || null, teams: t.length, benfica: [ben.rank, ben.played, ben.win, ben.draw, ben.lose, ben.points], keys: Object.keys(ben).sort() };
@@ -88,7 +88,7 @@ T.stCodes.memo = ['por.1', 'tur.2', 'arg.1']; // güncel sezonda sıraya yazıla
 }
 // ---------- 4) Maç deposu: eksik maç ESPN özetinden, mükerrer maç bir kez, PitchAPI sonradan işlerse onun verisi ----------
 {
-  for (const k of Object.keys(stores)) delete stores[k]; forget(); T.stCodes.memo = ['por.1']; T.ST_PACE.gapMs = 0; const Y = T.seasonStartYear(), call = q => T.storeCall(env, Y, q), rows = (q, ...b) => stores['pitch-' + Y].db.prepare(q).all(...b), pump = async (n = 60) => { const log = []; for (let i = 0; i < n; i++) { const l = await T.storePump(env); log.push(...l.filter(x => x[0] === Y)); const e = l.filter(x => x[0] === Y).pop(); if (!e || !e[1] || !e[1].more) break; } return log; };
+  for (const k of Object.keys(stores)) delete stores[k]; forget(); T.stCodes.memo = T.ofCodes.memo = ['por.1']; T.ST_PACE.gapMs = 0; const Y = T.seasonStartYear(), call = q => T.storeCall(env, Y, q), rows = (q, ...b) => stores['pitch-' + Y].db.prepare(q).all(...b), pump = async (n = 60) => { const log = []; for (let i = 0; i < n; i++) { const l = await T.storePump(env); log.push(...l.filter(x => x[0] === Y)); const e = l.filter(x => x[0] === Y).pop(); if (!e || !e[1] || !e[1].more) break; } return log; };
   await pump(2); const st1 = (await call({ op: 'status', full: true })).leagues[0]; // defter daha hazır değil: liste olduğu gibi
   await ask({ op: 'step' }); await settle(); clock += 61 * 60e3; T.MEM.clear(); await pump(); const st2 = (await call({ op: 'status', full: true })).leagues[0];
   const L = r => JSON.parse(r.lines || '[]'), ext = rows("SELECT * FROM pm WHERE mid LIKE 'e:%' AND n>0").sort((a, b) => a.mid < b.mid ? -1 : 1), SL = T.SL, g = (side, other) => r => L(r).reduce((s, l) => s + (l[SL.team] === JSON.parse(r[side])[0] ? l[SL.g] || 0 : l[SL.og] || 0), 0); // oyuncu golleri + rakibin kendi kalesine golleri = skor

@@ -1950,7 +1950,7 @@ function skCacheGood(path,data){
   if(/^\/pitch-league-history/.test(path))return Array.isArray(data.champions)&&data.champions.length>0&&data.champions.every(item=>item&&item.available);
   if(/^\/tm-league-achievements/.test(path))return data.available===true;
   if(/^\/referee-(?:stats|profile)/.test(path))return data.available===true&&!data.pending;
-  if(/^\/league-stats/.test(path))return data.state==='ready'&&Array.isArray(data.T)&&!!data.M;
+  if(/^\/league-stats/.test(path))return /^(?:ready|nostats)$/.test(data.state)&&Array.isArray(data.T)&&!!data.M;
   if(/^\/tm-player-achievements/.test(path))return !data.transient;
   if(/^\/team-honours/.test(path))return data.available===true;
   if(/^\/pitch-stat-leaders/.test(path))return Array.isArray(data.rows)&&data.rows.length>0&&!data.pending&&Number(data.failedMatches)===0&&Number(data.unavailableMatches||0)===0;
@@ -9480,9 +9480,9 @@ function scoutNoticeHTML(view){
     return '<div class="scx-fill" role="status"><div><b>'+(one?esc(name(one.code))+' verileri tamamlanıyor':'Lig verileri tamamlanıyor')+'</b><small>'+(one&&c.completed?'%'+pct+' hazır':one?'Hazırlanıyor':(c.leagues-c.filling-c.waiting)+' / '+c.leagues+' lig hazır')+'</small></div><i><u style="width:'+Math.max(4,Math.min(100,pct))+'%"></u></i><p>Liste kendiliğinden güncellenir; beklemene gerek yok.</p></div>';
   }
   const names=rows=>{const n=rows.map(l=>name(l.code));return esc(n.length>4?n.slice(0,4).join(', ')+' ve '+(n.length-4)+' lig daha':n.join(', '))};
-  const none=list.filter(l=>l.state==='noseason'||l.state==='noleague'),out=[];
+  const none=list.filter(l=>/^(?:noseason|noleague|nostats)$/.test(l.state)),out=[];
   if(none.length)out.push('<b>'+names(none)+'</b> için '+season+' sezonunun oyuncu verisi kaynakta yok.');
-  const thin=list.filter(l=>l.noStats>0&&l.noStats>=(l.completed||0)*.05);
+  const thin=list.filter(l=>l.state!=='nostats'&&l.noStats>0&&l.noStats>=(l.completed||0)*.05);
   if(thin.length)out.push('<b>'+names(thin)+'</b> liginde bazı maçların oyuncu istatistiği yayımlanmadı; toplamlar bu maçları içermez.');
   return out.map(x=>'<div class="scx-note warn">'+x+'</div>').join('');
 }

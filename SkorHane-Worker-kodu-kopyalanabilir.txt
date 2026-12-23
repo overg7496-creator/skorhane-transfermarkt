@@ -4278,23 +4278,21 @@ async function leagueData(env, code, year, opts = {}) {
       return parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))));
     })(),
     opts.lite ? Promise.resolve([]) : leagueFixtures(env, code, year),
-    leagueLeaders(env, code, year, "goals"),
-    leagueLeaders(env, code, year, "assists"),
+    opts.lite ? [] : leagueLeaders(env, code, year, "goals"), // gol ve asist sıralaması /league-stats'tan gelir; bu liste yalnız eski sürümler içindir
+    opts.lite ? [] : leagueLeaders(env, code, year, "assists"),
     apiFootballLeagueSeasons(env, code),
   ]);
   const val = (x, fallback) => x.status === "fulfilled" ? x.value : fallback;
   const fixtureRows = val(fixtures, []), goalRows = val(goals, []), assistRows = val(assists, []);
   const footballDataUsed = fixtureRows.some(x => (x.sources || []).includes("football-data.org") || x.source === "football-data.org") || goalRows.some(x => x.source === "football-data.org") || assistRows.some(x => x.source === "football-data.org");
-  const noAnonymousKey = !apiFootballKey(env) && !footballDataToken(env);
-  const fixtureError = opts.lite ? "" : fixtures.status === "rejected" ? fixtures.reason.message : fixtureRows.length ? "" : noAnonymousKey ? "ESPN ve diğer açık kaynaklar bu sezonun fikstürünü döndürmedi. Worker secret olarak FOOTBALL_DATA_TOKEN ekleyin." : "Bu kaynakta bu sezon için fikstür bulunamadı; lig kapsamını kontrol edin.";
-  const goalError = goals.status === "rejected" ? goals.reason.message : goalRows.length ? "" : noAnonymousKey ? "Lider verisi için API_FOOTBALL_KEY veya FOOTBALL_DATA_TOKEN gerekli; football-data.org lider uç noktası bazı planlarda ücretlidir." : "Bu lig ve sezon için erişilebilir gol lideri listesi bulunamadı.";
-  const assistError = assists.status === "rejected" ? assists.reason.message : assistRows.length ? "" : noAnonymousKey ? "Asist lideri için API_FOOTBALL_KEY veya FOOTBALL_DATA_TOKEN gerekli; football-data.org lider uç noktası bazı planlarda ücretlidir." : "Bu lig ve sezon için erişilebilir asist lideri listesi bulunamadı.";
+  // Kullanıcıya giden metinde sağlayıcı adı, HTTP kodu ya da ayar adı bulunmaz; ayrıntı izleme kaydına yazılır.
+  const why = (x, rows, text) => { if (x.status === "rejected") monRecord("lig yanıtı", 0, false, code, x.reason); return opts.lite && x !== tables || rows.length ? "" : text; };
   return {
     code, name: meta[2], country: meta[3], season: year + "/" + String(year + 1).slice(-2), seasonYear: year,
     seasons: seasons.status === "fulfilled" ? seasons.value : recentSeasonYears(20),
     logo: lgCrest(code),
     tables: val(tables, []), fixtures: fixtureRows, goals: goalRows, assists: assistRows, footballDataUsed,
-    errors: { tables: tables.status === "rejected" ? tables.reason.message : "", fixtures: fixtureError, goals: goalError, assists: assistError },
+    errors: { tables: tables.status === "rejected" ? why(tables, [], "Puan durumu şu anda alınamadı.") : "", fixtures: why(fixtures, fixtureRows, "Bu sezonun maç listesi kaynakta bulunamadı."), goals: why(goals, goalRows, "Gol sıralaması şu anda gösterilemiyor."), assists: why(assists, assistRows, "Asist sıralaması şu anda gösterilemiyor.") },
   };
 }
 
@@ -11626,7 +11624,7 @@ function espnResults(j) {
 }
 // SPLIT-END
 async function pitchTeamStandingsForCode(env, code, year) {
-  const {league,book,J,all:allMatches}=await leagueMatches(env,code,year),matches=allMatches.filter(pitchIsCompletedMatch);
+  const joined=await leagueMatches(env,code,year),{league,book,J,all:allMatches}=joined,matches=allMatches.filter(pitchIsCompletedMatch);
   const leaguePhase=["uefa.champions","uefa.europa","uefa.europa.conf"].includes(code);
   const cup=/cup|kupa|pokal|copa|coppa|taca|super cup|shield/i.test(String(league.name||""))||
     new Set(["tur.cup","eng.fa","eng.league_cup","eng.trophy","esp.copa_del_rey","esp.super_cup","ita.coppa_italia","ita.super_cup","ger.dfb_pokal","ger.super_cup","fra.coupe_de_france","fra.super_cup","sco.tennents","sco.cis","ned.cup","por.taca.portugal","bra.copa_do_brazil","arg.copa","conmebol.libertadores","conmebol.sudamericana","conmebol.america","concacaf.champions","concacaf.gold","caf.nations","caf.champions","afc.champions","afc.asian.cup","uefa.super_cup","fifa.cwc"]).has(code);
@@ -11698,6 +11696,7 @@ async function pitchTeamStandingsForCode(env, code, year) {
     }).filter(Boolean));
     return {name,rows};
   };
+  if(joined.solo)return cupTables(joined,code,build);
   // Resmî tablo varsa sıra, puan silmeleri, aşamalar ve bölgeler ondan; sayılar en taze sonuçlardan. Defter yoksa aşağıdaki eski hesap çalışır.
   if(book&&!((cup||groupCompetition)&&!leaguePhase))try{
     const own=bookTables(book,J,code,league.name||"Puan durumu");
@@ -18194,12 +18193,14 @@ async function stMeta(hub, env) {
   return map;
 }
 const stAge = (birth, now) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(birth || ""); if (!m) return null; const d = new Date(now); let a = d.getUTCFullYear() - m[1]; if (d.getUTCMonth() + 1 < +m[2] || d.getUTCMonth() + 1 === +m[2] && d.getUTCDate() < +m[3]) a--; return a >= 13 && a < 60 ? a : null; };
+// nostats: sağlayıcı bu ligde oyuncu istatistiği hiç yayımlamıyor (ör. Suudi Kadın Premier Ligi: denenen 28 maçın hiçbirinde yok). Beklenecek veri
+// olmadığından "tamamlanıyor" uyarısı çıkmaz; bir maçta istatistik gelirse durum kendiliğinden değişir.
 function stCoverage(hub, year) {
   const rows = new Map(hubExec(hub, "SELECT code,name,season,upd,done,stored,none,err,want,tat FROM pl").map(r => [r.code, r]));
   return stCodes().map(code => {
     const r = rows.get(code); if (!r) return { code, state: "new", completed: 0, stored: 0, missing: 0, noStats: 0 };
     const missing = Math.max(0, r.done - r.stored - r.none);
-    return { code, season: r.season, state: r.err === "season" ? "noseason" : r.err === "league" ? "noleague" : missing ? "filling" : r.done ? "ready" : "empty", completed: r.done, stored: r.stored, missing, noStats: r.none, checkedAt: Number(r.upd) ? new Date(Number(r.upd)).toISOString() : null };
+    return { code, season: r.season, state: r.err === "season" ? "noseason" : r.err === "league" ? "noleague" : !r.stored && r.none >= 8 ? "nostats" : missing ? "filling" : r.done ? "ready" : "empty", completed: r.done, stored: r.stored, missing, noStats: r.none, checkedAt: Number(r.upd) ? new Date(Number(r.upd)).toISOString() : null };
   });
 }
 async function stScout(hub, env, year, q) {
@@ -18237,7 +18238,7 @@ async function stScout(hub, env, year, q) {
 }
 function stCoverSum(list) {
   const s = { leagues: list.length, ready: 0, filling: 0, waiting: 0, empty: 0, unavailable: 0, completed: 0, stored: 0, missing: 0, noStats: 0 };
-  for (const c of list) { s[c.state === "new" ? "waiting" : c.state === "noseason" || c.state === "noleague" ? "unavailable" : c.state]++; s.completed += c.completed; s.stored += c.stored; s.missing += c.missing; s.noStats += c.noStats; }
+  for (const c of list) { s[c.state === "new" ? "waiting" : /^(?:noseason|noleague|nostats)$/.test(c.state) ? "unavailable" : c.state]++; s.completed += c.completed; s.stored += c.stored; s.missing += c.missing; s.noStats += c.noStats; }
   return s;
 }
 // ---------- Eski SQL işlevlerinin karşılıkları (aynı yanıt biçimi) ----------
@@ -18667,11 +18668,12 @@ function bdWikiTime(raw, day, zone) {
   const off = u ? (u[1] === "+" ? 1 : -1) * (u[2] * 60 + (Number(u[3]) || 0)) : bdZoneOffset(zone, local);
   return new Date(local - off * 60e3).toISOString().replace(".000Z", "Z");
 }
-const BD_LEVEL = "\\(\\s*(?:'{2,})?(?:\\[\\[[^\\]|]*\\|)?(?:'{2,})?(VI{0,3}|I{1,3}|IV|IX|X|\\d{1,2}|PL|[12]L|AM|R)(?:'{2,})?(?:\\]\\])?(?:'{2,})?\\s*\\)";
-const BD_ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, PL: 1, "1L": 2, "2L": 3, AM: 9, R: 9 };
-function bdWikiTeam(raw) {
-  const lv = new RegExp(BD_LEVEL).exec(raw), s = lv ? raw.replace(lv[0], " ") : raw, name = wikiTextClean(s).replace(/^[\s*:]+|[\s*:]+$/g, "");
-  return { name: name.slice(0, 60), level: lv ? BD_ROMAN[lv[1]] || Number(lv[1]) || 0 : 0 };
+const BD_LEVEL = "\\(\\s*(?:'{2,})?(?:\\[\\[[^\\]|]*\\|)?(?:'{2,})?(VI{0,3}|I{1,3}|IV|IX|X|\\d{1,2}|PL|SL|ChL|[12]L|2I|AM|R|∅)(?:'{2,})?(?:\\]\\])?(?:'{2,})?\\s*\\)";
+const BD_ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, PL: 1, "1L": 2, "2L": 3, AM: 9, R: 9, SL: 1, ChL: 2, "2I": 5, "∅": 0 };
+// swiss: İsviçre Kupası'nda PL = Promotion League (3. düzey); ilk tur tablosunda (1), (2), (3) lig düzeyi değil "1. Liga", "2. Liga"… adıdır.
+function bdWikiTeam(raw, swiss) {
+  const src = String(raw || "").replace(/\{\{\s*small\s*\|\s*(\([^(){}|]*\))\s*\}\}/gi, " $1"), lv = new RegExp(BD_LEVEL).exec(src), s = lv ? src.replace(new RegExp(BD_LEVEL, "g"), " ") : src, name = wikiTextClean(s).replace(/^[\s*:]+|[\s*:]+$/g, "");
+  return { name: name.slice(0, 60), level: !lv ? 0 : swiss && lv[1] === "PL" ? 3 : swiss === 2 && { 1: 4, 2: 6, 3: 7, 4: 8 }[lv[1]] || BD_ROMAN[lv[1]] || Number(lv[1]) || 0 };
 }
 function bdWikiGoals(raw) {
   const out = [], s = String(raw || "").replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>/gi, "");
@@ -18718,13 +18720,13 @@ function bdWikiRows(text, code, title, zone, year) {
     re.lastIndex = end;
     if (oneLeg) { const [, h, , score, a] = pos, pso = /\{\{\s*(?:pso|penalties|pens?)\s*\|\s*([\d]+\s*[-–—−]\s*[\d]+)/i.exec(score || ""); // "|ev||skor|deplasman"; saat ve gol yok
       Object.assign(f, { team1: h || "", team2: a || "", date: legDay, score: String(score || "").replace(/\{\{[^{}]*\}\}/g, " "), penaltyscore: pso ? pso[1] : "", aet: /\{\{\s*(?:aet|a\.e\.t)/i.test(score || "") ? "yes" : "" }); }
-    const home = bdWikiTeam(f.team1 || ""), away = bdWikiTeam(f.team2 || ""), day = bdWikiDate(f.date || "", year, last);
-    if (!home.name || !away.name || !day || /^(tbd|tba|winner|loser|bye)/i.test(home.name) || /^(tbd|tba|winner|loser|bye)/i.test(away.name)) continue;
-    const at = bdWikiTime(f.time || "", day, zone), sc = bdWikiScore(f.score), pen = /(\d{1,2})\s*[-–—−]\s*(\d{1,2})/.exec(wikiTextClean(f.penaltyscore || ""));
+    const ch = code === "sui.cup" ? oneLeg ? 2 : 1 : 0, home = bdWikiTeam(f.team1 || "", ch), away = bdWikiTeam(f.team2 || "", ch), day = bdWikiDate(f.date || "", year, last), sc = bdWikiScore(f.score);
+    if (!home.name || !away.name || !day && !(oneLeg && sc.sc) || /^(tbd|tba|winner|loser|bye)/i.test(home.name) || /^(tbd|tba|winner|loser|bye)/i.test(away.name)) continue;
+    const at = day ? bdWikiTime(f.time || "", day, zone) : "", pen = /(\d{1,2})\s*[-–—−]\s*(\d{1,2})/.exec(wikiTextClean(f.penaltyscore || ""));
     const hd = heads.filter(h => h && /round|final|stage|phase|group|matchday|last \d|play-?\s?off|leg \d|path/i.test(h)).map(h => bdRoundTR(h.replace(/\s*\((?:1\/\d+|[^)]*path)\)/i, "")));
     const g1 = bdWikiGoals(f.goals1), g2 = bdWikiGoals(f.goals2), full = sc.sc && g1.length === sc.sc[0] && g2.length === sc.sc[1];
     const base = "w:" + code + ":" + year + ":" + (bdName(home.name).t.join("-") || "x") + ":" + (bdName(away.name).t.join("-") || "x"), n = oneLeg ? 1 : (seen.get(base) || 0) + 1; if (!oneLeg) seen.set(base, n);
-    (oneLeg ? legs : out).push({ id: n > 1 ? base + ":" + n : base, c: code, t: at || day + "T09:00:00Z", d: day, u: at ? 0 : 1, h: home.name, a: away.name, l: [home.level, away.level], sc: sc.sc, st: sc.st,
+    (oneLeg ? legs : out).push({ id: n > 1 ? base + ":" + n : base, c: code, t: at || (day ? day + "T09:00:00Z" : ""), d: day, u: at ? 0 : 1, h: home.name, a: away.name, l: [home.level, away.level], sc: sc.sc, st: sc.st,
       et: sc.aet || /^(y|yes|true|1|aet|a\.e\.t)/i.test(wikiTextClean(f.aet || "")) ? 1 : 0, pn: pen ? [Number(pen[1]), Number(pen[2])] : null, r: hd.length > 1 && (/Grubu$/.test(hd[hd.length - 1]) || hd[hd.length - 1].includes(hd[hd.length - 2])) ? hd[hd.length - 1] : hd.slice(-2).join(" · "),
       g: full ? [g1, g2] : null, ref: wikiTextClean(f.referee || "").slice(0, 80), v: [wikiTextClean(f.stadium || ""), wikiTextClean(f.location || "")].map(x => x.slice(0, 80)), att: Number(wikiTextClean(f.attendance || "").replace(/[^\d]/g, "")) || null });
   }
@@ -18988,6 +18990,7 @@ function bdSlow(hub) {
 }
 // Bir kaynağın satırları ilk gerektiğinde okunur (dakikalık adımda yapılacak iş yoksa hiç okunmaz).
 function bdSlowRows(hub, k) { const s = bdSlow(hub); if (!s.rows.has(k)) { const c = hubCacheGet(hub, "rows:" + k); s.rows.set(k, c && Array.isArray(c.body) ? c.body : []); } return s.rows.get(k); }
+const bdUpper = x => !!x.t && (x.c === "tur.cup" || !(x.l && x.l[0] > 2 && x.l[1] > 2)); // düzey yazılmamışsa maç kalır
 const bdSlowAll = hub => [...bdSlow(hub).jobs.keys()].flatMap(k => bdSlowRows(hub, k));
 // Kupa sayfası: son düdükten sonra sonuç yazılana kadar 20 dakikada bir, sonra seyrek; maç yaklaşırken 6 saatte, yoksa 24 saatte bir.
 function bdCupNext(rows, now) {
@@ -19005,11 +19008,10 @@ async function bdSlowRun(hub, k) {
     if (k[0] === "w") {
       const [, t, zone] = BD_CUPS.find(c => c[0] === code), y = t.includes("{Y}") ? new Date().getUTCFullYear() : year, title = bdCupTitle(t, y), r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw", { headers: H2H_WIKI_UA, signal: skTimeout(9000) });
       if (!r.ok) { const e = new Error("Wikipedia HTTP " + r.status); e.status = r.status; e.wait = Number(r.headers.get("Retry-After")) || 0; throw e; }
-      let list = bdWikiRows((await r.text()).slice(0, 600000), code, title, zone, y); const old = bdSlowRows(hub, k).filter(x => x.cr && x.cr.t === title), credit = { n: "Wikipedia", t: title, d: bdIst() };
+      const list = bdWikiRows((await r.text()).slice(0, 600000), code, title, zone, y), old = bdSlowRows(hub, k).filter(x => x.cr && x.cr.t === title), credit = { n: "Wikipedia", t: title, d: bdIst() };
       if (list.length * 2 < old.length) throw new Error("sayfa beklenenden kısa (" + list.length + "/" + old.length + ")"); // boşaltılan/bozulan sayfa doğru veriyi ezmez
-      // Yabancı kupalarda yalnız ilk iki ligden en az bir takımın oynadığı maçlar listelenir (düzey yazılmamışsa maç kalır).
-      if (code !== "tur.cup") list = list.filter(x => !(x.l[0] > 2 && x.l[1] > 2));
-      put(list.map(x => ({ ...x, cr: credit })), bdCupNext(list, Date.now()));
+      // Kupa sayfası bütün maçları gösterir; günlük listeye yalnız ilk iki ligden en az bir takımın oynadığı maçlar girer (bdUpper).
+      put(list.map(x => ({ ...x, cr: credit })), bdCupNext(list.filter(bdUpper), Date.now()));
     } else {
       const short = BD_OLDB.find(c => c[1] === code)[0], old = bdSlowRows(hub, k).filter(x => x.y === year), hot = old.filter(x => !x.fin && now - Date.parse(x.t) > -5 * 60e3 && now - Date.parse(x.t) < 150 * 60e3), full = !j.full || now - j.full > 6 * 3600e3;
       const urls = full ? [year] : [...new Set(hot.map(x => year + "/" + x.go))].slice(0, 2); let list = old;
@@ -19039,12 +19041,14 @@ async function bdOp(hub, env, name, q) {
   if (name === BD_SRC) {
     const s = bdSlow(hub);
     if (q.op === "step") return { meta: await bdStep(hub) };
-    if (q.op === "plain") { const mid = Date.parse(q.date + "T09:00:00Z"); return { meta: {}, text: JSON.stringify(bdSlowAll(hub).filter(x => Math.abs(Date.parse(x.t) - mid) < 36 * 36e5).map(({ g, ref, v, att, d, y, go, ...x }) => x)) }; }
+    if (q.op === "plain") { const mid = Date.parse(q.date + "T09:00:00Z"); return { meta: {}, text: JSON.stringify(bdSlowAll(hub).filter(x => bdUpper(x) && Math.abs(Date.parse(x.t) - mid) < 36 * 36e5).map(({ g, ref, v, att, d, y, go, ...x }) => x)) }; }
     if (q.op === "find") return { meta: {}, text: JSON.stringify(bdSlowAll(hub).find(x => x.id === q.id) || null) };
+    if (q.op === "season") { const k = ["w:", "o:"].map(p => p + q.code).find(x => s.jobs.has(x)), l = k ? bdSlowRows(hub, k) : []; return { meta: { at: k ? s.jobs.get(k).at : 0, title: l[0] && l[0].cr && l[0].cr.t || "" }, text: JSON.stringify(l.map(({ g, ref, v, att, d, y, go, cr, ...x }) => x)) }; } // yarışma sayfası: sezonun bütün satırları
     return { meta: { jobs: [...s.jobs.values()].map(j => ({ k: j.k, rows: bdSlowRows(hub, j.k).length, at: j.at ? new Date(j.at).toISOString() : null, next: j.next ? new Date(j.next).toISOString() : null, fails: j.fails, err: j.err })) } };
   }
   const date = String(q.date || ""), keep = name === BD_PREFIX + date, bd0 = bdBoard(hub, date, keep);
   if (q.op === "row") return { meta: {}, text: JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null) };
+  if (q.op === "code") return { meta: {}, text: JSON.stringify((bd0.pub || []).filter(m => m.league.code === q.code)) }; // yarışma sayfasının canlı skorları (liste kurulmaz, hazır olan okunur)
   if (q.op === "mark") { // kadrosu açıklanan maçlar (kadro merkezinden)
     const ids = new Set(Array.isArray(q.ids) ? q.ids : []), hit = (bd0.pub || []).filter(m => !m.xi && xiIds(m).some(id => ids.has(id))); for (const m of hit) m.xi = 1;
     if (hit.length) bdSave(hub, bd0, "pub", bd0.pub, true); return { meta: { n: hit.length } };
@@ -20581,7 +20585,9 @@ function arBuild(code, y, page, tpls) {
     // Apertura + Clausura: tek matris iki yarının toplamıdır
     for (let i = 0; i + 1 < rec.tables.length; i++) if (rec.chk[i][2] && rec.chk[i + 1][2]) { const B = new Map(rec.tables[i + 1].rows.map(r => [r[0], r])); if (B.size !== rec.tables[i].rows.length || !rec.tables[i].rows.every(r => B.has(r[0]))) continue; const v = arCheck({ rows: rec.tables[i].rows.map(r => { const q = B.get(r[0]); return r.map((x, k) => k > 1 && k < 9 && x != null ? x + (q[k] || 0) : x); }) }, rec.m, phases.length); if (v[2] < rec.chk[i][2]) rec.chk[i] = rec.chk[i + 1] = v.slice(0, 3); }
     // Tutarlı bir tabloyla hemen hiç uyuşmayan matris başka bir sezonundur (ör. 2000–01 Eredivisie sayfası): gösterilmez.
-    const t = rec.tables[0], c = rec.chk[0], sum = k => t.rows.reduce((s, r) => s + (r[k] || 0), 0); if (rec.tables.length <= 3 && c && c[2] > t.rows.length * .6 && sum(6) === sum(7) && sum(3) === sum(5) && !rec.chk.some(x => x[2] < 3)) { rec.m = []; delete rec.chk; }
+    // Yarım bırakılmış ızgara (ör. Norveç 2. Lig 2026: 240 maçın 171'i) farklıdır: her takımın sonuçları tablodaki satırını aşmaz, eldeki sonuçlar doğrudur ve kalır.
+    const t = rec.tables[0], c = rec.chk[0], sum = k => t.rows.reduce((s, r) => s + (r[k] || 0), 0), half = () => { const S = new Map(t.rows.map(r => [r[0], [0, 0, 0, 0, 0]])); for (const m of rec.m) for (const [i, f, g] of [[m[0], m[2], m[3]], [m[1], m[3], m[2]]]) { const v = S.get(i); if (!v) continue; v[f > g ? 0 : f === g ? 1 : 2]++; v[3] += f; v[4] += g; } return t.rows.filter(r => S.get(r[0]).some((n, k) => n > (r[3 + k] || 0))).length <= t.rows.length * .15; };
+    if (rec.tables.length <= 3 && c && c[2] > t.rows.length * .6 && sum(6) === sum(7) && sum(3) === sum(5) && !rec.chk.some(x => x[2] < 3) && !half()) { rec.m = []; delete rec.chk; }
   }
   for (const [k, l] of Object.entries(P.lead)) { const max = k === "g" ? 70 : k === "yc" ? 30 : 60; const parts = [...new Set(l.map(x => x.h || ""))]; rec.lead[k] = parts.flatMap(h => l.filter(x => (x.h || "") === h && x.v > 0 && x.v <= max).sort((a, b) => b.v - a.v).slice(0, 30).map(x => [x.n, x.f, x.t, x.v, x.l, ...(h ? [h] : [])])); if (!rec.lead[k].length) delete rec.lead[k]; }
   if (P.boxScorers.length) rec.king = P.boxScorers.filter(x => x.v <= 70).slice(0, 8).map(x => [x.n, x.f, x.t, x.v, x.l, ...(x.h ? [x.h] : [])]);
@@ -21447,13 +21453,13 @@ const ofStageTR = slug => (OF_STAGES.find(x => x[0].test(slug)) || [0, "Normal S
 const ofGroupTR = name => { const s = String(name || "").replace(/^.* - (?=group|zone|conference|championship|relegation)/i, "").replace(/^(group|conference|zone|division) (east(?:ern)?|west(?:ern)?|north(?:ern)?|south(?:ern)?)$/i, "$2 $1").replace(/\s+/g, " ").trim(); return /champion|title/i.test(s) ? "Şampiyonluk Grubu" : /relegation/i.test(s) ? "Küme Düşme Grubu" : /europe/i.test(s) ? "Avrupa Kupaları Grubu" : arHeadTR(s) || (/\d/.test(s) ? "" : s.slice(0, 40)); };
 // ---------- ESPN tarafı ----------
 // Yıl listesi → sade satır: [maç, başlama, ev, dep, gol, gol, durum (0 oynanmadı, 1 sürüyor, 2 bitti, 3 ertelendi/iptal), aşama kimliği, aşama adı, sezon yılı, ev adı, dep adı, ev arması, dep arması]
-function ofRows(j) {
+function ofRows(j, cup) {
   const out = [];
   for (const e of j && j.events || []) {
     const c = e.competitions && e.competitions[0], s = e.season || {}, t = c && c.status && c.status.type || e.status && e.status.type || {}; if (!c || !e.id) continue;
     const T = ["home", "away"].map(k => (c.competitors || []).find(x => x.homeAway === k)), id = T.map(x => String(x && x.team && x.team.id || "")); if (!id.every(x => /^\d+$/.test(x))) continue;
     const st = /POSTPON|CANCEL|ABANDON|SUSPEND/i.test(t.name || "") ? 3 : t.completed || t.state === "post" ? 2 : t.state === "in" ? 1 : 0, sc = T.map(x => (st === 1 || st === 2) && x.score != null && x.score !== "" && Number.isFinite(Number(x.score)) ? Number(x.score) : null); if (st === 2 && sc.includes(null)) continue;
-    out.push([String(e.id), String(e.date || ""), id[0], id[1], sc[0], sc[1], st, String(s.type || ""), String(s.slug || ""), Number(s.year) || 0, ...T.map(x => x.team.displayName || x.team.name || ""), ...T.map(x => x.team.logo ? 1 : 0)]);
+    out.push([String(e.id), String(e.date || ""), id[0], id[1], sc[0], sc[1], st, String(s.type || ""), String(s.slug || ""), Number(s.year) || 0, ...T.map(x => x.team.displayName || x.team.name || ""), ...T.map(x => x.team.logo ? 1 : 0), ...(cup ? cupExtra(e, c, T) : [])]);
   }
   return out;
 }
@@ -21461,18 +21467,18 @@ function ofRows(j) {
 const ofTables = j => (j && j.children && j.children.length ? j.children : j ? [j] : []).map(g => ({ n: String(g.name || ""), k: Number(g.standings && g.standings.seasonType) || 0, rows: (g.standings && g.standings.entries || []).filter(e => e && e.team).map((e, i) => { const s = {}; for (const x of e.stats || []) s[x.name] = Number(x.value); const n = k => Number.isFinite(s[k]) ? s[k] : 0; return { id: String(e.team.id || ""), n: e.team.displayName || e.team.name || "", l: (e.team.logos && e.team.logos[0] || e.team.logo) ? 1 : 0, r: s.rank || i + 1, v: ["gamesPlayed", "wins", "ties", "losses", "pointsFor", "pointsAgainst", "points"].map(n), d: Math.abs(n("deductions")), z: String(e.note && e.note.description || "") }; }).sort((a, b) => a.r - b.r) })).filter(t => t.rows.length > 1);
 const ofZero = () => [0, 0, 0, 0, 0, 0], ofAdd = (v, f, g) => { v[0]++; v[f > g ? 1 : f === g ? 2 : 3]++; v[4] += f; v[5] += g; return v; }, ofSum = l => l.reduce((v, x) => ofAdd(v, x[0], x[1]), ofZero()), ofSame = (a, b, n = 6) => { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
 // table(k): ESPN'in k. aşama tablosu (0 = geçerli aşama). Resmî tablonun hangi maçlardan oluştuğu tahmin edilmez: her aday küme toplanır, satırları veren kullanılır.
-async function ofEspn(list, table) {
+async function ofEspn(list, table, cup) {
   const M = new Map(), K = new Map(), T = new Map(); for (const m of list) M.set(m[0], m);
   for (const m of M.values()) { let k = K.get(m[7]); if (!k) K.set(m[7], k = { id: m[7], s: m[8], n: 0, t: new Set(), a: m[1], b: m[1] }); k.n++; k.t.add(m[2]).add(m[3]); if (m[1] < k.a) k.a = m[1]; if (m[1] > k.b) k.b = m[1]; T.set(m[2], [m[2], m[10], m[12]]); T.set(m[3], [m[3], m[11], m[13]]); }
   const stages = [...K.values()].sort((x, y) => x.a < y.a ? -1 : x.a > y.a ? 1 : Number(y.id) - Number(x.id)), like = stages.map((k, i) => i).filter(i => stages[i].t.size >= 4 && stages[i].n >= stages[i].t.size * 1.5);
   const done = [...M.values()].filter(m => m[6] === 2).sort((x, y) => x[1] < y[1] ? -1 : 1), at = new Map(stages.map((k, i) => [k.id, i])), memo = new Map();
   const by = set => { const key = set.join(); let o = memo.get(key); if (!o) { memo.set(key, o = new Map()); for (const m of done) if (set.includes(at.get(m[7]))) for (const [t, f, g] of [[m[2], m[4], m[5]], [m[3], m[5], m[4]]]) (o.get(t) || o.set(t, []).get(t)).push([f, g]); } return o; };
   const pick = rows => { let best = null; for (const i of like) for (const set of [[i], like.filter(x => x <= i)]) { const o = by(set), n = rows.filter(r => ofSame(ofSum((o.get(r.id) || []).slice(0, r.v[0])), r.v)).length; if (!best || n > best.n) best = { n, set }; } return best && best.n >= rows.length * .75 ? best.set : null; };
-  const S = [], seen = new Set(), add = (j, cur) => { const l = ofTables(j), rows = l.flatMap(t => t.rows); if (!rows.length || seen.has(l[0].k)) return false; const sets = l.map(t => pick(t.rows)), all = sets.every(x => !x) ? pick(rows) : null, set = sets.find(Boolean) || all; if (!cur && (!set || !rows.some(r => r.v[0]))) return false; seen.add(l[0].k); const h = set ? ofStageTR(stages[set[set.length - 1]].s) : ""; l.forEach((t, i) => S.push({ n: l.length > 1 ? ofGroupTR(t.n) : "", h, cur: cur ? 1 : 0, ks: sets[i] || all || set, rows: t.rows })); return set || true; };
-  const first = add(await table(0), true); if (!first) return null;
+  const S = [], seen = new Set(), add = (j, cur) => { const l = ofTables(j), rows = l.flatMap(t => t.rows); if (!rows.length || seen.has(l[0].k)) return false; const sets = l.map(t => pick(t.rows)), all = sets.every(x => !x) ? pick(rows) : null, set = sets.find(Boolean) || all; if (!cur && (!set || !rows.some(r => r.v[0]))) return false; seen.add(l[0].k); const h = set ? ofStageTR(stages[set[set.length - 1]].s) : ""; l.forEach((t, i) => S.push({ n: l.length > 1 ? cup && cupGroup(t.n) || ofGroupTR(t.n) : "", h, cur: cur ? 1 : 0, ks: sets[i] || all || set, rows: t.rows })); return set || true; };
+  const first = add(await table(0), true); if (!first && !cup) return null;
   // Aynı sezonda birden çok lig aşaması varsa (Apertura/Clausura, dörtlü gruplar) öncekilerin tablosu da alınır.
   const used = new Set(Array.isArray(first) ? [first[first.length - 1]] : []); let calls = 0;
-  for (const i of like.slice().reverse()) { if (used.has(i) || calls >= 5 || !stages[i].n) continue; for (const k of [i + 1, i + 2]) { if (seen.has(k)) continue; calls++; const got = add(await table(k), false); if (got) { used.add(i); break; } } }
+  for (const i of first ? like.slice().reverse() : []) { if (used.has(i) || calls >= 5 || !stages[i].n) continue; for (const k of [i + 1, i + 2]) { if (seen.has(k)) continue; calls++; const got = add(await table(k), false); if (got) { used.add(i); break; } } }
   const X = new Map([...T.keys()].map((id, i) => [id, i])); for (const s of S) for (const r of s.rows) { if (!X.has(r.id)) { X.set(r.id, X.size); T.set(r.id, [r.id, r.n, r.l]); } r.i = X.get(r.id); delete r.id; delete r.n; delete r.l; }
   if (new Set(S.map(s => s.h)).size < 2) for (const s of S) s.h = "";
   return { v: OF_V, src: "ESPN", T: [...T.values()], K: stages.map((k, i) => [ofStageTR(k.s), k.a, k.b, like.includes(i) ? 1 : 0]), S, M: [...M.values()].map(m => [m[0], m[1], X.get(m[2]), X.get(m[3]), m[4], m[5], m[6], at.get(m[7])]) };
@@ -21500,6 +21506,7 @@ function ofDb(hub) { if (hub.ofReady) return; arDb(hub); hub.ofReady = true; hub
 const ofPut = (hub, k, at, nxt, j) => hubExec(hub, "INSERT INTO arb(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=CASE WHEN excluded.j='' THEN arb.j ELSE excluded.j END", k, at, Math.round(nxt), j);
 // Sonraki okuma: bitmesi beklenen ilk maçtan 5 dakika sonra; sonuç hâlâ gelmediyse 10 dakikada bir; maç yoksa 12 saatte bir; sezon bittiyse seyrek.
 function ofNext(b, now, active) {
+  if (b.none) return now + 3 * 864e5; // bu yıl oynanmayan turnuva
   let next = now + 12 * 36e5, last = 0, open = 0; for (const m of b.M) { const t = Date.parse(m[1]) || 0; if (t > last) last = t; if (m[6] > 1 || !t) continue; const end = t + 115 * 6e4; if (end > now) { open++; next = Math.min(next, end); } else if (now - end < 6 * 36e5) next = Math.min(next, now + 10 * 6e4); }
   return !active ? now + 60 * 864e5 : last && !open && now - last > 14 * 864e5 ? now + 2 * 864e5 : Math.max(next, now + 5 * 6e4);
 }
@@ -21512,6 +21519,7 @@ async function ofJSON(url, what) {
   if (none) return null; if (!r.ok) throw new Error("ESPN HTTP " + r.status); return await r.json();
 }
 async function ofBuild(hub, code, y) {
+  if (cupKind(code) === "e") return await cupBuild(hub, code, y);
   if (!arHasEspn(code, y)) return await ofWiki(hub, code, y); const cal = new Date().getUTCFullYear(), list = [];
   for (const yy of y + 1 <= cal ? [y, y + 1] : [y]) for (const m of await ofList(hub, code, yy)) if (m[9] === y) list.push(m);
   return await ofEspn(list, k => ofJSON(SITE_V2 + code + "/standings?season=" + y + (k ? "&seasontype=" + k : ""), "tablo"));
@@ -21530,8 +21538,9 @@ async function ofGet(hub, code, y, ready) {
   if (ready && !good) { if (!row || row.nxt > now) ofPut(hub, "b:" + code + ":" + y, row ? row.at : 0, now, ""); return ""; } const job = ofJob(hub, code, y); hub.ctx.waitUntil(job.catch(() => null)); return good && now - row.at < 36 * 36e5 ? row.j : await job; // soran vazgeçse de defter kurulur, sonraki istek hazır bulur
 }
 // Dakikalık adım: zamanı gelen en çok iki defter. Güncel sezonun ligleri bir kez sıraya yazılır, geçmiş sezonları isteyen sıraya ekler; sonra yalnız zamanı gelen satır okunur.
+const ofCodes = () => ofCodes.memo || (ofCodes.memo = [...stCodes(), ...cupCodes()]); // önce maç deposundaki ligler, sonra kupalar ve öbür ligler
 async function ofStep(hub) {
-  ofDb(hub); const now = Date.now(), years = stActiveYears(), codes = stCodes(), seed = OF_V + ":" + years.join("-") + ":" + codes.length, old = hubExec(hub, "SELECT v FROM meta WHERE k='ar:book'")[0];
+  ofDb(hub); const now = Date.now(), years = stActiveYears(), codes = ofCodes(), seed = OF_V + ":" + years.join("-") + ":" + codes.length, old = hubExec(hub, "SELECT v FROM meta WHERE k='ar:book'")[0];
   if (!old || old.v !== seed) { years.forEach(y => codes.forEach((c, i) => hubExec(hub, "INSERT INTO arb(k,at,nxt,j) VALUES(?,0,?,'') ON CONFLICT(k) DO NOTHING", "b:" + c + ":" + y, i + 1))); hubExec(hub, "INSERT INTO meta(k,v) VALUES('ar:book',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", seed); }
   const out = [], rows = hubExec(hub, "SELECT k,nxt FROM arb WHERE nxt<=? ORDER BY nxt LIMIT 12", now); let wiki = false; if (hubPaused(STORE_KEEP)) return { paused: 1 };
   for (const r of rows) { if (out.length >= 2) break; const [, c, y] = r.k.split(":"), e = arHasEspn(c, Number(y)); if (e ? quotaSaving("espn") : quotaSaving("wikipedia") || arPause(hub) > now) continue; try { await ofJob(hub, c, Number(y)); out.push(c); } catch (x) { out.push(c + " hata " + monSafeText(x && x.message || x, 80)); } if (!e) { wiki = true; break; } }
@@ -21643,6 +21652,7 @@ function bookTables(book, J, code, name, now = Date.now()) {
 }
 // Lig maçlarının tek kapısı: PitchAPI listesi + defterdeki eksik maçlar. Defter yoksa ya da hata verirse liste olduğu gibi döner; ekran bozulmaz.
 async function leagueMatches(env, code, year) {
+  if (cupKind(code)) return await cupMatches(env, code, year);
   const league = await pitchLeagueForCode(env, code, year), [items, book] = await Promise.all([pitchLeagueMatches(env, league.id, league.season, "all"), leagueBook(env, code, year)]); let J = null;
   if (book) try { J = bookJoin(book, items, code); } catch (e) { monRecord("lig defteri", 0, false, code, e); }
   return { league, items, book: J ? book : null, J, all: J ? J.all : items };
@@ -21655,6 +21665,128 @@ async function bookFinal(env, code, id, body) {
 }
 const bookCredit = b => b.src === "Wikipedia" ? { credit: { name: "Wikipedia", license: "CC BY-SA 4.0", title: b.title, date: b.ts, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(b.title.replace(/ /g, "_")), text: "Resmî sıra, puan silmeleri ve bölgeler: Wikipedia – " + b.title + (b.ts ? " (" + b.ts.split("-").reverse().join(".") + ")" : "") } } : {};
 // BOOK-END
+// CUP-BEGIN ---------- Kupalar ve PitchAPI'nin kapsamadığı ligler: sezonun bütün maçları, tur adları, tablo ----------
+// Kök neden (23 Ara 2026, 310 yarışma canlı tarandı): PitchAPI'de olmayan 233 yarışmanın maç listesi 12 aylık ESPN isteği + üç anahtarlı kaynaktan
+// geliyordu. Tur adı hiç taşınmıyor, ESPN'in tanımadığı 46 yarışmada (Türkiye Kupası dahil) liste boş kalıyor, ekrana "ESPN HTTP 400" gibi teknik metin gidiyordu.
+// Oysa veri elimizdeydi: ESPN'in yıl listesi turu, grubu, rövanşı ve penaltıları yazıyor; Wikipedia kupaları ile OpenLigaDB ligleri de her gün okunuyor.
+// Kaynak türü: e = ESPN yıl listesi (lig defteriyle aynı yerde saklanır), w = Wikipedia kupa sayfası, o = OpenLigaDB, t = Wikipedia lig sayfası (tablo + tarihsiz sonuçlar).
+const CUP_BIG = /^(?:club\.friendly|usa\.ncaa\.[mw]\.1)$/; // yılda 1.000'den çok maç: ESPN tek yanıtta vermez, eski aylık yol kullanılır
+function cupKind(code) {
+  const K = cupKind.memo || (cupKind.memo = new Map()); let k = K.get(code); if (k !== undefined) return k;
+  k = !META[code] || CUP_BIG.test(code) || stCodes().includes(code) ? "" : BD_CUPS.some(c => c[0] === code) ? "w" : BD_OLDB.some(c => c[1] === code) ? "o" : AR_ESPN.has(code) ? "e" : AR_LEAGUES.has(code) ? "t" : ""; K.set(code, k); return k;
+}
+// Dakikalık adımın hazır tuttuğu defterler (Wikipedia kupalarının listesi zaten yavaş kaynak nesnesindedir).
+const cupCodes = () => cupCodes.memo || (cupCodes.memo = Object.keys(META).filter(c => { const k = cupKind(c); return k === "e" || k === "t" || k === "o" && AR_LEAGUES.has(c); }));
+const CUP_ROUNDS = Object.fromEntries(("apertura:Apertura|clausura:Clausura|torneo-intermedio:Intermedio|intermedio-final:Intermedio Finali|torneo-inicial:Torneo Inicial|league-stage:Lig Aşaması|league-phase:Lig Aşaması|group-stage:Grup Aşaması|group-stage1a:1A Grup Aşaması|stage-1b:1B Grup Aşaması"
+  + "|first-stage:1. Aşama|second-stage:2. Aşama|third-stage:3. Aşama|second-phase:2. Aşama|extra-preliminary-round:Ek Ön Eleme Turu|playoffs:Play-off|playoff:Play-off|playoff-phase:Play-off|playoff-round:Play-off Turu|knockout-round-playoffs:Play-off Turu|play-in:Play-in Turu"
+  + "|inter-confederation-play-in:Kıtalararası Play-in|preliminary-stage:Ön Eleme|preliminary-phase:Ön Eleme|gold-cup-play-in-prelims:Altın Kupa Ön Elemesi|world-cup-qualifiers:Dünya Kupası Elemesi|u-20-world-cup-playoff:U20 Dünya Kupası Play-off|fall-season:Sonbahar Sezonu|spring-season:İlkbahar Sezonu"
+  + "|taca-guanabara:Taça Guanabara|taca-rio:Taça Rio|farroupilha:Taça Farroupilha|trofeu-inconfidencia:Troféu Inconfidência|gaucho:|relegation:Küme Düşme Grubu|relegation-stage:Küme Düşme Grubu|triangulares:Üçlü Grup|grand-final:Büyük Final|championship:Final|championship-final:Şampiyonluk Finali"
+  + "|championship-playoff-finals:Şampiyonluk Finali|championship-playoff-semifinal:Şampiyonluk Yarı Finali|promotion-playoffs:Yükselme Play-off|promotion-quarterfinals:Yükselme Play-off Çeyrek Finali|promotion-semifinals:Yükselme Play-off Yarı Finali|promotion-final:Yükselme Play-off Finali"
+  + "|promotionrelegation-playoffs:Yükselme/Düşme Play-off|relegation-playoffs:Küme Düşme Play-off|u21-relegation-playoffs:U21 Küme Düşme Play-off|torneo-reducido:Torneo Reducido|elimination-finals:Eleme Finali|semifinal-qualifiers:Yarı Final Elemesi|playoff-semifinals:Play-off Yarı Finali|playoff-finals:Play-off Finali"
+  + "|bronze-final:3.lük Maçı|3rd-place-match:3.lük Maçı|3rd-place-playoff:3.lük Maçı|campeon-de-campeones:Campeón de Campeones|regular-season:|season:").split("|").map(x => [x.slice(0, x.indexOf(":")), x.slice(x.indexOf(":") + 1)]));
+// ESPN aşama adı → Türkçe tur. "2026-27-english-fa-cup" gibi yıl ile başlayan ad tur değil yarışmanın kendisidir; tanınmayan ad boş kalır, ekranda İngilizce metin çıkmaz.
+function cupRound(slug) {
+  const M = cupRound.memo || (cupRound.memo = new Map()), key = String(slug || ""); if (M.has(key)) return M.get(key);
+  const out = []; key.split("---").forEach((part, i, all) => {
+    let p = part.replace(/-(?:19|20)\d\d$/, "").replace(/^torneo-(?=apertura|clausura)/, "").replace(/^(apertura|clausura)-playoffs$/, "$1"); if (/^(?:19|20)\d\d-/.test(p)) p = /promotionrelegation-playoffs?$/.test(p) && all.length < 2 ? "promotionrelegation-playoffs" : ""; if (!p) return;
+    const known = CUP_ROUNDS[p], raw = p.replace(/-/g, " ").replace(/\bone\b/, "1").replace(/\btwo\b/, "2").replace(/\bthree\b/, "3"), tr = known !== undefined ? known : bdRoundTR(raw); if (tr && tr !== raw && !out.includes(tr)) out.push(tr);
+  });
+  const text = out.join(" · "); M.set(key, text); return text;
+}
+// "AFC Champions League Elite, Group West" → "Batı Grubu", "Women's Nations League, League B, Group 2" → "B Ligi · 2. Grup"
+function cupGroup(note) {
+  const s = String(note || "").replace(/Leauge/, "League"), area = { east: "Doğu", west: "Batı", north: "Kuzey", south: "Güney" }, r = /\b(east|west|north|south)(?:ern)? region\b/i.exec(s); if (r) return area[r[1].toLowerCase()] + " Bölgesi";
+  const m = /(?:^|[,\s-])(?:League ([A-D]),\s*)?Group\s+([A-Z]\d?|\d{1,2}|East|West|North|South)\b/i.exec(s); if (!m) return "";
+  const g = area[m[2].toLowerCase()] || m[2].toUpperCase(); return (m[1] ? m[1].toUpperCase() + " Ligi · " : "") + (/^\d+$/.test(g) ? g + ". Grup" : g + " Grubu");
+}
+// Rakibi henüz belli olmayan eşleşme: kaynağın İngilizce yer tutucusu Türkçe yazılır.
+function cupSeat(name) {
+  const s = String(name || "").trim(); let m; if (!/\b(?:TB[DA]|Winner|Loser|Place|Runner-?up)\b/i.test(s)) return s; if (/^TB[DA]\b/i.test(s)) return "Belli değil";
+  if ((m = /^Group ([A-Z]\d?) (Winner|Runner-?up|2nd Place|3rd Place)$/i.exec(s))) return m[1].toUpperCase() + " Grubu " + (/^w/i.test(m[2]) ? "birincisi" : /^3/.test(m[2]) ? "üçüncüsü" : "ikincisi");
+  if ((m = /^([1-4])(?:st|nd|rd|th) Place Group ([A-Z]\d?)$/i.exec(s))) return m[2].toUpperCase() + " Grubu " + ["birincisi", "ikincisi", "üçüncüsü", "dördüncüsü"][m[1] - 1];
+  if ((m = /^(.+?)\s+#?(\d+)\s+(Winner|Loser)$/i.exec(s))) { const r = bdRoundTR(m[1]); return (r && r !== m[1] ? r + " " : "") + m[2] + ". maç " + (/^w/i.test(m[3]) ? "galibi" : "mağlubu"); }
+  return s;
+}
+// Maçın kupaya özgü alanları: [kısa durum, penaltılar, maç sırası (1 ilk maç, 2 rövanş), grup, turu geçen (1 ev, 2 konuk), saat belli değil]
+function cupExtra(e, c, T) {
+  const sh = statusOf(c.status || e.status).short, pen = T.map(x => x && x.shootoutScore != null ? Number(x.shootoutScore) : NaN), notes = (Array.isArray(c.notes) ? c.notes : []).map(n => String(n && (n.headline || n.text) || "")).join(" | "), leg = /\b(1st|2nd) leg\b/i.exec(notes), adv = T.map(x => !!(x && x.advance === true));
+  return [sh, pen.every(Number.isFinite) && pen[0] !== pen[1] ? pen : 0, leg ? leg[1] === "1st" ? 1 : 2 : 0, cupGroup(c.altGameNote), adv[0] !== adv[1] ? adv[0] ? 1 : 2 : 0, c.timeValid === false ? 1 : 0];
+}
+// ---------- ESPN defteri (arşiv nesnesinde, lig defterleriyle aynı tabloda ve aynı yenileme düzeninde) ----------
+async function cupList(hub, code, yy) {
+  const cal = new Date().getUTCFullYear(), k = "l:" + code + ":" + yy, now = Date.now(), row = yy < cal ? hubExec(hub, "SELECT at,j FROM arb WHERE k=?", k)[0] : null; if (row && row.j && row.j[0] === "{" && (now - row.at < 7 * 864e5 || yy < cal - 1)) return JSON.parse(row.j);
+  const j = await ofJSON(SITE + code + "/scoreboard?dates=" + yy + "&limit=1000", "yıl"), s = j && j.leagues && j.leagues[0] && j.leagues[0].season || {}, out = { y: Number(s.year) || 0, n: String(s.displayName || ""), b: String(s.endDate || "").slice(0, 10), rows: ofRows(j, true) };
+  if (yy < cal) ofPut(hub, k, now, now + 4000 * 864e5, JSON.stringify(out)); return out;
+}
+// Sezon adı kaynağın kendi yazdığı addır: "2026-27 English FA Cup" → 2026/27, "2026 Copa Argentina" → 2026.
+const cupLabel = (name, y) => { const m = /^(\d{4})(?:-(\d{2}))?\b/.exec(name || ""); return m ? m[1] + (m[2] ? "/" + m[2] : "") : String(y); };
+async function cupBuild(hub, code, y) {
+  const one = await cupList(hub, code, y), two = one.y === y && Number(one.b.slice(0, 4)) <= y ? null : await cupList(hub, code, y + 1), info = [one, two].find(x => x && x.y === y), list = [one, two].flatMap(x => x ? x.rows : []).filter(m => m[9] === y);
+  // Bu yıl oynanmayan turnuva (EURO, Copa América, eleme grupları): kaynaktaki son sezon bildirilir, ekran onu açar.
+  if (!list.length) return { v: OF_V, src: "ESPN", solo: 1, none: 1, latest: [one, two].map(x => x && x.y || 0).filter(n => n && n !== y).sort((a, b) => b - a)[0] || 0, T: [], K: [], S: [], M: [] };
+  const b = await ofEspn(list, k => ofJSON(SITE_V2 + code + "/standings?season=" + y + (k ? "&seasontype=" + k : ""), "tablo"), true), by = new Map(list.map(m => [m[0], m])), R = new Map(); for (const m of [...by.values()].sort((p, q) => p[1] < q[1] ? -1 : 1)) { const n = cupRound(m[8]); if (!R.has(n)) R.set(n, R.size); }
+  b.solo = 1; b.label = cupLabel(info && info.n, y); b.R = [...R.keys()]; b.M = b.M.map(m => { const x = by.get(m[0]), e = x.slice(14); if (b.K[m[7]] && b.K[m[7]][3]) e[4] = 0; return [...m, R.get(cupRound(x[8])), ...e]; }); return b; // grup ve lig maçında "tur geçen" yoktur
+}
+// ---------- Okuyan taraf ----------
+const CUP_SRC = { e: "ESPN", w: "Wikipedia", o: "OpenLigaDB", t: "Wikipedia" };
+const cupSplit = r => { const m = /^(.*?)(?: · )?(İlk Maç|Rövanş)$/.exec(String(r || "")); return m ? [m[1], m[2] === "Rövanş" ? 2 : 1] : [String(r || ""), 0]; };
+// Wikipedia kupası ve OpenLigaDB ligi: günlük listeyi besleyen satırların tamamı (yavaş kaynak nesnesinden)
+async function cupPlain(env, code) { return (await cached("cup-plain:" + code, async () => { const a = await boardAsk(env, BD_SRC, { op: "season", code }, 6000); return { body: { at: a.at || 0, title: a.title || "", rows: JSON.parse(a.text) }, ttl: 60 }; })).body; }
+// Arma: maç deposundaki takım listesinden; kural ana sayfadakiyle aynıdır (ad birebir ya da ligi aynı ve tek aday).
+const CUP_CREST = new Map();
+async function cupCrests(env, code, rows) { const land = code.split(".")[0], bd = CUP_CREST.get(land) || {}; CUP_CREST.set(land, bd); try { await bdFillLogos(null, env, bd, rows); } catch (_) {} for (const m of rows) delete m.lv; }
+// Süren ve yeni biten maçların skoru günün listesinden alınır: ana sayfa ile yarışma sayfası aynı anda aynı skoru gösterir.
+async function cupLive(env, code, rows) {
+  const now = Date.now(), hot = rows.filter(m => { const d = now - Date.parse(m.fixture.date); return d > -6e5 && d < 5 * 36e5 && !/^(?:FT|AET|PEN|AWD|WO|CANC|PST)$/.test(m.fixture.status.short); }); if (!hot.length) return;
+  await Promise.all([...new Set(hot.map(m => istDay(m.fixture.date)))].slice(0, 2).map(async date => { const a = await boardAsk(env, bdName4(date), { op: "code", date, code }, 5000).catch(() => null); for (const r of a && a.text ? JSON.parse(a.text) : []) { const m = hot.find(x => x.fixture.id === r.fixture.id || (r.alt || []).includes(x.fixture.id)); if (!m || bdStage(r.fixture.status.short) < 1) continue; m.fixture.status = r.fixture.status; delete m.fixture.pending; m.goals = r.goals; if (r.score) m.score = r.score; } }));
+}
+async function cupFixtures(env, code, year) {
+  const kind = cupKind(code), meta = META[code], now = Date.now(), out = { code, league: meta[2], country: meta[3], season: "", seasonYear: year, kind: "cup", fixtures: [], rounds: [], source: CUP_SRC[kind] || "", updatedAt: "", roundFallback: false };
+  if (kind === "w" || kind === "o") {
+    const cal = kind === "w" && BD_CUPS.find(c => c[0] === code)[1].includes("{Y}"), cur = cal ? new Date().getUTCFullYear() : seasonStartYear(); out.season = cal ? String(year) : year + "/" + String(year + 1).slice(-2); if (year !== cur) return { ...out, latest: cur };
+    const { rows, at, title } = await cupPlain(env, code), all = rows.map(x => { const m = bdPlainRow(x.t ? x : { ...x, t: "2000-01-01T00:00:00Z", fin: undefined }, null, now), [r, leg] = cupSplit(m.league.round); m.league.round = r; m.league.season = year; if (leg) m.leg = leg; if (!x.t) m.fixture.date = null; delete m.credit; return m; }); await cupCrests(env, code, all);
+    out.updatedAt = at ? new Date(at).toISOString() : ""; out.fixtures = all.filter(m => m.fixture.date); if (all.length > out.fixtures.length) out.undated = all.filter(m => !m.fixture.date); if (rows.some(x => /^\d+\. Hafta$/.test(x.r || ""))) out.kind = "league";
+    if (kind === "o") out.credit = { name: "OpenLigaDB", license: "ODbL", url: "https://www.openligadb.de", text: "Kaynak: OpenLigaDB (ODbL)" };
+    else if (title) { const d = at ? bdIst(at) : ""; out.credit = { name: "Wikipedia", license: "CC BY-SA 4.0", title, date: d, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")), text: "Kaynak: Wikipedia – " + title + (d ? " (" + d.split("-").reverse().join(".") + ")" : "") }; }
+  } else {
+    const b = await leagueBook(env, code, year, 12e3, false); if (!b) return { ...out, pending: true }; out.updatedAt = b.at ? new Date(b.at).toISOString() : ""; out.season = b.label || (AR_LEAGUES.has(code) && !AR_LEAGUES.get(code).pat.includes("{Y}") ? year + "/" + String(year + 1).slice(-2) : String(year)); if (b.none) return { ...out, latest: b.latest || 0 };
+    const side = i => { const t = b.T[i], id = /^\d+$/.test(t[0]) ? t[0] : "", name = cupSeat(t[1]); return { id: name === t[1] ? id : "", name, raw: name, logo: id && t[2] ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + id + ".png" : /^t_/.test(t[0]) ? stImg(t[0], "teams") : "" }; };
+    const all = b.M.map((m, i) => { const st = m[6], sh = m[9] || (st === 2 ? "FT" : "NS"), short = st === 2 ? /^(?:AET|PEN)$/.test(sh) ? sh : "FT" : st === 1 ? /^(?:1H|HT|2H|ET|BT|P)$/.test(sh) ? sh : "LIVE" : st === 3 ? /^(?:PST|CANC|ABD|SUSP)$/.test(sh) ? sh : "PST" : m[14] ? "TBD" : "NS", on = st === 1 || st === 2; return {
+      fixture: { id: m[0] ? "e:" + code + ":" + m[0] : "arc:" + code + ":" + year + ":" + i, date: m[1] || null, status: { short, elapsed: null } }, league: { id: "e:" + code, code, name: meta[2], country: meta[3], season: year, round: b.R && b.R[m[8]] || "", ...(m[12] ? { group: m[12] } : {}) },
+      teams: { home: side(m[2]), away: side(m[3]) }, goals: { home: on ? m[4] : null, away: on ? m[5] : null }, ...(m[10] ? { score: { penalty: { home: m[10][0], away: m[10][1] } } } : {}), ...(m[11] ? { leg: m[11] } : {}), ...(m[13] ? { win: m[13] } : {}), ext: b.src, ...(m[0] ? {} : { noDetail: true }) }; });
+    out.fixtures = all.filter(m => m.fixture.date); if (all.length > out.fixtures.length) out.undated = all.filter(m => !m.fixture.date); // Wikipedia lig sayfasında sonuçların günü yazmaz
+    out.kind = b.S.length || kind === "t" ? "league" : "cup"; Object.assign(out, bookCredit(b));
+  }
+  out.fixtures.sort((a, b) => Date.parse(a.fixture.date) - Date.parse(b.fixture.date)); await cupLive(env, code, out.fixtures);
+  const rounds = [...new Set([...(out.undated || []), ...out.fixtures.filter(m => m.fixture.status.short !== "PST")].map(m => m.league.round).filter(Boolean))], week = r => Number((/^(\d+)\. Hafta$/.exec(r) || [])[1]) || 0; out.rounds = rounds.every(week) ? rounds.sort((a, b) => week(a) - week(b)) : rounds; return out;
+}
+// Listenin tazeliği: maç sürerken 1 dakika, ilk maça kadar en çok 10 dakika; hazırlanmakta olan liste birazdan yeniden sorulur.
+function cupTtl(body) {
+  if (body.pending) return 15; const now = Date.now(); let ttl = 600; for (const m of body.fixtures) { if (/^(?:FT|AET|PEN|AWD|WO|CANC|PST)$/.test(m.fixture.status.short)) continue; const d = (Date.parse(m.fixture.date) - now) / 1000; if (d <= 0 && d > -5 * 3600) return 60; if (d > 0) ttl = Math.min(ttl, Math.max(60, d)); } return Math.round(ttl);
+}
+// PitchAPI'nin kapsamadığı yarışmanın maçları, tablo üreticisinin beklediği biçimde (OpenLigaDB satırları tarih ve skoru, defter resmî sırayı verir).
+async function cupMatches(env, code, year) {
+  const kind = cupKind(code), meta = META[code], book = kind === "w" ? null : await leagueBook(env, code, year, 9000, false); let items = [], season = book && book.label || "";
+  if (kind === "o") { const f = await cupFixtures(env, code, year), side = t => ({ id: "o-" + bdName(t.name).k.replace(/ /g, "-"), name: t.name, image_url: t.logo || "" }); season = f.season; items = f.fixtures.map(m => { const s = m.fixture.status.short; return { id: "", xid: m.fixture.id, ext: "OpenLigaDB", time_utc: m.fixture.date, date: m.fixture.date.slice(0, 10), status: /^(?:FT|AET|PEN|AWD)$/.test(s) ? "finished" : s === "LIVE" ? "live" : s === "PST" ? "postponed" : "scheduled", home_team: side(m.teams.home), away_team: side(m.teams.away), score_home: m.goals.home, score_away: m.goals.away, round_name: m.league.round }; }); }
+  let J = null; if (book && !book.none && book.S.length) try { J = bookJoin(book, items, code); } catch (e) { monRecord("lig defteri", 0, false, code, e); }
+  return { league: { id: "", name: meta[2], season: season || String(year) }, items, book, J, all: J ? J.all : items, solo: CUP_SRC[kind], known: !!book || kind === "w" || kind === "o" };
+}
+// Tablo yanıtı: resmî tablo varsa o, OpenLigaDB liginde sonuçlardan hesaplanan, eleme usulü kupada açıklama.
+function cupTables({ league, book, J, all, solo, known }, code, build) {
+  const base = { found: false, source: solo, solo: true, code, league: league.name, season: league.season, tableType: "knockout", message: "", tables: [], rounds: [] }; let tables = [];
+  if (J) try { tables = bookTables(book, J, code, league.name); } catch (e) { monRecord("lig defteri", 0, false, code, e); }
+  if (tables.length) return { ...base, found: true, source: book.src, official: book.src, tableType: tables.length > 1 && !tables.some(t => t.stage) ? "groups" : "league", tables, ...bookCredit(book) };
+  const week = all.filter(m => pitchIsCompletedMatch(m) && /^\d+\. Hafta$/.test(m.round_name || "")), t = week.length ? build(week, league.name) : null;
+  if (t && t.rows.length) return { ...base, found: true, tableType: "league", tables: [t], notice: "Tablo, yayımlanan maç sonuçlarından hesaplandı." };
+  const knock = cupKind(code) === "w" || [...(book && book.R || []), ...all.map(m => m.round_name || "")].some(r => /Tur|Final|Play-off/.test(r));
+  return { ...base, ...(known ? {} : { pending: true }), message: !known ? "Puan durumu hazırlanıyor. Birazdan yeniden deneyin." : knock ? "Bu yarışma eleme usulüyle oynanıyor; maçlar turlara göre gösteriliyor." : "Bu yarışma için puan tablosu henüz yayımlanmadı." };
+}
+// /league: eski sürümlerin sorduğu birleşik yanıt aynı kaynaktan üretilir (eskiden 12 aylık ESPN isteği ve teknik hata metni).
+async function cupLeagueData(env, code, year, lite) {
+  const meta = META[code], [t, f] = await Promise.all([pitchTeamStandingsForCode(env, code, year).catch(() => null), lite ? null : cupFixtures(env, code, year).catch(() => null)]);
+  return { code, name: meta[2], country: meta[3], season: f && f.season || t && t.season || String(year), seasonYear: year, seasons: recentSeasonYears(20), logo: lgCrest(code), tables: t ? t.tables : [], tableType: t ? t.tableType : "", tableMessage: t ? t.message : "", standingsSource: t ? t.source : "", fixtures: f ? f.fixtures : [], goals: [], assists: [], footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } };
+}
+// CUP-END
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
     // Madde 1-kota: dakikalık işler nesnelerde çalışır; burası yalnız çağırır ve bekler (Worker'da beklemek ücretsizdir, nesnede bekleyen süre günlük
@@ -22372,7 +22504,9 @@ const WORKER_DEF = {
         const rawYear = q.get("season") || String(seasonStartYear());
         const year = Number(String(rawYear).slice(0,4));
         if (!code || !Number.isInteger(year) || year < 1900 || year > seasonStartYear()+1) return json({ error:"Geçersiz PitchAPI ligi veya sezonu." },400);
-        res = await cachedPersist(env, "pitch:fixtures:x1:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + rawYear, async () => {
+        const solo = !!cupKind(code); // PitchAPI'nin kapsamadığı yarışma: güncel sezon kupa bloğundan, geçmiş sezon arşivden
+        if (solo && !arPast(code, year)) res = await cached("cup-fixtures:v1:" + code + ":" + year, async () => { const body = await cupFixtures(env, code, year); return { body, ttl: cupTtl(body) }; });
+        if (!solo) res = await cachedPersist(env, "pitch:fixtures:x1:" + PITCH_MATCH_CACHE_VERSION + ":" + code + ":" + rawYear, async () => {
           const { league, all: matches, book } = await leagueMatches(env, code, year);
           const fixtures = matches.map(m => pitchAppFixture(m, code, league.name, league.season)).filter(m => m.pitchId || m.ext && m.fixture.id !== "p:");
           fixtures.sort((a,b)=>Date.parse(a.fixture.date||0)-Date.parse(b.fixture.date||0));
@@ -23000,8 +23134,8 @@ const WORKER_DEF = {
           data.tables=saneTables(data.tables,isPastSeason(code,year));
           await pitchApplyStandingZones(env,code,year,data.tables);
           if(SUBREQ.n-subreqStart<30){try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"",code);}catch(_){}}
-          return {body:data,ttl:!data.official&&AR_LEAGUES.has(code)?30:year===seasonStartYear()?180:1800};
-        },6*3600e3,b=>!!(b&&b.official)||!AR_LEAGUES.has(code)); // resmî defter hazırlanmadan saklanmış tablo (eksik maç, silinmemiş puan) süresi geçince gösterilmez
+          return {body:data,ttl:data.pending||!data.official&&AR_LEAGUES.has(code)?30:year===seasonStartYear()?180:1800};
+        },6*3600e3,b=>!!(b&&b.official)||!AR_LEAGUES.has(code)&&!(b&&b.pending)); // resmî defter hazırlanmadan saklanmış tablo (eksik maç, silinmemiş puan) süresi geçince gösterilmez
         { const note=pitchSeasonNote(code,year); if(note&&res&&res.body&&typeof res.body==="object")res={...res,body:{...res.body,notice:note}}; }
       } else if (p === "/standings-split") {
         // Madde 15: tablosu yalnız ESPN'den gelen liglerin iç saha/deplasman/form satırları (PitchAPI tablosu bunları kendi içinde taşır).
@@ -23296,10 +23430,10 @@ const WORKER_DEF = {
         if (!/^[a-z0-9._-]+$/i.test(code) || (!META[code] && !dynamicLeague) || !Number.isInteger(year) || year < 1900 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon" }, 400);
         const lite = q.get("lite") === "1" && !dynamicLeague;
         res = await cachedPersistSWR(env, "league:v11:" + (lite ? "lite:" : "") + code + ":" + year, async () => {
-          const body = dynamicLeague ? await apiFootballLeagueDataById(env, dynamicLeague[1], year) : await leagueData(env, code, year, { lite });
+          const solo = !dynamicLeague && !!cupKind(code) && !arPast(code, year), body = dynamicLeague ? await apiFootballLeagueDataById(env, dynamicLeague[1], year) : solo ? await cupLeagueData(env, code, year, lite) : await leagueData(env, code, year, { lite });
           if (lite) body.fixturesSkipped = true;
           body.tables = saneTables(body.tables, isPastSeason(code, year));
-          if ((!Array.isArray(body.tables)||!body.tables.length) && META[code] && pitchApiKey(env)) {
+          if (!solo && (!Array.isArray(body.tables)||!body.tables.length) && META[code] && pitchApiKey(env)) {
             try { const pitchTable=await pitchTeamStandingsForCode(env,code,year);
               body.tables=pitchTable.tables||[];body.tableType=pitchTable.tableType||"";
               body.tableMessage=pitchTable.message||"";body.standingsSource="PitchAPI"; } catch (_) {}
@@ -23316,7 +23450,7 @@ const WORKER_DEF = {
         res = await cached("standings:v16:" + [code,teamId,year].join(":"), async () => {
           let tables = [],tableType="",message="",source="",rounds=[],pitchTable=null,extra={};
           if(code&&META[code]&&pitchApiKey(env)){try{pitchTable=await pitchTeamStandingsForCode(env,code,year);}catch(_){}}
-          const official=!!(pitchTable&&pitchTable.official&&pitchTable.tables.length); // resmî tabloyla denenmiş: aynı tablo kaynağa ikinci kez sorulmaz
+          const official=!!(pitchTable&&(pitchTable.solo||pitchTable.official&&pitchTable.tables.length)); // resmî tabloyla denenmiş: aynı tablo kaynağa ikinci kez sorulmaz
           if (!official) try { tables = teamId ? await apiFootballStandingsForTeam(env, code, year, teamId) : await apiFootballStandings(env, code, year);if(tables.length)source="API-Football"; } catch (_) {}
           if (!official && !tables.length && code && META[code]) { try { tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))));if(tables.length)source="ESPN"; } catch (_) {} }
           // Avrupa kupası / yükselme / küme düşme bölgeleri sıra numarasına bağlıdır: Pitch tablosu bu bilgiyi taşımadığından
@@ -23328,8 +23462,8 @@ const WORKER_DEF = {
             try{collectZones(parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year)))));}catch(_){}
           }
           if(pitchTable&&((pitchTable.tables&&pitchTable.tables.length)||(pitchTable.rounds&&pitchTable.rounds.length)||!tables.length)){
-            tables=pitchTable.tables||[];rounds=pitchTable.rounds||[];tableType=pitchTable.tableType||"";message=pitchTable.message||"";source="PitchAPI";
-            if(official)extra={official:pitchTable.official,...(pitchTable.credit?{credit:pitchTable.credit}:{})};
+            tables=pitchTable.tables||[];rounds=pitchTable.rounds||[];tableType=pitchTable.tableType||"";message=pitchTable.message||"";source=pitchTable.source||"PitchAPI";
+            if(official)extra={official:pitchTable.official||"",...(pitchTable.credit?{credit:pitchTable.credit}:{}),...(pitchTable.notice?{notice:pitchTable.notice}:{})};
             else if(zoneByRank.size&&tables.length===1)for(const r of tables[0].rows||[])if(!r.desc&&zoneByRank.has(Number(r.rank)))r.desc=zoneByRank.get(Number(r.rank));
           }
           tables=saneTables(tables,isPastSeason(code,year));

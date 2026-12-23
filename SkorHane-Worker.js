@@ -4278,23 +4278,21 @@ async function leagueData(env, code, year, opts = {}) {
       return parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))));
     })(),
     opts.lite ? Promise.resolve([]) : leagueFixtures(env, code, year),
-    leagueLeaders(env, code, year, "goals"),
-    leagueLeaders(env, code, year, "assists"),
+    opts.lite ? [] : leagueLeaders(env, code, year, "goals"), // gol ve asist sıralaması /league-stats'tan gelir; bu liste yalnız eski sürümler içindir
+    opts.lite ? [] : leagueLeaders(env, code, year, "assists"),
     apiFootballLeagueSeasons(env, code),
   ]);
   const val = (x, fallback) => x.status === "fulfilled" ? x.value : fallback;
   const fixtureRows = val(fixtures, []), goalRows = val(goals, []), assistRows = val(assists, []);
   const footballDataUsed = fixtureRows.some(x => (x.sources || []).includes("football-data.org") || x.source === "football-data.org") || goalRows.some(x => x.source === "football-data.org") || assistRows.some(x => x.source === "football-data.org");
-  const noAnonymousKey = !apiFootballKey(env) && !footballDataToken(env);
-  const fixtureError = opts.lite ? "" : fixtures.status === "rejected" ? fixtures.reason.message : fixtureRows.length ? "" : noAnonymousKey ? "ESPN ve diğer açık kaynaklar bu sezonun fikstürünü döndürmedi. Worker secret olarak FOOTBALL_DATA_TOKEN ekleyin." : "Bu kaynakta bu sezon için fikstür bulunamadı; lig kapsamını kontrol edin.";
-  const goalError = goals.status === "rejected" ? goals.reason.message : goalRows.length ? "" : noAnonymousKey ? "Lider verisi için API_FOOTBALL_KEY veya FOOTBALL_DATA_TOKEN gerekli; football-data.org lider uç noktası bazı planlarda ücretlidir." : "Bu lig ve sezon için erişilebilir gol lideri listesi bulunamadı.";
-  const assistError = assists.status === "rejected" ? assists.reason.message : assistRows.length ? "" : noAnonymousKey ? "Asist lideri için API_FOOTBALL_KEY veya FOOTBALL_DATA_TOKEN gerekli; football-data.org lider uç noktası bazı planlarda ücretlidir." : "Bu lig ve sezon için erişilebilir asist lideri listesi bulunamadı.";
+  // Kullanıcıya giden metinde sağlayıcı adı, HTTP kodu ya da ayar adı bulunmaz; ayrıntı izleme kaydına yazılır.
+  const why = (x, rows, text) => { if (x.status === "rejected") monRecord("lig yanıtı", 0, false, code, x.reason); return opts.lite && x !== tables || rows.length ? "" : text; };
   return {
     code, name: meta[2], country: meta[3], season: year + "/" + String(year + 1).slice(-2), seasonYear: year,
     seasons: seasons.status === "fulfilled" ? seasons.value : recentSeasonYears(20),
     logo: lgCrest(code),
     tables: val(tables, []), fixtures: fixtureRows, goals: goalRows, assists: assistRows, footballDataUsed,
-    errors: { tables: tables.status === "rejected" ? tables.reason.message : "", fixtures: fixtureError, goals: goalError, assists: assistError },
+    errors: { tables: tables.status === "rejected" ? why(tables, [], "Puan durumu şu anda alınamadı.") : "", fixtures: why(fixtures, fixtureRows, "Bu sezonun maç listesi kaynakta bulunamadı."), goals: why(goals, goalRows, "Gol sıralaması şu anda gösterilemiyor."), assists: why(assists, assistRows, "Asist sıralaması şu anda gösterilemiyor.") },
   };
 }
 
@@ -20587,7 +20585,9 @@ function arBuild(code, y, page, tpls) {
     // Apertura + Clausura: tek matris iki yarının toplamıdır
     for (let i = 0; i + 1 < rec.tables.length; i++) if (rec.chk[i][2] && rec.chk[i + 1][2]) { const B = new Map(rec.tables[i + 1].rows.map(r => [r[0], r])); if (B.size !== rec.tables[i].rows.length || !rec.tables[i].rows.every(r => B.has(r[0]))) continue; const v = arCheck({ rows: rec.tables[i].rows.map(r => { const q = B.get(r[0]); return r.map((x, k) => k > 1 && k < 9 && x != null ? x + (q[k] || 0) : x); }) }, rec.m, phases.length); if (v[2] < rec.chk[i][2]) rec.chk[i] = rec.chk[i + 1] = v.slice(0, 3); }
     // Tutarlı bir tabloyla hemen hiç uyuşmayan matris başka bir sezonundur (ör. 2000–01 Eredivisie sayfası): gösterilmez.
-    const t = rec.tables[0], c = rec.chk[0], sum = k => t.rows.reduce((s, r) => s + (r[k] || 0), 0); if (rec.tables.length <= 3 && c && c[2] > t.rows.length * .6 && sum(6) === sum(7) && sum(3) === sum(5) && !rec.chk.some(x => x[2] < 3)) { rec.m = []; delete rec.chk; }
+    // Yarım bırakılmış ızgara (ör. Norveç 2. Lig 2026: 240 maçın 171'i) farklıdır: her takımın sonuçları tablodaki satırını aşmaz, eldeki sonuçlar doğrudur ve kalır.
+    const t = rec.tables[0], c = rec.chk[0], sum = k => t.rows.reduce((s, r) => s + (r[k] || 0), 0), half = () => { const S = new Map(t.rows.map(r => [r[0], [0, 0, 0, 0, 0]])); for (const m of rec.m) for (const [i, f, g] of [[m[0], m[2], m[3]], [m[1], m[3], m[2]]]) { const v = S.get(i); if (!v) continue; v[f > g ? 0 : f === g ? 1 : 2]++; v[3] += f; v[4] += g; } return t.rows.filter(r => S.get(r[0]).some((n, k) => n > (r[3 + k] || 0))).length <= t.rows.length * .15; };
+    if (rec.tables.length <= 3 && c && c[2] > t.rows.length * .6 && sum(6) === sum(7) && sum(3) === sum(5) && !rec.chk.some(x => x[2] < 3) && !half()) { rec.m = []; delete rec.chk; }
   }
   for (const [k, l] of Object.entries(P.lead)) { const max = k === "g" ? 70 : k === "yc" ? 30 : 60; const parts = [...new Set(l.map(x => x.h || ""))]; rec.lead[k] = parts.flatMap(h => l.filter(x => (x.h || "") === h && x.v > 0 && x.v <= max).sort((a, b) => b.v - a.v).slice(0, 30).map(x => [x.n, x.f, x.t, x.v, x.l, ...(h ? [h] : [])])); if (!rec.lead[k].length) delete rec.lead[k]; }
   if (P.boxScorers.length) rec.king = P.boxScorers.filter(x => x.v <= 70).slice(0, 8).map(x => [x.n, x.f, x.t, x.v, x.l, ...(x.h ? [x.h] : [])]);
