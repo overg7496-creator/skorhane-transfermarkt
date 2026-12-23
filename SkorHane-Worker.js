@@ -116,7 +116,7 @@ const PITCH_CATALOG_ONLY_LEAGUES = [
   ["bra.paulista", null, "Paulista A1", "Brezilya"],
   ["usa.usl.one", null, "USL League One", "ABD"],
   ["jpn.3", null, "J3 League", "Japonya"],
-  ["ksa.wpl", null, "Women's Premier League", "S. Arabistan"],
+  ["ksa.wpl", null, "Kadınlar Premier Ligi", "S. Arabistan"],
   ["ksa.2", null, "Saudi First Division", "S. Arabistan"],
   ["kor.2", null, "K League 2", "G. Kore"],
 ];
@@ -930,7 +930,7 @@ function listMatch(code, ev, metaOverride) {
   if (!c) return null;
   const h = c.competitors.find((x) => x.homeAway === "home"), a = c.competitors.find((x) => x.homeAway === "away");
   if (!h || !a) return null;
-  const s = statusOf(ev.status);
+  const s = statusOf(ev.status);if (s.short === "NS" && c.timeValid === false) s.short = "TBD"; // ESPN'in işareti: gün belli, saat değil
   const weekValues = [ev.week, c.week, ev.round, c.round, ...(Array.isArray(c.notes) ? c.notes : []), ...(Array.isArray(ev.notes) ? ev.notes : [])]
     .map(x => x && typeof x === "object" ? (x.displayName || x.name || x.headline || x.text || x.number || "") : x)
     .filter(x => x !== undefined && x !== null && String(x).trim());
@@ -12649,13 +12649,20 @@ function pitchFixtureLeague(item, code, leagueName) {
   const src = item && item.league || {}, meta = META[code] || null, turkish = /^tur\./.test(String(code || ""));
   return { id: turkish && meta && meta[1] || src.id || "", name: turkish && meta ? meta[2] : src.name || leagueName, country: meta && meta[3] || "" };
 }
+// Başlama saati açıklanmamış maç: kaynak yalnız günü ya da yer tutucu olarak 00.00 UTC'yi verir; Türkiye saatiyle "03:00" gerçek saatmiş gibi
+// görünürdü. Amerika kıtasında ve orada da oynanan turnuvalarda 00.00 UTC gerçek (akşam) başlama saatidir, dokunulmaz.
+const PITCH_EVENING = /^(?:usa|mex|can|crc|gua|hon|slv|pan|jam|bra|arg|chi|col|ecu|par|per|uru|ven|bol|conmebol|concacaf|fifa|club|global)\b/;
+function pitchOpenStatus(status, date, code) {
+  const d = String(date || "");
+  return status === "NS" && d && (!/T\d\d:\d\d/.test(d) || /T00:00(?::00(?:\.0+)?)?(?:Z|\+00:?00)?$/.test(d) && !PITCH_EVENING.test(String(code || ""))) ? "TBD" : status;
+}
 function pitchAppFixture(item, code, leagueName, season) {
   const h = item.home_team || {}, a = item.away_team || {};
   const date = item.time_utc || item.date || "";
   // PitchAPI listesinde olmayan (ya da sonucu hiç işlenmemiş) maç defterden gelir; ayrıntısı ESPN kimliğiyle açılır.
   const espn = item.ext && item.xid || "", id = espn ? "" : String(item.id || item.match_id || "");
   return {
-    fixture: { id: espn || "p:" + id, date, status: { short: pitchMatchStatus(item.status), elapsed: item.minute || null }, venue: item.stadium ? { name: item.stadium } : null, referee: item.referee || "" },
+    fixture: { id: espn || "p:" + id, date, status: { short: pitchOpenStatus(pitchMatchStatus(item.status), date, code), elapsed: item.minute || null }, venue: item.stadium ? { name: item.stadium } : null, referee: item.referee || "" },
     league: { ...pitchFixtureLeague(item, code, leagueName), code, season: Number(String(season).slice(0,4)) || null, round: item.round_name || item.round || item.matchday || "" },
     teams: {
       home: { id: String(h.id || ""), name: h.name || "Ev Sahibi", raw: h.name || "", logo: h.image_url || h.logo || "" },
@@ -13495,7 +13502,7 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
     errors: bundle.errors || {},
   };
   return {
-    fixture: { id: "p:" + pitch.id, date, status: { short: status, elapsed: detail.elapsed || detail.minute || null }, venue: (detail.stadium || f.stadium) ? { name: detail.stadium || f.stadium } : null, referee: detail.referee || f.referee || "" },
+    fixture: { id: "p:" + pitch.id, date, status: { short: pitchOpenStatus(status, date, code), elapsed: detail.elapsed || detail.minute || null }, venue: (detail.stadium || f.stadium) ? { name: detail.stadium || f.stadium } : null, referee: detail.referee || f.referee || "" },
     league: { id: detail.league && detail.league.id || f.league && f.league.id || "", name: detail.league && detail.league.name || leagueName, code, season: Number(String(season).slice(0,4)) || null, round: detail.round_name || detail.round || f.round_name || "" },
     teams: { home: { id: String(h.id || ""), name: h.name || "Ev Sahibi", raw: h.name || "", logo: h.image_url || h.logo || "" }, away: { id: String(a.id || ""), name: a.name || "Deplasman", raw: a.name || "", logo: a.image_url || a.logo || "" } },
     goals: { home: detail.score_home == null ? (f.score_home == null ? null : Number(f.score_home)) : Number(detail.score_home), away: detail.score_away == null ? (f.score_away == null ? null : Number(f.score_away)) : Number(detail.score_away) },
@@ -16765,6 +16772,7 @@ function siteStatus(m) {
   if (SITE_DONE.has(st)) return { done: true, text: st === "PEN" ? "Pen." : st === "AET" ? "UZ" : "MS", long: st === "PEN" ? "Penaltılarla bitti" : st === "AET" ? "Uzatmalarda bitti" : "Maç sonu" };
   if (st === "PST") return { text: "Ert.", long: "Ertelendi" };
   if (st === "CANC" || st === "ABD") return { text: "İpt.", long: "İptal / yarıda kaldı" };
+  if (st === "TBD") return { ns: true, text: "—", long: "Saat belli değil" };
   return { ns: true, text: siteFmt(SITE_TIME, m && m.fixture && m.fixture.date) || "—", long: "Başlamadı" };
 }
 function siteMatchPath(code, m) {
@@ -16910,7 +16918,7 @@ async function siteMatch(ctx, slug, day, pair) {
   const HN = siteTeamName(match.teams.home.name), AN = siteTeamName(match.teams.away.name);
   const ref = String(match.referee || match.fixture && match.fixture.referee || "").trim();
   const venue = String(match.stadium || match.fixture && match.fixture.venue && match.fixture.venue.name || "").trim();
-  const when = siteFmt(SITE_DAY, match.fixture.date) + " " + siteFmt(SITE_TIME, match.fixture.date);
+  const open = match.fixture.status && match.fixture.status.short === "TBD", when = siteFmt(SITE_DAY, match.fixture.date) + (open ? "" : " " + siteFmt(SITE_TIME, match.fixture.date));
   const rd = String(match.league && match.league.round || base.league && base.league.round || "").trim(), round = /^\d+$/.test(rd) ? rd + ". hafta" : rd.replace(/^Hafta (\d+)$/, "$1. hafta");
   const score = siteScore(match);
   const hero = `<section class="card" aria-label="Skor"><div class="hero"><div class="tm">${siteLogo(match.teams.home.logo, "", 56)}${hp ? `<a href="${hp}">${sx(HN)}</a>` : sx(HN)}</div>
@@ -16926,7 +16934,7 @@ async function siteMatch(ctx, slug, day, pair) {
     path: ctx.path, section: "maclar", main, aside, live: !!s.live, cap: s.done ? 3600 : s.live ? 15 : 300, ogType: "website",
     crumbs: [["Maçlar", "/maclar/" + day], [L.name, "/lig/" + L.slug], [`${HN} - ${AN}`, ""]],
     appLink: siteAppLink({ ac: "mac", id, t: day }), sources: match.credit ? match.credit.n : "PitchAPI" + (det.body && det.body.match && det.body.match.statisticsSource ? ", " + det.body.match.statisticsSource : ""),
-    jsonld: [{ "@context": "https://schema.org", "@type": "SportsEvent", name: `${HN} - ${AN}`, sport: "Futbol", startDate: match.fixture.date, eventStatus: statusLd,
+    jsonld: [{ "@context": "https://schema.org", "@type": "SportsEvent", name: `${HN} - ${AN}`, sport: "Futbol", startDate: open ? String(match.fixture.date).slice(0, 10) : match.fixture.date, eventStatus: statusLd,
       location: venue ? { "@type": "Place", name: venue } : undefined, homeTeam: { "@type": "SportsTeam", name: HN }, awayTeam: { "@type": "SportsTeam", name: AN },
       superEvent: { "@type": "SportsEvent", name: L.name }, url: ctx.origin + ctx.path }] });
 }
