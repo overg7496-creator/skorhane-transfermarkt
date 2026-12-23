@@ -55,6 +55,23 @@ class PitchStoreTests(unittest.TestCase):
         self.assertEqual((i["calls"], i["idle"], i["net"], i["written"]), (1, True, 0, 0))
         self.assertLessEqual(i["read"], 5)
 
+    def test_league_stats_answer_equals_single_lists(self):
+        """Madde 9 (23 Ara): 59 ölçünün bütün sıralamaları tek yanıtta; değerler tek tek sorulan listelerle ve elle hesapla aynı."""
+        o = self.r["oneAnswer"]
+        for code, r in o["res"].items():
+            self.assertEqual((r["state"], r["bad"], r["wrong"], r["adv"], r["crest"]), ("ready", [], [], True, True), code)
+            self.assertEqual(r["lists"], 106, code)                   # 59 ölçü, 47'sinde 90 dakika görünümü
+            self.assertGreater(r["rows"], 500, code)
+            self.assertEqual(r["teams"], r["hand"], code)
+            self.assertEqual(r["S"][1], r["S"][2], code)              # maç başı gol, maçların gerçek golleri
+            self.assertLess(r["bytes"], 60_000, code)
+        self.assertEqual({c: r["sot"] for c, r in o["res"].items()}, {"eng.1": True, "bra.1": True, "tur.1": True, "tur.2": False, "lva.1": False})  # kaynakta olmayan ölçü yazılmaz
+        self.assertEqual(o["none"], [["noseason", 0, 0, None], ["new", 0, 0, None]])  # sezonu olmayan ve ilk kez sorulan lig: boş yanıt, hata değil
+        self.assertEqual(o["http"], [200, "PitchAPI", "ready", True, False])
+        self.assertTrue(o["again"])
+        self.assertEqual((o["old"], o["bad"], o["badYear"]), ([200, "noseason"], 400, 400))
+        self.assertEqual(self.r["fresh"]["half"], ["filling", 1, 1, True, True])  # eksik maç varken "tamamlanıyor" bilgisi gider, eldeki sıralamalar yine görünür
+
     def test_leaders_shape_and_values(self):
         l = self.r["leaders"]
         self.assertEqual(l["keys"], ["appearances", "estimatedMatches", "officialMatches", "player", "playerId", "rank", "team", "value"])

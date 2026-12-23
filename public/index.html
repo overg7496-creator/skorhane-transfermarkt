@@ -6781,7 +6781,8 @@ function skMorphChildren(from,to){
     const a=fk[i],b=tk[i];
     if(!a){from.appendChild(b);continue}
     if(!b){from.removeChild(a);continue}
-    if(a.nodeType!==b.nodeType||(a.nodeType===1&&a.tagName!==b.tagName)){from.replaceChild(b,a);continue}
+    // Görevi değişen düğme (ör. "Tümünü gör" yerine gelen takım satırı) dönüştürülmez, yenisi konur: yoksa aynı dokunuş yeni satırı da açar.
+    if(a.nodeType!==b.nodeType||(a.nodeType===1&&(a.tagName!==b.tagName||a.tagName==='BUTTON'&&(a.dataset.ls||'')!==(b.dataset.ls||'')))){from.replaceChild(b,a);continue}
     if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;continue}
     if(a.isEqualNode(b))continue;
     skMorphAttrs(a,b);
@@ -9618,13 +9619,14 @@ const LS_HINT={rating:'',xg:'Şutların gol olma olasılıklarının toplamı.',
   ppda:'Rakibin, savunma müdahalesi başına yaptığı pas sayısı; düşük olması baskının yoğun olduğunu gösterir.',field_tilt:'İki takımın hücum bölgesindeki paslarının takıma düşen payı.',high_turnovers_pm:'Rakip kaleye yakın bölgede kazanılan top.',both_pct:'İki takımın da gol attığı maçların oranı.',over_pct:'En az 3 gol atılan maçların oranı.',def_actions_pm:'Top kapma, pas arası ve uzaklaştırmaların toplamı.'};
 // Takım ölçüleri: anahtar → [başlık, birim, yön (1: çoktan aza, -1: azdan çoğa), ondalık, önek]
 const LS_TEAM={points_pm:['Maç başı puan','Puan',1,2],wins:['Galibiyet','Maç',1,0],draws:['Beraberlik','Maç',1,0],losses:['Mağlubiyet','Maç',1,0],goal_diff:['Averaj','Gol',1,0,'+'],home_ppm:['İç sahada maç başı puan','Puan',1,2],away_ppm:['Deplasmanda maç başı puan','Puan',1,2],home_wins:['İç sahada galibiyet','Maç',1,0],away_wins:['Deplasmanda galibiyet','Maç',1,0],
-  run_wins:['En uzun galibiyet serisi','Maç',1,0],run_unbeaten:['En uzun yenilmezlik serisi','Maç',1,0],run_scored:['Üst üste gol atma serisi','Maç',1,0],run_clean:['Üst üste gol yememe serisi','Maç',1,0],
+  run_wins:['Süren galibiyet serisi','Maç',1,0],run_unbeaten:['Süren yenilmezlik serisi','Maç',1,0],run_scored:['Süren gol atma serisi','Maç',1,0],run_clean:['Süren gol yememe serisi','Maç',1,0],
+  best_wins:['En uzun galibiyet serisi','Maç',1,0],best_unbeaten:['En uzun yenilmezlik serisi','Maç',1,0],best_scored:['En uzun gol atma serisi','Maç',1,0],best_clean:['En uzun gol yememe serisi','Maç',1,0],
   goals:['Atılan gol','Gol',1,0],goals_pm:['Maç başı gol','Gol',1,2],xg_pm:['Maç başı xG','xG',1,2],shots_pm:['Maç başı şut','Şut',1,1],sot_pm:['Maç başı isabetli şut','Şut',1,1],big_chances_pm:['Maç başı büyük fırsat','Fırsat',1,1],big_missed_pm:['Maç başı kaçan büyük fırsat','Fırsat',1,1],box_touches_pm:['Ceza sahasında buluşma (maç başı)','Buluşma',1,1],corners_pm:['Maç başı korner','Korner',1,1],offsides_pm:['Maç başı ofsayt','Ofsayt',1,1],failed_to_score:['Gol atamadan biten maç','Maç',1,0],
   possession:['Topa sahip olma','Oran',1,1,'%'],passes_pm:['Maç başı pas','Pas',1,0],pass_acc:['Pas isabeti','Oran',1,1,'%'],keypasses_pm:['Maç başı kilit pas','Pas',1,1],dribbles_pm:['Maç başı başarılı dripling','Dripling',1,1],field_tilt:['Hücum bölgesi üstünlüğü','Oran',1,1,'%'],
   conceded:['En az gol yiyen','Gol',-1,0],conceded_pm:['Maç başı yenen gol','Gol',-1,2],clean_sheets:['Gol yemeden biten maç','Maç',1,0],xga_pm:['Rakibe izin verilen xG (maç başı)','xG',-1,2],shots_against_pm:['Rakibe izin verilen şut (maç başı)','Şut',-1,1],saves_pm:['Maç başı kurtarış','Kurtarış',1,1],tackles_pm:['Maç başı top kapma','Kapma',1,1],interceptions_pm:['Maç başı pas arası','Pas arası',1,1],clearances_pm:['Maç başı uzaklaştırma','Uzakl.',1,1],aerials_pm:['Maç başı kazanılan hava topu','Hava topu',1,1],def_actions_pm:['Maç başı savunma müdahalesi','Müdahale',1,1],ppda:['Baskı yoğunluğu (PPDA)','Pas',-1,1],high_turnovers_pm:['Önde kazanılan top (maç başı)','Top',1,1],
   fouls_pm:['Maç başı faul','Faul',1,1],yellow:['Sarı kart','Kart',1,0],red:['Kırmızı kart','Kart',1,0],both_pct:['Karşılıklı gol','Oran',1,0,'%'],over_pct:['2,5 gol üstü','Oran',1,0,'%']};
-const LS_TEAM_GROUPS=[['one','Öne çıkan',['points_pm','goals','conceded','possession','xg_pm','shots_pm','clean_sheets','run_unbeaten']],['sonuc','Sonuçlar',['points_pm','wins','draws','losses','goal_diff','home_ppm','away_ppm','home_wins','away_wins','run_wins','run_unbeaten']],['hucum','Hücum',['goals','goals_pm','xg_pm','shots_pm','sot_pm','big_chances_pm','big_missed_pm','box_touches_pm','corners_pm','offsides_pm','run_scored','failed_to_score']],
-  ['kurma','Oyun kurma',['possession','passes_pm','pass_acc','keypasses_pm','dribbles_pm','field_tilt']],['savunma','Savunma',['conceded','conceded_pm','clean_sheets','run_clean','xga_pm','shots_against_pm','saves_pm','tackles_pm','interceptions_pm','clearances_pm','aerials_pm','def_actions_pm','ppda','high_turnovers_pm']],['disiplin','Disiplin',['fouls_pm','yellow','red']],['egilim','Gol eğilimi',['over_pct','both_pct']]];
+const LS_TEAM_GROUPS=[['one','Öne çıkan',['points_pm','goals','conceded','possession','xg_pm','shots_pm','clean_sheets','run_unbeaten']],['sonuc','Sonuçlar',['points_pm','wins','draws','losses','goal_diff','home_ppm','away_ppm','home_wins','away_wins','run_wins','best_wins','run_unbeaten','best_unbeaten']],['hucum','Hücum',['goals','goals_pm','xg_pm','shots_pm','sot_pm','big_chances_pm','big_missed_pm','box_touches_pm','corners_pm','offsides_pm','run_scored','best_scored','failed_to_score']],
+  ['kurma','Oyun kurma',['possession','passes_pm','pass_acc','keypasses_pm','dribbles_pm','field_tilt']],['savunma','Savunma',['conceded','conceded_pm','clean_sheets','run_clean','best_clean','xga_pm','shots_against_pm','saves_pm','tackles_pm','interceptions_pm','clearances_pm','aerials_pm','def_actions_pm','ppda','high_turnovers_pm']],['disiplin','Disiplin',['fouls_pm','yellow','red']],['egilim','Gol eğilimi',['over_pct','both_pct']]];
 const lsNum=(v,dec=0)=>Number(v).toLocaleString('tr-TR',{minimumFractionDigits:dec,maximumFractionDigits:dec});
 const lsImg=(k,kind)=>{const s=String(k||'');return /^https:\/\//.test(s)?s:/^[0-9a-f]{40,64}$/.test(s)?'https://cdn.pitchapi.dev/images/'+kind+'/'+s+'.webp':''};
 const lsClub=(d,i)=>{const t=d.T[i];return t?{id:t[0],name:t[1],logo:lsImg(t[2],'teams')}:{id:'',name:'',logo:''}};
@@ -9670,19 +9672,21 @@ function lsTeamCard(my,d,key,open){
   if(!rows.length||rows.every(r=>!r.value))return '';
   const lo=Math.min(0,...rows.map(r=>r.value)),hi=Math.max(...rows.map(r=>r.value)),width=v=>Math.max(4,Math.round((v-lo)/((hi-lo)||1)*100)),text=v=>(m[4]==='%'?'%':m[4]==='+'&&v>0?'+':v<0?'−':'')+lsNum(Math.abs(v),m[3]);
   const link=r=>' data-team="'+esc(JSON.stringify([r.t.id,my.code,r.t.name,r.t.name,'','',lsYear(my),r.t.logo]))+'"',a=rows[0];
-  return '<section class="ls-card" data-ls-card="'+key+'"><div class="ls-hd"><b>'+m[0]+'</b><small>'+m[1]+'</small></div>'+(LS_HINT[key]?'<p class="ls-hint">'+LS_HINT[key]+'</p>':'')
+  return '<section class="ls-card" data-ls-card="'+key+'"><div class="ls-hd"><b>'+m[0]+'</b><small>'+m[1]+'</small></div>'+(LS_HINT[key]||d.ded&&/^points_pm$|_ppm$/.test(key)?'<p class="ls-hint">'+(LS_HINT[key]||'Maç sonuçlarından hesaplanır; puan silme cezaları düşülmez.')+'</p>':'')
     +'<button type="button" class="ls-top club"'+link(a)+'><span class="ls-ph">'+avatarT(a.t.logo,a.t.name)+'<i>1</i></span><span class="ls-nm"><b>'+esc(trTeam(a.t.name))+'</b>'+(a.n?'<small>'+a.n+' maç</small>':'')+'</span><strong>'+text(a.value)+'</strong></button>'
     +rows.slice(1,open?rows.length:5).map(r=>'<button type="button" class="ls-row club"'+link(r)+'><i class="ls-rk">'+r.rank+'</i><span class="ls-ph">'+avatarT(r.t.logo,r.t.name)+'</span><span class="ls-nm"><b>'+esc(trTeam(r.t.name))+'</b></span><strong>'+text(r.value)+'</strong><u class="ls-bar" aria-hidden="true"><em style="width:'+width(r.value)+'%"></em></u></button>').join('')
     +(rows.length>5?'<button type="button" class="ls-all" data-ls="open" data-ls-v="'+key+'" aria-expanded="'+!!open+'">'+(open?'Daha az göster':'Tümünü gör <span>'+rows.length+' takım</span>')+'</button>':'')+'</section>';
 }
+// Payların toplamı 100 kalsın diye kalan puan en büyük küsurata verilir (46,5 / 18,8 / 34,7 → 46 / 19 / 35).
+const lsShares=l=>{const f=l.map(v=>Math.floor(v)),left=Math.max(0,100-f.reduce((s,v)=>s+v,0));l.map((v,i)=>[v-f[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,left).forEach(x=>f[x[1]]++);return f};
 // Lig ortalamaları: gerçek maçlardan; kaynakta olmayan ortalama yazılmaz. Rekor satırı maçı açar.
 function lsLeagueCard(my,d){
   const s=d.S;if(!s||!s.n)return '';
-  const cell=(l,v)=>v==null?'':'<div><b>'+v+'</b><small>'+l+'</small></div>',pct=v=>v==null?null:'%'+lsNum(v,0),avg=v=>v==null?null:lsNum(v,2),fx=lsFx(my);
-  const rec=(label,g)=>{if(!g)return '';const h=lsClub(d,g[1]),a=lsClub(d,g[2]),m=fx.find(f=>String(f.fixture&&f.fixture.id)===String(g[0])||String(f.pitchId||'')===String(g[0])),day=g[5]?new Date(g[5]).toLocaleDateString('tr-TR',{day:'numeric',month:'short'}):'',tag=m?'button type="button" data-m="'+esc(m.fixture.id)+'"':'div';
+  const cell=(l,v)=>v==null?'':'<div><b>'+v+'</b><small>'+l+'</small></div>',pct=v=>v==null?null:'%'+lsNum(v,0),avg=v=>v==null?null:lsNum(v,2),fx=lsFx(my),[ph,pd,pa]=lsShares([s.home,s.draw,s.away]).map(pct);
+  const rec=(label,g)=>{if(!g)return '';const h=lsClub(d,g[1]),a=lsClub(d,g[2]),m=fx.find(f=>String(f.fixture&&f.fixture.id)===String(g[0])||String(f.pitchId||'')===String(g[0])),day=g[5]?new Date(g[5]).toLocaleDateString('tr-TR',{day:'numeric',month:'short'}):'',tag=m?'button type="button" data-ls="match" data-ls-v="'+esc(m.fixture.id)+'"':'div';
     return '<'+tag+' class="ls-rec"><small>'+label+(day?' · '+day:'')+'</small><span><b>'+esc(trTeam(h.name))+'</b>'+avatarT(h.logo,h.name)+'<strong>'+g[3]+' - '+g[4]+'</strong>'+avatarT(a.logo,a.name)+'<b>'+esc(trTeam(a.name))+'</b></span></'+(m?'button':'div')+'>'};
   const cells=[cell('Maç başı gol',lsNum(s.goals/s.n,2)),cell('Maç başı xG',avg(s.xg)),cell('Karşılıklı gol',pct(s.both)),cell('2,5 gol üstü',pct(s.over)),cell('Sarı kart',avg(s.yellow)),cell('Kırmızı kart',avg(s.red)),cell('Korner',s.corners==null?null:lsNum(s.corners,1)),cell('Faul',s.fouls==null?null:lsNum(s.fouls,1))].filter(Boolean);
-  return '<section class="ls-card ls-league"><div class="ls-hd"><b>Lig ortalamaları</b><small>'+lsNum(s.n)+' maç</small></div><div class="ls-hda" role="img" aria-label="Ev sahibi '+pct(s.home)+', beraberlik '+pct(s.draw)+', konuk '+pct(s.away)+'"><i class="ls-b1" style="flex:'+s.home+'"></i><i class="ls-b2" style="flex:'+s.draw+'"></i><i class="ls-b3" style="flex:'+s.away+'"></i></div><div class="ls-hdt"><span>Ev sahibi <b>'+pct(s.home)+'</b></span><span>Beraberlik <b>'+pct(s.draw)+'</b></span><span>Konuk <b>'+pct(s.away)+'</b></span></div>'
+  return '<section class="ls-card ls-league"><div class="ls-hd"><b>Lig ortalamaları</b><small>'+lsNum(s.n)+' maç</small></div><div class="ls-hda" role="img" aria-label="Ev sahibi '+ph+', beraberlik '+pd+', konuk '+pa+'"><i class="ls-b1" style="flex:'+s.home+'"></i><i class="ls-b2" style="flex:'+s.draw+'"></i><i class="ls-b3" style="flex:'+s.away+'"></i></div><div class="ls-hdt"><span>Ev sahibi <b>'+ph+'</b></span><span>Beraberlik <b>'+pd+'</b></span><span>Konuk <b>'+pa+'</b></span></div>'
     +'<div class="ls-cells" style="--n:'+Math.min(4,cells.length)+'">'+cells.join('')+'</div>'+(s.big&&s.wild&&s.big[0]===s.wild[0]?rec('En farklı ve en gollü maç',s.big):rec('En farklı skor',s.big)+rec('En gollü maç',s.wild))+'</section>';
 }
 // Sunucuda takım satırı olmayan organizasyonlar (ör. Türkiye Kupası): sonuç ölçüleri ekrandaki biten maçlardan hesaplanır.
@@ -9722,7 +9726,8 @@ function lsStatsHTML(my){
   const u=lsUi(my),e=lsGet(my),d=e&&e.d||null,seg=lsSeg([['player','Oyuncu'],['team','Takım']],u.mode,'mode','İstatistik türü'),wait=!d&&lsWanted(my)&&!(e&&e.err);
   if(u.mode==='team'){
     const t=d&&d.R.length?d:wait?null:lsFromFixtures(my);if(!t)return '<div class="ls">'+seg+lsSkeleton()+'</div>';
-    const groups=LS_TEAM_GROUPS.map(g=>[g[0],g[1],g[2].map(k=>[k,lsTeamCard(my,t,k,u.open[k])]).filter(x=>x[1])]).filter(g=>g[2].length),g=groups.find(x=>x[0]===u.tg)||groups[0];
+    const over=arcIsPast(my.code,my.season),keys=l=>[...new Set(l.map(k=>over?k.replace(/^run_/,'best_'):k))]; // biten sezonda süren seri olmaz
+    const groups=LS_TEAM_GROUPS.map(g=>[g[0],g[1],keys(g[2]).map(k=>[k,lsTeamCard(my,t,k,u.open[k])]).filter(x=>x[1])]).filter(g=>g[2].length),g=groups.find(x=>x[0]===u.tg)||groups[0];
     if(!g)return '<div class="ls">'+seg+lsNotice(d)+(my.pitchFixturesLoading?lsSkeleton():lsEmpty('Takım istatistiği yok','Biten maçlar geldikçe takım sıralamaları burada açılır.'))+'</div>';
     return '<div class="ls">'+seg+lsNotice(d)+(groups.length>1?lsChips(groups,g[0],'group','İstatistik grubu'):'')+(g[0]==='one'?lsLeagueCard(my,t):'')+g[2].map(x=>x[1]).join('')+lsFoot(t,'')+'</div>';
   }
@@ -9773,19 +9778,22 @@ function renderLsList(){
   const row=r=>{const w=Math.max(4,Math.min(100,Math.round((Number(r.value)||0)/top*100))),info=[scoutPositionLabel(r.pos),r.apps?lsNum(r.apps)+' maç':''].filter(Boolean).join(' · '),min=r.min?(info?' · ':'')+lsNum(r.min)+' dk':'';
     return '<button type="button" class="ls-row big ls-m'+r.rank+'"'+lsAttr(r,view.code,view.season)+'><i class="ls-rk">'+r.rank+'</i><span class="ls-ph">'+avatar(r.photo,r.name)+'</span><span class="ls-nm"><b>'+esc(trPlayerName(r.name))+'</b><small>'+(r.logo?avatarT(r.logo,r.team):'')+'<span>'+esc(trTeam(r.team))+'</span></small>'+(info||min?'<small><span>'+esc(info)+(min?'<u class="ls-dk">'+min+'</u>':'')+'</span></small>':'')+'</span><strong>'+esc(lsValue(view.metric,shown,r.value))+'</strong><u class="ls-bar" aria-hidden="true"><em style="width:'+w+'%"></em></u></button>'};
   const left=view.total-view.rows.length,own=d.source!=='ESPN';
-  skPatchHTML($('#shBody'),'<div class="ls ls-full"><div class="ls-lead">'+avatarT(leagueLogoCandidates(view.code,view.af,view.logo),view.name)+'<div><b>'+esc(m.label)+'</b><small>'+esc(view.name)+' · '+esc(leagueSeasonText(view.code,view.season))+(view.total?' · '+lsNum(view.total)+' oyuncu':'')+'</small></div></div>'
+  const box=$('#shBody'),html='<div class="ls ls-full"><div class="ls-lead">'+avatarT(leagueLogoCandidates(view.code,view.af,view.logo),view.name)+'<div><b>'+esc(m.label)+'</b><small>'+esc(view.name)+' · '+esc(leagueSeasonText(view.code,view.season))+(view.total?' · '+lsNum(view.total)+' oyuncu':'')+'</small></div></div>'
     +(metrics.length>1?lsChips(metrics.map(k=>[k,SCOUT_METRIC[k].label]),view.metric,'metric','İstatistik'):'')
     +(rate?'<div class="ls-tools"><small>'+(shown==='p90'?'90 dakikaya oranlanmış değerler':'Sezon toplamları')+'</small>'+lsSeg([['total','Toplam'],['p90','90 dk']],shown,'per','Gösterim')+'</div>':'')+(own&&m.group!=='kaleci'?lsChips(LS_POS,view.pos,'pos','Mevki'):'')+(LS_KO_M.has(view.metric)&&lsKnock(d)?LS_KO:'')+(LS_HINT[view.metric]?'<p class="ls-hint">'+LS_HINT[view.metric]+'</p>':'')
     +(view.rows.length?'<div class="ls-list">'+view.rows.map(row).join('')+'</div>':view.loading?lsSkeleton(6):view.error?'':lsEmpty('Bu mevkide oyuncu yok','Başka bir mevki seç.'))
     +(view.error?lsEmpty(view.error,'',lsRetry):left>0&&own&&!(view.loading&&!view.rows.length)?'<button type="button" class="ls-all" data-ls="more"'+(view.more||view.loading?' disabled':'')+'>'+(view.more||view.loading?'Yükleniyor…':Math.min(50,left)+' oyuncu daha göster')+'</button>':'')
-    +lsFoot(d,own&&(m.type===1||shown==='p90')?LS_WHY:'')+'</div>');
+    +lsFoot(d,own&&(m.type===1||shown==='p90')?LS_WHY:'')+'</div>';
+  if(box.querySelector(':scope>.ls-full'))skPatchHTML(box,html);else box.innerHTML=html; // başka ekrandan gelirken baştan çizilir
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('[data-ls]');if(!b||!cur)return;const act=b.dataset.ls,v=b.dataset.lsV||'',my=cur;
+  e.stopImmediatePropagation(); // bu dokunuş yalnız bu düğmenindir
   if(my.kind==='league'){
     const u=lsUi(my);
     if(act==='mode'){u.mode=v==='team'?'team':'player';if(u.mode==='team'&&!my.pitchFixturesLoaded&&!my.pitchFixturesLoading)loadPitchFixtures(my)}
     else if(act==='group')u[u.mode==='team'?'tg':'pg']=v;else if(act==='per')u.per=v==='p90'?'p90':'total';else if(act==='open')u.open[v]=!u.open[v];
+    else if(act==='match'){const m=lsFx(my).find(f=>String(f.fixture&&f.fixture.id)===v);if(m)openMatch(m.fixture.id,m);return}
     else if(act==='list'){openLsList(my,v);return}else if(act==='retry'){const x=lsGet(my);if(x)x.err='';lsLoad(my,true)}
     renderLeague();return;
   }

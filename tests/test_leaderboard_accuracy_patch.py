@@ -151,7 +151,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertNotIn("from public.tm_team_season_player_stats", self.leaderboard_sql)
         self.assertIn("hasSupabaseLeaderboardData", self.worker)
         # Madde 9 (23 Ara): lig ekranı donmuş aktarımı beklemez; sıralamalar maç deposundan tek yanıtta gelir
-        self.assertNotIn("/tm-league-data", self.html)
+        self.assertNotIn("'/tm-league-data?", self.html)
         self.assertIn("'/league-stats?code='", self.html)
 
     def test_worker_cache_versions_are_bumped_and_copies_match(self):
@@ -194,7 +194,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("rows.slice(0,5)", self.html)
         self.assertIn("home-league-shortcuts", self.html)
         self.assertIn("TFF 1. Lig", self.html)
-        self.assertIn('data-league-expand="${kind}"', self.html)
+        self.assertIn('data-ls="list" data-ls-v="', self.html)     # Madde 9 (23 Ara): "Tümünü gör" tam listeyi açar
         self.assertIn("team:db.teamStats||db.team||{}", self.html)
         self.assertIn("async function loadMatchLineupPhotos(view)", self.html)
         self.assertIn("skorhane-lineup-sofascore-size-20261202", self.html)

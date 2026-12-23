@@ -116,6 +116,30 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
   const all = await call({ op: 'scout', metric: 'goals', limit: 50 }), young = await call({ op: 'scout', metric: 'minutes', ageMin: 20, ageMax: 22 }), mv = await call({ op: 'scout', metric: 'minutes', mvMin: 5e6, mvMax: 7e6 }), gk = await call({ op: 'scout', metric: 'rating', pos: ['GK'] }), name = await call({ op: 'scout', metric: 'minutes', q: 'sak' }), one = await call({ op: 'scout', metric: 'goals', codes: ['lva.1'] }), p90 = await call({ op: 'scout', metric: 'goals', per: 'p90', codes: ['tur.1'] }), page = await call({ op: 'scout', metric: 'goals', limit: 5, offset: 5 });
   out.scout = { cover: all.coverage, total: all.total, first: all.rows[0], leaguesInRows: new Set(all.rows.map(r => r.code)).size, sorted: all.rows.every((r, i, a) => !i || a[i - 1].value >= r.value), young: young.rows.map(r => r.age), mv: mv.rows.map(r => r.marketValue), gk: [...new Set(gk.rows.map(r => r.pos))], name: name.rows.map(r => r.name), one: [...new Set(one.rows.map(r => r.code))], p90: p90.rows[0] && p90.rows[0].value, page: page.rows.map(r => r.rank), same: JSON.stringify(all.rows.slice(5, 10).map(r => r.id)) === JSON.stringify(page.rows.map(r => r.id)), bytes: JSON.stringify(all).length };
 }
+// 6b) Madde 9: /league-stats tek yanıtındaki HER sıralama, o ölçü tek başına sorulduğunda gelen sıralamayla birebir aynı; takım satırları elle hesapla aynı
+{
+  const res = {}, KINDS = T.ST_METRICS;
+  for (const [code] of LEAGUES) {
+    const d = await call({ op: 'leagueStats', code }), bad = []; let lists = 0, rowsSeen = 0;
+    for (const metric of Object.keys(KINDS)) for (const per of KINDS[metric][1] === 0 ? ['total', 'p90'] : ['total']) {
+      const s = await call({ op: 'scout', metric, per, codes: [code], limit: 10 }), m = d.M[metric], n = m ? per === 'p90' ? m[2] : m[0] : 0, l = m ? per === 'p90' ? m[3] : m[1] : []; lists++; rowsSeen += l.length;
+      const a = JSON.stringify([s.total, s.rows.map(r => [r.id, r.name, r.value, r.team, r.apps, r.minutes || 0, r.ratingMatches, r.ratingOfficial])]), b = JSON.stringify([n, l.map(([i, v]) => { const p = d.P[i]; return [p[0], p[1], v, (d.T[p[2]] || [])[1], p[5], p[6], p[7], p[8]]; })]); if (a !== b) bad.push([metric, per, a.slice(0, 160), b.slice(0, 160)]);
+    }
+    // Takım satırları: fikstür listesinden bağımsız hesap
+    const fx = (await call({ op: 'fixtures', code })).m.filter(m => m[7] === 2).sort((x, y) => x[1] < y[1] ? -1 : 1), hand = {}; for (const m of fx) for (const [t, o, home] of [[m[3], [m[5], m[6]], 1], [m[4], [m[6], m[5]], 0]]) (hand[t] ||= []).push([...o, home]);
+    const longest = (l, ok) => Math.max(0, ...l.map(ok).map(v => v ? 1 : 0).join('').split('0').map(x => x.length)), tail = (l, ok) => /1*$/.exec(l.map(ok).map(v => v ? 1 : 0).join(''))[0].length, r2 = v => Math.round(v * 100) / 100, wrong = [];
+    for (const [ti, ...v] of d.R) {
+      const o = Object.fromEntries(d.K.map((k, i) => [k, v[i]])), l = hand[d.T[ti][0]], w = l.filter(x => x[0] > x[1]).length, e = l.filter(x => x[0] === x[1]).length, gf = l.reduce((s, x) => s + x[0], 0), ga = l.reduce((s, x) => s + x[1], 0);
+      const want = { matches: l.length, wins: w, draws: e, losses: l.length - w - e, goals: gf, conceded: ga, goal_diff: gf - ga, points_pm: r2((3 * w + e) / l.length), goals_pm: r2(gf / l.length), conceded_pm: r2(ga / l.length), home_wins: l.filter(x => x[2] && x[0] > x[1]).length, away_wins: l.filter(x => !x[2] && x[0] > x[1]).length, clean_sheets: l.filter(x => !x[1]).length, failed_to_score: l.filter(x => !x[0]).length, run_wins: tail(l, x => x[0] > x[1]), run_unbeaten: tail(l, x => x[0] >= x[1]), run_scored: tail(l, x => x[0] > 0), run_clean: tail(l, x => !x[1]), best_wins: longest(l, x => x[0] > x[1]), best_unbeaten: longest(l, x => x[0] >= x[1]), best_scored: longest(l, x => x[0] > 0), best_clean: longest(l, x => !x[1]) };
+      for (const k in want) if (o[k] !== want[k]) wrong.push([d.T[ti][1], k, o[k], want[k]]);
+    }
+    const table = await call({ op: 'teamTable', code }), adv = d.R.every(([ti, ...v]) => { const t = table.find(x => x.id === d.T[ti][0]); return !t || ['xg_pm', 'shots_pm', 'possession', 'pass_acc', 'ppda'].every(k => (t[k] ?? null) === (v[d.K.indexOf(k)] ?? null)); });
+    res[code] = { state: d.state, done: d.done, lists, rows: rowsSeen, bad: bad.slice(0, 3), teams: d.R.length, hand: Object.keys(hand).length, wrong: wrong.slice(0, 3), adv, S: d.S && [d.S.n, d.S.goals, fx.reduce((s, m) => s + m[5] + m[6], 0)], metrics: Object.keys(d.M).length, sot: 'shotsOnTarget' in d.M, bytes: JSON.stringify(d).length, crest: d.T.every(t => t[1]), photo: d.P.filter(p => p[3]).length };
+  }
+  const none = await T.storeCall(env, 2022, { op: 'leagueStats', code: 'eng.1' }), first = await T.storeCall(env, 2031, { op: 'leagueStats', code: 'eng.1' }), get = async p => { const r = await M.default.fetch(new Request('https://x.dev' + p), env, { waitUntil: x => tasks.push(x) }); return { status: r.status, body: await r.json().catch(() => null) }; };
+  const a = await get('/league-stats?code=eng.1&season=' + Y); await Promise.allSettled(tasks.splice(0)); const sum = await get('/league-stats?code=eng.1'), old = await get('/league-stats?code=eng.1&season=2015'), bad = await get('/league-stats?code=yok.9'), badYear = await get('/league-stats?code=eng.1&season=1900');
+  out.oneAnswer = { res, none: [none, first].map(x => [x.state, x.T.length, Object.keys(x.M).length, x.S]), http: [a.status, a.body.source, a.body.state, a.body.P.length > 0, 'stages' in a.body], again: JSON.stringify(sum.body.M) === JSON.stringify(a.body.M), old: [old.status, old.body.state], bad: bad.status, badYear: badYear.status };
+}
 // 7) HTTP uçları: /pitch-scout ve /pitch-store-status
 {
   const get = async p => { const r = await M.default.fetch(new Request('https://x.dev' + p), env, { waitUntil: x => tasks.push(x) }); return { status: r.status, body: await r.json().catch(() => null) }; };
@@ -130,12 +154,12 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
 {
   shift += 13 * 3600e3; const l = net.lists['tur.1'].seasons['2026'], b = FX['tur.1'].matches[0], day = new Date(Date.now() - 3 * 3600e3).toISOString().replace(/\.\d+/, ''), id = b.id + '~yeni';
   l.push({ ...b, id, time_utc: day, date: day.slice(0, 10) }); net.missing.add(id);
-  const before = net.calls.length; const log1 = await pumpAll(); const st1 = (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'tur.1');
+  const before = net.calls.length; const log1 = await pumpAll(); const st1 = (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'tur.1'), half = await call({ op: 'leagueStats', code: 'tur.1' });
   const asked = net.calls.slice(before).filter(u => u.includes('/matches/')), old = asked.filter(u => !u.includes(encodeURIComponent(id)) && !u.includes(id));
   net.missing.delete(id); shift += 40 * 60e3; await pumpAll(); const st2 = (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'tur.1');
   const refetch = net.calls.length; shift += 31 * 3600e3; await pumpAll(); const again = net.calls.slice(refetch).filter(u => u.includes(id) || u.includes(encodeURIComponent(id))).length;
   const r2 = net.calls.length; shift += 13 * 3600e3; await pumpAll(); const third = net.calls.slice(r2).filter(u => u.includes('/v1/matches/')).length;
-  out.fresh = { st1: [st1.state, st1.missing], st2: [st2.state, st2.missing], oldAsked: old.length, again, third, count: rows(Y, "SELECT count(*) AS n FROM pm WHERE code='tur.1'")[0].n };
+  out.fresh = { half: [half.state, half.missing, half.done - half.stored, half.S.n === half.done, half.M.goals[0] > 0], st1: [st1.state, st1.missing], st2: [st2.state, st2.missing], oldAsked: old.length, again, third, count: rows(Y, "SELECT count(*) AS n FROM pm WHERE code='tur.1'")[0].n };
 }
 // 9) Koruma: kısa ya da boş liste, hatalı maç, eksik oyuncu listesi iyi kaydı bozmaz
 {
