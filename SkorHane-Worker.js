@@ -11622,10 +11622,9 @@ function standingSplits(rows, games) {
 // Yalnız ESPN'in tablosu olan ligler: ESPN'in yıllık sonuç listesi aşama aşama (season.type) denenir; tablodaki oynanan maçı ve puanı
 // veren aşama kullanılır (ör. Uruguay Clausura). Hiçbiri tutmuyorsa görünüm üretilmez: eksik sonuçtan yanlış tablo çıkmasın.
 async function espnStandingSplits(env, code, year) {
-  const tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year)))), now = new Date(Date.now() + 3 * 3600e3).getUTCFullYear(), none = { found: false, code, season: year, source: "ESPN", tables: [], message: "Kaynak bu ligin maç sonuçlarını tabloyla örtüşecek biçimde yayımlamıyor." };
+  const tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year)))), none = { found: false, code, season: year, source: "ESPN", tables: [], message: "Kaynak bu ligin maç sonuçlarını tabloyla örtüşecek biçimde yayımlamıyor." };
   if (!tables.length) return none;
-  const games = new Map(); for (const y of now > year ? [year, year + 1] : [year]) for (const g of await cached("espn:year-results:v1:" + code + ":" + y, async () => ({ body: espnResults(await getJSON(SITE + code + "/scoreboard?dates=" + y + "&limit=1000", 2)), ttl: 600 })).then(r => r.body)) if (g.y === year) games.set(g.id, g);
-  const all = [...games.values()], stages = [...new Set(all.map(g => g.t))].map(t => all.filter(g => g.t === t)), out = [];
+  const all = await espnSeasonGames(code, year), stages = [...new Set(all.map(g => g.t))].map(t => all.filter(g => g.t === t)), out = [];
   for (const t of tables) {
     const ids = new Set(t.rows.map(r => String(r.team.id))); let best = null;
     for (const set of [...stages, all]) {
@@ -11637,12 +11636,34 @@ async function espnStandingSplits(env, code, year) {
   }
   return out.length ? { found: true, code, season: year, source: "ESPN", tables: out } : none;
 }
+// Sezonun biten maçları (ESPN tek istekte bir takvim yılı verir; sezon adı maçın kendi kaydından okunur).
+async function espnSeasonGames(code, year) {
+  const now = new Date(Date.now() + 3 * 3600e3).getUTCFullYear(), games = new Map(); for (const y of now > year ? [year, year + 1] : [year]) for (const g of await cached("espn:year-results:v2:" + code + ":" + y, async () => ({ body: espnResults(await getJSON(SITE + code + "/scoreboard?dates=" + y + "&limit=1000", 2)), ttl: 600 })).then(r => r.body)) if (g.y === year) games.set(g.id, g);
+  return [...games.values()];
+}
+// PitchAPI'de olmayan yarışma (UEFA kupaları, kadın ligleri, National League…): ESPN'in açık uçları yalnız gol ve asist sıralaması verir; takım satırları maç sonuçlarından. Kalan ölçüler kaynakta yok, yazılmaz.
+async function espnLeagueStats(code, year) {
+  const [lead, games] = await Promise.all([getJSON(SITE + code + "/statistics?season=" + year).catch(e => { if (/HTTP 40[04]/.test(e && e.message || "")) return null; throw e; }), espnSeasonGames(code, year).catch(e => { if (/HTTP 40[04]/.test(e && e.message || "")) return []; throw e; })]);
+  const out = { code, year, state: "ready", season: lead && lead.season && Number(lead.season.year) === year ? String(lead.season.displayName || "") : "", done: games.length, stored: 0, none: 0, missing: 0, detailed: 0, at: Date.now(), T: [], P: [], M: {}, K: [], R: [], S: null, src: "ESPN" };
+  const TI = new Map(), crest = t => t && (t.logo || t.logos && t.logos[0] && t.logos[0].href) || "", team = (id, name, logo) => { let i = TI.get(String(id)); if (i == null) { TI.set(String(id), i = out.T.length); out.T.push([String(id), name || "", logo || ""]); } else if (!out.T[i][2] && logo) out.T[i][2] = logo; return i; };
+  for (const g of games) { team(g.h, g.hn, g.hl); team(g.a, g.an, g.al); }
+  if (lead && Number(lead.season && lead.season.year) === year) {
+    const PI = new Map(), stat = (a, k) => { const x = (a.statistics || []).find(v => v.name === k); return x && x.value != null ? Number(x.value) : null; };
+    for (const [key, metric] of [["goalsLeaders", "goals"], ["assistsLeaders", "assists"]]) {
+      const l = ((lead.stats || []).find(x => x.name === key) || {}).leaders || [], rows = l.filter(x => x && x.athlete && Number(x.value) > 0).map(x => { const a = x.athlete, id = String(a.id || a.displayName); let i = PI.get(id); if (i == null) { PI.set(id, i = out.P.length); out.P.push(["", a.displayName || "", a.team && a.team.id ? team(a.team.id, a.team.displayName || a.team.name, crest(a.team)) : -1, "", "", stat(a, "appearances") || 0, 0, 0, 0]); } return [i, Number(x.value)]; });
+      if (rows.length) out.M[metric] = [rows.length, rows];
+    }
+  }
+  const res = lsResults(games.map(g => [g.h, g.a, g.hs, g.as, g.d, "e:" + code + ":" + g.id])); out.K = [...new Set([...res.rows.values()].flatMap(r => Object.keys(r).filter(k => r[k] != null)))]; out.R = [...res.rows].map(([id, r]) => [team(id), ...out.K.map(k => r[k] ?? null)]);
+  if (res.sum) { const at = g => g && [g[5], team(g[0]), team(g[1]), g[2], g[3], g[4]]; out.S = { ...res.sum, big: at(res.sum.big), wild: at(res.sum.wild) }; }
+  return out;
+}
 function espnResults(j) {
   const out = [];
   for (const e of j && j.events || []) {
     const c = e.competitions && e.competitions[0], st = c && c.status && c.status.type || e.status && e.status.type || {}; if (!c || !(st.completed || st.state === "post") || /POSTPONED|CANCEL|ABANDON|SUSPEND/i.test(st.name || "")) continue;
     const s = k => (c.competitors || []).find(x => x.homeAway === k), h = s("home"), a = s("away"), hs = Number(h && h.score), as = Number(a && a.score); if (!h || !a || !h.team || !a.team || h.score == null || a.score == null || !Number.isFinite(hs) || !Number.isFinite(as)) continue;
-    out.push({ id: String(e.id || ""), d: String(e.date || ""), h: String(h.team.id || ""), a: String(a.team.id || ""), hs, as, t: String(e.season && e.season.type || ""), y: Number(e.season && e.season.year) || 0 });
+    out.push({ id: String(e.id || ""), d: String(e.date || ""), h: String(h.team.id || ""), a: String(a.team.id || ""), hs, as, t: String(e.season && e.season.type || ""), y: Number(e.season && e.season.year) || 0, hn: h.team.displayName || h.team.name || "", an: a.team.displayName || a.team.name || "", hl: h.team.logo || "", al: a.team.logo || "" });
   }
   return out;
 }
@@ -18251,8 +18272,8 @@ function stTeamSeason(hub, code, teamId) {
     perMatch: { matches: t[1], shots: s("sh"), shotsOnTarget: s("sot"), xg: s("xg"), xgAgainst: o("xg"), keyPasses: stPer(kp, t[1]), tackles: s("tk"), interceptions: s("int"), clearances: s("clr"), possession: s("pos"), corners: s("cor"), bigChances: s("bc"), ppda: s("ppda"), touchesBox: s("box") },
     extended: { matches: t[6][ST_TI.pas], passesPerMatch: s("pas"), passAccuracy: t[5][ST_TI.pas] ? stRound(t[5][ST_TI.pasOk] / t[5][ST_TI.pas] * 100, 1) : null, yellowCards: t[5][ST_TI.y], redCards: t[5][ST_TI.r], foulsPerMatch: s("fl") }, form, updatedAt: new Date(data.at).toISOString() };
 }
-function stTeamTable(hub, code) {
-  const data = stRead(hub, code); if (!data) return [];
+function stTeamTable(hub, code, data = stRead(hub, code)) {
+  if (!data) return [];
   return data.teams.map(t => {
     const r = t[2], n = r[0] + r[1] + r[2] + r[5] + r[6] + r[7], s = k => stPer(t[5][ST_TI[k]], t[6][ST_TI[k]]), o = k => stPer(t[7][ST_TI[k]], t[8][ST_TI[k]]);
     const out = { id: t[0][0], name: t[0][1], logo: stImg(t[0][2], "teams"), matches: n, goals_pm: stPer(r[3] + r[8], n), conceded_pm: stPer(r[4] + r[9], n), points_pm: stPer((r[0] + r[5]) * 3 + r[1] + r[6], n), clean_sheet_pct: n ? stRound(t[3] / n * 100, 1) : null, shots_pm: s("sh"), sot_pm: s("sot"), xg_pm: s("xg"), xga_pm: o("xg"), shots_against_pm: o("sh"), keypasses_pm: null, ext_matches: t[6][ST_TI.pas], pass_acc: t[5][ST_TI.pas] ? stRound(t[5][ST_TI.pasOk] / t[5][ST_TI.pas] * 100, 1) : null, passes_pm: s("pas"),
@@ -18261,6 +18282,38 @@ function stTeamTable(hub, code) {
     out.keypasses_pm = stPer(data.players.filter(p => p[SP.teams][0] === t[0][0]).reduce((x, p) => x + (stVal(p, "kp") || 0), 0), t[1]);
     return out;
   });
+}
+// ---------- Madde 9: ligin bütün oyuncu ve takım istatistikleri tek yanıtta ----------
+// Kök neden (22 Ara ölçümü): ekran her ölçüyü ayrı istekle, sırayla alıyordu ve ilk istek donmuş Transfermarkt kaydını bekliyordu (oyuncu puanları 1,6–3,3 sn, bazı liglerde
+// kartlar ve kaleci listeleri hiç gelmiyordu). Toplamlar depoda hazır durduğu için hepsi tek okumada çıkar.
+// Sonuçlardan hesaplananlar: [ev, dep, ev golü, dep golü, gün, maç] → takım satırları ve lig ortalamaları. Süren diziler son maçtan geriye doğru sayılır.
+function lsResults(games) {
+  const T = new Map(), get = t => T.get(t) || T.set(t, { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, hp: 0, hw: 0, hpts: 0, ap: 0, aw: 0, apts: 0, cs: 0, fts: 0, both: 0, over: 0, r: [] }).get(t), sum = { n: 0, goals: 0, home: 0, draw: 0, away: 0, both: 0, over: 0, blank: 0, big: null, wild: null };
+  for (const g of games.slice().sort((x, y) => x[4] < y[4] ? -1 : x[4] > y[4] ? 1 : 0)) {
+    const [h, a, x, y] = g, H = get(h), A = get(a), both = x > 0 && y > 0, over = x + y > 2; sum.n++; sum.goals += x + y; sum[x > y ? "home" : x < y ? "away" : "draw"]++; if (both) sum.both++; if (over) sum.over++; if (!x && !y) sum.blank++;
+    if (!sum.big || Math.abs(x - y) > Math.abs(sum.big[2] - sum.big[3]) || Math.abs(x - y) === Math.abs(sum.big[2] - sum.big[3]) && x + y > sum.big[2] + sum.big[3]) sum.big = g; if (!sum.wild || x + y > sum.wild[2] + sum.wild[3]) sum.wild = g;
+    for (const [t, f, c, home] of [[H, x, y, 1], [A, y, x, 0]]) { const res = f > c ? 2 : f === c ? 1 : 0, pts = res === 2 ? 3 : res; t.p++; t[res === 2 ? "w" : res ? "d" : "l"]++; t.gf += f; t.ga += c; t[home ? "hp" : "ap"]++; t[home ? "hpts" : "apts"] += pts; if (res === 2) t[home ? "hw" : "aw"]++; if (!c) t.cs++; if (!f) t.fts++; if (both) t.both++; if (over) t.over++; t.r.push([res, f, c]); }
+  }
+  const run = (l, ok) => { let n = 0; for (let i = l.length - 1; i >= 0 && ok(l[i]); i--) n++; return n; }, pct = (v, n) => n ? stRound(v / n * 100, 1) : null, rows = new Map();
+  for (const [t, o] of T) rows.set(t, { matches: o.p, wins: o.w, draws: o.d, losses: o.l, goals: o.gf, conceded: o.ga, goal_diff: o.gf - o.ga, points_pm: stRound((o.hpts + o.apts) / o.p, 2), goals_pm: stRound(o.gf / o.p, 2), conceded_pm: stRound(o.ga / o.p, 2), home_ppm: o.hp ? stRound(o.hpts / o.hp, 2) : null, away_ppm: o.ap ? stRound(o.apts / o.ap, 2) : null, home_wins: o.hw, away_wins: o.aw, clean_sheets: o.cs, failed_to_score: o.fts, both_pct: pct(o.both, o.p), over_pct: pct(o.over, o.p), run_wins: run(o.r, x => x[0] === 2), run_unbeaten: run(o.r, x => x[0] > 0), run_scored: run(o.r, x => x[1] > 0), run_clean: run(o.r, x => !x[2]) });
+  return { rows, sum: sum.n ? { n: sum.n, goals: sum.goals, home: pct(sum.home, sum.n), draw: pct(sum.draw, sum.n), away: pct(sum.away, sum.n), both: pct(sum.both, sum.n), over: pct(sum.over, sum.n), blank: sum.blank, big: sum.big, wild: sum.wild } : null };
+}
+// T: takımlar [kimlik, ad, arma]; P: oyuncular [kimlik, ad, takım sırası, foto, mevki, maç, dakika, puanlı maç, sağlayıcı puanlı maç]
+// M: ölçü → [oyuncu sayısı, ilk 10 [oyuncu sırası, değer], 90 dakika başına oyuncu sayısı, ilk 10]; kaynakta hiç olmayan ölçü yazılmaz. K: takım sütunları, R: takım satırları [takım sırası, değerler…]
+const LS_SKIP = new Set(["ext_matches", "xg_total", "xga_total", "clean_sheet_pct", "id", "name", "logo"]);
+function stLeagueStats(hub, code, year, top = 10) {
+  const cov = stCoverage(hub, year).find(c => c.code === code) || { state: "new", completed: 0, stored: 0, missing: 0, noStats: 0 }, data = cov.stored ? stRead(hub, code) : null, list = stList(hub, code), names = data ? stTeamMap(data) : new Map();
+  const out = { code, year, state: cov.state, season: cov.season || "", done: cov.completed, stored: cov.stored, none: cov.noStats, missing: cov.missing, detailed: data ? data.ext : 0, at: data ? data.at : Date.parse(cov.checkedAt || "") || 0, T: [], P: [], M: {}, K: [], R: [], S: null };
+  const TI = new Map(), team = id => { let i = TI.get(id); if (i == null) { const a = list.teams[id], b = names.get(id); TI.set(id, i = out.T.length); out.T.push([id, a && a[0] || b && b[1] || "", a && a[1] || b && b[2] || ""]); } return i; };
+  if (data) {
+    const PI = new Map(), photos = stPhotos(hub, code), who = p => { let i = PI.get(p); if (i == null) { PI.set(p, i = out.P.length); const t = p[SP.teams][0]; out.P.push([p[SP.pid], p[SP.name], t ? team(t) : -1, photos[p[SP.pid]] || "", stPosMain(p), p[SP.apps], Math.round(stVal(p, "min") || 0), p[SP.rn], p[SP.ro]]); } return i; };
+    for (const metric of Object.keys(ST_METRICS)) { const best = per90 => { const l = (stValues(data, metric, per90) || []).sort(stByValue); return [l.length, l.slice(0, top).map(([v, p]) => [who(p), v])]; }, total = best(false); if (total[0]) out.M[metric] = ST_METRICS[metric][1] === 0 ? [...total, ...best(true)] : total; }
+  }
+  const res = lsResults(list.m.filter(m => m[7] === 2 && m[5] != null && m[6] != null).map(m => [m[3], m[4], m[5], m[6], m[1], m[0]])), rows = new Map([...res.rows].map(([id, r]) => [id, { ...r }]));
+  if (data) for (const t of stTeamTable(hub, code, data)) { const r = rows.get(t.id); if (r) for (const k in t) if (!LS_SKIP.has(k) && r[k] === undefined && t[k] != null) r[k] = t[k]; }
+  out.K = [...new Set([...rows.values()].flatMap(r => Object.keys(r).filter(k => r[k] != null)))]; out.R = [...rows].map(([id, r]) => [team(id), ...out.K.map(k => r[k] ?? null)]);
+  if (res.sum) { const at = g => g && [g[5], team(g[0]), team(g[1]), g[2], g[3], g[4]], card = k => { let v = 0, n = 0; if (data) for (const t of data.teams) { v += t[5][ST_TI[k]] || 0; n += t[6][ST_TI[k]] || 0; } return n ? stRound(v / (n / 2), 2) : null; }; out.S = { ...res.sum, big: at(res.sum.big), wild: at(res.sum.wild), yellow: card("y"), red: card("r"), corners: card("cor"), fouls: card("fl"), xg: card("xg") }; }
+  return out;
 }
 function stTeamPlayers(hub, code, team) {
   const data = stRead(hub, code), t = data && stFindTeam(data, team); if (!t) return null;
@@ -18361,6 +18414,7 @@ async function stOp(hub, env, year, q) {
     case "teams": return Object.fromEntries((Array.isArray(q.codes) ? q.codes : []).slice(0, 80).map(c => [c, Object.entries(stList(hub, String(c)).teams).map(([id, t]) => [id, t[0], t[1]])]));
     case "teamSeason": return stTeamSeason(hub, code, String(q.team || ""));
     case "teamTable": return stTeamTable(hub, code);
+    case "leagueStats": { const o = stLeagueStats(hub, code, year); if (o.state === "filling" || o.state === "new") hubExec(hub, "UPDATE pl SET want=? WHERE want<? AND code=?", Date.now(), Date.now() - 600e3, code); return o; }
     case "teamPlayers": return stTeamPlayers(hub, code, String(q.team || ""));
     case "teamRoster": return stTeamRoster(hub, String(q.team || ""));
     case "lastLines": return stLastLines(hub, code, String(q.team || ""), q.before, Math.max(1, Math.min(10, Number(q.limit) || 5)));
@@ -22666,6 +22720,15 @@ const WORKER_DEF = {
         };
         const key = "pitch:scout:v1:" + JSON.stringify([year, ...Object.values(ask).slice(1)]), plain = !ask.q && !pos.length && [ask.ageMin, ask.ageMax, ask.mvMin, ask.mvMax].every(v => v == null);
         res = plain ? await cachedPersistSWR(env, key, load, 86400e3, b => !!(b && b.coverage) && !(b.coverage.filling + b.coverage.waiting)) : await cached(key, load);
+      } else if (p === "/league-stats") {
+        // Madde 9: İstatistikler ve En İyi Oyuncular sekmelerinin tek isteği.
+        const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear()), own = stCodes().includes(code);
+        if (!/^[a-z0-9._-]{3,40}$/i.test(code) || !META[code] || !Number.isInteger(year) || year < 2000 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon." }, 400);
+        if (own && year < ST_FIRST_YEAR) return json({ code, year, state: "noseason", T: [], P: [], M: {}, K: [], R: [], S: null }, 200, { "Cache-Control": "public, max-age=86400" });
+        res = await cachedPersist(env, "league-stats:v1:" + code + ":" + year, async () => {
+          const body = own ? await storeCall(env, year, { op: "leagueStats", code }, 12e3) : await espnLeagueStats(code, year), busy = body.state === "filling" || body.state === "new";
+          return { body: { ...body, source: own ? "PitchAPI" : "ESPN" }, ttl: busy ? 30 : year >= seasonStartYear() ? own ? 300 : 900 : 3500 };
+        });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
         const metric = (q.get("metric") || "goals").trim();
