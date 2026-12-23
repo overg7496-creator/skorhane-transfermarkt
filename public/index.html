@@ -7234,9 +7234,9 @@ async function loadSt(){
   my.tables=null;my.rounds=[];my.message='';my.err='';renderSt();
   try{
     let cached=stCache[my.id];
-    if(!cached){const j=await fetchStandingsWithFallback(my.id,currentTeamSeason());cached={tables:j.tables||[],rounds:j.rounds||[],message:j.message||''};if(cached.tables.length||cached.rounds.length)stCache[my.id]=cached;}
+    if(!cached){const j=await fetchStandingsWithFallback(my.id,currentTeamSeason());cached={tables:j.tables||[],rounds:j.rounds||[],message:j.message||'',official:j.official||'',credit:j.credit||null};if(cached.tables.length||cached.rounds.length)stCache[my.id]=cached;}
     if(cur!==my)return;
-    my.tables=cached.tables||[];my.rounds=cached.rounds||[];my.message=cached.message||'';
+    my.tables=cached.tables||[];my.rounds=cached.rounds||[];my.message=cached.message||'';my.official=cached.official||'';my.credit=cached.credit||null;
   }catch(_){if(cur!==my)return;my.err='Puan tablosu bağlantısı şu anda alınamıyor. Yeniden dene.'}
   renderSt();
 }
@@ -7249,7 +7249,7 @@ function renderSt(){
   let body;
   if(cur.err)body='<div class="empty">'+nice(cur.err)+'</div>';
   else if(!cur.tables)body='<div class="empty">Yükleniyor…</div>';
-  else if(cur.tables.length)body=ptBox('st:'+cur.id,{tables:ptNamed(cur.tables),code:cur.id,me:null});
+  else if(cur.tables.length)body=ptBox('st:'+cur.id,{tables:ptNamed(cur.tables),code:cur.id,me:null,official:cur.official,credit:cur.credit});
   else if(cur.rounds&&cur.rounds.length)body=competitionRoundsHTML(cur.rounds);
   else body='<div class="empty">'+esc(cur.message||'Bu kulvar için puan tablosu veya tamamlanmış eleme turu bulunamadı.')+'</div>';
   $('#shBody').innerHTML=chips+body;
@@ -7297,7 +7297,7 @@ function loadLeagueData(my){
     my.seasons=db.seasons&&db.seasons.length?db.seasons:my.seasons||[];
     my.data=my.data||{code:my.code,name:my.name,season,seasons:my.seasons,goals:[],assists:[],fixtures:[],tables:[],errors:{}};
     delete my.data.skeleton;
-    if(Array.isArray(db.standings)&&db.standings.length)my.data.tables=db.standings;
+    if(Array.isArray(db.standings)&&db.standings.length&&!(my.pitchStandingsLoaded&&my.data.tables&&my.data.tables.length))my.data.tables=db.standings;
     const goalRows=tmLeagueMetricRows(my,'goals'),assistRows=tmLeagueMetricRows(my,'assists');
     if(goalRows!==null)my.data.goals=goalRows;
     if(assistRows!==null)my.data.assists=assistRows;
@@ -8004,7 +8004,7 @@ function ptInner(key){
   const why=ready?(dated?'':'Maç tarihleri kaynakta yayımlanmadığı için form gösterilemiyor.'):m.loading||m.asking?'İç saha, deplasman ve form hesaplanıyor…':m.note||'Kaynak bu ligin maç sonuçlarını tabloyla örtüşecek biçimde yayımlamıyor; iç saha, deplasman ve form hesaplanamıyor.';
   const me=(Array.isArray(m.me)?m.me:[m.me]).filter(Boolean),zones=new Map(),live=mode!=='f'&&shown.some(t=>t.rows.some(r=>r.projected));
   // Bölge renkleri: aynı tabloda iki ayrı bölge aynı renge düşerse ikincisi boştaki renge geçer; satır çizgisi ile alttaki açıklama hep aynı rengi kullanır.
-  const zc=new Map();for(const t of shown)for(const r of t.rows){const z=ptZone(r),x=z&&ptZoneText(r);if(!x||zc.has(x))continue;const used=new Set(zc.values());zc.set(x,used.has(z)?['cq','eu','co','z7','z8','ro'].find(c=>!used.has(c))||z:z)}
+  const zc=new Map();for(const t of shown)for(const r of t.rows){const z=ptZone(r),x=z&&ptZoneText(r);if(!x||zc.has(x))continue;const used=new Set(zc.values());zc.set(x,used.has(z)?(/^r/.test(z)?['ro','z7','z8','eu']:['cq','eu','co','z7','z8']).find(c=>!used.has(c))||z:z)}
   const pick=stages.length?'<div class="pt-stage" role="group" aria-label="Sezon aşaması">'+stages.map((s,i)=>'<button type="button" data-pts="'+esc(key)+'|'+i+'" aria-pressed="'+(s===stage)+'" class="'+(s===stage?'on':'')+'">'+esc(s)+'</button>').join('')+'</div>':'';
   const body=m.tables.map((t,i)=>{
     if(!on(t))return '';const title=stages.length?t.g||'':t.name;
@@ -8047,7 +8047,7 @@ const arcNowSeason=code=>isCalendarSeasonLeague(code)?new Date().getFullYear():c
 const arcIsPast=(code,y)=>ARC_LEAGUE_RE.test(String(code||''))&&Number(y)>1880&&Number(y)<arcNowSeason(code);
 // Arma: PitchAPI dosya adı ya da ESPN kimliği; kaynağın armasız dediği takım için adres üretilmez.
 const arcLogo=t=>!t||!t.g?'':t.g==='E'?'https://a.espncdn.com/i/teamlogos/soccer/500/'+t.e+'.png':'https://cdn.pitchapi.dev/images/teams/'+t.g+'.webp';
-const arcDesc=z=>!z?'':/^Küme düşme/.test(z)?'Relegation':/Şampiyonlar Ligi|Şampiyon Kulüpler|yükselme|Yükselme|^Şampiyon|Libertadores|^Play-off/.test(z)?'Champions League':'Europa';
+const arcDesc=z=>!z?'':/^Küme düşme (?:play-off|grubu)/.test(z)?'Relegation playoff':/^Küme düşme/.test(z)?'Relegation':/^(?:Yükselme play-off|Play-off)/.test(z)?'Promotion playoffs':/Şampiyonlar Ligi 2(?!\.)/.test(z)?'Europa League':/(?:Şampiyonlar Ligi|Şampiyon Kulüpler).*(?:eleme|play-off)/.test(z)?'Champions League qualifying':/Şampiyonlar Ligi|Şampiyon Kulüpler|[yY]ükselme|^Şampiyon|Libertadores/.test(z)?'Champions League':/Konferans/.test(z)?'Conference League':'Europa League';
 const arcDateTR=d=>String(d||'').slice(0,10).split('-').reverse().join('.');
 // Kayıt → ekran modeli. Takım kimliği kayıttaki sıra numarasıdır ("arc:7"); ESPN kimliği yalnız logo ve takım sayfası içindir.
 function arcOpen(j,code,name){

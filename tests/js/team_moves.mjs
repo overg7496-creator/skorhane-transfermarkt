@@ -49,7 +49,7 @@ const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => { store
 const ask = q => T.boardAsk({ ...env, __hub: null }, T.AR_OBJ, q, 60e3), get = async p => { const r = await W.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j, cc: r.headers.get("cache-control") || "" }; };
 for (const c of [...T.AR_LEAGUES.keys()]) if (!L[c]) T.AR_LEAGUES.delete(c);
 const o = {}, sql = (q, ...b) => stores["board-arc"].sql.exec(q, ...b).toArray(), url = (n, y, x = "", c = "tur.1") => "/team-season?code=" + c + "&season=" + y + "&name=" + encodeURIComponent(n) + x;
-for (let i = 0; i < 20; i++) { const s = await ask({ op: "step" }), m = s && s.meta || s; clock += 60e3; if (m.chain === "bitti" && i > 6) break; }
+for (let i = 0; i < 90; i++) { const s = await ask({ op: "step" }), m = s && s.meta || s; clock += 60e3; if (m.chain === "bitti" && i > 6) break; } // Wikipedia'dan lig defteri okunan dakikada arşiv bekler
 const hub = objects["board-arc"].hub, cut = r => (r || []).map(t => [t[0], t[1], t[2], t[3], t[4], t[6], t[7], t[8]]), mv = async (n, y = 2026, c = "tur.1") => { const j = (await get(url(n, y, "&moves=1", c))).j; return { tr: cut(j.tr), ti: j.ti, ts: (j.ts || []).map(s => s.title), tq: j.tq || 0, wait: !!j.wait, fc: j.fc, fw: j.fw }; };
 // Önceden okuma: listeler ve süren sezonun sayfaları kullanıcı istemeden hazırlanır.
 o.warm = []; o.idx = []; for (let i = 0; i < 20 && o.warm.length < 6; i++) { const w = await T.atFill(hub, env); (/^dizin /.test(w) ? o.idx : o.warm).push(w); clock += 60e3; } const w0 = net.wiki.length;

@@ -88,6 +88,23 @@ class StandingViewsScreenTests(unittest.TestCase):
             self.assertEqual((r["passiveSame"][0], r["passiveSame"][2]), ("Genel/true/", "Clausura"))
             self.assertEqual([x.split("|")[:2] for x in r["passiveSame"][1]], [x.split("|")[:2] for x in r["want"]["e5"]["g"]])
 
+    def test_leagues_with_stages_show_one_stage_at_a_time(self):
+        source = "Resmî sıra, puan silmeleri ve bölgeler: Wikipedia – 2026–27 Liga MX season (22.12.2026, CC BY-SA 4.0)"
+        for r in self.each():
+            now, old = r["want"]["now"], r["want"]["e5"]
+            top, first, other, screen = r["stOver"], r["stNow"], r["stOld"], r["stScreen"]
+            self.assertEqual((top[0]["chips"], top[0]["notes"], top[1]), ([], [], now["g"][:5]))                 # özet: yalnız geçerli aşama
+            self.assertEqual(first[0]["chips"], [["Apertura", "false", True], ["Clausura", "true", True]])      # 44 piksel, geçerli aşama seçili
+            self.assertEqual((first[0]["names"], first[1]), (["A Grubu"], {k: now[k] for k in "ghf"}))
+            self.assertEqual(first[0]["notes"], ["Berabere biten maçta penaltıları kazanan takım 1 ek puan alır.", "Puan düzeltmesi: Konyaspor −3", source])
+            self.assertTrue(first[0]["link"].startswith("https://en.wikipedia.org/wiki/"))
+            self.assertEqual((other[0]["chips"][0][1], other[0]["notes"], other[1]), ("true", [source], {k: old[k] for k in "gaf"}))
+            self.assertEqual(screen, [first[0], now["g"]])                                                       # Puan Durumu ekranı aynı bilgiyi gösterir
+            lines, legend = first[0]["lines"], first[0]["legend"]                                               # iki ayrı bölge iki ayrı renk; açıklama satırla aynı renkte
+            self.assertEqual([x[0] for x in legend], ["Üst lige yükselme", "Çeyrek final"])
+            self.assertNotEqual(legend[0][1], legend[1][1])
+            self.assertEqual((lines[0], lines[1], lines[2], lines[3]), (legend[0][1],) * 2 + (legend[1][1],) * 2)
+
     def test_texts_and_colours(self):
         for r in self.each():
             self.assertEqual(r["legend"], ["cl:Şampiyonlar Ligi", "cq:Şampiyonlar Ligi elemeleri", "co:Konferans Ligi elemeleri", "rl:Küme düşme"])

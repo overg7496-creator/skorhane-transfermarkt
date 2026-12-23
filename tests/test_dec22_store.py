@@ -76,12 +76,12 @@ class PitchStoreTests(unittest.TestCase):
 
     def test_player_and_week_reads(self):
         r = self.r["read"]
-        self.assertEqual(r["any"], ["2026-09-08", "2026-09-07", "2026-09-06", "2026-09-05"])
+        self.assertEqual(r["any"], ["2026-08-21", "2026-07-15", "2026-07-13", "2026-07-11"])
         self.assertTrue(r["est"])                                     # resmî puan yoksa SkorHane puanı 7. sütunda
         self.assertEqual(r["byName"], 9)
         self.assertEqual(r["career"], [["eng.1", 9, 9, 612]])
         self.assertEqual(r["week"], [1, True, "Arsenal", {"h": 3, "a": 0}])
-        self.assertEqual(r["last"], ["2026-09-04", "2026-09-03", "2026-09-02"])
+        self.assertEqual(r["last"], ["2026-07-07", "2026-07-05", "2026-07-03"])
         self.assertEqual(r["roster"], ["Arsenal", 9, True, True])
         self.assertEqual(r["refs"], [["John Brooks", 1], ["Thomas Bramall", 9]])
         self.assertEqual(r["fixtures"], [11, 1, "2026/2027"])

@@ -17878,7 +17878,7 @@ async function stCheckLeague(hub, env, year, code, now) {
   // Eksik maçlar lig defterinden (ESPN/Wikipedia) tamamlanır. Defter henüz hazır değilse liste olduğu gibi kullanılır ve kısa süre sonra yeniden bakılır.
   const items = pitchUniqueMatches(pitchUnwrapList(body, ["matches"])), book = await leagueBook(env, code, year, 8000, true); let all = items;
   if (book) try { all = bookJoin(book, items, code).all; } catch (e) { monRecord("lig defteri", 0, false, code, e); }
-  const list = stListPack(all), done = list.m.filter(x => x[7] === 2).length, soon = book || !AR_LEAGUES.has(code) ? Infinity : now + (active ? 1 : 24) * 3600e3;
+  const list = stListPack(all), done = list.m.filter(x => x[7] === 2).length, soon = book || !(arHasEspn(code, year) || AR_LEAGUES.has(code)) ? Infinity : now + (active ? 1 : 24) * 3600e3;
   // Boş ya da belirgin eksik yanıt, eldeki doğru listenin üstüne yazılmaz.
   if (prev && prev.done > 0 && (done < prev.done * .8 || !list.m.length)) { save({ name: info.name, season, err: "short", done: prev.done, nxt: now + 3600e3 }); return { code, err: "short" }; }
   hub.st.lists.delete(code);
@@ -21404,6 +21404,12 @@ async function leagueMatches(env, code, year) {
   if (book) try { J = bookJoin(book, items, code); } catch (e) { monRecord("lig defteri", 0, false, code, e); }
   return { league, items, book: J ? book : null, J, all: J ? J.all : items };
 }
+// Sağlayıcının "ertelendi/oynanmadı" bıraktığı ama sonucu defterde olan maç (23 Ara: Suudi Kadın Premier Ligi 24, İzlanda 3): maç ekranı da listedeki sonucu gösterir.
+async function bookFinal(env, code, id, body) {
+  const m = body && body.match, f = m && m.fixture, at = Date.parse(f && f.date || ""); if (!code || !META[code] || !id || !f || !/^(?:NS|TBD|PST|CANC|SUSP|ABD)$/.test(f.status && f.status.short || "") || !(at < Date.now() - 3 * 3600e3)) return body;
+  const y = new Date(at).getUTCFullYear(); for (const year of [y, y - 1]) { const L = await leagueMatches(env, code, year).catch(() => null), x = L && L.J && L.all.find(q => String(q.id || q.match_id || "") === id); if (!x || !pitchIsCompletedMatch(x)) continue; const [h, a] = bkScore(x); return { ...body, match: { ...m, fixture: { ...f, status: { ...f.status, short: "FT", long: "Maç bitti", elapsed: 90 } }, goals: { ...(m.goals || {}), home: h, away: a } } }; }
+  return body;
+}
 const bookCredit = b => b.src === "Wikipedia" ? { credit: { name: "Wikipedia", license: "CC BY-SA 4.0", title: b.title, date: b.ts, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(b.title.replace(/ /g, "_")), text: "Resmî sıra, puan silmeleri ve bölgeler: Wikipedia – " + b.title + (b.ts ? " (" + b.ts.split("-").reverse().join(".") + ")" : "") } } : {};
 // BOOK-END
 const WORKER_DEF = {
@@ -22171,7 +22177,7 @@ const WORKER_DEF = {
           const LIVE=["1H","HT","2H","ET","P","SUSP","INT"];
           const statusOf=b=>String(b&&b.match&&b.match.fixture&&b.match.fixture.status&&b.match.fixture.status.short||"");
           const make=async()=>{
-            const body=pitchMatchSlim(pitchMatchBodyDedupe(await pitchMatchLookup(env,code,date,home,away,year,forceRefresh,pid)));
+            const found=await pitchMatchLookup(env,code,date,home,away,year,forceRefresh,pid),body=pitchMatchSlim(pitchMatchBodyDedupe(await bookFinal(env,canonicalPitchLeagueCode(code),pid||String(found&&found.pitch&&found.pitch.id||""),found)));
             const st=statusOf(body),live=LIVE.includes(st),finished=["FT","AET","PEN"].includes(st);
             return { body, ttl:forceRefresh?10:live?12:finished?3600:pitchNsTtl(body) };
           };
@@ -22188,7 +22194,7 @@ const WORKER_DEF = {
         if (!/^m_[A-Za-z0-9]{6}$/.test(id)) return json({error:"Geçersiz PitchAPI maç kimliği."},400);
         const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now()/30000) : "";
         res = await cached("pitch:match-fast:" + PITCH_MATCH_CACHE_VERSION + ":" + id + refreshToken, async () => {
-          const body = await pitchMatchFastById(env,id,code,forceRefresh);
+          const body = await bookFinal(env,code,id,await pitchMatchFastById(env,id,code,forceRefresh));
           return {body,ttl:10};
         });
       } else if (p === "/ig-embed-check") {
