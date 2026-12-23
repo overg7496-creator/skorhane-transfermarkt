@@ -82,6 +82,11 @@ class LeagueBookTests(unittest.TestCase):
         self.assertEqual((s["books"]["total"], s["books"]["ready"], s["books"]["due"], s["books"]["missing"]), (3, 3, 0, []))
         self.assertEqual((self.o["stepFail"]["kept"], self.o["stepFail"]["retry"]), (True, 10))
 
+    def test_background_limit_stops_the_archive_but_not_the_book(self):
+        l = self.o["limits"]
+        self.assertEqual(l["stop"], [None, "do-row-write"])
+        self.assertEqual((l["go"][0], l["go"][1]), (["bel.1"], "do-row-write"))  # arşiv duruyor, defter ilerliyor
+
     def test_past_season_is_queued_not_waited_for(self):
         p = self.o["past"]
         self.assertEqual((p["first"], p["queued"], p["did"], p["ready"], p["days"]), ("", True, ["bel.1"], 4, 60))

@@ -71,7 +71,9 @@ T.stCodes.memo = ['por.1', 'tur.2', 'arg.1']; // güncel sezonda sıraya yazıla
   const ab = stores[T.AR_OBJ].db, row = k => ab.prepare('SELECT at,nxt,length(j) n FROM arb WHERE k=?').get(k), a = row('b:por.1:2026');
   net.espnDown = true; ab.prepare('UPDATE arb SET nxt=0 WHERE k=?').run('b:por.1:2026'); const s = await ask({ op: 'step' }); await settle(); net.espnDown = false; const b = row('b:por.1:2026'); out.stepFail = { did: s.book, kept: a.n === b.n && a.n > 3e3, retry: Math.round((b.nxt - clock) / 6e4) };
   // Geçmiş sezon: okuyan beklemez, sıraya yazılır; sonraki adımda kurulur ve bir daha aylarca okunmaz
-  const first = await ask({ op: 'book', code: 'bel.1', y: 2025, ready: 1 }), q = row('b:bel.1:2025'), s2 = await ask({ op: 'step' }); await settle(); const second = await ask({ op: 'book', code: 'bel.1', y: 2025, ready: 1 }), r = row('b:bel.1:2025'); out.past = { first: first.text || '', queued: !!q && q.nxt <= clock, did: s2.book, ready: JSON.parse(second.text).S.length, days: Math.round((r.nxt - clock) / 864e5) };
+  // Arka plan sınırı (%60) defteri durdurmaz; %90 geçilince o da durur
+  const lim = T.QUOTA_PLATFORM['do-row-write'].budget, use = share => { T.QUOTA.base['do-row-write'] = lim * share; T.QUOTA.local['do-row-write'] = 0; }; use(.92); const stop = await ask({ op: 'step' }); await settle(); use(.7);
+  const first = await ask({ op: 'book', code: 'bel.1', y: 2025, ready: 1 }), q = row('b:bel.1:2025'), s2 = await ask({ op: 'step' }); await settle(); use(0); out.limits = { stop: [stop.book || null, stop.paused || ''], go: [s2.book, s2.paused || ''] }; const second = await ask({ op: 'book', code: 'bel.1', y: 2025, ready: 1 }), r = row('b:bel.1:2025'); out.past = { first: first.text || '', queued: !!q && q.nxt <= clock, did: s2.book, ready: JSON.parse(second.text).S.length, days: Math.round((r.nxt - clock) / 864e5) };
 }
 // ---------- 4) Maç deposu: eksik maç ESPN özetinden, mükerrer maç bir kez, PitchAPI sonradan işlerse onun verisi ----------
 {
