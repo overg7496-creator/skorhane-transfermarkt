@@ -120,6 +120,10 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
 {
   const get = async p => { const r = await M.default.fetch(new Request('https://x.dev' + p), env, { waitUntil: x => tasks.push(x) }); return { status: r.status, body: await r.json().catch(() => null) }; };
   const a = await get('/pitch-scout?season=' + Y + '&metric=goals&codes=all&limit=10'), bad = await get('/pitch-scout?metric=yok'), badCode = await get('/pitch-scout?codes=xx.9'), st = await get('/pitch-store-status');
+  // 23 Ara: eksik kapsamla saklanmış eski yanıt "bayat ama hazır" diye gösterilmez (depo dolduktan sonra ilk açılışta eski uyarı çıkıyordu); tam kapsamlısı hemen gösterilir
+  const old = c => ({ body: { rows: [], total: 0, leagues: [], coverage: { leagues: 5, ready: 5 - c, filling: c, waiting: 0 }, eski: 1 }, expires_at: new Date(Date.now() - 36e5).toISOString(), updated_at: new Date(Date.now() - 72e5).toISOString() });
+  const stale = async (c, metric) => { net.old = { sk_cache_get: old(c) }; T.MEM.clear(); const r = await get('/pitch-scout?season=' + Y + '&metric=' + metric + '&codes=all&limit=5'); net.old = {}; return [r.body.eski || 0, r.body.coverage.filling, r.body.rows.length]; };
+  out.stale = { partial: await stale(3, 'assists'), full: await stale(0, 'shots') };
   out.http = { scout: [a.status, a.body.rows.length, a.body.coverage.ready, a.body.leagues.length, a.body.leagues[0]], bad: bad.status, badCode: badCode.status, status: [st.status, st.body.store[Y].sum.ready, Object.keys(st.body.store).length] };
 }
 // 8) Yeni maç: liste yenilenince yalnız yeni maç alınır; istatistiği yoksa "tam" sayılmaz, sonra kendiliğinden gelir
@@ -141,11 +145,13 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
   l.seasons['2026'] = keep; shift += 2 * 3600e3; await pumpAll(); const s3 = (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'eng.1');
   out.guard = { n0, n1: rows(Y, "SELECT count(*) AS n FROM pm WHERE code='eng.1'")[0].n, s1: [s1.completed, s1.stored, s1.state], s2: [s2.completed, s2.stored], s3: [s3.completed, s3.stored, s3.state] };
 }
-// 10) Kota: doldurma payı dolunca ya da nesne bütçesi %60'ı geçince durur; okuma sürer
+// 10) Kota: doldurma payı dolunca durur; nesne bütçesi %60'ı (yazılan satırda %45'i) geçince geçmiş sezonlar durur, güncel sezon %90'a kadar sürer; okuma sürer
 {
   shift += 13 * 3600e3; T.quotaUsed('pitchapi'); T.QUOTA.base.pitchapi = T.ST_DAY_REQUESTS + 1; const a = await call({ op: 'fill' }); T.QUOTA.base.pitchapi = 0; T.QUOTA.local.pitchapi = 0;
-  T.QUOTA.base['do-row-read'] = T.QUOTA_PLATFORM['do-row-read'].budget * .7; const b = await call({ op: 'fill' }); const c = await call({ op: 'leaders', code: 'eng.1', metric: 'goals', top: 3 }); T.QUOTA.base['do-row-read'] = 0; T.QUOTA.local['do-row-read'] = 0;
-  out.quota = { pitch: a.paused, rows: b.paused, read: c.rows.length, plan: [T.QUOTA_PLAN.pitchapi.budget, T.ST_DAY_REQUESTS] };
+  const at = (k, share) => { T.QUOTA.base[k] = T.QUOTA_PLATFORM[k].budget * share; T.QUOTA.local[k] = 0; }, fill = async y => (await T.storeCall(env, y, { op: 'fill' })).paused || '';
+  at('do-row-read', .7); const now70 = await fill(Y), past70 = await fill(Y - 1); at('do-row-read', .92); const b = await call({ op: 'fill' }); const c = await call({ op: 'leaders', code: 'eng.1', metric: 'goals', top: 3 }); at('do-row-read', 0);
+  at('do-row-write', .5); const write = [await fill(Y), await fill(Y - 1)]; at('do-row-write', 0);
+  out.quota = { pitch: a.paused, now70, past70, write, rows: b.paused, read: c.rows.length, plan: [T.QUOTA_PLAN.pitchapi.budget, T.ST_DAY_REQUESTS] };
 }
 // 11) Eski okuyucular: lig hazırsa yeni depo, değilse eski hesap; 49 lig dışında yalnız yeni depo
 {

@@ -805,7 +805,8 @@ const PITCH_SEASON_NOTES = {
   "tur.1:2022": "2022/2023: Deprem nedeniyle ligden çekilen Hatayspor ve Gaziantep FK'nın kalan maçları 3-0 hükmen sayıldı. Bu kaynak yalnız sahada oynanan maçları içerir; resmî tablodaki puan, maç ve gol sayıları hükmen galibiyetler kadar farklıdır."
 };
 function pitchSeasonNote(code, year) { return PITCH_SEASON_NOTES[String(code || "") + ":" + Number(year)] || ""; }
-async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
+// usable: süresi geçmiş kaydın gösterilip gösterilemeyeceği. Madde 7 (23 Ara): depo tamamken eski kayıttaki "48 lig taranıyor" uyarısı ilk açılışta yeniden görünüyordu; eksik kapsamlı kayıt artık bekletilmez.
+async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3, usable = null) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
   let stored = null;
@@ -823,7 +824,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3) {
     MEM.set(key, { body: stored.body, at: Date.now(), ttl: Math.max(1000, Math.min(stored.remainingMs, 120000)) });
     return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };
   }
-  if (stored && -stored.remainingMs < staleMaxMs) {
+  if (stored && -stored.remainingMs < staleMaxMs && (!usable || usable(stored.body))) {
     if (!SWR_REFRESHING.has(key)) {
       SWR_REFRESHING.add(key);
       const task = run().catch(() => null).finally(() => SWR_REFRESHING.delete(key));
@@ -17993,8 +17994,11 @@ async function stOfficial(hub, env, code, year) {
   hubCachePut(hub, key, body, 400 * 86400);
   return body;
 }
-// Arka plan doldurma (maç deposu, arşiv) merkez haklarının bütçesinin %60'ında durur; kalan hak kullanıcı isteklerinindir.
-const hubPaused = () => ["do-request", "do-second", "do-row-read", "do-row-write"].find(p => quotaUsed(p) > .6 * QUOTA_PLATFORM[p].budget) || "";
+// Arka plan doldurma (geçmiş sezon deposu, arşiv) merkez haklarının bütçesinin %60'ında, yazılan satırda %45'inde durur; kalan hak kullanıcı isteklerinindir.
+// 23 Ara ölçümü (Cloudflare, 00:00–06:53): yazılan 49.463 satırın 42.469'u dolumdandı ve sınır 04:00'te doldu; güncel sezonun biten maçları ile resmî lig defteri de gece yarısına kadar
+// beklemeye giriyordu. Bu ikisi günde birkaç bin satır yazar ve ekranların doğruluğu onlara bağlıdır: kendi sınırları %90'dır (STORE_KEEP).
+const STORE_KEEP = .9;
+const hubPaused = (share = 0) => ["do-request", "do-second", "do-row-read", "do-row-write"].find(p => quotaUsed(p) > (share || (p === "do-row-write" ? .45 : .6)) * QUOTA_PLATFORM[p].budget) || "";
 async function stFill(hub, env, year) {
   const now = Date.now(), st = stInit(hub);
   if (st.busy && now - st.busy < 4 * 60e3) return { busy: true, more: false };
@@ -18003,7 +18007,7 @@ async function stFill(hub, env, year) {
     if ((hubExec(hub, "SELECT v FROM meta WHERE k='listv'")[0] || {}).v !== ST_LIST_V) { hubExec(hub, "UPDATE pl SET nxt=0"); stMeta0(hub, "idle", 0); stMeta0(hub, "listv", ST_LIST_V); }
     const idle = Number((hubExec(hub, "SELECT v FROM meta WHERE k='idle'")[0] || {}).v) || 0;
     if (idle > now) return { more: false, idle: true, next: idle };
-    const full = hubPaused(); if (full) return { more: false, paused: full };
+    const full = hubPaused(stActiveYears().includes(year) ? STORE_KEEP : 0); if (full) return { more: false, paused: full };
     if (quotaUsed("pitchapi") > ST_DAY_REQUESTS) return { more: false, paused: "pitchapi" };
     if (Number(hub.sql.databaseSize) > ST_MAX_BYTES) return { more: false, paused: "storage" };
     // 1) Zamanı gelen lig listeleri (hiç bakılmamış ligler önce)
@@ -21290,7 +21294,7 @@ async function ofGet(hub, code, y, ready) {
 async function ofStep(hub) {
   ofDb(hub); const now = Date.now(), years = stActiveYears(), codes = stCodes(), seed = OF_V + ":" + years.join("-") + ":" + codes.length, old = hubExec(hub, "SELECT v FROM meta WHERE k='ar:book'")[0];
   if (!old || old.v !== seed) { years.forEach(y => codes.forEach((c, i) => hubExec(hub, "INSERT INTO arb(k,at,nxt,j) VALUES(?,0,?,'') ON CONFLICT(k) DO NOTHING", "b:" + c + ":" + y, i + 1))); hubExec(hub, "INSERT INTO meta(k,v) VALUES('ar:book',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", seed); }
-  const out = [], rows = hubExec(hub, "SELECT k,nxt FROM arb WHERE nxt<=? ORDER BY nxt LIMIT 12", now); let wiki = false; if (hubPaused()) return { paused: 1 };
+  const out = [], rows = hubExec(hub, "SELECT k,nxt FROM arb WHERE nxt<=? ORDER BY nxt LIMIT 12", now); let wiki = false; if (hubPaused(STORE_KEEP)) return { paused: 1 };
   for (const r of rows) { if (out.length >= 2) break; const [, c, y] = r.k.split(":"), e = arHasEspn(c, Number(y)); if (e ? quotaSaving("espn") : quotaSaving("wikipedia") || arPause(hub) > now) continue; try { await ofJob(hub, c, Number(y)); out.push(c); } catch (x) { out.push(c + " hata " + monSafeText(x && x.message || x, 80)); } if (!e) { wiki = true; break; } }
   return { did: out, wiki, next: Number((hubExec(hub, "SELECT nxt FROM arb ORDER BY nxt LIMIT 1")[0] || {}).nxt) || 0 };
 }
@@ -22661,7 +22665,7 @@ const WORKER_DEF = {
           return { body: { ...out, source: "PitchAPI maç verisi (SkorHane deposu)", updatedAt: new Date().toISOString() }, ttl: busy ? 20 : year >= seasonStartYear() ? 300 : 3600 };
         };
         const key = "pitch:scout:v1:" + JSON.stringify([year, ...Object.values(ask).slice(1)]), plain = !ask.q && !pos.length && [ask.ageMin, ask.ageMax, ask.mvMin, ask.mvMax].every(v => v == null);
-        res = plain ? await cachedPersistSWR(env, key, load, 86400e3) : await cached(key, load);
+        res = plain ? await cachedPersistSWR(env, key, load, 86400e3, b => !!(b && b.coverage) && !(b.coverage.filling + b.coverage.waiting)) : await cached(key, load);
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
         const metric = (q.get("metric") || "goals").trim();
@@ -22743,7 +22747,7 @@ const WORKER_DEF = {
           await pitchApplyStandingZones(env,code,year,data.tables);
           if(SUBREQ.n-subreqStart<30){try{await enrichStandingsTeamLogos(env,data.tables||[],META[code]&&META[code][3]||"",code);}catch(_){}}
           return {body:data,ttl:!data.official&&AR_LEAGUES.has(code)?30:year===seasonStartYear()?180:1800};
-        });
+        },6*3600e3,b=>!!(b&&b.official)||!AR_LEAGUES.has(code)); // resmî defter hazırlanmadan saklanmış tablo (eksik maç, silinmemiş puan) süresi geçince gösterilmez
         { const note=pitchSeasonNote(code,year); if(note&&res&&res.body&&typeof res.body==="object")res={...res,body:{...res.body,notice:note}}; }
       } else if (p === "/standings-split") {
         // Madde 15: tablosu yalnız ESPN'den gelen liglerin iç saha/deplasman/form satırları (PitchAPI tablosu bunları kendi içinde taşır).

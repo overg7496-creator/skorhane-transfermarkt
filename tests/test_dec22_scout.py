@@ -57,6 +57,10 @@ class ScoutScreenTests(unittest.TestCase):
     def test_failed_request_is_retried_automatically(self):
         self.assertEqual(self.r["retry"], [3, ["", 50]])
 
+    def test_lost_answer_does_not_freeze_the_screen(self):
+        # Hiç yanıtlanmayan istek kendi süresinde bırakılır: önce "yükleniyor" ve bekleyen 1 istek, sonra ikinci istekle sonuç; ortak listede ölü istek kalmaz.
+        self.assertEqual(self.r["guard"], [1, 2, [True, 1], False, False, "", 50, 0])
+
     def test_saved_result_opens_without_connection(self):
         self.assertEqual(self.r["offline"], [50, 50, ""])
 

@@ -105,6 +105,10 @@ class PitchStoreTests(unittest.TestCase):
         self.assertEqual((h["bad"], h["badCode"]), (400, 400))
         self.assertEqual(h["status"], [200, 5, 6])
 
+    def test_old_answer_with_open_leagues_is_never_shown(self):
+        self.assertEqual(self.r["stale"]["partial"], [0, 0, 5])   # yeni yanıt: "taranıyor" uyarısı yok
+        self.assertEqual(self.r["stale"]["full"], [1, 0, 0])      # tam kapsamlı eski yanıt hemen gösterilir, arkada yenilenir
+
     def test_new_match_waits_for_statistics_then_refreshes_once(self):
         f = self.r["fresh"]
         self.assertEqual(f["st1"], ["filling", 1])                    # istatistiği yayımlanmamış maç "tam" gösterilmez
@@ -124,6 +128,8 @@ class PitchStoreTests(unittest.TestCase):
     def test_quota_guards_stop_fill_not_reads(self):
         q = self.r["quota"]
         self.assertEqual((q["pitch"], q["rows"], q["read"]), ("pitchapi", "do-row-read", 3))
+        # 23 Ara: günün biten maçları geçmiş sezon dolumunun sınırına takılmaz
+        self.assertEqual((q["now70"], q["past70"], q["write"]), ("", "do-row-read", ["", "do-row-write"]))
         self.assertGreater(q["plan"][0], q["plan"][1])
 
     def test_old_readers_fall_back_only_when_store_is_incomplete(self):

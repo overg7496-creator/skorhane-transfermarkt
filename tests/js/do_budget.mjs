@@ -2,7 +2,7 @@
 // Bekleyen zamanlayıcı nesneyi uyanık tutar ve süre haktan düşer: istek bitince hiçbir zamanlayıcı açık kalmamalı.
 import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 const src = fs.readFileSync(process.argv[2], "utf8"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "skdo-")), file = path.join(dir, "w.mjs"); process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
-fs.writeFileSync(file, src + "\nexport const __t = { skTimeout, skTimeoutEnd, skRace, hubSeconds, hubPaused, HUB_HERE, MON, monTake, quotaCount, quotaUsed, QUOTA, QUOTA_PLATFORM, isoId, storeAsk: storeCall, boardAsk };\n");
+fs.writeFileSync(file, src + "\nexport const __t = { skTimeout, skTimeoutEnd, skRace, hubSeconds, hubPaused, STORE_KEEP, seasonStartYear, HUB_HERE, MON, monTake, quotaCount, quotaUsed, QUOTA, QUOTA_PLATFORM, isoId, storeAsk: storeCall, boardAsk };\n");
 const open = new Set(), st0 = globalThis.setTimeout, ct0 = globalThis.clearTimeout;
 globalThis.setTimeout = (f, ms, ...a) => { const t = st0(() => { open.delete(t); f(...a); }, ms); if (ms >= 200) open.add(t); return t; }; globalThis.clearTimeout = t => { open.delete(t); ct0(t); };
 const J = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } }), wait = ms => new Promise(r => st0(r, ms));
@@ -37,9 +37,9 @@ const count = (rows, p) => (rows || []).filter(r => r.provider === "q:" + p).red
 { T.HUB_HERE.main = false; T.monTake(); const id = "pitch-2021", a = await direct(id, "/__store?y=2021", { op: "status" }), hub = objects[id].hub;
   hub.ctx.waitUntil((async () => { await wait(5); T.quotaCount("espn", 3); })()); await wait(40); const left = T.MON.buckets.size; objects[id] = null; T.monTake();
   const b = await direct(id, "/__store?y=2021", { op: "status" }), c = await direct(id, "/__store?y=2021", { op: "status" }); out.stow = { before: count(a.stats, "espn"), left, next: count(b.stats, "espn"), again: count(c.stats, "espn"), ms: typeof b.ms }; T.monTake(); }
-// 3b) Dakikalık görev: günün toplamı bir kez okunur, bütün nesnelere gider; sayımlar tek seferde yazılır; hakların %60'ı geçilince doldurma durur
+// 3b) Dakikalık görev: günün toplamı bir kez okunur, bütün nesnelere gider; sayımlar tek seferde yazılır; hakların %60'ı geçilince geçmiş sezon ve arşiv dolumu durur, güncel sezon sürer
 { const day = new Date().toISOString(); net.stats = [{ provider: "q:do-row-read", ok: 2_500_000, fail: 0, total_ms: 0 }, { provider: "q:espn", ok: 1234, fail: 0, total_ms: 0 }]; T.QUOTA.base = {}; T.QUOTA.loadedAt = 0; T.QUOTA.local = {}; T.QUOTA.viaHubAt = 0; net.reads = 0; net.flush = []; sent.length = 0; const w = [];
   await W.scheduled({ scheduledTime: Date.parse(day) }, env, { waitUntil: p => w.push(p) }); await Promise.all(w); await Promise.allSettled(tasks);
-  const paths = [...new Set(sent.map(s => s[1]))].sort(); out.cron = { paths, totals: sent.filter(s => /__(cron|store|board)$/.test(s[1])).every(s => s[2] && s[2].quota && Number(s[2].quota["do-row-read"]) >= 2_500_000), reads: net.reads, flush: net.flush.length, used: T.quotaUsed("do-row-read") >= 2_500_000, paused: T.hubPaused(), fills: sent.filter(s => s[1] === "/__store").length }; }
+  const paths = [...new Set(sent.map(s => s[1]))].sort(); out.cron = { paths, totals: sent.filter(s => /__(cron|store|board)$/.test(s[1])).every(s => s[2] && s[2].quota && Number(s[2].quota["do-row-read"]) >= 2_500_000), reads: net.reads, flush: net.flush.length, used: T.quotaUsed("do-row-read") >= 2_500_000, paused: T.hubPaused(), keep: T.hubPaused(T.STORE_KEEP), past: sent.filter(s => s[1] === "/__store" && s[2].op === "fill" && Number(s[0].slice(6)) < T.seasonStartYear()).length, now: sent.filter(s => s[1] === "/__store" && s[2].op === "fill" && s[0] === "pitch-" + T.seasonStartYear()).length }; }
 out.budgets = Object.fromEntries(["do-request", "do-second", "do-row-read", "do-row-write"].map(k => [k, [T.QUOTA_PLATFORM[k].limit, T.QUOTA_PLATFORM[k].budget]]));
 await wait(1100); out.open = open.size; console.log(JSON.stringify(out)); process.exit(0);

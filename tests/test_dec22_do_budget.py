@@ -39,7 +39,9 @@ class ObjectBudgetTests(unittest.TestCase):
         self.assertEqual(c["flush"], 1)  # bütün nesnelerin sayımı tek yazma
         self.assertLessEqual(c["reads"], 3)
         self.assertEqual(c["paused"], "do-row-read")  # %60 geçilince arka plan doldurma durur
-        self.assertLessEqual(c["fills"], 2)
+        self.assertEqual(c["keep"], "")  # güncel sezonun maçları ve resmî lig defteri %90'a kadar sürer
+        self.assertLessEqual(c["past"], 2)
+        self.assertGreaterEqual(c["now"], 1)
 
     def test_budgets_leave_room_for_the_measured_difference(self):
         for k, (limit, budget) in self.r["budgets"].items():
