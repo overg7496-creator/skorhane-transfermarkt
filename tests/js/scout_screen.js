@@ -25,11 +25,16 @@ n=count();await pg.fill('[data-scout-query]','osi');await wait(800);out.query=[c
 n=count();await pg.selectOption('[data-scout-filter="season"]','2023');await wait(300);out.season=[count()-n,last()];
 // doldurma mesajı
 state='fill';await pg.click('[data-scout-preset="tur"]');await wait(300);out.fillText=await pg.evaluate(()=>{const e=document.querySelector('.scx-fill');return e&&e.textContent});out.timerSet=await pg.evaluate(()=>!!cur.timer);
-state='ready';await pg.evaluate(()=>loadScouting(cur,{silent:true}));await wait(300);out.fillGone=await pg.evaluate(()=>!document.querySelector('.scx-fill')&&!document.querySelector('.scx-note.warn'));out.noTimer=await pg.evaluate(()=>{const c=cur.coverage;return c.filling+c.waiting===0});
+// 23 Ara CI (PR #228 ve #236): eski Chromium, sayfadaki sözü DevTools üzerinden beklerken "Execution context was destroyed" verdi; gezinme yoktu. Beklenen artık söz değil, ekrandaki sonuç.
+state='ready';await pg.evaluate(()=>{loadScouting(cur,{silent:true})});for(let i=0;i<50;i++){out.fillGone=await pg.evaluate(()=>!document.querySelector('.scx-fill')&&!document.querySelector('.scx-note.warn'));if(out.fillGone)break;await wait(200)}
+out.noTimer=await pg.evaluate(()=>{const c=cur.coverage;return c.filling+c.waiting===0});
 // gerçekten eksik veri: yalnız o zaman uyarı
 out.warn=await pg.evaluate(()=>{const keep=cur.leagueState;cur.leagueState=new Map([['tur.1',{code:'tur.1',state:'ready',completed:100,stored:80,noStats:20,players:5}],['lva.1',{code:'lva.1',state:'noseason',completed:0,stored:0,noStats:0,players:0}]]);renderScouting();const t=[...document.querySelectorAll('.scx-note.warn')].map(e=>e.textContent);cur.leagueState=keep;renderScouting();return t});
 // hata: iki kez 502, üçüncüde başarı
 fail=2;n=count();await pg.evaluate(()=>{cur.rows=[];cur.season=2022;loadScouting(cur)});await wait(8500);out.retry=[count()-n,await pg.evaluate(()=>[cur.error,cur.rows.length])];
+// yanıt hiç gelmezse (iptale de uymayan bağlantı): istek süresi dolunca bırakılır, ortak istek listesinde kalmaz, ekran yeniden sorup açılır
+out.guard=await pg.evaluate(async()=>{const realFetch=window.fetch,realSet=window.setTimeout;let lost=0,asked=0;window.fetch=(u,o)=>{if(String(u).includes('/pitch-scout')){asked++;if(!lost){lost++;return new Promise(()=>{})}}return realFetch(u,o)};window.setTimeout=(f,ms,...a)=>realSet(f,ms===30000?500:ms,...a);
+ cur.season=2021;loadScouting(cur);await new Promise(r=>realSet(r,300));const stuck=[cur.loading,skInflight.size];await new Promise(r=>realSet(r,2700));window.fetch=realFetch;window.setTimeout=realSet;return [lost,asked,stuck,cur.loading,cur.stale,cur.error,cur.rows.length,skInflight.size]});
 // çevrimdışı: saklanan sonuç anında açılır
 fail=99;await pg.evaluate(()=>openScouting());await wait(400);out.offline=await pg.evaluate(()=>[cur.rows.length,document.querySelectorAll('.scx-row').length,cur.error]);
 out.errs=errs;out.text=await pg.evaluate(()=>/PitchAPI isteği|[Tt]arama|[Kk]ısmi|sağlayıcı eşleşmesi|undefined|NaN|\[object/.test(document.querySelector('#shBody').textContent));

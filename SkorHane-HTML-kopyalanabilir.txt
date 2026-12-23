@@ -2030,11 +2030,12 @@ async function apiNetwork(path,timeoutOverride){
   const maxAttempts=retryable&&!/[?&]part=all(?:&|$)/.test(path)?(longRoute||/^\/fixtures\?/.test(path)?2:3):1,retryableStatuses=[408,429,500,502,503,504,520,521,522,523,524];
   let lastError=null;
   for(let attempt=0;attempt<maxAttempts;attempt++){
-    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms);
+    // Süre dolunca istek hem iptal edilir hem beklenmez: iptale uymayan (uyutulan telefonda kaybolan) bağlantı ekranı ve ortak istek listesini kilitlemesin.
+    const ctl=new AbortController();let to=0;const late=new Promise((_,stop)=>{to=setTimeout(()=>{ctl.abort();stop(Object.assign(new Error('zaman aşımı'),{name:'AbortError'}))},ms)});
     try{
-      const response=await fetch(WORKER_URL+path,{cache:'no-store',signal:ctl.signal});
+      const response=await Promise.race([fetch(WORKER_URL+path,{cache:'no-store',signal:ctl.signal}),late]);
       skQuotaNote(response);
-      let data;try{data=await response.json()}catch(_){const error=new Error('Sunucu cevabı okunamadı (HTTP '+response.status+')');error.status=response.status;throw error;}
+      let data;try{data=await Promise.race([response.json(),late])}catch(e){if(e&&e.name==='AbortError')throw e;const error=new Error('Sunucu cevabı okunamadı (HTTP '+response.status+')');error.status=response.status;throw error;}
       if(!response.ok||data.error){
         const error=new Error(data.error||('HTTP '+response.status));error.status=response.status;
         if(attempt+1<maxAttempts&&retryableStatuses.includes(response.status)){lastError=error;clearTimeout(to);await fixtureRetryDelay(350*(attempt+1));continue;}
