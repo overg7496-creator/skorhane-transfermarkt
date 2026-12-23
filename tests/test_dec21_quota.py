@@ -105,7 +105,7 @@ class QuotaManagerTests(unittest.TestCase):
 
     def test_wiring(self):
         s = self.src
-        self.assertIn("return quotaFetch(originalFetch, this, args);", s)
+        self.assertIn("const r = quotaFetch(originalFetch, this, args)", s)
         self.assertIn('env = quotaWrapEnv(env); quotaCount("workers");', s)
         self.assertIn('if (p === "/quota-status") {', s)
         self.assertIn('response.headers.set("X-Quota-Saving"', s)

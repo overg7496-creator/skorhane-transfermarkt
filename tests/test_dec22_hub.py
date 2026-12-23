@@ -52,7 +52,9 @@ class HubTests(unittest.TestCase):
         # Madde 7 ve 1: aynı dakikada maç deposu ve günün listesi nesneleri de çağrılır; başka nesne uyandırılmaz
         self.assertEqual([x for x in c["first"] if x[0] != "jobs-v1" and not (re.fullmatch(r"pitch-20\d\d|board-(src|bb|arc|20\d\d-\d\d-\d\d)", x[0]) and x[1] == "eeur")], [])
         self.assertTrue(c["state"] and c["localCalls"])
-        self.assertEqual((c["busy"], c["after"]), ("busy", "ok"))
+        self.assertEqual(c["busy"], {"busy": True})
+        self.assertGreaterEqual(c["after"]["ms"], 0)  # süreyi ve sayımları çağıran toplar
+        self.assertIsInstance(c["after"]["stats"], list)
 
     def test_fallback_when_hub_fails(self):
         f = self.r["fallback"]

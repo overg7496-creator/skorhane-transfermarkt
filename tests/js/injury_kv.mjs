@@ -28,9 +28,9 @@ const pitchNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]
 const pitchTeamNameMatches = (a, b) => pitchNorm(a) === pitchNorm(b);
 const apiFootballKey = () => 'k';
 const API_FOOTBALL_BASE = 'https://v3.football.api-sports.io';
-const factory = new Function('fetch', 'META', 'pitchNorm', 'pitchTeamNameMatches', 'apiFootballKey', 'API_FOOTBALL_BASE', 'AbortSignal',
+const factory = new Function('fetch', 'META', 'pitchNorm', 'pitchTeamNameMatches', 'apiFootballKey', 'API_FOOTBALL_BASE', 'skTimeout',
   quotaBlock + grabFn('async function apiFootballJSON(') + injBlock + ';return {apiFootballJSON,injuryCronTick,injuryLookup,AF_Q,injKvGet};');
-const M = factory(fetchFake, META, pitchNorm, pitchTeamNameMatches, apiFootballKey, API_FOOTBALL_BASE, { timeout: () => undefined });
+const M = factory(fetchFake, META, pitchNorm, pitchTeamNameMatches, apiFootballKey, API_FOOTBALL_BASE, () => undefined);
 const env = { SKORHANE_KV: KV };
 const out = {};
 // 1) Kota (19 Ara: alt sınır 60): kalan 61de "diğer" kullanım 1 istek yapar (kalan 60 olur), sonra durur; sakatlık kullanımı devam eder.

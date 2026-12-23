@@ -93,6 +93,19 @@ class TeamSeasonTests(unittest.TestCase):
         self.assertEqual((self.o["reread"], self.o["index"]), (0, 1))
         self.assertEqual(self.o["faces"]["Burak Yılmaz"], ["Burak Y.jpg", "1985-07-15"])
 
+    def test_opening_a_team_never_reads_a_whole_table(self):
+        # Günlük 5 milyon satır okuma hakkı: 22 Ara'da bir takım ekranı ≈13.000 satır okuyordu (bütün lig tabloları ve madde adları).
+        self.assertEqual(self.o["userScans"], [])
+        for q in self.o["fillScans"]:  # doldurmada yalnız tek seferlik kurulum, 12 saatte bir yer denetimi ve bekleyenleri tutan küçük dizinler
+            self.assertRegex(q, r"USING INDEX (arsw|atnw)\b|SELECT DISTINCT code FROM ars WHERE st<9 ORDER BY code|SELECT code,tm FROM ars WHERE st<9$|SUM\(n\)")
+
+    def test_idle_time_survives_sleep_and_filling_stops_at_60_percent(self):
+        s = self.o["sleep"]
+        self.assertTrue(s["idle"])
+        self.assertGreater(s["wait"], 0)
+        self.assertEqual(s["scans"], [])
+        self.assertEqual((self.o["paused"], self.o["resumed"], self.o["sleepWiki"]), ("do-row-read", True, 0))
+
 
 class TeamSeasonScreenTests(unittest.TestCase):
     @classmethod

@@ -15,6 +15,14 @@ on:
         description: "Verilirse yalnız son bu kadar dakika (yayından sonrasını ölçmek için; en çok 1440)"
         required: false
         default: ""
+      only_do:
+        description: "1 = yalnız merkez nesnelerinin (Durable Object) süre ve satır dökümü"
+        required: false
+        default: ""
+      do_names:
+        description: "Dakika dakika dökülecek nesne adları (virgülle)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -31,4 +39,6 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HOURS: ${{ github.event.inputs.hours || '24' }}
           MINUTES: ${{ github.event.inputs.minutes }}
+          ONLY_DO: ${{ github.event.inputs.only_do }}
+          DO_NAMES: ${{ github.event.inputs.do_names }}
         run: python3 scripts/worker_cpu_report.py

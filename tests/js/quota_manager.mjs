@@ -10,7 +10,7 @@ function grab(name) {
 const pendingToday = /\nconst monPendingToday = \(\) => \{[\s\S]*?\n\};/.exec(src)[0];
 const make = (extra = '') => new Function('ctx', `
   const { MON, SS_Q, AF_Q, OP_Q, profileDbRows, sleep } = ctx;
-  const monMaybeFlush = () => null; const monRecord = (...a) => ctx.mon.push(a);
+  const monMaybeFlush = () => null, skTimeout = () => undefined; const monRecord = (...a) => ctx.mon.push(a);
   // Merkez nesnesinin işlevleri bu testte yok sayılır (tests/js/hub.mjs onları gerçek kodla dener).
   const hubQuotaMonth = () => ({ from: null, totals: {}, days: {} }), hubStatus = () => ({ active: false }), hubQuotaSave = () => {};
   ${pendingToday}
