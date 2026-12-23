@@ -180,6 +180,8 @@ function recentSeasonYears(count = 20) {
 }
 
 const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
+// Uzun listeden kısa önbellek anahtarı (iki bağımsız 32 bit karma).
+const textHash = s => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) + c | 0; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 const istDay = (iso) => new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 10);
 const digits = (s) => String(s == null ? "" : s).replace(/[^0-9+]/g, "");
 
@@ -14715,7 +14717,9 @@ async function pitchStatLeaderBatch(env, code, year, metric, offset, requestedLi
 
 
 // Haftanın takımı: seçilen turdaki tamamlanmış maçların gerçek oyuncu puanlarından 11 seçer.
-async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", executionCtx_=null) {
+// İstenen haftanın maçları ekranın yolladığı maç kimlikleriyle seçilir. Kök neden (23 Ara, canlı): seçim takvim haftasına göreydi; pazartesi maçı
+// olan haftaya bir sonraki hafta da giriyordu (Süper Lig 15. hafta: 9 yerine 18 maç). Kimlik yollamayan eski istemcide gün gün karşılaştırılır.
+async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", ids=null) {
   const league = await pitchLeagueForCode(env, code, year);
   // Read a complete season list and determine completion from both provider status
   // and a real score. The "played" filter has differed by league/provider.
@@ -14743,24 +14747,23 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", exe
   const wantedRound=week.startsWith("round:")?roundNumber(week.slice(6)):null;
   const weekMondaySet=weekDates&&weekDates.size?new Set([...weekDates].map(monday).filter(Boolean)):null;
   const selected = matches.filter(match => {
-    // UI can send either exact dates or one/more dates describing a calendar week.
-    // Match exact dates first; for week mode compare normalized Mondays.
-    const day=String(pitchDateString(match)||"").slice(0,10);
+    if (ids && ids.length) return ids.includes(String(match.id || match.match_id || match.matchId || ""));
+    const at=String(pitchDateString(match)||""),day=at.slice(0,10);
     if (datePart && weekDates && weekDates.size) return weekDates.has(day);
-    if (weekMondaySet && weekMondaySet.size) return weekMondaySet.has(monday(day));
+    if (weekDates && weekDates.size) return weekDates.has(/T\d/.test(at)?istDay(at):day); // ekranın günü Türkiye saatiyledir
     if (week.startsWith("round:") && wantedRound!=null) {const actual=roundNumber(roundValue(match));if(actual!=null)return actual===wantedRound;}
     if (week.startsWith("round:")) return roundValue(match)===week.slice(6);
     return false;
   }).sort((a,b)=>String(pitchDateString(b)).localeCompare(String(pitchDateString(a))));
   // Provider rounds occasionally disagree with kickoff dates. If an exact date
   // selection is empty, fall back to the calendar week containing those dates.
-  if (!selected.length && datePart && weekMondaySet && weekMondaySet.size) {
+  if (!selected.length && !(ids && ids.length) && weekMondaySet && weekMondaySet.size) {
     for (const match of matches) {
       const day = String(pitchDateString(match)||"").slice(0,10);
       if (weekMondaySet.has(monday(day))) selected.push(match);
     }
   }
-  if (!selected.length && wantedRound != null) {
+  if (!selected.length && !(ids && ids.length) && wantedRound != null) {
     for (const match of matches) if (roundNumber(roundValue(match)) === wantedRound) selected.push(match);
   }
   if (!selected.length) return { code, league: league.name, season: league.season, week, matchCount: 0, players: [], bestEleven: [], message: "Seçilen haftada tamamlanmış maç/oyuncu kaydı bulunamadı." };
@@ -14815,19 +14818,9 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", exe
     for (const item of Array.isArray(stored) ? stored : []) storeByMatch.set(String(item.match_id), item);
   } catch (_) {}
   const matchKey = m => String(m.id || m.match_id || m.matchId || "");
-  let missingList = selected.filter(m => !storeByMatch.has(matchKey(m)));
-  if (missingList.length && year >= seasonStartYear() - 1) {
-    // Eksik maçları (en çok 6) şimdi depoya işle ve tekrar oku: canlı maç başına 3 istek yerine tek seferlik, kalıcı işlem.
-    try {
-      const done = await pitchIngestMatches(env, code, year, missingList);
-      if (done) {
-        const days2 = [...new Set(selected.map(m => String(pitchDateString(m) || "").slice(0, 10)).filter(Boolean))];
-        const stored2 = await pitchDb(env, "sk_pitch_week", { p_code: code, p_year: Number(year), p_dates: days2 });
-        for (const item of Array.isArray(stored2) ? stored2 : []) storeByMatch.set(String(item.match_id), item);
-      }
-    } catch (_) {}
-    missingList = selected.filter(m => !storeByMatch.has(matchKey(m)));
-  }
+  const missingList = selected.filter(m => !storeByMatch.has(matchKey(m)));
+  // Depo dakikada bir dolar: eksik maçı olan lig sıranın başına alınır, ekran birkaç saniye sonra yeniden sorar.
+  if (missingList.length && year >= seasonStartYear() - 1) { try { await storeAsk(env, year, { op: "want", code }, 4000); } catch (_) {} }
   const pendingMatches = missingList.length;
   const settled = await pitchAllSettledLimit(selected, 4, async match => {
     const id = String(match.id || match.match_id || match.matchId || ""); if (!id) return [];
@@ -14838,9 +14831,10 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", exe
         const pid = String(l[0] || ""), name = String(l[1] || ""), tid = String(l[2] || "");
         const team = tid && String(homeT.id || "") === tid ? homeT : tid && String(awayT.id || "") === tid ? awayT : {};
         const tmPlayer = tmByName.get(pitchNorm(name)) || {};
-        const official = l[6] != null && Number.isFinite(Number(l[6])) && Number(l[6]) > 0 ? Number(l[6]) : null;
+        // Kaynak resmî oyuncu puanını 20 Aralık'tan beri vermiyor: o maçlarda depodaki SkorHane puanı kullanılır ve öyle etiketlenir.
+        const num = v => v != null && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null, official = num(l[6]), own = official == null ? num(l[7]) : null;
         return { id: pid, name, photo: tmPlayer.photo || "", team: team.name || tmPlayer.team || "", teamLogo: team.image_url || team.logo || transfermarktClubLogoUrl(tmPlayer.teamId),
-          position: tmPositionRole(tmPlayer.position) || l[3] || pitchStoreBroadRole(l[4] || "") || (Number(l[26]) === 1 ? "GK" : ""), rating: official, ratingSource: official == null ? "PitchAPI puanı yayımlanmamış" : "PitchAPI",
+          position: tmPositionRole(tmPlayer.position) || l[3] || pitchStoreBroadRole(l[4] || "") || (Number(l[26]) === 1 ? "GK" : ""), rating: official ?? own, ratingSource: official != null ? "PitchAPI" : own != null ? "SkorHane" : "Puan yok",
           goals: Number(l[8]) || 0, assists: Number(l[9]) || 0, minutes: Number(l[5]) || 0 };
       });
     }
@@ -14979,7 +14973,7 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", exe
     }
     const ratingSum=chosen.reduce((sum,p)=>sum+(Number(p.rating)||0),0);
     if(chosen.length>bestEleven.length||(chosen.length===bestEleven.length&&ratingSum>bestRating)){
-      bestEleven=chosen;bestRating=ratingSum;bestFormation="4-"+defenders+"-"+midfielders+"-"+forwards;
+      bestEleven=chosen;bestRating=ratingSum;bestFormation=defenders+"-"+midfielders+"-"+forwards;
     }
   }
   await pitchFillPhotoMap(env,code,bestEleven,p=>p.id,p=>p.photo,(p,u)=>{p.photo=u},14).catch(()=>0);
@@ -14988,9 +14982,9 @@ async function pitchWeekTeamBatch(env, code, year, weekKey, refreshToken="", exe
   for(let i=0;i<needsPhoto.length;i++){const r=photoResults[i];if(r.status!="fulfilled")continue;const root=r.value.body&&r.value.body.data||r.value.body||{};const p=root.player||root.profile||root;needsPhoto[i].photo=p.image_url||p.photo||p.photo_url||p.headshot||"";}
   const ratedPlayerCount=ratedPlayers.length;
   const message=bestEleven.length===11?"":ratedPlayerCount
-    ? "PitchAPI "+ratedPlayerCount+" oyuncuya puan verdi; Transfermarkt mevki doğrulamasıyla "+bestEleven.length+"/11 oyuncu seçilebildi. Diziliş: "+bestFormation+"."
-    : "PitchAPI bu haftanın maçlarında oyuncu puanı yayımlamamış. Gerçek puan bulunmadığı için sıralama uydurulmadı.";
-  return { code, league: league.name, season: league.season, week, matchCount: selected.length, failedMatches, pendingMatches, ratedPlayerCount, formation:bestFormation, bestEleven, players: players.slice(0,30), message, source: "PitchAPI puanları + Transfermarkt mevki doğrulaması" };
+    ? "Bu haftanın maçlarında yalnız "+bestEleven.length+" oyuncunun puanı ve mevkisi belli."
+    : "Bu haftanın maçları için oyuncu puanı yok.";
+  return { code, league: league.name, season: league.season, week, matchCount: selected.length, failedMatches, pendingMatches, ratedPlayerCount, formation:bestFormation, bestEleven, players: players.slice(0,30), message, source: "PitchAPI" };
 }
 
 // ---------- Takım sayfası: bu sezonki maçlar, turnuvaya göre ----------
@@ -23142,10 +23136,11 @@ const WORKER_DEF = {
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
         res = await cachedPersist(env, "league-history:v8:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? 43200 : 600 }; });
       } else if (p === "/pitch-week-team") {
-        const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200);
+        const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200).replace(/^(week:[\d,-]+):\d{1,3}$/,"$1"); // 22 Ara'dan beri ekran hafta anahtarının sonuna sıra no ekliyordu; istek reddediliyor, sekme hiç açılmıyordu
+        const ids=[...new Set((q.get("ids")||"").split(",").map(x=>x.replace(/^p:/,"")).filter(x=>/^m_[A-Za-z0-9]{4,16}$/.test(x)))].slice(0,60).sort();
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
         const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
-        res=await cachedPersist(env,"pitch:week-team:v19:"+code+":"+year+":"+pitchNorm(week)+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,executionCtx);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}});
+        res=await cachedPersist(env,"pitch:week-team:v20:"+code+":"+year+":"+(ids.length?"i"+ids.length+":"+textHash(ids.join()):pitchNorm(week))+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,ids);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}});
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
