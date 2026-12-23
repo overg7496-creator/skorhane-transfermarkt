@@ -7737,7 +7737,7 @@ function lgKindText(code,name){
   if(leagueCompetitionKind(c,name)==='Kupa'||/campeon/.test(c))return w?'Kadınlar kupası':'Ulusal kupa';return (w?'Kadınlar ':'')+(lv?(lv[1]?c==='usa.usl.1'?2:lv[1]:3)+'. düzey lig':w?'ligi':'Lig');
 }
 function lgHead(my,d,name,seasons){
-  const country=trC(d&&d.country||my.country||''),flag=countryFlagUrl(country),af=Number(my.af||(d&&(d.apiFootballId||d.afId||d.api_football_id))||0),fav=isFavLeagueKey(leagueFavKey({name,code:my.code,country})),now=seasons.find(x=>x[0]===Number(my.season));
+  const country=trC(d&&d.country||my.country||my.pitchMeta&&my.pitchMeta.country||''),flag=countryFlagUrl(country),af=Number(my.af||(d&&(d.apiFootballId||d.afId||d.api_football_id))||0),fav=isFavLeagueKey(leagueFavKey({name,code:my.code,country})),now=seasons.find(x=>x[0]===Number(my.season));
   return '<div class="ds-head"><div class="ds-crest">'+dsCrest(leagueLogoCandidates(my.code,af,my.logo||d&&d.logo),name)+'</div><h2 class="ds-name">'+esc(name)+'</h2><button type="button" class="ds-star'+(fav?' on':'')+'" data-lgfav aria-pressed="'+fav+'" aria-label="'+(fav?'Favorilerden çıkar':'Favorilere ekle')+'">'+DS_STAR+'</button><div class="ds-meta">'+(flag?'<img src="'+esc(flag)+'" alt="">':'')+'<span>'+esc([country,lgKindText(my.code,name)].filter(Boolean).join(' · '))+'</span></div><label class="ds-pick"><span>'+esc(now?now[1]:my.season)+'</span><select id="leagueSeason" aria-label="Lig sezonu">'+seasons.map(([y,l])=>'<option value="'+y+'"'+(y===Number(my.season)?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label></div>';
 }
 // Haftanın 11'i: açılışta en son tamamlanan hafta (maçlarının en az dörtte üçü bitmiş), yoksa maçı biten son hafta
@@ -13003,7 +13003,7 @@ document.addEventListener('click',e=>{
     openPlayer({name:playerLink.dataset.playerProfile,team:playerLink.dataset.playerTeam||'',pos:playerLink.dataset.playerPos||'',tm:playerLink.dataset.playerTmId||'',pitchId:playerLink.dataset.pitchId||'',pitchCode:playerLink.dataset.pitchCode||'',pitchYear:playerLink.dataset.pitchYear||''});return
   }
   const lh=e.target.closest('.lgh');
-  if(lh){if(lh.dataset.lg){const code=lh.dataset.lg;const league=(typeof FAV_LEAGUES!=='undefined'&&FAV_LEAGUES.find(x=>x[1]===code))||(typeof STL!=='undefined'&&STL.find(x=>x[0]===code));openLeague(league?league[0]:LNAME[code]||code,code)}return}
+  if(lh){if(lh.dataset.lg){const code=lh.dataset.lg;const league=(typeof FAV_LEAGUES!=='undefined'&&FAV_LEAGUES.find(x=>x[1]===code))||(typeof STL!=='undefined'&&STL.find(x=>x[0]===code));const land=lh.querySelector('span:not(.lgstar)');openLeague(league?league[0]:LNAME[code]||code,code,land?{team:land.textContent.trim()}:null)}return}
   const m=e.target.closest('.m');
   if(m){if(suppressMatchClickId===m.dataset.m&&Date.now()<=suppressMatchClickUntil){suppressMatchClickId='';suppressMatchClickUntil=0;e.preventDefault();e.stopPropagation();return;}else if(Date.now()>suppressMatchClickUntil){suppressMatchClickId='';suppressMatchClickUntil=0;}let b2;if(cur&&cur.kind==='team'&&cur.data)for(const g of cur.data.groups){const f=g.matches.find(x=>String(x.fixture.id)===m.dataset.m);if(f){b2=f;break}}if(cur&&cur.kind==='league'&&cur.data)b2=(cur.pitchFixtures||cur.data.fixtures||[]).find(x=>String(x.fixture.id)===m.dataset.m);if(!b2)b2=matchForLongPress(m.dataset.m,m);openMatch(m.dataset.m,b2);return}
   const careerTeam=e.target.closest('[data-career-team]');
