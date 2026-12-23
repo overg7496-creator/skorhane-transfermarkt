@@ -8323,9 +8323,12 @@ async function wikidataLeagueWinnersCached(env, code) {
   });
   return got.body;
 }
+// Şampiyonu final, play-off ya da dönemler belirleyen ligler: tek tablonun ilk sırası şampiyon değildir (23 Ara: Uruguay 2020'de Nacional yerine Liverpool,
+// 2013'te Danubio yerine Wanderers yazıyordu). Bu liglerde ESPN tablosundan şampiyon çıkarılmaz.
+const HIST_FINALS = /^(?:uru|mex|arg|col|ecu|ven|par|per|bol|chi|crc|gua|hon|slv|usa|can|aus|ind|idn|bel|kor|den)\.1$/;
 async function leagueHistoryData(env, code) {
   const canonical = canonicalPitchLeagueCode(code) || String(code || "").trim();
-  { const arc = await archiveHistory(env, canonical).catch(() => null); if (arc) return arc; }
+  const arc = await archiveHistory(env, canonical).catch(() => null); if (arc && arc.archive) return arc;
   const euro = euroFinalsList(canonical);
   if (euro) {
     const list = euro.map(f => ({ year: f.finalYear - 1, season: (f.finalYear - 1) + "/" + String(f.finalYear).slice(-2), champion: { name: f.champion, ...euroClubRef(f.champion), source: "UEFA" }, second: { name: f.runnerUp, ...euroClubRef(f.runnerUp), source: "UEFA" }, third: null, finalOnly: true })).sort((a, b) => b.year - a.year);
@@ -8359,9 +8362,9 @@ async function leagueHistoryData(env, code) {
   }
   const tmClubs = new Map(dbRows.filter(r => r.club_id && r.club_name).map(r => [String(r.club_id), { name: r.club_name, logo: r.logo_url || transfermarktClubLogoUrl(r.club_id) }]));
   const latestFinished = seasonStartYear() - 1;
-  if (META[canonical] && /^[a-z]{3}\.\d$/.test(canonical)) {
-    const years = Array.from({ length: 34 }, (_, i) => latestFinished - i);
-    const need = years.filter(y => { const e = seasons.get(y); return !e || !e.champion || !e.second || !e.third; });
+  if (META[canonical] && /^[a-z]{3}\.\d$/.test(canonical) && !HIST_FINALS.test(canonical)) {
+    const years = Array.from({ length: 34 }, (_, i) => latestFinished - i), read = new Set(arc ? arc.seasons.filter(x => x.champion).map(x => x.year) : []);
+    const need = years.filter(y => { const e = seasons.get(y); return !read.has(y) && (!e || !e.champion || !e.second || !e.third); });
     const same = (a, b) => { const x = pitchNorm(a), y = pitchNorm(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
     // Madde 52 (19 Ara ölçüm): ESPN'de sezonu olmayan liglerde her yıl 3 deneme yapılıyordu (kor.1: istek başına 106 alt istek; ücretsiz
     // plan sınırı 50). Alt istek bütçesi (en çok 36) ve art arda 4 boş/başarısız yıldan sonra durma.
@@ -8400,12 +8403,14 @@ async function leagueHistoryData(env, code) {
       wikidataAdded++;
     }
   }
-  const list = [...seasons.values()].filter(e => e.champion || e.second || e.third).sort((a, b) => b.year - a.year);
+  // Lig arşivi daha dolarken de okunmuş sezonların ilk üçü Wikipedia sezon sayfasından gelir; o sezonda öbür kaynakların yerini alır.
+  for (const row of arc ? arc.seasons : []) if (row.champion || row.vacant) seasons.set(row.year, row);
+  const list = [...seasons.values()].filter(e => e.champion || e.second || e.third || e.vacant).sort((a, b) => b.year - a.year);
   // Aynı Transfermarkt kimliğine bağlanan Wikidata şampiyonları (eski/yeni ad: "Ulsan Hyundai" → "Ulsan HD") tek adla sayılır.
   const latestName = new Map();
   for (const e of list) if (e.champion && e.champion.clubId && !latestName.has(e.champion.clubId)) latestName.set(e.champion.clubId, e.champion.name);
   for (const e of list) if (e.champion && e.champion.source === "Wikidata" && e.champion.clubId && latestName.get(e.champion.clubId) !== e.champion.name) { e.champion.sourceName = e.champion.name; e.champion.name = latestName.get(e.champion.clubId); }
-  return { code: canonical, seasons: list, available: list.length > 0, wikidataAdded, conflicts, tmYearShift, wikidataError: wd.error || "", message: list.length ? "" : (wd.error ? "Tarihçe kaynağına şu anda ulaşılamadı; biraz sonra tekrar deneyin." : "Bu lig için tarihçe verisi bulunamadı.") };
+  return { code: canonical, seasons: list, available: list.length > 0, ...(arc ? { filling: true } : {}), wikidataAdded, conflicts, tmYearShift, wikidataError: wd.error || "", message: list.length ? "" : (wd.error ? "Tarihçe kaynağına şu anda ulaşılamadı; biraz sonra tekrar deneyin." : "Bu lig için tarihçe verisi bulunamadı.") };
 }
 async function tmLeagueAchievements(env,code) {
   const canonical=canonicalPitchLeagueCode(code)||String(code||"").trim();
@@ -20823,9 +20828,9 @@ const saneTables = (tables, past) => (Array.isArray(tables) ? tables : []).filte
 const pastLeaderless = (code, y) => ({ found: false, source: "", code, requestedCode: code, season: y, seasons: [], goals: [], assists: [], standings: [], goalLeadersAvailable: false, assistLeadersAvailable: false, hasSupabaseLeaderboardData: false, leaders: {}, metricAvailability: {}, leaderboardCoverage: { complete: false, expectedPlayers: 0, completedPlayers: 0, missingPlayers: 0, version: 5 }, errors: { goals: "Bu sezon için doğrulanabilir krallık listesi bulunamadı.", assists: "Bu sezon için doğrulanabilir krallık listesi bulunamadı." } });
 // Tarihçe: arşivi tamamlanan ligde her sezonun şampiyonu, ikincisi, üçüncüsü ve gol kralı aynı kaynaktan gelir.
 async function archiveHistory(env, code) {
-  const rows = await archiveYears(env, code), def = AR_LEAGUES.get(code); if (!def || rows.length < 5 || !rows.done) return null;
+  const rows = await archiveYears(env, code), def = AR_LEAGUES.get(code); if (!def || !rows.length) return null;
   const club = (n, e) => n ? { name: n, clubId: "", logo: arLogo(e), source: "Wikipedia" } : null;
-  return { code, available: true, archive: true, source: "Wikipedia", message: "", seasons: rows.map(x => ({ year: x.y, season: x.label.replace("–", "/"), champion: club(x.c || (x.cs || []).map(z => z[1]).join(" / "), x.ce && x.ce[0]), second: club(x.c2, x.ce && x.ce[1]), third: club(x.c3, x.ce && x.ce[2]), ...(x.cs ? { champions: x.cs.map((z, i) => ({ stage: z[0], name: z[1], logo: arLogo((x.cse || [])[i]) })) } : {}), ...(x.no ? { vacant: true } : {}), ...(x.k ? { topScorer: { name: x.k[0], goals: x.k[1] } } : {}) })) };
+  return { code, available: true, archive: !!rows.done && rows.length > 4, source: "Wikipedia", message: "", seasons: rows.map(x => ({ year: x.y, season: x.label.replace("–", "/"), champion: club(x.c || (x.cs || []).map(z => z[1]).join(" / "), x.ce && x.ce[0]), second: club(x.c2, x.ce && x.ce[1]), third: club(x.c3, x.ce && x.ce[2]), ...(x.cs ? { champions: x.cs.map((z, i) => ({ stage: z[0], name: z[1], logo: arLogo((x.cse || [])[i]) })) } : {}), ...(x.no ? { vacant: true } : {}), ...(x.k ? { topScorer: { name: x.k[0], goals: x.k[1] } } : {}) })) };
 }
 // ---------- Takım sezonu: Wikipedia "[sezon] [kulüp] season" sayfası → bütün kulvarların maçları, goller, kadro, transferler ----------
 const AT_COMPS = [
@@ -23144,7 +23149,7 @@ const WORKER_DEF = {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v8:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? 43200 : 600 }; });
+        res = await cachedPersist(env, "league-history:v9:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? (body.filling ? 10800 : 43200) : 600 }; });
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200).replace(/^(week:[\d,-]+):\d{1,3}$/,"$1"); // 22 Ara'dan beri ekran hafta anahtarının sonuna sıra no ekliyordu; istek reddediliyor, sekme hiç açılmıyordu
         const ids=[...new Set((q.get("ids")||"").split(",").map(x=>x.replace(/^p:/,"")).filter(x=>/^m_[A-Za-z0-9]{4,16}$/.test(x)))].slice(0,60).sort();

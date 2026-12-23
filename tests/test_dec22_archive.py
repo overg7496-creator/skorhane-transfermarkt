@@ -54,6 +54,13 @@ class SeasonArchiveTests(unittest.TestCase):
     def test_playoffs_are_removed_when_page_has_no_results_grid(self):
         self.assertEqual(self.o["s23"], {"m": 30, "msrc": "ESPN", "chk": [[6, 0, 0]], "dated": 30})
 
+    def test_champions_of_seasons_already_read_are_used_while_the_archive_fills(self):
+        h = self.o["half"]
+        self.assertEqual((h["archive"], h["filling"]), (False, True))
+        self.assertGreater(len(h["rows"]), 2)
+        self.assertEqual({r[2] for r in h["rows"]}, {"Wikipedia"})
+        self.assertEqual(h["rows"][0][:2], ["2025/26", "Galatasaray"])
+
     def test_unrelated_redirect_is_not_a_season(self):
         self.assertNotIn(2009, self.o["list"]["years"])
         self.assertEqual(self.o["s09"], [200, None])
@@ -161,7 +168,7 @@ class SeasonBrowserTests(unittest.TestCase):
         for r in self.o:
             self.assertTrue(r["week"][0].startswith("10. Hafta"), r["week"])
             self.assertEqual(r["week"][1:], [11, 3])
-            self.assertEqual(r["leaders"][0], "1 MJ Mário Jardel Galatasaray 22")
+            self.assertEqual(r["leaders"][0], "1 Mário Jardel Galatasaray 22")
 
 
 if __name__ == "__main__":

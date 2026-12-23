@@ -7185,7 +7185,7 @@ async function loadPitchFixtures(my,again){
   my.pitchFixtureRequest=token;my.pitchFixturesLoading=true;my.pitchFixturesError='';my.lgAskFx=Date.now();if(!again&&cur===my)renderLeague();
   try{
     const j=await api('/pitch-fixtures?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season));if(!mine())return;
-    const M=my.pitchMeta={kind:j.kind||'',rounds:Array.isArray(j.rounds)?j.rounds:[],pending:!!j.pending,latest:Number(j.latest)||0,undated:Array.isArray(j.undated)?j.undated:[],credit:j.credit||null,message:j.message||'',season:lgLabel(j.season)};
+    const M=my.pitchMeta={kind:j.kind||'',rounds:Array.isArray(j.rounds)?j.rounds:[],pending:!!j.pending,latest:Number(j.latest)||0,undated:Array.isArray(j.undated)?j.undated:[],credit:j.credit||null,message:j.message||'',country:j.country||'',season:lgLabel(j.season)};
     my.pitchFixtures=Array.isArray(j.fixtures)?j.fixtures:[];my.pitchFixturesLoaded=true;if(my.pitchFixtures.length||M.undated.length)return;
     // Liste sunucuda ilk kez hazırlanıyor: 15 sn'de bir, en çok 8 kez yeniden sorulur.
     if(M.pending){my.lgTries=(my.lgTries||0)+1;if(my.lgTries>8){M.pending=false;my.pitchFixturesError='Liste gecikti.'}else setTimeout(()=>{if(!mine()||my.pitchFixturesLoading)return;if(cur===my)loadPitchFixtures(my,true);else my.pitchFixturesLoaded=false},15e3);return}
@@ -7552,11 +7552,18 @@ function arcTitles(list){
   for(const e of list){if(e.champions&&e.champions.length>1){const seen=new Set();for(const c of e.champions)if(c.stage!=='Supporters’ Shield'&&c.stage!=='Yıllık Toplam'&&c.stage!=='Süper Final'&&!seen.has(c.stage+c.name)){seen.add(c.stage+c.name);add(c.name,c.logo)}}else if(e.champion&&!e.vacant)add(e.champion.name,e.champion.logo)}
   return all.sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'tr'));
 }
+// Şampiyonluk sayısı yalnız eksiksiz listeden çıkarılır: arada ya da sonda kaydı olmayan sezon varsa sıralama yazılmaz, eksik olanlar söylenir.
+// Birkaç yılda bir oynanan turnuvada boşluk kendi adımına göre aranır; savaş yılları eksik sayılmaz.
+function arcGaps(my,list){
+  if(!my.history||my.history.archive||!list.length||list.some(e=>e.finalOnly))return [];
+  const ys=[...new Set(list.map(e=>Number(e.year)))].sort((a,b)=>a-b),d={},out=[],war=y=>y>=1914&&y<=1919||y>=1939&&y<=1946;ys.slice(1).forEach((y,i)=>{const k=y-ys[i];d[k]=(d[k]||0)+1});
+  const step=Number(Object.keys(d).sort((a,b)=>d[b]-d[a]||a-b)[0])||1;[...ys.slice(1),Math.max(ys[ys.length-1]+1,arcNowSeason(my.code))].forEach((to,i)=>{for(let y=ys[i]+step;y<to;y+=step)if(!war(y))out.push(y)});return out;
+}
 const ARC_ERA={0:'ler',1:'lar',2:'ler',3:'lar',4:'lar',5:'ler',6:'lar',7:'ler',8:'ler',9:'lar'};
 function arcHistoryHTML(my){
   const h=my.history,list=h&&Array.isArray(h.seasons)?h.seasons:[],all=!!my.arcHistAll,crest=lgCrestOf(my),rows=all?list:list.slice(0,20);
   const top=arcTitles(list),max=top.length?top[0].n:1,oldest=list.length?String(list[list.length-1].season||list[list.length-1].year):'',from=[...new Set([h.source,...list.map(e=>e.champion&&e.champion.source)].filter(Boolean))];
-  const best=list.length>=10&&top.length?dsCard('En çok şampiyon olanlar',esc(oldest)+' – bugün',top.slice(0,5).map(c=>'<div class="arc-tr">'+crest(c.logo,c.name)+'<span class="nm"><b>'+esc(lgClub(c.name))+'</b><i style="width:'+Math.max(4,Math.round(c.n/max*100))+'%"></i></span><strong>'+c.n+'</strong></div>').join('')):'';
+  const gaps=list.length>=10?arcGaps(my,list):[],best=list.length>=10&&top.length&&!gaps.length?dsCard('En çok şampiyon olanlar',esc(oldest)+' – bugün',top.slice(0,5).map(c=>'<div class="arc-tr">'+crest(c.logo,c.name)+'<span class="nm"><b>'+esc(lgClub(c.name))+'</b><i style="width:'+Math.max(4,Math.round(c.n/max*100))+'%"></i></span><strong>'+c.n+'</strong></div>').join('')):'';
   let era='';const row=e=>{
     const d=Math.floor(Number(e.year)/10),head=list.length>12&&d!==era?'<div class="arc-era">'+d*10+'\''+(d%100===0||d%10===0?'ler':ARC_ERA[d%10])+'</div>':'';era=d;
     const sub=[e.second&&(e.finalOnly?'Finalist: ':'2. ')+lgClub(e.second.name),e.third&&'3. '+lgClub(e.third.name)].filter(Boolean).join(' · '),king=e.topScorer?'Gol kralı: '+e.topScorer.name+(e.topScorer.goals?' ('+Number(e.topScorer.goals)+')':''):'',tap=h.archive;
@@ -7564,7 +7571,7 @@ function arcHistoryHTML(my){
     const clash=e.champion&&e.champion.conflict?'<small class="warn">Kaynaklar farklı: '+esc(e.champion.source||'Transfermarkt')+' “'+esc(e.champion.name)+'”, '+esc(e.champion.conflict.source||'Wikidata')+' “'+esc(e.champion.conflict.name)+'” gösteriyor.</small>':'';
     return head+'<'+(tap?'button type="button" data-lhist-season="'+Number(e.year)+'" aria-label="'+esc((e.season||e.year)+' sezonunu aç')+'"':'div')+' class="arc-hr"><span class="yr">'+esc(h.archive&&e.season||leagueSeasonText(my.code,e.year))+'</span><span class="mn">'+main+(sub?'<small>'+esc(sub)+'</small>':'')+(king?'<small>'+esc(king)+'</small>':'')+clash+'</span>'+(tap?'<span class="go" aria-hidden="true"></span>':'')+'</'+(tap?'button':'div')+'>';
   };
-  return '<div class="ds">'+best+'<div class="ds-card arc-hist"><div class="ds-hd"><h3>Şampiyonlar</h3><small>'+list.length+' sezon</small></div>'+rows.map(row).join('')+(list.length>rows.length?'<button type="button" class="ds-wide" data-arch-all>Bütün sezonları göster ('+list.length+')</button>':'')+'</div>'+(h.archive?'<p class="ds-src">Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.</p>':from.length?'<p class="ds-src">Kaynak: '+esc(from.join(', '))+(from.includes('Wikidata')?' (CC0)':'')+'</p>':'')+'</div>';
+  return '<div class="ds">'+best+'<div class="ds-card arc-hist"><div class="ds-hd"><h3>Şampiyonlar</h3><small>'+list.length+' sezon</small></div>'+rows.map(row).join('')+(list.length>rows.length?'<button type="button" class="ds-wide" data-arch-all>Bütün sezonları göster ('+list.length+')</button>':'')+'</div>'+(gaps.length?'<p class="ds-note">'+esc(gaps.length<4?gaps.map(y=>leagueSeasonText(my.code,y)).join(', ')+' kaydı kaynakta yok':gaps.length+' sezonun kaydı kaynakta yok')+'; eksik sayı vermemek için kulüplerin toplam şampiyonlukları yazılmadı.</p>':'')+(h.archive?'<p class="ds-src">Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.</p>':from.length?'<p class="ds-src">Kaynak: '+esc(from.join(', '))+(from.includes('Wikidata')?' (CC0)':'')+'</p>':'')+'</div>';
 }
 /* ARC-END */
 /* LG-BEGIN ---------- Madde 23/1 (23 Ara): lig ve kupa ekranı ----------
@@ -7727,7 +7734,7 @@ function lgChampions(my){
   const list=(my.history&&Array.isArray(my.history.seasons)?my.history.seasons:[]);if(!list.length)return '';const crest=lgCrestOf(my);
   const one=e=>{const c=e.champions&&e.champions.length>1?e.champions.filter(x=>x.name).slice(-1)[0]:e.vacant?null:e.champion;return c&&c.name?'<div>'+crest(c.logo,c.name)+'<span>'+esc(lgClub(c.name))+'</span><small>'+esc(e.season||leagueSeasonText(my.code,e.year))+'</small></div>':''};
   const top=arcTitles(list),old=String(list[list.length-1].season||list[list.length-1].year);
-  return dsCard('Şampiyonlar','Tarihçe','<div class="ds-strip">'+list.slice(0,6).map(one).join('')+'</div>'+(list.length>=10&&top.length?'<div class="ds-tops"><small>En çok kazananlar ('+esc(old)+' – bugün)</small>'+top.slice(0,3).map(c=>'<span>'+crest(c.logo,c.name)+'<b>'+esc(lgClub(c.name))+'</b><strong>'+c.n+'</strong></span>').join('')+'</div>':''),'data-ltab="tarihce"');
+  return dsCard('Şampiyonlar','Tarihçe','<div class="ds-strip">'+list.slice(0,6).map(one).join('')+'</div>'+(list.length>=10&&top.length&&!arcGaps(my,list).length?'<div class="ds-tops"><small>En çok kazananlar ('+esc(old)+' – bugün)</small>'+top.slice(0,3).map(c=>'<span>'+crest(c.logo,c.name)+'<b>'+esc(lgClub(c.name))+'</b><strong>'+c.n+'</strong></span>').join('')+'</div>':''),'data-ltab="tarihce"');
 }
 // Başlık: arma beyaz zeminde (koyu temada siyah logolar kaybolmaz), ad, ülke ve düzey; sağda takip ve sezon
 const LG_CLUBS=/^(?:uefa\.(?:champions|europa|super_cup|wchampions|w\.europa)|fifa\.(?:cwc|intercontinental|w\.champions_cup)|conmebol\.(?:libertadores|sudamericana|recopa)|concacaf\.(?:champions|leagues\.cup|central\.american\.cup|w\.champions_cup)|afc\.(?:champions|cup(?:_qual)?$)|caf\.(?:champions(?:_|$)|confed)|global\.(?:club_challenge|u20\.intercontinental))/;

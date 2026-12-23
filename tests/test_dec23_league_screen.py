@@ -104,11 +104,17 @@ class LeagueScreenTests(unittest.TestCase):
         self.assertEqual(c["credit"], "Kaynak: Wikipedia – 2026–27 Turkish Cup (23 Aralık 2026, CC BY-SA 4.0)")
         self.assertEqual((c["first"], c["seg"], c["stats"]), (["maclar", "1. Tur", 20], ["Turlar", "Takım"], "Kupa ortalamaları 119 maç"))
 
+    def test_title_counts_need_a_complete_list(self):
+        # Türkiye Kupası listesinde sezonlar eksik: kulüplerin toplam kupası yanlış çıkacağı için yazılmaz, nedeni söylenir
+        ranking, note, seasons = self.r["cup"]["hist"]
+        self.assertEqual((ranking, seasons), ([], 20))
+        self.assertRegex(note[0], r"^\d+ sezonun kaydı kaynakta yok; eksik sayı vermemek için kulüplerin toplam şampiyonlukları yazılmadı\.$")
+
     def test_stages_undated_results_and_tournaments_without_an_edition(self):
         self.assertEqual(self.r["uru"], ["2026", ["Apertura", "Intermedio", "Intermedio Finali", "Clausura", "Şampiyonluk Yarı Finali", "Şampiyonluk Finali"], "Şampiyonluk Finali", "Şampiyonluk Finali"])
         self.assertEqual(self.r["est"][:4], ["ozet,maclar,puan,istat,tarihce,medya,ozetler", "2026", ["Takım", "Çizelge"], 10])
         self.assertEqual(self.r["ger"], ["Almanya · Kadınlar 1. düzey lig", "Kaynak: OpenLigaDB (ODbL)"])
-        self.assertEqual(self.r["cwc"], [2025, "2025", "Kulüpler turnuvası", "Final"])
+        self.assertEqual(self.r["cwc"], [2025, "2025", "Dünya · Kulüpler turnuvası", "Final"])
 
     def test_slow_failing_and_live_answers(self):
         s = self.s
@@ -116,6 +122,7 @@ class LeagueScreenTests(unittest.TestCase):
         self.assertTrue(s["same"])  # yeniden çizimde armalar yeniden yüklenmez
         self.assertEqual(s["hist"], [0, True, True])  # yanıt vermeyen tarihçe için art arda istek gönderilmez, düğme yeniden dener
         self.assertEqual(s["down"], ["Lig bilgisi alınamadı", "FCI Levadia"])
+        self.assertEqual(s["land"], ["Türkiye · Ulusal kupa", True])
         self.assertEqual(s["live"], ["63", "2 1"])
         self.assertEqual(s["errors"], [])
 

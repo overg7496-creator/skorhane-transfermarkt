@@ -34,6 +34,8 @@ globalThis.fetch = async (u) => {
   if (u.includes('wikidata.org/w/api.php')) { const t = new URL(u).searchParams.get('titles'); return new Response(JSON.stringify({ entities: qids[t] ? { [qids[t]]: { id: qids[t] } } : { '-1': {} } })); }
   if (u.startsWith('https://query.wikidata.org/sparql')) { wdqsCalls++; const q = decodeURIComponent(u); const id = (q.match(/wd:(Q\d+)/) || [])[1]; if (id === 'Q210836') return new Response('timeout', { status: 504 }); if (id === 'Q2386334' && failFirstKor) { failFirstKor = false; return new Response('busy', { status: 429 }); } return new Response(JSON.stringify({ results: { bindings: wdq[id] || [] } })); }
   if (u.includes('espn.com')) espn++;
+  // Tek tablolu puan durumu: Uruguay'da yıllık tablonun lideri şampiyon değildir (final oynanır), Japonya'da şampiyondur.
+  { const t = u.match(/\/(uru|jpn)\.1\/standings\?season=(202[345])$/); if (t) return new Response(JSON.stringify({ children: [{ standings: { entries: ['Birinci', 'İkinci', 'Üçüncü'].map((n, i) => ({ team: { id: String(i + 1), displayName: n + ' ' + t[1] }, stats: [{ name: 'rank', value: i + 1 }, { name: 'points', value: 60 - i }] })) } }] })); }
   return new Response('{}', { status: 404 });
 };
 const w = await import(f);
@@ -48,6 +50,7 @@ out.espnKor = espn;
 out.wdqsCalls = wdqsCalls;
 out.isl = pick(await w.leagueHistoryData(env, 'isl.1'));
 out.apiCalls = apiCalls;
+out.table = ['uru.1', 'jpn.1'].map(async c => pick(await w.leagueHistoryData(env, c)).rows.map(r => [r[0], r[2], r[3]])); out.table = await Promise.all(out.table);
 out.ger = pick(await w.leagueHistoryData(env, 'ger.1'));
 out.sparqlSelectsTm = /SELECT[^{]*\?tm \?tm2/.test(fs.readFileSync(process.argv[2], 'utf8'));
 out.names = [['Wisla Kraków', 'Wisła Kraków'], ['1.FC Nuremberg', '1. FC Nürnberg (football)'], ['Maccabi Haifa', 'Maccabi Hayfa FC'], ['Hapoel Beer Sheva', "Hapoel Be'er Sheva FC"], ['FC Lugano', 'Grasshopper Club Zürich'], ['Racing Club de France', 'Stade de Reims'], ['FC Bayern Munich', 'FC Bayern Münih'], ['SK Slavia Prague', 'SK Slavia Prag']].map(([a, c]) => w.leagueHistorySameName(a, c));
