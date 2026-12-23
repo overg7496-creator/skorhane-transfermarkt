@@ -66,7 +66,7 @@ const men = [[H, P.home], [A, P.away]].flatMap(([t, s]) => [...s.starters, ...s.
 const others = [["p_kadin1", "Luis Suárez", "t_kadin1", 9], ["p_genc01", "João Simões", "t_genc01", 8], ["p_genc02", "Eduardo Quaresma", "t_genc01", 72], ["p_genc03", "Flávio Gonçalves", "t_genc01", 58], ["p_adas01", "João Carvalho", H, 40], ["p_soyad1", "Marco Lima", A, 88]];
 const fill = (skip = new Set()) => { const s = stores["pitch-2026"] ||= store(), hub = { sql: s.sql, ctx }; T.stInit(hub); const list = [...men.filter(m => !skip.has(m[0])), ...others], teams = Object.fromEntries([...new Set(list.map(m => m[2]))].map(t => [t, [t, ""]]));
   const players = list.map(([pid, name, t, num]) => { const r = []; r[T.SP.pid] = pid; r[T.SP.name] = name; r[T.SP.teams] = [t]; r[T.SP.num] = num; r[T.SP.last] = "2026-12-14"; r[T.SP.pos] = name === "Pedro Lima" ? { RB: 5, RWB: 2 } : {}; r[T.SP.broad] = name === "Zeno Debast" ? { DF: 3 } : {}; return r; });
-  s.db.prepare("INSERT OR REPLACE INTO pl VALUES('por.1','Liga Portugal','2026/2027',0,0,1,150,0,1,1,1,0,0,'','','',?)").run(JSON.stringify({ teams, m: [] }));
+  s.db.prepare("INSERT OR REPLACE INTO pl(code,name,season,upd,nxt,done,stored,none,ver,tver,tat,nag,want,err,fail,have,list) VALUES('por.1','Liga Portugal','2026/2027',0,0,1,150,0,1,1,1,0,0,'','','',?)").run(JSON.stringify({ teams, m: [] }));
   s.db.prepare("INSERT OR REPLACE INTO pt VALUES('por.1',?)").run(JSON.stringify({ players, teams: [], mids: [], refs: [], n: 150, at: 1 }));
   s.db.prepare("INSERT OR REPLACE INTO px VALUES('por.1',?)").run(JSON.stringify(Object.fromEntries(list.filter(m => m[0] !== "p_0sWTAm").map(m => [m[0], key(m[0])])))); };
 

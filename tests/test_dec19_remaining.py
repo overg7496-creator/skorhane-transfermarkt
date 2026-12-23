@@ -195,12 +195,12 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
         self.assertEqual(r["late"], 15)
         self.assertEqual(r["incomplete"], 20)
 
-    def test_referee_stats_is_honest_200_without_network(self):
+    def test_referee_stats_never_asks_api_football(self):
+        # 23 Ara (madde 22): istatistik kendi maç kayıtlarımızdan gelir (test_dec23_referees.py); API-Football'a giden eski yol silindi
+        self.assertNotIn("apiFootballRefereeStats", self.src)
+        self.assertNotIn("ücretsiz ve izinli bir kaynak yok; bu veri", self.src)
         start = self.src.index('p === "/referee-stats"')
-        body = self.src[start:start + 900]
-        self.assertNotIn("apiFootballRefereeStats", body)
-        self.assertIn("available:false", body)
-        self.assertIn("ücretsiz ve izinli bir kaynak yok", body)
+        self.assertIn("refereeStats(env,", self.src[start:start + 1400])
 
     def test_shared_cache_policy(self):
         js = textwrap.dedent("""
