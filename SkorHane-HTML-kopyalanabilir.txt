@@ -2923,8 +2923,12 @@ function hideSheet(){
 }
 function renderCur(){if(!cur)return;if(cur.kind==='menu'){renderMenu();return}if(cur.kind==='team')renderTeam();else if(cur.kind==='match')renderMatch();else if(cur.kind==='st')renderSt();else if(cur.kind==='league')renderLeague();else if(cur.kind==='search')renderSearch();else if(cur.kind==='player')renderPlayer();else if(cur.kind==='scout')renderScouting();else if(cur.kind==='lslist')renderLsList();else if(cur.kind==='archive')renderArchive();else if(cur.kind==='hub')renderHub();else if(cur.kind==='referee')renderRefereeProfile();else if(cur.kind==='bbteam')renderBbTeam();else if(cur.kind==='bbplayer')renderBbPlayer();else if(cur.kind==='bbmatch')renderBbMatch()}
 // Önceki sayfaya dönünce o sayfadaki kaydırma konumu geri yüklenir (oyuncu listesindeki yer korunur).
-function goPrev(){stopPitchLiveStream(cur);cur=cur.prev;renderCur();const y=Number(cur&&cur._scroll)||0;const sh=$('#sheet');sh.scrollTop=y;requestAnimationFrame(()=>{if(sh.scrollTop!==y)sh.scrollTop=y});setTimeout(()=>{if(cur&&Math.abs(sh.scrollTop-y)>4&&sh.scrollHeight>y)sh.scrollTop=y},250)}
+// Geç düzeltme yalnız kendi ekranında çalışır: arka arkaya iki kez geri basılınca ilk geri dönüşün sayacı ikinci ekranı yanlış yere kaydırıyordu.
+function goPrev(){stopPitchLiveStream(cur);cur=cur.prev;renderCur();const my=cur,y=Number(my&&my._scroll)||0,sh=$('#sheet');sh.scrollTop=y;requestAnimationFrame(()=>{if(cur===my&&sh.scrollTop!==y)sh.scrollTop=y});setTimeout(()=>{if(my&&cur===my&&Math.abs(sh.scrollTop-y)>4&&sh.scrollHeight>y)sh.scrollTop=y},250)}
 try{document.getElementById('sheet').addEventListener('scroll',function(){if(cur)cur._scroll=this.scrollTop},{passive:true})}catch(_){}
+// 'scroll' olayı bir sonraki karede gelir: kaydırmanın hemen ardından dokunulursa yer yeni ekrana yazılıyordu ve geri dönüşte kayboluyordu.
+// Dokunuş işlenmeden önce o anki yer kaydedilir (bütün alt ekranlar için).
+document.addEventListener('click',()=>{const s=cur&&document.getElementById('sheet');if(s)cur._scroll=s.scrollTop},true);
 /* Geri tuşu (Android APK WebView / Capacitor / Cordova / tarayıcı) — Denetim 4.
    Model: geçmişte her zaman yalnız iki girdi tutulur: E (başlangıç) ve üstünde tek bir G (koruma).
    Sistem geri tuşu G'yi tüketir → popstate → en üstteki katman kapatılır → G yeniden eklenir.

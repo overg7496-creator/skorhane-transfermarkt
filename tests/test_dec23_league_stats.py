@@ -32,7 +32,7 @@ class LeagueStatsScreenTests(unittest.TestCase):
     def test_statistics_are_requested_with_the_league_not_with_the_tab(self):
         for r in self.sizes:
             self.assertEqual(r["early"], [1, "ozet"])                 # sekme açılmadan istendi
-            self.assertLess(r["tabMs"], 1200)                         # sekme dokunuşu ağ beklemez (yerelde ~0,1 sn)
+            self.assertEqual(r["tab"][0], 12)                         # sekme dokunuşuyla aynı işlemde çizilir, ağ beklenmez (yerelde 30–50 ms)
             self.assertEqual(r["again"], 0)                           # liste, oyuncu ve geri dönüş yeni istek üretmez
 
     def test_values_come_from_the_answer(self):
