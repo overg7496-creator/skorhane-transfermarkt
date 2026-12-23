@@ -7403,7 +7403,8 @@ async function loadPitchWeekTeam(my,weekKey){
   const fixtures=my.pitchFixtures&&my.pitchFixtures.length?my.pitchFixtures:(my.data&&my.data.fixtures||[]),model=fixtureWeekModel(fixtures);
   const selected=fixtures.filter(match=>fixtureWeekKey(match,model)===key);
   const dateKeys=[...new Set(selected.map(match=>{const d=new Date(match&&match.fixture&&match.fixture.date||'');return Number.isNaN(d.getTime())?'':d.toISOString().slice(0,10)}).filter(Boolean))];
-  const requestWeek=key.startsWith('round:')&&dateKeys.length?key+'|dates:'+dateKeys.join(','):key;
+  // Sunucu hafta anahtarını sıra numarasız bekler; maç kimlikleri de yollanır ki komşu haftanın aynı takvim haftasındaki maçları karışmasın.
+  const requestWeek=(key.startsWith('round:')&&dateKeys.length?key+'|dates:'+dateKeys.join(','):key).replace(/^(week:[\d,-]+):\d+$/,'$1'),ids=[...new Set(selected.map(match=>String(match.fixture&&match.fixture.id||'').replace(/^p:/,'')).filter(id=>/^m_[A-Za-z0-9]+$/.test(id)))].slice(0,60);
   my.pitchWeekTeamRequest=(my.pitchWeekTeamRequest||0)+1;const request=my.pitchWeekTeamRequest;
   my.pitchWeekTeamLoading=true;my.pitchWeekTeamError='';my.pitchWeekTeamKey=key;renderLeague();
   try{
@@ -7411,7 +7412,7 @@ async function loadPitchWeekTeam(my,weekKey){
     for(let attempt=0;attempt<3;attempt++){
       try{
         const refresh=my.pitchStatsRefresh?'&refresh='+encodeURIComponent(my.pitchStatsRefresh):'';
-        result=await api('/pitch-week-team?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&week='+encodeURIComponent(requestWeek)+refresh,60000);
+        result=await api('/pitch-week-team?code='+encodeURIComponent(my.code)+'&season='+encodeURIComponent(season)+'&week='+encodeURIComponent(requestWeek)+(ids.length?'&ids='+ids.join(','):'')+refresh,60000);
         if(Number(result&&result.failedMatches)>0){lastError=new Error(Number(result.failedMatches)+' maçın haftalık oyuncu verisi alınamadı.');if(attempt<2){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}}
         else break;
       }catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));}
