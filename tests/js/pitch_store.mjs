@@ -83,8 +83,8 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
 }
 // 3) Doldurma: her maç bir kez, çağrı başına 50 alt istek sınırının altında, toplam = çift sayım yok
 {
-  // Her ligde 9 kopya maç: farklı kimlik ve gün
-  for (const [code] of LEAGUES) { const l = net.lists[code], b = FX[code].matches[0]; for (let i = 1; i <= 8; i++) l.seasons['2026'].push({ ...b, id: b.id + '~' + i, time_utc: '2026-09-' + String(i).padStart(2, '0') + 'T19:00:00Z', date: '2026-09-' + String(i).padStart(2, '0') }); l.seasons['2026'].push({ ...b, id: b.id + '~next', time_utc: '2027-03-01T19:00:00Z', date: '2027-03-01', status: 'not_started', score_home: null, score_away: null }); }
+  // Her ligde 9 kopya maç: farklı kimlik, iki gün arayla (aynı iki takımın 36 saat içindeki iki kaydı mükerrer sayılır)
+  for (const [code] of LEAGUES) { const l = net.lists[code], b = FX[code].matches[0]; for (let i = 1; i <= 8; i++) l.seasons['2026'].push({ ...b, id: b.id + '~' + i, time_utc: '2026-07-' + String(2 * i - 1).padStart(2, '0') + 'T19:00:00Z', date: '2026-07-' + String(2 * i - 1).padStart(2, '0') }); l.seasons['2026'].push({ ...b, id: b.id + '~next', time_utc: '2027-03-01T19:00:00Z', date: '2027-03-01', status: 'not_started', score_home: null, score_away: null }); }
   net.meta = ''; const eng = FX['eng.1'].matches[0], sx = FX['eng.1'].data[eng.id]['/lineups'].home.starters;
   net.meta = ['p_x|1|2000-01-01|1|CF|Türkiye|right|180', ...sx.map((s, i) => [s.player_id || s.id, 1000 + i, '200' + (i % 8) + '-05-05', 1e6 * (i + 1), i === 9 ? 'CF' : 'CM', 'İngiltere', 'right', 180].join('|'))].join('\n');
   net.official = { 'tur.1': { [FX['tur.1'].matches[0].id]: { [FX['tur.1'].data[FX['tur.1'].matches[0].id]['/lineups'].home.starters[0].player_id]: 9.1 } } };
@@ -108,7 +108,7 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
   const table = await call({ op: 'teamTable', code: 'eng.1' }), ars = table.find(t => t.name === 'Arsenal'), season = await call({ op: 'teamSeason', code: 'eng.1', team: 'Arsenal' }), tp = await call({ op: 'teamPlayers', code: 'eng.1', team: 'Arsenal' });
   out.team = { ars: ars && [ars.matches, ars.goals_pm, ars.conceded_pm, ars.points_pm, ars.clean_sheet_pct, ars.shots_pm, ars.xg_pm, ars.xga_pm, ars.pass_acc, ars.possession, ars.ppda != null], season: [season.matches, season.wins, season.draws, season.losses, season.goalsFor, season.goalsAgainst, season.points, season.home.matches, season.away.matches, season.form.join('')], keys: Object.keys(season).sort(), players: [tp.totalMatches, tp.leagueMatchCount, tp.players.length, tp.team.form.length], pkeys: Object.keys(tp.players[0]).sort(), sumGoals: tp.players.reduce((s, p) => s + p.goals, 0) };
   const pid = FX['eng.1'].data[FX['eng.1'].matches[0].id]['/players'].players.find(p => /Saka/.test(p.player.name)).player.id;
-  const any = await call({ op: 'playerAny', pid, name: '', limit: 4 }), byName = await call({ op: 'playerAny', pid: '', name: 'bukayo saka', limit: 60 }), car = await call({ op: 'career', pid }), week = await call({ op: 'week', code: 'eng.1', dates: ['2026-09-03'] }), last = await call({ op: 'lastLines', code: 'eng.1', team: 'Arsenal', before: '2026-09-05', limit: 3 }), roster = await call({ op: 'teamRoster', team: 'Arsenal' }), names = await call({ op: 'teamNames', code: 'eng.1' }), refs = await call({ op: 'refs', code: 'eng.1' }), fx = await call({ op: 'fixtures', code: 'eng.1' });
+  const any = await call({ op: 'playerAny', pid, name: '', limit: 4 }), byName = await call({ op: 'playerAny', pid: '', name: 'bukayo saka', limit: 60 }), car = await call({ op: 'career', pid }), week = await call({ op: 'week', code: 'eng.1', dates: ['2026-07-03'] }), last = await call({ op: 'lastLines', code: 'eng.1', team: 'Arsenal', before: '2026-07-08', limit: 3 }), roster = await call({ op: 'teamRoster', team: 'Arsenal' }), names = await call({ op: 'teamNames', code: 'eng.1' }), refs = await call({ op: 'refs', code: 'eng.1' }), fx = await call({ op: 'fixtures', code: 'eng.1' });
   out.read = { any: any.map(r => r.played_at), anyKeys: Object.keys(any[0]).sort(), est: any[0].line[7] > 0 && any[0].line[6] == null, byName: byName.length, career: car.map(c => [c.code, c.apps, c.totals.g, c.totals.min]), week: [week.length, week[0].lines.length > 20, week[0].home.name, week[0].score], last: last.map(r => r.played_at), roster: [roster.team, roster.matches, roster.players.length > 15, roster.players.every(p => p.apps <= 9)], names: names.length, refs: refs.map(r => [r[0], r[1]]).sort(), fixtures: [fx.m.length, fx.m.filter(m => m[7] === 0).length, fx.season] };
 }
 // 6) Keşif sorgusu: 5 lig tek istekte; süzgeçler; hepsi hazır
@@ -151,7 +151,7 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
 {
   const rpc0 = net.rpc.length, a = await T.pitchDb(env, 'sk_pitch_leaders', { p_code: 'eng.1', p_year: Y, p_metric: 'goals', p_top: 5 }), usedOld = net.rpc.slice(rpc0).filter(x => x[0] === 'sk_pitch_leaders').length;
   net.old = { sk_pitch_leaders: { matches: 500, rows: [{ rank: 1, player: 'Eski' }] } };
-  const l = net.lists['eng.1'].seasons['2026']; for (let i = 0; i < 30; i++) l.push({ ...FX['eng.1'].matches[0], id: 'm_none~' + i, time_utc: '2026-10-0' + (i % 9 + 1) + 'T19:00:00Z', date: '2026-10-01' });
+  const l = net.lists['eng.1'].seasons['2026']; for (let i = 0; i < 30; i++) l.push({ ...FX['eng.1'].matches[0], id: 'm_none~' + i, time_utc: new Date(Date.UTC(2026, 9, 1 + 2 * i, 19)).toISOString(), date: new Date(Date.UTC(2026, 9, 1 + 2 * i)).toISOString().slice(0, 10) });
   shift += 13 * 3600e3; await call({ op: 'fill' }); // yalnız listeler
   const b = await T.pitchDb(env, 'sk_pitch_leaders', { p_code: 'eng.1', p_year: Y, p_metric: 'goals', p_top: 5 }), c = await T.pitchDb(env, 'sk_pitch_leaders', { p_code: 'lva.1', p_year: Y, p_metric: 'goals', p_top: 5 });
   const pm = await T.pitchStorePlayerMatches(env, FX['eng.1'].data[FX['eng.1'].matches[0].id]['/players'].players.find(p => /Saka/.test(p.player.name)).player.id, 'Bukayo Saka', 'eng.1', Y, 5);
@@ -171,7 +171,7 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
 }
 // 13) Sağlayıcı hız sınırı (429): doldurma durur, maç "başarısız" sayılmaz, süre dolunca kaldığı yerden biter. Çağrılar arasında aralık vardır.
 {
-  const l = net.lists['bra.1'].seasons['2026'], b = FX['bra.1'].matches[0]; for (let i = 0; i < 9; i++) l.push({ ...b, id: b.id + '~hiz' + i, time_utc: '2026-11-0' + (i + 1) + 'T19:00:00Z', date: '2026-11-0' + (i + 1) });
+  const l = net.lists['bra.1'].seasons['2026'], b = FX['bra.1'].matches[0]; for (let i = 0; i < 9; i++) l.push({ ...b, id: b.id + '~hiz' + i, time_utc: '2026-11-' + String(2 * i + 1).padStart(2, '0') + 'T19:00:00Z', date: '2026-11-' + String(2 * i + 1).padStart(2, '0') });
   shift += 13 * 3600e3; T.PITCH_BREAKER.until = 0; T.MEM.clear(); await call({ op: 'fill' }); // önce listeler okunur
   for (let i = 0; i < 6 && (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'bra.1').missing < 9; i++) await call({ op: 'fill' });
   net.limit = 10; const n = net.pitch, a = await T.storePump(env), mine = a.filter(x => x[0] === Y), mid = (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'bra.1'), used = net.pitch - n;

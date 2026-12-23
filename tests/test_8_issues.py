@@ -327,8 +327,8 @@ class StaticContractTests(unittest.TestCase):
     def test_cron_budget_and_swr(self):
         w = WORKER.read_text(encoding="utf-8")
         self.assertIn("used() > BUDGET - 8", w)
-        self.assertIn('cachedPersistSWR(env, "league:v10:"', w)
-        self.assertIn('cachedPersistSWR(env,"pitch:team-standings:v12:"', w)
+        self.assertIn('cachedPersistSWR(env, "league:v11:"', w)
+        self.assertIn('cachedPersistSWR(env,"pitch:team-standings:v13:"', w)
         self.assertIn("attachNationalCareer(env, tmId, body)", w)
         self.assertIn("await crossCheckStaleLive(env, out, date);", w)
         self.assertIn('"X-Subrequests"', w)

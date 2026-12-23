@@ -56,7 +56,7 @@ const get = async p => { const r = await W.fetch(new Request("https://skor.examp
 const settle = async () => { for (let i = 0; i < tasks.length; i++) await Promise.resolve(tasks[i]).catch(() => {}); tasks.length = 0; };
 const sleep = () => { for (const k in objects) delete objects[k]; T.MEM.clear(); }, wipe = () => { sleep(); for (const k in stores) delete stores[k]; Object.assign(T.PITCH_BREAKER, { until: 0, fails: [] }); }; // saat geri alındığı için kesici de sıfırlanır
 // Dakikalık görev: her dakika nesneler uyumuş olabilir (gerçekte ~10 sn sonra uyurlar)
-const minutes = async (n, each) => { for (let i = 0; i < n; i++) { T.MEM.clear(); await T.boardPump(env); await settle(); if (each) await each(i); tick(60e3); if (i % 3 === 2) sleep(); } };
+const minutes = async (n, each) => { for (let i = 0; i < n; i++) { T.MEM.clear(); await T.boardPump(env); await settle(); if (each) await each(i); tick(60e3); if (i % 3 === 2) sleep(); } }; // yayın anları :22 ve sonrası; dakikalar :02'de başlar (saat gerçek zamanla da ilerler, yavaş makinede 2 saniyelik pay yetmiyordu)
 const lineupCalls = (l = net.calls) => ({ closed: l.filter(c => /^(?:site\.web|sports\.core)\./.test(c[1])).length, espn: l.filter(c => /\/summary\?/.test(c[2])).length, pitch: l.filter(c => /\/lineups$/.test(c[2])).length });
 const row = async (id, d = D) => (await get("/fixtures?date=" + d + "&part=all")).j.response.find(m => [m.fixture.id, ...(m.alt || [])].includes(id));
 
@@ -71,7 +71,7 @@ const fill = (skip = new Set()) => { const s = stores["pitch-2026"] ||= store(),
   s.db.prepare("INSERT OR REPLACE INTO px VALUES('por.1',?)").run(JSON.stringify(Object.fromEntries(list.filter(m => m[0] !== "p_0sWTAm").map(m => [m[0], key(m[0])])))); };
 
 // 1) Gerçek akış: ESPN kadroyu 19:54'te, PitchAPI 20:09'da yayımlar (22 Ara ölçümü); öteki maçlar da kendi saatinde
-{ setNow("2026-12-22T19:20:20Z"); fill(); pub.espn[REAL] = "2026-12-22T19:54:22Z"; pub.pitch[REALP] = "2026-12-22T20:09:00Z"; pub.espn["401880833"] = "2026-12-22T18:45:00Z"; pub.espn["401928184"] = "2026-12-22T19:31:43Z";
+{ setNow("2026-12-22T19:20:02Z"); fill(); pub.espn[REAL] = "2026-12-22T19:54:22Z"; pub.pitch[REALP] = "2026-12-22T20:09:00Z"; pub.espn["401880833"] = "2026-12-22T18:45:00Z"; pub.espn["401928184"] = "2026-12-22T19:31:43Z";
   const seen = {}; let screen = 0, early = null, ttl = []; await get("/fixtures?date=" + D + "&part=all"); await settle(); const a = net.calls.length, predicted = [];
   await minutes(75, async () => {
     const r = await get("/match-xi?id=e:por.1:" + REAL + "&pid=" + REALP); screen++; if (r.j.found && !seen.app) { seen.app = hm(); seen.src = r.j.src; seen.before = r.j.before; early = r.j; } if (!r.j.found && predicted.length < 3) predicted.push(r.cc);
@@ -86,7 +86,7 @@ const fill = (skip = new Set()) => { const s = stores["pitch-2026"] ||= store(),
   out.identity = { n: all.length, right: all.filter(x => x[1] === x[2]).length, wrong: all.filter(x => x[2] && x[1] !== x[2]), none: all.filter(x => !x[2]).map(x => x[0]), noPhoto: all.filter(x => !x[3]).map(x => x[0]), ownPhoto: all.filter(x => x[3]).every(x => x[3] === T.stImg(key(x[1]))) }; }
 
 // 2) Tahminî kadro asla resmî sayılmaz; ESPN kapalıyken PitchAPI, PitchAPI kapalıyken ESPN yeter; ikisi de kapalıysa bekler
-for (const [name, start, down] of [["pitchOnly", "20:03", ["espn.com"]], ["espnOnly", "19:51", ["pitchapi.dev"]], ["none", "20:08", ["espn.com", "pitchapi.dev"]]]) { wipe(); setNow("2026-12-22T" + start + ":20Z"); if (name !== "espnOnly") pub.espn = {}; if (name === "none") pub.pitch = {}; fill(); await get("/fixtures?date=" + D + "&part=all"); await settle(); let at = "", src = ""; await minutes(1); down.forEach(d => net.down.add(d)); if (name !== "espnOnly") pub.espn[REAL] = "2026-12-22T19:54:22Z"; if (name === "none") pub.pitch[REALP] = "2026-12-22T20:09:00Z";
+for (const [name, start, down] of [["pitchOnly", "20:03", ["espn.com"]], ["espnOnly", "19:51", ["pitchapi.dev"]], ["none", "20:08", ["espn.com", "pitchapi.dev"]]]) { wipe(); setNow("2026-12-22T" + start + ":02Z"); if (name !== "espnOnly") pub.espn = {}; if (name === "none") pub.pitch = {}; fill(); await get("/fixtures?date=" + D + "&part=all"); await settle(); let at = "", src = ""; await minutes(1); down.forEach(d => net.down.add(d)); if (name !== "espnOnly") pub.espn[REAL] = "2026-12-22T19:54:22Z"; if (name === "none") pub.pitch[REALP] = "2026-12-22T20:09:00Z";
   await minutes(name === "none" ? 4 : 8, async () => { const r = await get("/match-xi?id=e:por.1:" + REAL + "&pid=" + REALP); if (r.j.found && !at) { at = hm(); src = r.j.src; } }); net.down.clear(); out[name] = [at, src]; }
 
 // 2b) Kaynak isteği reddederse (HTTP 403) kadro uydurulmaz; hata izlemede ve /lineup-status ucunda adıyla görünür, kaynak açılınca kadro o dakika gelir
