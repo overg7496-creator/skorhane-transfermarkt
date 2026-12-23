@@ -35,9 +35,8 @@ class PlayerProfileFinalHardeningTests(unittest.TestCase):
     def test_stored_standings_are_normalized_and_kept_by_ui(self):
         self.assertIn("function tmExtractTableRows(payload)", self.worker)
         self.assertIn("clubDirectoryById", self.worker)
-        # Kayıtlı tablo ilk açılışta gösterilir; resmî defterden gelen tablo yüklendikten sonra onu ezemez (23 Aralık)
-        self.assertIn("if(Array.isArray(db.standings)&&db.standings.length&&!(my.pitchStandingsLoaded&&my.data.tables&&my.data.tables.length))my.data.tables=db.standings;", self.html)
-        self.assertIn("db&&Array.isArray(db.standings)&&db.standings.length?db.standings", self.html)
+        # Ekrandaki (resmî defterden gelen) tablo, sonradan gelen /league yanıtıyla ezilmez (23 Aralık)
+        self.assertIn("tables:local.tables&&local.tables.length?local.tables:(j.tables||[])", self.html)
 
     def test_profile_bundle_includes_club_directory_and_live_stats_rollup(self):
         for token in (

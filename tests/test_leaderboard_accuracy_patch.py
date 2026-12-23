@@ -150,8 +150,9 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("dense_rank() over", self.leaderboard_sql)
         self.assertNotIn("from public.tm_team_season_player_stats", self.leaderboard_sql)
         self.assertIn("hasSupabaseLeaderboardData", self.worker)
-        self.assertIn("if(my.tmLeagueDataLoaded!==true)return;", self.html)
-        self.assertIn("my.tmLeagueData.hasSupabaseLeaderboardData===true", self.html)
+        # Madde 9 (23 Ara): lig ekranı donmuş aktarımı beklemez; sıralamalar maç deposundan tek yanıtta gelir
+        self.assertNotIn("/tm-league-data", self.html)
+        self.assertIn("'/league-stats?code='", self.html)
 
     def test_worker_cache_versions_are_bumped_and_copies_match(self):
         self.assertIn('"pf54:"', self.worker)

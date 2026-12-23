@@ -134,6 +134,8 @@ class ScreenTests(unittest.TestCase):
         r = node_json("league_open.js", HTML)
         self.assertEqual(r["after80ms"], "iskelet çizildi")
         self.assertTrue(0 < r["standings_visible_ms"] < 1200, r)
+        self.assertTrue(0 <= r["stats_request_ms"] < 400, r)          # istatistikler öbür bölümleri beklemeden istenir
+        self.assertEqual(r["old_request_ms"], -1)
 
     def test_reels_viewer(self):
         r = node_json("reels_viewer.js", HTML)

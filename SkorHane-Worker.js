@@ -22726,8 +22726,10 @@ const WORKER_DEF = {
         if (!/^[a-z0-9._-]{3,40}$/i.test(code) || !META[code] || !Number.isInteger(year) || year < 2000 || year > seasonStartYear() + 1) return json({ error: "Geçersiz lig veya sezon." }, 400);
         if (own && year < ST_FIRST_YEAR) return json({ code, year, state: "noseason", T: [], P: [], M: {}, K: [], R: [], S: null }, 200, { "Cache-Control": "public, max-age=86400" });
         res = await cachedPersist(env, "league-stats:v1:" + code + ":" + year, async () => {
-          const body = own ? await storeCall(env, year, { op: "leagueStats", code }, 12e3) : await espnLeagueStats(code, year), busy = body.state === "filling" || body.state === "new";
-          return { body: { ...body, source: own ? "PitchAPI" : "ESPN" }, ttl: busy ? 30 : year >= seasonStartYear() ? own ? 300 : 900 : 3500 };
+          const [body, book] = await Promise.all([own ? storeCall(env, year, { op: "leagueStats", code }, 12e3) : espnLeagueStats(code, year), own ? leagueBook(env, code, year) : null]), busy = body.state === "filling" || body.state === "new";
+          // Birden çok aşaması olan ligde (Apertura/Clausura, play-off) toplamlar hepsini kapsar; ekranda aşama başına biten maç sayısı yazılır.
+          const stages = book ? book.K.map((k, i) => [k[0], book.M.filter(m => m[6] === 2 && m[7] === i).length, k[3] ? 1 : 0]).filter(k => k[1]) : [];
+          return { body: { ...body, ...(stages.length > 1 ? { stages } : {}), source: own ? "PitchAPI" : "ESPN" }, ttl: busy ? 30 : year >= seasonStartYear() ? own ? 300 : 900 : 3500 };
         });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
