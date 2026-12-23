@@ -2250,7 +2250,7 @@ async function youtubeVideoMeta(env, ids) {
   }
   return out;
 }
-async function wikidataRefereeProfile(qidIn, nameIn) {
+async function wikidataRefereeProfile(qidIn, nameIn, fits) {
   let qid = String(qidIn || "").toUpperCase().match(/^Q\d+$/) ? String(qidIn).toUpperCase() : "";
   const name = String(nameIn || "").trim().slice(0, 100);
   if (!qid && name) {
@@ -2258,8 +2258,7 @@ async function wikidataRefereeProfile(qidIn, nameIn) {
     // 20 Ara: Wikidata hatası "kayıt bulunamadı" diye 15 dk önbelleğe girmesin; hata olarak döner (istemci tekrar dener).
     const sr = await refereeSearchCached(name);
     if (!sr.ok) throw new Error("Wikidata şu anda yanıt vermiyor");
-    const found = sr.items;
-    const exact = found.filter(x => pitchNorm(x.name) === pitchNorm(name));
+    const found = fits ? sr.items.filter(fits.age) : sr.items, named = found.filter(x => pitchNorm(x.name) === pitchNorm(name)), near = fits && named.length > 1 ? named.filter(fits.land) : [], exact = near.length ? near : named; // aynı adı taşıyanlardan maçın yılında görevde olabilecek yaşta ve hakemin ülkesinden olan
     const pick = exact.length === 1 ? exact[0] : (found.length === 1 && !exact.length && pitchNorm(found[0].name).split(" ").pop() === pitchNorm(name).split(" ").pop() ? found[0] : null);
     if (!pick) return { available: false, name, message: found.length > 1 ? "Bu adla birden fazla hakem bulundu; aramadan doğru kişiyi seçin." : "Bu hakem için Wikidata kaydı bulunamadı." };
     qid = pick.qid;
@@ -2278,7 +2277,7 @@ async function wikidataRefereeProfile(qidIn, nameIn) {
     available: true, qid, name: wdLabel(e), photo: wdImage(wdClaimVal(e, "P18"), 500),
     born: wdDate(wdClaimVal(e, "P569")), died: wdDate(wdClaimVal(e, "P570")), birthPlace: wdLabel(labels[birthPlace]),
     country: wdLabel(labels[sportCountry]) || wdLabel(labels[citizen[0]]), citizenship: citizen.map(id => wdLabel(labels[id])).filter(Boolean),
-    heightCm: wdHeightCm(height),
+    heightCm: wdHeightCm(height), at: new Date().toISOString().slice(0, 10),
     tournaments: tournaments.map(id => wdLabel(labels[id])).filter(Boolean),
     about: about ? about.text : "", aboutLang: about ? about.lang : "", wikiUrl: about ? about.url : "",
     sources: ["Wikidata"].concat(about ? ["Wikipedia (" + about.lang + ")"] : [])
@@ -18080,7 +18079,9 @@ async function stPenFill(hub, env) {
   job.ask.forEach((k, i) => { const r = done[i]; if (r.status === "fulfilled") pens[k] = r.value ?? -1; else if (none(r)) pens[k] = -1; else if (!stop) pens[k] = job.again(k) ? -1 : -2; });
   return { more: !stop, code: job.code, penalties: stPenSave(hub, job.code, pens) };
 }
-// Hakem defterine lig lig maç özeti: yalnız sürümü değişen ligler. Satır: [maç, gün, ev [kimlik, ad, logo], deplasman, gol, gol, hakem, sarı, kırmızı, penaltı, penaltı golü, faul];
+// Maç saati, 2020 başından beri dakika olarak (metin tarihten kısa).
+const ST_T0 = Date.UTC(2020, 0, 1), stMinute = dt => Math.round((Date.parse(dt) - ST_T0) / 60e3) || 0;
+// Hakem defterine lig lig maç özeti: yalnız sürümü değişen ligler. Satır: [maç, saat (dakika), ev [kimlik, ad, logo], deplasman, gol, gol, hakem, sarı, kırmızı, penaltı, penaltı golü, faul];
 // bilinmeyen değer null kalır. Kart sayısı yalnız olay listesi yayımlanmış maçta bilinir (yalnız goller geldiyse bilinmiyor sayılır).
 function stRefDelta(hub, q) {
   const seen = q.seen && typeof q.seen === "object" ? q.seen : {}, max = Math.max(1, Math.min(20, Number(q.max) || 8)), list = []; let left = 0;
@@ -18090,7 +18091,7 @@ function stRefDelta(hub, q) {
     for (const x of hubExec(hub, "SELECT mid,dt,h,a,sh,sa,ref,ts,ev FROM pm WHERE code=?", r.code)) {
       if (!live.has(x.mid)) continue; n++; if (!x.ref) continue;
       const ev = stParse(x.ev, []), ts = stParse(x.ts, null), known = ev.some(e => e[0] === "y" || e[0] === "r" || e[0] === "s"), c = k => ev.filter(e => e[0] === k).length, fl = ts && ts[0] && ts[1] && ts[0][ST_TI.fl] != null && ts[1][ST_TI.fl] != null ? ts[0][ST_TI.fl] + ts[1][ST_TI.fl] : null;
-      rows.push([x.mid, String(x.dt).slice(0, 10), stParse(x.h, []), stParse(x.a, []), x.sh, x.sa, x.ref, known ? c("y") : null, known ? c("r") : null, pens[x.mid] >= 0 ? pens[x.mid] : null, known ? c("p") : null, fl]);
+      rows.push([x.mid, stMinute(x.dt), stParse(x.h, []), stParse(x.a, []), x.sh, x.sa, x.ref, known ? c("y") : null, known ? c("r") : null, pens[x.mid] >= 0 ? pens[x.mid] : null, known ? c("p") : null, fl]);
     }
     list.push({ code: r.code, sig, n, season: r.season, rows });
   }
@@ -19228,21 +19229,22 @@ async function xiDress(env, match, code, ko, ms = 1200, nums = false) {
 // ---------- Hakem defteri (23 Ara 2026, madde 22) ----------
 // Kök neden: hakem istatistiği yalnız API-Football'dan geliyordu; o kaynak sakatlıklara ayrılınca (PR #178) ekranda "ücretsiz ve izinli bir kaynak yok" yazıyordu. Oysa hakem adı, kartlar,
 // penaltı ve faul zaten okuduğumuz maç ayrıntılarında var. Maç deposundaki her biten maç buraya küçük bir satır olarak yazılır (hakem, sarı, kırmızı, verilen penaltı, faul, sonuç, lig, gün):
-// maç başına ~75 bayt, Supabase'e hiç yazılmaz. Lig-sezon bütünüyle yeniden kurulur; bu yüzden hiçbir maç iki kez sayılmaz ve düzeltilen hakem adı eskisinde kalmaz.
+// maç başına ~65 bayt, Supabase'e hiç yazılmaz. Lig-sezon bütünüyle yeniden kurulur; bu yüzden hiçbir maç iki kez sayılmaz ve düzeltilen hakem adı eskisinde kalmaz.
 // Kimlik: kaynak hakemin yalnız adını verir. Kayıt anahtarı "ülke|ad"dır: aynı adı taşıyan iki ülkenin hakemi hiçbir zaman toplanmaz; Avrupa kupaları ve Dünya Kupası ayrı kayıtta durur.
 const RF_OBJ = BD_PREFIX + "ref", RF_IDLE = { until: 0 }, RF_LAST = 15, RF_WORLD = new Set(["uefa", "fifa"]);
 const RF_FAR = new Set("arg bol bra chi col ecu par per ven can mex usa aus chn ind jpn qat ksa kor tha uae egy rsa".split(" ")); // UEFA üyesi olmayan ülkeler: UEFA maçı yönetemez
 const RF_LABEL = { ksa: "Suudi Arabistan", kor: "Güney Kore", rsa: "Güney Afrika", uefa: "Avrupa kupaları", fifa: "Dünya Kupası" };
 const RF_ALIAS = { "suudi arabistan": "ksa", "guney kore": "kor", "birlesik arap emirlikleri": "uae", "guney afrika": "rsa", "guney afrika cumhuriyeti": "rsa", "amerika birlesik devletleri": "usa", "cek cumhuriyeti": "cze", "cin halk cumhuriyeti": "chn", "irlanda cumhuriyeti": "irl", "hollanda kralligi": "ned", "danimarka kralligi": "den", "birlesik krallik": "uk" };
+const rfIso = m => new Date(ST_T0 + m * 60e3).toISOString(), rfDayNo = m => Math.floor((m + 180) / 1440), rfDay = m => m ? new Date(ST_T0 + (m + 180) * 60e3).toISOString().slice(0, 10) : ""; // gün Türkiye saatiyle
 const rfName = name => { const n = pitchNorm(String(name || "").replace(/[þÞ]/g, "th").replace(/[ðÐ]/g, "d")); return n.length < 3 || /^(tbd|tba|unknown|n a)$/.test(n) ? "" : n; };
 function rfLands() { if (!rfLands.memo) { const by = {}, name = {}; for (const c of stCodes()) { const cc = c.split(".")[0]; if (RF_WORLD.has(cc)) continue; by[pitchNorm(META[c][3])] = cc; name[cc] = RF_LABEL[cc] || META[c][3]; } rfLands.memo = { by: { ...by, ...RF_ALIAS }, name: { ...name, ...RF_LABEL } }; } return rfLands.memo; }
 const rfLand = v => { const k = pitchNorm(siteCountry(v)); return k ? rfLands().by[k] || "?" : ""; }, rfCountry = cc => rfLands().name[cc] || "";
 function rfDb(hub) {
   if (!hub.rfOn) {
-    hub.sql.exec("CREATE TABLE IF NOT EXISTS rf (k TEXT PRIMARY KEY, b TEXT NOT NULL) WITHOUT ROWID"); // "ülke|ad": { "lig:sezon": [[maç, gün, ev, deplasman, gol, gol, sarı, kırmızı, penaltı, penaltı golü, faul]] }
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS rf (k TEXT PRIMARY KEY, b TEXT NOT NULL) WITHOUT ROWID"); // "ülke|ad": { "lig:sezon": [[maç, saat, ev, deplasman, gol, gol, sarı, kırmızı, penaltı, penaltı golü, faul]] }
     hub.sql.exec("CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, sig TEXT NOT NULL, at INTEGER NOT NULL, b TEXT NOT NULL) WITHOUT ROWID"); // "lig:sezon": { n: biten maç, s: sezon adı, k: hakem anahtarları, t: lig toplamı }
     hub.sql.exec("CREATE TABLE IF NOT EXISTS rt (id TEXT PRIMARY KEY, name TEXT NOT NULL, logo TEXT NOT NULL) WITHOUT ROWID"); // takım adı ve logosu
-    hub.sql.exec("CREATE TABLE IF NOT EXISTS rn (k TEXT PRIMARY KEY, b TEXT NOT NULL) WITHOUT ROWID"); // tek satır, ad listesi: { "ülke|ad": [görünen ad, maç, son gün, aynı gün birden çok maç] }
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS rn (k TEXT PRIMARY KEY, b TEXT NOT NULL) WITHOUT ROWID"); // tek satır, ad listesi: { "ülke|ad": [görünen ad, maç, son maç, aynı gün birden çok maç] }
     hub.rfOn = true;
   }
   return (q, ...b) => hubExec(hub, q, ...b);
@@ -19254,32 +19256,32 @@ function rfBy(hub) {
   for (const [k, v] of Object.entries(rfIndex(hub))) { const i = k.indexOf("|"), cc = k.slice(0, i), n = k.slice(i + 1); if (!names.has(n)) names.set(n, new Map()); names.get(n).set(cc, v[1]); if (!lands.has(cc)) lands.set(cc, []); lands.get(cc).push(n); }
   return hub.rfMap = { names, lands };
 }
-// Toplam: [maç, kartı bilinen, sarı, kırmızı, penaltısı bilinen, penaltı, penaltı golü, faulü bilinen, faul, sonucu bilinen, ev, beraberlik, deplasman, ilk gün, son gün]
+// Toplam: [maç, kartı bilinen, sarı, kırmızı, penaltısı bilinen, penaltı, penaltı golü, faulü bilinen, faul, sonucu bilinen, ev, beraberlik, deplasman, ilk maç, son maç]
 function rfSum(rows) {
-  const t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", ""];
-  for (const [, day, , , hs, as, y, r, pk, pg, fl] of rows) {
+  const t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const [, at, , , hs, as, y, r, pk, pg, fl] of rows) {
     t[0]++; if (y != null) { t[1]++; t[2] += y; t[3] += r || 0; t[6] += pg || 0; } if (pk != null) { t[4]++; t[5] += pk; } if (fl != null) { t[7]++; t[8] += fl; }
-    if (hs != null && as != null) { t[9]++; t[hs > as ? 10 : hs === as ? 11 : 12]++; } if (!t[13] || day < t[13]) t[13] = day; if (day > t[14]) t[14] = day;
+    if (hs != null && as != null) { t[9]++; t[hs > as ? 10 : hs === as ? 11 : 12]++; } if (!t[13] || at < t[13]) t[13] = at; if (at > t[14]) t[14] = at;
   }
   return t;
 }
 // Bir lig-sezonu yazar; yalnız değişen hakemlerin satırı yazılır.
 function rfApply(hub, year, x) {
   const db = rfDb(hub), idx = rfIndex(hub), id = x.code + ":" + year, cc = x.code.split(".")[0], old = stParse((db("SELECT b FROM rl WHERE k=?", id)[0] || {}).b, {}), by = new Map(), teams = new Map(); let wrote = 1;
-  for (const [mid, day, h, a, hs, as, ref, ...v] of x.rows) {
+  for (const [mid, at, h, a, hs, as, ref, ...v] of x.rows) {
     const n = rfName(ref), k = cc + "|" + n; if (!n || !h[0] || !a[0]) continue; for (const t of [h, a]) teams.set(String(t[0]), [String(t[1] || ""), String(t[2] || "")]);
-    if (!by.has(k)) by.set(k, { name: ref, day, m: [] }); const g = by.get(k); if (day >= g.day) { g.day = day; g.name = ref; } g.m.push([mid, day, h[0], a[0], hs, as, ...v]);
+    if (!by.has(k)) by.set(k, { name: ref, at, m: [] }); const g = by.get(k); if (at >= g.at) { g.at = at; g.name = ref; } g.m.push([mid, at, h[0], a[0], hs, as, ...v]);
   }
   const ids = [...teams.keys()], known = new Map();
   for (let i = 0; i < ids.length; i += 80) for (const r of db("SELECT id,name,logo FROM rt WHERE id IN (" + ids.slice(i, i + 80).map(() => "?").join() + ")", ...ids.slice(i, i + 80))) known.set(r.id, r);
   for (const [t, [name, logo]] of teams) { const k = known.get(t); if (!k || name && k.name !== name || logo && k.logo !== logo) { db("INSERT INTO rt(id,name,logo) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,logo=excluded.logo", t, name || k && k.name || "", logo || k && k.logo || ""); wrote++; } }
   for (const k of new Set([...(old.k || []), ...by.keys()])) {
-    const cur = stParse((db("SELECT b FROM rf WHERE k=?", k)[0] || {}).b, {}), g = by.get(k), next = g ? g.m.sort((p, q) => p[1] < q[1] ? -1 : p[1] > q[1] ? 1 : p[0] < q[0] ? -1 : 1) : null;
+    const cur = stParse((db("SELECT b FROM rf WHERE k=?", k)[0] || {}).b, {}), g = by.get(k), next = g ? g.m.sort((p, q) => p[1] - q[1] || (p[0] < q[0] ? -1 : 1)) : null;
     if (JSON.stringify(cur[id] || null) === JSON.stringify(next)) continue; if (next) cur[id] = next; else delete cur[id];
     const all = Object.values(cur).flat(); wrote++;
     if (!all.length) { db("DELETE FROM rf WHERE k=?", k); delete idx[k]; continue; }
-    const last = all.reduce((d, m) => m[1] > d ? m[1] : d, ""), days = new Set(all.map(m => m[1]));
-    idx[k] = [g && (!idx[k] || g.day >= idx[k][2]) ? g.name : idx[k] && idx[k][0] || g && g.name || "", all.length, last, all.length - days.size];
+    const last = all.reduce((d, m) => Math.max(d, m[1]), 0), days = new Set(all.map(m => rfDayNo(m[1])));
+    idx[k] = [g && (!idx[k] || g.at >= idx[k][2]) ? g.name : idx[k] && idx[k][0] || g && g.name || "", all.length, last, all.length - days.size];
     db("INSERT INTO rf(k,b) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET b=excluded.b", k, JSON.stringify(cur));
   }
   db("INSERT INTO rl(k,sig,at,b) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET sig=excluded.sig,at=excluded.at,b=excluded.b", id, x.sig, Date.now(), JSON.stringify({ n: x.n, s: String(x.season || year).replace(/^(\d{4})[/-]\d{2}(\d{2})$/, "$1/$2"), k: [...by.keys()], t: rfSum([...by.values()].flatMap(g => g.m)) }));
@@ -19327,20 +19329,20 @@ function rfRecord(hub, q) {
   const db = rfDb(hub), idx = rfIndex(hub), sets = {}, days = new Set(), others = f.others.map(([c, n]) => [rfCountry(c), n, c]);
   for (const k of [...f.own, ...f.extra]) {
     const b = stParse((db("SELECT b FROM rf WHERE k=?", k)[0] || {}).b, {}), all = Object.values(b).flat();
-    if (days.size && all.some(m => days.has(m[1]))) { others.push([rfCountry(k.split("|")[0]), all.length, k.split("|")[0]]); continue; } // aynı gün iki maç: aynı kişi olamaz
-    for (const m of all) days.add(m[1]); for (const id in b) sets[id] = [...(sets[id] || []), ...b[id]];
+    const clash = all.filter(m => days.has(rfDayNo(m[1]))).length; if (clash > 1 || clash && all.length < 10) { others.push([rfCountry(k.split("|")[0]), all.length, k.split("|")[0]]); continue; } // aynı gün iki maç: aynı kişi olamaz (büyük bir kayıtta tek çakışma kaynağın tarih hatası sayılır)
+    for (const m of all) days.add(rfDayNo(m[1])); for (const id in b) sets[id] = [...(sets[id] || []), ...b[id]];
   }
   const rows = Object.entries(sets).map(([id, m]) => { const [code, y] = id.split(":"); return { id, code, y: Number(y), t: rfSum(m), m }; }).sort((a, b) => b.y - a.y || b.t[0] - a.t[0]); if (!rows.length) return others.length ? { others } : null;
-  const last = rows.flatMap(r => r.m.map(m => [r.code, r.y, ...m])).sort((a, b) => a[3] < b[3] ? 1 : a[3] > b[3] ? -1 : 0).slice(0, RF_LAST), ids = [...new Set(last.flatMap(m => [m[4], m[5]]))], marks = l => l.map(() => "?").join();
+  const last = rows.flatMap(r => r.m.map(m => [r.code, r.y, ...m])).sort((a, b) => b[3] - a[3]).slice(0, RF_LAST), ids = [...new Set(last.flatMap(m => [m[4], m[5]]))], marks = l => l.map(() => "?").join();
   const teams = Object.fromEntries(db("SELECT id,name,logo FROM rt WHERE id IN (" + marks(ids) + ")", ...ids).map(r => [r.id, [r.name, r.logo]])), base = new Map(db("SELECT k,b FROM rl WHERE k IN (" + marks(rows) + ")", ...rows.map(r => r.id)).map(r => [r.k, stParse(r.b, {})]));
-  const plan = rfPlan(hub); return { name: (idx[f.own[0] || f.extra[0]] || [""])[0], cc: f.cc, country: f.cc ? rfCountry(f.cc) : "", total: rfSum(rows.flatMap(r => r.m)), rows: rows.map(r => { const b = base.get(r.id) || {}; return [r.code, r.y, r.t, b.t || null, b.s || String(r.y)]; }), last, teams, others, pending: rfYears().some(y => !plan[y]) };
+  const plan = rfPlan(hub); return { name: (idx[f.own[0] || f.extra[0]] || [""])[0], cc: f.cc, country: f.cc ? rfCountry(f.cc) : "", total: rfSum(rows.flatMap(r => r.m)), rows: rows.map(r => { const b = base.get(r.id) || {}; return [r.code, r.y, r.t, b.t || null, b.s || String(r.y)]; }), last, teams, others, espn: rows.some(r => r.m.some(m => String(m[0]).startsWith("e:"))), pending: rfYears().some(y => !plan[y]) };
 }
 // Hakem araması: yazılan her sözcük adın bir sözcüğünün başında geçmeli. Aynı adın başka ülkedeki az maçlı kaydı (konuk hakemlik) ayrı satır olmaz; profilde ayrıca bildirilir.
 function rfSearch(hub, term) {
   const words = pitchNorm(term).split(" ").filter(Boolean), idx = rfIndex(hub), out = []; if (words.join("").length < 2) return [];
   for (const [n, lands] of rfBy(hub).names) {
     const t = n.split(" "); if (!words.every(w => t.some(x => x.startsWith(w)))) continue; const home = [...lands].filter(([cc]) => !RF_WORLD.has(cc)), top = Math.max(...home.map(x => x[1]), 0);
-    for (const [cc, k] of home.length ? home : [...lands].slice(0, 1)) if (k * 5 > top) { const v = idx[cc + "|" + n]; out.push({ name: v[0], country: RF_WORLD.has(cc) ? "" : rfCountry(cc), matches: k, last: v[2], cc, n }); }
+    for (const [cc, k] of home.length ? home : [...lands].slice(0, 1)) if (k * 5 > top) { const v = idx[cc + "|" + n]; out.push({ name: v[0], country: RF_WORLD.has(cc) ? "" : rfCountry(cc), matches: k, last: rfDay(v[2]), cc, n }); }
   }
   const list = new Map(); for (const x of out) { if (!list.has(x.cc)) list.set(x.cc, rfBy(hub).lands.get(x.cc) || []); x.kin = rfKin(list.get(x.cc), x.n); }
   for (const x of out) for (const y of out) if (x !== y && !x.off && !y.off && x.cc === y.cc && x.kin.includes(y.n) && x.n.length > y.n.length) { x.matches += y.matches; y.off = true; } // bir hakemin iki yazımı tek satırdır
@@ -19354,13 +19356,13 @@ function rfStatus(hub, q) {
 }
 async function rfOp(hub, env, q) {
   if (q.op === "step") return { meta: await rfStep(hub, env) };
-  return { meta: {}, text: JSON.stringify(q.op === "status" ? rfStatus(hub, q) : q.op === "search" ? rfSearch(hub, q.term) : rfRecord(hub, q)) };
+  return { meta: {}, text: JSON.stringify(q.op === "status" ? rfStatus(hub, q) : q.op === "search" ? rfSearch(hub, q.term) : q.op === "lands" ? Object.fromEntries(rfBy(hub).names.get(rfName(q.name)) || []) : rfRecord(hub, q)) };
 }
 // ---------- Uçlar ----------
 const rfRate = (a, n) => n ? Math.round(a / n * 100) / 100 : null;
 // Ekrana giden özet. t = rfSum sırası; avg = aynı lig ve sezonların, hakemin maç sayısıyla ağırlıklı ortalaması (yalnız hakemi bilinen maçlardan).
 async function refereeStats(env, { names, country, code }) {
-  const cc = String(code || "").split(".")[0], land = rfLand(country) || (cc && !RF_WORLD.has(cc) && rfLands().name[cc] ? cc : ""), none = (message, more) => ({ available: false, name: names[0], source: "", message, ...more });
+  const cc = String(code || "").split(".")[0], land = rfHome(country, code), none = (message, more) => ({ available: false, name: names[0], source: "", message, ...more });
   if (!hubPeer(env, RF_OBJ)) return none("Hakem kayıtları şu anda okunamıyor.");
   const r = JSON.parse((await boardAsk(env, RF_OBJ, { op: "record", names, land, world: RF_WORLD.has(cc) ? cc : "" }, 8000)).text || "null");
   if (r && r.choices) return none("Bu adla birden çok ülkede hakem kaydı var.", { choices: r.choices });
@@ -19368,7 +19370,18 @@ async function refereeStats(env, { names, country, code }) {
   const t = r.total, avg = [0, 0, 0, 0, 0, 0, 0], weight = [0, 0, 0, 0, 0, 0, 0];
   for (const [, , x, b] of r.rows) if (b) [[2, 1, 1], [3, 1, 1], [5, 4, 4], [8, 7, 7], [10, 9, 9], [11, 9, 9], [12, 9, 9]].forEach(([v, n, w], i) => { if (b[n] && x[w]) { avg[i] += b[v] / b[n] * x[w]; weight[i] += x[w]; } });
   return { available: true, name: r.name || names[0], country: r.country, matches: t[0], eventMatches: t[1], yellowCards: t[2], redCards: t[3], penalties: t[4] ? t[5] : null, yellowPerMatch: rfRate(t[2], t[1]), redPerMatch: rfRate(t[3], t[1]), penaltiesPerMatch: rfRate(t[5], t[4]), sample: "Son " + t[0] + " maçtan hesaplandı",
-    total: t, avg: avg.map((v, i) => rfRate(v, weight[i])), rows: r.rows.map(([c, y, x, , label]) => [c, y, x, (META[c] || [])[2] || c, label]), last: r.last, teams: r.teams, others: r.others, pending: r.pending, source: "PitchAPI" };
+    total: [...t.slice(0, 13), rfDay(t[13]), rfDay(t[14])], avg: avg.map((v, i) => rfRate(v, weight[i])), rows: r.rows.map(([c, y, x, , label]) => [c, y, x.slice(0, 13), (META[c] || [])[2] || c, label]), last: r.last.map(([c, y, mid, at, ...m]) => [c, y, mid, rfIso(at), ...m]), teams: r.teams, others: r.others, pending: r.pending, source: r.espn ? "PitchAPI, ESPN" : "PitchAPI" };
+}
+// Özgeçmiş (Wikidata/Wikipedia) ile maç kaydı aynı kişiye mi ait? Adla açılan profilde yaş ve ülke denetlenir; doğrulanamayan özgeçmiş gösterilmez.
+const RF_TEXT = { eng: "england|english|premier league|ingiliz", sco: "scotland|scottish|iskoc", usa: "united states|american|major league soccer|abd", tur: "turkey|turkish|turk", ger: "germany|german|bundesliga|alman", esp: "spain|spanish|ispanyol", ita: "italy|italian|italyan", fra: "france|french|fransiz", ned: "netherlands|dutch|hollandali", por: "portugal|portuguese|portekizli", bel: "belgium|belgian|belcikali", sui: "switzerland|swiss|isvicreli", aut: "austria|austrian|avusturyali", kor: "south korea|korean|koreli", aus: "australia|australian|avustralyali" };
+const rfMentions = (text, cc) => { const t = " " + pitchNorm(text) + " "; return [...(RF_TEXT[cc] || "").split("|"), pitchNorm(rfCountry(cc))].filter(Boolean).some(w => t.includes(" " + w)); };
+const rfHome = (country, code) => { const cc = String(code || "").split(".")[0]; return rfLand(country) || (cc && !RF_WORLD.has(cc) && rfLands().name[cc] ? cc : ""); };
+async function refereeProfile(env, { qid, name, country, code, year }) {
+  const land = rfHome(country, code), same = (a, b) => a === b || a === "uk" && (b === "eng" || b === "sco"), p = await wikidataRefereeProfile(qid, name, { age: x => !year || !x.born || Number(x.born) >= year - 56 && Number(x.born) <= year - 18, land: x => same(rfLand(x.country), land) });
+  if (!p.available || qid || !land || land === "?" || [p.country, ...(p.citizenship || [])].some(v => same(rfLand(v), land))) return p;
+  // Ülke farklı. Maçın ligi yalnız ipucudur: kendi ülkesinde düzenli maç yöneten kişi bu ligde konuk hakemdir. Özgeçmişi bu ligi ya da ülkeyi anan kişi de odur (ör. Premier Lig'deki Avustralyalı hakem).
+  if (!country && hubPeer(env, RF_OBJ)) { const n = JSON.parse((await boardAsk(env, RF_OBJ, { op: "lands", name }, 5000).catch(() => ({}))).text || "{}"), own = rfLand(p.country), home = own === "uk" ? (n.eng || 0) + (n.sco || 0) : n[own] || 0; if (home > 4 && home >= 5 * (n[land] || 0)) return p; }
+  return rfMentions(p.about, land) ? p : { available: false, name, message: "Bu adla başka bir ülkeden bir hakemin kaydı bulundu; aynı kişi olduğu doğrulanamadığı için özgeçmişi gösterilmiyor." };
 }
 // Aramada iki kaynak birleşir: Wikidata (özgeçmişi olanlar) ve kendi maç kayıtlarımız (Wikidata'da olmayanlar da bulunur). Aynı ad ve ülke tek satırdır.
 async function refereeSearch(env, term) {
@@ -22015,9 +22028,10 @@ const WORKER_DEF = {
         if(!items.length)return json({error:"Oyuncu listesi gerekli."},400);
         res=await wikimediaPlayerPhotosCached(env,items);
       } else if (p === "/referee-profile") {
-        const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100);
+        // country: hakemin bilinen ülkesi; code: maçın ligi (ipucu); year: maçın yılı (o yıl görevde olabilecek yaşta olmayan kişi elenir).
+        const qid=(q.get("qid")||"").trim().slice(0,20),name=(q.get("name")||"").trim().slice(0,100),country=(q.get("country")||"").trim().slice(0,60),code=(q.get("code")||"").trim().slice(0,40),y=Number(q.get("year")),year=y>1950&&y<2100?y:0;
         if(!qid&&!name)return json({error:"Hakem adı ya da Wikidata kimliği gerekli."},400);
-        res=await cached("referee-profile:v1:"+(qid||pitchNorm(name)),async()=>{const b=await wikidataRefereeProfile(qid,name);return {body:b,ttl:b.available?86400:900};});
+        res=await cached("referee-profile:v2:"+(qid||[pitchNorm(name),country?"u":"",rfHome(country,code),year].join(":")),async()=>{const b=await refereeProfile(env,{qid,name,country,code,year});return {body:b,ttl:b.available?86400:900};});
       } else if (p === "/referee-stats") {
         // Madde 22: kendi maç depomuzdan (hakem defteri). country = Wikidata'daki ülke, code = maçın ligi, alt = adın öbür yazımları ("|" ile).
         const name=(q.get("name")||"").trim().slice(0,100),country=(q.get("country")||"").trim().slice(0,60),code=(q.get("code")||"").trim(),names=[name,...(q.get("alt")||"").split("|").map(x=>x.trim().slice(0,100)).filter(Boolean).slice(0,7)];

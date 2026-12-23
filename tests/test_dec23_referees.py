@@ -4,6 +4,7 @@ Kök neden: hakem istatistiği yalnız API-Football'dan geliyordu; o kaynak saka
 yazıyordu. Artık maç deposundaki her biten maçın hakemi, kartları, verilen penaltısı, faulü ve sonucu hakem defterine küçük bir satır olarak yazılır.
 Worker'ın gerçek kodu, gerçek üç maçın PitchAPI yanıtlarından üretilen liglerle çalıştırılır; beklenen sayılar maç planından bağımsız hesaplanır."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -98,3 +99,66 @@ class RefereeBookTests(unittest.TestCase):
         self.assertNotRegex(body, r"apiFootball|profileDb|persistPut|cachedPersist")   # API-Football hakkı ve Supabase deposu kullanılmaz
         self.assertIn('if (name === RF_OBJ) return rfOp(hub, env, q);', src)
         self.assertTrue(re.search(r"RF_IDLE\.until \? \[\] : \[ask\(RF_OBJ", src))
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class RefereeScreenTests(unittest.TestCase):
+    """Maç ekranındaki hakem kartı, hakem profili ve arama satırı (360/390/412/430 px, koyu ve açık tema)."""
+
+    @classmethod
+    def setUpClass(cls):
+        env = dict(os.environ)
+        env.setdefault("NODE_PATH", subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
+        p = subprocess.run(["node", str(ROOT / "tests/js/referee_ui.js"), str(ROOT / "public" / "index.html")], capture_output=True, text=True, timeout=240, env=env)
+        if p.returncode:
+            raise AssertionError(p.stderr[-3000:])
+        o = json.loads(p.stdout.strip().splitlines()[-1])
+        cls.sizes, cls.s = o["sizes"], o["states"]
+
+    def test_clean_on_every_phone_size(self):
+        self.assertEqual([(r["w"], r["theme"]) for r in self.sizes], [(360, "dark"), (390, "light"), (412, "dark"), (430, "light")])
+        for r in self.sizes:
+            self.assertEqual((r["errors"], r["bad"]), ([], []), r["w"])   # taşma, bozuk metin, 44 px'ten küçük düğme, küçük ya da kesik yazı yok
+        self.assertEqual((self.s["errors"], self.s["bad"]), ([], []))
+
+    def test_match_card_and_profile_show_the_same_numbers(self):
+        for r in self.sizes:
+            tiles = ["4,18 Sarı ort. 4,42", "0,21 Kırmızı ort. 0,24", "0,37 Penaltı 30 maçtan", "23,9 Faul ort. 24,8"]
+            result = ["%47 Ev sahibi ort. %44", "%24 Beraberlik ort. %25", "%29 Deplasman ort. %31"]
+            self.assertEqual(r["card"], ["HM Halil Umut Meler Hakem · Türkiye Son 34 maçtan ›", tiles, result])
+            self.assertEqual((r["tiles"], r["result"]), (tiles, result))
+            self.assertEqual(r["asked"], ["/referee-stats?name=Halil Umut Meler&code=tur.1", "/referee-profile?name=Halil Umut Meler&code=tur.1&year=2026"])
+            self.assertEqual(r["head"][:2], ["HM Halil Umut Meler Hakem · Türkiye", "Hakem istatistikleri Son 34 maçtan"])   # örnek sayısı yazılır
+            self.assertIn("10 Ağu 2025 – 15 Ara 2026", r["head"][2])
+
+    def test_league_breakdown_last_matches_and_biography(self):
+        for r in self.sizes:
+            self.assertEqual(r["leagues"], ["Maç Sarı Kırmızı Pen.", "Süper Lig 30 4,30 0,23 0,37", "2026/27 10 4,10 0,20 0,40", "2025/26 20 4,40 0,25 0,35", "UEFA Şampiyonlar Ligi 2026/27 4 3,25 0,00 –"])   # bilinmeyen penaltı sıfır değil çizgi
+            self.assertEqual((len(r["closed"]), r["reopened"]), (3, 5))
+            self.assertEqual((r["last"][0], r["last"][2]), (5, 15))
+            self.assertEqual(r["last"][1][0], "15 Ara 2026 · Süper Lig Galatasaray 2 Fenerbahçe 0 4 0 1")   # 14 Aralık 22.00 UTC: Türkiye saatiyle 15 Aralık
+            self.assertTrue(r["last"][1][2].endswith("kart bilgisi yok"))
+            self.assertEqual((r["bio"], r["about"], r["chips"]), (["Doğum tarihi 1 Ağustos 1986 (40 yaşında)", "Doğum yeri İzmir"], "Halil Umut Meler Türk futbol hakemidir.", ["2024 Avrupa Futbol Şampiyonası"]))
+            self.assertEqual(r["foot"], ["Kaynak: maç kayıtları PitchAPI, ESPN · özgeçmiş Wikidata, Wikipedia (CC BY-SA), 23 Ara 2026"])   # kaynak ve tarih
+            self.assertEqual(r["others"], [["Avrupa kupaları · 3 maç"], ["Suudi Arabistan · 2 maç"]])
+
+    def test_match_opens_and_back_returns_to_the_same_place(self):
+        for r in self.sizes:
+            self.assertEqual(r["opened"], ["p:m_100008", "Galatasaray", "Fenerbahçe", 2, "Süper Lig", "2026-11-04T17:00:00.000Z"])
+            self.assertEqual((r["returned"], r["again"], r["first"]), ([15, True], 0, ["match", "p:m_zzzzz1"]))
+
+    def test_search_rows_say_how_many_matches_are_recorded(self):
+        for r in self.sizes:
+            self.assertEqual(r["rows"], ["HM Halil Umut Meler Hakem Türkiye 1986 doğumlu · 1.034 maç kaydı", "YA Yiğit Arslan Hakem Türkiye 41 maç kaydı"])
+            self.assertEqual(r["bySearch"], ["/referee-profile?name=Yiğit Arslan&country=Türkiye&year=2026", "/referee-stats?name=Yiğit Arslan&country=Türkiye"])
+
+    def test_unknown_ambiguous_missing_and_failed_states(self):
+        s = self.s
+        self.assertEqual(s["unknown"][:3], [["3,33 Sarı 9 maçtan", "0,11 Kırmızı 9 maçtan", "0,22 Pen. golü 9 maçtan"], ["Maç Sarı Kırmızı Pen.", "Tayland Ligi 2026/27 12 3,33 0,11 –"], True])   # faul kaynakta yok: kutusu çizilmez
+        self.assertEqual(s["few"], "0,38 Penaltı 8 maçtan")
+        self.assertEqual(s["choice"], ["Hangi hakem?", ["İspanya · 12 maç", "Türkiye · 9 maç"], 2])
+        self.assertEqual(s["chosen"], ["FH Fernando Hernández Hakem · İspanya", "Hakem istatistikleri Son 12 maçtan", ["/referee-profile?name=Fernando Hernández&country=İspanya&year=2026", "/referee-stats?name=Fernando Hernández&country=İspanya"]])
+        self.assertEqual(s["guest"][:2], ["MO Michael Oliver Hakem · İngiltere", "Hakem istatistikleri Son 15 maçtan"])   # Suudi liginde konuk: kendi ülkesindeki kaydı gösterilir
+        self.assertEqual(s["none"], ["Bu hakemin kayıtlı maçı yok.", False])
+        self.assertEqual(s["down"], ["Hakem istatistikleri şu anda alınamadı Yeniden dene", True, False])
+        self.assertEqual(s["unnamed"], ["Hakem Henüz açıklanmadı", "Hakem Kaynakta yayımlanmamış"])
