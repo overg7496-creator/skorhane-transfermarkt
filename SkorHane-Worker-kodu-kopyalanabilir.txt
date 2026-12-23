@@ -287,6 +287,11 @@ const QUOTA_PLATFORM = {
   "do-row-read": { label: "Merkez nesnesi okunan satır (SQLite)", period: "day", limit: 5000000, budget: 4000000, note: "Arka plan doldurma %80'de durur" },
   "do-row-write": { label: "Merkez nesnesi yazılan satır (SQLite)", period: "day", limit: 100000, budget: 80000, note: "Bütçe dolunca yerel önbelleğe yazılmaz" },
 };
+// 23 Ara kök neden (Cloudflare sayaçları, 24 saat): ESPN'in bu iki sunucusu Worker'dan gelen HER isteğe HTTP 403 veriyor (site.web.api 1.654/1.654,
+// sports.core.api 168/168); açık olan site.api.espn.com. Reddeden sunucuya istek gönderilmez: her çağrı üç alt isteği ve ~0,5 saniyeyi boşa harcıyor, asıl hatayı
+// (400/404/5xx) 403 ile örtüyor ve kadro merkezinin ESPN'den hiç kadro alamadığını gizliyordu. Tarayıcı kılığında ikinci deneme de yapılmaz (o da 403 alıyordu).
+const HOST_CLOSED = /^https:\/\/(?:site\.web\.api|sports\.core\.api)\.espn\.com\//;
+function hostClosed(u) { try { return HOST_CLOSED.test(typeof u === "string" ? u : String(u && u.url || u)) ? new Error("ESPN HTTP 403 (bu sunucu uygulamaya kapalı, istek gönderilmedi)") : null; } catch (_) { return null; } }
 const QUOTA_HOSTS = [
   [/^(media(-\d+)?\.api-sports\.io|a\.espncdn\.com|cdn\.pitchapi\.dev|i\.ytimg\.com|(upload|thumb)\.wikimedia\.org|img\.a\.transfermarkt\.technology)$/, "image-cdn"],
   [/^graph\.(facebook|instagram)\.com$/, "instagram"], [/(^|\.)iddaa\.com$/, "iddaa"], [/(^|\.)tff\.org$/, "tff"],
@@ -501,7 +506,7 @@ function skRace(job, ms, late) {
 }
 if (typeof globalThis.fetch === "function" && !globalThis.__skSubreqWrapped) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = function (...args) { SUBREQ.n++; const r = quotaFetch(originalFetch, this, args), sig = args[1] && args[1].signal; return sig && SK_TIMERS.has(sig) ? skTimed(r, sig) : r; };
+  globalThis.fetch = function (...args) { const closed = hostClosed(args[0]); if (closed) return Promise.reject(closed); SUBREQ.n++; const r = quotaFetch(originalFetch, this, args), sig = args[1] && args[1].signal; return sig && SK_TIMERS.has(sig) ? skTimed(r, sig) : r; };
   globalThis.__skSubreqWrapped = true;
 }
 const MON = { buckets: new Map(), lastFlush: Date.now(), flushing: false, env: null, quota: null, startedAt: Date.now() };
@@ -880,25 +885,12 @@ async function getJSON(url, tries = 2) {
     catch (e) { if (tsdb && /HTTP 429/.test(String(e && e.message))) { TSDB_COOL_UNTIL = Date.now() + 60000; throw e; } if (i >= tries - 1 || !(/fly\.dev|onrender|transfermarkt|thesportsdb/.test(url) ? /HTTP (429|5\d\d)/ : /HTTP 5\d\d/).test(String(e.message))) throw e; await sleep(/fly\.dev|onrender|transfermarkt|thesportsdb/.test(url) ? 1500 : 400); }
   }
 }
-const BROWSER_H = { Accept: "application/json, text/plain, */*", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Referer: "https://www.espn.com/", Origin: "https://www.espn.com" };
 async function getJSON1(url) {
-  // ESPN 403 verirse: diğer ESPN sunucusu, sonra tarayıcı başlıklarıyla denenir (günlük skor listesinde yapılmaz: istek sınırı).
-  const attempts = [[url, { Accept: "application/json" }]];
-  if (url.includes("//site.api.espn.com/") || url.includes("//site.web.api.espn.com/")) {
-    const alt = url.includes("//site.api.espn.com/") ? url.replace("//site.api.espn.com/", "//site.web.api.espn.com/") : url.replace("//site.web.api.espn.com/", "//site.api.espn.com/");
-    attempts.push([alt, { Accept: "application/json" }]);
-    if (!url.includes("/scoreboard")) attempts.push([url, BROWSER_H]);
-  }
-  let last;
-  for (const [u, hd] of attempts) {
-    try {
-      const h = /(?:wikipedia|wikimedia|wikidata)\.org/i.test(u) ? { Accept: "application/json", "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" } : hd;
-      const r = await fetch(u, { signal: skTimeout(/fly\.dev|onrender|transfermarkt|understat|query\.wikidata/.test(u) ? 15000 : 6000), headers: h });
-      if (r.ok) return r.json();
-      last = new Error((u.includes("espn") ? "ESPN" : "Sunucu") + " HTTP " + r.status);
-    } catch (e) { last = e && e.name === "TimeoutError" ? new Error("Sunucu HTTP 504 (zaman aşımı)") : e; }
-  }
-  throw last;
+  const slow = /fly\.dev|onrender|transfermarkt|understat|query\.wikidata/.test(url), wiki = /(?:wikipedia|wikimedia|wikidata)\.org/i.test(url); let r;
+  try { r = await fetch(url, { signal: skTimeout(slow ? 15000 : 6000), headers: wiki ? { Accept: "application/json", "User-Agent": "CanliSkor/1.0 (football scores app; contact via workers.dev)", "Api-User-Agent": "CanliSkor/1.0" } : { Accept: "application/json" } }); }
+  catch (e) { throw e && e.name === "TimeoutError" ? new Error("Sunucu HTTP 504 (zaman aşımı)") : e; }
+  if (r.ok) return r.json();
+  throw new Error((url.includes("espn") ? "ESPN" : "Sunucu") + " HTTP " + r.status);
 }
 
 // ---------- Durum çözümleme ----------
@@ -1134,16 +1126,15 @@ function espnUsDay(ms) {
 // İstanbul gecesi (00.00–07.00) başlayan maçlar ESPN'in bir önceki gününe düşer: bu bölgelerde önceki gün de istenir.
 const SB_LATE = /^(?:usa|mex|can|arg|bra|chi|col|per|uru|par|ecu|ven|bol|crc|gua|hon|slv|jam|por|conmebol|concacaf|fifa|club)\./;
 async function scoreboardFetch(code, dates, budget) {
-  // Tek ESPN skor tablosu isteği; 5xx'te bütçe varsa yalnızca bir kez yedek sunucu denenir. 404 = o gün/lig yok.
-  const hosts = [SITE, SITE.replace("//site.api.espn.com/", "//site.web.api.espn.com/")];
+  // Tek ESPN skor tablosu isteği; 5xx, 403 ya da zaman aşımında bütçe varsa aynı adres bir kez daha denenir. 404 / 400 = o gün ya da lig yok.
   let last = null;
-  for (let i = 0; i < hosts.length; i++) {
-    // Yedek sunucu yalnızca diğer liglerin ilk denemesi için ayrılan bütçeye dokunmuyorsa denenir.
+  for (let i = 0; i < 2; i++) {
+    // İkinci deneme yalnızca diğer liglerin ilk denemesi için ayrılan bütçeye dokunmuyorsa yapılır.
     if (budget.left <= 0 || (i > 0 && budget.left <= budget.pending)) { const e = last || new Error("BUDGET"); e.budget = true; throw e; }
     budget.left--;
     try {
       const t0 = Date.now();
-      const r = await fetch(hosts[i] + code + "/scoreboard?dates=" + dates, { signal: skTimeout(5000), headers: { Accept: "application/json" } }).catch(e => { monRecord("espn", Date.now() - t0, false, "scoreboard/" + code, e && e.name === "TimeoutError" ? new Error("ESPN zaman aşımı") : e); throw e; });
+      const r = await fetch(SITE + code + "/scoreboard?dates=" + dates, { signal: skTimeout(5000), headers: { Accept: "application/json" } }).catch(e => { monRecord("espn", Date.now() - t0, false, "scoreboard/" + code, e && e.name === "TimeoutError" ? new Error("ESPN zaman aşımı") : e); throw e; });
       monRecord("espn", Date.now() - t0, r.ok || r.status === 404 || r.status === 400, "scoreboard/" + code, r.ok ? null : new Error("ESPN HTTP " + r.status));
       if (r.ok) return await r.json();
       last = new Error("ESPN HTTP " + r.status); last.status = r.status;
@@ -4241,102 +4232,6 @@ function leaderRows(doc, kind, assumed = false) {
   walk(doc, "", 0);
   return out.sort((a, b) => b.value - a.value || a.player.localeCompare(b.player));
 }
-const WORLD_FOOTBALL_COMPETITIONS = {
-  "eng.1": ["co91", "england-premier-league"], "esp.1": ["co97", "spain-primera-division"],
-  "ger.1": ["co12", "germany-bundesliga"], "ita.1": ["co111", "italy-serie-a"],
-  "fra.1": ["co71", "france-ligue-1"], "tur.1": ["co116", "turkey-sueperlig"],
-  "uefa.champions": ["co19", "uefa-champions-league"], "uefa.europa": ["co132", "uefa-europa-league"],
-  "uefa.europa.conf": ["co6395", "uefa-conference-league"],
-};
-async function worldFootballHTML(url) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const r = await fetch(url, { headers: {
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
-        Referer: "https://www.worldfootball.net/",
-      }, signal: skTimeout(10000) });
-      if (r.ok) return r.text();
-      if (attempt >= 1 || !(r.status === 429 || r.status >= 500)) throw new Error("worldfootball.net HTTP " + r.status);
-    } catch (e) {
-      if (attempt >= 1 || !/worldfootball\.net HTTP (429|5\d\d)/.test(String(e.message))) throw e;
-    }
-    await sleep(500);
-  }
-}
-function worldFootballText(value) {
-  return String(value || "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")
-    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(parseInt(n, 10)))
-    .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-    .replace(/&auml;/gi, "ä").replace(/&ouml;/gi, "ö").replace(/&uuml;/gi, "ü").replace(/&szlig;/gi, "ß")
-    .replace(/&Auml;/g, "Ä").replace(/&Ouml;/g, "Ö").replace(/&Uuml;/g, "Ü").replace(/&eacute;/gi, "é")
-    .replace(/&egrave;/gi, "è").replace(/&ecirc;/gi, "ê").replace(/&aacute;/gi, "á").replace(/&agrave;/gi, "à")
-    .replace(/&iacute;/gi, "í").replace(/&oacute;/gi, "ó").replace(/&uacute;/gi, "ú").replace(/&ccedil;/gi, "ç")
-    .replace(/&ntilde;/gi, "ñ").replace(/&atilde;/gi, "ã").replace(/&otilde;/gi, "õ").replace(/&aring;/gi, "å")
-    .replace(/\s+/g, " ").trim();
-}
-function worldFootballLeaderRows(html, kind) {
-  const metric = kind === "goals" ? /^(?:scores?|goals?)$/i : /^assists?$/i;
-  for (const table of html.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
-    const trs = [...table[0].matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map(x => x[0]);
-    const cells = tr => [...tr.matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/gi)].map(x => worldFootballText(x[1]));
-    const hi = trs.findIndex(tr => { const h = cells(tr); return h.some(x => /^player$/i.test(x)) && h.some(x => metric.test(x)); });
-    if (hi < 0) continue;
-    const headers = cells(trs[hi]), metricIndex = headers.findIndex(x => metric.test(x));
-    const teamIndex = headers.findIndex(x => /^team$/i.test(x));
-    const playerIndices = headers.map((x, i) => /^player$/i.test(x) ? i : -1).filter(i => i >= 0);
-    const rows = [], seen = new Set();
-    for (const tr of trs.slice(hi + 1)) {
-      const row = cells(tr); if (row.length <= metricIndex) continue;
-      const links = [...tr.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map(x => ({ href: x[1], text: worldFootballText(x[2]) }));
-      const playerLink = links.find(x => /\/player\//i.test(x.href));
-      const teamLink = links.find(x => /\/team\//i.test(x.href));
-      const player = playerLink && playerLink.text || row[playerIndices[playerIndices.length - 1] >= 0 ? playerIndices[playerIndices.length - 1] : 0] || "";
-      const team = teamLink && teamLink.text || (teamIndex >= 0 ? row[teamIndex] : "") || "";
-      const value = Number((String(row[metricIndex] || "").match(/\d+/) || [])[0]);
-      if (!player || !Number.isFinite(value)) continue;
-      const key = nkp(player) + "|" + nkp(team);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const rank = Number((row[0] || "").match(/\d+/)?.[0]) || rows.length + 1;
-      rows.push({ rank, player, team, value, logo: "" });
-    }
-    if (rows.length) return rows.sort((a, b) => b.value - a.value || a.rank - b.rank).slice(0, 50).map((x, i) => ({ ...x, rank: x.rank || i + 1 }));
-  }
-  return [];
-}
-async function worldFootballLeagueLeaders(code, year, kind) {
-  const comp = WORLD_FOOTBALL_COMPETITIONS[code];
-  if (!comp) return [];
-  const [id, slug] = comp, stats = kind === "goals" ? ["scorers", "goals"] : ["assists"];
-  const key = "worldfootball-leaders:v1:" + code + ":" + year + ":" + kind;
-  const data = await cached(key, async () => {
-    const yearEnd = year + 1;
-    let lastError = "";
-    for (const stat of stats) {
-      try {
-        const base = "https://www.worldfootball.net/competition/" + id + "/" + slug + "/statistics-" + stat + "/";
-        let html = await worldFootballHTML(base);
-        const route = new RegExp("href=[\\\"']([^\\\"']*\\/competition\\/" + id + "\\/" + slug + "\\/se\\d+\\/" + year + "[-/]" + yearEnd + "\\/statistics-" + stat + "\\/?)", "i");
-        const seasonLink = html.match(route);
-        if (seasonLink) {
-          const target = /^https?:/i.test(seasonLink[1]) ? seasonLink[1] : "https://www.worldfootball.net" + seasonLink[1];
-          html = await worldFootballHTML(target);
-        } else {
-          const title = worldFootballText((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
-          const season = title.match(/(20\d{2})\s*[\/-]\s*(?:20)?(\d{2,4})/);
-          if (season && Number(season[1]) !== year) throw new Error("worldfootball.net " + season[1] + "/" + season[2] + " sezonunu gösteriyor; istenen " + year + "/" + yearEnd + " bulunamadı");
-        }
-        const rows = worldFootballLeaderRows(html, kind);
-        if (rows.length) return { body: rows, ttl: 3600 };
-        lastError = "worldfootball.net sayfasında " + (kind === "goals" ? "gol" : "asist") + " tablosu bulunamadı";
-      } catch (e) { lastError = e && e.message || String(e); }
-    }
-    throw new Error(lastError || "worldfootball.net lider tablosu alınamadı");
-  });
-  return data.body;
-}
 async function leagueLeaders(env, code, year, kind) {
   let apiFootballError = "";
   try {
@@ -4357,11 +4252,6 @@ async function leagueLeaders(env, code, year, kind) {
     const alternate = await footballDataLeagueLeaders(env, code, year, kind);
     if (alternate.length) return alternate;
   } catch (e) { footballDataError = e && e.message || String(e); }
-  let worldFootballError = "";
-  try {
-    const alternate = await worldFootballLeagueLeaders(code, year, kind);
-    if (alternate.length) return alternate;
-  } catch (e) { worldFootballError = e && e.message || String(e); }
   const paths = [
     "https://site.web.api.espn.com/apis/common/v3/sports/soccer/" + code + "/statistics/byathlete?" + new URLSearchParams({ category: kind, sort: kind + ":desc", limit: "50", season: String(year), seasontype: "2" }),
     SOCCER_CORE + code + "/seasons/" + year + "/leaders?limit=50",
@@ -4377,7 +4267,7 @@ async function leagueLeaders(env, code, year, kind) {
     } catch (e) { last = e.message || String(e); }
   }
   const setup = !apiFootballKey(env) && !footballDataToken(env) ? ". Worker'a API_FOOTBALL_KEY (veya APISPORTS_KEY/API_KEY) ya da FOOTBALL_DATA_TOKEN gizli değişkeni eklenmeli." : "";
-  const sourceErrors = [footballDataError && "football-data.org: " + footballDataError, worldFootballError && "worldfootball.net: " + worldFootballError, apiFootballError].filter(Boolean);
+  const sourceErrors = [footballDataError && "football-data.org: " + footballDataError, apiFootballError].filter(Boolean);
   if (/HTTP 404/i.test(last) && !apiFootballKey(env)) throw new Error("ESPN bu lig için lider verisi sunmuyor" + (sourceErrors.length ? "; " + sourceErrors.join("; ") : "") + setup);
   throw new Error([last, ...sourceErrors].filter(Boolean).join("; ") + setup);
 }
@@ -7993,7 +7883,7 @@ async function searchAll(env, term, type, fast = false, opts = {}) {
 }
 // Understat: asist verisi (yalnızca Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1 ve Rusya Ligi; lig asistleri)
 async function usJSON(path) {
-  const r = await fetch("https://understat.com/" + path, { signal: skTimeout(8000), headers: { "X-Requested-With": "XMLHttpRequest", Referer: "https://understat.com/", "User-Agent": BROWSER_H["User-Agent"], Accept: "application/json, text/javascript, */*" } });
+  const r = await fetch("https://understat.com/" + path, { signal: skTimeout(8000), headers: { "X-Requested-With": "XMLHttpRequest", Referer: "https://understat.com/", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Accept: "application/json, text/javascript, */*" } });
   if (!r.ok) throw new Error("Understat HTTP " + r.status);
   return r.json();
 }
@@ -19015,8 +18905,10 @@ const BD_TURN = [1, -1, 1, 2, 1, -1, 3, 1, -1, 4, 1, 2, -1, 5, 1, -2, 6, 1, -1, 
 async function boardPump(env, at = Date.now()) {
   // Gece yarısına yakın, yarının ilk maçlarının kadrosu da izlenir: yarının listesi her dakika yoklanır.
   const today = bdIst(at), next = bdIst(at + XI_BEFORE), other = next !== today ? next : addDays(today, BD_TURN[Math.floor(at / 60e3) % BD_TURN.length]), log = [], boards = [];
-  await Promise.all([[BB_OBJ, { op: "step" }], ...(at < AR_IDLE.until ? [] : [[AR_OBJ, { op: "step" }]]), [BD_SRC, { op: "step" }], [BD_PREFIX + today, { op: "touch", date: today }], [BD_PREFIX + other, { op: "touch", date: other }]].map(async ([n, q]) => { try { const { text, stats, live, xi, ...m } = await boardAsk(env, n, q, 25e3); log.push([n, m]); if (xi && xi.length) boards.push({ date: q.date, xi }); if (n === AR_OBJ && m.chain === "bitti" && !m.dates) AR_IDLE.until = at + 30 * 60e3; } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } }));
-  if (boards.length) try { log.push([XI_OBJ, await xiPump(env, at, boards)]); } catch (e) { log.push([XI_OBJ, "hata " + monSafeText(e && e.message || e, 120)]); }
+  const ask = async (n, q) => { try { const { text, stats, live, xi, ...m } = await boardAsk(env, n, q, 25e3); log.push([n, m]); if (n === AR_OBJ && m.chain === "bitti" && !m.dates) AR_IDLE.until = at + 30 * 60e3; if (xi && xi.length) boards.push({ date: q.date, xi }); } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } };
+  // Kadro yoklaması yalnız iki günün listesini bekler; basketbol, arşiv ve yavaş kaynak adımları (en çok 25 sn) onu geciktirmez.
+  const lineups = async () => { await Promise.all([ask(BD_PREFIX + today, { op: "touch", date: today }), ask(BD_PREFIX + other, { op: "touch", date: other })]); if (boards.length) try { log.push([XI_OBJ, await xiPump(env, at, boards)]); } catch (e) { monRecord("lineup", 0, false, XI_OBJ, e); log.push([XI_OBJ, "hata " + monSafeText(e && e.message || e, 120)]); } };
+  await Promise.all([lineups(), ask(BB_OBJ, { op: "step" }), ...(at < AR_IDLE.until ? [] : [ask(AR_OBJ, { op: "step" })]), ask(BD_SRC, { op: "step" })]);
   return log;
 }
 // Wikipedia / OpenLigaDB maçının ayrıntısı: goller, hakem, stat; kaynak ve tarih birlikte döner.
@@ -19061,7 +18953,7 @@ async function boardFixtures(env, date, part, size, credit) {
 // ama uygulama kadroyu yalnız maç ekranı açıkken soruyordu; "başlamadı" yanıtı 5 dakika bellekte, 5 dakika da kalıcı kopyada kalıyor, hızlı maç ucu kadroyu hiç
 // taşımıyordu. Artık günün listesindeki her maç başlamasına 80 dakika kala izlemeye girer: ESPN ve PitchAPI birlikte yoklanır, iki takımın da resmî ilk 11'ini ilk
 // veren kaynak saklanır, listedeki satıra işaret konur (ana sayfa, bildirim ve maç ekranı aynı anda öğrenir). Tahminî kadro asla "resmî" sayılmaz.
-const XI_OBJ = BD_PREFIX + "xi", XI_BEFORE = 80 * 60e3, XI_AFTER = 15 * 60e3, XI_KEEP = 3 * 86400e3, XI_ASKS = 44, XI_CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues/";
+const XI_OBJ = BD_PREFIX + "xi", XI_BEFORE = 80 * 60e3, XI_AFTER = 15 * 60e3, XI_KEEP = 3 * 86400e3, XI_ASKS = 44;
 const XI_FULL = new Error("bu çağrının istek hakkı bitti");
 const xiIds = m => [m.fixture.id, ...(m.alt || []), ...(m.pitchId ? ["p:" + m.pitchId] : [])];
 // Listeden izlenecek maçlar: [ESPN kimliği, PitchAPI kimliği, lig kodu, başlama, ESPN ev sahibi kimliği, ev adı, deplasman adı]. Kadrosu gelen ve iki kaynakta da olmayan maç girmez.
@@ -19081,12 +18973,14 @@ function xiDue(ko, at, salt) {
   return { e: turn(left > 62 || left < 0 ? 3 : 1, "espn"), p: turn(left > 62 ? 5 : left > 35 ? 2 : left < 0 ? 3 : 1, "pitchapi") };
 }
 const xiFull = l => Array.isArray(l) && l.length >= 2 && l.slice(0, 2).every(s => s && s.confirmed === true && (s.startXI || []).length >= 11);
-// ESPN: önce hafif kadro ucu (~1 KB), ilk 11 göründüyse bir kez tam özet (isimler, diziliş, forma renkleri).
+// ESPN: maç özeti (20–35 KB sıkıştırılmış, ~0,1 sn). ESPN'in 1 KB'lık hafif kadro ucu Worker'a kapalıdır (HOST_CLOSED); 23 Ara'da ilk gerçek maçta kadro bu yüzden
+// hiç gelmedi ve hata görünmedi. İki takımın 22 ilk 11 oyuncusu metinde yoksa 0,4 MB'lık yanıt ayrıştırılmaz; her sonuç izlemeye yazılır.
 async function xiEspn(c, ask) {
-  const [, slug, ev] = c[0].split(":");
-  if (c[4]) { ask(); const j = await getJSON(XI_CORE + slug + "/events/" + ev + "/competitions/" + ev + "/competitors/" + c[4] + "/roster", 1); if ((j.entries || []).filter(x => x && x.starter).length < 11) return null; }
-  ask(); const l = parseSummary(await getJSON(SITE + slug + "/summary?event=" + ev, 1), slug, ev).match.lineups;
-  return xiFull(l) ? { src: "ESPN", lineups: l } : null;
+  const [, slug, ev] = c[0].split(":"), t0 = Date.now(); let text = ""; ask();
+  try { const r = await fetch(SITE + slug + "/summary?event=" + ev, { signal: skTimeout(8000), headers: { Accept: "application/json" } }); if (!r.ok) throw new Error("ESPN HTTP " + r.status); text = await r.text(); }
+  catch (e) { if (!ownLimitError(e)) monRecord("espn", Date.now() - t0, false, "kadro/" + slug, e); throw e; }
+  monRecord("espn", Date.now() - t0, true, "kadro/" + slug); if ((text.match(/"starter":\s*true/g) || []).length < 22) return null;
+  const l = parseSummary(JSON.parse(text), slug, ev).match.lineups; return xiFull(l) ? { src: "ESPN", lineups: l } : null;
 }
 async function xiPitch(env, c, ask) {
   ask(); const j = await pitchApiJSON(env, "/v1/matches/" + encodeURIComponent(c[1]) + "/lineups"), d = j && j.data || j || {}, ht = d.home_team || {}, at = d.away_team || {};
@@ -19104,29 +18998,31 @@ function xiSave(hub, c, hit, now) {
   stMeta0(hub, "xi", JSON.stringify(have));
 }
 async function xiStep(hub, env, q) {
-  const at = Number(q.at) || Date.now(), have = xiHave(hub), done = [], rest = [], news = [], todo = [], busy = Date.now() - (hub.xiBusy || 0) < 50e3; let left = XI_ASKS, fails = 0; // yavaş kaynak yüzünden süren adımın üstüne ikincisi binmez
+  const at = Number(q.at) || Date.now(), have = xiHave(hub), done = [], rest = [], news = [], todo = [], busy = Date.now() - (hub.xiBusy || 0) < 50e3; let left = XI_ASKS, fails = 0, err = ""; // yavaş kaynak yüzünden süren adımın üstüne ikincisi binmez
   for (const c of Array.isArray(q.list) ? q.list.slice(0, 200) : []) {
     const key = c[0] || "p:" + c[1]; if (have[key]) { done.push(key); continue; }
     const due = xiDue(c[3], at, [...key].reduce((s, x) => s + x.charCodeAt(0), 0) % 15); if (!busy && (c[0] && due.e || c[1] && due.p)) todo.push([c, due, key]);
   }
   if (todo.length) hub.xiBusy = Date.now();
   const ask = () => { if (left <= 0) throw XI_FULL; left--; };
-  await pitchAllSettledLimit(todo, 5, async ([c, due, key]) => {
-    let full = false; const got = job => job.catch(e => { if (e === XI_FULL) full = true; else fails++; return null; });
+  await pitchAllSettledLimit(todo, 5, async ([c, due, key]) => { try {
+    let full = false; const got = job => job.catch(e => { if (e === XI_FULL) full = true; else { fails++; err = monSafeText(e && e.message || e, 120); } return null; });
     const [e, p] = await Promise.all([c[0] && due.e ? got(xiEspn(c, ask)) : null, c[1] && due.p ? got(xiPitch(env, c, ask)) : null]), hit = p || e;
     if (!hit) { if (full) rest.push(c); return; }
     if (p && e) p.lineups.forEach((s, i) => { if (e.lineups[i].kit) s.kit = e.lineups[i].kit; });
     await xiDress(env, { lineups: hit.lineups }, c[2], c[3], 4000);
     xiSave(hub, c, hit, Date.now()); done.push(key); news.push(key + " " + hit.src + " " + Math.round((c[3] - Date.now()) / 60e3) + " dk");
-  });
-  if (todo.length) hub.xiBusy = 0;
+  } catch (e) { fails++; err = monSafeText(e && e.message || e, 120); } });
+  // Son yoklama kayda geçer: bekleyen maçlar, istek ve hata sayısı /lineup-status ucunda görünür (sessiz başarısızlık olmasın).
+  if (todo.length) { hub.xiBusy = 0; stMeta0(hub, "xiLast", JSON.stringify({ at: new Date().toISOString(), asked: XI_ASKS - left, fails, error: err, waiting: todo.filter(x => !done.includes(x[2])).map(([c, , key]) => ({ id: key, kickoff: new Date(c[3]).toISOString(), match: c[5] + " – " + c[6] })) })); }
   return { done, rest, news, asked: XI_ASKS - left, fails };
 }
 async function xiOp(hub, env, q) {
   if (q.op === "step") return { meta: await xiStep(hub, env, q) };
   xiDb(hub);
   if (q.op === "get") { for (const k of [q.id, q.pid ? "p:" + q.pid : ""]) if (k) { const r = hubExec(hub, "SELECT b FROM xi WHERE k=?", k)[0]; if (r) return { meta: { found: 1 }, text: r.b }; } return { meta: {} }; }
-  return { meta: { list: hubExec(hub, "SELECT k,ko,at,src FROM xi WHERE ko>? LIMIT 400", Date.now() - 86400e3).map(r => ({ id: r.k, kickoff: new Date(Number(r.ko)).toISOString(), at: new Date(Number(r.at)).toISOString(), before: Math.round((r.ko - r.at) / 60e3), src: r.src })) } };
+  const last = hubExec(hub, "SELECT v FROM meta WHERE k='xiLast'")[0];
+  return { meta: { last: stParse(last && last.v, null), list: hubExec(hub, "SELECT k,ko,at,src FROM xi WHERE ko>? LIMIT 400", Date.now() - 86400e3).map(r => ({ id: r.k, kickoff: new Date(Number(r.ko)).toISOString(), at: new Date(Number(r.at)).toISOString(), before: Math.round((r.ko - r.at) / 60e3), src: r.src })) } };
 }
 // Dakikalık adım: aday varsa merkeze sorulur (her çağrının kendi 50 alt istek hakkı vardır); kadrosu gelen maçın satırı kendi gününün listesinde işaretlenir.
 async function xiPump(env, at, boards) {
@@ -21571,8 +21467,8 @@ const WORKER_DEF = {
         if(!/^(?:e:[\w.-]{1,40}:\d{1,12}|p:m_[A-Za-z0-9]{6})$/.test(id)||pid&&!/^m_[A-Za-z0-9]{6}$/.test(pid))return json({error:"Geçersiz maç numarası"},400);
         res=await cached("match-xi:"+id+":"+pid,async()=>{const body=await xiGet(env,id,pid);return {body,ttl:body.found?600:15};});
       } else if (p === "/lineup-status") {
-        // Denetim: son 24 saatte hangi maçın kadrosu hangi kaynaktan, maçtan kaç dakika önce geldi.
-        res=await cached("lineup-status",async()=>{const r=hubPeer(env,XI_OBJ)?await boardAsk(env,XI_OBJ,{op:"status"},6000):{list:[]},list=(r.list||[]).sort((a,b)=>a.kickoff<b.kickoff?1:-1);return {body:{matches:list.length,list},ttl:30};});
+        // Denetim: son 24 saatte hangi maçın kadrosu hangi kaynaktan, maçtan kaç dakika önce geldi; son yoklamada hangi maçlar bekliyordu, kaç istek yapıldı, hata var mı.
+        res=await cached("lineup-status",async()=>{const r=hubPeer(env,XI_OBJ)?await boardAsk(env,XI_OBJ,{op:"status"},6000):{list:[]},list=(r.list||[]).sort((a,b)=>a.kickoff<b.kickoff?1:-1);return {body:{matches:list.length,last:r.last||null,list},ttl:30};});
       } else if (p === "/probable-xi") {
         const home=(q.get("home")||"").slice(0,100),away=(q.get("away")||"").slice(0,100),code=(q.get("code")||"").trim();
         if(!home||!away||!code)return json({error:"Muhtemel 11 için lig ve iki takım gerekli."},400);

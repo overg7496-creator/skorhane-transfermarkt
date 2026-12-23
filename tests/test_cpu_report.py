@@ -40,6 +40,28 @@ class CpuReportTests(unittest.TestCase):
         self.assertIn("MINUTES: ${{ github.event.inputs.minutes }}", wf)
 
 
+    def test_response_codes_per_host(self):
+        """Bir sunucu Worker'ı reddederse raporda sunucu adı, HTTP kodu ve hangi saatlerde olduğu görünür (salt okunur sorgu)."""
+        import datetime
+        rows = [{"dimensions": {"hostname": "a.example", "httpResponseStatus": 200, "cacheStatus": 9, "datetimeHour": "2026-12-23T01:00:00Z"}, "sum": {"subrequests": 506}},
+                {"dimensions": {"hostname": "b.example", "httpResponseStatus": 403, "cacheStatus": 9, "datetimeHour": "2026-12-23T01:00:00Z"}, "sum": {"subrequests": 43}}]
+        asked = []
+
+        def post(url, body):
+            asked.append(body["query"])
+            if "__type" in body["query"]:
+                return {"data": {"__type": {"fields": [{"name": n} for n in ("cacheStatus", "datetimeHour", "hostname", "httpResponseStatus")]}}}, None
+            return {"data": {"viewer": {"accounts": [{"workersSubrequestsAdaptiveGroups": rows}]}}}, None
+        old, wcr.post = wcr.post, post
+        try:
+            out = "\n".join(wcr.subrequests(datetime.datetime(2026, 12, 23, 1, 54, tzinfo=datetime.timezone.utc)))
+        finally:
+            wcr.post = old
+        self.assertIn("| a.example | 200 | 9 | 506 |", out)
+        self.assertIn("- b.example 403: 23 01=43", out)
+        self.assertNotIn("- a.example", out)          # başarılı yanıt saat dökümünde yer almaz
+        self.assertTrue(all("mutation" not in q for q in asked))
+
     def test_own_counter_is_compared_with_cloudflare(self):
         own = {"do-second": {"used": 7295, "budget": 80000, "providerLimit": 101562}, "do-row-read": {"used": 4720608, "budget": 4000000, "providerLimit": 5000000}}
         out = "\n".join(wcr.compare_own({"do-second": 106425.4, "do-row-read": 5637045, "do-request": 30229}, own))
