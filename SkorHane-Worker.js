@@ -12125,7 +12125,11 @@ function pitchUniqueMatches(rows) {
   for (const v of multi) {
     const l = v.filter(m => kind(m) !== "off").sort((x, y) => at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0);
     for (let i = 0; i + 1 < l.length;) {
-      const x = l[i], y = l[i + 1]; if (Math.abs(Date.parse(at(y)) - Date.parse(at(x))) > 5 * 864e5 || (kind(x) === "played" && kind(y) === "played")) { i++; continue; }
+      const x = l[i], y = l[i + 1], far = Math.abs(Date.parse(at(y)) - Date.parse(at(x))), both = kind(x) === "played" && kind(y) === "played";
+      // Oynanmış iki kayıt 36 saat içindeyse aynı maçtır (23 Ara ölçümü: Arjantin'de 5 maç iki kimlikle, bütün istatistikleriyle iki kez yazılmış;
+      // puan durumu ve gol krallığı iki kez sayıyordu). Bitmiş olan, ikisi de bittiyse kimliği küçük olan kalır: her ekran aynı kaydı kullanır.
+      if (both && far <= 36 * 36e5) { const [p, q] = [x, y].map(m => pitchIsCompletedMatch(m)), gone = p !== q ? (p ? y : x) : String(x.id || "") < String(y.id || "") ? y : x; drop.add(gone); l.splice(l.indexOf(gone), 1); continue; }
+      if (far > 5 * 864e5 || both) { i++; continue; }
       // Oynanan kayıt kalır; ikisi de oynanmamışsa daha az maçın paylaştığı (kesinleşmiş) saat kalır.
       const gone = kind(x) === "played" ? y : kind(y) === "played" ? x : same.get(at(y)) < same.get(at(x)) ? x : y; drop.add(gone); l.splice(l.indexOf(gone), 1);
     }
@@ -17972,7 +17976,8 @@ const ST_SI = Object.fromEntries(ST_SUM.map((k, i) => [k, i]));
 const SP = { pid: 0, name: 1, teams: 2, num: 3, gk: 4, pos: 5, apps: 6, starts: 7, squads: 8, last: 9, v: 10, m: 11, rs: 12, rn: 13, ro: 14, cs: 15, spd: 16, broad: 17 };
 function stTotals(hub, code) {
   const league = stLeague(hub, code); if (!league) return null;
-  const rows = hubExec(hub, "SELECT mid,dt,sh,sa,h,a,ref,ts,ev,lines FROM pm WHERE code=? AND n>0", code).sort((x, y) => x.dt < y.dt ? -1 : x.dt > y.dt ? 1 : 0);
+  const live = new Set(stList(hub, code).m.filter(m => m[7] === 2).map(m => m[0])); // listeden çıkan (mükerrer ya da iptal) maçın eski kaydı toplamlara girmez
+  const rows = hubExec(hub, "SELECT mid,dt,sh,sa,h,a,ref,ts,ev,lines FROM pm WHERE code=? AND n>0", code).filter(r => live.has(r.mid)).sort((x, y) => x.dt < y.dt ? -1 : x.dt > y.dt ? 1 : 0);
   const players = new Map(), teams = new Map(), refs = new Map(), mids = []; let ext = 0;
   const teamOf = t => { let o = teams.get(t[0]); if (!o) teams.set(t[0], o = { t, n: 0, s: ST_TEAM_KEYS.map(() => 0), k: ST_TEAM_KEYS.map(() => 0), os: ST_TEAM_KEYS.map(() => 0), ok: ST_TEAM_KEYS.map(() => 0), r: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], cs: 0, fts: 0 }); o.t = t; return o; };
   rows.forEach((row, mi) => {
@@ -19864,7 +19869,7 @@ function arSections(src) {
 const arHeadAt = (secs, at) => { const up = []; for (const s of secs) if (s.at < at && s.to > at) up.push(s.h); return up; };
 // "team1=…", "team_order=A, B, C" ya da "team1=…" yoksa name_ anahtarları
 function arCodes(a) {
-  if (a.team_order) return a.team_order.split(/\s*[,;\n]\s*/).map(x => x.trim()).filter(Boolean);
+  if (a.team_order || a.default_order) return (a.team_order || a.default_order).split(/\s*[,;\n]\s*/).map(x => x.trim()).filter(Boolean);
   const out = []; for (let i = 1, gap = 0; i <= 99 && gap < 3; i++) { const t = a["team" + i]; if (t == null) gap++; else { gap = 0; if (t.trim()) out.push(t.trim()); } } // kod ham alınır ("RC<S" gibi yazım hataları maç anahtarlarında da aynıdır)
   return out;
 }
@@ -19877,8 +19882,22 @@ function arTable(a, heads) {
     const p = known ? (w || 0) + (d || 0) + (l || 0) + (ow || 0) + (ol || 0) : null;
     rows.push({ r: i + 1, c, n: nm.n, l: nm.l, p, w: known ? w || 0 : null, d: known && (d != null || !ow) ? d || 0 : null, x: known ? l || 0 : null, ...(ow != null || ol != null ? { ow: ow || 0, ol: ol || 0 } : {}), gf, ga, pt: g("pts") ?? (known ? (w || 0) * wp + (d || 0) * dp + (l || 0) * lp + (ow || 0) * owp + (ol || 0) * olp + adj : null), ...(adj ? { adj } : {}), ...(a["ppg_" + c] ? { ppg: arNum(a["ppg_" + c]) } : {}), q: res && arText(a["text_" + res.trim()] || ""), s: arText(st).slice(0, 12) });
   });
+  // Yeni tür şablon (ör. "2026–27 3. Liga table", auto_generate_standings=y) satır yazmaz; Wikipedia tabloyu sonuç ızgarasından üretir, biz de öyle.
+  if (!any && /^(?:y|yes|true|1)$/i.test(a.auto_generate_standings || "")) return arAutoTable(a, heads, codes, [wp, dp, lp]);
   if (!any || rows.length < 2) return null; // doldurulmamış şablon: 0 puanlı tablo asla üretilmez
   return { h: heads, rows, wp };
+}
+function arAutoTable(a, heads, codes, [wp, dp, lp]) {
+  const M = arMatrix(a); if (!M) return null; const T = arFromMatrix(M.list), own = (k, c) => arNum(a[k + "_" + c]) || 0, crit = String(a.ranking_criteria || "pts, gd, gf").split(/[\s,]+/).filter(Boolean);
+  const rows = arRank(codes.map(c => { const [p, w, d, x, gf, ga] = T[c] || [0, 0, 0, 0, 0, 0], adj = own("adjust_points", c) + own("startpoints", c), nm = arName(a, c); return { c, n: nm.n, l: nm.l, p, w, d, x, gf, ga, pt: w * wp + d * dp + x * lp + adj, ...(adj ? { adj } : {}), s: arText(a["status_" + c] || "").slice(0, 12) }; }), M.list, crit);
+  rows.forEach((r, i) => { const res = a["result" + (i + 1)] || a["result_" + r.c] || ""; r.r = i + 1; r.q = res && arText(a["text_" + res.trim()] || ""); });
+  M.h = heads; return { h: heads, rows, wp, M };
+}
+// Şablonun sıralama ölçütleri ("pts, gd, gf, h2h_pts, …"): eşit kalanlar sıradaki ölçütle ayrılır; h2h_ ölçütü yalnız eşit takımların kendi maçlarına bakar.
+function arRank(rows, list, crit) {
+  if (rows.length < 2 || !crit.length) return rows; const own = /^h2h_/.test(crit[0]), k = crit[0].replace(/^h2h_/, ""), S = new Set(rows.map(r => r.c)), L = own ? list.filter(m => S.has(m[0]) && S.has(m[1])) : list, T = own ? arFromMatrix(L) : null, G = new Map();
+  for (const r of rows) { const v = own ? T[r.c] || [0, 0, 0, 0, 0, 0] : [r.p, r.w, r.d, r.x, r.gf, r.ga], x = k === "pts" ? (own ? v[1] * 3 + v[2] : r.pt) : k === "gd" ? v[4] - v[5] : k === "gf" ? v[4] : k === "w" ? v[1] : k === "agf" ? L.reduce((n, m) => n + (m[1] === r.c ? m[3] : 0), 0) : 0; (G.get(x) || G.set(x, []).get(x)).push(r); }
+  return [...G].sort((x, y) => y[0] - x[0]).flatMap(x => arRank(x[1], list, crit.slice(1)));
 }
 function arMatrix(a) {
   const codes = arCodes(a), out = []; let low = null; const val = k => { if (a[k] != null) return a[k]; if (!low) { low = {}; for (const x in a) if (x.startsWith("match")) low[x.toLowerCase()] = a[x]; } return low[k.toLowerCase()]; }; // "match_1tr_ada" ↔ takım kodu "1TR"
@@ -19996,7 +20015,7 @@ function arSeasonPage(text, scope, top) {
   while ((m = re.exec(src))) {
     const t = arTpl(src, m.index); if (!t) continue; const k = m[1].toLowerCase(), heads = arHeadAt(secs, m.index);
     if (!inside(heads)) { re.lastIndex = t.end; continue; }
-    if (k.startsWith("#invoke")) { const a = arArgs(t.parts); if (k.includes("table")) { const x = arTable(a, heads); if (x) out.tables.push(x); } else { const x = arMatrix(a); if (x) { x.h = heads; out.matrix.push(x); } } re.lastIndex = t.end; }
+    if (k.startsWith("#invoke")) { const a = arArgs(t.parts); if (k.includes("table")) { const x = arTable(a, heads); if (x) { out.tables.push(x); if (x.M) { out.matrix.push(x.M); delete x.M; } } } else { const x = arMatrix(a); if (x) { x.h = heads; out.matrix.push(x); } } re.lastIndex = t.end; }
     else if (/\d{4}/.test(m[1]) && /^(?:template:)?[^#:]+$/i.test(m[1].trim())) out.need.push({ t: "Template:" + m[1].trim().replace(/^template:/i, ""), h: heads });
   }
   if (!out.tables.length && !out.need.length || !out.matrix.length) for (const s of secs) { const body = src.slice(s.from, s.own); if (!body.includes("{|") || /scorer|assist|stadium|manager|personnel|attendance|transfer|award|clean sheet|by round|positions|hat-?trick/i.test(s.h)) continue; const heads = [...arHeadAt(secs, s.at), s.h]; if (!inside(heads)) continue;
@@ -20217,8 +20236,8 @@ function arBuild(code, y, page, tpls) {
   // Birden çok kademeyi anlatan sayfada ligin kendi sayfası da varsa ({{main|…}}) eksik kalan bölümler oradan gelir.
   const sub = P.main && tpls && tpls.get(P.main), S = sub ? arSeasonPage(sub.text) : null; let also = "";
   if (S) { also = sub.title; if (!P.tables.length && !P.need.length) { P.tables = S.tables; P.need = S.need; } if (!P.matrix.length) P.matrix = S.matrix; for (const k in S.lead) if (!P.lead[k]) P.lead[k] = S.lead[k]; if (!P.awards.length) P.awards = S.awards; if (!P.boxScorers.length) P.boxScorers = S.boxScorers; }
-  const extra = P.need.filter(n => tpls && tpls.get(n.t)).map(n => { const own = String(n.t).replace(/^Template:/i, "").replace(/\b(?:league )?(?:table|standings)\b.*$/i, "").trim(), side = /(?:eastern|western|northern|southern|east|west|north|south) (?:conference|division|group|zone)$/i.exec(own); return { h: side ? [...n.h, side[0]] : /\bseason$/i.test(own) && /overall/i.test(n.h.join(" ")) ? [...n.h, "Overall"] : n.h, ...arSeasonPage(tpls.get(n.t).text) }; });
-  for (const e of extra) for (const M of e.matrix) P.matrix.push({ ...M, h: e.h });
+  const needs = P.need.filter(n => tpls && tpls.get(n.t)), extra = needs.map(n => { const own = String(n.t).replace(/^Template:/i, "").replace(/\b(?:league )?(?:table|standings)\b.*$/i, "").trim(), side = /(?:eastern|western|northern|southern|east|west|north|south) (?:conference|division|group|zone)$/i.exec(own); return { h: side ? [...n.h, side[0]] : /\bseason$/i.test(own) && /overall/i.test(n.h.join(" ")) ? [...n.h, "Overall"] : n.h, ...arSeasonPage(tpls.get(n.t).text) }; });
+  extra.forEach((e, i) => { if (needs.findIndex(n => n.t === needs[i].t) === i) for (const M of e.matrix) P.matrix.push({ ...M, h: e.h }); }); // sayfaya iki kez konan şablonun (tablo + sonuçlar) maçları bir kez sayılır
   const M = arMerge(P, extra), skip = h => /average|promedi|coefficient|fair ?play|attendance|^home(?: table)?$|^away(?: table)?$|positions? by|managerial|head-to-head|bonus|money|prize/i.test(h.join(" | "));
   let T = M.tables.filter(t => t.rows.length >= 2 && !skip(t.h)); if (!T.length) T = M.tables.filter(t => t.rows.length >= 2);
   const sig = new Set(); T = T.filter(t => { const k = t.rows.map(r => r.i + ":" + r.p + ":" + r.pt).sort().join(); if (sig.has(k)) return false; sig.add(k); return true; });
@@ -21085,15 +21104,15 @@ async function atMoves(hub, cc, y, split, cur, set, k, title, P, live) {
 // ARCHIVE-END
 
 // BOOK-BEGIN ---------- Lig defteri: resmî puan durumu, aşamalar, puan silmeleri ve PitchAPI listesinde olmayan maçlar ----------
-// Kök neden (23 Ara 2026, 77 lig ölçüldü): PitchAPI'nin lig listelerinde 10 ligde 70 bitmiş maç yok (ör. Benfica – Académico de Viseu 2-2; Suudi Kadın
+// Kök neden (23 Ara 2026, 77 lig ölçüldü): PitchAPI'nin lig listelerinde 10 ligde 72 bitmiş maç yok (ör. Benfica – Académico de Viseu 2-2; Suudi Kadın
 // Premier Ligi'nde 32 maçın 24'ü), puan silmeleri hiç yazılmıyor ve Apertura/Clausura, bölge, play-off ayrımı bulunmuyor. Puan durumu yalnız bu listeden
 // toplandığı için birçok ligde resmî tablodan farklıydı. Defter resmî tabloyu ve eksik sonuçları ESPN'den, ESPN'de olmayan ligde Wikipedia'dan alır ve
 // arşiv nesnesinde hazır tutar. Ekrana giden tablo yine en taze sonuçlardan (PitchAPI) hesaplanır, her satırı resmî satırla denenir.
 // Bütçe: lig başına günde 2 + maçların bittiği her saat için 1 okuma; ESPN ≈1.000 istek/gün, Wikipedia ≈60 sayfa/gün.
 const OF_V = 1;
-const OF_STAGES = [[/apertura.*quadr|quadr.*apertura/, "Apertura – Dörtlü Grup"], [/clausura.*quadr|quadr.*clausura/, "Clausura – Dörtlü Grup"], [/apertura/, "Apertura"], [/clausura/, "Clausura"], [/intermedio/, "Intermedio"], [/quadr|play-?offs?-+semi-?final/, "Yarı Final Grupları"], [/100-year-vision/, "100. Yıl Vizyon Ligi"], [/champion|title/, "Şampiyonluk Grubu"], [/relegation|promotion/, "Play-off Grupları"], [/^first-(?:stage|phase)/, "1. Etap"], [/^(?:second|final)-(?:stage|phase)/, "2. Etap"], [/league-phase/, "Lig Aşaması"]];
+const OF_STAGES = [[/apertura.*quadr|quadr.*apertura/, "Apertura – Dörtlü Grup"], [/clausura.*quadr|quadr.*clausura/, "Clausura – Dörtlü Grup"], [/apertura/, "Apertura"], [/clausura/, "Clausura"], [/intermedio/, "Intermedio"], [/quadr|play-?offs?-+semi-?final/, "Yarı Final Grupları"], [/100-year-vision/, "100. Yıl Vizyon Ligi"], [/^play-?offs?-round|^final-passage/, "Final Grupları"], [/champion|title/, "Şampiyonluk Grubu"], [/relegation|promotion/, "Play-off Grupları"], [/^first-(?:stage|phase)/, "1. Etap"], [/^(?:second|final)-(?:stage|phase)/, "2. Etap"], [/league-phase/, "Lig Aşaması"]];
 const ofStageTR = slug => (OF_STAGES.find(x => x[0].test(slug)) || [0, "Normal Sezon"])[1];
-const ofGroupTR = name => { const s = String(name || "").replace(/^.* - (?=group|zone|conference|championship|relegation)/i, "").replace(/\s+/g, " ").trim(); return /champion|title/i.test(s) ? "Şampiyonluk Grubu" : /relegation/i.test(s) ? "Küme Düşme Grubu" : /europe/i.test(s) ? "Avrupa Kupaları Grubu" : arHeadTR(s) || (/\d/.test(s) ? "" : s.slice(0, 40)); };
+const ofGroupTR = name => { const s = String(name || "").replace(/^.* - (?=group|zone|conference|championship|relegation)/i, "").replace(/^(group|conference|zone|division) (east(?:ern)?|west(?:ern)?|north(?:ern)?|south(?:ern)?)$/i, "$2 $1").replace(/\s+/g, " ").trim(); return /champion|title/i.test(s) ? "Şampiyonluk Grubu" : /relegation/i.test(s) ? "Küme Düşme Grubu" : /europe/i.test(s) ? "Avrupa Kupaları Grubu" : arHeadTR(s) || (/\d/.test(s) ? "" : s.slice(0, 40)); };
 // ---------- ESPN tarafı ----------
 // Yıl listesi → sade satır: [maç, başlama, ev, dep, gol, gol, durum (0 oynanmadı, 1 sürüyor, 2 bitti, 3 ertelendi/iptal), aşama kimliği, aşama adı, sezon yılı, ev adı, dep adı, ev arması, dep arması]
 function ofRows(j) {
@@ -21117,7 +21136,7 @@ async function ofEspn(list, table) {
   const done = [...M.values()].filter(m => m[6] === 2).sort((x, y) => x[1] < y[1] ? -1 : 1), at = new Map(stages.map((k, i) => [k.id, i])), memo = new Map();
   const by = set => { const key = set.join(); let o = memo.get(key); if (!o) { memo.set(key, o = new Map()); for (const m of done) if (set.includes(at.get(m[7]))) for (const [t, f, g] of [[m[2], m[4], m[5]], [m[3], m[5], m[4]]]) (o.get(t) || o.set(t, []).get(t)).push([f, g]); } return o; };
   const pick = rows => { let best = null; for (const i of like) for (const set of [[i], like.filter(x => x <= i)]) { const o = by(set), n = rows.filter(r => ofSame(ofSum((o.get(r.id) || []).slice(0, r.v[0])), r.v)).length; if (!best || n > best.n) best = { n, set }; } return best && best.n >= rows.length * .75 ? best.set : null; };
-  const S = [], seen = new Set(), add = (j, cur) => { const l = ofTables(j), rows = l.flatMap(t => t.rows); if (!rows.length || seen.has(l[0].k)) return false; const set = pick(rows); if (!set && !cur) return false; if (!cur && !rows.some(r => r.v[0])) return false; seen.add(l[0].k); const h = set ? ofStageTR(stages[set[set.length - 1]].s) : ""; for (const t of l) S.push({ n: l.length > 1 ? ofGroupTR(t.n) : "", h, cur: cur ? 1 : 0, ks: set, at: set ? stages[set[set.length - 1]].a : "", rows: t.rows }); return set || true; };
+  const S = [], seen = new Set(), add = (j, cur) => { const l = ofTables(j), rows = l.flatMap(t => t.rows); if (!rows.length || seen.has(l[0].k)) return false; const sets = l.map(t => pick(t.rows)), all = sets.every(x => !x) ? pick(rows) : null, set = sets.find(Boolean) || all; if (!cur && (!set || !rows.some(r => r.v[0]))) return false; seen.add(l[0].k); const h = set ? ofStageTR(stages[set[set.length - 1]].s) : ""; l.forEach((t, i) => S.push({ n: l.length > 1 ? ofGroupTR(t.n) : "", h, cur: cur ? 1 : 0, ks: sets[i] || all || set, rows: t.rows })); return set || true; };
   const first = add(await table(0), true); if (!first) return null;
   // Aynı sezonda birden çok lig aşaması varsa (Apertura/Clausura, dörtlü gruplar) öncekilerin tablosu da alınır.
   const used = new Set(Array.isArray(first) ? [first[first.length - 1]] : []); let calls = 0;
@@ -21133,6 +21152,9 @@ function ofWikiBook(rec, clubs) {
   if (!S.length) return null;
   // Sonraki tablo aynı takımları içeriyorsa (normal sezon → şampiyonluk/küme düşme grubu) önceki tablo tamamlanmış aşamadır.
   S.forEach((s, i) => { const own = new Set(s.rows.map(r => r.i)); s.cur = S.some((z, j) => j > i && !OF_OVERALL.test(z.n) && !OF_OVERALL.test(s.n) && z.rows.filter(r => own.has(r.i)).length >= z.rows.length * .8) ? 0 : 1; });
+  // Ortak takımı olmayan tablolar (şampiyonluk + küme düşme grubu, konferanslar) aynı aşamanın gruplarıdır: birbirleriyle oynadıkları maçlar da satırlarına dahildir.
+  const L = []; for (const s of S) { let g = L.find(x => x.cur === s.cur && !OF_OVERALL.test(s.n) && !OF_OVERALL.test(x.n) && !s.rows.some(r => x.t.has(r.i))); if (!g) L.push(g = { id: L.length, cur: s.cur, n: s.n, t: new Set(), l: [] }); for (const r of s.rows) g.t.add(r.i); g.l.push(s); s.g = g.id; }
+  if (L.length > 1) for (const g of L) for (const s of g.l) s.h = g.l.length < 2 ? OF_OVERALL.test(s.n) ? "Genel Sıralama" : s.n || "Normal Sezon" : g.l.every(x => /konferans/i.test(x.n)) ? "Konferanslar" : g.l.some(x => /şampiyonluk|küme düşme/i.test(x.n)) ? "Final Grupları" : "Gruplar";
   return { v: OF_V, src: "Wikipedia", title: rec.title, ts: rec.ts, T: rec.teams.map(t => { const c = arClub(clubs, t.n, t.l); return [t.p || c && c[1] || "", t.n]; }), K: [], S: S.some(s => s.cur) ? [...S.filter(s => s.cur), ...S.filter(s => !s.cur)] : S, M: rec.m.map(m => ["", m[4] || "", m[0], m[1], m[2], m[3], 2, -1]) };
 }
 async function ofWiki(hub, code, y) {
@@ -21196,64 +21218,89 @@ function bookTeams(book, teams, items) {
   for (const m of items) if (pitchIsCompletedMatch(m) && bkAt(m)) { const s = bkScore(m), k = Math.floor(bkAt(m) / 36e5) + ":" + s; (day.get(k) || day.set(k, []).get(k)).push(m); }
   for (const b of book.M) { const t = b[6] === 2 && Date.parse(b[1]); if (!t) continue; for (const i of [b[2], b[3]]) games.set(i, (games.get(i) || 0) + 1); const h = Math.floor(t / 36e5), hit = new Set([-2, -1, 0, 1, 2].flatMap(d => day.get(h + d + ":" + [b[4], b[5]]) || [])); for (const m of hit) { vote(b[2], bkId(m.home_team)); vote(b[3], bkId(m.away_team)); } }
   const rank = i => { const n = games.get(i) || 0, v = votes.get(i) || new Map(); return ids.filter(id => !used.has(id)).map(id => { const sim = bdSim(book.T[i][1], teams.get(id).name || ""), share = n >= 4 ? (v.get(id) || 0) / n : 0; return [sim + share * 1.5, id, sim, share]; }).sort((a, b) => b[0] - a[0]); };
-  const lines = new Map(); for (const m of items) if (pitchIsCompletedMatch(m)) { const s = bkScore(m); for (const [t, f, g] of [[m.home_team, s[0], s[1]], [m.away_team, s[1], s[0]]]) ofAdd(lines.get(bkId(t)) || lines.set(bkId(t), ofZero()).get(bkId(t)), f, g); }
+  const lines = new Map(); for (const m of items.slice().sort((a, b) => bkAt(a) - bkAt(b))) if (pitchIsCompletedMatch(m)) { const s = bkScore(m); for (const [t, f, g] of [[m.home_team, s[0], s[1]], [m.away_team, s[1], s[0]]]) (lines.get(bkId(t)) || lines.set(bkId(t), []).get(bkId(t))).push([f, g]); }
   const rows = new Map(); for (const s of book.S) if (s.cur) for (const r of s.rows) if (!rows.has(r.i)) rows.set(r.i, r.v);
   const open = () => book.T.map((t, i) => i).filter(i => !to.has(i));
   for (let turn = 0; turn < 3; turn++) for (const i of open()) { const l = rank(i), a = l[0], b = l[1]; if (a && (a[2] >= .88 || a[3] >= .6 || a[2] >= .6 && a[3] >= .4 || turn && a[2] >= .6) && a[0] - (b ? b[0] : 0) >= (turn > 1 ? .08 : .25)) set(i, a[1]); }
-  for (const i of open()) { const v = rows.get(i), hit = v && v[0] > 3 ? ids.filter(id => !used.has(id) && lines.has(id) && ofSame(lines.get(id), v)) : []; if (hit.length === 1) set(i, hit[0]); }
+  for (const i of open()) { const v = rows.get(i), hit = v && v[0] > 3 ? ids.filter(id => !used.has(id) && lines.has(id) && ofSame(ofSum(lines.get(id).slice(0, v[0])), v)) : []; // ilk O maç: play-off'a kalan takımın fazlası sayılmaz
+    if (hit.length === 1) set(i, hit[0]); }
   const rest = open().filter(i => rows.has(i)), left = ids.filter(id => !used.has(id)); if (rest.length === 1 && left.length === 1 && book.T.length <= ids.length + 1) set(rest[0], left[0]);
   return to;
 }
-// Birleşik maç listesi. all: PitchAPI biçiminde bütün maçlar; PitchAPI'de olmayanlar xid ("e:lig:maç") taşır, sonucu hiç işlenmemiş eski maç kaynaktaki skoru alır.
+// Birleşik maç listesi. all: PitchAPI biçiminde bütün maçlar; PitchAPI'de olmayanlar xid ("e:lig:maç") taşır, sonucu işlenmemiş maç kaynaktaki skoru alır.
 function bookJoin(book, items, code, now = Date.now()) {
   const teams = new Map(); for (const m of items) for (const t of [m && m.home_team, m && m.away_team]) if (t && t.id && !teams.has(String(t.id))) teams.set(String(t.id), t);
-  const to = bookTeams(book, teams, items), free = new Map(), pair = new Map(), left = [], key = (h, a) => h + "|" + a, W = 864e5;
-  for (const m of items) { const k = key(bkId(m.home_team), bkId(m.away_team)); (free.get(k) || free.set(k, []).get(k)).push(m); }
+  const to = bookTeams(book, teams, items), W = 864e5, H3 = 3 * 36e5, L = new Map(), pair = new Map(), many = new Map(), done = pitchIsCompletedMatch;
+  for (const m of items) { const k = bkId(m.home_team) + "|" + bkId(m.away_team); (L.get(k) || L.set(k, []).get(k)).push(m); }
+  const kOf = b => to.get(b[2]) + "|" + to.get(b[3]), list = book.M.slice().sort((x, y) => x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0); for (const b of list) many.set(kOf(b), (many.get(kOf(b)) || 0) + 1);
+  // Çift devreli ligde aynı ev sahibi–konuk ikilisi tek maçtır (tarihi iki kaynakta farklı yazılsa da). İskoçya gibi üç-dört devreli ligde değildir:
+  // 3 Ağustos'ta oynanan Celtic – Dundee, 9 Ocak'taki Celtic – Dundee ile eşlenmez.
+  const usual = [...L.values()].filter(v => v.length > 1).length < L.size * .1, single = k => usual && (L.get(k) || []).length < 2 && many.get(k) < 2, free = k => (L.get(k) || []).filter(m => !pair.has(m)), rest = [];
   const side = i => { const id = to.get(i), t = id && teams.get(id), b = book.T[i]; return t ? { id: String(t.id), name: t.name || b[1], image_url: t.image_url || t.logo || "" } : { id: /^\d+$/.test(b[0]) ? b[0] : "", name: b[1], image_url: /^\d+$/.test(b[0]) && b[2] ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + b[0] + ".png" : "" }; };
-  const list = book.M.slice().sort((x, y) => x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0), take = (b, m, L) => { pair.set(m, b); L.splice(L.indexOf(m), 1); };
-  for (const b of list) { const L = free.get(key(to.get(b[2]), to.get(b[3]))) || [], t = Date.parse(b[1]) || 0; let m = null; if (t) { for (const x of L) { const d = Math.abs(bkAt(x) - t); if (d <= 10 * W && (!m || d < Math.abs(bkAt(m) - t))) m = x; } } else m = L.find(x => pitchIsCompletedMatch(x) && ofSame(bkScore(x), [b[4], b[5]], 2)) || null; if (m) take(b, m, L); else left.push(b); }
-  // Tarihi iki kaynakta farklı yazılmış ya da kaynağı tarihsiz maç: aynı ikilinin eşleşmemiş tek kaydı odur (ikisi de bitmişse ayrı maçlardır).
-  const rest = left.filter(b => { const L = (free.get(key(to.get(b[2]), to.get(b[3]))) || []).filter(m => b[1] ? !(pitchIsCompletedMatch(m) && b[6] === 2) : true); if (L.length !== 1) return true; take(b, L[0], free.get(key(to.get(b[2]), to.get(b[3])))); return false; });
+  for (const b of list) { const t = Date.parse(b[1]) || 0, l = free(kOf(b)); let m = null; if (t) { for (const x of l) { const d = Math.abs(bkAt(x) - t); if (d <= 10 * W && (!m || d < Math.abs(bkAt(m) - t))) m = x; } } else m = l.find(x => done(x) && ofSame(bkScore(x), [b[4], b[5]], 2)) || null; if (m) pair.set(m, b); else rest.push(b); }
+  // Tarihi 10 günden çok ayrılan ya da kaynağı tarihsiz maç: yalnız aynı maç olduğu kesinse eşlenir.
+  // Wikipedia ızgarası tarihsizdir: gelecekteki maça yanlışlıkla yazılmış skor (ör. İsrail'de 16 Ocak maçına "0–0") alınmaz.
+  const left = rest.filter(b => {
+    const t = Date.parse(b[1]) || 0, k = kOf(b), l = free(k), one = single(k), hit = b[6] === 2 ? l.filter(m => done(m) ? one && ofSame(bkScore(m), [b[4], b[5]], 2) : one && t > 0 || (bkAt(m) && bkAt(m) < now - H3)) : l.filter(m => one || !done(m)); if (hit.length !== 1) return true; pair.set(hit[0], b); return false;
+  });
   const all = [], stage = new Map(), other = new Map(), K = book.K || [], when = t => { const d = new Date(t || 0).toISOString(); let i = K.findIndex(k => k[1] <= d && d <= k[2]); if (i < 0) for (let j = 0; j < K.length; j++) if (K[j][1] <= d) i = j; return i; };
-  for (const m of items) { const b = pair.get(m); let x = m; if (b && b[6] === 2) { if (!pitchIsCompletedMatch(m)) { if (!bkAt(m) || bkAt(m) + 3 * 36e5 < now) x = { ...m, status: "finished", score_home: b[4], score_away: b[5], ext: book.src }; } else if (!ofSame(bkScore(m), [b[4], b[5]], 2)) other.set(x, [b[4], b[5]]); } all.push(x); stage.set(x, b ? b[7] : when(bkAt(m))); }
-  let added = 0; for (const b of rest) { const t = Date.parse(b[1]) || 0; if (b[6] === 3 || b[6] < 2 && (!t || t < now - 3 * 36e5)) continue; const x = { id: "", xid: b[0] ? "e:" + code + ":" + b[0] : "", time_utc: b[1], date: b[1].slice(0, 10), status: ["scheduled", "live", "finished"][b[6]], home_team: side(b[2]), away_team: side(b[3]), score_home: b[4], score_away: b[5], ext: book.src }; all.push(x); stage.set(x, b[7]); if (b[6] === 2) added++; }
+  for (const m of items) {
+    const b = pair.get(m), t = bkAt(m); let x = m;
+    // Bitmiş görünen maçı PitchAPI hâlâ "oynanmadı/ertelendi" yazıyorsa sonuç kaynaktan gelir; başlayalı 3 saat olmamış maçta PitchAPI'nin canlı durumu geçerlidir.
+    if (b && b[6] === 2) { if (done(m)) { if (!ofSame(bkScore(m), [b[4], b[5]], 2)) other.set(m, [b[4], b[5]]); } else if (!t || t < now - H3 || t > now) { const far = b[1] && Math.abs(Date.parse(b[1]) - t) > W; x = { ...m, status: "finished", score_home: b[4], score_away: b[5], ext: book.src, ...(far || !t ? { time_utc: b[1], date: b[1].slice(0, 10) } : {}) }; } }
+    all.push(x); stage.set(x, b ? b[7] : when(t));
+  }
+  const inTable = new Set(book.S.flatMap(s => s.rows.map(r => r.i))), own = i => to.has(i) || inTable.has(i); let added = 0;
+  for (const b of left) {
+    const t = Date.parse(b[1]) || 0, l = L.get(kOf(b)) || []; if (b[6] === 3 || !own(b[2]) || !own(b[3])) continue; // ertelenen maç ve lig dışı (yıldızlar karması gibi) maç eklenmez
+    if (b[6] === 2 ? usual && l.some(done) || !t && l.length : !t || t < now - H3 || !to.has(b[2]) || !to.has(b[3]) || l.some(m => usual || !done(m))) continue;
+    const x = { id: "", xid: b[0] ? "e:" + code + ":" + b[0] : "", time_utc: b[1], date: b[1].slice(0, 10), status: ["scheduled", "live", "finished"][b[6]], home_team: side(b[2]), away_team: side(b[3]), score_home: b[4], score_away: b[5], ext: book.src }; all.push(x); stage.set(x, b[7]); if (b[6] === 2) added++;
+  }
   return { all, stage, other, side, to, added, fixed: all.filter(m => m.ext && m.id).length };
 }
 // Tablolar. Her takımın satırı kendi maçlarından toplanır ve resmî satırla denenir:
-// aynı → resmî sıra korunur; bizde daha çok maç var → yeni sonuçlar eklenir (sezon bitmişse fazlası play-off'tur, eklenmez); sayılar farklı → resmî karar (hükmen sonuç) geçerlidir.
+// aynı → resmî sıra korunur; bizde daha çok maç var → yeni sonuçlar eklenir (aşama bitmişse fazlası play-off'tur, eklenmez); sayılar farklı → hükmen sonuç aranır, resmî karar geçerlidir.
+// note: "pen" berabere biten maçın penaltı kazananına ek puan; "half"/"carry" önceki aşamadan (yarıya bölünerek) taşınan puan. Takımın adjust değeri yalnız silinen puandır.
 function bookTables(book, J, code, name, now = Date.now()) {
-  const games = [], ahead = new Set(); for (const m of J.all) { const t = bkAt(m); if (!pitchIsCompletedMatch(m)) { const s = pitchMatchStatus(m.status); if (t > now - 3 * 36e5 && !/^(PST|CANC|ABD|SUSP)$/.test(s)) { ahead.add(bkId(m.home_team)); ahead.add(bkId(m.away_team)); } continue; } const [hs, as] = bkScore(m); games.push({ m, h: bkId(m.home_team), a: bkId(m.away_team), hs, as, d: String(m.time_utc || m.date || m.utc_date || ""), t, k: J.stage.get(m), id: m.xid || (m.id || m.match_id ? "p:" + (m.id || m.match_id) : "") }); }
-  games.sort((x, y) => x.t - y.t); const out = [], stages = new Map(); for (const s of book.S) (stages.get(s.h + "|" + (s.ks || s.n)) || stages.set(s.h + "|" + (s.ks || s.n), []).get(s.h + "|" + (s.ks || s.n))).push(s);
-  const labels = new Set(book.S.map(s => s.h));
-  for (const group of stages.values()) {
-    const cur = !!group[0].cur, ks = group[0].ks, set = ks ? games.filter(g => ks.includes(g.k)) : games, by = new Map(), use = new Map(), tables = [];
+  const games = [], ahead = new Set();
+  for (const m of J.all) { const t = bkAt(m); if (!pitchIsCompletedMatch(m)) { if (t > now - 3 * 36e5 && !/^(PST|CANC|ABD|SUSP)$/.test(pitchMatchStatus(m.status))) { ahead.add(bkId(m.home_team)); ahead.add(bkId(m.away_team)); } continue; } const [hs, as] = bkScore(m); games.push({ m, h: bkId(m.home_team), a: bkId(m.away_team), hs, as, d: String(m.time_utc || m.date || m.utc_date || ""), t, k: J.stage.get(m), id: m.xid || (m.id || m.match_id ? "p:" + (m.id || m.match_id) : "") }); }
+  games.sort((x, y) => x.t - y.t); const out = new Map(book.S.map(s => [s, null])), G = new Map(), H = new Set(book.S.map(s => s.h));
+  for (const s of book.S) { const k = [s.h, s.cur, s.ks || "", s.g ?? ""].join("|"); (G.get(k) || G.set(k, []).get(k)).push(s); }
+  for (const group of G.values()) {
+    const cur = !!group[0].cur, ks = group[0].ks, set = ks ? games.filter(g => ks.includes(g.k)) : games, by = new Map(), fix = new Map();
     for (const g of set) for (const t of [g.h, g.a]) (by.get(t) || by.set(t, []).get(t)).push(g);
-    const own = (l, id, alt) => l.map(g => { const s = alt && J.other.get(g.m) || [g.hs, g.as]; return g.h === id ? [s[0], s[1]] : [s[1], s[0]]; });
-    const rows0 = group.flatMap(s => s.rows.map(r => { const t = J.side(r.i), id = t.id || t.name; return { s, r, t, id, l: by.get(id) || [] }; }));
-    // Bu aşama bitti mi? Resmî satırından fazla maçı olmayan takımların önünde hiç maç kalmamışsa fazla maçlar play-off'tur.
-    const idle = rows0.filter(x => x.l.length <= x.r.v[0]), over = !cur || !ks && idle.length > 0 && idle.length < rows0.length && !idle.some(x => ahead.has(x.id));
-    let fresh = false, gap = false, bonus = false;
-    for (const x of rows0) {
-      const { r, l, id } = x, v = r.v, extra = v[6] - 3 * v[1] - v[2], n = Math.min(v[0], l.length); let use1 = l.slice(0, n), sum = ofSum(own(use1, id)), alt = false;
-      if (extra !== -r.d) bonus = true;
-      if (!ofSame(sum, v) && l.length >= v[0]) { const s2 = ofSum(own(use1, id, true)); if (ofSame(s2, v)) { sum = s2; alt = true; } }
-      const same = ofSame(sum, v); let q = v, points = v[6];
-      if (l.length < v[0]) { gap = true; }
-      else if (l.length > v[0] && !over) { use1 = l; q = ofSum(own(l, id, alt)); points = 3 * q[1] + q[2] + (same || ks ? extra : -r.d); fresh = true; }
-      // Yalnız goller farklı ve puan aynıysa sayılan maçlar esas alınır (Wikipedia'da elle yazım hatası olabilir); galibiyet farklıysa resmî karar geçerlidir.
-      else if (!same && book.src === "Wikipedia" && ofSame(sum, v, 4)) q = sum;
-      x.alt = alt; use.set(id, new Set(use1)); x.row = { team: { id: x.t.id, name: x.t.name, logo: x.t.image_url || "" }, played: q[0], win: q[1], draw: q[2], lose: q[3], goalsFor: q[4], goalsAgainst: q[5], diff: q[4] - q[5], points, rank: r.r, ...(r.d ? { adjust: -r.d } : {}) };
+    const sum = (l, id, alt) => ofSum(l.map(g => { const s = fix.get(g) || alt && J.other.get(g.m) || [g.hs, g.as]; return g.h === id ? s : [s[1], s[0]]; }));
+    const X = group.flatMap(s => { const cap = Math.max(...s.rows.map(r => r.v[0])); return s.rows.map(r => { const t = J.side(r.i), id = t.id || t.name, l = by.get(id) || []; return { s, r, t, id, l, v: r.v, first: l.slice(0, r.v[0]), cap }; }); });
+    // Bu aşama bitti mi? Resmî satırından fazla maçı olmayan takımların önünde hiç maç kalmamışsa tablonun üst sınırını aşan maçlar play-off'tur.
+    const idle = X.filter(x => x.l.length <= x.v[0]), over = !cur || !ks && idle.length > 0 && idle.length < X.length && !idle.some(x => ahead.has(x.id)), full = x => x.l.length >= x.v[0], same = x => full(x) && ofSame(sum(x.first, x.id), x.v);
+    // Kaynaklar aynı maça farklı skor yazmışsa: resmî satırı veren skor kullanılır.
+    for (const x of X) if (full(x) && !same(x) && ofSame(sum(x.first, x.id, true), x.v)) for (const g of x.first) if (J.other.has(g.m)) fix.set(g, J.other.get(g.m));
+    // Hükmen sonuç: iki takımın farkı birbirinin aynasıysa ve aralarındaki tek bir maçın düzeltilmesi ikisini de tamamlıyorsa o maç resmî skorla sayılır.
+    const bad = X.filter(x => full(x) && !same(x)), off = x => { const q = sum(x.first, x.id); return x.v.slice(0, 6).map((n, i) => n - q[i]); };
+    for (let i = 0; i < bad.length; i++) for (let j = i + 1; j < bad.length; j++) {
+      const x = bad[i], y = bad[j], a = off(x), b = off(y); if (!a.some(Boolean) || a[1] !== b[3] || a[3] !== b[1] || a[2] !== b[2] || a[4] !== b[5] || a[5] !== b[4]) continue;
+      const hit = x.first.filter(g => y.first.includes(g)).map(g => { const [f, c] = g.h === x.id ? [g.hs, g.as] : [g.as, g.hs], s = [f + a[4], c + a[5]], w = (p, q) => p > q ? 1 : p === q ? 2 : 3, d = [0, 0, 0, 0]; d[w(...s)]++; d[w(f, c)]--; return s[0] >= 0 && s[1] >= 0 && d[1] === a[1] && d[2] === a[2] && d[3] === a[3] ? [g, g.h === x.id ? s : [s[1], s[0]]] : null; }).filter(Boolean);
+      if (hit.length === 1) { fix.set(...hit[0]); hit[0][0].aw = 1; }
     }
-    const all = rows0.map(x => x.row); if (!gap) { const mine = new Map(rows0.map(x => [x.id, x])), used = set.filter(g => [g.h, g.a].every(t => !use.has(t) || use.get(t).has(g))).map(g => { const x = mine.get(g.h) || mine.get(g.a), s = x && x.alt && J.other.get(g.m); return { h: g.h, a: g.a, hs: s ? s[0] : g.hs, as: s ? s[1] : g.as, d: g.d, id: g.id }; }); standingSplits(all, used); }
+    let gap = false; const late = new Set();
+    for (const x of X) {
+      const { r, l, v } = x, base = 3 * v[1] + v[2], n = over ? Math.min(l.length, x.cap) : l.length; let q = v, points = v[6]; x.use = x.first;
+      if (!full(x)) gap = true; // kaynakta bizde olmayan maç var: resmî satır yazılır, görünüm üretilmez
+      else if (n > v[0]) { x.use = l.slice(0, n); q = sum(x.use, x.id); points = 3 * q[1] + q[2] + (same(x) || ks ? v[6] - base : -r.d); late.add(x.s); }
+      else if (!same(x) && book.src === "Wikipedia" && ofSame(sum(x.first, x.id), v, 4)) q = sum(x.first, x.id); // yalnız gol sayısı farklı: elle yazım hatası olabilir, sayılan maçlar esas alınır
+      x.row = { team: { id: x.t.id, name: x.t.name, logo: x.t.image_url || "" }, played: q[0], win: q[1], draw: q[2], lose: q[3], goalsFor: q[4], goalsAgainst: q[5], diff: q[4] - q[5], points, rank: r.r, ...(r.d ? { adjust: -r.d } : {}) };
+    }
+    if (!gap) { const own = new Map(X.map(x => [x.id, new Set(x.use)])), away = new Map(); for (const g of set) for (const t of [g.m.home_team, g.m.away_team]) if (!own.has(bkId(t))) away.set(bkId(t), { team: { id: bkId(t), name: t && t.name || "" } }); // rakip başka grubun tablosundaysa da maç sayılır
+      standingSplits([...X.map(x => x.row), ...away.values()], set.filter(g => [g.h, g.a].every(t => !own.has(t) || own.get(t).has(g))).map(g => { const s = fix.get(g) || [g.hs, g.as]; return { h: g.h, a: g.a, hs: s[0], as: s[1], d: g.d, id: g.id, ...(g.aw ? { aw: 1 } : {}) }; })); }
     for (const s of group) {
-      const l = rows0.filter(x => x.s === s), zone = new Map(l.map(x => [x.r.r, x.r.z])), rows = l.map(x => x.row);
-      if (fresh) { rows.sort((a, b) => b.points - a.points || b.diff - a.diff || b.goalsFor - a.goalsFor || a.team.name.localeCompare(b.team.name, "tr")); if (PITCH_H2H_FIRST_LEAGUES.has(code)) applyHeadToHead(rows, set.map(g => g.m)); rows.forEach((r, i) => { r.rank = i + 1; }); }
+      const l = X.filter(x => x.s === s), zone = new Map(l.map(x => [x.r.r, x.r.z])), rows = l.map(x => x.row).sort((a, b) => a.rank - b.rank); if (!rows.some(r => r.played)) continue; // sezon başlamadı: 0 puanla dolu tablo gösterilmez
+      if (late.has(s)) { rows.sort((a, b) => b.points - a.points || b.diff - a.diff || b.goalsFor - a.goalsFor || a.rank - b.rank); if (PITCH_H2H_FIRST_LEAGUES.has(code)) applyHeadToHead(rows, set.map(g => g.m)); rows.forEach((r, i) => { r.rank = i + 1; }); }
       for (const r of rows) { const z = zone.get(r.rank) || ""; if (z) { if (book.src === "Wikipedia") { r.zone = z; r.desc = arDesc(z); } else r.desc = z; } }
-      tables.push({ name: s.n || (group.length < 2 && labels.size < 2 && book.S.length < 2 ? name : ""), ...(labels.size > 1 ? { stage: s.h } : {}), ...(cur ? { cur: 1 } : {}), ...(bonus ? { bonus: 1 } : {}), rows });
+      const more = l.map(x => x.v[6] - 3 * x.v[1] - x.v[2] + x.r.d), note = l.some(x => x.r.b) || more.some(n => n > 0) && ks && ks[0] === 0 ? "pen" : more.some(n => n < 0) ? "half" : more.some(n => n > 0) ? "carry" : "";
+      out.set(s, { name: [H.size > 1 && s.h !== s.n ? s.h : "", s.n].filter(Boolean).join(" – ") || (book.S.length < 2 ? name : ""), ...(H.size > 1 ? { stage: s.h, ...(s.n && s.n !== s.h ? { g: s.n } : {}) } : {}), ...(cur ? { cur: 1 } : {}), ...(note ? { note } : {}), rows });
     }
-    out.push(...tables);
   }
-  return out;
+  return [...out.values()].filter(Boolean);
 }
 const bookCredit = b => b.src === "Wikipedia" ? { credit: { name: "Wikipedia", license: "CC BY-SA 4.0", title: b.title, date: b.ts, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(b.title.replace(/ /g, "_")), text: "Resmî sıra, puan silmeleri ve bölgeler: Wikipedia – " + b.title + (b.ts ? " (" + b.ts.split("-").reverse().join(".") + ")" : "") } } : {};
 // BOOK-END
