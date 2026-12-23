@@ -70,6 +70,17 @@ class LeagueBookTests(unittest.TestCase):
         self.assertEqual(f["fast"], ["FT"] + f["list"])                                                    # sağlayıcı aynı maça "ertelendi" diyor
         self.assertEqual((f["next"], f["left"]), ("NS", 0))
 
+    def test_league_stats_route(self):
+        """Madde 9: aşamalı ligde kapsam yazılır; depoda olmayan yarışmada ESPN listesi ve sonuçlar kullanılır, hata saklanmaz."""
+        r = self.o["leagueStats"]
+        self.assertEqual(r["mex"], [200, [["Apertura", 153, 1], ["Apertura", 8, 0], ["Apertura", 4, 0], ["Apertura", 2, 0]], False])
+        self.assertEqual(r["por"], [200, False, False])               # tek aşamalı, puan silinmemiş lig: ek not yok
+        self.assertEqual(r["chn"], [200, 1])                          # puan silme cezası olan lig işaretlenir
+        # İngiltere Ulusal Lig: 267 biten maç, 24 takım; önceki sezonun maçları girmez; ilk 50 gol ve asist aynı sırada; goller ve maçlar toplamı tutar
+        self.assertEqual(r["eng5"], [200, "ESPN", "ready", 267, 267, True, 24, ["goals", "assists"], True, True, True, True, True])
+        self.assertEqual(r["down"], [502, 200])                       # kaynak hatası boş liste diye saklanmaz; sonraki istek düzelir
+        self.assertEqual(r["cup"], [200, "ready", 0, None])           # kaynakta hiç olmayan yarışma boş döner, hata değil
+
     def test_source_outage_keeps_the_screen_working(self):
         d = self.o["down"]
         self.assertEqual((d["status"], d["official"], d["teams"], d["ben"]), (200, "", 18, 14))
@@ -112,7 +123,7 @@ class LeagueBookTests(unittest.TestCase):
         h = (ROOT / "public/index.html").read_text(encoding="utf-8")
         self.assertIn("Puan düzeltmesi: ", h)
         self.assertIn("my.pitchTableMeta={official", h)                                                    # /league yanıtı my.data'yı değiştirse de kaynak satırı kalır
-        self.assertIn("tables:(local.tables&&local.tables.length?local.tables:(db&&", h)                    # eski içe aktarma resmî tablonun önüne geçmez
+        self.assertIn("tables:local.tables&&local.tables.length?local.tables:(j.tables||[])", h)            # sonradan gelen /league yanıtı resmî tablonun önüne geçmez
 
 
 if __name__ == "__main__":

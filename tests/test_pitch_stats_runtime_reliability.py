@@ -93,7 +93,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("liveSeasonReady", self.html)
 
     def test_team_and_weekly_xi_retry_failed_stat_pages(self):
-        team_loader = self.section(self.html, "async function loadPitchWeekTeam(", "function leaguePlayerCard(")
+        team_loader = self.section(self.html, "async function loadPitchWeekTeam(", "// Ülke adı (Türkçe/İngilizce) → ISO-3166 kodu")
         self.assertIn("for(let attempt=0;attempt<3;attempt++)", team_loader)
         self.assertIn("result.failedMatches", team_loader)
         team_stats = self.section(self.html, "async function loadPitchTeamStats(", "function loadPitchTeamHistory(")
@@ -120,8 +120,8 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
     def test_team_and_league_navigation_retries_transient_upstream_failures(self):
         self.assertIn("my.teamLoadRetryCount", self.html)
         self.assertIn("Math.min(15000,3000*my.teamLoadRetryCount)", self.html)
-        self.assertIn("my.pitchRetryCount", self.html)
-        self.assertIn("my.pitchMetricRetryCounts", self.html)
+        # Madde 9 (23 Ara): sıralı istatistik istekleri kalktı; tek yanıt gelmezse en çok 3 kez yeniden sorulur (davranış: test_dec23_league_stats)
+        self.assertIn("e.fails<4?[0,3e3,10e3,30e3][e.fails]:0", self.html)
 
     def test_live_standings_have_a_pitchapi_fallback_and_retain_knockout_rounds(self):
         self.assertIn("async function loadPitchLeagueStandings(my)", self.html)
