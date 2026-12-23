@@ -62,7 +62,7 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         for token in (
             "pitch-leaders:v6:",
             "pitch:stat-leaders-store:v3:",
-            "pitch:week-team:v19:",
+            "pitch:week-team:v20:",  # 23 Ara: seçim maç kimliğiyle; eski (iki haftayı karıştıran) kayıtlar kullanılmaz
             "pitch:team-stats:v17:",
             "Number(body&&body.failedMatches)>0?1:",
         ):
