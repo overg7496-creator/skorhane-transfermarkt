@@ -8,6 +8,7 @@ import os
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,17 @@ def run(name):
     script, *args = CMD[name]
     r = subprocess.run(["node", str(ROOT / "tests/js" / script), *map(str, args)], capture_output=True, text=True, timeout=180, env=env)
     return (json.loads(r.stdout.strip().splitlines()[-1]), "") if r.returncode == 0 else (None, r.stderr[-3000:])
+
+
+def every_size(check):
+    """Aynı denetim 360/390/412/430 px ekranların her birinde; hata hangi ekranda çıktıysa onun adıyla yazılır."""
+    @wraps(check)
+    def run_all(self):
+        self.assertEqual([r["w"] for r in self.runs], [360, 390, 412, 430])
+        for r in self.runs:
+            with self.subTest(width=r["w"], theme=r["theme"]):
+                check(self, r)
+    return run_all
 
 
 def setUpModule():
@@ -89,62 +101,57 @@ class LineupScreenTests(unittest.TestCase):
         cls.runs, err = OUT["ui"]
         assert cls.runs is not None, err
 
-    def each(self):
-        self.assertEqual([r["w"] for r in self.runs], [360, 390, 412, 430])
-        for r in self.runs:
-            with self.subTest(width=r["w"], theme=r["theme"]):
-                yield r
+    @every_size
+    def test_official_lineup_appears_by_itself(self, r):
+        self.assertEqual(r["errors"], [])
+        self.assertIn("Resmî ilk 11 bekleniyor", r["first"]["note"])
+        self.assertEqual((r["first"]["n"], r["first"]["key"], r["first"]["pid"]), (22, "e:por.1:401885358|m_3DNHoi", "m_3DNHoi"))
+        self.assertEqual(r["polled"], 2)                  # dakikada 2 yoklama
+        self.assertLessEqual(r["waited"], 35000)          # yayımlandıktan sonra en geç 30 sn içinde ekranda
+        self.assertEqual(r["after"], 0)                   # gelince yoklama durur
+        self.assertFalse(r["xi"]["tahmin"])               # tahminî kadronun oyuncusu resmî kadroya karışmaz
 
-    def test_official_lineup_appears_by_itself(self):
-        for r in self.each():
-            self.assertEqual(r["errors"], [])
-            self.assertIn("Resmî ilk 11 bekleniyor", r["first"]["note"])
-            self.assertEqual((r["first"]["n"], r["first"]["key"], r["first"]["pid"]), (22, "e:por.1:401885358|m_3DNHoi", "m_3DNHoi"))
-            self.assertEqual(r["polled"], 2)                  # dakikada 2 yoklama
-            self.assertLessEqual(r["waited"], 35000)          # yayımlandıktan sonra en geç 30 sn içinde ekranda
-            self.assertEqual(r["after"], 0)                   # gelince yoklama durur
-            self.assertFalse(r["xi"]["tahmin"])               # tahminî kadronun oyuncusu resmî kadroya karışmaz
+    @every_size
+    def test_source_of_the_lineup_is_named_truthfully(self, r):
+        self.assertEqual(r["note"], "Resmî ilk 11 açıklandı · Kaynak: ESPN")
+        self.assertEqual(r["source"], r["note"])          # ekran yeniden açılıp PitchAPI verisi birleşince de
 
-    def test_source_of_the_lineup_is_named_truthfully(self):
-        for r in self.each():
-            self.assertEqual(r["note"], "Resmî ilk 11 açıklandı · Kaynak: ESPN")
-            self.assertEqual(r["source"], r["note"])          # ekran yeniden açılıp PitchAPI verisi birleşince de
+    @every_size
+    def test_every_player_has_a_photo_or_a_shirt_silhouette(self, r):
+        x = r["xi"]
+        self.assertEqual((x["n"], x["photo"], x["man"]), (22, 14, 8))   # 17 adresten 3'ü bozuk: yerine silüet
+        self.assertTrue(x["hidden"] and x["shown"] and x["num"])
+        self.assertEqual((x["white"], x["img"], x["badge"]), (0, 0, 0))
+        self.assertEqual((x["home"], x["away"]), ({"--k1": "#2f6a4e", "--k2": "#ffffff"}, {"--k1": "#ffff00", "--k2": "#0000ff"}))
+        self.assertEqual(x["gk"], ["Kaique", "Martin Turk"])
+        self.assertEqual((x["bench"], x["coach"]), (12, True))
+        self.assertEqual((r["asked"], r["broken"]), (17, [1, 1, 1]))  # bozuk adres bir kez denenir, sonra bir daha istenmez
 
-    def test_every_player_has_a_photo_or_a_shirt_silhouette(self):
-        for r in self.each():
-            x = r["xi"]
-            self.assertEqual((x["n"], x["photo"], x["man"]), (22, 14, 8))   # 17 adresten 3'ü bozuk: yerine silüet
-            self.assertTrue(x["hidden"] and x["shown"] and x["num"])
-            self.assertEqual((x["white"], x["img"], x["badge"]), (0, 0, 0))
-            self.assertEqual((x["home"], x["away"]), ({"--k1": "#2f6a4e", "--k2": "#ffffff"}, {"--k1": "#ffff00", "--k2": "#0000ff"}))
-            self.assertEqual(x["gk"], ["Kaique", "Martin Turk"])
-            self.assertEqual((x["bench"], x["coach"]), (12, True))
-            self.assertEqual(r["tries"], 1)                   # bozuk adres yeniden denenmez, aynı fotoğraf iki kez indirilmez
+    @every_size
+    def test_rows_follow_the_formation_and_names_fit(self, r):
+        self.assertEqual(r["xi"]["rows"], ["1-4-2-3-1", "1-5-4-1"])
+        self.assertFalse(r["xi"]["over"] or r["xi"]["bad"])
+        self.assertNotEqual(*r["font"], "ölçüm yazı tipi (Liberation Sans) bu makinede kurulu değil")
+        self.assertLessEqual(len(r["xi"]["cut"]), 3 if r["w"] == 360 else 0)
 
-    def test_rows_follow_the_formation_and_names_fit(self):
-        for r in self.each():
-            self.assertEqual(r["xi"]["rows"], ["1-4-2-3-1", "1-5-4-1"])
-            self.assertFalse(r["xi"]["over"] or r["xi"]["bad"])
-            self.assertLessEqual(len(r["xi"]["cut"]), 3 if r["w"] == 360 else 0)
+    @every_size
+    def test_photos_are_ready_before_the_tab_is_opened(self, r):
+        self.assertEqual(r["ozet"], {"tab": "ozet", "seen": 14, "done": True})
+        self.assertEqual(r["instant"], 14)
 
-    def test_photos_are_ready_before_the_tab_is_opened(self):
-        for r in self.each():
-            self.assertEqual(r["ozet"], {"tab": "ozet", "seen": 14, "done": True})
-            self.assertEqual(r["instant"], 14)
+    @every_size
+    def test_favourite_match_gets_one_notification(self, r):
+        self.assertEqual(r["notice"], 0)                  # yıldızlamak tek başına bildirim üretmez
+        self.assertEqual(r["toast"], ["İLK 11 AÇIKLANDI / Sporting CP - Estoril · Başlama 23:45"])
+        self.assertEqual(r["history"], 1)
 
-    def test_favourite_match_gets_one_notification(self):
-        for r in self.each():
-            self.assertEqual(r["notice"], 0)                  # yıldızlamak tek başına bildirim üretmez
-            self.assertEqual(r["toast"], ["İLK 11 AÇIKLANDI / Sporting CP - Estoril · Başlama 23:45"])
-            self.assertEqual(r["history"], 1)
-
-    def test_polling_window_and_outage(self):
-        for r in self.each():
-            self.assertEqual(r["far"], 0)                     # başlamaya 5 saat varken yoklama yok
-            self.assertGreaterEqual(r["near"], 1)
-            self.assertEqual(r["nearKey"], "e:por.1:900000001|m_9zzzzz")
-            self.assertEqual(r["down"]["ask"], 2)             # merkez yanıt vermiyor: deneme sürer, hata çıkmaz
-            self.assertIn("Resmî ilk 11 açıklandı", r["back"])
+    @every_size
+    def test_polling_window_and_outage(self, r):
+        self.assertEqual(r["far"], 0)                     # başlamaya 5 saat varken yoklama yok
+        self.assertGreaterEqual(r["near"], 1)
+        self.assertEqual(r["nearKey"], "e:por.1:900000001|m_9zzzzz")
+        self.assertEqual(r["down"]["ask"], 2)             # merkez yanıt vermiyor: deneme sürer, hata çıkmaz
+        self.assertIn("Resmî ilk 11 açıklandı", r["back"])
 
 
 if __name__ == "__main__":
