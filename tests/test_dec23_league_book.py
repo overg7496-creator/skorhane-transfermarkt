@@ -127,5 +127,14 @@ class LeagueBookTests(unittest.TestCase):
         self.assertIn("tables:local.tables&&local.tables.length?local.tables:(j.tables||[])", h)            # sonradan gelen /league yanıtı resmî tablonun önüne geçmez
 
 
+    def test_match_rows_carry_stage_names(self):
+        s = self.o["stages"]
+        self.assertEqual(s["arg.1"], {"Apertura": 240, "Apertura · Son 16 Turu": 8, "Apertura · Çeyrek Final": 4, "Apertura · Yarı Final": 2, "Apertura · Final": 1,
+                                      "Clausura": 240, "Clausura · Son 16 Turu": 8, "Clausura · Çeyrek Final": 4, "Clausura · Yarı Final": 2, "Clausura · Final": 1})
+        self.assertEqual(s["mex.1"], {"Apertura": 153, "Apertura · Çeyrek Final": 8, "Apertura · Yarı Final": 4, "Apertura · Final": 2, "Clausura": 153})  # kaynağın henüz listelemediği 153 maç finale yazılmaz
+        self.assertEqual((s["usa.1"]["-"], s["usa.1"]["Doğu Konferansı · 1. Tur"], s["usa.1"]["MLS Kupası Finali"]), (510, 9, 1))
+        self.assertEqual(s["por.1"], {"-": 306})                                                       # tek aşamalı ligde alan eklenmez
+
+
 if __name__ == "__main__":
     unittest.main()

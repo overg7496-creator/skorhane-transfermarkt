@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import { pathToFileURL } from "node:url";
 const NOW = Date.parse("2026-12-22T12:00:00Z"), RD = Date; let clock = NOW; globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } };
 const src = process.argv[2] || new URL("../../SkorHane-Worker.js", import.meta.url).pathname, tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ats-")), "w.mjs");
-fs.writeFileSync(tmp, fs.readFileSync(src, "utf8") + "\nexport const __t = { AR_OBJ, AR_LEAGUES, boardAsk, atTeamPage, atTurkish, atJoin, atScorers, atSquadFix, atFee, atMoved, atRound, atSameTitle, atLeague, atNation, quotaCount };\n");
+fs.writeFileSync(tmp, fs.readFileSync(src, "utf8") + "\nexport const __t = { AR_OBJ, AR_LEAGUES, boardAsk, atTeamPage, atTurkish, atJoin, atScorers, atSquadFix, atFee, atMoved, atRound, atSameTitle, atLeague, atNation, quotaCount, stCodes, ofCodes };\n");
 // ——— iki lig: Süper Lig (4 takım) ve 1. Lig (4 takım); Ankaragücü 2012'de düşer ———
 const CLUB = { GAL: ["Galatasaray S.K. (football)", "Galatasaray"], FEN: ["Fenerbahçe S.K. (football)", "Fenerbahçe"], TRA: ["Trabzonspor", "Trabzonspor"], ANK: ["MKE Ankaragücü", "Ankaragücü"], KON: ["Konyaspor", "Konyaspor"], GOZ: ["Göztepe S.K.", "Göztepe"], ALT: ["Altay S.K.", "Altay"], BUC: ["Bucaspor", "Bucaspor"] };
 const teams = (c, y) => c === "tur.1" ? ["GAL", "FEN", "TRA", y < 2012 ? "ANK" : "KON"] : ["GOZ", "ALT", "BUC", y < 2012 ? "KON" : "ANK"], S = y => y + "–" + String((y + 1) % 100).padStart(2, "0"), title = (c, y) => S(y) + (c === "tur.1" ? " Süper Lig" : " TFF 1. Lig");
@@ -34,7 +34,7 @@ const store = () => { const db = new DatabaseSync(":memory:"), seen = new Set();
 const B = { SUPABASE_URL: "https://db.example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "k", PLAYER_PROFILE_SUPABASE_URL: "https://db.example.supabase.co", PLAYER_PROFILE_SUPABASE_KEY: "k", PITCH_API_KEY: "pk" };
 const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => { stores[id] ||= store(); objects[id] ||= new W.SkHub({ storage: stores[id], waitUntil: p => tasks.push(p) }, { ...B, SK_HUB: ns }); return objects[id].fetch(r instanceof Request ? r : new Request(r, init)); } }) }, env = { ...B, SK_HUB: ns }, ctx = { waitUntil: p => tasks.push(p) };
 const ask = q => T.boardAsk({ ...env, __hub: null }, T.AR_OBJ, q, 60e3), get = async p => { const r = await W.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j }; };
-for (const c of [...T.AR_LEAGUES.keys()]) if (!["tur.1", "tur.2"].includes(c)) T.AR_LEAGUES.delete(c);
+for (const c of [...T.AR_LEAGUES.keys()]) if (!["tur.1", "tur.2"].includes(c)) T.AR_LEAGUES.delete(c); T.ofCodes.memo = T.stCodes(); // kupa ve öbür liglerin defterleri cup_pages.mjs testindedir
 const o = {}, sql = (q, ...b) => stores["board-arc"].sql.exec(q, ...b);
 for (let i = 0; i < 160; i++) { const s = await ask({ op: "step" }), m = s && s.meta || s; clock += 60e3; if (m.chain === "bitti" && m.team === "bitti") { o.steps = i; break; } }
 // Armalar: PitchAPI dosya adı ("e2…" ile başlayabilir) ve ESPN kimliği; aynı anahtara düşen yabancı kulüp karışmaz.

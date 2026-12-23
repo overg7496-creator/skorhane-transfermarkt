@@ -46,8 +46,9 @@ class ObjectBudgetTests(unittest.TestCase):
     def test_budgets_leave_room_for_the_measured_difference(self):
         for k, (limit, budget) in self.r["budgets"].items():
             self.assertLessEqual(budget, limit * .9, k)
-        for k in ("do-second", "do-row-read", "do-row-write"):
-            self.assertLessEqual(self.r["budgets"][k][1], self.r["budgets"][k][0] * .8, k)
+        # 23 Ara ölçümü: yazılan satır sayacımız Cloudflare'inkiyle aynı (66.877/67.130), etkin süre ise 1,68 kat yüksek (10.122/6.025 sn)
+        self.assertLessEqual(self.r["budgets"]["do-row-read"][1], self.r["budgets"]["do-row-read"][0] * .8)
+        self.assertLessEqual(self.r["budgets"]["do-second"][1] * 1.68, self.r["budgets"]["do-second"][0])
 
     def test_source_rules(self):
         s = WORKER.read_text(encoding="utf-8")
