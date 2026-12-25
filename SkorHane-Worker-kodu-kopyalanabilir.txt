@@ -261,7 +261,7 @@ const QUOTA_PLAN = {
   "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
   oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
   espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu; basketbol (NBA, G League, WNBA, NCAA) canlı skor", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
-  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 300000, use: "Sezon istatistikleri, 77 ligin maç deposu (doldurma payı günde en çok 180.000)", counter: "İzleme tablosu", note: "Hesap, ücretli planlardan önce açıldığı için kalıcı ve ücretsiz geniş erişimde (günlük sınır yok; 22 Ara'da 2021/22 sezonu okunarak doğrulandı). Dakikada 2.400 istek; iç bütçe 40.000" },
+  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 300000, use: "Sezon istatistikleri, 77 ligin maç deposu (doldurma payı günde en çok 180.000)", counter: "İzleme tablosu", note: "Hesap, ücretli planlardan önce açıldığı için kalıcı ve ücretsiz geniş erişimde (günlük sınır yok; 22 Ara'da 2021/22 sezonu okunarak doğrulandı). Dakikada 2.400 istek; iç bütçe 300.000" },
   thesportsdb: { label: "TheSportsDB", period: "day", limit: null, budget: 20000, use: "Arama, takım/lig rozetleri", counter: "İzleme tablosu", note: "Ücretsiz anahtar dakikada ~30 istek; 429'da 60 sn soğuma" },
   "football-data": { label: "football-data.org", period: "day", limit: null, budget: 5000, use: "Yedek maç ayrıntısı", counter: "İzleme tablosu", note: "Ücretsiz plan dakikada 10 istek" },
   wikipedia: { label: "Wikipedia / Wikimedia", period: "day", limit: null, budget: 15000, use: "Teknik direktör, kulüp ve oyuncu bilgisi, ikili rekabet, 21 ulusal kupanın fikstür ve sonuçları", counter: "İzleme tablosu", note: "Sabit sınır yok; uzun önbellek, aynı sayfa tekrar istenmez" },
@@ -1953,38 +1953,46 @@ async function awardWinners(key) {
   return { available: list.length > 0, key, qid, title, winners: list, source: "Wikidata", message: list.length ? "" : "Wikidata'da kazanan kaydı bulunamadı." };
 }
 // ---------- Madde 34: rekorlar merkezi (İngilizce Wikipedia liste sayfaları) ----------
-// Büyük sayfalarda (500 KB+) işlemci sınırını aşmamak için bölüm bölüm okunur ve tablo ilk 160 satırda kesilir.
+// 25 Ara: "En çok maça çıkanlar" sayfası yeniden adlandırıldı ve kaynağı 317.000 karaktere çıktı; Wikipedia bölümü HTML'e çevirene kadar 6 saniyelik süre
+// doluyor, liste "okunamadı" dönüyordu. Sayfa artık ham metin olarak tek istekte okunur (çevirme beklenmez, yönlendirme izlenir); ham metinden tablo
+// çıkmazsa eski yol (bölüm bölüm HTML) denenir.
 const RECORD_PAGES = {
   goals: { title: "List of men's footballers with 500 or more goals", cols: { player: /^player$/i, total: /^total$/i, span: /career span|span/i, extra: /^$^/ } },
-  apps: { title: "List of men's footballers with the most official appearances", cols: { player: /^player$/i, total: /^total$/i, span: /^span$/i, extra: /^pos\.?$/i } },
+  apps: { title: "List of men's footballers with 1,000 or more official appearances", cols: { player: /^player$/i, total: /^total$/i, span: /^span$/i, extra: /^pos\.?$/i } },
   intl: { title: "List of top international men's football goalscorers by country", cols: { player: /^player$/i, total: /^goals$/i, span: /^caps$/i, extra: /^country$/i } }
 };
+// Tablo → satırlar. Aynı oyuncunun kulüp satırları (birleşik hücre) tek satırdır.
+function recordRows(cfg, cols, rows) {
+  const ix = k => cols.findIndex(c => cfg.cols[k].test(c)), pi = ix("player"), ti = ix("total"), si = ix("span"), ei = ix("extra"), seen = new Set(), out = [], tidy = v => String(v || "").replace(/\s*\[.*?\]\s*/g, "").trim();
+  if (pi < 0 || ti < 0 || rows.length < 10) return null;
+  for (const r of rows) {
+    const player = tidy(r[pi]).replace(/[*†‡§+]+$/g, "").trim(); if (!player || seen.has(player)) continue; seen.add(player);
+    const span = si >= 0 ? tidy(r[si]) : ""; out.push({ rank: Number(r[0]), player, active: /present|–\s*$/i.test(span), total: wikiNum(r[ti]), span, extra: ei >= 0 ? tidy(r[ei]) : "" }); if (out.length >= 60) break;
+  }
+  // Doğru tablo mu: toplamlar dolu ve (birkaç satır dışında) azalan sırada; sayfada bulunan sütunlar da dolu okunmuş olmalı.
+  const n = out.length, few = f => out.filter(f).length <= n * .1; return n >= 10 && few(r => r.total == null) && few((r, i) => i && r.total > out[i - 1].total) && (si < 0 || few(r => !r.span)) && (ei < 0 || few(r => !r.extra)) ? out : null;
+}
+// Ham metin hücresi: {{sortname|Ad|Soyad}} ve sayı şablonları ({{nts|1,461}}) içindeki değer korunur.
+const recordRaw = t => String(t || "").replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>/gi, "").replace(/<ref[\s>][\s\S]*?<\/ref>/gi, "").replace(/\{\{\s*sort ?name\s*\|([^{}|]*)\|([^{}|]*)[^{}]*\}\}/gi, "$1 $2").replace(/\{\{\s*(?:nts|ntsh|formatnum:?|number table sorting|val)\s*[|:]?\s*([\d,. ]+)[^{}]*\}\}/gi, "$1");
+const recordAsOf = t => { const x = /\{\{\s*(?:as of|updated)\s*\|([^{}]*)\}\}/i.exec(t), d = x && x[1].split("|").map(v => v.trim()).filter(v => /^\d+$/.test(v)); if (d && d.length >= 3) return d[2] + " " + Object.keys(H2H_EN_MONTHS).map(m => m[0].toUpperCase() + m.slice(1))[Number(d[1]) - 1] + " " + d[0]; return (String(t).replace(/<[^>]+>/g, " ").match(/as of\s+(?:\d{1,2}:\d{2},\s*)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i) || String(x && x[1] || "").match(/(\d{1,2}\s+[A-Za-z]+\s+\d{4})/) || [])[1] || ""; };
 async function wikiRecordList(key) {
-  const cfg = RECORD_PAGES[key];
-  if (!cfg) return { available: false, message: "Bilinmeyen rekor listesi." };
-  const asOfRe = /as of\s+(?:\d{1,2}:\d{2},\s*)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i;
+  const cfg = RECORD_PAGES[key]; if (!cfg) return { available: false, message: "Bilinmeyen rekor listesi." };
+  const done = (rows, title, asOf) => ({ available: true, key, title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")), asOf, rows, source: "Wikipedia" }), why = [];
+  try {
+    const j = await getJSON(WIKI + new URLSearchParams({ action: "query", formatversion: "2", prop: "revisions", rvprop: "content", rvslots: "main", redirects: "1", titles: cfg.title }), 2), pg = (j.query && j.query.pages || [])[0] || {}, text = recordRaw(pg.revisions && pg.revisions[0] && pg.revisions[0].slots.main.content);
+    if (!text) why.push("sayfa yok"); else for (const t of wikitextTables(text)) {
+      const grid = wikitextGrid(t).map(r => r.map(c => c ? c.text : "")), hi = grid.findIndex(r => r.some(c => cfg.cols.player.test(c)) && r.some(c => cfg.cols.total.test(c))); if (hi < 0) continue;
+      const rows = recordRows(cfg, grid[hi], grid.slice(hi + 1).filter(r => /^\d{1,3}$/.test(r[0] || ""))); if (rows) return done(rows, pg.title || cfg.title, recordAsOf(text));
+    }
+    why.push("ham metinde tablo yok");
+  } catch (e) { why.push(monSafeText(e && e.message || e, 80)); }
   let asOf = "";
   for (const idx of [0, 1, 2, 3, 4]) {
-    let html = "";
-    try { html = await wikiParseSection(cfg.title, idx); } catch (_) { continue; }
-    if (!asOf) asOf = (html.replace(/<[^>]+>/g, " ").match(asOfRe) || [])[1] || "";
-    for (let t of innerTables(html)) {
-      const parts = t.split(/<\/tr>/i); if (parts.length > 161) t = parts.slice(0, 160).join("</tr>") + "</tr></table>";
-      const { cols, rows } = wikiTableRecords(t);
-      const ix = k => cols.findIndex(c => cfg.cols[k].test(c));
-      const pi = ix("player"), ti = ix("total");
-      if (pi < 0 || ti < 0 || rows.length < 10) continue;
-      const si = ix("span"), ei = ix("extra"), seen = new Set(), out = [];
-      for (const r of rows) {
-        const player = String(r[pi] || "").replace(/\s*\[.*?\]\s*/g, "").replace(/[*†‡§]+$/g, "").trim();
-        if (!player || seen.has(player)) continue; seen.add(player);
-        out.push({ rank: Number(r[0]), player, active: /present|–\s*$/i.test(String(r[si] || "")), total: wikiNum(r[ti]), span: si >= 0 ? String(r[si] || "").trim() : "", extra: ei >= 0 ? String(r[ei] || "").replace(/\s*\[.*?\]\s*/g, "").trim() : "" });
-        if (out.length >= 60) break;
-      }
-      return { available: out.length > 0, key, title: cfg.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(cfg.title.replace(/ /g, "_")), asOf, rows: out, source: "Wikipedia" };
-    }
+    let html = ""; try { html = await wikiParseSection(cfg.title, idx); } catch (e) { why.push(monSafeText(e && e.message || e, 80)); if (/HTTP (?:429|504)/.test(why[why.length - 1])) break; continue; }
+    asOf = asOf || recordAsOf(html);
+    for (let t of innerTables(html)) { const parts = t.split(/<\/tr>/i); if (parts.length > 161) t = parts.slice(0, 160).join("</tr>") + "</tr></table>"; const { cols, rows } = wikiTableRecords(t), list = recordRows(cfg, cols, rows); if (list) return done(list, cfg.title, asOf); }
   }
-  return { available: false, key, message: "Wikipedia rekor tablosu okunamadı." };
+  return { available: false, key, message: "Wikipedia rekor tablosu okunamadı.", why: [...new Set(why)].slice(0, 4) };
 }
 // ---------- Madde 35-39: medya (resmî YouTube kanallarının herkese açık RSS akışı; API anahtarı ve kota yok) ----------
 // Kanal kimliği Wikidata P2397'den (ligin/kulübün resmî kaydı) alınır; YouTube sayfası kazınmaz. Video indirilmez, saklanmaz,
@@ -17218,7 +17226,7 @@ const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bC
 // UTC). Artık merkez boşsa işi kendisi yapar; o sırada başka iş sürüyorsa isteği kendi 50 alt istek / 6 bağlantı / 30 sn işlemci hakkı olan
 // boş bir işçi nesnesine verir. Kalıcı önbellek ve sayaçlar yine tek yerde (merkezin SQLite'ında) durur: işçi okuyacağı kaydı merkezden
 // ister, ürettiği kayıtları ve sayımları iş bitince tek mesajla merkeze yollar.
-const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
+const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_PUMP = "pump-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
 const HUB_RUNNERS = 24, HUB_WAIT_MS = 4000;
 // Merkezin kendi kayıtlarını okuyan yollar işçiye verilmez.
 const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi"]); // liste yolu tek iç çağrıdır; işçi harcamaz
@@ -17503,7 +17511,7 @@ class SkHub {
   }
   async fetch(request) {
     const hub = this.hub, url = new URL(request.url);
-    hubBegin(hub); if (url.hostname !== HUB_HOST || !["/__run", "/__store", "/__board", "/__cron"].includes(url.pathname)) quotaCount("do-request"); // işçiye, depoya, listeye ve göreve giden isteği çağıran sayar
+    hubBegin(hub); if (url.hostname !== HUB_HOST || !["/__run", "/__store", "/__board", "/__cron", "/__pump"].includes(url.pathname)) quotaCount("do-request"); // işçiye, depoya, listeye ve göreve giden isteği çağıran sayar
     try {
       if (url.hostname === HUB_HOST) return await this.internal(url, request);
       hubWake(hub);
@@ -17581,6 +17589,17 @@ class SkHub {
       if (r && meta.done) { if (r.hold) hub.ms += Math.max(0, Math.min(60e3, Date.now() - (r.since || Date.now()))); r.hold = 0; r.doneSeq = Math.max(r.doneSeq, Number(meta.seq) || 0); hubRelease(hub); }
       return new Response("ok");
     }
+    if (url.pathname === "/__pump") {
+      // Dakikalık görevin bütün çağrıları buradan çıkar (bkz. minuteRun). Kendi etkin süresini ve sayımlarını kendisi yazar.
+      const t0 = Date.now(), tasks = [], keep = p => { tasks.push(Promise.resolve(p).catch(() => {})); }; hub.job = "zamanlayıcı"; hubUnstow(hub); quotaCount("do-request");
+      const fill = await minuteRun(this.env, Number(url.searchParams.get("t")) || t0, keep, false);
+      for (let i = 0; i < tasks.length; i++) await tasks[i];
+      const quota = quotaTotals(); hub.paid = Date.now(); hubSpent(hub.paid - t0); quotaCount("supabase");
+      await monMaybeFlush(true);
+      // Yazma isteğinin sayımı yukarıda peşin eklendi; tek başına kaldıysa saklanmaz (dakikada iki satır yazma harcamasın).
+      if (MON.buckets.size === 1 && [...MON.buckets.values()][0].provider === "q:supabase") MON.buckets.clear();
+      return new Response(JSON.stringify({ fill, quota }));
+    }
     if (url.pathname === "/__cron") {
       // Önceki tur sürüyorsa yeni tur başlatılmaz (en çok 5 dakika beklenir; takılan tur sonsuza dek engellemez).
       if (hub.cronAt && Date.now() - hub.cronAt < 5 * 60e3) return new Response(JSON.stringify({ busy: true }));
@@ -17599,7 +17618,7 @@ class SkHub {
 }
 // Günlük kullanım geçmişi: izleme tablosu 7 gün tutulur; ay toplamı için gün toplamları merkezin SQLite'ında saklanır (günde ~20 satır).
 function hubQuotaSave(hub, day, totals) {
-  if (!hub || !hub.sql) return;
+  if (!hub || !hub.sql || hub.job) return; // günlük geçmişi yalnız ana merkez tutar
   try { for (const [p, n] of Object.entries(totals || {})) if (Number(n) > 0) hubExec(hub, "INSERT INTO quota_day(day,p,n) VALUES(?,?,?) ON CONFLICT(day,p) DO UPDATE SET n=max(n,excluded.n) WHERE excluded.n>n", day, String(p).slice(0, 40), Math.round(n)); }
   catch (e) { hub.sqlError = monSafeText(e && e.message || e, 160); }
 }
@@ -18503,17 +18522,28 @@ async function pitchDb(env, fn, args) {
 // Dakikalık doldurma: güncel sezon(lar) bitene kadar arka arkaya, sonra arşiv sezonları (2025 → 2021). Her çağrının kendi 50 alt istek hakkı vardır.
 // Hız: çağrı başına en çok 42 istek, çağrılar arası en az 5 sn → dakikada en çok ~340 istek. Sağlayıcı dakikada ~800 istekte 429 veriyor
 // (canlı 15 Ara 14:16 ve 22 Ara 09:10); kalan pay kullanıcı isteklerinindir.
+// Beklemeler nesnede etkin süre harcar, Worker'da ücretsizdir: zamanlayıcı nesnesi (wait = false) ilk beklemede durur, kalan işi log.rest ile
+// Worker'a verir; Worker oradan (from) sürdürür.
 const ST_PUMP_CALLS = 8, ST_PACE = { gapMs: 5000 };
-async function storePump(env) {
-  const until = Date.now() + 48e3, now = seasonStartYear(), log = []; let left = ST_PUMP_CALLS;
+async function storePump(env, from = null, wait = true) {
+  const until = Date.now() + 48e3, now = seasonStartYear(), years = stActiveYears(), log = []; let left = from ? from.left : ST_PUMP_CALLS, free = from ? !!from.free : true;
+  const rest = async at => { const ms = Math.min(at - Date.now(), ST_PACE.gapMs); if (ms > 0) await new Promise(res => setTimeout(res, ms)); };
   // Dönüş: true = bu sezonda şu an yapılacak iş kalmadı
-  const run = async year => { while (left > 0 && Date.now() < until) { left--; const t0 = Date.now(), r = await storeCall(env, year, { op: "fill" }, 90e3); log.push([year, r]); if (!r.more) return !!r.idle; const rest = ST_PACE.gapMs - (Date.now() - t0); if (rest > 0 && left > 0) await new Promise(res => setTimeout(res, rest)); } return false; };
+  const run = async (year, arc) => {
+    while (left > 0 && Date.now() < until) {
+      left--; const next = Date.now() + ST_PACE.gapMs, r = await storeCall(env, year, { op: "fill" }, 90e3); log.push([year, r]);
+      if (!r.more) return !!r.idle; if (left <= 0) break;
+      if (!wait) { log.rest = { year, arc: !!arc, left, free, next }; return false; }
+      await rest(next);
+    }
+    return false;
+  };
   try {
-    let free = true;
-    for (const y of stActiveYears()) free = await run(y) && free;
+    if (from) await rest(from.next);
+    if (!(from && from.arc)) for (const y of years.slice(from ? Math.max(0, years.indexOf(from.year)) : 0)) { const idle = await run(y); if (log.rest) return log; free = idle && free; }
     if (free && left > 0 && Date.now() < until) {
-      const { next } = await storeCall(env, now, { op: "archive" }) || {};
-      if (next && await run(next)) await storeCall(env, now, { op: "archive", done: next });
+      const next = from && from.arc ? from.year : ((await storeCall(env, now, { op: "archive" })) || {}).next;
+      if (next && await run(next, true)) await storeCall(env, now, { op: "archive", done: next });
     }
   } catch (e) { log.push(["hata", monSafeText(e && e.message || e, 160)]); }
   return log;
@@ -22188,25 +22218,37 @@ async function cupHistory(env, code) {
   return { code, available: true, listed: true, full: !!d.full, none: d.none || [], tops: (d.top || []).map(t => { const c = team(t, t[4]); return { name: c.name, logo: c.logo, n: t[3] }; }), source: "Wikipedia", message: "", credit: arSource({ title: d.t, ts: d.ts }), seasons };
 }
 // KD-END
+// Dakikalık görevin tamamı. Günün toplamları önce okunur ve her çağrıyla gider; böylece bütün nesneler aynı kota sınırına uyar.
+// Dönüş: depo doldurmada kalan iş (yalnız wait = false iken).
+async function minuteRun(env, at, keep, wait) {
+  MON.env = env; CUR_CTX = { waitUntil: keep };
+  try { await quotaRefresh(env); } catch (_) {}
+  const jobs = async () => {
+    const limit = skTimeout(55e3);
+    try {
+      quotaCount("do-request");
+      const r = await hubPeer(env, HUB_JOBS).fetch("https://" + HUB_HOST + "/__cron?t=" + at, { method: "POST", signal: limit, body: JSON.stringify({ iso: isoId(), quota: quotaTotals() }) }), out = r.ok ? await r.json() : null;
+      if (out) { monMerge(out.stats || []); hubSpent(out.ms); return; }
+      throw new Error("görev HTTP " + r.status);
+    } catch (e) { monRecord("jobs", 0, false, HUB_JOBS, e); if (limit.aborted) return; } finally { skTimeoutEnd(limit); } // süresi dolan görev kendi nesnesinde sürüyordur
+    await WORKER_DEF.cronRun({ scheduledTime: at }, env, { waitUntil: keep });
+  };
+  const [, fill] = await Promise.all([jobs(), storePump(env, null, wait), boardPump(env, at)]);
+  return fill.rest || null;
+}
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
-    // Madde 1-kota: dakikalık işler nesnelerde çalışır; burası yalnız çağırır ve bekler (Worker'da beklemek ücretsizdir, nesnede bekleyen süre günlük
-    // haktan düşer). Günün toplamları önce okunur ve her çağrıyla gider; böylece bütün nesneler aynı kota sınırına uyar.
-    const at = Number(event && event.scheduledTime) || Date.now(), stub = hubStub(env, HUB_JOBS);
-    if (!stub) return WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
+    // Madde 1-kota (25 Ara): Worker'ın 10 ms işlemci sınırı dakikalık görevde de geçerlidir. Görev, listeleri ve depoyu tek tek çağırırken (dakikada
+    // 12–20 çağrı) ölçülen işlemci ortancası 9, p99'u 22 ms'ydi ve çağrıların %40'ı 10 ms'yi geçiyordu. Artık Worker tek çağrı yapar, gerisini
+    // zamanlayıcı nesnesi (çağrı başına 30 sn işlemci hakkı) yürütür; yalnız beklemeli depo doldurma burada sürer (bekleme Worker'da ücretsizdir).
+    const at = Number(event && event.scheduledTime) || Date.now(), pump = hubStub(env, HUB_PUMP);
+    if (!pump) return WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
     executionCtx.waitUntil((async () => {
-      MON.env = env; CUR_CTX = executionCtx;
-      try { await quotaRefresh(env); } catch (_) {}
-      const jobs = async () => {
-        try {
-          quotaCount("do-request");
-          const r = await stub.fetch("https://" + HUB_HOST + "/__cron?t=" + at, { method: "POST", body: JSON.stringify({ iso: isoId(), quota: quotaTotals() }) }), out = r.ok ? await r.json() : null;
-          if (out) { monMerge(out.stats || []); hubSpent(out.ms); return; }
-          hubFailed("jobs HTTP " + r.status);
-        } catch (e) { hubFailed(e); }
-        await WORKER_DEF.cronRun({ scheduledTime: at }, env, executionCtx);
-      };
-      await Promise.all([jobs(), storePump(env), boardPump(env, at)]);
+      let out = null; MON.env = env; CUR_CTX = executionCtx;
+      try { const r = await pump.fetch("https://" + HUB_HOST + "/__pump?t=" + at, { method: "POST" }); out = r.ok ? await r.json() : null; if (!out) hubFailed("zamanlayıcı HTTP " + r.status); } catch (e) { hubFailed(e); }
+      if (out && !out.fill) return;
+      // Zamanlayıcı yanıt vermediyse görev eskisi gibi buradan yürür.
+      if (out) { quotaAdopt(out.quota); QUOTA.viaHubAt = 0; await storePump(env, out.fill); } else await minuteRun(env, at, p => executionCtx.waitUntil(p), true);
       await monMaybeFlush(true);
     })().catch(() => {}));
   },

@@ -61,6 +61,30 @@ def graphql(now, frm):
     return lines
 
 
+def scheduled_table(rows):
+    """Dakikalık görev çağrıları, saat saat: Worker'ın 10 ms sınırı burada da geçerlidir (25 Ara: çağrıların %40'ı aşıyordu)."""
+    out = ["| gün saat (UTC) | çağrı | CPU ort. ms | p50 | p90 | en çok | 10 ms üstü | başarısız |", "|---|---|---|---|---|---|---|---|"]
+    hours, everything = {}, []
+    for r in rows:
+        hours.setdefault(r["datetime"][8:13].replace("T", " "), []).append(r)
+    line = lambda name, rs: (lambda v: f"| {name} | {len(v)} | {sum(v)/len(v):.1f} | {v[len(v)//2]:.1f} | {v[int(len(v)*.9)]:.1f} | {v[-1]:.1f} | {sum(x > 10 for x in v)} | {sum(r['status'] != 'success' for r in rs)} |")(sorted((r["cpuTimeUs"] or 0) / 1000 for r in rs))
+    for h in sorted(hours):
+        out.append(line(h, hours[h])); everything += hours[h]
+    return out + ([line("**toplam**", everything)] if everything else ["| (çağrı yok) | 0 | | | | | | |"])
+
+
+def scheduled(now):
+    span = min(1440, MINUTES or HOURS * 60)
+    out, rows = [f"## Dakikalık görev (zamanlanmış çağrılar), {WINDOW}", ""], []
+    for left in range(span, 0, -360):  # tek sorguda en çok 1000 satır döner: 6 saatlik parçalar
+        v = {"a": ACCOUNT, "s": SCRIPT, "f": (now - datetime.timedelta(minutes=left)).isoformat().replace("+00:00", "Z"), "t": (now - datetime.timedelta(minutes=max(0, left - 360))).isoformat().replace("+00:00", "Z")}
+        data, err = post("https://api.cloudflare.com/client/v4/graphql", {"query": "query($a:string!,$s:string!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){workersInvocationsScheduled(limit:1000,filter:{scriptName:$s,datetime_geq:$f,datetime_lt:$t}){cpuTimeUs datetime status}}}}", "variables": v})
+        if err or (data and data.get("errors")):
+            return out + ["sorgu hatası " + (err or json.dumps(data["errors"])[:300]), ""]
+        rows += data["data"]["viewer"]["accounts"][0]["workersInvocationsScheduled"]
+    return out + scheduled_table(rows) + [""]
+
+
 def durable(now):
     """Merkez nesnesinin ücretsiz sınırlara göre gerçek kullanımı (Cloudflare'in faturalama sayaçları; UTC günü)."""
     day = now.replace(hour=0, minute=0, second=0)
@@ -249,7 +273,7 @@ def main():
     if not TOKEN or not ACCOUNT:
         print("CF_TOKEN / CF_ACCOUNT yok"); return 1
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    lines = graphql(now, None) + [""] + durable(now) + compare_own(day_totals(now), own_counters()) + durable_detail(now) + subrequests(now) + ([] if os.environ.get("ONLY_DO") == "1" else telemetry(now))
+    lines = graphql(now, None) + [""] + scheduled(now) + durable(now) + compare_own(day_totals(now), own_counters()) + durable_detail(now) + subrequests(now) + ([] if os.environ.get("ONLY_DO") == "1" else telemetry(now))
     lines += ["", "Ücretsiz plan sınırı: Worker çağrısı başına 10 ms CPU, 50 alt istek; merkez nesnesinde çağrı başına 30 sn CPU. Workers Logs ücretsiz: günde 0,5 GB, 7 gün saklama."]
     text = "\n".join(lines)
     print(text)

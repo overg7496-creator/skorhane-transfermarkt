@@ -1,7 +1,7 @@
 """Madde 1-kota (22 Ara): merkez nesnelerinin (Durable Object) günlük süre ve satır hakkı — sahte ağ, gerçek Worker kodu.
 
 Canlı ölçüm (22 Ara 21:09 UTC): 525 sn işlemci süresine karşılık 106.425 sn etkin süre. Neden: istek bittikten sonra da çalışan süre sayaçları."""
-import json, os, re, subprocess, unittest
+import datetime, json, os, re, subprocess, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,14 +34,38 @@ class ObjectBudgetTests(unittest.TestCase):
 
     def test_every_object_gets_the_totals_of_the_day(self):
         c = self.r["cron"]
-        self.assertEqual(c["paths"], ["/__board", "/__cron", "/__store"])
+        self.assertEqual(c["paths"], ["/__board", "/__cron", "/__pump", "/__store"])
         self.assertTrue(c["totals"] and c["used"])
-        self.assertEqual(c["flush"], 1)  # bütün nesnelerin sayımı tek yazma
+        self.assertEqual(c["flush"], 2)  # bütün nesnelerin sayımı tek yazma; ikincisi Worker'da süren depo doldurmanın
         self.assertLessEqual(c["reads"], 3)
         self.assertEqual(c["paused"], "do-row-read")  # %60 geçilince arka plan doldurma durur
         self.assertEqual(c["keep"], "")  # güncel sezonun maçları ve resmî lig defteri %90'a kadar sürer
         self.assertLessEqual(c["past"], 2)
         self.assertGreaterEqual(c["now"], 1)
+
+    def test_minute_job_is_one_call_for_the_worker(self):
+        # 25 Ara ölçümü (24 saat, 1.435 çağrı): görev nesneleri Worker'dan tek tek çağrılırken 575 çağrı 10 ms işlemci sınırını aşıyordu (p99 22 ms).
+        m, c = self.r["minute"], self.r["cron"]
+        self.assertEqual((m["quiet"], m["again"]), (["pump-v1/__pump"], ["pump-v1/__pump"]))
+        self.assertEqual(m["flush"], 1)
+        self.assertGreaterEqual(m["counted"], 10)  # zamanlayıcının yaptığı çağrılar günlük haktan düşülür
+        self.assertEqual((m["pumpStow"], m["days"]), (0, 0))  # dakikada boşuna satır yazılmaz
+        # Depo dolarken beklemeli çağrılar Worker'da sürer: 1 + en çok 7
+        self.assertEqual(c["own"][0], "pump-v1/__pump")
+        self.assertEqual(set(c["own"][1:]), {"pitch-%d/__store" % self.season()})
+        self.assertLessEqual(len(c["own"]), 8)
+
+    def test_minute_job_survives_a_broken_object(self):
+        m = self.r["minute"]
+        self.assertEqual(m["back"][-1], "pump-v1/__pump")
+        self.assertTrue({"jobs-v1/__cron", "board-gün/__board", "board-src/__board", "board-bb/__board"} <= set(m["back"]))  # eski yol: Worker kendisi çağırır
+        self.assertEqual(m["backFlush"], 1)
+        self.assertEqual((m["noJobs"], m["jobsFail"]), (["pump-v1/__pump"], [[1, "jobs-v1"]]))  # görev nesnesi bozulursa zamanlayıcı üstlenir ve kaydeder
+
+    @staticmethod
+    def season():
+        d = datetime.datetime.now(datetime.timezone.utc)
+        return d.year if d.month >= 7 else d.year - 1
 
     def test_budgets_leave_room_for_the_measured_difference(self):
         for k, (limit, budget) in self.r["budgets"].items():
