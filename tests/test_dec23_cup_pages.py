@@ -19,9 +19,9 @@ class CupPageTests(unittest.TestCase):
         cls.r = json.loads(r.stdout.strip().splitlines()[-1])
 
     def test_every_competition_has_a_source(self):
-        self.assertEqual(self.r["kinds"], {"depo": 77, "e": 170, "t": 35, "w": 22, "o": 4, "yok": 3})
-        self.assertEqual(sorted(self.r["none"]), ["club.friendly", "usa.ncaa.m.1", "usa.ncaa.w.1"])  # yılda 1.000'den çok maç: eski aylık yol
-        self.assertEqual(self.r["order"], [True, 283, 283])                                          # maç deposunun 77 ligi önce, hiçbir defter iki kez yok
+        self.assertEqual(self.r["kinds"], {"depo": 77, "e": 173, "t": 35, "w": 22, "o": 4})
+        self.assertEqual(self.r.get("none", []), [])                                              # yılda 1.000'den çok maç oynanan üç yarışma da defterde (25 Ara)
+        self.assertEqual(self.r["order"], [True, 286, 286])                                          # maç deposunun 77 ligi önce, hiçbir defter iki kez yok
 
     def test_round_names_are_turkish(self):
         r = self.r["rounds"]
@@ -111,7 +111,7 @@ class CupPageTests(unittest.TestCase):
 
     def test_background_fill_stays_small(self):
         b = self.r["budget"]
-        self.assertEqual(b["rows"], 283)
+        self.assertEqual(b["rows"], 286)
         self.assertLessEqual(b["books"], 2)
         self.assertLessEqual(b["espn"], 8)
         self.assertLessEqual(b["wiki"], 3)
