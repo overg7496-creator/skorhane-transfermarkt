@@ -21981,7 +21981,7 @@ function kdNation(v) {
 }
 // ---------- Kupa defteri: Wikipedia ana makalesindeki final tablosu (sezon, kazanan, skor, finalist) ve aynı sayfanın "kulüplere göre" sayımı ----------
 const KD_COL = [["y", /^(?:(?:season|years?|edition|tournament|date|final year|season\/year|year\(s\))$|final$)/i], ["w", /^(?:winners?|winner\(s\)|champions?|champion\(s\)|winning (?:team|club|nation|side)|cup winners?|gold(?: medal(?:ists?|s)?)?|title winners?|1st(?: place)?|first place|champion club|tournament winners?)$/i], ["r", /^(?:runners?[- –]?ups?|runner\(s\)-up|finalists?|losing (?:team|finalists?)|silver(?: medal(?:ists?|s)?)?|2nd(?: place)?|second place|losers?|opponents?|beaten finalists?)$/i], ["s", /^(?:scores?|score\(s\)|results?|final score|match score|aggregate|agg\.?|score\/result)$/i], ["h", /^(?:home(?: team| club| side)?|team 1|first team|team #1|1st leg host)$/i], ["a", /^(?:away(?: team| club| side)?|team 2|second team|team #2|2nd leg host)$/i]];
-const KD_NONE = /not (?:held|played|contested|awarded|organi[sz]ed|disputed|concluded|completed)|ended the tournament|no (?:competition|tournament|cup|winner|champion|edition|final)|cancel|abandon|suspended|void|interrupted|war\b|did not take place|not finished|unfinished|annulled|withheld/i;
+const KD_NONE = /not (?:held|played|contested|awarded|organi[sz]ed|disputed|concluded|completed)|ended the tournament|\bno (?:[a-z-]+ ){0,3}(?:competition|tournament|cup|winner|champion|edition|final)|cancel|abandon|suspended|void|interrupted|war\b|did not take place|not finished|unfinished|annulled|withheld/i;
 const KD_OUT = /women|youth|under-?\d|reserve|amateur(?! era)|other (?:matches|competitions|tournaments|events)|qualif|predecessor|precursor|forerunner|unofficial|futsal|beach|junior|plate|consolation|third place|scorer|manager|coach|player|venue|referee|see also|reference/i;
 const KD_CLUB = /^(?:club|team|nation|country|national team|side|winner|champion)s?$/i;
 const kdText = c => c ? arText(c.raw).replace(/\s*\[[a-z0-9]{1,3}\]/gi, "").trim() : "";
@@ -22016,7 +22016,7 @@ function kdKey(src) {
   return out;
 }
 const kdHas = (raw, k) => k.length > 1 ? raw.includes(k) : new RegExp("(?:<sup>|\\{\\{\\s*sup\\s*\\|)\\s*\\" + k).test(raw), kdSigns = (raw, key) => Object.keys(key || {}).filter(k => kdHas(raw, k)).map(k => key[k]);
-const kdIs = t => !!t && /\p{L}{2}/u.test(t.n) && !KD_NONE.test(t.n) && !/^\W*(?:tbd|tba|to be determined|unknown|n\/a|none|held)\W*$|^titles? |^title$|title was shared/i.test(t.n);
+const kdIs = t => !!t && /\p{L}{2}|\p{L}\.\s?\p{L}\.\s?\d/u.test(t.n) && !KD_NONE.test(t.n) && !/^\W*(?:tbd|tba|to be determined|unknown|n\/a|none|held)\W*$|^titles? |^title$|title was shared/i.test(t.n);
 function kdYear(c) {
   const t = kdText(c), m = /\b(1[89]\d{2}|20\d{2})(?:\s*[–\-\/]\s*(\d{2,4})\b)?/.exec(t); if (!m) return null; const y = Number(m[1]), e = m[2] ? Number(m[2].length === 4 ? m[2] : m[1].slice(0, 2) + m[2].padStart(2, "0")) : 0, end = e && e < y ? e + 100 : e;
   return end && end > y + 1 ? { y, to: end, span: true } : { y, end: end === y + 1 ? end : 0 };
@@ -22126,7 +22126,7 @@ function kdPage(text, part) {
   const alone = size(counts) && all.find(f => f.rows.length > 4 && f.rows.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0) === size(counts)); if (alone) all.splice(0, all.length, alone);
   if (all.some(f => f.rows.some(x => x.p))) club = null; // yıl listesi iki turnuvadan hangisi olduğunu söylemez
   const by = new Map(), none = new Set(), fin = x => x.end || x.y, have = new Set(); let used = 0;
-  for (const f of all.sort((a, b) => b.rows.length - a.rows.length)) { const same = f.rows.filter(x => have.has(fin(x))).length; if (used && same > 1 && same > f.rows.length * .15) continue; used++; for (const x of f.rows) if (!have.has(fin(x))) by.set(kdRowKey(x), x); f.rows.forEach(x => have.add(fin(x))); f.none.forEach(y => none.add(y)); }
+  for (const f of all.sort((a, b) => b.rows.length - a.rows.length)) { const same = f.rows.filter(x => have.has(fin(x))).length; if (used && same > 1 && same > f.rows.length * .15) continue; used++; const old = [...by.values()], step = (z, x) => z.p && !x.p && x.end && !z.end && /^(?:Ap|In|.*Inicial)/.test(z.p); /* 1997/98 sezonunun ardından gelen 1998 Apertura ayrı bir turnuvadır */ for (const x of f.rows) if (!have.has(fin(x)) || old.filter(z => fin(z) === fin(x)).every(z => step(z, x) || step(x, z))) by.set(kdRowKey(x), x); f.rows.forEach(x => have.add(fin(x))); f.none.forEach(y => none.add(y)); }
   // Final tablosu olmayan ya da eksik kalan yıllar, sayfanın kulüp tablosundaki yıllardan tamamlanır; aynı yılda iki kulüp yazılıysa (paylaşılan kupa) ikisi de alınır
   let added = 0, clash = 0; const wins = l => l.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0), total = size(counts), first = by.size ? Math.min(...[...by.values()].map(fin)) : 0, start = [...by.values()], short = !total || wins(start) < total;
   if (club) { const known = [...by.values()], near = y => { let best = null; for (const x of known) if (!best || Math.abs(fin(x) - y) < Math.abs(fin(best) - y)) best = x; return best ? !!best.end : null; };
@@ -22139,9 +22139,9 @@ function kdPage(text, part) {
     if (m && Number(m[1]) < Number(m[2]) && won.length === 1 && !has(x.w) && (has(x.r) || kdAlias(won[0].t.n, x.r.n))) { [x.w, x.r] = [x.r, x.w]; x.s = m[2] + "–" + m[1] + m[3]; } else x.s = "";
   }
   const rows = [...by.values()].sort((a, b) => fin(a) - fin(b) || a.y - b.y); if (counts && rows.length && !kdAgree(counts, rows)) counts = tally.find(c => size(c) >= wins(rows) * .8 && kdAgree(c, rows)) || null; const sum = counts ? counts.reduce((n, x) => n + x.k, 0) : 0, won = rows.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0);
-  // full: sayfanın kendi kulüp sayımı toplamı, okunan sezon sayısına eşit → liste eksiksiz
+  // full: sayfanın kendi kulüp sayımı toplamı, okunan sezon sayısına eşit → liste eksiksiz (arada atlanan yıl yoksa sayım tablosunun birkaç şampiyon geride kalması listeyi eksik yapmaz)
   const gone = [...none].sort((a, b) => a - b); let miss = 0; rows.forEach((b, i) => { const a = rows[i - 1]; if (a) for (let k = (a.end && !b.end ? a.end : a.y) + 1; k < b.y; k++) if (!none.has(b.end ? k + 1 : k) && !none.has(k)) miss++; });
-  return { key, rows, none: gone, counts, tables: used, sum, won, added, clash, bad: club ? club.bad : [], miss, full: !!sum && sum === won || rows.length > 4 && !miss && Math.abs(sum ? sum - won : 0) < 2 || used === 1 && all.some(f => f.eds) && !(sum && sum !== won) };
+  return { key, rows, none: gone, counts, tables: used, sum, won, added, clash, bad: club ? club.bad : [], miss, full: !!sum && sum === won || rows.length > 4 && !miss && (!sum || sum - won < 2 && won - sum < 3) || used === 1 && all.some(f => f.eds) && !(sum && sum !== won) };
 }
 // "En çok kazananlar": sayfanın kendi kulüp tablosu (toplamı okunan final sayısıyla en çok %2 ayrılıyorsa); tablo yoksa eksiksiz listeden sayılır
 function kdTops(r) {

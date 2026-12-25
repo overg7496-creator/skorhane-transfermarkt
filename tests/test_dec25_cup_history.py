@@ -42,6 +42,9 @@ class CupLedgerTests(unittest.TestCase):
         self.assertEqual(self.o["hon"], [[2020, 2021, "Apertura", "Olimpia", "Marathón", False], [2020, 2021, "Clausura", "Olimpia", "Motagua", False], [2021, 2022, "Apertura", "Olimpia", "Real España", False], [2021, 2022, "Clausura", "Motagua", "Real España", False]])
         self.assertEqual(self.o["long"], 68)  # 71 satır süren ayraç sütunu okunmayınca liste 58. sezonda kesiliyordu
 
+    def test_text_rows_are_not_champions_and_no_season_is_lost(self):
+        self.assertEqual(self.o["slv"], [["1937", "C.D. 33"], ["1946", "Libertad"], ["1948/1949", "Once Municipal"], ["1996/1997", "Alianza F.C."], ["1997/1998", "L.A. Firpo"], ["Apertura 1998", "Alianza F.C."], ["Clausura 1999", "L.A. Firpo"], ["Apertura 1999", "C.D. Águila"], ["Clausura 2000", "L.A. Firpo"], ["Apertura 2000", "C.D. Águila"], ["Clausura 2001", "C.D. Águila"], ["Apertura 2001", "Alianza F.C."], ["Apertura 2002", "C.D. FAS"]])
+
     def test_two_champions_a_year_stay_apart(self):
         # Meksika Kadınlar Ligi: Clausura (mayıs) ve Apertura (aralık) ayrı şampiyonalardır; aynı yılda diye tek satırda birleşmemeli
         m = self.o["mx"]
