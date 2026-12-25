@@ -1430,7 +1430,7 @@ function homeLeagueOrder(L){
   const uk=uefaKind(L);if(uk)return {ucl:30,uel:31,uecl:32}[uk];
   if(/fifa\.world|\bworld cup\b|dunya kupasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d|club/.test(hay))return 29;
   if(/uefa\.euro\b|european championship|avrupa sampiyonasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d/.test(hay))return 29;
-  if(isTurkishCupLeague(L))return 33;
+  if(isTurkishCupLeague(L)||code==='tur.super_cup')return 33;
   if(code==='ksa.1'||r===10)return 40;
   if(code==='por.1'||r===7)return 41;
   if(code==='ned.1'||r===8)return 42;
@@ -5944,7 +5944,7 @@ function matchGoalScorerSide(m,side){
   const minuteOrder=value=>{const bits=String(value||'').replace(/'/g,'').split('+').map(Number);return (bits[0]||0)*100+(bits[1]||0)};
   return [...byPlayer.values()].map(x=>({...x,minutes:x.minutes.sort((a,b)=>minuteOrder(a)-minuteOrder(b))})).sort((a,b)=>minuteOrder(a.minutes[0])-minuteOrder(b.minutes[0]));
 }
-const MATCH_SPONSOR_NAMES={'tur.1':'Trendyol Süper Lig','tur.2':'Trendyol 1. Lig','tur.cup':'Ziraat Türkiye Kupası','af-203':'Trendyol Süper Lig','af-204':'Trendyol 1. Lig','af-206':'Ziraat Türkiye Kupası','af-318':'Nesine 2. Lig','af-321':'Nesine 3. Lig'};
+const MATCH_SPONSOR_NAMES={'tur.1':'Trendyol Süper Lig','tur.2':'Trendyol 1. Lig','tur.cup':'Ziraat Türkiye Kupası','tur.super_cup':'Turkcell Süper Kupa','af-203':'Trendyol Süper Lig','af-204':'Trendyol 1. Lig','af-206':'Ziraat Türkiye Kupası','af-318':'Nesine 2. Lig','af-321':'Nesine 3. Lig'};
 function matchRoundLabel(round){
   const v=String(round==null?'':round).trim();if(!v)return '';
   let r;
@@ -8153,7 +8153,7 @@ function changeTeamSeason(year){
   renderTeam();loadTeamData(my);if(my.tab==='transfer'&&!tarPast(my))tarLoadNow(my);
 }
 const TEAM_COMP_NAME_CODES=[
-  ['tur.1',['süper lig','super lig','trendyol süper lig']],['tur.2',['tff 1. lig','tff 1 lig','1. lig türkiye']],['tur.cup',['türkiye kupası','turkiye kupasi','turkish cup','ziraat türkiye kupası','ziraat turkiye kupasi']],
+  ['tur.1',['süper lig','super lig','trendyol süper lig']],['tur.2',['tff 1. lig','tff 1 lig','1. lig türkiye']],['tur.cup',['türkiye kupası','turkiye kupasi','turkish cup','ziraat türkiye kupası','ziraat turkiye kupasi']],['tur.super_cup',['türkiye süper kupası','turkiye super kupasi','turkish super cup','tff süper kupa','turkcell süper kupa']],
   ['uefa.champions',['şampiyonlar ligi','sampiyonlar ligi','uefa champions league','champions league']],['uefa.europa',['avrupa ligi','uefa europa league','europa league']],['uefa.europa.conf',['konferans ligi','uefa conference league','conference league']],
   ['uefa.nations',['uefa uluslar ligi','uefa nations league']],['uefa.euro',['avrupa şampiyonası','european championship','uefa euro']],['uefa.euroq',['euro qualifiers','european championship qualification']],['uefa.super_cup',['uefa super cup']],
   ['fifa.world',['dünya kupası','fifa world cup']],['fifa.worldq.uefa',['uefa world cup qualification','uefa world cup qualifiers']],['fifa.friendly',['international friendly','international friendlies']],['fifa.cwc',['fifa club world cup','club world cup']],

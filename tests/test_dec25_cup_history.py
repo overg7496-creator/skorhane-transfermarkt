@@ -36,6 +36,19 @@ class CupLedgerTests(unittest.TestCase):
         self.assertEqual(tr["last"][:4], ["1962/63", "Galatasaray", "2–1 / 2–1", "Fenerbahçe"])
         self.assertEqual([t[:2] for t in tr["tops"][:4]], [["Galatasaray", 19], ["Beşiktaş", 11], ["Trabzonspor", 10], ["Fenerbahçe", 7]])
 
+    def test_half_seasons_and_long_row_spans(self):
+        self.assertEqual(self.o["halves"], ["Apertura", "Clausura", "Clausura", "Apertura", "", "", ""])
+        # Honduras "2021–22 A / 2021–22 C": iki ayrı şampiyon, paylaşılan kupa değil
+        self.assertEqual(self.o["hon"], [[2020, 2021, "Apertura", "Olimpia", "Marathón", False], [2020, 2021, "Clausura", "Olimpia", "Motagua", False], [2021, 2022, "Apertura", "Olimpia", "Real España", False], [2021, 2022, "Clausura", "Motagua", "Real España", False]])
+        self.assertEqual(self.o["long"], 68)  # 71 satır süren ayraç sütunu okunmayınca liste 58. sezonda kesiliyordu
+
+    def test_two_champions_a_year_stay_apart(self):
+        # Meksika Kadınlar Ligi: Clausura (mayıs) ve Apertura (aralık) ayrı şampiyonalardır; aynı yılda diye tek satırda birleşmemeli
+        m = self.o["mx"]
+        self.assertEqual((m["n"], m["ids"], m["full"]), (18, 18, True))
+        self.assertEqual(m["rows"][:4], [["Apertura 2026", "América", "4–2 / 3–3", "Monterrey", ""], ["Clausura 2026", "América", "0–1 / 3–0", "Monterrey", ""], ["Apertura 2025", "Tigres UANL", "3–3 / 1–0", "América", ""], ["Clausura 2025", "Pachuca", "3–0 / 0–2", "América", ""]])
+        self.assertEqual([t[:2] for t in m["tops"]], [["Tigres UANL", 7], ["América", 4], ["Monterrey", 4], ["Guadalajara", 2], ["Pachuca", 1]])
+
     def test_two_legged_finals_show_both_matches_from_the_champions_side(self):
         self.assertEqual(self.row("tr", "1969/70")[1:4], ["Göztepe", "1–2 / 3–1", "Eskişehirspor"])
         self.assertEqual(self.row("tr", "1975/76")[1:4], ["Galatasaray", "0–1 / 1–0 (pen. 5–4)", "Trabzonspor"])
@@ -93,7 +106,7 @@ class CupLedgerTests(unittest.TestCase):
         self.assertFalse(self.o["before"]["listed"])
         self.assertEqual(self.o["miss"]["listed"], False)
         self.assertIn("max-age=900", self.o["miss"]["cc"])
-        self.assertEqual(self.o["status"], {"total": 10, "ready": 9, "empty": ["aze.cup"]})
+        self.assertEqual(self.o["status"], {"total": 11, "ready": 10, "empty": ["aze.cup"]})
 
 
 class CupHistoryScreenTests(unittest.TestCase):

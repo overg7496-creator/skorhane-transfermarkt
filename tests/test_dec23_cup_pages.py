@@ -19,7 +19,7 @@ class CupPageTests(unittest.TestCase):
         cls.r = json.loads(r.stdout.strip().splitlines()[-1])
 
     def test_every_competition_has_a_source(self):
-        self.assertEqual(self.r["kinds"], {"depo": 77, "e": 170, "t": 35, "w": 21, "o": 4, "yok": 3})
+        self.assertEqual(self.r["kinds"], {"depo": 77, "e": 170, "t": 35, "w": 22, "o": 4, "yok": 3})
         self.assertEqual(sorted(self.r["none"]), ["club.friendly", "usa.ncaa.m.1", "usa.ncaa.w.1"])  # yılda 1.000'den çok maç: eski aylık yol
         self.assertEqual(self.r["order"], [True, 283, 283])                                          # maç deposunun 77 ligi önce, hiçbir defter iki kez yok
 
@@ -80,6 +80,16 @@ class CupPageTests(unittest.TestCase):
         self.assertEqual((s["by"], s["undated"], s["marks"]), ({"2. Tur": 16, "3. Tur": 8}, 32, 0))  # günü yazmayan 32 sonuç ayrı liste; adlarda (SL), (2I) kalmaz
         self.assertEqual(s["sample"][0], ["FC Tuggen", 1, 2, "FC Zürich", "1. Tur", None, "FT"])
         self.assertEqual((s["home"], self.r["cze"]["n"], self.r["cze"]["home"]), (3, 150, 12))       # ana sayfa listesi yalnız ilk iki kademenin maçlarını taşır
+
+    def test_turkish_super_cup_has_the_right_year_and_hour(self):
+        k = self.r["sk"]
+        self.assertEqual(k["rows"], [["2027-01-04T17:30:00Z", "Galatasaray - Konyaspor", "Yarı Final", "NS"], ["2027-01-05T17:30:00Z", "Fenerbahçe - Trabzonspor", "Yarı Final", "NS"]])
+        self.assertEqual((k["kind"], k["season"], k["wrongYear"]), ("cup", "2026/27", 0))
+        self.assertIn("Wikipedia – 2026 Turkish Super Cup", k["credit"])
+        self.assertEqual(k["home"], [["Galatasaray - Konyaspor", "Türkiye Süper Kupası", "Türkiye", "https://media.api-sports.io/football/leagues/551.png"]])
+
+    def test_table_template_without_the_word_table(self):
+        self.assertEqual(self.r["idn"], {"found": True, "rows": 18, "top": ["Persija", 16, 35], "undated": 143})
 
     def test_openligadb_league_gets_a_table(self):
         w = self.r["frauen"]
