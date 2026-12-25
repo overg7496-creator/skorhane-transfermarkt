@@ -2886,7 +2886,7 @@ async function injuryCronTick(env) {
   if (!state || state.day !== day) {
     state = { day, phase: "fixtures", fixtureQueue: [], sideQueue: [], injReq: 0, sideReq: 0, writes: 0, fixturesChecked: 0, playersUpdated: 0, newInjuries: 0, completed: 0, errors: [], prevDay: state && state.day || null, idsMode: state && state.idsMode || "ids", playersMode: state && state.playersMode || "players", leagueMode: state && state.leagueMode, recent: state && state.recent || [] };
   }
-  if (state.phase === "done") return { done: true };
+  if (state.phase === "done") return await injPastTick(env); // günün eksik listesi bitti: kalan hak sakatlık geçmişine
   if (state.retryAfter && Date.now() < state.retryAfter) return { waiting: true };
   const out = { calls: 0 };
   const logErr = e => { state.errors = [String(e && e.message || e).slice(0, 160), ...(state.errors || [])].slice(0, 8); };
@@ -2975,6 +2975,35 @@ async function injuryCronTick(env) {
   state.lastRun = new Date().toISOString();
   try { await env.SKORHANE_KV.put(INJ_STATE_KEY, JSON.stringify(state)); state.writes++; } catch (e) { out.stateWriteError = String(e && e.message || e).slice(0, 120); }
   return { ...out, phase: state.phase };
+}
+// Madde 17: bütün oyuncuların sakatlık geçmişi. Günlük eksik listesi bittikten sonra, 5 dakikada en çok bir istek. Sağlayıcının 100 isteğinin %80'inde durur; kalan pay yarının listesi ve güvenlik içindir.
+const INJ_PAST_STOP = 80;
+async function injPastTick(env) {
+  if (!env.SK_HUB) return { done: true }; if (quotaUsed("api-football") >= INJ_PAST_STOP) return { done: true, past: "günlük pay doldu" };
+  await afQuotaSync(env); if (AF_Q.remaining != null && AF_Q.remaining <= 100 - INJ_PAST_STOP) return { done: true, past: "sağlayıcının kalan hakkı az" };
+  const say = q => boardAsk(env, PL_OBJ, { op: "past", ...q }, 15e3).then(a => JSON.parse(a.text)), job = await say({ act: "next" }); if (!job || !job.kind) return { done: true, past: job && job.wait ? "bekliyor" : "iş yok" };
+  const back = { act: "put", kind: job.kind, tid: job.tid || "", code: job.code || "", af: job.af || 0, name: job.name || "", season: job.season || 0 }; let rows;
+  try {
+    rows = job.kind === "teams" ? await injAfCall(env, "/teams", { league: String(job.league), season: String(job.season) }) : job.kind === "find" ? await injAfCall(env, "/teams", { search: job.name }) : job.kind === "squad" ? await injAfCall(env, "/players/squads", { team: String(job.af) })
+      : await injAfCall(env, "/sidelined", { players: job.ask.flatMap(a => a.ids.map(x => x[0])).join("-") });
+  } catch (e) { const wait = e && (e.quota || e.rateLimit); return { done: true, past: job.kind + " hata", ...(await say({ ...back, ...(wait ? { wait: e.quota ? 36e5 : 6e4 } : { fault: monSafeText(e && e.message || e, 160) }) })) }; }
+  if (job.kind === "teams" || job.kind === "find") return { done: true, past: job.kind, ...(await say({ ...back, rows: rows.filter(x => x && x.team && x.team.id).map(x => [Number(x.team.id), String(x.team.name || ""), String(x.team.country || ""), x.team.national ? 1 : 0]) })) };
+  if (job.kind === "squad") return { done: true, past: "kadro", ...(await say({ ...back, rows: rows.flatMap(x => x && Array.isArray(x.players) ? x.players : []).filter(p => p && p.id && p.name).map(p => [Number(p.id), String(p.name), Number(p.age) || 0, Number(p.number) || 0, String(p.position || "")]) })) };
+  const got = new Map(rows.filter(x => x && Array.isArray(x.sidelined)).map(x => [Number(x.id || x.player && x.player.id), x.sidelined])), single = !got.size && rows.length && job.ask.length === 1 && job.ask[0].ids.length === 1; if (single) got.set(job.ask[0].ids[0][0], rows);
+  const today = injIstDay(0), done = [];
+  for (const a of job.ask) {
+    const key = "inj:k:" + a.tid, old = await injKvGet(env, key), v = old && old.p ? old : { v: 1, af: a.af, n: a.n, p: {} }; let hist = 0, write = false;
+    for (const [af, pid] of a.ids) { const l = (got.get(af) || []).map(x => [String(x.type || "").trim().slice(0, 80), String(x.start || "").slice(0, 10), String(x.end || "").slice(0, 10)]).filter(x => x[0] || x[1]).sort((x, y) => x[1] < y[1] ? 1 : -1); if (!l.length) continue; /* boş yanıt eldeki kaydı silmez */ hist++; v.p[pid] = [af, today, l]; write = true; }
+    if (write) { v.at = today; await env.SKORHANE_KV.put(key, JSON.stringify(v)); } done.push([a.tid, a.ids.map(x => x[0]), hist]);
+  }
+  return { done: true, past: "geçmiş", ...(await say({ ...back, done })) };
+}
+// Kimliği bilinen oyuncu: günlük eksik listesinin kaydı + geçmiş dolumunun kaydı. Aynı sakatlık iki kez yazılmaz.
+async function injuryByPid(env, id, name, team) { // id: { pid } ya da { tm } (aktarılmış profil kimliği)
+  const w = JSON.parse((await boardAsk(env, PL_OBJ, { op: "past", act: "who", ...id, seen: 1 }, 6e3)).text), pid = w.pid; if (!w.af) return { state: w.st, days: w.days || 0 };
+  const [rec, club] = await Promise.all([injKvGet(env, "inj:p:" + w.af), injKvGet(env, "inj:k:" + w.tid)]), today = injIstDay(0), base = rec || { id: String(w.af), name, team, records: [] }, mine = club && club.p && club.p[pid];
+  if (mine) injMergeSidelined(base, mine[2].map(x => ({ type: x[0], start: x[1], end: x[2] })), today);
+  return { state: w.st, days: w.days || 0, body: { available: true, matched: true, player: { id: base.id, name: base.name || name, team: base.team || team }, records: injPublicRecords(base.records, today), updatedAt: rec && rec.updatedAt || mine && mine[1] || null, checkedAt: mine ? mine[1] : w.at, source: "API-Football" } };
 }
 async function injLoadPlayer(env, id) {
   return (await injKvGet(env, "inj:p:" + id)) || { id: String(id), name: "", teamId: "", team: "", records: [] };
@@ -22632,7 +22661,82 @@ async function plArticle(hub, q) {
   for (const [lang, t] of list) { const g = (await arPages(hub, [t], lang)).get(t), s = g && plSeasons(g.text); if (s && s.rows.length && (!out.rows || s.rows.length > out.rows.length)) out = { rows: s.rows, at: s.at || "", title: g.title, lang, ts: g.ts }; if (out.rows) break; }
   db("INSERT INTO px(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, Date.now(), Date.now() + (out.rows ? 10 : 20) * 864e5, JSON.stringify(out)); return out;
 }
+// ---------- Sakatlık geçmişi: sıra ve kimlik (madde 17) ----------
+// Tek kaynak API-Football (günde 100 istek). Sıra ve oyuncu eşlemesi burada, sakatlık kayıtları yalnız Workers KV'de (kulüp başına bir değer: "inj:k:<kulüp>") tutulur.
+// ia: kulüp → { a: kaynaktaki takım, m: { kaynaktaki oyuncu: bizim kimlik }, q: geçmişi sorulacaklar, u: eşleşmeyenler }. ip: oyuncu → kulüp ve kaynaktaki kimlik. iw: profili açılan oyuncuların kulüpleri.
+const IP_KEEP = 45 * 864e5, IP_RETRY = 20 * 864e5, IP_LIST = 120 * 864e5, IP_ASK = 20, IP_BIG = new Set(["eng.1", "esp.1", "ger.1", "ita.1", "fra.1"]), IP_NEW = 0, IP_ASKING = 1, IP_DONE = 2, IP_FAIL = 8;
+function ipDb(hub) {
+  if (!hub.ipOn) {
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS ia (tid TEXT PRIMARY KEY, j TEXT NOT NULL) WITHOUT ROWID"); hub.sql.exec("CREATE TABLE IF NOT EXISTS il (code TEXT PRIMARY KEY, j TEXT NOT NULL) WITHOUT ROWID");
+    hub.sql.exec("CREATE TABLE IF NOT EXISTS ip (pid TEXT PRIMARY KEY, tid TEXT NOT NULL, af INTEGER NOT NULL) WITHOUT ROWID"); hub.sql.exec("CREATE TABLE IF NOT EXISTS iw (tid TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID"); hub.ipOn = true;
+  }
+  return plDb(hub);
+}
+// Durum tek satırdır: y: kaynağın açık verdiği en yeni sezon, L: { lig: [okuma, takım sayısı] }, T: { kulüp: [durum, an, kaynaktaki takım, bekleyen, eşleşen, geçmişi olan, eşleşmeyen, neden] }, D: { gün: istek }
+const ipState = hub => hub.ipS || (hub.ipS = plGet(hub, "past", { y: 0, at: 0, L: {}, T: {}, D: {} })), ipSave = hub => plSet(hub, "past", ipState(hub));
+const ipRow = (hub, tid) => stParse((ipDb(hub)("SELECT j FROM ia WHERE tid=?", tid)[0] || {}).j, null), ipKeep = (hub, tid, j) => ipDb(hub)("INSERT INTO ia(tid,j) VALUES(?,?) ON CONFLICT(tid) DO UPDATE SET j=excluded.j", tid, JSON.stringify(j));
+const ipLeague = code => Number((META[code] || [])[1]) || 0;
+// Öncelik: Süper Lig, beş büyük lig, profili açılan kulüpler, sonra diğer ligler
+function ipOrder(hub) {
+  const P = plPlan(hub), codes = plCodes(), want = new Map(ipDb(hub)("SELECT tid,n FROM iw").map(r => [r.tid, Number(r.n)])), g = ([id, t]) => t[0] === "tur.1" ? 0 : IP_BIG.has(t[0]) ? 1 : want.has(id) ? 2 : 3;
+  return Object.entries(P.T).filter(([, t]) => t[0] !== PL_WORLD && t[7]).sort((a, b) => g(a) - g(b) || (want.get(b[0]) || 0) - (want.get(a[0]) || 0) || codes.indexOf(a[1][0]) - codes.indexOf(b[1][0]) || (a[1][1] < b[1][1] ? -1 : 1));
+}
+// Kaynaktaki takım: adı bire bir tek kalan; yoksa biri diğerini içeren tek ad ("Çaykur Rizespor" / "Rizespor"). Kadın, altyapı ve ikinci takımlar alınmaz. Kesin karar kadrodadır: en az üç oyuncusu tutmayan takım bağlanmaz.
+const IP_SIDE = /\s(?:W|Women|Ladies|II|III|B|C|U-?\d\d|Res\.?|Reserves?|Youth)$/i;
+function ipFindTeam(names, rows) {
+  const K = plClubKeys(["", names[0], names[1] || "", ""], null), l = rows.filter(x => !IP_SIDE.test(x[1]) || names.some(n => IP_SIDE.test(n || ""))), hit = l.filter(x => plSameClub(K, [x[1], ""]) || names.some(n => n && pitchNorm(n) === pitchNorm(x[1]))); if (hit.length) return hit.length === 1 ? hit[0][0] : 0;
+  const near = l.filter(x => names.some(n => n && plLike(n, x[1]) >= 2)); return near.length === 1 ? near[0][0] : 0;
+}
+const ipDown = code => { const m = /^(.*)\.(\d)$/.exec(code); return m ? [m[1] + "." + (Number(m[2]) + 1), ...(Number(m[2]) > 1 ? [m[1] + "." + (Number(m[2]) - 1)] : [])].filter(ipLeague) : []; };
+// Ad araması: önce tam ad, bulunamazsa en uzun sözcük ("Çaykur Rizespor" kaynakta "Rizespor")
+const ipNames = name => { const w = plTok(name), l = w.filter(x => x.length > 2); return [...new Set([(l.length ? l : w).join(" ").slice(0, 40), [...l].sort((a, b) => b.length - a.length)[0] || ""])].filter(x => x.length > 2); };
+const ipList = (hub, code) => stParse((ipDb(hub)("SELECT j FROM il WHERE code=?", code)[0] || {}).j, []);
+function ipNext(hub) {
+  const S = ipState(hub), P = plPlan(hub), now = Date.now(); if (S.at > now) return { wait: S.at }; const order = ipOrder(hub), due = ([id]) => { const x = S.T[id]; return !x || x[0] === IP_NEW || x[0] === IP_DONE && now - x[1] > IP_KEEP || x[0] === IP_FAIL && now - x[1] > IP_RETRY; };
+  const open = order.filter(([id]) => (S.T[id] || [])[0] === IP_ASKING), left = open.reduce((n, [id]) => n + S.T[id][3], 0), club = order.find(due);
+  // Bir geçmiş isteği 20 oyuncu alır; 20 dolmadan gönderilmez (sıradaki kulübün kadrosu okunur, artan oyuncular onunla gider)
+  if (left && (left >= IP_ASK || !club)) { const ask = []; for (const [id] of open) { const j = ipRow(hub, id); if (!j) { S.T[id] = [IP_NEW, 0, S.T[id][2], 0, 0, 0, 0, ""]; continue; } const l = j.q.slice(0, IP_ASK - ask.reduce((n, a) => n + a.ids.length, 0)); if (l.length) ask.push({ tid: id, af: j.a, n: j.n, ids: l.map(a => [a, j.m[a]]) }); if (ask.reduce((n, a) => n + a.ids.length, 0) >= IP_ASK) break; } if (ask.length) return { kind: "side", ask }; ipSave(hub); }
+  if (!club) return { idle: true }; const [id, t] = club, x = S.T[id] || (S.T[id] = [IP_NEW, 0, 0, 0, 0, 0, 0, ""]); if (x[2]) return { kind: "squad", tid: id, af: x[2], name: t[1] };
+  for (const code of [t[0], ...ipDown(t[0])]) { if (!ipLeague(code)) continue; const L = S.L[code]; if (!L || now - L[0] > IP_LIST) return { kind: "teams", code, league: ipLeague(code), season: S.y || seasonStartYear() - 1 }; const af = ipFindTeam([t[1], t[2].replace(/^\?/, "").split("|")[0]], ipList(hub, code)); if (af && !Object.entries(S.T).some(([o, v]) => o !== id && v[2] === af && v[0] !== IP_FAIL)) { x[2] = af; ipSave(hub); return { kind: "squad", tid: id, af, name: t[1] }; } }
+  return { kind: "find", tid: id, name: ipNames(t[1])[x[8] || 0], code: t[0] };
+}
+const ipAge = (born, day) => { if (!/^\d{4}-\d\d-\d\d$/.test(born || "")) return 0; const n = Number(day.slice(0, 4)) - Number(born.slice(0, 4)); return day.slice(5) < born.slice(5) ? n - 1 : n; };
+// Kaynağın kadrosu [kimlik, ad, yaş, forma no, mevki] ile bizim kadro: ad varyantı + doğum tarihinden yaş (±1) birlikte tutmalıdır; doğum tarihi bilinmiyorsa forma no ve mevki birlikte. Çelişen yaş eşleşmeyi düşürür.
+const IP_POS = { goalkeeper: 1, defender: 2, midfielder: 3, attacker: 4 }, IP_GROUP = { KL: 1, DF: 2, OS: 3, FV: 4 };
+function ipMatch(rows, own, day) {
+  const A = Object.entries(own), g = r => IP_GROUP[PL_ROLE[(r.po || "").split(" ")[0]]] || r.pp || 0, m = {}, u = [];
+  const pair = plAssign(rows.length, A.length, (i, j) => { const x = rows[i], r = A[j][1], like = plLike(x[1], r.n), no = !!x[3] && Number(x[3]) === Number(r.no), role = IP_POS[String(x[4] || "").toLowerCase()] || 0, age = ipAge(r.b, day); if (like < 2) return 0; if (age && x[2]) return Math.abs(age - x[2]) > 1 ? 0 : like * 4 + (age === x[2] ? 2 : 0) + (no ? 1 : 0); return no && role && role === g(r) ? like * 4 : 0; });
+  const seen = new Set(); for (const [i, j] of pair) { m[rows[i][0]] = A[j][0]; seen.add(i); } rows.forEach((x, i) => { if (!seen.has(i)) u.push([x[0], x[1], x[2] || 0]); }); return { m, u };
+}
+function ipPut(hub, q) {
+  const S = ipState(hub), P = plPlan(hub), now = Date.now(), day = istDay(new Date(now).toISOString()), db = ipDb(hub), x = q.tid ? S.T[q.tid] || (S.T[q.tid] = [IP_NEW, 0, 0, 0, 0, 0, 0, ""]) : null; let out = "";
+  const D = S.D, d = new Date(now).toISOString().slice(0, 10); D[d] = (D[d] || 0) + 1; for (const k of Object.keys(D).sort().slice(0, -8)) delete D[k];
+  if (q.wait) { S.at = now + Math.min(q.wait, 6 * 36e5); out = "bekliyor"; }
+  else if (q.fault) { if (q.kind === "teams") { const m = /(\d{4})\D(\d{4})\)/.exec(q.fault), y = m ? Number(m[2]) : q.season - 1; if (/sezonuna erişemiyor/.test(q.fault) && y < q.season) S.y = y; /* ücretsiz kapsamdaki en yeni sezon */ else S.L[q.code] = [now - IP_LIST + 3 * 864e5, 0, q.fault.slice(0, 80)]; } else if (x && (x[9] = (x[9] || 0) + 1) > 2) { x[0] = IP_FAIL; x[1] = now; x[7] = q.fault.slice(0, 80); x[9] = 0; } S.n = Math.min(9, (S.n || 0) + 1); S.at = now + Math.min(864e5, 5 * 6e4 * 2 ** (S.n - 1)); out = "hata"; } // tek seferlik ağ hatası kulübü düşürmez; art arda hatada ara 5 dakikadan bir güne kadar iki katına çıkar
+  else S.n = 0; if (q.wait || q.fault) { /* yukarıda işlendi */ } else if (q.kind === "teams") { db("INSERT INTO il(code,j) VALUES(?,?) ON CONFLICT(code) DO UPDATE SET j=excluded.j", q.code, JSON.stringify(q.rows)); S.L[q.code] = [now, q.rows.length]; if (!S.y) S.y = q.season; out = q.rows.length + " takım"; }
+  else if (q.kind === "find") { const land = (META[q.code] || [])[3] || "", wide = /^(?:uefa|afc|caf|conmebol|concacaf|fifa)\./.test(q.code), rows = q.rows.filter(r => !r[3] && (wide || atNation(r[2]) === land)), t = P.T[q.tid] || ["", "", ""], af = ipFindTeam([t[1], t[2].replace(/^\?/, "").split("|")[0]], rows); if (af) x[2] = af; else if (ipNames(t[1])[(x[8] || 0) + 1]) x[8] = (x[8] || 0) + 1; else { x[0] = IP_FAIL; x[1] = now; x[7] = "takım bulunamadı"; x[8] = 0; } out = af ? "bulundu" : "yok"; }
+  else if (q.kind === "squad") {
+    const own = plOwn(hub, q.tid), n = Object.keys(own).length, { m, u } = ipMatch(q.rows, own, day), k = Object.keys(m).length;
+    if (k < Math.max(3, Math.min(8, Math.round(n * .25)))) { x[0] = IP_FAIL; x[1] = now; x[7] = q.rows.length ? "kadro uyuşmuyor (" + k + "/" + n + ")" : "kadro boş"; x[2] = 0; out = x[7]; } // başka takım: hiçbir oyuncu bağlanmaz
+    else { ipKeep(hub, q.tid, { a: q.af, n: q.name, m, q: Object.keys(m).map(Number), u }); for (const a in m) { const o = db("SELECT tid,af FROM ip WHERE pid=?", m[a])[0]; if (!o || o.tid !== q.tid || Number(o.af) !== Number(a)) db("INSERT INTO ip(pid,tid,af) VALUES(?,?,?) ON CONFLICT(pid) DO UPDATE SET tid=excluded.tid,af=excluded.af", m[a], q.tid, Number(a)); } S.T[q.tid] = [IP_ASKING, now, q.af, k, k, 0, u.length, ""]; out = k + " oyuncu"; }
+  } else if (q.kind === "side") for (const [tid, ids, hist] of q.done || []) { const j = ipRow(hub, tid), y = S.T[tid]; if (!j || !y) continue; const gone = new Set(ids.map(Number)); j.q = j.q.filter(a => !gone.has(a)); ipKeep(hub, tid, j); y[3] = j.q.length; y[5] += hist; if (!j.q.length) { y[0] = IP_DONE; y[1] = now; db("DELETE FROM iw WHERE tid=?", tid); } out = "yazıldı"; }
+  ipSave(hub); return { out };
+}
+// Bir oyuncunun kaydı nerede: { af, tid, st } (st: done sorgulandı, wait sırada, miss kaynakta eşleşmedi). Sıradaki kulüp istenenler listesine yazılır.
+function ipWho(hub, q) {
+  const pid = q.pid || plTmIndex(hub)[q.tm] || ""; if (!pid) return { st: "" }; const S = ipState(hub), db = ipDb(hub), row = db("SELECT tid,af FROM ip WHERE pid=?", pid)[0], club = plTeamOf(hub, pid), t = club && plPlan(hub).T[club]; let st = "", days = 0;
+  if (row) { const j = ipRow(hub, row.tid); st = j && j.q.includes(Number(row.af)) ? "wait" : "done"; } else if (t && t[0] !== PL_WORLD) st = (S.T[club] || [])[0] === IP_DONE || (S.T[club] || [])[0] === IP_FAIL ? "miss" : "wait";
+  if (st === "wait") { const id = row ? row.tid : club; if (q.seen) db("INSERT INTO iw(tid,n) VALUES(?,1) ON CONFLICT(tid) DO UPDATE SET n=n+1", id); days = ipDays(hub, id); } return { pid, af: row ? Number(row.af) : 0, tid: row ? row.tid : "", st, days, at: st === "done" ? istDay(new Date(S.T[row.tid][1]).toISOString()) : "" };
+}
+const ipRate = S => { const l = Object.entries(S.D).filter(([d]) => d !== new Date().toISOString().slice(0, 10)).map(x => x[1]); return l.length ? Math.max(20, ...l) : 46; }; // tam günlerin en yükseği: ilk (yarım) gün tahmini bozmasın
+// Kalan istek: okunmamış kulüp başına 1 kadro + 20 oyuncuya 1 geçmiş isteği
+function ipDays(hub, upto) { const S = ipState(hub); let n = 0; for (const [id, t] of ipOrder(hub)) { const x = S.T[id]; if (!x || x[0] === IP_NEW) n += 1 + ((t[7] || [])[0] || 25) / IP_ASK; else if (x[0] === IP_ASKING) n += x[3] / IP_ASK; if (id === upto) break; } return Math.ceil(n / ipRate(S)); }
+function ipStat(hub) {
+  const S = ipState(hub), P = plPlan(hub), by = {}, sum = [0, 0, 0, 0, 0, 0], fails = []; for (const [id, t] of Object.entries(P.T)) { if (t[0] === PL_WORLD) continue; const x = S.T[id] || [IP_NEW, 0, 0, 0, 0, 0, 0, ""], b = by[t[0]] || (by[t[0]] = [0, 0, 0, 0, 0, 0]), v = [1, x[0] === IP_DONE ? 1 : 0, (t[7] || [])[0] || 0, x[4] - x[3], x[5], x[6]]; v.forEach((n, i) => { b[i] += n; sum[i] += n; }); if (x[0] === IP_FAIL) fails.push([t[0], t[1], x[7]]); }
+  return { columns: ["kulüp", "tamamlanan", "oyuncu", "geçmişi sorgulanan", "sakatlık kaydı olan", "kaynakta eşleşmeyen"], total: sum, leagues: by, fails: fails.slice(0, 60), requests: S.D, perDay: Math.round(ipRate(S)), daysLeft: ipDays(hub, ""), season: S.y, waitUntil: S.at > Date.now() ? new Date(S.at).toISOString() : "" };
+}
 async function plOp(hub, env, q) {
+  if (q.op === "past") return { meta: {}, text: JSON.stringify(q.act === "next" ? ipNext(hub) : q.act === "put" ? ipPut(hub, q) : q.act === "who" ? ipWho(hub, q) : ipStat(hub)) };
   if (q.op === "step") return { meta: await plStep(hub, env) };
   return { meta: {}, text: JSON.stringify(q.op === "status" ? plStatus(hub, q) : q.op === "photos" ? plPhotos(hub, q.pids || []) : q.op === "article" ? await plArticle(hub, q) : await plCard(hub, q)) };
 }
@@ -23435,10 +23539,11 @@ const WORKER_DEF = {
       } else if (p === "/player-injuries") {
         // Madde 31: ortak sakatlık arşivi (KV). API-Football'a istek yapmaz; 50.000 kullanıcı aynı anda açsa da kota harcanmaz.
         const name = String(q.get("name") || "").slice(0, 80), team = String(q.get("team") || "").slice(0, 80), afId = String(q.get("af") || "").replace(/\D/g, "");
-        if (!name && !afId) return json({ error: "Oyuncu adı gerekli." }, 400);
-        res = await cached("player-injuries:v3:" + (afId || injNameKey(name) + ":" + injNameKey(team)), async () => {
+        const pid = /^p_[A-Za-z0-9]+$/.test(q.get("pid") || "") ? q.get("pid") : "", tmId = /^\d{1,9}$/.test(q.get("tm") || "") ? q.get("tm") : "", who = pid ? { pid } : tmId ? { tm: tmId } : null; if (!name && !afId && !who) return json({ error: "Oyuncu adı gerekli." }, 400);
+        res = await cached("player-injuries:v4:" + (pid || afId || (tmId ? "tm" + tmId + ":" : "") + injNameKey(name) + ":" + injNameKey(team)), async () => {
+          let past = null; if (who && !afId) { past = await injuryByPid(env, who, name, team).catch(() => null); if (past && past.body) return { body: { ...past.body, history: past.state, days: past.days }, ttl: past.state === "done" ? 3600 : 600 }; }
           if (afId) { const r = await injuryRecordForPlayer(env, afId); return { body: r ? { available: true, matched: true, player: { id: r.id, name: r.name, team: r.team }, records: injPublicRecords(r.records, injIstDay(0)), updatedAt: r.updatedAt || null, source: "API-Football" } : { available: true, matched: false, records: [] }, ttl: 600 }; }
-          return { body: await injuryLookup(env, name, team), ttl: 600 };
+          return { body: { ...(name ? await injuryLookup(env, name, team) : { available: true, matched: false, records: [] }), ...(past ? { history: past.state, days: past.days } : {}) }, ttl: 600 };
         });
       } else if (p === "/injury-status") {
         // Herkese açık özet (gizli bilgi yok): API-Football günlük kalan hak ve sakatlık cron durumu.
@@ -23463,7 +23568,8 @@ const WORKER_DEF = {
             return { body: { day: afUtcDay(), total, byEndpoint: Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1])), note: "Bu sayaç 19 Aralık 2026 sürümünden itibaren tutuluyor." }, ttl: 300 };
           })).body;
         } catch (_) { afUsage = null; }
-        return json({ kvBound: !!env.SKORHANE_KV, afUsage, seasonBlocked: [...AF_NOSEASON.years], quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
+        const past = await cached("injury-past:v1", async () => { const a = await boardAsk(env, PL_OBJ, { op: "past", act: "stat" }, 8e3).catch(() => null); return { body: a && a.text ? JSON.parse(a.text) : null, ttl: a ? 300 : 20 }; }).then(x => x.body, () => null); // geçmiş dolumu: lig lig ilerleme, kalan gün, eşleşmeyenler
+        return json({ kvBound: !!env.SKORHANE_KV, afUsage, past, seasonBlocked: [...AF_NOSEASON.years], quota: { day: AF_Q.day, remaining: AF_Q.remaining, limit: AF_Q.limit, reserve: AF_RESERVE, otherFloor: AF_OTHER_FLOOR },
           cron: st ? { day: st.day, phase: st.phase, injuryRequests: st.injReq, sidelinedRequests: st.sideReq, fixturesChecked: st.fixturesChecked, fixtureQueue: (st.fixtureQueue || []).length, sidelinedQueue: (st.sideQueue || []).length, playersUpdated: st.playersUpdated, newInjuries: st.newInjuries, completed: st.completed, kvWrites: st.writes, lastRun: st.lastRun || null, errors: st.errors || [], idsMode: st.idsMode, playersMode: st.playersMode, leagueMode: st.leagueMode === undefined ? null : st.leagueMode, leagueQueue: Array.isArray(st.leagueQueue) ? st.leagueQueue.length : null, recent: (st.recent || []).map(x => ({ name: x[0], team: x[1] })) } : null, sample }, 200, { "Cache-Control": "no-store" });
       } else if (p === "/pitch-match-data") {
         const code = q.get("code") || "", date = q.get("date") || "", home = q.get("home") || "", away = q.get("away") || "";
