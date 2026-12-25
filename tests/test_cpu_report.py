@@ -13,6 +13,14 @@ class CpuReportTests(unittest.TestCase):
         self.assertEqual(wcr.norm_path("/oyuncu/418560/erling-haaland"), "/oyuncu/:id/erling-haaland")
         self.assertEqual(wcr.norm_path(""), "/")
 
+    def test_minute_job_table_by_hour(self):
+        rows = [{"datetime": f"2026-12-25T0{h}:{m:02d}:35Z", "cpuTimeUs": us, "status": st} for h, m, us, st in [(1, 0, 900, "success"), (1, 1, 12000, "success"), (1, 2, 2100, "exceededResources"), (2, 0, 800, "success")]]
+        t = wcr.scheduled_table(rows)
+        self.assertEqual(t[2], "| 25 01 | 3 | 5.0 | 2.1 | 12.0 | 12.0 | 1 | 1 |")
+        self.assertEqual(t[3], "| 25 02 | 1 | 0.8 | 0.8 | 0.8 | 0.8 | 0 | 0 |")
+        self.assertEqual(t[4], "| **toplam** | 4 | 4.0 | 2.1 | 12.0 | 12.0 | 1 | 1 |")
+        self.assertEqual(len(wcr.scheduled_table([])), 3)
+
     def test_no_wrangler_tail_and_logs_enabled(self):
         wf = (ROOT / ".github" / "workflows" / "worker-cpu-metrics.yml").read_text(encoding="utf-8")
         code = "\n".join(l for l in wf.splitlines() if not l.lstrip().startswith("#"))

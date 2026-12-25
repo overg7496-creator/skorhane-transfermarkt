@@ -50,7 +50,8 @@ class HubTests(unittest.TestCase):
         c = self.r["cron"]
         self.assertIn(["jobs-v1", "weur"], c["first"])
         # Madde 7 ve 1: aynı dakikada maç deposu ve günün listesi nesneleri de çağrılır; başka nesne uyandırılmaz
-        self.assertEqual([x for x in c["first"] if x[0] != "jobs-v1" and not (re.fullmatch(r"pitch-20\d\d|board-(src|bb|arc|ref|20\d\d-\d\d-\d\d)", x[0]) and x[1] == "eeur")], [])
+        self.assertEqual(c["first"][0], ["pump-v1", "eeur"])  # 25 Ara: Worker yalnız zamanlayıcıyı çağırır, diğer çağrılar oradan çıkar
+        self.assertEqual([x for x in c["first"][1:] if x[0] != "jobs-v1" and not (re.fullmatch(r"pitch-20\d\d|board-(src|bb|arc|ref|20\d\d-\d\d-\d\d)", x[0]) and x[1] == "eeur")], [])
         self.assertTrue(c["state"] and c["localCalls"])
         self.assertEqual(c["busy"], {"busy": True})
         self.assertGreaterEqual(c["after"]["ms"], 0)  # süreyi ve sayımları çağıran toplar
