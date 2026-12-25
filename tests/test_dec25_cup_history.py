@@ -45,6 +45,11 @@ class CupLedgerTests(unittest.TestCase):
     def test_text_rows_are_not_champions_and_no_season_is_lost(self):
         self.assertEqual(self.o["slv"], [["1937", "C.D. 33"], ["1946", "Libertad"], ["1948/1949", "Once Municipal"], ["1996/1997", "Alianza F.C."], ["1997/1998", "L.A. Firpo"], ["Apertura 1998", "Alianza F.C."], ["Clausura 1999", "L.A. Firpo"], ["Apertura 1999", "C.D. Águila"], ["Clausura 2000", "L.A. Firpo"], ["Apertura 2000", "C.D. Águila"], ["Clausura 2001", "C.D. Águila"], ["Apertura 2001", "Alianza F.C."], ["Apertura 2002", "C.D. FAS"]])
 
+    def test_years_without_a_tournament_and_changed_rules(self):
+        # Asya Şampiyonlar Ligi 1972–1984 arasında düzenlenmedi; tabloda satırı olmadığı için liste "eksik" sayılıyor, kupa sayıları gizleniyordu
+        self.assertEqual(self.o["gap"], [[5, 13, False, []], [5, 0, True, [["A FC", 3]]]])
+        self.assertEqual(self.o["rule"], ['{"v":0,', True, 1])  # kural değişince yalnız eski kayıt, tek istekle yeniden okunur
+
     def test_two_champions_a_year_stay_apart(self):
         # Meksika Kadınlar Ligi: Clausura (mayıs) ve Apertura (aralık) ayrı şampiyonalardır; aynı yılda diye tek satırda birleşmemeli
         m = self.o["mx"]
