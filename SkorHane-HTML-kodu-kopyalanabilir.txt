@@ -9200,10 +9200,12 @@ async function loadHubData(view){
   if(view.page==='media'){if(!view.mediaCode)view.mediaCode='tur.1';return;}
   const mediaTeam=String(view.mediaCode||'').match(/^team:([^|]+)\|(.+)$/);
   const url=view.page==='media'?(mediaTeam?'/media?'+new URLSearchParams({team:mediaTeam[1],code:mediaTeam[2]}).toString():'/media?code='+encodeURIComponent(view.mediaCode)):view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
-  view.loading=true;
-  try{view.data=await api(url,30000);}catch(e){view.err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
-  view.loading=false;if(cur===view)renderHub();
+  view.loading=true;view.url=url;let data=null,err='';
+  try{data=await api(url,30000);}catch(e){err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
+  if(view.url!==url)return; // bu arada başka listeye geçildi: geç gelen yanıt yeni listenin yerine yazılmaz
+  view.data=data;view.err=err;view.loading=false;if(cur===view)renderHub();
 }
+const hubRecTabs=k=>'<div class="stabs hub-tabs">'+HUB_RECORDS.map(x=>'<div class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'">'+esc(x[1])+'</div>').join('')+'</div>';
 function hubFlag(name){const u=countryFlagUrl(name)||countryFlagUrl(trC(name));return u?'<img class="hub-flag" src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'<span class="hub-flag"></span>';}
 function enDateTR(t){const M={january:'Ocak',february:'Şubat',march:'Mart',april:'Nisan',may:'Mayıs',june:'Haziran',july:'Temmuz',august:'Ağustos',september:'Eylül',october:'Ekim',november:'Kasım',december:'Aralık'};return String(t||'').replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/gi,m=>M[m.toLowerCase()]);}
 const FIFA_EN={'USA':'United States','IR Iran':'Iran','Korea Republic':'South Korea','Korea DPR':'North Korea',"Côte d'Ivoire":'Ivory Coast','China PR':'China','Czechia':'Czech Republic','Türkiye':'Turkey','Cabo Verde':'Cape Verde','Kyrgyz Republic':'Kyrgyzstan','Congo DR':'DR Congo','Chinese Taipei':'Taiwan','Brunei Darussalam':'Brunei','Hong Kong, China':'Hong Kong','Macau':'Macau','St. Kitts and Nevis':'Saint Kitts and Nevis','St. Lucia':'Saint Lucia','St. Vincent and the Grenadines':'Saint Vincent and the Grenadines','US Virgin Islands':'United States Virgin Islands','The Gambia':'Gambia','Timor-Leste':'East Timor'};
@@ -9226,7 +9228,7 @@ function renderHub(){
     h='<div class="hub-grid">'+HUB_AWARDS.map(a=>hubCard('🏅',a[1],a[2],'data-hub-award="'+a[0]+'"')).join('')+'</div>';
   }else if(v.page==='media'){
     h=hubMediaPage(v);
-  }else if(v.loading&&!v.data)h='<div class="empty">Yükleniyor…</div>';
+  }else if(!v.data&&!v.err)h='<div class="empty">Yükleniyor…</div>'; // istek henüz başlamadan "veri bulunamadı" yazılmaz
   else if(v.err&&!v.data)h='<div class="empty">'+esc(v.err)+'<br><button type="button" class="data-lab-secondary" data-hub-retry>Tekrar dene</button></div>';
   else if(!v.data||!v.data.available)h='<div class="empty">'+esc(v.data&&v.data.message||'Kaynakta veri bulunamadı.')+'</div>';
   else if(v.page==='fifa'){
@@ -9258,7 +9260,7 @@ function renderHub(){
     // Madde 34 (19 Ara): rekor listeleri Wikipedia'dan; tarih ve kaynak gösterilir, * aktif oyuncu.
     const d=v.data,k=v.recKey,cfg=HUB_RECORDS.find(x=>x[0]===k)||HUB_RECORDS[0];
     const unit={goals:'gol',apps:'maç',intl:'gol'}[k];
-    h='<div class="stabs hub-tabs">'+HUB_RECORDS.map(x=>'<div class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'">'+esc(x[1])+'</div>').join('')+'</div><div class="hub-meta">'+esc(cfg[2]+(d.asOf?' · '+enDateTR(d.asOf)+' itibarıyla':''))+'</div>';
+    h=hubRecTabs(k)+'<div class="hub-meta">'+esc(cfg[2]+(d.asOf?' · '+enDateTR(d.asOf)+' itibarıyla':''))+'</div>';
     h+='<div class="hub-table">'+d.rows.map(r=>'<div class="hub-row hub-rec-row" data-hub-person="'+esc(r.player)+'"><i>'+(r.rank||'')+'</i><span>'+esc(r.player)+(r.active?' <small class="up">aktif</small>':'')+'<em>'+esc([k==='intl'?trC(r.extra):k==='apps'?posTR(r.extra):'',k==='intl'?(r.span?r.span+' maç':''):String(r.span||'').replace(/present/i,'günümüz')].filter(Boolean).join(' · '))+'</em></span><b>'+(r.total==null?'—':esc(Number(r.total).toLocaleString('tr-TR')))+' <small>'+unit+'</small></b></div>').join('')+'</div>';
     h+='<div class="pnote">Kaynak: <a href="'+esc(d.url||'')+'" target="_blank" rel="noopener">Wikipedia</a>. Listeler topluluk tarafından güncellenir; resmî kayıtlarla küçük farklar olabilir.</div>';
   }else if(v.page==='awards'){
@@ -9270,6 +9272,7 @@ function renderHub(){
     const missing=[];for(let y=Math.max(...years);y>=Math.min(...years);y--)if(!years.includes(y))missing.push(y);
     h+='<div class="pnote">Kaynak: Wikidata. '+(missing.length?'Kaynakta kaydı olmayan yıllar ('+esc(missing.slice(0,12).join(', ')+(missing.length>12?'…':''))+') gösterilmiyor; ödülün verilmediği yıllar da olabilir.':'')+'</div>';
   }
+  if(v.page==='records'&&!(v.data&&v.data.available))h=hubRecTabs(v.recKey||'goals')+h; // liste gelmese de diğer listelere geçilebilir
   $('#shBody').innerHTML=h;
 }
 function openArchive(){
@@ -12923,7 +12926,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-hub-video-full]')){const f=document.querySelector('#hubVideoModal .hub-video-frame');const fn=f&&(f.requestFullscreen||f.webkitRequestFullscreen);if(fn){try{const r=fn.call(f);if(r&&r.catch)r.catch(()=>{});}catch(_){}}return}
   if(e.target.closest('[data-team-media-retry]')&&cur&&cur.kind==='team'){loadTeamMedia(cur,true);renderTeam();return}
   if(e.target.closest('[data-hub-video-close]')||(e.target.id==='hubVideoModal')){const m=document.getElementById('hubVideoModal');if(m)m.remove();return}
-  const hubRec=e.target.closest('[data-hub-rec]');if(hubRec&&cur&&cur.kind==='hub'){cur.recKey=hubRec.dataset.hubRec;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);return}
+  const hubRec=e.target.closest('[data-hub-rec]');if(hubRec&&cur&&cur.kind==='hub'){cur.recKey=hubRec.dataset.hubRec;cur.data=null;cur.err='';cur.loading=false;renderHub();loadHubData(cur);return}
   const hubSub=e.target.closest('[data-hub-sub]');if(hubSub&&cur&&cur.kind==='hub'){cur.sub=hubSub.dataset.hubSub;renderHub();return}
   if(e.target.closest('[data-hub-retry]')&&cur&&cur.kind==='hub'){cur.err='';cur.data=null;renderHub();loadHubData(cur);return}
   if(e.target.closest('[data-archive-history]')&&cur&&cur.kind==='archive'){

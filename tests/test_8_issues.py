@@ -1062,6 +1062,8 @@ class HubRankingsDec19Tests(unittest.TestCase):
         r = node_json("hub_rankings.js", HTML)
         self.assertEqual(r["errors"], [])
         # Madde 4 (21 Ara): UEFA, FIFA ve Medya Futbol Merkezi'nden yan menüye taşındı.
+        # 25 Ara: "Kariyer maçları" listesi kaynakta okunamayınca sekmeler de kayboluyor, kullanıcı öteki listelere geçemiyordu.
+        self.assertEqual((r["recWait"], r["recNone"], r["recAfter"], r["recRace"]), ([3, True, False], [3, True, "apps"], True, ["intl", 1, False]))
         self.assertEqual(r["cards"], ["Geçmiş Sezon Arşivi", "Millî Takımlar", "Ödüller Merkezi", "Rekorlar Merkezi"])
         self.assertEqual(r["fifa"][0], "1 İspanya ▲1 1.995,98")
         self.assertEqual(r["fifaMeta"], "FIFA sıralaması · 20 Temmuz 2026 itibarıyla")
@@ -1087,6 +1089,14 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["an"], 11)
         self.assertEqual(r["a0"]["total"], 1445)
         self.assertFalse(r["bad"])
+
+    def test_an_empty_answer_never_replaces_good_data(self):
+        r = node_json("keep_good.mjs", WORKER)
+        self.assertEqual(r["kept"], [True, [1, 2], 1800, True, ["a", True, 1800]])
+        self.assertEqual(r["fresh"], [[3], [3]])
+        self.assertEqual((r["none"], r["none2"]), ([False, "okunamadı"], False))
+        self.assertEqual(r["swr"], [True, 1, True])
+        self.assertEqual(r["other"], 0)
 
     def test_worker_national_awards(self):
         r = node_json("national_awards.mjs", WORKER)

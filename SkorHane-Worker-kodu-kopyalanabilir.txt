@@ -773,6 +773,9 @@ function recoverFailedLeagues(list, prevStored, date, todayTR) {
   const merged = list.concat(markListStale(back, prevStored.updatedAt || undefined));
   return { list: merged, failed: Math.max(0, failed - want.size), recovered: want.size };
 }
+// Boş yanıt iyi kaydı ezmez (25 Ara): "En çok maça çıkanlar" sayfası Wikipedia'da yeniden adlandırılınca tablo okunamadı ve "veri yok" yanıtı saklanan iyi listenin
+// yerine yazıldı. Kaynak bu kez okunamadıysa ("available": false) son iyi kopya kalır; süre kısa olduğundan kaynak yakında yeniden denenir.
+const keepGood = (stored, out) => stored && stored.body && stored.body.available === true && out && out.body && out.body.available === false ? { ...out, body: stored.body } : out;
 async function cachedPersist(env, key, producer) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
@@ -783,7 +786,7 @@ async function cachedPersist(env, key, producer) {
     return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };
   }
   try {
-    const out = await producer(stored); // { body, ttl (saniye) }; süresi dolmuş kalıcı kayıt (varsa) yedek için verilir
+    const out = keepGood(stored, await producer(stored)); // { body, ttl (saniye) }; süresi dolmuş kalıcı kayıt (varsa) yedek için verilir
     const ttl = Math.max(1, Number(out.ttl) || 1);
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
@@ -815,7 +818,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3, usa
   let stored = null;
   try { stored = await persistGet(env, key); } catch (_) { stored = null; }
   const run = async () => {
-    const out = await producer();
+    const out = keepGood(stored, await producer());
     const ttl = Math.max(1, Number(out.ttl) || 1);
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
