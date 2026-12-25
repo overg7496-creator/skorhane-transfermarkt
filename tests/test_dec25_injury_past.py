@@ -71,6 +71,11 @@ class InjuryPastTests(unittest.TestCase):
         self.assertEqual(state, (0, 0, 8))                                               # iki ağ hatası kulübü düşürmez, üçüncüsü sona alır
         self.assertEqual(self.r["healed"], 0)
 
+    def test_estimate_counts_clubs_that_are_not_read_yet(self):
+        few, more, expected = self.r["days"]
+        self.assertTrue(few)
+        self.assertAlmostEqual(more, expected, delta=1)                                  # kulüp başına 1 kadro + 25 oyuncu / 20 geçmiş isteği
+
     def test_empty_tab_says_why(self):
         html = HTML.read_text(encoding="utf-8")
         i = html.index("function injuryStateText(view,count){")
