@@ -261,7 +261,7 @@ const QUOTA_PLAN = {
   "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
   oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
   espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu; basketbol (NBA, G League, WNBA, NCAA) canlı skor", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
-  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 300000, use: "Sezon istatistikleri, 77 ligin maç deposu (doldurma payı günde en çok 180.000)", counter: "İzleme tablosu", note: "Hesap, ücretli planlardan önce açıldığı için kalıcı ve ücretsiz geniş erişimde (günlük sınır yok; 22 Ara'da 2021/22 sezonu okunarak doğrulandı). Dakikada 2.400 istek; iç bütçe 40.000" },
+  pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 300000, use: "Sezon istatistikleri, 77 ligin maç deposu (doldurma payı günde en çok 180.000)", counter: "İzleme tablosu", note: "Hesap, ücretli planlardan önce açıldığı için kalıcı ve ücretsiz geniş erişimde (günlük sınır yok; 22 Ara'da 2021/22 sezonu okunarak doğrulandı). Dakikada 2.400 istek; iç bütçe 300.000" },
   thesportsdb: { label: "TheSportsDB", period: "day", limit: null, budget: 20000, use: "Arama, takım/lig rozetleri", counter: "İzleme tablosu", note: "Ücretsiz anahtar dakikada ~30 istek; 429'da 60 sn soğuma" },
   "football-data": { label: "football-data.org", period: "day", limit: null, budget: 5000, use: "Yedek maç ayrıntısı", counter: "İzleme tablosu", note: "Ücretsiz plan dakikada 10 istek" },
   wikipedia: { label: "Wikipedia / Wikimedia", period: "day", limit: null, budget: 15000, use: "Teknik direktör, kulüp ve oyuncu bilgisi, ikili rekabet, 21 ulusal kupanın fikstür ve sonuçları", counter: "İzleme tablosu", note: "Sabit sınır yok; uzun önbellek, aynı sayfa tekrar istenmez" },
@@ -1953,38 +1953,46 @@ async function awardWinners(key) {
   return { available: list.length > 0, key, qid, title, winners: list, source: "Wikidata", message: list.length ? "" : "Wikidata'da kazanan kaydı bulunamadı." };
 }
 // ---------- Madde 34: rekorlar merkezi (İngilizce Wikipedia liste sayfaları) ----------
-// Büyük sayfalarda (500 KB+) işlemci sınırını aşmamak için bölüm bölüm okunur ve tablo ilk 160 satırda kesilir.
+// 25 Ara: "En çok maça çıkanlar" sayfası yeniden adlandırıldı ve kaynağı 317.000 karaktere çıktı; Wikipedia bölümü HTML'e çevirene kadar 6 saniyelik süre
+// doluyor, liste "okunamadı" dönüyordu. Sayfa artık ham metin olarak tek istekte okunur (çevirme beklenmez, yönlendirme izlenir); ham metinden tablo
+// çıkmazsa eski yol (bölüm bölüm HTML) denenir.
 const RECORD_PAGES = {
   goals: { title: "List of men's footballers with 500 or more goals", cols: { player: /^player$/i, total: /^total$/i, span: /career span|span/i, extra: /^$^/ } },
-  apps: { title: "List of men's footballers with the most official appearances", cols: { player: /^player$/i, total: /^total$/i, span: /^span$/i, extra: /^pos\.?$/i } },
+  apps: { title: "List of men's footballers with 1,000 or more official appearances", cols: { player: /^player$/i, total: /^total$/i, span: /^span$/i, extra: /^pos\.?$/i } },
   intl: { title: "List of top international men's football goalscorers by country", cols: { player: /^player$/i, total: /^goals$/i, span: /^caps$/i, extra: /^country$/i } }
 };
+// Tablo → satırlar. Aynı oyuncunun kulüp satırları (birleşik hücre) tek satırdır.
+function recordRows(cfg, cols, rows) {
+  const ix = k => cols.findIndex(c => cfg.cols[k].test(c)), pi = ix("player"), ti = ix("total"), si = ix("span"), ei = ix("extra"), seen = new Set(), out = [], tidy = v => String(v || "").replace(/\s*\[.*?\]\s*/g, "").trim();
+  if (pi < 0 || ti < 0 || rows.length < 10) return null;
+  for (const r of rows) {
+    const player = tidy(r[pi]).replace(/[*†‡§+]+$/g, "").trim(); if (!player || seen.has(player)) continue; seen.add(player);
+    const span = si >= 0 ? tidy(r[si]) : ""; out.push({ rank: Number(r[0]), player, active: /present|–\s*$/i.test(span), total: wikiNum(r[ti]), span, extra: ei >= 0 ? tidy(r[ei]) : "" }); if (out.length >= 60) break;
+  }
+  // Doğru tablo mu: toplamlar dolu ve (birkaç satır dışında) azalan sırada; sayfada bulunan sütunlar da dolu okunmuş olmalı.
+  const n = out.length, few = f => out.filter(f).length <= n * .1; return n >= 10 && few(r => r.total == null) && few((r, i) => i && r.total > out[i - 1].total) && (si < 0 || few(r => !r.span)) && (ei < 0 || few(r => !r.extra)) ? out : null;
+}
+// Ham metin hücresi: {{sortname|Ad|Soyad}} ve sayı şablonları ({{nts|1,461}}) içindeki değer korunur.
+const recordRaw = t => String(t || "").replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>/gi, "").replace(/<ref[\s>][\s\S]*?<\/ref>/gi, "").replace(/\{\{\s*sort ?name\s*\|([^{}|]*)\|([^{}|]*)[^{}]*\}\}/gi, "$1 $2").replace(/\{\{\s*(?:nts|ntsh|formatnum:?|number table sorting|val)\s*[|:]?\s*([\d,. ]+)[^{}]*\}\}/gi, "$1");
+const recordAsOf = t => { const x = /\{\{\s*(?:as of|updated)\s*\|([^{}]*)\}\}/i.exec(t), d = x && x[1].split("|").map(v => v.trim()).filter(v => /^\d+$/.test(v)); if (d && d.length >= 3) return d[2] + " " + Object.keys(H2H_EN_MONTHS).map(m => m[0].toUpperCase() + m.slice(1))[Number(d[1]) - 1] + " " + d[0]; return (String(t).replace(/<[^>]+>/g, " ").match(/as of\s+(?:\d{1,2}:\d{2},\s*)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i) || String(x && x[1] || "").match(/(\d{1,2}\s+[A-Za-z]+\s+\d{4})/) || [])[1] || ""; };
 async function wikiRecordList(key) {
-  const cfg = RECORD_PAGES[key];
-  if (!cfg) return { available: false, message: "Bilinmeyen rekor listesi." };
-  const asOfRe = /as of\s+(?:\d{1,2}:\d{2},\s*)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i;
+  const cfg = RECORD_PAGES[key]; if (!cfg) return { available: false, message: "Bilinmeyen rekor listesi." };
+  const done = (rows, title, asOf) => ({ available: true, key, title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")), asOf, rows, source: "Wikipedia" }), why = [];
+  try {
+    const j = await getJSON(WIKI + new URLSearchParams({ action: "query", formatversion: "2", prop: "revisions", rvprop: "content", rvslots: "main", redirects: "1", titles: cfg.title }), 2), pg = (j.query && j.query.pages || [])[0] || {}, text = recordRaw(pg.revisions && pg.revisions[0] && pg.revisions[0].slots.main.content);
+    if (!text) why.push("sayfa yok"); else for (const t of wikitextTables(text)) {
+      const grid = wikitextGrid(t).map(r => r.map(c => c ? c.text : "")), hi = grid.findIndex(r => r.some(c => cfg.cols.player.test(c)) && r.some(c => cfg.cols.total.test(c))); if (hi < 0) continue;
+      const rows = recordRows(cfg, grid[hi], grid.slice(hi + 1).filter(r => /^\d{1,3}$/.test(r[0] || ""))); if (rows) return done(rows, pg.title || cfg.title, recordAsOf(text));
+    }
+    why.push("ham metinde tablo yok");
+  } catch (e) { why.push(monSafeText(e && e.message || e, 80)); }
   let asOf = "";
   for (const idx of [0, 1, 2, 3, 4]) {
-    let html = "";
-    try { html = await wikiParseSection(cfg.title, idx); } catch (_) { continue; }
-    if (!asOf) asOf = (html.replace(/<[^>]+>/g, " ").match(asOfRe) || [])[1] || "";
-    for (let t of innerTables(html)) {
-      const parts = t.split(/<\/tr>/i); if (parts.length > 161) t = parts.slice(0, 160).join("</tr>") + "</tr></table>";
-      const { cols, rows } = wikiTableRecords(t);
-      const ix = k => cols.findIndex(c => cfg.cols[k].test(c));
-      const pi = ix("player"), ti = ix("total");
-      if (pi < 0 || ti < 0 || rows.length < 10) continue;
-      const si = ix("span"), ei = ix("extra"), seen = new Set(), out = [];
-      for (const r of rows) {
-        const player = String(r[pi] || "").replace(/\s*\[.*?\]\s*/g, "").replace(/[*†‡§]+$/g, "").trim();
-        if (!player || seen.has(player)) continue; seen.add(player);
-        out.push({ rank: Number(r[0]), player, active: /present|–\s*$/i.test(String(r[si] || "")), total: wikiNum(r[ti]), span: si >= 0 ? String(r[si] || "").trim() : "", extra: ei >= 0 ? String(r[ei] || "").replace(/\s*\[.*?\]\s*/g, "").trim() : "" });
-        if (out.length >= 60) break;
-      }
-      return { available: out.length > 0, key, title: cfg.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(cfg.title.replace(/ /g, "_")), asOf, rows: out, source: "Wikipedia" };
-    }
+    let html = ""; try { html = await wikiParseSection(cfg.title, idx); } catch (e) { why.push(monSafeText(e && e.message || e, 80)); if (/HTTP (?:429|504)/.test(why[why.length - 1])) break; continue; }
+    asOf = asOf || recordAsOf(html);
+    for (let t of innerTables(html)) { const parts = t.split(/<\/tr>/i); if (parts.length > 161) t = parts.slice(0, 160).join("</tr>") + "</tr></table>"; const { cols, rows } = wikiTableRecords(t), list = recordRows(cfg, cols, rows); if (list) return done(list, cfg.title, asOf); }
   }
-  return { available: false, key, message: "Wikipedia rekor tablosu okunamadı." };
+  return { available: false, key, message: "Wikipedia rekor tablosu okunamadı.", why: [...new Set(why)].slice(0, 4) };
 }
 // ---------- Madde 35-39: medya (resmî YouTube kanallarının herkese açık RSS akışı; API anahtarı ve kota yok) ----------
 // Kanal kimliği Wikidata P2397'den (ligin/kulübün resmî kaydı) alınır; YouTube sayfası kazınmaz. Video indirilmez, saklanmaz,
