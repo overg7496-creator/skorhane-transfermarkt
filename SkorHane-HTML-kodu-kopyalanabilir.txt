@@ -1430,7 +1430,7 @@ function homeLeagueOrder(L){
   const uk=uefaKind(L);if(uk)return {ucl:30,uel:31,uecl:32}[uk];
   if(/fifa\.world|\bworld cup\b|dunya kupasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d|club/.test(hay))return 29;
   if(/uefa\.euro\b|european championship|avrupa sampiyonasi/.test(hay)&&!/qualif|eleme|women|kadin|u ?\d\d/.test(hay))return 29;
-  if(isTurkishCupLeague(L))return 33;
+  if(isTurkishCupLeague(L)||code==='tur.super_cup')return 33;
   if(code==='ksa.1'||r===10)return 40;
   if(code==='por.1'||r===7)return 41;
   if(code==='ned.1'||r===8)return 42;
@@ -2021,7 +2021,7 @@ const lgT=L=>{
 };
 const trC=v=>CT[v]||CODES[v]||v;
 function lgDisplayName(row,rows){const n=String(row.name||''),c=String(row.country||'');if(!c||c==='Türkiye'||!Array.isArray(rows))return n;return rows.some(x=>x!==row&&x&&x.name===n)?n+' ('+c+')':n}
-const NT_X={'Curacao':'Curaçao','Curaçao':'Curaçao','Cape Verde':'Yeşil Burun Adaları','Cabo Verde':'Yeşil Burun Adaları','Czech':'Çekya','Slovak Republic':'Slovakya','Republic of Ireland':'İrlanda','Rep. of Ireland':'İrlanda','Türkiye':'Türkiye','Turkiye':'Türkiye','Bosnia & Herzegovina':'Bosna Hersek','Bosnia-Herzegovina':'Bosna Hersek','Congo DR':'Demokratik Kongo','Congo':'Kongo','Burkina Faso':'Burkina Faso','Guinea':'Gine','Gabon':'Gabon','Benin':'Benin','Togo':'Togo','Niger':'Nijer','Rwanda':'Ruanda','Mozambique':'Mozambik','Namibia':'Namibya','Botswana':'Botsvana','Madagascar':'Madagaskar','Mauritania':'Moritanya','Palestine':'Filistin','Yemen':'Yemen','Turkmenistan':'Türkmenistan','Tajikistan':'Tacikistan','Kyrgyzstan':'Kırgızistan','Afghanistan':'Afganistan','Pakistan':'Pakistan','Bangladesh':'Bangladeş','Nepal':'Nepal','Sri Lanka':'Sri Lanka','Myanmar':'Myanmar','Cambodia':'Kamboçya','Laos':'Laos','Mongolia':'Moğolistan','Fiji':'Fiji','Papua New Guinea':'Papua Yeni Gine','Suriname':'Surinam','Guyana':'Guyana','Curacao ':'Curaçao','Martinique':'Martinik','Guadeloupe':'Guadeloup','Puerto Rico':'Porto Riko','Barbados':'Barbados','Bermuda':'Bermuda','Cayman Islands':'Cayman Adaları','Grenada':'Grenada','St. Kitts and Nevis':'Saint Kitts ve Nevis','Saint Lucia':'Saint Lucia','Belize':'Belize','Equatorial Guinea':'Ekvator Ginesi','Guinea-Bissau':'Gine-Bissau','Sierra Leone':'Sierra Leone','Liberia':'Liberya','Gambia':'Gambiya','Malawi':'Malavi','Burundi':'Burundi','Lesotho':'Lesotho','Eswatini':'Esvatini','Comoros':'Komorlar','Mauritius':'Mauritius','Seychelles':'Seyşeller','Chad':'Çad','Central African Republic':'Orta Afrika Cumhuriyeti','Djibouti':'Cibuti','Eritrea':'Eritre','Somalia':'Somali','South Sudan':'Güney Sudan','Congo Republic':'Kongo','Republic of the Congo':'Kongo'};
+const NT_X={'Curacao':'Curaçao','Curaçao':'Curaçao','Cape Verde':'Yeşil Burun Adaları','Cabo Verde':'Yeşil Burun Adaları','Czech':'Çekya','Slovak Republic':'Slovakya','Republic of Ireland':'İrlanda','Rep. of Ireland':'İrlanda','Türkiye':'Türkiye','Turkiye':'Türkiye','Bosnia & Herzegovina':'Bosna Hersek','Bosnia-Herzegovina':'Bosna Hersek','Congo DR':'Demokratik Kongo','Congo':'Kongo','Burkina Faso':'Burkina Faso','Guinea':'Gine','Gabon':'Gabon','Benin':'Benin','Togo':'Togo','Niger':'Nijer','Rwanda':'Ruanda','Mozambique':'Mozambik','Namibia':'Namibya','Botswana':'Botsvana','Madagascar':'Madagaskar','Mauritania':'Moritanya','Palestine':'Filistin','Yemen':'Yemen','Turkmenistan':'Türkmenistan','Tajikistan':'Tacikistan','Kyrgyzstan':'Kırgızistan','Afghanistan':'Afganistan','Pakistan':'Pakistan','Bangladesh':'Bangladeş','Nepal':'Nepal','Sri Lanka':'Sri Lanka','Myanmar':'Myanmar','Cambodia':'Kamboçya','Laos':'Laos','Mongolia':'Moğolistan','Fiji':'Fiji','Papua New Guinea':'Papua Yeni Gine','Suriname':'Surinam','Guyana':'Guyana','Curacao ':'Curaçao','Martinique':'Martinik','Guadeloupe':'Guadeloup','Puerto Rico':'Porto Riko','Barbados':'Barbados','Bermuda':'Bermuda','Cayman Islands':'Cayman Adaları','Grenada':'Grenada','St. Kitts and Nevis':'Saint Kitts ve Nevis','Saint Lucia':'Saint Lucia','Belize':'Belize','Equatorial Guinea':'Ekvator Ginesi','Guinea-Bissau':'Gine-Bissau','Sierra Leone':'Sierra Leone','Liberia':'Liberya','Gambia':'Gambiya','Malawi':'Malavi','Burundi':'Burundi','Lesotho':'Lesotho','Eswatini':'Esvatini','Comoros':'Komorlar','Mauritius':'Mauritius','Seychelles':'Seyşeller','Chad':'Çad','Central African Republic':'Orta Afrika Cumhuriyeti','Djibouti':'Cibuti','Eritrea':'Eritre','Somalia':'Somali','South Sudan':'Güney Sudan','Congo Republic':'Kongo','Republic of the Congo':'Kongo','Maldives':'Maldivler','West Germany':'Batı Almanya','East Germany':'Doğu Almanya','Soviet Union':'Sovyetler Birliği','Czechoslovakia':'Çekoslovakya','Yugoslavia':'Yugoslavya','Serbia and Montenegro':'Sırbistan-Karadağ','Great Britain':'Büyük Britanya','United Arab Republic':'Birleşik Arap Cumhuriyeti','South Vietnam':'Güney Vietnam','Commonwealth of Independent States':'Bağımsız Devletler Topluluğu'};
 const NT_EX=new Set(['World','International','Europe','Asia','Africa','South America','North America','Oceania']);
 const NTL=Object.keys(Object.assign({},NT_X,CT)).filter(k=>!NT_EX.has(k)).sort((a,b)=>b.length-a.length);
 const NTM=Object.assign({},CT,NT_X);
@@ -5944,7 +5944,7 @@ function matchGoalScorerSide(m,side){
   const minuteOrder=value=>{const bits=String(value||'').replace(/'/g,'').split('+').map(Number);return (bits[0]||0)*100+(bits[1]||0)};
   return [...byPlayer.values()].map(x=>({...x,minutes:x.minutes.sort((a,b)=>minuteOrder(a)-minuteOrder(b))})).sort((a,b)=>minuteOrder(a.minutes[0])-minuteOrder(b.minutes[0]));
 }
-const MATCH_SPONSOR_NAMES={'tur.1':'Trendyol Süper Lig','tur.2':'Trendyol 1. Lig','tur.cup':'Ziraat Türkiye Kupası','af-203':'Trendyol Süper Lig','af-204':'Trendyol 1. Lig','af-206':'Ziraat Türkiye Kupası','af-318':'Nesine 2. Lig','af-321':'Nesine 3. Lig'};
+const MATCH_SPONSOR_NAMES={'tur.1':'Trendyol Süper Lig','tur.2':'Trendyol 1. Lig','tur.cup':'Ziraat Türkiye Kupası','tur.super_cup':'Turkcell Süper Kupa','af-203':'Trendyol Süper Lig','af-204':'Trendyol 1. Lig','af-206':'Ziraat Türkiye Kupası','af-318':'Nesine 2. Lig','af-321':'Nesine 3. Lig'};
 function matchRoundLabel(round){
   const v=String(round==null?'':round).trim();if(!v)return '';
   let r;
@@ -7547,6 +7547,9 @@ document.addEventListener('change',e=>{const s=e.target.closest('[data-arcteam]'
 // Tarihçe: en çok şampiyon olanlar + sezon sezon şampiyon, ilk üç ve gol kralı. Satıra dokununca o sezon açılır (arşivi olan liglerde).
 // Şampiyonluk sayısı eldeki sezonlardan sayılır; kulüp eski adıyla da olsa aynı armayla tek kulüptür.
 const lgCrestOf=my=>{const M=lgModel(my),k=n=>pitchClientTeamKey(lgClub(n));if(!M.crest){M.crest=new Map();for(const t of lgTeams(M,my))if(t.logo)M.crest.set(k(t.name),t.logo)}return (logo,name)=>dsCrest(logo||M.crest.get(k(name))||'',lgClub(name),M.tr)};
+// Kupa defterinde (h.listed) sayım kaynağın kendi kulüp tablosudur; öteki listelerde eldeki sezonlardan sayılır.
+const lgTops=(h,list)=>h&&h.listed?(h.tops||[]).filter(t=>t&&t.name&&t.n):arcTitles(list);
+const lgSourceText=c=>{const d=c&&c.date?new Date(c.date):null,day=d&&!Number.isNaN(d.getTime())?' · '+TR_CREDIT_FMT.format(d):'',t='Kaynak: Wikipedia'+(c&&c.title?', “'+c.title+'”':'')+day+' (CC BY-SA 4.0)';return c&&/^https:\/\/en\.wikipedia\.org\/wiki\//.test(c.url||'')?'<a href="'+esc(c.url)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+'</a>':esc(t)};
 function arcTitles(list){
   const all=[],byName=new Map(),byLogo=new Map(),add=(raw,l)=>{const n=lgClub(raw);if(!n)return;const k=pitchClientTeamKey(n)||n;let x=byName.get(k)||l&&byLogo.get(l);if(!x)all.push(x={name:n,logo:l,n:0});if(!x.logo)x.logo=l;byName.set(k,x);if(l)byLogo.set(l,x);x.n++}; // aynı kulüp: adı ya da arması aynı olan
   for(const e of list){if(e.champions&&e.champions.length>1){const seen=new Set();for(const c of e.champions)if(c.stage!=='Supporters’ Shield'&&c.stage!=='Yıllık Toplam'&&c.stage!=='Süper Final'&&!seen.has(c.stage+c.name)){seen.add(c.stage+c.name);add(c.name,c.logo)}}else if(e.champion&&!e.vacant)add(e.champion.name,e.champion.logo)}
@@ -7562,16 +7565,16 @@ function arcGaps(my,list){
 const ARC_ERA={0:'ler',1:'lar',2:'ler',3:'lar',4:'lar',5:'ler',6:'lar',7:'ler',8:'ler',9:'lar'};
 function arcHistoryHTML(my){
   const h=my.history,list=h&&Array.isArray(h.seasons)?h.seasons:[],all=!!my.arcHistAll,crest=lgCrestOf(my),rows=all?list:list.slice(0,20);
-  const top=arcTitles(list),max=top.length?top[0].n:1,oldest=list.length?String(list[list.length-1].season||list[list.length-1].year):'',from=[...new Set([h.source,...list.map(e=>e.champion&&e.champion.source)].filter(Boolean))];
-  const gaps=list.length>=10?arcGaps(my,list):[],best=list.length>=10&&top.length&&!gaps.length?dsCard('En çok şampiyon olanlar',esc(oldest)+' – bugün',top.slice(0,5).map(c=>'<div class="arc-tr">'+crest(c.logo,c.name)+'<span class="nm"><b>'+esc(lgClub(c.name))+'</b><i style="width:'+Math.max(4,Math.round(c.n/max*100))+'%"></i></span><strong>'+c.n+'</strong></div>').join('')):'';
+  const top=lgTops(h,list),max=top.length?top[0].n:1,oldest=list.length?String(list[list.length-1].season||list[list.length-1].year):'',from=[...new Set([h.source,...list.map(e=>e.champion&&e.champion.source)].filter(Boolean))];
+  const gaps=list.length>=10?arcGaps(my,list):[],best=(h.listed?list.length>2&&top.length&&top[0].n>1:list.length>=10&&top.length&&!gaps.length)?dsCard('En çok şampiyon olanlar',esc(oldest)+' – bugün',top.slice(0,5).map(c=>'<div class="arc-tr">'+crest(c.logo,c.name)+'<span class="nm"><b>'+esc(lgClub(c.name))+'</b><i style="width:'+Math.max(4,Math.round(c.n/max*100))+'%"></i></span><strong>'+c.n+'</strong></div>').join('')):'';
   let era='';const row=e=>{
     const d=Math.floor(Number(e.year)/10),head=list.length>12&&d!==era?'<div class="arc-era">'+d*10+'\''+(d%100===0||d%10===0?'ler':ARC_ERA[d%10])+'</div>':'';era=d;
-    const sub=[e.second&&(e.finalOnly?'Finalist: ':'2. ')+lgClub(e.second.name),e.third&&'3. '+lgClub(e.third.name)].filter(Boolean).join(' · '),king=e.topScorer?'Gol kralı: '+e.topScorer.name+(e.topScorer.goals?' ('+Number(e.topScorer.goals)+')':''):'',tap=h.archive;
+    const sub=[e.second&&(e.finalOnly?'Finalist: ':'2. ')+lgClub(e.second.name),e.shared&&'Kupa paylaşıldı',e.score&&(e.second?'':'Final: ')+e.score,e.third&&'3. '+lgClub(e.third.name)].filter(Boolean).join(' · '),king=e.topScorer?'Gol kralı: '+e.topScorer.name+(e.topScorer.goals?' ('+Number(e.topScorer.goals)+')':''):'',tap=h.archive;
     const main=e.champions&&e.champions.length>1?e.champions.map(c=>'<span class="ch">'+crest(c.logo,c.name)+'<b>'+esc(lgClub(c.name))+'</b>'+(c.stage?'<em>'+esc(c.stage)+'</em>':'')+'</span>').join(''):e.vacant?'<span class="ch no">Bu sezon şampiyonluk verilmedi</span>':e.champion?'<span class="ch">'+crest(e.champion.logo,e.champion.name)+'<b>'+esc(lgClub(e.champion.name))+'</b></span>':'<span class="ch no">Şampiyon bilgisi yok</span>';
     const clash=e.champion&&e.champion.conflict?'<small class="warn">Kaynaklar farklı: '+esc(e.champion.source||'Transfermarkt')+' “'+esc(e.champion.name)+'”, '+esc(e.champion.conflict.source||'Wikidata')+' “'+esc(e.champion.conflict.name)+'” gösteriyor.</small>':'';
-    return head+'<'+(tap?'button type="button" data-lhist-season="'+Number(e.year)+'" aria-label="'+esc((e.season||e.year)+' sezonunu aç')+'"':'div')+' class="arc-hr"><span class="yr">'+esc(h.archive&&e.season||leagueSeasonText(my.code,e.year))+'</span><span class="mn">'+main+(sub?'<small>'+esc(sub)+'</small>':'')+(king?'<small>'+esc(king)+'</small>':'')+clash+'</span>'+(tap?'<span class="go" aria-hidden="true"></span>':'')+'</'+(tap?'button':'div')+'>';
+    return head+'<'+(tap?'button type="button" data-lhist-season="'+Number(e.year)+'" aria-label="'+esc((e.season||e.year)+' sezonunu aç')+'"':'div')+' class="arc-hr"><span class="yr">'+esc((h.archive||h.listed)&&e.season||leagueSeasonText(my.code,e.year))+'</span><span class="mn">'+main+(sub?'<small>'+esc(sub)+'</small>':'')+(king?'<small>'+esc(king)+'</small>':'')+clash+'</span>'+(tap?'<span class="go" aria-hidden="true"></span>':'')+'</'+(tap?'button':'div')+'>';
   };
-  return '<div class="ds">'+best+'<div class="ds-card arc-hist"><div class="ds-hd"><h3>Şampiyonlar</h3><small>'+list.length+' sezon</small></div>'+rows.map(row).join('')+(list.length>rows.length?'<button type="button" class="ds-wide" data-arch-all>Bütün sezonları göster ('+list.length+')</button>':'')+'</div>'+(gaps.length?'<p class="ds-note">'+esc(gaps.length<4?gaps.map(y=>leagueSeasonText(my.code,y)).join(', ')+' kaydı kaynakta yok':gaps.length+' sezonun kaydı kaynakta yok')+'; eksik sayı vermemek için kulüplerin toplam şampiyonlukları yazılmadı.</p>':'')+(h.archive?'<p class="ds-src">Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.</p>':from.length?'<p class="ds-src">Kaynak: '+esc(from.join(', '))+(from.includes('Wikidata')?' (CC0)':'')+'</p>':'')+'</div>';
+  return '<div class="ds">'+best+'<div class="ds-card arc-hist"><div class="ds-hd"><h3>Şampiyonlar</h3><small>'+list.length+(list.length&&list[0].finalOnly?' kupa':' sezon')+'</small></div>'+rows.map(row).join('')+(list.length>rows.length?'<button type="button" class="ds-wide" data-arch-all>'+(list[0].finalOnly?'Bütün kupaları göster (':'Bütün sezonları göster (')+list.length+')</button>':'')+'</div>'+(gaps.length?'<p class="ds-note">'+esc(gaps.length<4?gaps.map(y=>leagueSeasonText(my.code,y)).join(', ')+' kaydı kaynakta yok':gaps.length+' sezonun kaydı kaynakta yok')+'; eksik sayı vermemek için kulüplerin toplam şampiyonlukları yazılmadı.</p>':'')+(h.listed&&!h.full?'<p class="ds-note">Kaynaktaki listede eksik sezon olabilir.</p>':'')+(h.listed?'<p class="ds-src">'+lgSourceText(h.credit)+'</p>':h.archive?'<p class="ds-src">Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.</p>':from.length?'<p class="ds-src">Kaynak: '+esc(from.join(', '))+(from.includes('Wikidata')?' (CC0)':'')+'</p>':'')+'</div>';
 }
 /* ARC-END */
 /* LG-BEGIN ---------- Madde 23/1 (23 Ara): lig ve kupa ekranı ----------
@@ -7733,8 +7736,8 @@ function lgSeason(my,M,n){
 function lgChampions(my){
   const list=(my.history&&Array.isArray(my.history.seasons)?my.history.seasons:[]);if(!list.length)return '';const crest=lgCrestOf(my);
   const one=e=>{const c=e.champions&&e.champions.length>1?e.champions.filter(x=>x.name).slice(-1)[0]:e.vacant?null:e.champion;return c&&c.name?'<div>'+crest(c.logo,c.name)+'<span>'+esc(lgClub(c.name))+'</span><small>'+esc(e.season||leagueSeasonText(my.code,e.year))+'</small></div>':''};
-  const top=arcTitles(list),old=String(list[list.length-1].season||list[list.length-1].year);
-  return dsCard('Şampiyonlar','Tarihçe','<div class="ds-strip">'+list.slice(0,6).map(one).join('')+'</div>'+(list.length>=10&&top.length&&!arcGaps(my,list).length?'<div class="ds-tops"><small>En çok kazananlar ('+esc(old)+' – bugün)</small>'+top.slice(0,3).map(c=>'<span>'+crest(c.logo,c.name)+'<b>'+esc(lgClub(c.name))+'</b><strong>'+c.n+'</strong></span>').join('')+'</div>':''),'data-ltab="tarihce"');
+  const h=my.history,top=lgTops(h,list),old=String(list[list.length-1].season||list[list.length-1].year);
+  return dsCard('Şampiyonlar','Tarihçe','<div class="ds-strip">'+list.slice(0,6).map(one).join('')+'</div>'+((h.listed?list.length>2&&top.length&&top[0].n>1:list.length>=10&&top.length&&!arcGaps(my,list).length)?'<div class="ds-tops"><small>En çok kazananlar ('+esc(old)+' – bugün)</small>'+top.slice(0,3).map(c=>'<span>'+crest(c.logo,c.name)+'<b>'+esc(lgClub(c.name))+'</b><strong>'+c.n+'</strong></span>').join('')+'</div>':''),'data-ltab="tarihce"');
 }
 // Başlık: arma beyaz zeminde (koyu temada siyah logolar kaybolmaz), ad, ülke ve düzey; sağda takip ve sezon
 const LG_CLUBS=/^(?:uefa\.(?:champions|europa|super_cup|wchampions|w\.europa)|fifa\.(?:cwc|intercontinental|w\.champions_cup)|conmebol\.(?:libertadores|sudamericana|recopa)|concacaf\.(?:champions|leagues\.cup|central\.american\.cup|w\.champions_cup)|afc\.(?:champions|cup(?:_qual)?$)|caf\.(?:champions(?:_|$)|confed)|global\.(?:club_challenge|u20\.intercontinental))/;
@@ -8150,7 +8153,7 @@ function changeTeamSeason(year){
   renderTeam();loadTeamData(my);if(my.tab==='transfer'&&!tarPast(my))tarLoadNow(my);
 }
 const TEAM_COMP_NAME_CODES=[
-  ['tur.1',['süper lig','super lig','trendyol süper lig']],['tur.2',['tff 1. lig','tff 1 lig','1. lig türkiye']],['tur.cup',['türkiye kupası','turkiye kupasi','turkish cup','ziraat türkiye kupası','ziraat turkiye kupasi']],
+  ['tur.1',['süper lig','super lig','trendyol süper lig']],['tur.2',['tff 1. lig','tff 1 lig','1. lig türkiye']],['tur.cup',['türkiye kupası','turkiye kupasi','turkish cup','ziraat türkiye kupası','ziraat turkiye kupasi']],['tur.super_cup',['türkiye süper kupası','turkiye super kupasi','turkish super cup','tff süper kupa','turkcell süper kupa']],
   ['uefa.champions',['şampiyonlar ligi','sampiyonlar ligi','uefa champions league','champions league']],['uefa.europa',['avrupa ligi','uefa europa league','europa league']],['uefa.europa.conf',['konferans ligi','uefa conference league','conference league']],
   ['uefa.nations',['uefa uluslar ligi','uefa nations league']],['uefa.euro',['avrupa şampiyonası','european championship','uefa euro']],['uefa.euroq',['euro qualifiers','european championship qualification']],['uefa.super_cup',['uefa super cup']],
   ['fifa.world',['dünya kupası','fifa world cup']],['fifa.worldq.uefa',['uefa world cup qualification','uefa world cup qualifiers']],['fifa.friendly',['international friendly','international friendlies']],['fifa.cwc',['fifa club world cup','club world cup']],
@@ -9197,10 +9200,12 @@ async function loadHubData(view){
   if(view.page==='media'){if(!view.mediaCode)view.mediaCode='tur.1';return;}
   const mediaTeam=String(view.mediaCode||'').match(/^team:([^|]+)\|(.+)$/);
   const url=view.page==='media'?(mediaTeam?'/media?'+new URLSearchParams({team:mediaTeam[1],code:mediaTeam[2]}).toString():'/media?code='+encodeURIComponent(view.mediaCode)):view.page==='records'?'/records?key='+encodeURIComponent(view.recKey):view.page==='nt'?(view.ntName?'/national-team?name='+encodeURIComponent(HUB_NT_EN[view.ntName]||view.ntName):''):view.page==='awards'?(view.awardKey?'/awards?key='+encodeURIComponent(view.awardKey):''):{fifa:'/rankings?kind=fifa',uefa:'/rankings?kind=uefa'}[view.page];if(!url)return;
-  view.loading=true;
-  try{view.data=await api(url,30000);}catch(e){view.err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
-  view.loading=false;if(cur===view)renderHub();
+  view.loading=true;view.url=url;let data=null,err='';
+  try{data=await api(url,30000);}catch(e){err='Veri şu anda alınamadı. Bağlantını kontrol edip yeniden dene.';}
+  if(view.url!==url)return; // bu arada başka listeye geçildi: geç gelen yanıt yeni listenin yerine yazılmaz
+  view.data=data;view.err=err;view.loading=false;if(cur===view)renderHub();
 }
+const hubRecTabs=k=>'<div class="stabs hub-tabs">'+HUB_RECORDS.map(x=>'<div class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'">'+esc(x[1])+'</div>').join('')+'</div>';
 function hubFlag(name){const u=countryFlagUrl(name)||countryFlagUrl(trC(name));return u?'<img class="hub-flag" src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'<span class="hub-flag"></span>';}
 function enDateTR(t){const M={january:'Ocak',february:'Şubat',march:'Mart',april:'Nisan',may:'Mayıs',june:'Haziran',july:'Temmuz',august:'Ağustos',september:'Eylül',october:'Ekim',november:'Kasım',december:'Aralık'};return String(t||'').replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/gi,m=>M[m.toLowerCase()]);}
 const FIFA_EN={'USA':'United States','IR Iran':'Iran','Korea Republic':'South Korea','Korea DPR':'North Korea',"Côte d'Ivoire":'Ivory Coast','China PR':'China','Czechia':'Czech Republic','Türkiye':'Turkey','Cabo Verde':'Cape Verde','Kyrgyz Republic':'Kyrgyzstan','Congo DR':'DR Congo','Chinese Taipei':'Taiwan','Brunei Darussalam':'Brunei','Hong Kong, China':'Hong Kong','Macau':'Macau','St. Kitts and Nevis':'Saint Kitts and Nevis','St. Lucia':'Saint Lucia','St. Vincent and the Grenadines':'Saint Vincent and the Grenadines','US Virgin Islands':'United States Virgin Islands','The Gambia':'Gambia','Timor-Leste':'East Timor'};
@@ -9223,7 +9228,7 @@ function renderHub(){
     h='<div class="hub-grid">'+HUB_AWARDS.map(a=>hubCard('🏅',a[1],a[2],'data-hub-award="'+a[0]+'"')).join('')+'</div>';
   }else if(v.page==='media'){
     h=hubMediaPage(v);
-  }else if(v.loading&&!v.data)h='<div class="empty">Yükleniyor…</div>';
+  }else if(!v.data&&!v.err)h='<div class="empty">Yükleniyor…</div>'; // istek henüz başlamadan "veri bulunamadı" yazılmaz
   else if(v.err&&!v.data)h='<div class="empty">'+esc(v.err)+'<br><button type="button" class="data-lab-secondary" data-hub-retry>Tekrar dene</button></div>';
   else if(!v.data||!v.data.available)h='<div class="empty">'+esc(v.data&&v.data.message||'Kaynakta veri bulunamadı.')+'</div>';
   else if(v.page==='fifa'){
@@ -9255,7 +9260,7 @@ function renderHub(){
     // Madde 34 (19 Ara): rekor listeleri Wikipedia'dan; tarih ve kaynak gösterilir, * aktif oyuncu.
     const d=v.data,k=v.recKey,cfg=HUB_RECORDS.find(x=>x[0]===k)||HUB_RECORDS[0];
     const unit={goals:'gol',apps:'maç',intl:'gol'}[k];
-    h='<div class="stabs hub-tabs">'+HUB_RECORDS.map(x=>'<div class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'">'+esc(x[1])+'</div>').join('')+'</div><div class="hub-meta">'+esc(cfg[2]+(d.asOf?' · '+enDateTR(d.asOf)+' itibarıyla':''))+'</div>';
+    h=hubRecTabs(k)+'<div class="hub-meta">'+esc(cfg[2]+(d.asOf?' · '+enDateTR(d.asOf)+' itibarıyla':''))+'</div>';
     h+='<div class="hub-table">'+d.rows.map(r=>'<div class="hub-row hub-rec-row" data-hub-person="'+esc(r.player)+'"><i>'+(r.rank||'')+'</i><span>'+esc(r.player)+(r.active?' <small class="up">aktif</small>':'')+'<em>'+esc([k==='intl'?trC(r.extra):k==='apps'?posTR(r.extra):'',k==='intl'?(r.span?r.span+' maç':''):String(r.span||'').replace(/present/i,'günümüz')].filter(Boolean).join(' · '))+'</em></span><b>'+(r.total==null?'—':esc(Number(r.total).toLocaleString('tr-TR')))+' <small>'+unit+'</small></b></div>').join('')+'</div>';
     h+='<div class="pnote">Kaynak: <a href="'+esc(d.url||'')+'" target="_blank" rel="noopener">Wikipedia</a>. Listeler topluluk tarafından güncellenir; resmî kayıtlarla küçük farklar olabilir.</div>';
   }else if(v.page==='awards'){
@@ -9267,6 +9272,7 @@ function renderHub(){
     const missing=[];for(let y=Math.max(...years);y>=Math.min(...years);y--)if(!years.includes(y))missing.push(y);
     h+='<div class="pnote">Kaynak: Wikidata. '+(missing.length?'Kaynakta kaydı olmayan yıllar ('+esc(missing.slice(0,12).join(', ')+(missing.length>12?'…':''))+') gösterilmiyor; ödülün verilmediği yıllar da olabilir.':'')+'</div>';
   }
+  if(v.page==='records'&&!(v.data&&v.data.available))h=hubRecTabs(v.recKey||'goals')+h; // liste gelmese de diğer listelere geçilebilir
   $('#shBody').innerHTML=h;
 }
 function openArchive(){
@@ -12920,7 +12926,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-hub-video-full]')){const f=document.querySelector('#hubVideoModal .hub-video-frame');const fn=f&&(f.requestFullscreen||f.webkitRequestFullscreen);if(fn){try{const r=fn.call(f);if(r&&r.catch)r.catch(()=>{});}catch(_){}}return}
   if(e.target.closest('[data-team-media-retry]')&&cur&&cur.kind==='team'){loadTeamMedia(cur,true);renderTeam();return}
   if(e.target.closest('[data-hub-video-close]')||(e.target.id==='hubVideoModal')){const m=document.getElementById('hubVideoModal');if(m)m.remove();return}
-  const hubRec=e.target.closest('[data-hub-rec]');if(hubRec&&cur&&cur.kind==='hub'){cur.recKey=hubRec.dataset.hubRec;cur.data=null;cur.loading=false;renderHub();loadHubData(cur);return}
+  const hubRec=e.target.closest('[data-hub-rec]');if(hubRec&&cur&&cur.kind==='hub'){cur.recKey=hubRec.dataset.hubRec;cur.data=null;cur.err='';cur.loading=false;renderHub();loadHubData(cur);return}
   const hubSub=e.target.closest('[data-hub-sub]');if(hubSub&&cur&&cur.kind==='hub'){cur.sub=hubSub.dataset.hubSub;renderHub();return}
   if(e.target.closest('[data-hub-retry]')&&cur&&cur.kind==='hub'){cur.err='';cur.data=null;renderHub();loadHubData(cur);return}
   if(e.target.closest('[data-archive-history]')&&cur&&cur.kind==='archive'){

@@ -164,7 +164,7 @@ const BOARD_LEAGUES = [
   ["uefa.w.europa","UEFA Kadınlar Avrupa Kupası","Avrupa"],["uefa.w.nations","UEFA Kadınlar Uluslar Ligi","Avrupa"],["uefa.wchampions_qual","UEFA Kadınlar Şampiyonlar Ligi Elemeleri","Avrupa"],["uefa.weuro","Kadınlar Avrupa Şampiyonası","Avrupa"],
   ["uru.2","Segunda División","Uruguay"],["usa.usl.l1","USL League One","ABD"],["usa.usl.l1.cup","USL Cup","ABD"],
   // Wikipedia'dan okunan ulusal kupalar (BD_CUPS)
-  ["bel.cup","Belçika Kupası","Belçika"],["sui.cup","İsviçre Kupası","İsviçre"],["aut.cup","Avusturya Kupası","Avusturya"],["gre.cup","Yunanistan Kupası","Yunanistan"],["pol.cup","Polonya Kupası","Polonya"],["cze.cup","Çekya Kupası","Çekya"],["srb.cup","Sırbistan Kupası","Sırbistan"],
+  ["tur.super_cup","Türkiye Süper Kupası","Türkiye"],["bel.cup","Belçika Kupası","Belçika"],["sui.cup","İsviçre Kupası","İsviçre"],["aut.cup","Avusturya Kupası","Avusturya"],["gre.cup","Yunanistan Kupası","Yunanistan"],["pol.cup","Polonya Kupası","Polonya"],["cze.cup","Çekya Kupası","Çekya"],["srb.cup","Sırbistan Kupası","Sırbistan"],
   ["rou.cup","Romanya Kupası","Romanya"],["bul.cup","Bulgaristan Kupası","Bulgaristan"],["hun.cup","Macaristan Kupası","Macaristan"],["svn.cup","Slovenya Kupası","Slovenya"],["mkd.cup","K. Makedonya Kupası","K. Makedonya"],["alb.cup","Arnavutluk Kupası","Arnavutluk"],["ukr.cup","Ukrayna Kupası","Ukrayna"],["rus.cup","Rusya Kupası","Rusya"],
   ["nor.cup","Norveç Kupası","Norveç"],["irl.cup","İrlanda Kupası","İrlanda"],["arm.cup","Ermenistan Kupası","Ermenistan"],["aze.cup","Azerbaycan Kupası","Azerbaycan"],["alg.cup","Cezayir Kupası","Cezayir"],
   // OpenLigaDB (BD_OLDB)
@@ -773,6 +773,9 @@ function recoverFailedLeagues(list, prevStored, date, todayTR) {
   const merged = list.concat(markListStale(back, prevStored.updatedAt || undefined));
   return { list: merged, failed: Math.max(0, failed - want.size), recovered: want.size };
 }
+// Boş yanıt iyi kaydı ezmez (25 Ara): "En çok maça çıkanlar" sayfası Wikipedia'da yeniden adlandırılınca tablo okunamadı ve "veri yok" yanıtı saklanan iyi listenin
+// yerine yazıldı. Kaynak bu kez okunamadıysa ("available": false) son iyi kopya kalır; süre kısa olduğundan kaynak yakında yeniden denenir.
+const keepGood = (stored, out) => stored && stored.body && stored.body.available === true && out && out.body && out.body.available === false ? { ...out, body: stored.body } : out;
 async function cachedPersist(env, key, producer) {
   const hit = MEM.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (Date.now() - hit.at) };
@@ -783,7 +786,7 @@ async function cachedPersist(env, key, producer) {
     return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };
   }
   try {
-    const out = await producer(stored); // { body, ttl (saniye) }; süresi dolmuş kalıcı kayıt (varsa) yedek için verilir
+    const out = keepGood(stored, await producer(stored)); // { body, ttl (saniye) }; süresi dolmuş kalıcı kayıt (varsa) yedek için verilir
     const ttl = Math.max(1, Number(out.ttl) || 1);
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
@@ -815,7 +818,7 @@ async function cachedPersistSWR(env, key, producer, staleMaxMs = 6 * 3600e3, usa
   let stored = null;
   try { stored = await persistGet(env, key); } catch (_) { stored = null; }
   const run = async () => {
-    const out = await producer();
+    const out = keepGood(stored, await producer());
     const ttl = Math.max(1, Number(out.ttl) || 1);
     MEM.set(key, { body: out.body, at: Date.now(), ttl: ttl * 1000 });
     if (MEM.size > 500) MEM.delete(MEM.keys().next().value);
@@ -8329,6 +8332,7 @@ const HIST_FINALS = /^(?:uru|mex|arg|col|ecu|ven|par|per|bol|chi|crc|gua|hon|slv
 async function leagueHistoryData(env, code) {
   const canonical = canonicalPitchLeagueCode(code) || String(code || "").trim();
   const arc = await archiveHistory(env, canonical).catch(() => null); if (arc && arc.archive) return arc;
+  const cup = await cupHistory(env, canonical).catch(() => null); if (cup) return cup; // turnuvalar ve arşivi olmayan ligler: Wikipedia final listesi
   const euro = euroFinalsList(canonical);
   if (euro) {
     const list = euro.map(f => ({ year: f.finalYear - 1, season: (f.finalYear - 1) + "/" + String(f.finalYear).slice(-2), champion: { name: f.champion, ...euroClubRef(f.champion), source: "UEFA" }, second: { name: f.runnerUp, ...euroClubRef(f.runnerUp), source: "UEFA" }, third: null, finalOnly: true })).sort((a, b) => b.year - a.year);
@@ -18532,7 +18536,7 @@ const BD_WOMEN = /\.w\.|\.w$|\.(womens|wwc|wwcq|wworld|wworldq|wchampions|wchamp
 const BD_ESPN = Object.fromEntries("20219:afc.asian.cup,3902:afc.champions,24452:afc.champions_qual,2466:afc.cup,24455:afc.cup_qual,5662:afc.cupq,18914:afc.saff.championship,23537:afc.w.asian.cup,5672:aff.championship,745:arg.1,3903:arg.2,3904:arg.3,8107:arg.copa,19264:arg.copa_de_la_superliga,8346:arg.supercopa,23348:arg.supercopa.internacional,19705:arg.trofeo_de_la_campeones,3906:aus.1,18992:aus.w.1,3907:aut.1,3901:bel.1,20116:bel.promotion.relegation,620:bol.1,23284:bol.copa,20525:bol.ply.rel,630:bra.1,4007:bra.2,2265:bra.camp.carioca,2272:bra.camp.gaucho,10872:bra.camp.mineiro,8207:bra.camp.paulista,8306:bra.copa_do_brazil,19721:bra.supercopa_do_brazil,2391:caf.champions,8365:caf.championship,18000:caf.confed,20220:caf.cosafa,3908:caf.nations,8315:caf.nations_qual,23523:caf.w.nations,18771:campeones.cup,23286:can.w.nsl,640:chi.1,20524:chi.1.promotion.relegation,8312:chi.copa_chi,8364:chi.super_cup,8376:chn.1,19948:chn.1.promotion.relegation,19834:club.friendly,650:col.1,8313:col.copa,19112:col.superliga,22947:concacaf.central.american.cup,5699:concacaf.champions,5692:concacaf.champions_cup,8360:concacaf.confederations_playoff,4004:concacaf.gold,19778:concacaf.gold_qual,19425:concacaf.leagues.cup,19267:concacaf.nations.league,3911:concacaf.u23,22946:concacaf.w.champions_cup,22060:concacaf.w.gold,18969:concacaf.womens.championship,780:conmebol.america,20703:conmebol.america.femenina,783:conmebol.libertadores,8333:conmebol.recopa,5454:conmebol.sudamericana,4005:crc.1,3913:den.1,660:ecu.1,700:eng.1,3914:eng.2,3915:eng.3,3916:eng.4,3917:eng.5,5329:eng.charity,3918:eng.fa,23480:eng.fa_qual,3920:eng.league_cup,18481:eng.trophy,8097:eng.w.1,20226:eng.w.fa,23390:eng.w.league_cup,24405:eng.w.promotion.relegation,740:esp.1,3921:esp.2,20381:esp.copa_de_la_reina,3951:esp.copa_del_rey,17929:esp.joan_gamper,8102:esp.super_cup,20956:esp.w.1,19831:fifa.concacaf.olympicsq,19727:fifa.conmebol.olympicsq,5501:fifa.cwc,3922:fifa.friendly,3923:fifa.friendly.w,20132:fifa.friendly_u21,782:fifa.intercontinental.cup,22902:fifa.intercontinental_cup,3924:fifa.olympics,19728:fifa.shebelieves,24081:fifa.w.champions_cup,5342:fifa.w.concacaf.olympicsq,3925:fifa.w.olympics,23449:fifa.wcq.ply,606:fifa.world,5697:fifa.world.u17,5694:fifa.world.u20,789:fifa.worldq.afc,790:fifa.worldq.caf,788:fifa.worldq.concacaf,787:fifa.worldq.conmebol,792:fifa.worldq.ofc,786:fifa.worldq.uefa,795:fifa.wwc,21211:fifa.wwcq.ply,20865:fifa.wworld.u17,20649:fifa.wworldq.uefa,710:fra.1,20159:fra.1.promotion.relegation,3926:fra.2,3952:fra.coupe_de_france,8357:fra.super_cup,20955:fra.w.1,11108:friendly.emirates_cup,720:ger.1,3927:ger.2,19871:ger.2.promotion.relegation,3954:ger.dfb_pokal,8304:ger.playoff.relegation,8101:ger.super_cup,20566:global.arnold.clark_cup,21597:global.club_challenge,20704:global.finalissima,23107:global.gulf_cup,20571:global.pinatar_cup,22781:global.u20.intercontinental_cup,21191:global.w.finalissima,3955:gre.1,3928:gua.1,3929:hon.1,8316:ind.1,18505:ind.2,730:ita.1,3931:ita.2,3956:ita.coppa_italia,8103:ita.super_cup,750:jpn.1,17931:jpn.world_challenge,21231:ksa.1,22057:ksa.kings.cup,760:mex.1,3932:mex.2,17893:mex.campeon,23541:mex.w.1,725:ned.1,3933:ned.2,20798:ned.3.promotion.relegation,3957:ned.cup,8305:ned.playoff.relegation,10749:ned.supercup,19945:ned.w.1,20115:ned.w.knvb_cup,19725:nonfifa,3960:nor.1,19989:nor.1.promotion.relegation,3934:par.1,20526:par.1.supercopa,670:per.1,715:por.1,20186:por.1.promotion.relegation,20922:por.taca.portugal,3937:rsa.1,3939:rus.1,20731:rus.1.promotion.relegation,735:sco.1,20133:sco.1.promotion.relegation,3940:sco.2,20134:sco.2.promotion.relegation,5331:sco.challenge,5330:sco.cis,3959:sco.tennents,24457:sco.tennents_qual,3943:slv.1,3945:swe.1,19968:swe.1.promotion.relegation,3946:tur.1,775:uefa.champions,19874:uefa.champions_qual,781:uefa.euro,5698:uefa.euro.u19,5693:uefa.euro_u21,20114:uefa.euro_u21_qual,776:uefa.europa,20296:uefa.europa.conf,20221:uefa.europa.conf_qual,19887:uefa.europa_qual,3947:uefa.euroq,2395:uefa.nations,5462:uefa.super_cup,24079:uefa.w.europa,23088:uefa.w.nations,19483:uefa.wchampions,24458:uefa.wchampions_qual,17915:uefa.weuro,680:uru.1,3948:uru.2,770:usa.1,5487:usa.ncaa.m.1,5499:usa.ncaa.w.1,8301:usa.nwsl,19868:usa.nwsl.cup,5337:usa.open,4002:usa.usl.1,19915:usa.usl.l1,22059:usa.usl.l1.cup,23633:usa.w.usl.1,3949:ven.1".split(",").map(x => x.split(":")));
 // Lig amblemleri (22 Ara): kod → görsel (e = ESPN amblem no, a = API-Football görsel no, f = bayrak). Her görsel açılıp gözle doğrulandı; "kod.png"
 // biçimindeki eski ESPN tahmini 310 ligin 176'sında 404 veriyordu. Başka yarışmanın amblemi bağlanmaz; doğrulanamayan 11 yarışma amblemsizdir.
-const LEAGUE_CREST = Object.fromEntries("tur.1:a203,tur.2:a204,tur.cup:a206,tur.3:a205,eng.1:a39,esp.1:a140,ger.1:a78,ita.1:a135,fra.1:a61,uefa.champions:a2,uefa.europa:a3,uefa.europa.conf:a848,eng.2:a40,eng.fa:a45,eng.league_cup:a48,esp.copa_del_rey:a143,ita.coppa_italia:a137,ger.dfb_pokal:a81,ned.1:a88,por.1:a94,usa.1:a253,ksa.1:a307,bra.1:a71,arg.1:a128,uefa.nations:a5,uefa.euro:a4,fifa.world:a1,fifa.worldq.uefa:e67,fifa.friendly:e53,uefa.euroq:e56,uefa.super_cup:e1272,fifa.cwc:e1932,fifa.worldq.conmebol:e65,fifa.worldq.concacaf:e64,fifa.worldq.afc:e62,fifa.worldq.caf:e63,fifa.worldq.ofc:e66,eng.3:a41,eng.4:a42,eng.5:a43,eng.trophy:e42,sco.1:a179,sco.2:a180,sco.tennents:a181,sco.cis:a185,irl.1:a357,nir.1:a408,wal.1:a110,esp.2:a141,esp.super_cup:e431,ita.2:a136,ita.super_cup:a547,ger.2:a79,ger.3:a80,ger.super_cup:a529,fra.2:a62,fra.coupe_de_france:e182,fra.super_cup:a526,ned.2:a89,ned.cup:e2196,por.2:a95,por.taca.portugal:a96,bel.1:a144,bel.2:a145,gre.1:a197,gre.2:a494,rus.1:a235,rus.2:a236,ukr.1:a333,aut.1:a218,sui.1:a207,den.1:a119,swe.1:a113,swe.2:a114,nor.1:a103,nor.2:a104,fin.1:a244,isl.1:a164,pol.1:a106,cze.1:a345,cro.1:a210,srb.1:a286,rou.1:a283,hun.1:a271,bul.1:a172,svk.1:a332,svn.1:a373,bih.1:a315,alb.1:a310,mkd.1:a371,cyp.1:a318,isr.1:a383,geo.1:a327,aze.1:a419,arm.1:a342,kaz.1:a389,lva.1:a365,ltu.1:a362,est.1:a329,mlt.1:a393,lux.1:a261,usa.nwsl:e2323,usa.open:e69,usa.usl.1:a255,usa.mls_next_pro:a909,can.1:a479,mex.1:a262,mex.2:e2306,bra.2:a72,bra.copa_do_brazil:e528,arg.2:e2294,arg.copa:e2320,col.1:a239,chi.1:a265,uru.1:e1592,par.1:a250,per.1:a281,ecu.1:a242,ven.1:a299,bol.1:a344,crc.1:e2245,hon.1:e2247,gua.1:e2248,slv.1:e2244,conmebol.libertadores:e58,conmebol.sudamericana:e1208,conmebol.america:e83,concacaf.champions:e2298,concacaf.nations.league:e2406,concacaf.gold:e59,jpn.1:a98,jpn.2:a99,kor.1:a292,chn.1:a169,aus.1:a188,ind.1:a323,tha.1:a296,idn.1:e2336,mys.1:e2340,sgp.1:e2338,vie.1:a340,uae.1:a301,qat.1:a305,irn.1:a290,irq.1:a542,afc.champions:e2200,afc.asian.cup:e2243,rsa.1:a288,egy.1:a233,mar.1:a200,tun.1:a202,alg.1:a186,nga.1:a399,caf.nations:e76,caf.champions:e2391,den.2:a120,sui.2:a208,bra.paulista:a475,usa.usl.one:a489,jpn.3:a100,ksa.wpl:fsa,ksa.2:a308,kor.2:a293,aus.w.1:e2402,ind.2:fin,eng.w.1:e2314,esp.w.1:fes,fra.w.1:a64,ned.w.1:e2453,usa.ncaa.m.1:fus,bra.camp.mineiro:e2360,fifa.friendly.w:e70,bra.camp.paulista:e2322,usa.ncaa.w.1:fus,bra.camp.carioca:e2265,mex.w.1:a673,usa.w.usl.1:fus,arg.3:e2308,bra.camp.gaucho:e2272,nor.1.promotion.relegation:a103,fifa.friendly_u21:e70,bol.ply.rel:a344,swe.1.promotion.relegation:a113,arg.trofeo_de_la_campeones:e2308,usa.nwsl.cup:e2445,caf.confed:a20,afc.cup:e2246,eng.w.fa:fgb-eng,esp.copa_de_la_reina:fes,uefa.wchampions:e2408,ksa.kings.cup:a504,sco.challenge:a182,afc.champions_qual:e2200,afc.cup_qual:e2246,afc.cupq:e2246,afc.saff.championship:a28,afc.w.asian.cup:e2246,aff.championship:e2261,global.gulf_cup:a25,arg.copa_de_la_superliga:e2407,arg.supercopa:e2343,arg.supercopa.internacional:e2308,bel.promotion.relegation:a144,bol.copa:fbo,bra.supercopa_do_brazil:a632,caf.championship:a20,caf.cosafa:a20,caf.nations_qual:a20,caf.w.nations:a20,can.w.nsl:fca,chi.1.promotion.relegation:a265,chi.copa_chi:e2331,chi.super_cup:fcl,chn.1.promotion.relegation:a169,col.copa:e2332,col.superliga:e2405,concacaf.central.american.cup:a1028,concacaf.champions_cup:a16,concacaf.gold_qual:e59,concacaf.leagues.cup:e2410,concacaf.w.champions_cup:a1136,concacaf.womens.championship:e18969,conmebol.america.femenina:a926,conmebol.recopa:e2335,eng.charity:a528,eng.fa_qual:a45,eng.w.league_cup:a697,eng.w.promotion.relegation:e2314,friendly.emirates_cup:fgb-eng,esp.joan_gamper:fes,fifa.concacaf.olympicsq:e71,fifa.conmebol.olympicsq:e71,fifa.intercontinental.cup:fin,fifa.intercontinental_cup:a1168,fifa.olympics:e71,fifa.shebelieves:fus,fifa.w.champions_cup:e70,fifa.w.concacaf.olympicsq:e84,fifa.w.olympics:e84,fifa.wcq.ply:a1,fifa.world.u17:e70,fifa.world.u20:e2285,fifa.wwc:e60,fifa.wwcq.ply:e60,fifa.wworld.u17:e70,fifa.wworldq.uefa:e60,fra.1.promotion.relegation:a61,ger.2.promotion.relegation:a79,ger.playoff.relegation:a78,global.finalissima:a913,jpn.world_challenge:fjp,mex.campeon:fmx,ned.3.promotion.relegation:fnl,ned.playoff.relegation:a88,ned.supercup:fnl,ned.w.knvb_cup:fnl,par.1.supercopa:fpy,por.1.promotion.relegation:a94,rus.1.promotion.relegation:a235,sco.1.promotion.relegation:a179,sco.2.promotion.relegation:a180,sco.tennents_qual:a181,uefa.champions_qual:a2,uefa.europa_qual:a3,uefa.europa.conf_qual:a848,uefa.euro.u19:e2297,uefa.euro_u21:e2284,uefa.euro_u21_qual:e2284,uefa.w.europa:a1191,uefa.w.nations:a1040,uefa.wchampions_qual:e2408,uefa.weuro:e2381,uru.2:a269,usa.usl.l1:e2452,usa.usl.l1.cup:e2452,bel.cup:a147,sui.cup:a209,aut.cup:a220,gre.cup:fgr,pol.cup:a108,cze.cup:a347,srb.cup:a732,rou.cup:a285,bul.cup:a174,hun.cup:a273,svn.cup:a375,mkd.cup:a756,alb.cup:a707,ukr.cup:a335,rus.cup:a237,nor.cup:a105,irl.cup:fie,arm.cup:a709,aze.cup:a420,alg.cup:a514,ger.w.1:a82,ger.w.cup:a947,ger.4.nord:a84,ger.4.nordost:a85".split(",").map(x => x.split(":")));
+const LEAGUE_CREST = Object.fromEntries("tur.1:a203,tur.2:a204,tur.cup:a206,tur.super_cup:a551,tur.3:a205,eng.1:a39,esp.1:a140,ger.1:a78,ita.1:a135,fra.1:a61,uefa.champions:a2,uefa.europa:a3,uefa.europa.conf:a848,eng.2:a40,eng.fa:a45,eng.league_cup:a48,esp.copa_del_rey:a143,ita.coppa_italia:a137,ger.dfb_pokal:a81,ned.1:a88,por.1:a94,usa.1:a253,ksa.1:a307,bra.1:a71,arg.1:a128,uefa.nations:a5,uefa.euro:a4,fifa.world:a1,fifa.worldq.uefa:e67,fifa.friendly:e53,uefa.euroq:e56,uefa.super_cup:e1272,fifa.cwc:e1932,fifa.worldq.conmebol:e65,fifa.worldq.concacaf:e64,fifa.worldq.afc:e62,fifa.worldq.caf:e63,fifa.worldq.ofc:e66,eng.3:a41,eng.4:a42,eng.5:a43,eng.trophy:e42,sco.1:a179,sco.2:a180,sco.tennents:a181,sco.cis:a185,irl.1:a357,nir.1:a408,wal.1:a110,esp.2:a141,esp.super_cup:e431,ita.2:a136,ita.super_cup:a547,ger.2:a79,ger.3:a80,ger.super_cup:a529,fra.2:a62,fra.coupe_de_france:e182,fra.super_cup:a526,ned.2:a89,ned.cup:e2196,por.2:a95,por.taca.portugal:a96,bel.1:a144,bel.2:a145,gre.1:a197,gre.2:a494,rus.1:a235,rus.2:a236,ukr.1:a333,aut.1:a218,sui.1:a207,den.1:a119,swe.1:a113,swe.2:a114,nor.1:a103,nor.2:a104,fin.1:a244,isl.1:a164,pol.1:a106,cze.1:a345,cro.1:a210,srb.1:a286,rou.1:a283,hun.1:a271,bul.1:a172,svk.1:a332,svn.1:a373,bih.1:a315,alb.1:a310,mkd.1:a371,cyp.1:a318,isr.1:a383,geo.1:a327,aze.1:a419,arm.1:a342,kaz.1:a389,lva.1:a365,ltu.1:a362,est.1:a329,mlt.1:a393,lux.1:a261,usa.nwsl:e2323,usa.open:e69,usa.usl.1:a255,usa.mls_next_pro:a909,can.1:a479,mex.1:a262,mex.2:e2306,bra.2:a72,bra.copa_do_brazil:e528,arg.2:e2294,arg.copa:e2320,col.1:a239,chi.1:a265,uru.1:e1592,par.1:a250,per.1:a281,ecu.1:a242,ven.1:a299,bol.1:a344,crc.1:e2245,hon.1:e2247,gua.1:e2248,slv.1:e2244,conmebol.libertadores:e58,conmebol.sudamericana:e1208,conmebol.america:e83,concacaf.champions:e2298,concacaf.nations.league:e2406,concacaf.gold:e59,jpn.1:a98,jpn.2:a99,kor.1:a292,chn.1:a169,aus.1:a188,ind.1:a323,tha.1:a296,idn.1:e2336,mys.1:e2340,sgp.1:e2338,vie.1:a340,uae.1:a301,qat.1:a305,irn.1:a290,irq.1:a542,afc.champions:e2200,afc.asian.cup:e2243,rsa.1:a288,egy.1:a233,mar.1:a200,tun.1:a202,alg.1:a186,nga.1:a399,caf.nations:e76,caf.champions:e2391,den.2:a120,sui.2:a208,bra.paulista:a475,usa.usl.one:a489,jpn.3:a100,ksa.wpl:fsa,ksa.2:a308,kor.2:a293,aus.w.1:e2402,ind.2:fin,eng.w.1:e2314,esp.w.1:fes,fra.w.1:a64,ned.w.1:e2453,usa.ncaa.m.1:fus,bra.camp.mineiro:e2360,fifa.friendly.w:e70,bra.camp.paulista:e2322,usa.ncaa.w.1:fus,bra.camp.carioca:e2265,mex.w.1:a673,usa.w.usl.1:fus,arg.3:e2308,bra.camp.gaucho:e2272,nor.1.promotion.relegation:a103,fifa.friendly_u21:e70,bol.ply.rel:a344,swe.1.promotion.relegation:a113,arg.trofeo_de_la_campeones:e2308,usa.nwsl.cup:e2445,caf.confed:a20,afc.cup:e2246,eng.w.fa:fgb-eng,esp.copa_de_la_reina:fes,uefa.wchampions:e2408,ksa.kings.cup:a504,sco.challenge:a182,afc.champions_qual:e2200,afc.cup_qual:e2246,afc.cupq:e2246,afc.saff.championship:a28,afc.w.asian.cup:e2246,aff.championship:e2261,global.gulf_cup:a25,arg.copa_de_la_superliga:e2407,arg.supercopa:e2343,arg.supercopa.internacional:e2308,bel.promotion.relegation:a144,bol.copa:fbo,bra.supercopa_do_brazil:a632,caf.championship:a20,caf.cosafa:a20,caf.nations_qual:a20,caf.w.nations:a20,can.w.nsl:fca,chi.1.promotion.relegation:a265,chi.copa_chi:e2331,chi.super_cup:fcl,chn.1.promotion.relegation:a169,col.copa:e2332,col.superliga:e2405,concacaf.central.american.cup:a1028,concacaf.champions_cup:a16,concacaf.gold_qual:e59,concacaf.leagues.cup:e2410,concacaf.w.champions_cup:a1136,concacaf.womens.championship:e18969,conmebol.america.femenina:a926,conmebol.recopa:e2335,eng.charity:a528,eng.fa_qual:a45,eng.w.league_cup:a697,eng.w.promotion.relegation:e2314,friendly.emirates_cup:fgb-eng,esp.joan_gamper:fes,fifa.concacaf.olympicsq:e71,fifa.conmebol.olympicsq:e71,fifa.intercontinental.cup:fin,fifa.intercontinental_cup:a1168,fifa.olympics:e71,fifa.shebelieves:fus,fifa.w.champions_cup:e70,fifa.w.concacaf.olympicsq:e84,fifa.w.olympics:e84,fifa.wcq.ply:a1,fifa.world.u17:e70,fifa.world.u20:e2285,fifa.wwc:e60,fifa.wwcq.ply:e60,fifa.wworld.u17:e70,fifa.wworldq.uefa:e60,fra.1.promotion.relegation:a61,ger.2.promotion.relegation:a79,ger.playoff.relegation:a78,global.finalissima:a913,jpn.world_challenge:fjp,mex.campeon:fmx,ned.3.promotion.relegation:fnl,ned.playoff.relegation:a88,ned.supercup:fnl,ned.w.knvb_cup:fnl,par.1.supercopa:fpy,por.1.promotion.relegation:a94,rus.1.promotion.relegation:a235,sco.1.promotion.relegation:a179,sco.2.promotion.relegation:a180,sco.tennents_qual:a181,uefa.champions_qual:a2,uefa.europa_qual:a3,uefa.europa.conf_qual:a848,uefa.euro.u19:e2297,uefa.euro_u21:e2284,uefa.euro_u21_qual:e2284,uefa.w.europa:a1191,uefa.w.nations:a1040,uefa.wchampions_qual:e2408,uefa.weuro:e2381,uru.2:a269,usa.usl.l1:e2452,usa.usl.l1.cup:e2452,bel.cup:a147,sui.cup:a209,aut.cup:a220,gre.cup:fgr,pol.cup:a108,cze.cup:a347,srb.cup:a732,rou.cup:a285,bul.cup:a174,hun.cup:a273,svn.cup:a375,mkd.cup:a756,alb.cup:a707,ukr.cup:a335,rus.cup:a237,nor.cup:a105,irl.cup:fie,arm.cup:a709,aze.cup:a420,alg.cup:a514,ger.w.1:a82,ger.w.cup:a947,ger.4.nord:a84,ger.4.nordost:a85".split(",").map(x => x.split(":")));
 const lgCrest = code => { const k = LEAGUE_CREST[code] || "", n = k.slice(1); return !k ? "" : k[0] === "e" ? "https://a.espncdn.com/i/leaguelogos/soccer/500/" + n + ".png" : k[0] === "a" ? "https://media.api-sports.io/football/leagues/" + n + ".png" : "https://flagcdn.com/w40/" + n + ".png"; };
 // Aynı yarışmanın iki kaynaktaki farklı kodu (kimlikte ESPN kodu kalır, lig kodu uygulamanınkidir).
 const BD_SAME = { "usa.usl.l1": "usa.usl.one", "bra.camp.paulista": "bra.paulista" };
@@ -18629,9 +18633,9 @@ function bdUnique(rows) {
 }
 // ---------- Wikipedia ulusal kupaları ----------
 // ESPN ve PitchAPI'nin vermediği ulusal kupalar İngilizce Wikipedia'nın sezon sayfasından okunur (CC BY-SA 4.0; kaynak ve tarih ekranda yazılır).
-// Canlı skor yoktur: maç saatine kadar "başlamadı", sonuç sayfaya işlenince bitiş skoru. [kod, sayfa ({S} = 2026–27, {Y} = 2026), saat dilimi]
+// Canlı skor yoktur: maç saatine kadar "başlamadı", sonuç sayfaya işlenince bitiş skoru. [kod, sayfa ({S} = 2026–27, {Y} = takvim yılı 2026, {B} = sezonun başladığı yıl), saat dilimi]
 const BD_CUPS = [
-  ["tur.cup", "{S} Turkish Cup", "Europe/Istanbul"], ["bel.cup", "{S} Belgian Cup", "Europe/Brussels"], ["sui.cup", "{S} Swiss Cup", "Europe/Zurich"], ["aut.cup", "{S} Austrian Cup", "Europe/Vienna"],
+  ["tur.cup", "{S} Turkish Cup", "Europe/Istanbul"], ["tur.super_cup", "{B} Turkish Super Cup", "Europe/Istanbul"], ["bel.cup", "{S} Belgian Cup", "Europe/Brussels"], ["sui.cup", "{S} Swiss Cup", "Europe/Zurich"], ["aut.cup", "{S} Austrian Cup", "Europe/Vienna"],
   ["gre.cup", "{S} Greek Football Cup", "Europe/Athens"], ["pol.cup", "{S} Polish Cup", "Europe/Warsaw"], ["cze.cup", "{S} Czech Cup", "Europe/Prague"], ["srb.cup", "{S} Serbian Cup", "Europe/Belgrade"],
   ["rou.cup", "{S} Cupa României", "Europe/Bucharest"], ["bul.cup", "{S} Bulgarian Cup", "Europe/Sofia"], ["hun.cup", "{S} Magyar Kupa", "Europe/Budapest"], ["svn.cup", "{S} Slovenian Football Cup", "Europe/Ljubljana"],
   ["mkd.cup", "{S} Macedonian Football Cup", "Europe/Skopje"], ["alb.cup", "{S} Albanian Cup", "Europe/Tirane"], ["ukr.cup", "{S} Ukrainian Cup", "Europe/Kiev"], ["rus.cup", "{S} Russian Cup", "Europe/Moscow"],
@@ -18674,7 +18678,10 @@ function bdWikiDate(raw, first, last) {
 }
 // Saat, maçın oynandığı ülkenin saatiyle yazılır. Yaz/kış kısaltmaları (CEST/CET) sayfalarda sık karıştırıldığından ülkenin gerçek saat dilimi
 // kullanılır; yalnız çok saat dilimli Rusya'da sayfadaki açık UTC farkı esas alınır.
+const BD_EU_TZ = { WET: 0, WEST: 1, CET: 1, CEST: 2, EET: 2, EEST: 3 };
 function bdWikiTime(raw, day, zone) {
+  // "{{CEST|19:30|localtz=TRT}}" (20.30 TSİ): saat ülkenin değil, şablonda adı yazan dilimin saatidir
+  const eu = /\{\{\s*(WES?T|CES?T|EES?T)\s*\|\s*(\d{1,2}):(\d{2})\s*\|[^{}]*\blocaltz\s*=/i.exec(raw); if (eu && +eu[2] < 24 && +eu[3] < 60) return new Date(Date.parse(day + "T00:00:00Z") + (eu[2] * 60 + +eu[3] - BD_EU_TZ[eu[1].toUpperCase()] * 60) * 60e3).toISOString().replace(".000Z", "Z");
   const utz = /\{\{\s*UTZ\s*\|\s*(\d{1,2}):(\d{2})/i.exec(raw), m = utz || /(?:^|[^\d])(\d{1,2})[:.](\d{2})(?!\d)/.exec(wikiTextClean(raw));
   if (!m || +m[1] > 23 || +m[2] > 59) return "";
   const local = Date.parse(day + "T00:00:00Z") + (m[1] * 60 + +m[2]) * 60e3, u = zone === "Europe/Moscow" && /UTC\s*([+−–-])\s*(\d{1,2})(?::?(\d{2}))?/i.exec(raw);
@@ -18712,9 +18719,18 @@ function bdWikiScore(raw) {
   const m = /^(\d{1,2})\s*[-–—−]\s*(\d{1,2})(?!\d)/.exec(s), wo = /w\/o|walk-?over|award|forfeit/i.test(s);
   return { sc: m ? [Number(m[1]), Number(m[2])] : null, st: wo ? m ? "AWD" : "WO" : /postpon/i.test(s) ? "PST" : /cancel/i.test(s) ? "CANC" : /abandon/i.test(s) ? "ABD" : "", aet: /a\.?e\.?t/i.test(s) };
 }
+// Bilgi kutusundaki tarih aralığı ("*4–5 January 2027 (semi-finals) *9 January 2027 (final)") → [ilk gün, son gün]
+function bdWikiSpan(src) {
+  const at = src.search(/\{\{\s*infobox/i), box = at < 0 ? null : /\n\s*\|\s*dates?\s*=([\s\S]*?)(?=\n\s*\|\s*[a-z_0-9 ]+=|\n\s*\}\})/i.exec(src.slice(at, at + 6000)), p2 = v => String(v).padStart(2, "0"), L = []; if (!box) return null;
+  for (const m of box[1].matchAll(/\{\{\s*(?:start|end)[ _-]?date[^|{}]*\|\s*(\d{4})\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})/gi)) L.push(m[1] + "-" + p2(m[2]) + "-" + p2(m[3]));
+  for (const m of wikiTextClean(box[1]).matchAll(/(\d{1,2})(?:\s*[–—-]\s*(\d{1,2}))?\s+([A-Z][a-z]+)\s+(\d{4})/g)) { const mon = H2H_EN_MONTHS[m[3].toLowerCase()]; if (mon) for (const d of [m[1], m[2]]) if (d) L.push(m[4] + "-" + p2(mon) + "-" + p2(d)); }
+  L.sort(); return L.length ? [L[0], L[L.length - 1]] : null;
+}
+// Maç kutusunda yılı eksik yazılmış gün (2026 Süper Kupa: "2026|01|04", oysa 4 Ocak 2027): yalnız bilgi kutusunun aralığı doğruluyorsa bir yıl ileri alınır
+const bdWikiYear = (day, span) => { const next = day && span && day < span[0] ? Number(day.slice(0, 4)) + 1 + day.slice(4) : ""; return next && next >= span[0] && next <= span[1] ? next : day; };
 // Sayfanın bütün maç kutuları → sade satırlar. Yarım/boş kutular (takımı ya da tarihi yazılmamış) atlanır.
 function bdWikiRows(text, code, title, zone, year) {
-  const src = String(text || "").replace(/<!--[\s\S]*?-->/g, ""), out = [], seen = new Map(), last = /\d{4}[–-]\d{2}/.test(title) ? year + 1 : year;
+  const src = String(text || "").replace(/<!--[\s\S]*?-->/g, ""), out = [], seen = new Map(), last = /\d{4}[–-]\d{2}/.test(title) ? year + 1 : year, span = bdWikiSpan(src);
   const re = /^(={2,5})\s*(.*?)\s*\1\s*$|\{\{\s*foot\s?ball\s?box(?:\s+collapsible)?\s*(?=[|\n])|\{\{\s*OneLegResult\s*(?=\|)|'''\s*(\d{1,2} [A-Z][a-z]+ \d{4})\s*'''/gim, heads = [], legs = []; let m, legDay = "";
   while ((m = re.exec(src))) {
     if (m[3]) { legDay = m[3]; continue; } // {{OneLegResult}} tablolarında gün ara satırda yazar (Çekya Kupası)
@@ -18733,7 +18749,7 @@ function bdWikiRows(text, code, title, zone, year) {
     re.lastIndex = end;
     if (oneLeg) { const [, h, , score, a] = pos, pso = /\{\{\s*(?:pso|penalties|pens?)\s*\|\s*([\d]+\s*[-–—−]\s*[\d]+)/i.exec(score || ""); // "|ev||skor|deplasman"; saat ve gol yok
       Object.assign(f, { team1: h || "", team2: a || "", date: legDay, score: String(score || "").replace(/\{\{[^{}]*\}\}/g, " "), penaltyscore: pso ? pso[1] : "", aet: /\{\{\s*(?:aet|a\.e\.t)/i.test(score || "") ? "yes" : "" }); }
-    const ch = code === "sui.cup" ? oneLeg ? 2 : 1 : 0, home = bdWikiTeam(f.team1 || "", ch), away = bdWikiTeam(f.team2 || "", ch), day = bdWikiDate(f.date || "", year, last), sc = bdWikiScore(f.score);
+    const ch = code === "sui.cup" ? oneLeg ? 2 : 1 : 0, home = bdWikiTeam(f.team1 || "", ch), away = bdWikiTeam(f.team2 || "", ch), day = bdWikiYear(bdWikiDate(f.date || "", year, last), span), sc = bdWikiScore(f.score);
     if (!home.name || !away.name || !day && !(oneLeg && sc.sc) || /^(tbd|tba|winner|loser|bye)/i.test(home.name) || /^(tbd|tba|winner|loser|bye)/i.test(away.name)) continue;
     const at = day ? bdWikiTime(f.time || "", day, zone) : "", pen = /(\d{1,2})\s*[-–—−]\s*(\d{1,2})/.exec(wikiTextClean(f.penaltyscore || ""));
     const hd = heads.filter(h => h && /round|final|stage|phase|group|matchday|last \d|play-?\s?off|leg \d|path/i.test(h)).map(h => bdRoundTR(h.replace(/\s*\((?:1\/\d+|[^)]*path)\)/i, "")));
@@ -18993,7 +19009,7 @@ function bdAnswer(bd) {
   return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + OpenLigaDB + Wikipedia", board: 1, date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src }) };
 }
 // ---------- board-src: Wikipedia kupaları ve OpenLigaDB ----------
-const bdCupTitle = (t, y) => t.replace("{S}", y + "–" + String(y + 1).slice(2)).replace("{Y}", String(y));
+const bdCupTitle = (t, y) => t.replace("{S}", y + "–" + String(y + 1).slice(2)).replace(/\{[YB]\}/, String(y));
 function bdSlow(hub) {
   if (hub.slow) return hub.slow;
   hubExec(hub, "CREATE TABLE IF NOT EXISTS job (k TEXT PRIMARY KEY, next INTEGER NOT NULL, at INTEGER NOT NULL, fails INTEGER NOT NULL, err TEXT NOT NULL) WITHOUT ROWID");
@@ -20254,7 +20270,7 @@ function arMatrix(a) {
 // Tablo ızgarası: başlık satırı + veri satırları (rowspan/colspan açılmış, hücreler ham metin olarak saklanır)
 function arGrid(lines) {
   const rows = []; let row = null; const push = () => { if (row && row.length) rows.push(row); };
-  const cell = (raw, head) => { const m = /^((?:\s*[a-zA-Z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s|"']+)\s*)+|\s*(?:nowrap|scope)?\s*)\|(?!\|)/.exec(raw), at = m ? m[1] : "", num = k => { const r = new RegExp(k + "\\s*=\\s*[\"']?\\s*(\\d+)", "i").exec(at); return r ? Math.max(1, Math.min(60, Number(r[1]))) : 1; }; return { head, raw: m ? raw.slice(m[0].length) : raw, cs: num("colspan"), rs: num("rowspan") }; };
+  const cell = (raw, head) => { const m = /^((?:\s*[a-zA-Z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s|"']+)\s*)+|\s*(?:nowrap|scope)?\s*)\|(?!\|)/.exec(raw), at = m ? m[1] : "", num = k => { const r = new RegExp(k + "\\s*=\\s*[\"']?\\s*(\\d+)", "i").exec(at); return r ? Math.max(1, Math.min(k === "rowspan" ? 400 : 60, Number(r[1]))) : 1; }; /* tek hücre 71 satır sürebilir (NCAA şampiyonları) */ return { head, raw: m ? raw.slice(m[0].length) : raw, cs: num("colspan"), rs: num("rowspan"), bg: /background|bgcolor/i.test(at) }; };
   for (const ln of lines) {
     const t = ln.trim(); if (!t || t.startsWith("|+")) continue;
     if (t.startsWith("|-")) { push(); row = []; continue; }
@@ -20364,6 +20380,8 @@ function arSeasonPage(text, scope, top) {
     if (k.startsWith("#invoke")) { const a = arArgs(t.parts); if (k.includes("table")) { const x = arTable(a, heads); if (x) { out.tables.push(x); if (x.M) { out.matrix.push(x.M); delete x.M; } } } else { const x = arMatrix(a); if (x) { x.h = heads; out.matrix.push(x); } } re.lastIndex = t.end; }
     else if (/\d{4}/.test(m[1]) && /^(?:template:)?[^#:]+$/i.test(m[1].trim())) out.need.push({ t: "Template:" + m[1].trim().replace(/^template:/i, ""), h: heads });
   }
+  // Adında "table" geçmeyen puan tablosu şablonu (Endonezya: {{2026–27 Super League (Indonesia)}}): yalnız puan durumu bölümünde, parametresiz ve yıllı ad
+  if (!out.tables.length && !out.need.length) for (const s of secs) { if (!/^(?:league |overall |final )?(?:standings?|table|classification)$/i.test(s.h.trim()) || !inside([...arHeadAt(secs, s.at), s.h])) continue; const t = /\{\{\s*((?:template:)?\s*\d{4}(?:[–-]\d{2,4})?\s[^{}|\n#:]+?)\s*\}\}/i.exec(src.slice(s.from, s.own)); if (t) out.need.push({ t: "Template:" + t[1].replace(/^template:\s*/i, "").trim(), h: [...arHeadAt(secs, s.at), s.h] }); }
   if (!out.tables.length && !out.need.length || !out.matrix.length) for (const s of secs) { const body = src.slice(s.from, s.own); if (!body.includes("{|") || /scorer|assist|stadium|manager|personnel|attendance|transfer|award|clean sheet|by round|positions|hat-?trick/i.test(s.h)) continue; const heads = [...arHeadAt(secs, s.at), s.h]; if (!inside(heads)) continue;
     for (const lines of wikitextTables(body)) { const grid = arGrid(lines); if (!out.tables.length && !out.need.length) { const t = arPlainTable(grid, heads); if (t) { (out.plain = out.plain || []).push(t); continue; } } if (!out.matrix.length || out.plainM) { const x = arPlainMatrix(grid, heads); if (x) { out.matrix.push(x); out.plainM = true; } } } }
   if (!out.tables.length && out.plain) out.tables = out.plain; delete out.plain;
@@ -20756,12 +20774,12 @@ const arSource = r => ({ name: "Wikipedia", license: "CC BY-SA 4.0", title: r.ti
 async function arOp(hub, env, q) {
   arDb(hub); const code = String(q.code || "");
   // Dakikalık adım: önce zamanı gelen lig defterleri, sonra arşiv. Wikipedia'dan defter okunan dakikada arşiv bekler (kaynağa aynı dakikada ikinci seri istek gitmez).
-  if (q.op === "step") { const b = await ofStep(hub).catch(e => ({ err: monSafeText(e && e.message || e, 100) })), m = b.wiki ? { chain: "bekliyor" } : await arStep(hub, env), now = Date.now(), arc = arNext(hub, "step"); return { meta: { ...m, book: b.did, ...(b.err ? { bookErr: b.err } : {}), next: b.wiki || arc <= now ? now : Math.min(arc, b.next || now) } }; }
-  if (q.op === "book") return { meta: {}, text: await ofGet(hub, code, Number(q.y), q.ready) || "" }; if (q.op === "team") return atOp(hub, env, q);
+  if (q.op === "step") { const b = await ofStep(hub).catch(e => ({ err: monSafeText(e && e.message || e, 100) })), cups = b.wiki ? null : await kdStep(hub).catch(e => ["hata " + monSafeText(e && e.message || e, 100)]), m = b.wiki || cups ? { chain: "bekliyor" } : await arStep(hub, env), now = Date.now(), arc = Math.min(arNext(hub, "step"), arNext(hub, "kd:" + KD_V)); return { meta: { ...m, book: b.did, ...(b.err ? { bookErr: b.err } : {}), ...(cups ? { cups } : {}), next: b.wiki || arc <= now ? now : Math.min(arc, b.next || now) } }; }
+  if (q.op === "book") return { meta: {}, text: await ofGet(hub, code, Number(q.y), q.ready) || "" }; if (q.op === "cup") return { meta: {}, text: kdRead(hub, code) }; if (q.op === "team") return atOp(hub, env, q);
   if (q.op === "season") { const row = await arSeason(hub, env, code, Number(q.y)); if (!row || row.st === 9) return { meta: { none: true } }; const r = arRead(row), clubs = arClubs(hub, arCc(code)); r.source = arSource(r); for (const t of r.teams) { const c = arClub(clubs, t.n, t.l); if (!c) continue; if (!t.e && c[0]) t.e = c[0]; if (!t.p && c[1]) t.p = c[1]; if (c[2] && (!t.g || c[2].length > t.g.length)) t.g = c[2]; } return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
   if (q.op === "list") { const clubs = arClubs(hub, arCc(code)), s = AR_LEAGUES.has(code) ? arState(hub, code) : null; return { meta: { code, done: !!(s && s.done), ...(s && !s.done ? { from: AR_LEAGUES.get(code).from, next: s.y } : {}), rows: hubExec(hub, "SELECT y,label,title,st,cov FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code).map(r => { const v = JSON.parse(r.cov), e = n => { const c = n && arClub(clubs, n, ""); return c && c[2] ? c[2] === "E" ? c[0] : c[2] : ""; }, ce = [e(v.c || v.cs && v.cs[0][1]), e(v.c2), e(v.c3)]; return { y: r.y, label: r.label, title: r.title, ...v, ...(ce.some(Boolean) ? { ce } : {}), ...(v.cs ? { cse: v.cs.map(z => e(z[1])) } : {}) }; }) } }; }
   const by = hubExec(hub, "SELECT code,COUNT(*) n,MIN(y) lo,MAX(y) hi,SUM(st=1) w FROM ars WHERE st<9 GROUP BY code"), st = hubExec(hub, "SELECT code,s FROM arl WHERE code<>'#arc'").map(r => [r.code, JSON.parse(r.s)]);
-  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, books: ofStatus(hub), by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
+  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, books: ofStatus(hub), cups: kdStatus(hub), by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
 }
 
 // ---------- Arşiv → uygulamanın kendi biçimleri (eski uygulama sürümleri de doğru veriyi görür) ----------
@@ -21816,6 +21834,360 @@ async function cupLeagueData(env, code, year, lite) {
   return { code, name: meta[2], country: meta[3], season: f && f.season || t && t.season || String(year), seasonYear: year, seasons: recentSeasonYears(20), logo: lgCrest(code), tables: t ? t.tables : [], tableType: t ? t.tableType : "", tableMessage: t ? t.message : "", standingsSource: t ? t.source : "", fixtures: f ? f.fixtures : [], goals: [], assists: [], footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } };
 }
 // CUP-END
+// KD-BEGIN ---------- Kupa defteri: turnuvaların ve arşivi olmayan liglerin şampiyon listesi, finalist ve final skoru ----------
+// Neden: "Tarihçe" sekmesi eski bir Transfermarkt aktarımından (2021/22'de duran Türkiye Kupası gibi) ve Wikidata'nın eksik kayıtlarından besleniyordu.
+// Kaynak: turnuvanın İngilizce Wikipedia maddesi (CC BY-SA 4.0). Liste, aynı sayfanın "kulüplere göre" sayımıyla karşılaştırılır; toplamlar tutuyorsa
+// "eksiksiz" işaretlenir. Bütçe: 120 sayfa için bir kez 15 istek, sonra 12–16 günde bir yenileme (günde ≤2 istek).
+// Satır: kod|madde adı|seçenek (L: lig, W: maddenin kadınlar bölümü)
+const KD_PAGES = new Map(`tur.cup|Turkish Cup
+tur.super_cup|Turkish Super Cup
+eng.fa|List of FA Cup finals
+eng.league_cup|List of EFL Cup finals
+eng.trophy|List of EFL Trophy finals
+eng.charity|List of FA Community Shield matches
+eng.w.fa|Women's FA Cup
+eng.w.league_cup|WSL Players Cup
+esp.copa_del_rey|List of Copa del Rey finals
+esp.super_cup|Supercopa de España
+esp.copa_de_la_reina|Copa de la Reina de Fútbol
+ita.coppa_italia|List of Coppa Italia finals
+ita.super_cup|Supercoppa Italiana
+ger.dfb_pokal|List of DFB-Pokal finals
+ger.super_cup|Franz Beckenbauer Supercup
+ger.w.cup|DFB-Pokal Frauen
+fra.coupe_de_france|List of Coupe de France finals
+fra.super_cup|Trophée des Champions
+ned.cup|KNVB Cup
+ned.supercup|Johan Cruyff Shield
+ned.w.knvb_cup|KNVB Women's Cup
+por.taca.portugal|Taça de Portugal
+bel.cup|List of Belgian Cup finals
+sui.cup|Swiss Cup
+aut.cup|Austrian Cup
+gre.cup|Greek Football Cup
+pol.cup|Polish Cup
+cze.cup|Czech Cup
+srb.cup|Serbian Cup
+rou.cup|Cupa României
+bul.cup|List of Bulgarian Cup finals
+hun.cup|Magyar Kupa
+svn.cup|Slovenian Football Cup
+mkd.cup|Macedonian Football Cup
+alb.cup|Albanian Cup
+ukr.cup|Ukrainian Cup
+rus.cup|Russian Cup (football)
+nor.cup|Norwegian Football Cup
+irl.cup|FAI Cup
+arm.cup|Armenian Cup
+aze.cup|Azerbaijan Cup
+alg.cup|Algerian Cup
+sco.tennents|List of Scottish Cup finals
+sco.cis|List of Scottish League Cup finals
+sco.challenge|Scottish Challenge Cup
+usa.open|List of U.S. Open Cup finals
+usa.nwsl.cup|NWSL Challenge Cup
+usa.usl.l1.cup|USL Cup
+bra.copa_do_brazil|Copa do Brasil
+bra.supercopa_do_brazil|Supercopa do Brasil
+arg.copa|Copa Argentina
+arg.copa_de_la_superliga|Copa de la Liga Profesional
+arg.supercopa|Supercopa Argentina
+arg.supercopa.internacional|Supercopa Internacional
+arg.trofeo_de_la_campeones|Trofeo de Campeones de la Liga Profesional
+chi.copa_chi|Copa Chile
+chi.super_cup|Supercopa de Chile
+col.copa|Copa Colombia
+col.superliga|Superliga Colombiana
+par.1.supercopa|Supercopa Paraguay
+bol.copa|Copa Bolivia
+mex.campeon|Campeón de Campeones
+conmebol.libertadores|List of Copa Libertadores finals
+conmebol.sudamericana|Copa Sudamericana
+conmebol.recopa|Recopa Sudamericana
+conmebol.america|Copa América
+conmebol.america.femenina|Copa América Femenina
+concacaf.champions|CONCACAF Champions Cup
+concacaf.gold|CONCACAF Gold Cup
+concacaf.nations.league|CONCACAF Nations League
+concacaf.leagues.cup|Leagues Cup
+concacaf.central.american.cup|CONCACAF Central American Cup
+concacaf.w.gold|CONCACAF W Gold Cup
+concacaf.w.champions_cup|CONCACAF W Champions Cup
+concacaf.womens.championship|CONCACAF W Championship
+campeones.cup|Campeones Cup
+uefa.nations|UEFA Nations League
+uefa.euro|UEFA European Championship
+uefa.weuro|UEFA Women's Championship
+uefa.euro_u21|UEFA European Under-21 Championship
+uefa.euro.u19|UEFA European Under-19 Championship
+uefa.super_cup|List of UEFA Super Cup matches
+uefa.wchampions|List of UEFA Women's Cup and Women's Champions League finals
+uefa.w.nations|UEFA Women's Nations League
+uefa.w.europa|UEFA Women's Europa Cup
+fifa.world|FIFA World Cup
+fifa.wwc|FIFA Women's World Cup
+fifa.world.u20|FIFA U-20 World Cup
+fifa.world.u17|FIFA U-17 World Cup
+fifa.wworld.u17|FIFA U-17 Women's World Cup
+fifa.cwc|FIFA Club World Cup
+fifa.intercontinental_cup|FIFA Intercontinental Cup
+fifa.intercontinental.cup|Intercontinental Cup (India)
+fifa.olympics|Football at the Summer Olympics
+fifa.w.olympics|Football at the Summer Olympics|W
+fifa.shebelieves|HerLens Cup
+afc.champions|AFC Champions League Elite
+afc.cup|AFC Champions League Two
+afc.asian.cup|AFC Asian Cup
+afc.w.asian.cup|AFC Women's Asian Cup
+afc.saff.championship|SAFF Championship
+aff.championship|ASEAN Championship
+global.gulf_cup|Arabian Gulf Cup
+ksa.kings.cup|King's Cup (Saudi Arabia)
+caf.nations|Africa Cup of Nations
+caf.champions|CAF Champions League
+caf.confed|CAF Confederation Cup
+caf.championship|African Nations Championship
+caf.cosafa|COSAFA Cup
+caf.w.nations|Women's Africa Cup of Nations
+global.arnold.clark_cup|Arnold Clark Cup
+global.finalissima|Finalissima
+global.pinatar_cup|Pinatar Cup
+global.w.finalissima|Women's Finalissima
+global.u20.intercontinental_cup|Under-20 Intercontinental Cup
+friendly.emirates_cup|Emirates Cup
+esp.joan_gamper|Joan Gamper Trophy
+can.w.nsl|Northern Super League|L
+ned.w.1|Vrouwen Eredivisie|L
+mex.w.1|Liga Femenil|L
+usa.w.usl.1|USL Super League|L
+bra.camp.mineiro|Campeonato Mineiro|L
+bra.camp.paulista|Campeonato Paulista|L
+bra.camp.carioca|Campeonato Carioca|L
+bra.camp.gaucho|Campeonato Gaúcho|L
+hon.1|Liga Nacional de Fútbol de Honduras|L
+gua.1|Liga Bantrab|L
+slv.1|Primera División de El Salvador|L
+ind.2|Indian Football League|L
+arg.2|Primera Nacional|L
+mex.2|Liga de Expansión MX|L
+uru.2|Uruguayan Segunda División|L
+usa.usl.l1|USL League One|L
+usa.ncaa.m.1|NCAA Division I men's soccer tournament
+usa.ncaa.w.1|NCAA Division I women's soccer tournament
+ger.4.nord|Regionalliga Nord|L
+ger.4.nordost|Regionalliga Nordost|L`.split("\n").map(l => { const [c, t, o] = l.split("|"); return [c, [t, o || ""]]; }));
+// Millî takım: sayfadaki FIFA kodu ya da İngilizce ad → tek ad (uygulama Türkçeye çevirir) + FIFA kodu (arma). Eski kodlar ve yazım değişkenleri dahil.
+const KD_NAT = `AFG:Afghanistan,ALB:Albania,ALG:Algeria,AND:Andorra,ANG:Angola,ARG:Argentina,ARM:Armenia,ARU:Aruba,ATG:Antigua and Barbuda,AUS:Australia,AUT:Austria,AZE:Azerbaijan,BAH:Bahamas,BAN:Bangladesh,BDI:Burundi,BEL:Belgium,BEN:Benin,BER:Bermuda,BFA:Burkina Faso,BHR:Bahrain,BHU:Bhutan,BIH:Bosnia and Herzegovina,BLR:Belarus,BLZ:Belize,BOL:Bolivia,BOT:Botswana,BRA:Brazil,BRB:Barbados,BRU:Brunei,BUL:Bulgaria,CAM:Cambodia,CAN:Canada,CGO:Congo,CHA:Chad,CHI:Chile,CHN:China,CIV:Ivory Coast,CMR:Cameroon,COD:DR Congo,COL:Colombia,COM:Comoros,CPV:Cape Verde,CRC:Costa Rica,CRO:Croatia,CUB:Cuba,CUW:Curaçao,CYP:Cyprus,CZE:Czech Republic,DEN:Denmark,DOM:Dominican Republic,ECU:Ecuador,EGY:Egypt,ENG:England,EQG:Equatorial Guinea,ESP:Spain,EST:Estonia,ETH:Ethiopia,FIN:Finland,FRA:France,FRO:Faroe Islands,GAB:Gabon,GAM:Gambia,GBR:Great Britain,GEO:Georgia,GER:Germany,GHA:Ghana,GIB:Gibraltar,GNB:Guinea-Bissau,GRE:Greece,GUA:Guatemala,GUI:Guinea,GUY:Guyana,HAI:Haiti,HKG:Hong Kong,HON:Honduras,HUN:Hungary,IDN:Indonesia,IND:India,IRL:Ireland,IRN:Iran,IRQ:Iraq,ISL:Iceland,ISR:Israel,ITA:Italy,JAM:Jamaica,JOR:Jordan,JPN:Japan,KAZ:Kazakhstan,KEN:Kenya,KGZ:Kyrgyzstan,KOR:South Korea,KOS:Kosovo,KSA:Saudi Arabia,KUW:Kuwait,LBN:Lebanon,LBR:Liberia,LBY:Libya,LES:Lesotho,LIE:Liechtenstein,LTU:Lithuania,LUX:Luxembourg,LVA:Latvia,MAD:Madagascar,MAR:Morocco,MAS:Malaysia,MDA:Moldova,MDV:Maldives,MEX:Mexico,MKD:North Macedonia,MLI:Mali,MLT:Malta,MNE:Montenegro,MOZ:Mozambique,MRI:Mauritius,MTN:Mauritania,MWI:Malawi,MYA:Myanmar,NAM:Namibia,NCA:Nicaragua,NED:Netherlands,NEP:Nepal,NGA:Nigeria,NIG:Niger,NIR:Northern Ireland,NOR:Norway,NZL:New Zealand,OMA:Oman,PAK:Pakistan,PAN:Panama,PAR:Paraguay,PER:Peru,PHI:Philippines,PLE:Palestine,POL:Poland,POR:Portugal,PRK:North Korea,PUR:Puerto Rico,QAT:Qatar,ROU:Romania,RSA:South Africa,RUS:Russia,RWA:Rwanda,SCO:Scotland,SEN:Senegal,SIN:Singapore,SLE:Sierra Leone,SLV:El Salvador,SRB:Serbia,SRI:Sri Lanka,SUD:Sudan,SUI:Switzerland,SUR:Suriname,SVK:Slovakia,SVN:Slovenia,SWE:Sweden,SWZ:Eswatini,SYR:Syria,TAN:Tanzania,THA:Thailand,TJK:Tajikistan,TOG:Togo,TPE:Taiwan,TRI:Trinidad and Tobago,TUN:Tunisia,TUR:Turkey,UAE:United Arab Emirates,UGA:Uganda,UKR:Ukraine,URU:Uruguay,USA:USA,UZB:Uzbekistan,VEN:Venezuela,VIE:Vietnam,WAL:Wales,YEM:Yemen,ZAM:Zambia,ZIM:Zimbabwe`, KD_NAT_OLD = `FRG:West Germany,GDR:East Germany,URS:Soviet Union,CIS:Commonwealth of Independent States,TCH:Czechoslovakia,CSK:Czechoslovakia,YUG:Yugoslavia,SCG:Serbia and Montenegro,ZAI:Zaire,UAR:United Arab Republic,BIR:Burma,SMN:South Vietnam,ROC:Taiwan,SPA:Spain,CRI:Costa Rica,CHL:Chile,SWI:Switzerland,ROM:Romania,NGR:Nigeria,INA:Indonesia,HTI:Haiti,ZMB:Zambia,EUN:Commonwealth of Independent States`, KD_NAT_AS = `ussr:Soviet Union,republic of ireland:Ireland,china pr:China,korea republic:South Korea,united states:USA,united states of america:USA,czechia:Czech Republic,turkiye:Turkey,cote d ivoire:Ivory Coast,cabo verde:Cape Verde,chinese taipei:Taiwan,republic of china:Taiwan,fr yugoslavia:Yugoslavia,kingdom of yugoslavia:Yugoslavia,second republic of korea:South Korea,british hong kong:Hong Kong,pahlavi iran:Iran,khmer republic:Cambodia,congo kinshasa:DR Congo,trinidad tobago:Trinidad and Tobago,bosnia herzegovina:Bosnia and Herzegovina,macedonia:North Macedonia,swaziland:Eswatini,holland:Netherlands`;
+function kdNation(v) {
+  let M = kdNation.memo; if (!M) { M = kdNation.memo = new Map(); const two = s => s.split(",").map(x => x.split(":")), code = {}; for (const [c, n] of two(KD_NAT)) { code[n] = c; M.set(c, [n, c]); M.set(arFlat(n), [n, c]); } for (const [c, n] of two(KD_NAT_OLD)) { M.set(c, [n, code[n] || ""]); if (!M.has(arFlat(n))) M.set(arFlat(n), [n, code[n] || ""]); } for (const [a, n] of two(KD_NAT_AS)) M.set(a, [n, code[n] || ""]); }
+  const s = String(v || "").trim(); return M.get(s) || M.get(arFlat(s)) || [s, ""];
+}
+// ---------- Kupa defteri: Wikipedia ana makalesindeki final tablosu (sezon, kazanan, skor, finalist) ve aynı sayfanın "kulüplere göre" sayımı ----------
+const KD_COL = [["y", /^(?:(?:season|years?|edition|tournament|date|final year|season\/year|year\(s\))$|final$)/i], ["w", /^(?:winners?|winner\(s\)|champions?|champion\(s\)|winning (?:team|club|nation|side)|cup winners?|gold(?: medal(?:ists?|s)?)?|title winners?|1st(?: place)?|first place|champion club|tournament winners?)$/i], ["r", /^(?:runners?[- –]?ups?|runner\(s\)-up|finalists?|losing (?:team|finalists?)|silver(?: medal(?:ists?|s)?)?|2nd(?: place)?|second place|losers?|opponents?|beaten finalists?)$/i], ["s", /^(?:scores?|score\(s\)|results?|final score|match score|aggregate|agg\.?|score\/result)$/i], ["h", /^(?:home(?: team| club| side)?|team 1|first team|team #1|1st leg host)$/i], ["a", /^(?:away(?: team| club| side)?|team 2|second team|team #2|2nd leg host)$/i]];
+const KD_NONE = /not (?:held|played|contested|awarded|organi[sz]ed|disputed|concluded|completed)|ended the tournament|\bno (?:[a-z-]+ ){0,3}(?:competition|tournament|cup|winner|champion|edition|final)|cancel|abandon|suspended|void|interrupted|war\b|did not take place|not finished|unfinished|annulled|withheld/i;
+const KD_OUT = /women|youth|under-?\d|reserve|amateur(?! era)|other (?:matches|competitions|tournaments|events)|qualif|predecessor|precursor|forerunner|unofficial|futsal|beach|junior|plate|consolation|third place|scorer|manager|coach|player|venue|referee|see also|reference/i;
+const KD_CLUB = /^(?:club|team|nation|country|national team|side|winner|champion)s?$/i;
+const kdText = c => c ? arText(c.raw).replace(/\s*\[[a-z0-9]{1,3}\]/gi, "").trim() : "";
+const kdClean = s => String(s || "").replace(/\{\{\s*(?:efn|refn|notetag|note)\b(?:[^{}]|\{\{[^{}]*\}\})*\}\}/gi, "");
+// Hücredeki takım: bayrak şablonu (millî takım) ya da ilk kulüp bağlantısı; bağlantı yoksa parantezden önceki metin
+function kdTeam(c) {
+  const raw = kdClean(c && c.raw), nat = /\{\{\s*(fb(?:w|u|wu|l)?(?:-(?:rt|big|big-rt|rt-big))?|nft|nfa|wnft|nftu?|flag|flagu|flagg|flagcountry|national football team)(?:\|\d+)?\s*\|\s*([^{}|]+)/i.exec(raw), link = /\[\[\s*(?!File:|Image:|Category:)([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/i.exec(raw), b = /'''/.test(raw), bg = !!(c && c.bg);
+  if (nat && (!link || raw.indexOf(nat[0]) < raw.indexOf(link[0]))) return { n: nat[2].trim(), l: "", nat: /^(?:fbw|wnft)/i.test(nat[1]) ? 2 : 1, b, bg };
+  if (link) return { n: arText(link[2] || link[1]), l: link[1].replace(/_/g, " ").trim(), b, bg };
+  return { n: arText(raw.split(/<br\s*\/?>/i)[0]).replace(/\s*\((?:\d+|[^)]*(?:title|time|won|pen)[^)]*)\)\s*$/i, "").replace(/\s*[\[(]\d+[\])]\s*$/, "").trim(), l: "", b, bg };
+}
+// Final skoru, Türkçe: "1–1 (pen. 4–3)", "2–1 (uzt.)", iki ayaklı "4–2 / 1–2", "toplam 3–2"
+function kdScore(raw, key) {
+  const src = kdClean(raw).replace(/\}\}(?=\{\{)/g, "}} ").replace(/\{\{\s*(?:pso|pens?|p)\s*\|\s*(\d+)\s*[–-]\s*(\d+)[^{}]*\}\}/gi, " ($1–$2 pen) ").replace(/\{\{\s*(?:aet|a\.e\.t\.?)[^{}]*\}\}/gi, " aet ").replace(/\{\{\s*(?:pso|pens?|p)\s*\}\}/gi, " pen ").replace(/\{\{\s*(?:score link|sl)\s*\|[^{}|]*\|([^{}|]*)[^{}]*\}\}/gi, "$1"), t = arText(src).replace(/[−-]/g, "–");
+  const all = [...t.matchAll(/(\d{1,2})\s*[–—:]\s*(\d{1,2})(?!\d)/g)].map(m => ({ v: m[1] + "–" + m[2], tail: t.slice(m.index + m[0].length, m.index + m[0].length + 22), head: t.slice(Math.max(0, m.index - 16), m.index) })); if (!all.length) return "";
+  const pen = all.find(x => /^\s*[)\]]?\s*(?:\(?\s*)?(?:on |after |in )?(?:p\b|pen|pso)/i.test(x.tail) || /(?:pen(?:alties|s|\.)?|pso|\bp)\s*[:(]?\s*$/i.test(x.head)), agg = all.find(x => /^\s*[)\]]?\s*\(?\s*(?:on )?agg/i.test(x.tail) || /agg(?:regate|\.)?\s*[:(]?\s*$/i.test(x.head)), rest = all.filter(x => x !== pen && x !== agg), half = rest.length === 2 && !agg && /\(\s*$/.test(rest[1].head);
+  const sign = kdSigns(String(raw), key), even = rest[0] && rest[0].v.split("–")[0] === rest[0].v.split("–")[1], by = !pen && even && sign.includes("pen"), aet = (/a\.?\s?e\.?\s?t|extra[- ]time|overtime/i.test(t + " " + src) || sign.includes("aet")) && !pen && !by; if (agg) return "toplam " + agg.v + (pen ? " (pen. " + pen.v + ")" : ""); const legs = half ? rest.slice(0, 1) : rest.slice(0, 3); if (!legs.length) return pen ? "pen. " + pen.v : "";
+  return legs.map(x => x.v).join(" / ") + (pen ? " (pen. " + pen.v + ")" : by ? " (pen.)" : aet ? " (uzt.)" : "");
+}
+// Finalin maçları tek yazıda, şampiyonun gözünden: "1–2 / 3–1". Penaltı sayısında önce kazanan yazılır. Skor şampiyonu açıklamıyorsa başına "?" konur; kdPage
+// bunu kulüp tablosuyla denetler (satır ters yazılmış olabilir), denetleyemezse skoru hiç göstermez.
+function kdLegs(list, shared) {
+  const L = list.filter(Boolean); if (!L.length) return ""; if (/^toplam|^pen\./.test(L[L.length - 1])) return L[L.length - 1]; const all = L.join(" / ").split(" / ").map(t => /^(\d+)–(\d+)(.*)$/.exec(t)).filter(Boolean).slice(0, 5), end = all.length ? all[all.length - 1] : null; if (!end) return L[0];
+  const g = all.map(m => [Number(m[1]), Number(m[2])]), tail = end[3].replace(/pen\. (\d+)–(\d+)/, (t, a, b) => Number(a) < Number(b) ? "pen. " + b + "–" + a : t), pen = tail.includes("pen."), sum = () => g.reduce((n, x) => n + x[0] - x[1], 0), last = g[g.length - 1], text = () => g.map(x => x[0] + "–" + x[1]).join(" / ") + tail;
+  if (shared) return text(); if (g.length === 1) return last[0] > last[1] || last[0] === last[1] && pen ? text() : "?" + text();
+  const ok = () => g.slice(0, -1).every(x => x[0] === x[1]) ? last[0] > last[1] || last[0] === last[1] && pen : sum() > 0 || sum() === 0; if (ok()) return text(); if (g.length === 2) { last.reverse(); if (ok()) return text(); last.reverse(); } return "?" + text();
+}
+// Sayfanın işaret anahtarı: "{{dagger}} | Match was won during extra time", "text=* | … penalty shoot-out", "{{&}} | Title was shared …"
+function kdKey(src) {
+  const out = {}, re = /(?:text\s*=\s*|\|\s*|<sup>)(\{\{[^{}|]{1,24}\}\}|[*†‡§#$£&^])(?:\s*<\/sup>)?\s*(?:\|\|?|\n\s*\||[:=–-])\s*([^\n]{4,200})/g; let m;
+  while ((m = re.exec(src))) { const t = m[2].split(/\}\}\s*(?:\{\{|$)/)[0], f = /shared/i.test(t) ? "both" : /penalt/i.test(t) ? "pen" : /extra[- ]time/i.test(t) ? "aet" : /replay/i.test(t) ? "rep" : ""; if (f && t.length < 180 && !out[m[1]]) out[m[1]] = f; }
+  return out;
+}
+const kdHas = (raw, k) => k.length > 1 ? raw.includes(k) : new RegExp("(?:<sup>|\\{\\{\\s*sup\\s*\\|)\\s*\\" + k).test(raw), kdSigns = (raw, key) => Object.keys(key || {}).filter(k => kdHas(raw, k)).map(k => key[k]);
+const kdIs = t => !!t && /\p{L}{2}|\p{L}\.\s?\p{L}\.\s?\d/u.test(t.n) && !KD_NONE.test(t.n) && !/^\W*(?:tbd|tba|to be determined|unknown|n\/a|none|held)\W*$|^titles? |^title$|title was shared/i.test(t.n);
+function kdYear(c) {
+  const t = kdText(c), m = /\b(1[89]\d{2}|20\d{2})(?:\s*[–\-\/]\s*(\d{2,4})\b)?/.exec(t); if (!m) return null; const y = Number(m[1]), e = m[2] ? Number(m[2].length === 4 ? m[2] : m[1].slice(0, 2) + m[2].padStart(2, "0")) : 0, end = e && e < y ? e + 100 : e;
+  return end && end > y + 1 ? { y, to: end, span: true } : { y, end: end === y + 1 ? end : 0 };
+}
+// Kaynakta sık görülen yazım kusurları: width:"7%" , width= | , style="width:2%;| (kapanmamış tırnak) → satır/sütun birleştirmesi kaybolmasın
+const kdFix = s => s.replace(/\b(width|height|align|scope|valign)\s*:\s*"/g, '$1="').replace(/\b(?:width|height|align)=\s*(?=\|)/g, "").replace(/(style="[^"|\n]*)\|(?!\|)/g, '$1"|');
+function kdTables(text) {
+  const src = kdFix(text), secs = arSections(src), out = []; let depth = 0, cur = null, pos = 0, at = 0;
+  for (const ln of src.split("\n")) { const t = ln.trim(); if (t.startsWith("{|")) { depth++; if (depth === 1) { cur = []; at = pos; pos += ln.length + 1; continue; } } else if (t.startsWith("|}")) { depth = Math.max(0, depth - 1); if (!depth && cur) { out.push({ grid: arGrid(cur), heads: arHeadAt(secs, at) }); cur = null; } } else if (depth === 1 && cur) cur.push(ln); pos += ln.length + 1; }
+  return out;
+}
+// Bütün satırı kaplayan ara başlık ("2008 – bugün")
+const kdBanner = r => { const c = r.filter(Boolean); return c.length > 1 && c.every(x => x === c[0]); };
+function kdHead(grid) {
+  const dated = r => r.some(c => c && /^\W*(?:1[89]|20)\d\d\b/.test(kdText(c))), mostly = r => { const c = r.filter(Boolean), h = c.filter(x => x.head).length; return !kdBanner(r) && h > 1 && h >= c.length * .6 && !dated(r); }, kinds = r => { const t = r.map(kdText); return KD_COL.filter(([, re]) => t.some(x => re.test(x))).length; };
+  let i = grid.findIndex(mostly); if (i > 3 || i >= 0 && grid[i].filter(Boolean).length < 3 && kinds(grid[i]) < 2 && !(KD_CLUB.test(kdText(grid[i][0])) && grid[i][1] && KD_WINS.test(kdText(grid[i][1])))) i = -1; if (i < 0) i = grid.slice(0, 4).findIndex(r => !dated(r) && kinds(r) > 2); if (i < 0) return null;
+  let to = i; while (to + 1 < grid.length && to < i + 2 && mostly(grid[to + 1])) to++;
+  const n = Math.max(...grid.slice(i, to + 1).map(r => r.length)); const side = new RegExp(KD_COL[1][1].source + "|" + KD_COL[2][1].source, "i"); // "Winners → Country | Club": takım sütunu grubun adını alır
+  return { names: Array.from({ length: n }, (_, c) => { const L = grid.slice(i, to + 1).map(r => kdText(r[c])).filter(Boolean), t = L[L.length - 1] || "", g = L.length > 1 && /^(?:club|team|side)$/i.test(t) && L.find(x => side.test(x)); return g || t; }), from: to + 1 };
+}
+// Paylaşılan kupa: "Rennes and Marseille" + "Title was shared", "trophy shared by A and B", bayraklarıyla alt alta yazılmış kulüpler
+function kdBoth(cells, note) {
+  for (const c of cells) { const raw = note ? String(c && c.raw || "") : kdClean(c && c.raw), links = [...raw.matchAll(/\[\[\s*(?!File:|Image:)([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/gi)].filter(m => !/\bfinals?\b|\b(?:19|20)\d\d\b|stadium|arena/i.test(m[1])).map(m => ({ n: arText(m[2] || m[1]), l: m[1].replace(/_/g, " ").trim(), b: false, bg: false })).filter((x, i, L) => L.findIndex(y => y.l === x.l) === i); if (links.length > 1 && links.length < 5) return links; }
+  return null;
+}
+// "Ed." sütunu 1'den başlayıp atlamadan gidiyorsa tablo ilk düzenlemeden beri eksiksizdir (birkaç yılda bir oynanan kupalar için)
+function kdEditions(grid, H, col) {
+  const i = H.names.findIndex(t => /^(?:ed\.?|edition|no\.?|#)$/i.test(t)); if (i < 0 || i === col.y) return false; const n = [...new Set(grid.slice(H.from).filter(r => !kdBanner(r) && r[i] && r[col.y] && kdYear(r[col.y])).map(r => { const m = /^\D{0,2}(\d{1,3})\b/.exec(kdText(r[i])); return m ? Number(m[1]) : 0; }))].filter(Boolean).sort((a, b) => a - b);
+  return n.length > 1 && n[0] === 1 && n[n.length - 1] === n.length;
+}
+// Yılda iki şampiyonlu ligler: "Apertura 2022" ile "Clausura 2022" ayrı şampiyonalardır
+const KD_HALF = [[/\bapertura\b/i, "Apertura"], [/\bclausura\b/i, "Clausura"], [/\binvierno\b/i, "Invierno"], [/\bverano\b/i, "Verano"], [/\b(?:torneo )?inicial\b/i, "Torneo Inicial"], [/\btorneo final\b/i, "Torneo Final"]];
+const kdHalf = c => { const t = kdText(c), h = KD_HALF.filter(x => x[0].test(t)), a = /^\d{4}(?:\s*[–\-\/]\s*\d{2,4})?\s+([AC])$/.exec(t); return h.length === 1 ? h[0][1] : a ? a[1] === "A" ? "Apertura" : "Clausura" : ""; }, // Honduras: "2021–22 A"
+  kdRowKey = x => x.y + "|" + (x.end || 0) + (x.p ? "|" + x.p : "");
+function kdFinals(grid, key) {
+  const H = kdHead(grid); if (!H) return null; const col = {}; H.names.forEach((t, i) => { for (const [k, re] of KD_COL) if (col[k] == null && re.test(t)) { col[k] = i; break; } });
+  { const at = H.names.map((t, i) => KD_COL[0][1].test(t) || /^(?:ed\.?|no\.?|#|)$/i.test(t) ? grid.slice(H.from).filter(r => !kdBanner(r) && r[i] && kdYear(r[i])).length : 0), top = Math.max(0, ...at); if (top && (col.y == null || at[col.y] < top * .8)) col.y = at.indexOf(top); }
+  // "Serie A şampiyonu | skor | kupa temsilcisi": kazanan, skorun iki yanındaki kalın ya da renkli hücredir
+  if (col.w == null && col.h == null && col.s != null && col.s - 1 !== col.y && col.s > 0) { col.h = col.s - 1; col.a = col.s + 1; }
+  if (col.y == null || col.w == null && (col.h == null || col.a == null)) return null; const rows = [], none = [];
+  for (const r of grid.slice(H.from)) {
+    if (kdBanner(r)) continue; const y = kdYear(r[col.y]); if (!y) continue; const p = kdHalf(r[col.y]), put = o => rows.push(p ? { ...o, p } : o); const rest = [...new Set(r.filter(Boolean))].filter(c => c !== r[col.y]), off = rest.some(c => KD_NONE.test(kdText(c)));
+    if (y.span) { const c = col.w != null && y.to < y.y + 5 && r[col.w], w = c && c.cs < 3 && !off ? kdTeam(c) : null, q = w && col.r != null && r[col.r] ? kdTeam(r[col.r]) : null; if (kdIs(w)) put({ y: y.y, end: y.to, w, r: kdIs(q) ? q : null, s: col.s != null && r[col.s] ? kdScore(r[col.s].raw, key) : "", x: 0 }); else if (off) for (let k = y.y; k <= y.to; k++) none.push(k); continue; } const shared = r.some(c => c && /shared|joint(?:ly)? (?:winners|champions|held)|two winners/i.test(kdText(c) + " " + c.raw)), team = col.w != null ? r[col.w] : null, many = team && team.cs < 3 && (shared && kdBoth([team]) || /<br/i.test(team.raw) && (kdClean(team.raw).match(/\{\{\s*(?:fba?icon|flagicon|fbaicon)/gi) || []).length > 1 && kdBoth([team])) || shared && team && team.cs < 3 && /shared/i.test(team.raw) && kdBoth([team], true) || shared && !(team && team.cs < 3 && kdIs(kdTeam(team))) && kdBoth(rest);
+    if (many) { put({ y: y.y, end: y.end, w: many[0], r: null, s: col.s != null && r[col.s] && r[col.s].cs < 3 ? kdScore(r[col.s].raw, key) : "", x: 0, alt: many.slice(1) }); continue; }
+    const nil = () => { if (off) none.push(y.end || y.y); };
+    let w, q, s = col.s != null && r[col.s] ? r[col.s] : null;
+    if (col.w != null) { const c = r[col.w]; if (!c || c === r[col.y] || c.cs > 2 || !kdIs(w = kdTeam(c))) { nil(); continue; } q = col.r != null && r[col.r] && r[col.r] !== c ? kdTeam(r[col.r]) : null; }
+    else {
+      const one = r[col.h] && r[col.h] === r[col.a] && /automatic|walkover|awarded|by default/i.test(kdText(r[col.h])) ? kdTeam(r[col.h]) : null; if (kdIs(one)) { put({ y: y.y, end: y.end, w: one, r: null, s: "", x: 0 }); continue; }
+      const h = r[col.h] && r[col.h].cs < 3 && kdTeam(r[col.h]), a = r[col.a] && r[col.a].cs < 3 && kdTeam(r[col.a]); if (!kdIs(h) || !kdIs(a)) { nil(); continue; }
+      const g = arScore(s && s.raw), pk = s ? /pen\. (\d+)–(\d+)/.exec(kdScore(s.raw, key)) : null, side = h.b !== a.b ? h.b : h.bg !== a.bg ? h.bg : g && g[0] !== g[1] ? g[0] > g[1] : pk ? Number(pk[1]) > Number(pk[2]) : null; if (side == null) continue; w = side ? h : a; q = side ? a : h;
+    }
+    const st = s ? kdScore(s.raw, key) : "", g = arScore(s && s.raw), both = g && g[0] === g[1] && (kdSigns(s.raw, key).includes("both") || r.some(c => c && /shared/i.test(c.raw)));
+    put({ y: y.y, end: y.end, w, r: kdIs(q) ? q : null, s: col.w == null && r[col.a] && kdTeam(r[col.a]).n === w.n ? st.replace(/(\d+)–(\d+)/g, "$2–$1") : st, x: both ? 1 : 0, c: s });
+  }
+  const seen = new Map(); for (const x of rows) { const k = kdRowKey(x), o = seen.get(k); if (!o) seen.set(k, x); else if (o.w.n !== x.w.n && (!o.w.l || o.w.l !== x.w.l)) { if (!(o.alt || []).some(a => a.n === x.w.n || a.l && a.l === x.w.l)) o.alt = [...(o.alt || []), x.w]; } else if (x.s && x.c !== o.c) { o.legs = [...(o.legs || [o.s].filter(Boolean)), x.s]; o.c = x.c; } /* iki ayaklı ya da tekrar edilen final: bütün maçlar */ }
+  for (const x of seen.values()) { x.s = kdLegs(x.legs || [x.s], x.x || x.alt); delete x.legs; delete x.c; }
+  const eds = kdEditions(grid, H, col), list = [...seen.values()], last = list[list.length - 1]; if (list.length > 1 && (list[0].end || list[0].y) > (last.end || last.y)) list.reverse(); // aynı yılın iki turnuvası oynanış sırasıyla kalsın
+  return list.length > 1 || list.length === 1 && (col.r != null || col.h != null) && list[0].r ? { rows: list, none, names: H.names, eds } : null;
+}
+// "Kulüplere göre": kulüp → kupa sayısı
+const KD_WINS = /^(?:winners?|wins?|won|titles?|title\(s\)|championships?|cups?|cups won|champions?|troph(?:y|ies)|total titles|titles won|number of titles|number of wins|total wins|times won|total|gold)$/i;
+function kdCounts(grid) {
+  const H = kdHead(grid); if (!H) return null; const c = H.names.findIndex(t => KD_CLUB.test(t)), w = H.names.findIndex((t, i) => i !== c && KD_WINS.test(t)); if (c < 0 || w < 0) return null;
+  const out = []; for (const r of grid.slice(H.from)) { if (!r[c] || !r[w] || r[c] === r[w]) continue; const m = /^\D{0,3}(\d{1,3})\b/.exec(kdText(r[w])), t = kdTeam(r[c]); if (m && Number(m[1]) < 90 && kdIs(t) && !/^total/i.test(t.n)) out.push({ ...t, k: Number(m[1]) }); }
+  return out.length ? out : null;
+}
+// "Kulüp | Kupa | Kazandığı yıllar | Finali kaybettiği yıllar" ya da "10 (1993, 1996, …)": final yılı → [kazanan, finalist, sezon başı]. Yıl sayısı kupa sayısına eşit olmayan kulüp alınmaz.
+function kdYears(c) {
+  const raw = kdClean(c && c.raw).replace(/\[\[\s*([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, t, x) => { const a = kdYear({ raw: t }), b = kdYear({ raw: x || t }); return " " + (a && !a.span && b && ((a.end || a.y) === (b.end || b.y) || a.y === b.y) ? a.end ? a.y + "–" + a.end : a.y : x || t) + " "; }), out = [];
+  for (const m of arText(raw).matchAll(/\b(1[89]\d{2}|20\d{2})(?:\s*[–\-\/]\s*(\d{4}|\d{2})\b)?/g)) { const y = kdYear({ raw: m[0] }); if (y.span) return null; out.push(y); } return out;
+}
+function kdByClub(grid) {
+  const H = kdHead(grid); if (!H) return null; const at = re => H.names.findIndex(t => re.test(t)), c = at(KD_CLUB); if (c < 0) return null;
+  const n = H.names.findIndex((t, i) => i !== c && KD_WINS.test(t)), q = H.names.findIndex((t, i) => i !== c && /^(?:runners?[- –]?ups?|finalists?|lost finals?|losing finalists?|finals lost|second places?|losses|2nd(?: place)?)$/i.test(t)), wy = H.names.findIndex((t, i) => i !== c && /(?:win|won|title|champion|victor)[^]*(?:year|season|edition)|(?:year|season|edition)[^]*(?:win|won|title|champion|victor)|^(?:years?|seasons?)$/i.test(t) && !/runner|lost|losing|final/i.test(t)), ry = H.names.findIndex((t, i) => i !== c && /(?:runner|lost|losing|final)[^]*(?:year|season|edition)|(?:year|season|edition)[^]*(?:runner|lost|losing|final)/i.test(t));
+  if (n < 0) return null; const win = new Map(), lose = new Map(), bad = []; let sum = 0;
+  for (const r of grid.slice(H.from)) {
+    if (kdBanner(r) || !r[c]) continue; const t = kdTeam(r[c]); if (!kdIs(t) || /^total/i.test(t.n)) continue; const k = x => { const m = /^\D{0,3}(\d{1,3})\b/.exec(kdText(x)); return m && Number(m[1]) < 90 ? Number(m[1]) : 0; }, cut = x => x ? { raw: String(x.raw).replace(/^[^(\[]*?(?=\(|\[\[|<br)/, "") } : null;
+    const a = k(r[n]), b = q >= 0 ? k(r[q]) : 0, W = a ? kdYears(wy >= 0 ? r[wy] : cut(r[n])) : [], L = b || ry >= 0 ? kdYears(ry >= 0 ? r[ry] : cut(r[q])) : []; sum += a;
+    if (W && W.length === a) for (const y of W) win.set(y.end || y.y, [...(win.get(y.end || y.y) || []), { t, y }]); else if (a) bad.push(t.n + " " + a + "≠" + (W ? W.length : "?"));
+    if (L && (ry >= 0 && q < 0 || L.length === b)) for (const y of L) lose.set(y.end || y.y, [...(lose.get(y.end || y.y) || []), t]);
+  }
+  return win.size > 1 || win.size === 1 && sum === 1 ? { win, lose, bad, sum } : null;
+}
+// Maddeli liste: "* [[1931–32 …|1931–32]]: '''[[AEK]]''' (1)"
+function kdList(src) {
+  const secs = arSections(src), rows = [], seen = new Set(); let pos = 0;
+  for (const ln of src.split("\n")) { const m = /^\*+\s*((?:\{\{nowrap\|)?(?:'{2,3})?(?:\[\[[^\]]*\]\]|[\d–\-\/]{4,9})(?:'{2,3})?)\s*(?:[:–—-]|\s-\s)\s*(.+)$/.exec(ln); if (m) { const y = kdYear({ raw: m[1] }), h = arHeadAt(secs, pos); if (y && !y.span && h.some(x => /winner|champion|final|result|list/i.test(x)) && !h.some(x => KD_OUT.test(x))) { const w = kdTeam({ raw: m[2] }), k = y.y + "|" + y.end; if (kdIs(w) && !seen.has(k)) { seen.add(k); rows.push({ y: y.y, end: y.end, w, r: null, s: "", x: 0 }); } } } pos += ln.length + 1; }
+  return rows.length > 4 ? { rows, none: [], names: [] } : null;
+}
+// "Croydon/Charlton Athletic": kulüp tablosunda iki adla yazılan kulübün adlarından biri
+const kdAlias = (list, name) => String(list || "").split("/").some(t => arKey(t) === arKey(name));
+// Takımın sayım anahtarı: millî takımda tek ad, kulüpte madde adı (yoksa görünen ad)
+const kdId = w => w.nat ? kdNation(w.n)[0] : w.l ? arLk(w.l) : arKey(w.n);
+function kdTally(rows) { const M = new Map(), add = w => { const k = kdId(w), x = M.get(k); if (x) { x[3]++; x[0] = w.n; } else M.set(k, [w.n, w.l, w.nat || 0, 1]); }; for (const x of rows) { add(x.w); if (x.x && x.r) add(x.r); (x.alt || []).forEach(add); } return M; }
+// Sayım tablosu ancak okunan finallerle örtüşüyorsa kullanılır: kulüplerin en az yarısında sayı aynı olmalı (ülke, bölge, şehir tabloları elenir)
+function kdAgree(counts, rows) {
+  const M = kdTally(rows), N = new Map(); for (const v of M.values()) { const k = arKey(v[0]); N.set(k, (N.get(k) || 0) + v[3]); } const L = counts.filter(c => c.k > 0), ok = L.filter(c => M.has(kdId(c)) && M.get(kdId(c))[3] === c.k || N.get(arKey(c.n)) === c.k).length; return L.length > 0 && ok >= L.length / 2;
+}
+function kdPage(text, part) {
+  const src = arStrip(text), T = kdTables(src).filter(t => part === "W" ? t.heads.some(h => /women/i.test(h)) : !t.heads.some(h => KD_OUT.test(h))), key = kdKey(src), all = [], tally = []; let counts = null, club = null; const size = c => c ? c.reduce((n, x) => n + x.k, 0) : 0;
+  for (const t of T) { const f = kdFinals(t.grid, key); if (f) { all.push({ ...f, heads: t.heads }); continue; } const c = kdCounts(t.grid), b = kdByClub(t.grid); if (c && !t.heads.some(h => /by (?:city|town|region|state|province|county|confederation|federation|zone|manager|division)|cities/i.test(h))) tally.push(c); if (b && (!club || b.win.size > club.win.size)) club = b; }
+  // Sayfada birden çok sayım tablosu olabilir ("Yugoslavya Kupası dahil bütün zamanlar"): okunan finallerle aynı toplamı veren esas alınır
+  { const n = all.map(f => f.rows.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0)), whole = n.reduce((a, b) => a + b, 0); tally.sort((a, b) => size(b) - size(a)); counts = tally.find(c => size(c) === whole || n.includes(size(c))) || tally[0] || null; if (counts && size(counts) < whole * .8) counts = null; /* yalnız "en çok kazananlar" listesi */ }
+  if (!all.length) { const l = kdList(src); if (l) all.push({ ...l, heads: [] }); }
+  // Dönemlere bölünmüş tablolar (1963–2000 / 2001–bugün) birleşir; aynı yılları anlatan ikinci bir tablo alınmaz.
+  const alone = size(counts) && all.find(f => f.rows.length > 4 && f.rows.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0) === size(counts)); if (alone) all.splice(0, all.length, alone);
+  if (all.some(f => f.rows.some(x => x.p))) club = null; // yıl listesi iki turnuvadan hangisi olduğunu söylemez
+  const by = new Map(), none = new Set(), fin = x => x.end || x.y, have = new Set(); let used = 0;
+  for (const f of all.sort((a, b) => b.rows.length - a.rows.length)) { const same = f.rows.filter(x => have.has(fin(x))).length; if (used && same > 1 && same > f.rows.length * .15) continue; used++; const old = [...by.values()], step = (z, x) => z.p && !x.p && x.end && !z.end && /^(?:Ap|In|.*Inicial)/.test(z.p); /* 1997/98 sezonunun ardından gelen 1998 Apertura ayrı bir turnuvadır */ for (const x of f.rows) if (!have.has(fin(x)) || old.filter(z => fin(z) === fin(x)).every(z => step(z, x) || step(x, z))) by.set(kdRowKey(x), x); f.rows.forEach(x => have.add(fin(x))); f.none.forEach(y => none.add(y)); }
+  // Final tablosu olmayan ya da eksik kalan yıllar, sayfanın kulüp tablosundaki yıllardan tamamlanır; aynı yılda iki kulüp yazılıysa (paylaşılan kupa) ikisi de alınır
+  let added = 0, clash = 0; const wins = l => l.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0), total = size(counts), first = by.size ? Math.min(...[...by.values()].map(fin)) : 0, start = [...by.values()], short = !total || wins(start) < total;
+  if (club) { const known = [...by.values()], near = y => { let best = null; for (const x of known) if (!best || Math.abs(fin(x) - y) < Math.abs(fin(best) - y)) best = x; return best ? !!best.end : null; };
+    for (const [y, list] of club.win) { const mine = known.filter(x => fin(x) === y); if (mine.length) { const id = t => t.nat ? t.n : t.l || t.n; if (!mine.some(x => list.some(w => id(w.t) === id(x.w) || arKey(w.t.n) === arKey(x.w.n)))) clash++; continue; } if (!short || first && y < first) continue; const w = list[0], pair = w.y.end || near(y) !== true ? w.y : { y: y - 1, end: y }, r = club.lose.get(y); by.set("k" + y, { y: pair.y, end: pair.end, w: w.t, r: r && r.length === 1 && !list[1] ? r[0] : null, s: "", x: 0, ...(list[1] ? { alt: list.slice(1).map(z => z.t) } : {}) }); added++; }
+    if (added && start.length && total && wins([...by.values()]) > total) { by.clear(); start.forEach((x, i) => by.set(i, x)); added = 0; } }
+  // Yalnız kazananları veren tabloda finalist, kulüp tablosundaki "finali kaybettiği yıllar"dan gelir (o yıl için tek kulüp yazılıysa)
+  if (club) for (const x of by.values()) { const l = !x.r && !x.x && !x.alt && club.lose.get(fin(x)); if (l && l.length === 1 && arKey(l[0].n) !== arKey(x.w.n)) x.r = l[0]; }
+  for (const x of by.values()) if (/^\?/.test(x.s || "")) { // skor şampiyonla çelişiyor: kulüp tablosu ikinci takımı şampiyon sayıyorsa satır ters yazılmıştır
+    const id = t => t.l || t.n, won = club && x.r && !x.alt ? club.win.get(fin(x)) || [] : [], has = t => won.some(w => id(w.t) === id(t) || arKey(w.t.n) === arKey(t.n) || arKey(w.t.n).split("/").includes(arKey(t.n))), m = /^\?(\d+)–(\d+)(.*)$/.exec(x.s);
+    if (m && Number(m[1]) < Number(m[2]) && won.length === 1 && !has(x.w) && (has(x.r) || kdAlias(won[0].t.n, x.r.n))) { [x.w, x.r] = [x.r, x.w]; x.s = m[2] + "–" + m[1] + m[3]; } else x.s = "";
+  }
+  const rows = [...by.values()].sort((a, b) => fin(a) - fin(b) || a.y - b.y); if (counts && rows.length && !kdAgree(counts, rows)) counts = tally.find(c => size(c) >= wins(rows) * .8 && kdAgree(c, rows)) || null; const sum = counts ? counts.reduce((n, x) => n + x.k, 0) : 0, won = rows.reduce((n, x) => n + 1 + (x.x ? 1 : 0) + (x.alt ? x.alt.length : 0), 0);
+  // full: sayfanın kendi kulüp sayımı toplamı, okunan sezon sayısına eşit → liste eksiksiz (arada atlanan yıl yoksa sayım tablosunun birkaç şampiyon geride kalması listeyi eksik yapmaz)
+  const gone = [...none].sort((a, b) => a - b); let miss = 0; rows.forEach((b, i) => { const a = rows[i - 1]; if (a) for (let k = (a.end && !b.end ? a.end : a.y) + 1; k < b.y; k++) if (!none.has(b.end ? k + 1 : k) && !none.has(k)) miss++; });
+  return { key, rows, none: gone, counts, tables: used, sum, won, added, clash, bad: club ? club.bad : [], miss, full: !!sum && sum === won || rows.length > 4 && !miss && (!sum || sum - won < 2 && won - sum < 3) || used === 1 && all.some(f => f.eds) && !(sum && sum !== won) };
+}
+// "En çok kazananlar": sayfanın kendi kulüp tablosu (toplamı okunan final sayısıyla en çok %2 ayrılıyorsa); tablo yoksa eksiksiz listeden sayılır
+function kdTops(r) {
+  if (r.counts && Math.abs(r.sum - r.won) <= Math.max(1, r.won * .02)) return r.counts.filter(c => c.k > 0).sort((a, b) => b.k - a.k).slice(0, 6).map(c => [c.n, c.l, c.nat || 0, c.k]);
+  return r.full ? [...kdTally(r.rows).values()].sort((a, b) => b[3] - a[3]).slice(0, 6) : [];
+}
+// ---------- Saklama (arşiv nesnesi) ----------
+const KD_V = 1, KD_BATCH = 8, KD_DAY = 864e5;
+function kdDb(hub) { if (hub.kdReady) return; arDb(hub); hub.kdReady = true; hubExec(hub, "CREATE TABLE IF NOT EXISTS kd(code TEXT PRIMARY KEY,at INTEGER NOT NULL,nxt INTEGER NOT NULL,j TEXT NOT NULL) WITHOUT ROWID"); }
+// Kulüp maddesi → arma: önce ülkenin kulüpleri, sonra (kıtasal kupada) arşivdeki aynı madde. Madde adı tektir; aynı adlı başka kulübün arması bağlanmaz.
+function kdCrest(hub, cc, t) {
+  const g = c => c && c[2] ? c[2] === "E" ? c[0] : c[2] : "", own = cc && g(arClub(arClubs(hub, cc), t.n, t.l)); if (own || !t.l) return own || "";
+  const all = new Set(hubExec(hub, "SELECT e,p,g FROM arc WHERE k=? LIMIT 4", arLk(t.l)).map(r => g([r.e, r.p, r.g])).filter(Boolean)); return all.size === 1 ? [...all][0] : "";
+}
+const kdPack = r => { const t = x => [x.n, x.l, x.nat || 0]; return { v: KD_V, full: r.full ? 1 : 0, none: r.none, top: kdTops(r), r: r.rows.map(x => [x.y, x.end || 0, t(x.w), x.r ? t(x.r) : 0, x.s || "", x.x || 0, ...(x.alt || x.p ? [x.alt ? x.alt.map(t) : 0] : []), ...(x.p ? [x.p] : [])]) }; };
+// Dakikalık adım: zamanı gelen en çok 8 sayfa tek istekte okunur. Sayfa boş ya da belirgin biçimde kısalmış gelirse eldeki liste korunur, iki gün sonra yeniden denenir.
+async function kdStep(hub) {
+  const now = Date.now(); if (arNext(hub, "kd:" + KD_V) > now || quotaSaving("wikipedia") || arPause(hub) > now || hubPaused(STORE_KEEP)) return null; kdDb(hub);
+  const have = new Map(hubExec(hub, "SELECT code,nxt FROM kd").map(r => [r.code, Number(r.nxt)])), due = [...KD_PAGES.keys()].filter(c => !(have.get(c) > now)).slice(0, KD_BATCH);
+  if (!due.length) { arNextSet(hub, "kd:" + KD_V, Math.max(now + 6e5, Math.min(now + 6 * 36e5, ...have.values()))); return null; }
+  const got = await arPages(hub, [...new Set(due.map(c => KD_PAGES.get(c)[0]))]), out = [];
+  for (const [i, c] of due.entries()) {
+    const [title, opt] = KD_PAGES.get(c), p = got.get(title), old = hubExec(hub, "SELECT j FROM kd WHERE code=?", c)[0], was = old && old.j ? JSON.parse(old.j) : null; let r = null; try { r = p ? kdPage(p.text, opt) : null; } catch (e) { out.push(c + " hata " + monSafeText(e && e.message || e, 60)); }
+    const good = !!r && r.rows.length > 0 && !(was && was.r.length > r.rows.length * 1.1); out.push(c + (good ? " " + r.rows.length : " boş"));
+    hubExec(hub, "INSERT INTO kd(code,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", c, now, now + (good ? 12 + i % 5 : 2) * KD_DAY, good ? JSON.stringify({ ...kdPack(r), t: p.title, ts: p.ts }) : old ? old.j : "");
+  }
+  return out;
+}
+function kdRead(hub, code) {
+  kdDb(hub); const row = hubExec(hub, "SELECT j FROM kd WHERE code=?", code)[0]; if (!row || !row.j) return ""; const d = JSON.parse(row.j), cc = /^(?:uefa|fifa|conmebol|concacaf|afc|aff|caf|global|campeones|friendly)\b/.test(code) ? "" : arCc(code), mem = new Map();
+  const crest = (t, at) => { const k = t[0] + "|" + t[1]; if (!mem.has(k)) mem.set(k, t[2] ? "" : kdCrest(hub, cc, { n: t[0], l: t[1] })); t[at] = mem.get(k); }; for (const x of d.r) { crest(x[2], 3); if (x[3]) crest(x[3], 3); (x[6] || []).forEach(a => crest(a, 3)); } (d.top || []).forEach(t => crest(t, 4)); return JSON.stringify(d);
+}
+const kdStatus = hub => { kdDb(hub); const r = hubExec(hub, "SELECT code,length(j) n FROM kd"); return { total: KD_PAGES.size, ready: r.filter(x => x.n).length, empty: r.filter(x => !x.n).map(x => x.code) }; };
+// ---------- Uygulama biçimi ----------
+const KD_FLAG = { "West Germany": "GER", Czechoslovakia: "CZE" }; // bayrağı bugünkü devletle aynı olan eski millî takımlar
+const KD_LIVE = new Set(["uefa.champions", "uefa.europa", "uefa.europa.conf"]); // bu üçünün finalleri resmî UEFA listesinden (EURO_FINALS)
+async function cupHistory(env, code) {
+  if (!KD_PAGES.has(code) || KD_LIVE.has(code)) return null; const a = await boardAsk(env, AR_OBJ, { op: "cup", code }, 8e3), d = a && a.text ? JSON.parse(a.text) : null; if (!d || !d.r || !d.r.length) return null;
+  const league = KD_PAGES.get(code)[1] === "L", team = (t, g) => { const n = t[2] ? kdNation(t[0]) : null; return { name: n ? n[0] : t[0], clubId: "", logo: n ? n[1] || KD_FLAG[n[0]] ? "https://a.espncdn.com/i/teamlogos/countries/500/" + (n[1] || KD_FLAG[n[0]]).toLowerCase() + ".png" : "" : arLogo(g), source: "Wikipedia" }; }, crest = t => team(t, t[3]);
+  const seasons = d.r.map(x => { const w = crest(x[2]), r = x[3] ? crest(x[3]) : null, more = x[5] && r ? [r] : (x[6] || []).map(crest); return { year: x[0], season: (x[7] ? x[7] + " " : "") + (!x[1] ? String(x[0]) : x[1] > x[0] + 1 ? x[0] + "–" + String(x[1]).slice(-2) : x[0] + "/" + String(x[1]).slice(-2)), champion: w, second: x[5] ? null : r, third: null, ...(more.length ? { champions: [w, ...more].map(c => ({ stage: "", name: c.name, logo: c.logo })), shared: true } : {}), ...(x[4] ? { score: x[4] } : {}), ...(league ? {} : { finalOnly: true }) }; }).reverse();
+  return { code, available: true, listed: true, full: !!d.full, none: d.none || [], tops: (d.top || []).map(t => { const c = team(t, t[4]); return { name: c.name, logo: c.logo, n: t[3] }; }), source: "Wikipedia", message: "", credit: arSource({ title: d.t, ts: d.ts }), seasons };
+}
+// KD-END
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
     // Madde 1-kota: dakikalık işler nesnelerde çalışır; burası yalnız çağırır ve bekler (Worker'da beklemek ücretsizdir, nesnede bekleyen süre günlük
@@ -23149,7 +23521,7 @@ const WORKER_DEF = {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v9:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : body.available ? (body.filling ? 10800 : 43200) : 600 }; });
+        res = await cachedPersist(env, "league-history:v10:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : KD_PAGES.has(code) && !KD_LIVE.has(code) && !body.listed ? 900 : body.available ? (body.filling ? 10800 : 43200) : 600 }; }); // kupa defteri henüz okunmadıysa eski kaynak kısa süre tutulur
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200).replace(/^(week:[\d,-]+):\d{1,3}$/,"$1"); // 22 Ara'dan beri ekran hafta anahtarının sonuna sıra no ekliyordu; istek reddediliyor, sekme hiç açılmıyordu
         const ids=[...new Set((q.get("ids")||"").split(",").map(x=>x.replace(/^p:/,"")).filter(x=>/^m_[A-Za-z0-9]{4,16}$/.test(x)))].slice(0,60).sort();
