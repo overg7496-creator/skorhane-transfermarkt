@@ -12051,9 +12051,17 @@ async function loadPlayerInjuryArchive(view){
   const team=String(view.info&&view.info.currentTeamName||bio['Şu Anki Takım']||view.it&&view.it.team||'').trim();
   if(!name)return;
   view.injuryArchiveLoading=true;
-  try{const j=await api('/player-injuries?'+new URLSearchParams({name,team}).toString(),12000);if(cur!==view)return;view.injuryArchive=j&&j.matched?j:null;}
+  const pid=[view.it&&view.it.pitchId,view.it&&view.it.pitchPlayerId].map(v=>String(v||'')).find(v=>/^p_[A-Za-z0-9]+$/.test(v))||'',tm=String(view.it&&playerCacheTmId(playerTmValue(view.it))||view.info&&view.info.tmId||'').replace(/\D/g,'');
+  try{const j=await api('/player-injuries?'+new URLSearchParams({name,team,...(pid?{pid}:tm?{tm}:{})}).toString(),12000);if(cur!==view)return;view.injuryArchive=j&&j.matched?j:null;view.injuryState=j&&{history:j.history||'',days:Number(j.days)||0,at:j.checkedAt||''};}
   catch(_){if(cur===view)view.injuryArchive=null;}
   finally{if(cur===view){view.injuryArchiveLoading=false;view.injuryArchiveLoaded=true;if(view.tab==='sakatliklar')renderPlayer();}}
+}
+// Geçmiş dolumunun durumu: sorgulandı ve kayıt yok / sırada / kaynakta kesin eşleşmedi. Boş liste "sakatlık geçirmedi" diye okunmasın.
+function injuryStateText(view,count){
+  const s=view&&view.injuryState;if(!s||!s.history)return '';
+  if(s.history==='wait')return 'Bu oyuncunun eski sakatlıkları sırada. Kaynak günde en çok 100 istek veriyor'+(s.days>0?'; tahminen '+s.days+' gün içinde eklenecek.':'.');
+  if(s.history==='miss')return 'Bu oyuncu sakatlık kaynağında kesin olarak eşleşmedi. Yanlış kişinin kaydı gösterilmesin diye boş bırakıldı.';
+  return count?'':'Kaynakta sakatlık kaydı yok'+(s.at?' (son kontrol '+playerHistoryDate(s.at)+').':'.');
 }
 function mergeInjuryArchive(tmRows,archive){
   const out=tmRows.slice(),recs=archive&&Array.isArray(archive.records)?archive.records:[];
@@ -12445,7 +12453,8 @@ function playerHTML(it,j,loadingStats,tab,f){
       const statusPill=status?'<span class="injury-status '+status+'">'+(status==='active'?'Devam ediyor':status==='unknown'?'Bitiş tarihi kaynakta yok':'Tamamlandı')+'</span>':'';
       return '<article class="player-history-row player-injury-row sev-'+(days==null?'n':days>=90?'h':days>=30?'m':'l')+'"><span class="player-history-mark injury-mark">+</span><div class="player-injury-main"><b>'+esc(playerInjuryTitle(x.injury||x.reason||x.type))+'</b>'+statusPill+'<small>'+esc(details)+'</small></div><div class="player-injury-badges"><span class="injury-pill"><b>'+(days==null?'—':days)+'</b><small>gün</small></span><span class="injury-pill"><b>'+(missed==null?'—':missed)+'</b><small>maç</small></span></div></article>';
     }).join('');
-    else h+='<div class="empty">'+esc(playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış sakatlık kaydı bulunamadı.':'Sakatlık kaydı henüz alınmadı.'))+'</div>';
+    else h+='<div class="empty">'+esc(injuryStateText(cur,0)||playerNoDataMessage(j,j.historyProviderAvailable?'Bu oyuncu için doğrulanmış sakatlık kaydı bulunamadı.':'Sakatlık kaydı henüz alınmadı.'))+'</div>';
+    if(visible.length&&injuryStateText(cur,visible.length))h+='<p class="injury-note">'+esc(injuryStateText(cur,visible.length))+'</p>';
     if(selected!=='all'&&visible.length){
       const daysKnown=visible.every(x=>x._days!=null),gamesKnown=visible.every(x=>x.games_missed!=null&&x.games_missed!=='');
       const days=daysKnown?visible.reduce((sum,x)=>sum+Number(x._days||0),0):null;
@@ -15528,6 +15537,7 @@ body.light .mev{--mev-extra:#b45309;--mev-in:#12803c;--mev-out:#c62836}
 #shBody .match-tab-pane{will-change:transform}
 #shBody .match-tab-ghost{position:absolute;top:0;left:0;width:100%;pointer-events:none}
 #shBody>.match-tab-viewport>.match-tab-pane>section{margin-left:10px!important;margin-right:10px!important}
+.injury-note{margin:10px 2px 0;color:var(--pro-muted,var(--mut));font-size:12.5px;line-height:1.5}
 .injury-status{display:inline-block;margin:3px 0 0 0;padding:1px 8px;border-radius:9px;font-size:10.5px;font-weight:800;letter-spacing:.01em}
 .injury-status.active{background:#3a1f22;color:#ff9a9a;border:1px solid #ff6b6b44}
 .injury-status.done{background:#17301f;color:#8fe0a8;border:1px solid #3fd37f44}

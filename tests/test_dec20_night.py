@@ -29,7 +29,7 @@ class InjuryOpenStaleTests(unittest.TestCase):
 
     def test_route_uses_public_records(self):
         src = WORKER.read_text(encoding="utf-8")
-        self.assertIn('cached("player-injuries:v3:"', src)
+        self.assertIn('cached("player-injuries:v4:"', src)
         self.assertIn("records: injPublicRecords(r.records, injIstDay(0))", src)
         self.assertIn("records: injPublicRecords(pick.records, injIstDay(0))", src)
 
