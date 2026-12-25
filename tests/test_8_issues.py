@@ -1088,6 +1088,11 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["g0"], {"rank": 1, "player": "Cristiano Ronaldo", "active": True, "total": 985, "span": "2002–present", "extra": ""})
         self.assertEqual(r["an"], 11)
         self.assertEqual(r["a0"]["total"], 1445)
+        # 25 Ara: sayfa yeniden adlandırılıp 317.000 karaktere çıkınca HTML'e çevirme süreyi aşıyordu; ham metin tek istekte okunur.
+        self.assertEqual(r["raw"], [True, "List of men's footballers with 1,000 or more official appearances", "https://en.wikipedia.org/wiki/List_of_men's_footballers_with_1%2C000_or_more_official_appearances", "13 December 2026", 12])
+        self.assertEqual(r["raw0"], {"rank": 1, "player": "Fábio", "active": True, "total": 1461, "span": "1997–", "extra": "GK"})
+        self.assertEqual((r["raw1"]["player"], r["raw24"], r["n1"]), ("Peter Shilton", [1354, "Oyuncu 4"], 1))
+        self.assertEqual((r["down"][0], r["down"][2]), (False, ["query:", "parse:0"]))  # kaynak "çok istek" derse ısrar edilmez
         self.assertFalse(r["bad"])
 
     def test_an_empty_answer_never_replaces_good_data(self):
