@@ -51,7 +51,7 @@ class DayBoardTests(unittest.TestCase):
         self.assertLessEqual(p["oldb"], 2)
         self.assertLessEqual(p["sub"], 45)                   # nesne başına alt istek (sınır 50)
         self.assertEqual(p["quota"], [True] * 4)             # dört kaynak da merkezî kotada sayılır
-        self.assertEqual(p["statusJobs"], 25)
+        self.assertEqual(p["statusJobs"], 26)
         self.assertEqual((p["cup"]["rows"], p["cup"]["fails"]), (24, 0))
         self.assertEqual(p["cup"]["next"], "2026-12-22T13:22:00.000Z")  # sayfa, ilk maçın bitebileceği anda yeniden okunur
         self.assertEqual(p["day"], [26, 11, {"PitchAPI": 9, "ESPN": 12, "Wikipedia": 5}])
@@ -112,7 +112,7 @@ class DayBoardTests(unittest.TestCase):
         e = self.r["espnRow"]
         self.assertEqual((e["pst"], e["tbd"], e["pen"], e["unknown"]), (["PST", None], "TBD", ["Son 32 Turu", 7], ["", "Yeni Kupa", "Final"]))
         t = self.r["tables"]
-        self.assertEqual((t["espn"], t["cups"], t["boardOnly"], t["metaDup"], t["noName"], t["quota"]), (220, 21, 117, 0, 0, True))
+        self.assertEqual((t["espn"], t["cups"], t["boardOnly"], t["metaDup"], t["noName"], t["quota"]), (220, 22, 118, 0, 0, True))
         self.assertEqual(self.r["rounds"], ["Son 32 Turu", "Çeyrek Final", "Yarı Final", "Final", "3. Tur", "1. Eleme Turu"])
         self.assertEqual(self.r["ttl"], [7, 10, 600, 21600, 60])
 

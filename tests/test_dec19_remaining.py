@@ -371,7 +371,7 @@ class FixturePartRecoveryTests(unittest.TestCase):
         self.assertEqual(r["c"], {"ids": ["a"], "recovered": 0})
 
     def test_wiring(self):
-        self.assertIn("const out = await producer(stored);", self.src)
+        self.assertIn("keepGood(stored, await producer(stored))", self.src)
         self.assertIn("failedLeagues++; failedCodes.push(code);", self.src)
         self.assertIn("const rec = recoverFailedLeagues(raw, prevStored, date, todayTR);", self.src)
         self.assertIn('return { body: stored.body, state: "DB-HIT", left: stored.remainingMs };', self.src)

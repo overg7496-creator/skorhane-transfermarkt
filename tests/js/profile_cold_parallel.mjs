@@ -25,7 +25,7 @@ const out = {};
     profileHttpResponse: (b, s) => ({ b, s, headers: { set() {} } }), PROFILE_EDGE_STALE_MS: 1, PROFILE_EDGE_FRESH_MS: 1
   };
   const body = 'let PROFILE_TIMING=null;const profileMark=(k,s0)=>{if(PROFILE_TIMING)PROFILE_TIMING[k]=(PROFILE_TIMING[k]||0)+(Date.now()-s0)};\n' +
-    grab('function backgroundTask(') + grab('async function cachedPersist(') + grab('async function loadPreparedPlayerProfile(') + grab('async function getPlayerProfileWithEdgeCache(') +
+    grab('function backgroundTask(') + line('const keepGood') + '\n' + grab('async function cachedPersist(') + grab('async function loadPreparedPlayerProfile(') + grab('async function getPlayerProfileWithEdgeCache(') +
     ';return getPlayerProfileWithEdgeCache;';
   const keys = Object.keys(ctx).filter(k => k !== 'CUR_CTX');
   const f = new Function(...keys, 'let CUR_CTX=arguments[' + keys.length + '];' + body)(...keys.map(k => ctx[k]), ctx.CUR_CTX);

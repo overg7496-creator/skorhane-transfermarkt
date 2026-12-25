@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import zlib from 'zlib';
 const RD = Date; let clock = RD.parse('2026-12-23T03:00:00Z'); globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skbook-')), file = path.join(dir, 'w.mjs'); process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
-fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { ofRows, ofEspn, ofWikiBook, ofTables, bookJoin, bookTables, bookCredit, cupKind, ofCodes, arBuild, arHasEspn, arDesc, pitchUniqueMatches, pitchIsCompletedMatch, stCodes, storePump, storeCall, boardAsk, seasonStartYear, leagueMatches, META, PITCH_LEAGUE_ALIASES, PITCH_EXTRA_LEAGUE_ALIASES, AR_OBJ, AR_LEAGUES, MEM, ST_PACE, ST_LIST_V, SL, SP, SITE, SITE_V2, stEspnRow, stEspnRoles, QUOTA, QUOTA_PLATFORM };');
+fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { KD_PAGES, ofRows, ofEspn, ofWikiBook, ofTables, bookJoin, bookTables, bookCredit, cupKind, ofCodes, arBuild, arHasEspn, arDesc, pitchUniqueMatches, pitchIsCompletedMatch, stCodes, storePump, storeCall, boardAsk, seasonStartYear, leagueMatches, META, PITCH_LEAGUE_ALIASES, PITCH_EXTRA_LEAGUE_ALIASES, AR_OBJ, AR_LEAGUES, MEM, ST_PACE, ST_LIST_V, SL, SP, SITE, SITE_V2, stEspnRow, stEspnRoles, QUOTA, QUOTA_PLATFORM };');
 const FX = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../fixtures/league_book.json.gz', import.meta.url))).toString());
 // Madde 9: ESPN'in gerçek İngiltere Ulusal Lig yanıtları (gol ve asist sıralaması, yıllık sonuç listeleri)
 const NAT = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../fixtures/league_stats.json.gz', import.meta.url))).toString()).espn; FX.espn['eng.5:2026'] = { list: NAT.list, tab: {} };
@@ -34,7 +34,7 @@ let T; globalThis.fetch = async (url, init) => {
   }
   return J(null);
 };
-const M = await import(file); T = M.__t; const out = { leagues: {} };
+const M = await import(file); T = M.__t; const out = { leagues: {} }; T.KD_PAGES.clear(); // kupa listelerinin kendi denemesi var (cup_history.mjs)
 // ---------- 1) Her satır resmî satırla: O G B M A Y P, sıra ve iç saha + deplasman = genel ----------
 const items = k => T.pitchUniqueMatches(rawPitch(k)), norm = s => String(s || '').normalize('NFD').replace(/[^\p{L}\d ]/gu, '').toLowerCase();
 const bookOf = async k => { const [code, yy] = k.split(':'), y = Number(yy); if (FX.espn[k]) { const list = [y, y + 1].flatMap(q => T.ofRows(rawEvents(FX.espn[k].list[q]))).filter(m => m[9] === y); return T.ofEspn(list, async i => FX.espn[k].tab[i] ? rawTable(FX.espn[k].tab[i]) : null); } const t = Object.keys(FX.wiki).find(n => T.AR_LEAGUES.get(code) && [T.AR_LEAGUES.get(code).pat.replace('{Y}', y + '–' + String(y + 1).slice(2)).replace('{S}', y + '–' + String(y + 1).slice(2)), T.AR_LEAGUES.get(code).pat.replace('{Y}', y).replace('{S}', y)].includes(n)); return T.ofWikiBook(T.arBuild(code, y, { title: t, text: FX.wiki[t][1], ts: FX.wiki[t][0].slice(0, 10) }, new Map()), new Map()); };
