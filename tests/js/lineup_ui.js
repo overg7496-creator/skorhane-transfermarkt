@@ -24,13 +24,14 @@ const later = { ...row(), fixture: { id: "e:por.1:900000001", date: "2026-12-23T
       if (u.pathname === "/pitch-match-data") { S.data.push(q.get("pid")); return J({ match: { ...row(), fixture: { ...row().fixture, id: "p:" + PID }, events: [], statistics: [], lineups: predicted, lineupsSource: "PitchAPI", pitch: { id: PID } }, pitch: { id: PID } }); }
       if (u.pathname === "/pitch-team-player-photos") { S.squad++; return J({ photos: {} }); } return J({}); });
     await p.goto("https://app.test/", { waitUntil: "domcontentloaded" }); await p.clock.runFor(1500); await p.evaluate(() => { for (const id of ["skAuth", "splash"]) { const a = document.getElementById(id); if (a) a.remove(); } });
-    const step = async ms => { await p.clock.runFor(ms); await p.waitForTimeout(120); }, note = () => p.evaluate(() => (document.querySelector("#shBody .lu-note") || {}).innerText || ""),
+    // Yanıt gerçek sürede gelir, bir sonraki yoklama ancak yanıttan sonra kurulur: saat ilerletildikten sonra süren yoklamanın bitmesi beklenir (yavaş makinede yoklama kaçmasın)
+    const step = async ms => { await p.clock.runFor(ms); await p.waitForTimeout(120); for (let i = 0; i < 160 && await p.evaluate(() => !!(cur && cur.xiBusy)); i++) await p.waitForTimeout(50); }, minute = async () => { for (let i = 0; i < 2; i++) await step(30.5e3); }, note = () => p.evaluate(() => (document.querySelector("#shBody .lu-note") || {}).innerText || ""),
       // Yavaş makinede yanıt 120 ms'den geç çizilebilir: beklenen yazı gelene kadar (en çok 8 sn gerçek süre) beklenir, uygulamanın saati ilerletilmez
       told = async re => { for (let i = 0; i < 160; i++) { const t = await note(); if (re.test(t)) return t; await p.waitForTimeout(50); } return note(); }, names = () => p.evaluate(() => [...document.querySelectorAll("#shBody .pitch .pp")].map(e => e.dataset.playerProfile));
     await p.waitForFunction(() => state.data.length > 0, null, { timeout: 8000 });
     // 1) Maçtan 55 dakika önce açılan ekran: tahminî kadro ve "bekleniyor" notu; 30 saniyede bir kadro merkezine bakılır
     await p.evaluate(id => openMatch(id, state.data.find(m => m.fixture.id === id), "kadro"), ID); await step(1500); await step(1500); r.first = { note: await told(/bekleniyor/), n: (await names()).length, ask: S.xi.length, key: S.xi[0], pid: S.data[0] };
-    await step(61e3); r.polled = S.xi.length - r.first.ask;
+    await minute(); r.polled = S.xi.length - r.first.ask;
     // 2) Kadro kaynakta yayımlandı: en geç bir sonraki yoklamada (30 sn) ekranda
     S.out = true; let waited = 0; while (waited < 60e3 && !/açıklandı/.test(await note())) { await step(5e3); waited += 5e3; } r.waited = waited; const asked = S.xi.length; await step(130e3); r.after = S.xi.length - asked;
     await p.waitForTimeout(300); await step(600);
@@ -46,7 +47,7 @@ const later = { ...row(), fixture: { id: "e:por.1:900000001", date: "2026-12-23T
     // 5) Başlamasına 5 saat olan maçta yoklama yoktur; 80 dakika kala kendiliğinden başlar
     S.out = false; const n1 = S.xi.length; await p.evaluate(() => hideSheet()); await step(300); await p.evaluate(m => openMatch(m.fixture.id, m, "kadro"), later); await step(1500); await step(120e3); r.far = S.xi.length - n1; await p.clock.fastForward(3.9 * 3600e3); await step(3e3); await step(31e3); r.near = S.xi.length - n1; r.nearKey = S.xi[S.xi.length - 1];
     // 6) Kadro merkezine ulaşılamıyor: ekran hatasız çalışır, denemeyi sürdürür; merkez dönünce kadro gelir
-    S.down = true; const n2 = S.xi.length; await step(61e3); r.down = { ask: S.xi.length - n2, note: await note() }; S.down = false; S.out = true; await step(31e3); r.back = await told(/açıklandı/);
+    S.down = true; const n2 = S.xi.length; await minute(); r.down = { ask: S.xi.length - n2, note: await note() }; S.down = false; S.out = true; await step(31e3); r.back = await told(/açıklandı/);
     await c.close(); return r;
   })); await b.close(); console.log(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });

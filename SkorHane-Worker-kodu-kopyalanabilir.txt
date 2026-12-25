@@ -21654,7 +21654,7 @@ async function ofBuild(hub, code, y) {
 function ofJob(hub, code, y) {
   ofDb(hub); const k = "b:" + code + ":" + y, jobs = hub.ofJobs || (hub.ofJobs = new Map()); if (jobs.has(k)) return jobs.get(k);
   const job = (hub.ofChain || Promise.resolve()).then(async () => {
-    const now = Date.now(); try { const b = await ofBuild(hub, code, y), old = hubExec(hub, "SELECT j FROM arb WHERE k=?", k)[0]; if (!b) { ofPut(hub, k, now, now + (old && old.j ? 6 : 24) * 36e5, ""); return old && old.j || ""; } b.code = code; b.y = y; b.at = now; const j = JSON.stringify(b); ofPut(hub, k, now, ofNext(b, now, stActiveYears().includes(y)), j); return j; }
+    const now = Date.now(); try { const b = await ofBuild(hub, code, y), old = hubExec(hub, "SELECT j FROM arb WHERE k=?", k)[0]; if (!b) { ofPut(hub, k, now, now + (old && old.j ? 6 : 24) * 36e5, ""); return old && old.j || ""; } b.code = code; b.y = y; b.at = now; const j = JSON.stringify(b); ofPut(hub, k, now, Math.max(ofNext(b, now, stActiveYears().includes(y)), CUP_BIG.test(code) ? now + CUP_REST : 0), j); return j; }
     catch (e) { ofPut(hub, k, now, now + 10 * 6e4, ""); throw e; }
   }).finally(() => jobs.delete(k)); jobs.set(k, job); hub.ofChain = job.catch(() => null); return job;
 }
@@ -21803,10 +21803,10 @@ const bookCredit = b => b.src === "Wikipedia" ? { credit: { name: "Wikipedia", l
 // geliyordu. Tur adı hiç taşınmıyor, ESPN'in tanımadığı 46 yarışmada (Türkiye Kupası dahil) liste boş kalıyor, ekrana "ESPN HTTP 400" gibi teknik metin gidiyordu.
 // Oysa veri elimizdeydi: ESPN'in yıl listesi turu, grubu, rövanşı ve penaltıları yazıyor; Wikipedia kupaları ile OpenLigaDB ligleri de her gün okunuyor.
 // Kaynak türü: e = ESPN yıl listesi (lig defteriyle aynı yerde saklanır), w = Wikipedia kupa sayfası, o = OpenLigaDB, t = Wikipedia lig sayfası (tablo + tarihsiz sonuçlar).
-const CUP_BIG = /^(?:club\.friendly|usa\.ncaa\.[mw]\.1)$/; // yılda 1.000'den çok maç: ESPN tek yanıtta vermez, eski aylık yol kullanılır
+const CUP_BIG = /^(?:club\.friendly|usa\.ncaa\.[mw]\.1)$/, CUP_MOST = 700, CUP_CUT = 1000, CUP_REST = 3 * 36e5; // yılda 1.000'den çok maç: ESPN listeyi 1.000'de keser, bu yarışmalar ay ay okunur
 function cupKind(code) {
   const K = cupKind.memo || (cupKind.memo = new Map()); let k = K.get(code); if (k !== undefined) return k;
-  k = !META[code] || CUP_BIG.test(code) || stCodes().includes(code) ? "" : BD_CUPS.some(c => c[0] === code) ? "w" : BD_OLDB.some(c => c[1] === code) ? "o" : AR_ESPN.has(code) ? "e" : AR_LEAGUES.has(code) ? "t" : ""; K.set(code, k); return k;
+  k = !META[code] || stCodes().includes(code) ? "" : BD_CUPS.some(c => c[0] === code) ? "w" : BD_OLDB.some(c => c[1] === code) ? "o" : AR_ESPN.has(code) ? "e" : AR_LEAGUES.has(code) ? "t" : ""; K.set(code, k); return k;
 }
 // Dakikalık adımın hazır tuttuğu defterler (Wikipedia kupalarının listesi zaten yavaş kaynak nesnesindedir).
 const cupCodes = () => cupCodes.memo || (cupCodes.memo = Object.keys(META).filter(c => { const k = cupKind(c); return k === "e" || k === "t" || k === "o" && AR_LEAGUES.has(c); }));
@@ -21857,12 +21857,32 @@ async function cupList(hub, code, yy) {
 }
 // Sezon adı kaynağın kendi yazdığı addır: "2026-27 English FA Cup" → 2026/27, "2026 Copa Argentina" → 2026.
 const cupLabel = (name, y) => { const m = /^(\d{4})(?:-(\d{2}))?\b/.exec(name || ""); return m ? m[1] + (m[2] ? "/" + m[2] : "") : String(y); };
+// Büyük yarışma (kulüp hazırlık maçları, ABD üniversite ligleri): kesilen ayın kalan günleri tek tek istenir; biten ay bir daha indirilmez, süren ay en sık 3 saatte bir.
+async function cupMonth(hub, code, y, m) {
+  const ym = y + String(m + 1).padStart(2, "0"), k = "l:" + code + ":" + ym, now = Date.now(), from = Date.UTC(y, m, 1), end = Date.UTC(y, m + 1, 1), row = hubExec(hub, "SELECT at,j FROM arb WHERE k=?", k)[0];
+  if (row && row.j && (row.at > end + 2 * 864e5 || now - row.at < (from > now ? 864e5 : CUP_REST - 6e4))) return JSON.parse(row.j);
+  const by = new Map(), read = async d => { const j = await ofJSON(SITE + code + "/scoreboard?dates=" + d + "&limit=" + CUP_CUT, "ay"); for (const x of ofRows(j, true)) by.set(x[0], x); return (j && j.events || []).length; };
+  if (await read(ym) >= CUP_CUT) for (let d = Math.max(from, Date.parse([...by.values()].reduce((a, x) => x[1] > a ? x[1] : a, "").slice(0, 10) + "T00:00:00Z") - 864e5); d < end; d += 864e5) await read(new Date(d).toISOString().slice(0, 10).replace(/-/g, ""));
+  const out = [...by.values()]; ofPut(hub, k, now, now + 4000 * 864e5, JSON.stringify(out)); return out;
+}
+// Defterde bugüne (geçmiş sezonda sezon sonuna) en yakın, günü bölünmeyen en çok CUP_MOST maç durur.
+async function cupBig(hub, code, y) {
+  const now = Date.now(), cal = new Date(now).getUTCFullYear(), all = new Map(); if (y > cal) return { list: [] };
+  const add = async m => { for (const x of await cupMonth(hub, code, y, m)) if (x[9] === y) all.set(x[0], x); }, mid = y < cal ? 11 : new Date(now).getUTCMonth(); await add(mid); if (mid < 11) await add(mid + 1);
+  let m = mid; while (m > 0 && all.size < CUP_MOST) await add(--m); const day = x => x[1].slice(0, 10), days = new Map(); for (const x of all.values()) days.set(day(x), (days.get(day(x)) || 0) + 1);
+  const at = y < cal ? Math.max(0, ...[...all.values()].map(x => Date.parse(x[1]) || 0)) : now, near = [...days].sort((a, b) => Math.abs(Date.parse(a[0]) + 432e5 - at) - Math.abs(Date.parse(b[0]) + 432e5 - at)), keep = new Set(); let n = 0; for (const [d, c] of near) { if (n && n + c > CUP_MOST) break; keep.add(d); n += c; }
+  const list = [...all.values()].filter(x => keep.has(day(x))), l = [...keep].sort(); if (list.filter(x => cupRound(x[8])).length * 4 < list.length) for (const x of list) x[8] = ""; /* 676 maçın yalnız birinde yazan tur adı ekranı turlara bölmesin */ return { list, cut: list.length < all.size || m > 0 && all.size >= CUP_MOST ? [l[0], l[l.length - 1]] : null };
+}
 async function cupBuild(hub, code, y) {
+  if (CUP_BIG.test(code)) { const g = await cupBig(hub, code, y); if (!g.list.length) return { v: OF_V, src: "ESPN", solo: 1, none: 1, latest: y - 1, T: [], K: [], S: [], M: [] }; return { ...cupBook(await ofEspn(g.list, async () => null, true), g.list, String(y)), ...(g.cut ? { cut: g.cut } : {}) }; }
   const one = await cupList(hub, code, y), two = one.y === y && Number(one.b.slice(0, 4)) <= y ? null : await cupList(hub, code, y + 1), info = [one, two].find(x => x && x.y === y), list = [one, two].flatMap(x => x ? x.rows : []).filter(m => m[9] === y);
   // Bu yıl oynanmayan turnuva (EURO, Copa América, eleme grupları): kaynaktaki son sezon bildirilir, ekran onu açar.
   if (!list.length) return { v: OF_V, src: "ESPN", solo: 1, none: 1, latest: [one, two].map(x => x && x.y || 0).filter(n => n && n !== y).sort((a, b) => b - a)[0] || 0, T: [], K: [], S: [], M: [] };
-  const b = await ofEspn(list, k => ofJSON(SITE_V2 + code + "/standings?season=" + y + (k ? "&seasontype=" + k : ""), "tablo"), true), by = new Map(list.map(m => [m[0], m])), R = new Map(); for (const m of [...by.values()].sort((p, q) => p[1] < q[1] ? -1 : 1)) { const n = cupRound(m[8]); if (!R.has(n)) R.set(n, R.size); }
-  b.solo = 1; b.label = cupLabel(info && info.n, y); b.R = [...R.keys()]; b.M = b.M.map(m => { const x = by.get(m[0]), e = x.slice(14); if (b.K[m[7]] && b.K[m[7]][3]) e[4] = 0; return [...m, R.get(cupRound(x[8])), ...e]; }); return b; // grup ve lig maçında "tur geçen" yoktur
+  const b = await ofEspn(list, k => ofJSON(SITE_V2 + code + "/standings?season=" + y + (k ? "&seasontype=" + k : ""), "tablo"), true); return cupBook(b, list, cupLabel(info && info.n, y));
+}
+function cupBook(b, list, label) {
+  const by = new Map(list.map(m => [m[0], m])), R = new Map(); for (const m of [...by.values()].sort((p, q) => p[1] < q[1] ? -1 : 1)) { const n = cupRound(m[8]); if (!R.has(n)) R.set(n, R.size); }
+  b.solo = 1; b.label = label; b.R = [...R.keys()]; b.M = b.M.map(m => { const x = by.get(m[0]), e = x.slice(14); if (b.K[m[7]] && b.K[m[7]][3]) e[4] = 0; return [...m, R.get(cupRound(x[8])), ...e]; }); return b; // grup ve lig maçında "tur geçen" yoktur
 }
 // ---------- Okuyan taraf ----------
 const CUP_SRC = { e: "ESPN", w: "Wikipedia", o: "OpenLigaDB", t: "Wikipedia" };
@@ -21893,7 +21913,7 @@ async function cupFixtures(env, code, year) {
       fixture: { id: m[0] ? "e:" + code + ":" + m[0] : "arc:" + code + ":" + year + ":" + i, date: m[1] || null, status: { short, elapsed: null } }, league: { id: "e:" + code, code, name: meta[2], country: meta[3], season: year, round: b.R && b.R[m[8]] || "", ...(m[12] ? { group: m[12] } : {}) },
       teams: { home: side(m[2]), away: side(m[3]) }, goals: { home: on ? m[4] : null, away: on ? m[5] : null }, ...(m[10] ? { score: { penalty: { home: m[10][0], away: m[10][1] } } } : {}), ...(m[11] ? { leg: m[11] } : {}), ...(m[13] ? { win: m[13] } : {}), ext: b.src, ...(m[0] ? {} : { noDetail: true }) }; });
     out.fixtures = all.filter(m => m.fixture.date); if (all.length > out.fixtures.length) out.undated = all.filter(m => !m.fixture.date); // Wikipedia lig sayfasında sonuçların günü yazmaz
-    out.kind = b.S.length || kind === "t" ? "league" : "cup"; Object.assign(out, bookCredit(b));
+    out.kind = b.S.length || kind === "t" ? "league" : "cup"; if (b.cut) out.part = { from: b.cut[0], to: b.cut[1] }; Object.assign(out, bookCredit(b));
   }
   out.fixtures.sort((a, b) => Date.parse(a.fixture.date) - Date.parse(b.fixture.date)); await cupLive(env, code, out.fixtures);
   const rounds = [...new Set([...(out.undated || []), ...out.fixtures.filter(m => m.fixture.status.short !== "PST")].map(m => m.league.round).filter(Boolean))], week = r => Number((/^(\d+)\. Hafta$/.exec(r) || [])[1]) || 0; out.rounds = rounds.every(week) ? rounds.sort((a, b) => week(a) - week(b)) : rounds; return out;
@@ -21917,7 +21937,7 @@ function cupTables({ league, book, J, all, solo, known }, code, build) {
   const week = all.filter(m => pitchIsCompletedMatch(m) && /^\d+\. Hafta$/.test(m.round_name || "")), t = week.length ? build(week, league.name) : null;
   if (t && t.rows.length) return { ...base, found: true, tableType: "league", tables: [t], notice: "Tablo, yayımlanan maç sonuçlarından hesaplandı." };
   const knock = cupKind(code) === "w" || [...(book && book.R || []), ...all.map(m => m.round_name || "")].some(r => /Tur|Final|Play-off/.test(r));
-  return { ...base, ...(known ? {} : { pending: true }), message: !known ? "Puan durumu hazırlanıyor. Birazdan yeniden deneyin." : knock ? "Bu yarışma eleme usulüyle oynanıyor; maçlar turlara göre gösteriliyor." : "Bu yarışma için puan tablosu henüz yayımlanmadı." };
+  return { ...base, ...(known ? {} : { pending: true }), message: !known ? "Puan durumu hazırlanıyor. Birazdan yeniden deneyin." : code === "club.friendly" ? "Hazırlık maçlarında puan tablosu tutulmaz." : CUP_BIG.test(code) ? "Bu yarışmanın puan tablosu yayımlanmıyor." : knock ? "Bu yarışma eleme usulüyle oynanıyor; maçlar turlara göre gösteriliyor." : "Bu yarışma için puan tablosu henüz yayımlanmadı." };
 }
 // /league: eski sürümlerin sorduğu birleşik yanıt aynı kaynaktan üretilir (eskiden 12 aylık ESPN isteği ve teknik hata metni).
 async function cupLeagueData(env, code, year, lite) {
