@@ -17268,7 +17268,7 @@ const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bC
 const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_PUMP = "pump-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
 const HUB_RUNNERS = 24, HUB_WAIT_MS = 4000;
 // Merkezin kendi kayıtlarını okuyan yollar işçiye verilmez.
-const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-seasons", "/player-article", "/player-status"]); // liste yolu tek iç çağrıdır; işçi harcamaz
+const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status"]); // liste yolu tek iç çağrıdır; işçi harcamaz
 const HUB_PLACE = { [HUB_MAIN]: "eeur", [HUB_JOBS]: "weur" }; // Türkiye'ye ve veritabanına yakın bölgeler
 const HUB_DB_MIN_TTL = 3600;             // bundan kısa ömürlü kalıcı kayıt yalnız merkezde tutulur
 const HUB_KEEP_STALE_MS = 7 * 86400e3;   // süresi dolan kayıt 7 gün "son doğru kopya" olarak saklanır
@@ -20862,12 +20862,12 @@ const arSource = r => ({ name: "Wikipedia", license: "CC BY-SA 4.0", title: r.ti
 async function arOp(hub, env, q) {
   arDb(hub); const code = String(q.code || "");
   // Dakikalık adım: önce zamanı gelen lig defterleri, sonra arşiv. Wikipedia'dan defter okunan dakikada arşiv bekler (kaynağa aynı dakikada ikinci seri istek gitmez).
-  if (q.op === "step") { const b = await ofStep(hub).catch(e => ({ err: monSafeText(e && e.message || e, 100) })), cups = b.wiki ? null : await kdStep(hub).catch(e => ["hata " + monSafeText(e && e.message || e, 100)]), m = b.wiki || cups ? { chain: "bekliyor" } : await arStep(hub, env), now = Date.now(), arc = Math.min(arNext(hub, "step"), arNext(hub, "kd:" + KD_V)); return { meta: { ...m, book: b.did, ...(b.err ? { bookErr: b.err } : {}), ...(cups ? { cups } : {}), next: b.wiki || arc <= now ? now : Math.min(arc, b.next || now) } }; }
+  if (q.op === "step") { const b = await ofStep(hub).catch(e => ({ err: monSafeText(e && e.message || e, 100) })), cups = b.wiki ? null : await kdStep(hub).catch(e => ["hata " + monSafeText(e && e.message || e, 100)]), mv = b.wiki || cups || Math.floor(Date.now() / 60e3) % 3 ? "" : await mvStep(hub).catch(e => "hata " + monSafeText(e && e.message || e, 100)), m = b.wiki || cups || mv ? { chain: "bekliyor" } : await arStep(hub, env), now = Date.now(), arc = Math.min(arNext(hub, "step"), arNext(hub, "kd:" + KD_V), arNext(hub, "mv")); return { meta: { ...m, ...(mv ? { moves: mv } : {}), book: b.did, ...(b.err ? { bookErr: b.err } : {}), ...(cups ? { cups } : {}), next: b.wiki || arc <= now ? now : Math.min(arc, b.next || now) } }; }
   if (q.op === "book") return { meta: {}, text: await ofGet(hub, code, Number(q.y), q.ready) || "" }; if (q.op === "cup") return { meta: {}, text: kdRead(hub, code) }; if (q.op === "team") return atOp(hub, env, q); if (q.op === "player") return { meta: {}, text: JSON.stringify(atPlayer(hub, q)) };
   if (q.op === "season") { const row = await arSeason(hub, env, code, Number(q.y)); if (!row || row.st === 9) return { meta: { none: true } }; const r = arRead(row), clubs = arClubs(hub, arCc(code)); r.source = arSource(r); for (const t of r.teams) { const c = arClub(clubs, t.n, t.l); if (!c) continue; if (!t.e && c[0]) t.e = c[0]; if (!t.p && c[1]) t.p = c[1]; if (c[2] && (!t.g || c[2].length > t.g.length)) t.g = c[2]; } return { meta: { st: row.st, cov: JSON.parse(row.cov) }, text: JSON.stringify(r) }; }
   if (q.op === "list") { const clubs = arClubs(hub, arCc(code)), s = AR_LEAGUES.has(code) ? arState(hub, code) : null; return { meta: { code, done: !!(s && s.done), ...(s && !s.done ? { from: AR_LEAGUES.get(code).from, next: s.y } : {}), rows: hubExec(hub, "SELECT y,label,title,st,cov FROM ars WHERE code=? AND st<9 ORDER BY y DESC", code).map(r => { const v = JSON.parse(r.cov), e = n => { const c = n && arClub(clubs, n, ""); return c && c[2] ? c[2] === "E" ? c[0] : c[2] : ""; }, ce = [e(v.c || v.cs && v.cs[0][1]), e(v.c2), e(v.c3)]; return { y: r.y, label: r.label, title: r.title, ...v, ...(ce.some(Boolean) ? { ce } : {}), ...(v.cs ? { cse: v.cs.map(z => e(z[1])) } : {}) }; }) } }; }
   const by = hubExec(hub, "SELECT code,COUNT(*) n,MIN(y) lo,MAX(y) hi,SUM(st=1) w FROM ars WHERE st<9 GROUP BY code"), st = hubExec(hub, "SELECT code,s FROM arl WHERE code<>'#arc'").map(r => [r.code, JSON.parse(r.s)]);
-  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, books: ofStatus(hub), cups: kdStatus(hub), by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
+  return { meta: { via: hub.arVia || "", fails: hub.arFails || 0, leagues: AR_LEAGUES.size, started: st.length, done: st.filter(x => x[1].done).length, seasons: by.reduce((s, r) => s + r.n, 0), waitingDates: by.reduce((s, r) => s + r.w, 0), pauseUntil: arPause(hub) > Date.now() ? new Date(arPause(hub)).toISOString() : null, books: ofStatus(hub), cups: kdStatus(hub), moves: mvStatus(hub), by: Object.fromEntries(by.map(r => [r.code, [r.n, r.lo, r.hi, r.w]])), state: Object.fromEntries(st.map(([c, s]) => [c, [s.y, s.pat, s.miss, s.done]])) } };
 }
 
 // ---------- Arşiv → uygulamanın kendi biçimleri (eski uygulama sürümleri de doğru veriyi görür) ----------
@@ -21390,6 +21390,20 @@ async function atWarm(hub, env) {
   }
   return "";
 }
+// Oyuncuların transferlerine gün, tür ve bedel (madde 17): 77 ligin ülkelerindeki transfer listeleri arka planda okunur. Süren sezon haftada bir,
+// önceki dört sezon bir kez. Dakikada en çok bir ülke-sezon (1-4 Wikipedia isteği); günün yazma hakkının %45'i dolunca ertesi güne kalır.
+const MV_YEARS = 5;
+async function mvStep(hub) {
+  const now = Date.now(); if (arNext(hub, "mv") > now) return ""; if (hubPaused() || quotaSaving("wikipedia") || arPause(hub) > now) { arNextSet(hub, "mv", now + 10 * 60e3); return ""; } atDb(hub); atMoveDb(hub);
+  const lands = [...new Set([...AT_FILL, ...stCodes()].map(arCc))].filter(cc => AR_LEAGUES.has(cc + ".1") && (cc === "usa" || AT_ADJ[cc])), have = new Set(hubExec(hub, "SELECT cc FROM atl").map(r => r.cc));
+  if (lands.some(cc => AT_LAND[cc] && !have.has(cc))) { arNextSet(hub, "mv", now + 10 * 60e3); return ""; }   // bütün ülkelerin kulüp dizini hazır olmadan başlanmaz: karşı kulübün satırı yerini bulamaz
+  for (let i = 0; i < MV_YEARS; i++) for (const cc of lands) {
+    const def = AR_LEAGUES.get(cc + ".1"), split = !def.pat.includes("{Y}"), cur = arNow(def), y = cur - i, k = "mv:" + cc + y; if (arNext(hub, k) > now) continue; const need = atMoveNeed(hub, cc, y, split, cur).need.length;
+    if (!need) { arNextSet(hub, k, now + (i ? 30 : 6) * 864e5); continue; } arNextSet(hub, k, now + 2 * 3600e3); const r = await atMovePages(hub, cc, y, split, cur); if (r !== "bekle") arNextSet(hub, k, now + (i ? 30 : 6) * 864e5); return cc + ":" + y + " " + r;
+  }
+  arNextSet(hub, "mv", now + 6 * 3600e3); return "";
+}
+const mvStatus = hub => { atMoveDb(hub); const r = hubExec(hub, "SELECT COUNT(*) AS n, COALESCE(SUM(st=1),0) AS ok, COALESCE(SUM(n),0) AS m, COUNT(DISTINCT cc) AS cc FROM atp")[0], a = hubExec(hub, "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(j)),0) AS b FROM atm")[0]; return { asked: r.n, pages: r.ok, moves: r.m, lands: r.cc, clubSeasons: a.n, bytes: a.b }; };
 async function atFill(hub, env) {
   // Yer denetimi bütün sayfaları okur: 12 saatte bir (günde en çok ~30 MB eklenir; sınır 250 MB).
   atDb(hub); const used = arNext(hub, "cap") > Date.now() ? 0 : Number(hubExec(hub, "SELECT COALESCE(SUM(n),0) b FROM art")[0].b) || 0; if (used && used <= AT_CAP) arNextSet(hub, "cap", Date.now() + 12 * 3600e3); if (used > AT_CAP) { for (const r of hubExec(hub, "SELECT cc,k,y FROM art WHERE st=1 ORDER BY at LIMIT 40")) hubExec(hub, "DELETE FROM art WHERE cc=? AND k=? AND y=?", r.cc, r.k, r.y); return "yer açıldı"; }
@@ -22663,14 +22677,29 @@ function plClubIndex(hub) { if (!hub.plCl) { const M = new Map(); for (const [id
 const plClubId = (hub, r) => { const k = plClubSig(r[3] || r[2]); return r[3] === 0 ? null : plClubIndex(hub).get(k.q + "|" + k.w + "|" + k.g) || null; };
 // Maddede bizim kulübün satırı kapanmış ve güncel kulüp başka: [ad, takım kimliği, lig]
 function plMoved(hub, r, T) { const w = r.w; if (!w || !w.cc || T[0] === PL_WORLD) return null; const K = plClubKeys(T, null), own = (w.c || []).filter(x => plMine(K, x)); if (plSameClub(K, w.cc) || !own.length || own.some(x => !(x[1] > 0))) return null; const id = plClubId(hub, [0, 0, w.cc[0], w.cc[1]]) || []; return [w.cc[0], id[0], id[1]]; }
+// Kimliği bilinmeyen oyuncu (yalnız ad, kulüp, doğum tarihi) önce dolu kadrolarda aranır: o kulüpte bu adı taşıyan TEK oyuncu; doğum tarihi biliniyorsa o da tutmalıdır.
+// Eski sezondan açılan oyuncuda (year) bugünkü kulübe bakılmaz: kimliği plSeek kariyerinden doğrular, sonra aynı Wikidata kaydı kadrolarda aranır (plPidOf).
+function plFind(hub, q) {
+  const tk = plTok(q.name), hit = []; if (!q.team || tk.join("").length < 3 || q.year && Number(q.year) < Math.min(...stActiveYears())) return "";
+  for (const [id, T] of Object.entries(plPlan(hub).T)) {
+    if (T[0] === PL_WORLD || !T[7] || !plSameClub({ n: plClubSig(T[1]), l: [] }, [q.team, ""]) && !plSameClub(plClubKeys(T, null), [q.team, ""])) continue;
+    for (const [pid, r] of Object.entries(plOwn(hub, id))) { const like = Math.max(plLike(tk, r.n), r.w && r.w.t ? plLike(tk, r.w.t) : 0); if (like > 1 && !(q.born && r.b && plDays(q.born, r.b) > 1)) hit.push([like + (q.born && r.b ? 2 : 0), pid]); }
+  }
+  hit.sort((a, b) => b[0] - a[0]); return hit.length && (hit.length === 1 || hit[0][0] > hit[1][0]) ? hit[0][1] : "";
+}
+function plPidOf(hub, qid) { // kadrolar dolmaya devam ettiği için bulunamayan 5 gün sonra yeniden aranır
+  const db = plDb(hub), now = Date.now(), k = "p|" + qid, row = db("SELECT nxt,j FROM px WHERE k=?", k)[0]; if (row && row.nxt > now) { const p = stParse(row.j, ""); return p && plTeamOf(hub, p) ? p : ""; }
+  const hit = new Set(); for (const { team } of db("SELECT team FROM pw WHERE instr(j,?)>0", '"q":"' + qid + '"')) for (const [p, r] of Object.entries(plOwn(hub, team))) if (r.w && r.w.q === qid) hit.add(p); const pid = hit.size === 1 ? [...hit][0] : "";
+  db("INSERT INTO px(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, now, now + (pid ? 45 : 5) * 864e5, JSON.stringify(pid)); return pid;
+}
 async function plCard(hub, q) {
-  const pid = /^p_[A-Za-z0-9]+$/.test(q.pid || "") ? q.pid : /^\d+$/.test(q.tm || "") ? plTmIndex(hub)[q.tm] || "" : "", P = plPlan(hub); let team = pid ? plTeamOf(hub, pid) : ""; if (team) { const r = plRow(hub, team)[pid], T = P.T[team]; if (r) return { pid, r, o: r.w && r.w.c ? r.w.c.map(x => plClubId(hub, x)) : [], mv: T ? plMoved(hub, r, T) : null, t: T && T[0] !== PL_WORLD ? [team, T[1], T[0], T[2][0] === "?" ? "" : T[2]] : null }; }
-  const r = await plSeek(hub, q); return r ? { pid, r, o: r.w && r.w.c ? r.w.c.map(x => plClubId(hub, x)) : [], t: null } : null;
+  const pid = /^p_[A-Za-z0-9]+$/.test(q.pid || "") ? q.pid : (/^\d+$/.test(q.tm || "") ? plTmIndex(hub)[q.tm] || "" : "") || plFind(hub, q), P = plPlan(hub); let team = pid ? plTeamOf(hub, pid) : ""; if (team) { const r = plRow(hub, team)[pid], T = P.T[team]; if (r) return { pid, r, o: r.w && r.w.c ? r.w.c.map(x => plClubId(hub, x)) : [], mv: T ? plMoved(hub, r, T) : null, t: T && T[0] !== PL_WORLD ? [team, T[1], T[0], T[2][0] === "?" ? "" : T[2]] : null }; }
+  const r = await plSeek(hub, q), same = !pid && r && r.w && r.w.q ? plPidOf(hub, r.w.q) : ""; if (same) return plCard(hub, { pid: same }); return r ? { pid, r, o: r.w && r.w.c ? r.w.c.map(x => plClubId(hub, x)) : [], t: null } : null;
 }
 // Doluluk: lig → [oyuncu, fotoğraf, doğum tarihi, uyruk, kariyer, madde, eşleşmeyen]; full: seçilen ligin eşleşmeyen oyuncuları ve nedenleri
 function plStatus(hub, q) {
   const P = plPlan(hub), now = Date.now(), by = {}, T = Object.entries(P.T); let done = 0, land = 0; for (const [, t] of T) { const b = by[t[0]] || (by[t[0]] = [0, 0, 0, 0, 0, 0, 0, 0, 0]); b[7]++; if (!t[7]) continue; done++; b[8]++; if (t[5] > now) land++; t[7].forEach((v, i) => { b[i] += v; }); }
-  const out = { clubs: T.length, read: done, lands: land, articles: T.filter(([, t]) => t[2]).length, errors: T.filter(([, t]) => t[6]).length, leagues: by, opened: plDb(hub)("SELECT COUNT(*) AS n FROM px")[0].n, next: Math.min(P.at || now, ...T.map(([, t]) => t[4])) };
+  const out = { clubs: T.length, read: done, lands: land, articles: T.filter(([, t]) => t[2]).length, errors: T.filter(([, t]) => t[6]).length, leagues: by, opened: plDb(hub)("SELECT COUNT(*) AS n FROM px WHERE k NOT LIKE 'a|%' AND k NOT LIKE 'p|%'")[0].n, next: Math.min(P.at || now, ...T.map(([, t]) => t[4])) };
   if (q.code) out.miss = T.filter(([, t]) => t[0] === q.code).flatMap(([id, t]) => Object.entries(plOwn(hub, id)).filter(([, r]) => !r.w).map(([pid, r]) => [pid, r.n, t[1], r.b || "", ...(r.x || [])])); if (q.code) out.teams = T.filter(([, t]) => t[0] === q.code).map(([id, t]) => [id, ...t.slice(1, 7), ...(t[7] || [])]); return out;
 }
 // Bir seferde en çok 40 oyuncunun doğrulanmış görselleri: kimlik → [PitchAPI anahtarı, Commons dosyası]
@@ -22750,7 +22779,7 @@ function ipWho(hub, q) {
 }
 const ipRate = S => { const l = Object.entries(S.D).filter(([d]) => d !== new Date().toISOString().slice(0, 10)).map(x => x[1]); return l.length ? Math.max(20, ...l) : 46; }; // tam günlerin en yükseği: ilk (yarım) gün tahmini bozmasın
 // Kalan istek: okunmamış kulüp başına 1 kadro + 20 oyuncuya 1 geçmiş isteği
-function ipDays(hub, upto) { const S = ipState(hub); let n = 0; for (const [id, t] of ipOrder(hub)) { const x = S.T[id]; if (!x || x[0] === IP_NEW) n += 1 + ((t[7] || [])[0] || 25) / IP_ASK; else if (x[0] === IP_ASKING) n += x[3] / IP_ASK; if (id === upto) break; } return Math.ceil(n / ipRate(S)); }
+function ipDays(hub, upto) { const S = ipState(hub); let n = 0; for (const [id, t] of ipOrder(hub)) { const x = S.T[id]; if (!x || x[0] === IP_NEW) n += 1 + ((t[7] || [])[0] || 25) / IP_ASK; else if (x[0] === IP_ASKING) n += x[3] / IP_ASK; if (id === upto) break; } if (!upto) n += Object.values(plPlan(hub).T).filter(t => t[0] !== PL_WORLD && !t[7]).length * (1 + 25 / IP_ASK); return Math.ceil(n / ipRate(S)); }
 function ipStat(hub) {
   const S = ipState(hub), P = plPlan(hub), by = {}, sum = [0, 0, 0, 0, 0, 0], fails = []; for (const [id, t] of Object.entries(P.T)) { if (t[0] === PL_WORLD) continue; const x = S.T[id] || [IP_NEW, 0, 0, 0, 0, 0, 0, ""], b = by[t[0]] || (by[t[0]] = [0, 0, 0, 0, 0, 0]), v = [1, x[0] === IP_DONE ? 1 : 0, (t[7] || [])[0] || 0, x[4] - x[3], x[5], x[6]]; v.forEach((n, i) => { b[i] += n; sum[i] += n; }); if (x[0] === IP_FAIL) fails.push([t[0], t[1], x[7]]); }
   return { columns: ["kulüp", "tamamlanan", "oyuncu", "geçmişi sorgulanan", "sakatlık kaydı olan", "kaynakta eşleşmeyen"], total: sum, leagues: by, fails: fails.slice(0, 60), requests: S.D, perDay: Math.round(ipRate(S)), daysLeft: ipDays(hub, ""), season: S.y, waitUntil: S.at > Date.now() ? new Date(S.at).toISOString() : "" };
@@ -22764,7 +22793,7 @@ async function plOp(hub, env, q) {
 // rows: kariyer satırları [ad, madde, ilk yıl, son yıl, kiralık]; who: [ad, İngilizce madde, Türkçe madde]. Transfer yalnız aynı kulübün o yılki listesinde aynı oyuncu varsa ve türü (kiralık / kesin) uyuyorsa bağlanır.
 function atPlayer(hub, q) {
   atDb(hub); atMoveDb(hub); const [n, t, tr] = q.who || [], K = r => r[1] === 0 ? null : atClubAt(hub, "", (q.tr ? "tr:" : "") + (r[1] || r[0])) || (q.tr ? null : null), L = (q.rows || []).slice(0, 60), C = L.map(K), logo = c => c ? atArt(arClubs(hub, c[0]).get(c[1])) : "";
-  const me = r => r[2] !== 0 && (t && (r[2] || r[1]) === t || tr && r[2] === "tr:" + tr) || plLike(r[1], n) === 3 && (r[2] === 0 || !t || /^tr:/.test(r[2]) || (r[2] || r[1]).replace(/\s*\([^)]*\)$/, "") === t.replace(/\s*\([^)]*\)$/, "") && !/\(/.test(t + r[2])), lists = new Map();
+  const me = r => r[2] !== 0 && (t && (r[2] || r[1]).replace(/^tr:/, "") === t || tr && r[2] === "tr:" + tr) || plLike(r[1], n) === 3 && (r[2] === 0 || !t || /^tr:/.test(r[2]) || (r[2] || r[1]).replace(/\s*\([^)]*\)$/, "") === t.replace(/\s*\([^)]*\)$/, "") && !/\(/.test(t + r[2])), lists = new Map();
   const list = (c, y) => { const id = c.join("|") + "|" + y; if (!lists.has(id)) { const out = []; for (const x of hubExec(hub, "SELECT pid,j FROM atm WHERE cc=? AND y=? AND k=?", c[0], y, c[1])) for (const r of stParse(x.j, { r: [] }).r || []) out.push([r, x.pid]); if (!out.length) { const a = atGet(hub, c[0], c[1], y); if (a && a.st === 1) for (const r of (stParse(a.j, {}) || {}).tr || []) out.push([r, "s"]); } lists.set(id, out); } return lists.get(id); };
   const find = (c, dir, y, loan) => { if (!c || !y) return null; for (const s of [y, y - 1]) { const l = list(c, s).filter(([r]) => r[0] === dir && me(r) && r[7] !== "d" && (r[7] === "k") === !!loan).map(([r]) => r); if (l.length) return l.sort((a, b) => (b[8] ? 1 : 0) - (a[8] ? 1 : 0) || (b[6] || "").length - (a[6] || "").length)[0].concat([s]); } return null; };
   let home = null; const moves = L.map((r, i) => { const a = C[i], from = home, hit = find(a, 1, r[2], r[4]) || find(from, 0, r[2], r[4]); if (!r[4]) home = a; return hit ? [hit[6] || "", hit[7] || "", hit[8] || 0, hit[9] || "", hit[hit.length - 1]] : 0; });
@@ -22785,7 +22814,7 @@ async function playerCard(env, q) {
   const a = JSON.parse((await boardAsk(env, PL_OBJ, { op: "card", ...q, seek: 1 }, 28e3)).text || "null"), r = a && a.r; if (!r) return { available: false }; const w = r.w || {}, c = w.c || [], y = w.y || [], inTr = !w.t && !!w.tr; let X = {};
   if (c.length || a.t) try { X = JSON.parse((await boardAsk(env, AR_OBJ, { op: "player", tr: inTr, rows: c.map(x => [x[2], x[3], x[0], x[1], x[6] || 0]), youth: y.map(x => [x[2], x[3]]), ...(a.t ? { club: [a.t[1], a.t[3]] } : {}), who: [r.n, w.t || "", w.tr || ""] }, 9000)).text || "{}"); } catch (_) {}
   const bp = arText(w.bp || "").split(",").map(x => x.trim()).filter(Boolean), land = bp.length ? atNation(bp[bp.length - 1]) : "", art = w.t ? ["en", w.t] : w.tr ? ["tr", w.tr] : null;
-  return { available: true, pid: a.pid || "", name: r.n, verified: w.v || "", ...(r.w || !r.x ? {} : { missing: r.x[0] }),
+  return { available: true, pid: a.pid || "", tm: r.tm || "", name: r.n, verified: w.v || "", ...(r.w || !r.x ? {} : { missing: r.x[0] }),
     bio: plPack({ born: r.b, bornSource: r.b ? w.wd && r.bs === "w" ? "Wikidata" : PL_BS[r.bs] || "" : "", birthPlace: land ? [...bp.slice(0, -1), land].join(", ") : bp.join(", "), height: r.h, heightSource: r.h ? r.hs === "e" ? "ESPN" : w.wd ? "Wikidata" : "Wikipedia" : "", foot: w.f, nation: r.na || atNation(r.pc || "") || ((w.n || []).length ? plLevel(w.n[w.n.length - 1][2])[0] : ""), positions: w.ps, position: r.po, group: r.pp, number: r.no, fullName: w.fn }),
     // Oyuncu son maçından sonra kulüp değiştirdiyse (maddede bizim kulübün satırı bitmiş, güncel kulüp başka) maddedeki güncel kulüp de yazılır.
     club: a.t ? { id: a.t[0], name: a.t[1], code: a.t[2], league: (META[a.t[2]] || [])[2] || "", logo: plLogo(X.club), lastMatch: r.l || "" } : w.cc ? { name: w.cc[0] } : null, ...(a.mv ? { movedTo: { name: a.mv[0], id: a.mv[1] || "", code: a.mv[2] || "", source: "Wikipedia", date: w.u || w.r || "" } } : {}),
@@ -22797,7 +22826,7 @@ async function playerCard(env, q) {
 // Maç deposundaki beş sezonun toplamları (lig lig). Bilinmeyen değer yazılmaz.
 async function playerSeasons(env, pid) {
   const top = Math.max(...stActiveYears()), ys = Array.from({ length: 5 }, (_, i) => top - i), got = await Promise.all(ys.map(y => storeCall(env, y, { op: "career", pid }, 12e3).then(r => [y, r || []], () => [y, null]))), rows = [];
-  for (const [y, l] of got) for (const r of l || []) { const v = r.totals || {}, wide = /^uefa\.|^afc\.|^caf\.|^conmebol\.|^concacaf\./.test(r.code), nat = /^fifa\./.test(r.code); rows.push({ season: y, code: r.code, league: (META[r.code] || [])[2] || r.code, kind: nat ? "milli" : wide ? "kita" : "lig", teams: r.teams, apps: r.apps, starts: r.starts, last: r.last, minutes: v.min ?? null, goals: v.g ?? null, assists: v.a ?? null, yellow: v.y ?? null, red: v.r ?? null, xg: v.xg ?? null, xa: v.xa ?? null, rating: r.rating, ratingMatches: r.ratingMatches, official: r.ratingOfficial, cleanSheets: r.cleanSheets, conceded: v.gc ?? null, saves: v.sv ?? null }); }
+  for (const [y, l] of got) for (const r of l || []) { const v = r.totals || {}, wide = /^uefa\.|^afc\.|^caf\.|^conmebol\.|^concacaf\./.test(r.code), nat = /^fifa\./.test(r.code); rows.push({ season: y, code: r.code, league: (META[r.code] || [])[2] || r.code, kind: nat ? "milli" : wide ? "kita" : "lig", teams: r.teams, apps: r.apps, starts: r.starts, last: r.last, minutes: v.min ?? null, goals: v.g ?? null, assists: v.a ?? null, yellow: v.y ?? null, red: v.r ?? null, xg: v.xg ?? null, xa: v.xa ?? null, rating: r.rating, ratingMatches: r.ratingMatches, official: r.ratingOfficial, cleanSheets: r.cleanSheets, conceded: v.gc ?? null, saves: v.sv ?? null, pos: r.pos || {} }); }
   return { available: rows.length > 0, pid, rows, partial: got.some(([, l]) => l === null), years: ys, source: "PitchAPI maç verisi (SkorHane deposu)" };
 }
 async function playerArticle(env, q) {
@@ -22818,6 +22847,14 @@ async function playerPhotoList(env, items) {
   for (const x of items) { const g = got[x.pid]; if (g && (g[0] || g[1])) photos[key(x)] = g[0] ? { name: x.name, photo: stImg(g[0]), page: "" } : { name: x.name, photo: wdImage(g[1], 240), page: wdCommonsPage(g[1]) }; else rest.push(x); }
   const more = rest.length ? await wikimediaPlayerPhotosCached(env, rest) : { body: { photos: {}, checked: 0, asked: 0 }, state: "HIT", left: 3600e3 };
   return { ...more, body: { ...more.body, asked: items.length, checked: (more.body.checked || 0) + Object.keys(photos).length, photos: { ...more.body.photos, ...photos } } };
+}
+// Oyuncu ekranının üç parçası. Her biri kendi süresince saklanır; ekran üçünü tek istekte alır (ayrı uçlar da aynı kaydı kullanır).
+const plCardPart = (env, a) => cached("player-card:v2:" + [a.pid || a.tm || pitchNorm(a.name), a.pid ? "" : a.born || pitchNorm(a.team) + ":" + a.year].join(":"), async () => { const b = await playerCard(env, a); return { body: b, ttl: b.available ? 1800 : 300 }; });
+const plSeasonPart = (env, pid) => cached("player-seasons:v2:" + pid, async () => { const b = await playerSeasons(env, pid); return { body: b, ttl: b.partial ? 60 : 1800 }; });
+const plPeerPart = (env, pid) => cached("player-peer:v1:" + pid, async () => { const ys = [...new Set(stActiveYears())].sort((a, b) => b - a); let out = null, lost = false; for (const y of [...ys, ys[ys.length - 1] - 1]) { const r = await storeCall(env, y, { op: "peer", pid }, 12e3).catch(() => { lost = true; return null; }); if (r && r.available) { out = r; break; } out = out || r; } return { body: out || { available: false, reason: lost ? "wait" : "empty" }, ttl: lost ? 30 : out && out.available ? 1800 : 600 }; });
+async function playerScreen(env, a) {
+  const lost = { body: null, left: 20e3 }, side = pid => Promise.all([plSeasonPart(env, pid).catch(() => lost), plPeerPart(env, pid).catch(() => lost)]), early = a.pid ? side(a.pid) : null, card = await plCardPart(env, a).catch(() => lost), c = card.body && card.body.available ? card.body : null, pid = a.pid || c && c.pid || "", [se, pe] = await (early || (pid ? side(pid) : [null, null])), all = [card, se, pe].filter(Boolean);
+  return { body: { pid, card: c, seasons: se && se.body && se.body.available ? se.body : null, peer: pe && pe.body && pe.body.available ? pe.body : null, ...(all.includes(lost) || pe && pe.body && pe.body.reason === "wait" || se && se.body && se.body.partial ? { partial: true } : {}) }, state: all.every(x => /HIT/.test(x.state || "")) ? "HIT" : "MISS", left: Math.min(...all.map(x => Number(x.left) || 0)) };
 }
 const plQuery = q => { const s = (k, n) => String(q.get(k) || "").trim().slice(0, n), y = Number(s("year", 4)); return { pid: /^p_[A-Za-z0-9]{1,20}$/.test(s("pid", 24)) ? s("pid", 24) : "", tm: s("tm", 20).replace(/\D/g, ""), name: s("name", 80), team: s("team", 80), code: s("code", 40), born: /^\d{4}-\d\d-\d\d$/.test(s("born", 10)) ? s("born", 10) : "", year: y > 1900 && y < 2100 ? y : 0 }; };
 // PLAYER-END
@@ -23184,10 +23221,13 @@ const WORKER_DEF = {
         res=await cachedPersist(env,"player-wiki-bio:v4:"+pitchNorm(name)+":"+born,async()=>{const b=await wikidataPlayerBio(name,born);return {body:b,ttl:b.matched?604800:b.reason==="no-born"?1:21600};});
       } else if (p === "/player-card") { // madde 17: 77 ligdeki her oyuncunun bilgileri, kariyeri, millî takımları, transferleri
         const a = plQuery(q); if (!a.pid && !a.tm && !a.name) return json({ error: "Oyuncu kimliği ya da adı gerekli." }, 400);
-        res = await cached("player-card:v1:" + [a.pid || a.tm || pitchNorm(a.name), a.pid ? "" : a.born || pitchNorm(a.team) + ":" + a.year].join(":"), async () => { const b = await playerCard(env, a); return { body: b, ttl: b.available ? 1800 : 300 }; });
+        res = await plCardPart(env, a);
+      } else if (p === "/player-screen") { // oyuncu ekranı: bilgiler + beş sezon + aynı mevkidekilerle karşılaştırma tek istekte
+        const a = plQuery(q); if (!a.pid && !a.tm && !a.name) return json({ error: "Oyuncu kimliği ya da adı gerekli." }, 400);
+        res = await playerScreen(env, a);
       } else if (p === "/player-seasons") {
         const pid = plQuery(q).pid; if (!pid) return json({ error: "Oyuncu kimliği gerekli." }, 400);
-        res = await cached("player-seasons:v1:" + pid, async () => { const b = await playerSeasons(env, pid); return { body: b, ttl: b.partial ? 60 : 1800 }; });
+        res = await plSeasonPart(env, pid);
       } else if (p === "/player-article") {
         const a = plQuery(q); if (!a.pid && !a.tm && !a.name) return json({ error: "Oyuncu kimliği ya da adı gerekli." }, 400);
         res = await cached("player-article:v1:" + [a.pid || a.tm || pitchNorm(a.name), a.pid ? "" : a.born || pitchNorm(a.team) + ":" + a.year].join(":"), async () => { const b = await playerArticle(env, a); return { body: b, ttl: b.available ? 21600 : b.wait ? 60 : 3600 }; });
@@ -23253,7 +23293,7 @@ const WORKER_DEF = {
         const tmId = String(q.get("tm") || "").replace(/\D/g, ""), peerId = plQuery(q).pid;
         if (!tmId && !peerId) return json({ error: "Oyuncu kimliği gerekli." }, 400);
         const pos = String(q.get("pos") || "").trim().slice(0, 40);
-        if (peerId) res = await cached("player-peer:v1:" + peerId, async () => { const ys = [...new Set(stActiveYears())].sort((a, b) => b - a); let out = null, lost = false; for (const y of [...ys, ys[ys.length - 1] - 1]) { const r = await storeCall(env, y, { op: "peer", pid: peerId }, 12e3).catch(() => { lost = true; return null; }); if (r && r.available) { out = r; break; } out = out || r; } return { body: out || { available: false, reason: "empty" }, ttl: out && out.available ? 1800 : lost ? 30 : 600 }; });
+        if (peerId) res = await plPeerPart(env, peerId);
         else res = await cached("player-peer-profile:v2:" + tmId + ":" + pos, async () => {
           // Mevki Supabase'te yoksa (R2 oyuncuları) istemcinin bildiği mevki kullanılır (iki argümanlı fonksiyon).
           const out = pos ? await profileDbRpc(env, "sk_player_peer_profile_tm", { p_tm_id: tmId, p_position: pos }) : await profileDbRpc(env, "sk_player_peer_profile_tm", { p_tm_id: tmId });

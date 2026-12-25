@@ -103,12 +103,20 @@ class PlayerBookTests(unittest.TestCase):
         self.assertEqual((self.r["articleCost"], self.r["noArticle"]["available"]), ([1, 0], False))
         s = self.r["seasons"]
         self.assertEqual([(x["season"], x["code"], x["kind"], x["apps"], x["goals"], x["assists"], x["minutes"]) for x in s["rows"]], [(2026, "tur.1", "lig", 14, 9, None, 1100), (2026, "fifa.world", "milli", 1, 0, None, None), (2023, "uefa.champions", "kita", 6, None, None, None)])
-        self.assertEqual(self.r["bad"], [400, 400])
+        self.assertEqual([x["pos"] for x in s["rows"]], [{"CF": 12, "LW": 2}, {}, {}])   # oynadığı mevkiler (maç sayısıyla)
+        self.assertEqual(self.r["bad"], [400, 400, 400])
         p = self.r["photos"]
         self.assertEqual((sorted(p["photos"]), p["checked"], p["asked"]), (["hic bulunmayan|kasimpasa", "maddesiz oyuncu|kasimpasa", "mauro icardi|galatasaray"], 3, 3))
         h = self.r["honours"]
         self.assertEqual([(t["title"], t["team"], t["season"], t["count"], t["type"]) for t in h["trophies"]], [("Ligue 1", "Paris Saint-Germain", "2019–20, 2021–22", 2, ""), ("Süper Lig", "Galatasaray", "2022–23", 1, ""), ("Capocannoniere", "", "2014–15", 1, "Bireysel ödül")])
         self.assertEqual((h["verifiedBy"], self.r["noHonours"][:2]), ("doğum tarihi", [False, 0]))
+
+    def test_screen_answers_everything_in_one_request(self):
+        s = self.r["screen"]
+        self.assertEqual((s["same"], s["keys"]), ([True, True, True], ["pid", "card", "seasons", "peer"]))   # ayrı uçlarla aynı veri
+        self.assertEqual(s["byName"], ["p_kadro", True, 3, True])                # kimlik yalnız addan biliniyorsa karttan bulunur, sezonlar yine gelir
+        self.assertEqual((s["byTm"], s["gone"], s["none"]), (["p_aktar", "777"], ["", "Eski Yıldız", None, None], ["p_hicyok", None, None, None]))
+        self.assertEqual(s["down"], [True, True, None, True, "public, max-age=30"])   # bir parça düşerse ötekiler gösterilir, eksik yanıt uzun saklanmaz
 
     def test_same_match_from_two_sources_is_one_row(self):
         # Canlıdaki hata (Franculino, 25 Ara): "Rizespor" ile "Caykur Rizespor" ayrı maç sayılıyor, 8 maçın golleri iki kez yazılıyordu

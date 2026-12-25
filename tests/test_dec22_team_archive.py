@@ -175,6 +175,15 @@ class TransferListTests(unittest.TestCase):
         self.assertEqual((self.o["first"]["found"], self.o["net"]), (True, {"index": 2, "titles": 1}))
         self.assertIn("max-age=600", self.o["keep"][0])                       # listesi henüz birleşmemiş yanıt saatlerce saklanmaz
 
+    def test_five_seasons_are_read_in_the_background_for_player_profiles(self):
+        # Madde 17: oyuncu ekranındaki tarih ve bedel kulüplerin liste sayfalarından gelir; sayfalar kimse kulübü açmadan, ülke ülke ve bir kez okunur
+        mv = self.o["mv"]
+        self.assertEqual(mv["paused"], ["do-row-write", ""])                   # günün yazma payı dolmuşsa hiç istek gitmez
+        self.assertEqual(mv["log"], ["eng:2025 hazır", "eng:2024 hazır", "tur:2023 hazır", "eng:2023 hazır", "tur:2022 hazır", "eng:2022 hazır", ""])   # yeniden eskiye; çalışma başına tek ülke sezonu
+        self.assertEqual((mv["again"], mv["quiet"], mv["left"]), ([""], 0, [0, 0, 0, 0, 0]))   # okunan sezon için yeniden istek yok
+        self.assertEqual(mv["week"], ["tur:2026 hazır", "eng:2026 hazır"])       # süren sezonun listeleri haftalık yenilenir, eskiler yenilenmez
+        self.assertEqual(mv["status"], [2, True, True, True])
+
     def test_leftovers_of_last_year_are_not_shown(self):
         # İngilizce 2026 yaz sayfası 2025'ten kopyalanmış: Onuachu, Sané, Muslera… geçen yılın transferi.
         shown = {r[1] for t in ("tra", "gal", "sam", "goz") for r in self.o[t]["tr"]}
