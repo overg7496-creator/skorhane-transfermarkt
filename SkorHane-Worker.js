@@ -7180,60 +7180,18 @@ function wikiNationalRows(html) {
   }
   return [];
 }
-function wikiManagerRows(html) {
-  for (const tm of html.matchAll(/<table[\s\S]*?<\/table>/g)) {
-    const t = tm[0];
-    if (!/Team|Tak[ıi]m/i.test(t) || !/From|Ba[şs]lang/i.test(t) || !/\bW\b|Won|Galibiyet/i.test(t)) continue;
-    const grid = wikiGrid(t);
-    const hi = grid.findIndex((r) => r.some((x) => /^(Team|Tak[ıi]m)$/i.test(x)) && r.some((x) => /^From$/i.test(x)));
-    if (hi < 0) continue;
-    const h0 = grid[hi], h1 = grid[hi + 1] && grid[hi + 1].length === h0.length && !/\d{4}/.test(grid[hi + 1].join("")) ? grid[hi + 1] : [];
-    const col = (re) => { let i = h1.findIndex((x) => re.test(x)); if (i < 0) i = h0.findIndex((x) => re.test(x)); return i; };
-    const ti = h0.findIndex((x) => /^(Team|Tak[ıi]m)$/i.test(x)), fi = h0.findIndex((x) => /^From$/i.test(x)), toi = h0.findIndex((x) => /^To$/i.test(x));
-    const pi = col(/^(P|G|Pld|M)$/), wi = col(/^W$/), di = col(/^D$/), li = col(/^L$/);
-    if (pi < 0 || wi < 0) continue;
-    const out = [];
-    for (const r of grid.slice(hi + 1)) {
-      if (r.length !== h0.length || !/\d{4}/.test((r[fi] || "") + (r[toi] || "")) ) continue;
-      if (TOTAL_RE.test(r[ti] || "")) continue;
-      out.push({ "Takım": r[ti] || "", "Dönem": (r[fi] || "").replace(/^.*?(\d{4}).*$/, "$1") + " – " + ((r[toi] || "").match(/\d{4}/) ? (r[toi] || "").replace(/^.*?(\d{4}).*$/, "$1") : "Devam"), "O": r[pi] || "", "G": r[wi] || "", "B": di >= 0 ? r[di] || "" : "", "M": li >= 0 ? r[li] || "" : "" });
-    }
-    if (out.length) return out;
-  }
-  return [];
-}
-// Wikipedia bilgi kutusundan: doğum tarihi, şu anki takım, mevki, boy
-async function wikiInfobox(title) {
-  const j = await getJSON(WIKI + "action=parse&redirects=1&prop=wikitext&section=0&page=" + encodeURIComponent(title.replace(/ /g, "_")), 2);
-  const wt = String((j.parse && j.parse.wikitext && (j.parse.wikitext["*"] || j.parse.wikitext)) || "");
-  const field = (n) => { const m = wt.match(new RegExp("^\\s*\\|\\s*" + n + "\\s*=\\s*(.*)$", "mi")); return m ? m[1] : ""; };
-  const clean = (v) => String(v).replace(/<ref[\s\S]*?(<\/ref>|\/>)/g, "").replace(/\{\{[^}]*\}\}/g, "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/<[^>]+>/g, "").replace(/'{2,}/g, "").trim();
-  const bio = {};
-  const bd = field("birth_date");
-  let m = bd.match(/(\d{4})\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})/);
-  if (m) Object.assign(bio, dateBio(m[1] + "-" + String(m[2]).padStart(2, "0") + "-" + String(m[3]).padStart(2, "0")));
-  else if ((m = bd.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/)) && EN_MONTHS.indexOf(m[2].toLowerCase()) >= 0) { const mo = EN_MONTHS.indexOf(m[2].toLowerCase()) + 1; Object.assign(bio, dateBio(m[3] + "-" + String(mo).padStart(2, "0") + "-" + String(m[1]).padStart(2, "0"))); }
-  const club = clean(field("currentclub"));
-  if (club) bio["Şu Anki Takım"] = club;
-  const pos = clean(field("position"));
-  if (pos) bio["Mevki"] = pos;
-  const ht = field("height").match(/m\s*=\s*([\d.]+)/) || field("height").match(/([\d.]+)\s*m/);
-  if (ht) bio["Boy"] = ht[1].replace(".", ",") + " m";
-  return bio;
-}
 const TRWIKI = "https://tr.wikipedia.org/w/api.php?format=json&origin=*&";
 async function wikiSections(title, lang, re, kind) {
   const W = lang === "tr" ? TRWIKI : WIKI;
   const base = W + "action=parse&redirects=1&page=" + encodeURIComponent(title.replace(/ /g, "_"));
   const sj = await getJSON(base + "&prop=sections", 2);
   const secs = ((sj.parse && sj.parse.sections) || []).filter((x) => re.test(x.line));
-  const out = { club: [], national: [], manager: [] };
+  const out = { club: [], national: [] };
   let tries = 0;
   for (const sec of secs.slice(0, 8)) {
     if (tries++ >= 8) break;
     const hj = await getJSON(base + "&prop=text&disableeditsection=1&section=" + sec.index, 2);
     const html = String((hj.parse && hj.parse.text && (hj.parse.text["*"] || hj.parse.text)) || "");
-    if (kind === "manager") { const r = wikiManagerRows(html); if (r.length) { out.manager = r; break; } continue; }
     if (!out.club.length) out.club = wikiTableRows(html);
     if (!out.national.length) out.national = wikiNationalRows(html);
     if (out.club.length && out.national.length) break;
@@ -7328,30 +7286,11 @@ async function wikiHonours(title, lang = "en") {
     return { body: { available: groups.length > 0, groups, source: "Wikipedia", title, url: "https://" + (tr ? "tr" : "en") + ".wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_")) }, ttl: 604800 };
   })).body;
 }
-async function wikiManagerStats(title, lang) {
-  return (await wikiSections(title, lang || "en", /manage|coach|statistic|record|teknik|antren/i, "manager")).manager;
-}
-async function wikiTrTitle(title) {
-  const j = await getJSON(WIKI + "action=query&prop=langlinks&lllang=tr&redirects=1&titles=" + encodeURIComponent(title), 2);
-  const pg = Object.values((j.query && j.query.pages) || {})[0] || {};
-  const ll = pg.langlinks && pg.langlinks[0];
-  return ll ? ll["*"] || ll.title || "" : "";
-}
 const wikiTitle = async (name) => (await cached("wt:" + nkp(name), async () => {
   const r = await wikiSearch(name);
   const target = nkp(name), m = r.find((x) => nkp(x.name) === target || nkp(x.wiki) === target) || (r.length === 1 ? r[0] : null);
   return { body: { t: m ? m.wiki : "" }, ttl: m ? 21600 : 60 };
 })).body.t;
-async function wikiTrAbout(title) {
-  const t = await wikiTrTitle(title);
-  if (!t) return "";
-  const r = await getJSON("https://tr.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(t.replace(/ /g, "_")), 2);
-  return r.extract || "";
-}
-async function wikiPlayer(title) {
-  const j = await getJSON("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title.replace(/ /g, "_")), 2);
-  return { photo: (j.originalimage && j.originalimage.source) || (j.thumbnail && j.thumbnail.source) || "", about: j.extract || "", desc: j.description || "" };
-}
 async function tsdbTeamSearch(q) {
   const j = await getJSON(TSDB + "searchteams.php?t=" + encodeURIComponent(q.replace(/\s+/g, "_")));
   return (j.teams || []).filter((x) => /soccer|football/i.test(x.strSport || "Soccer")).slice(0, 10).map((x) => ({ name: x.strTeam || "", tsdb: String(x.idTeam || ""), team: [x.strLeague, x.strCountry].filter(Boolean).join(" · "), logo: x.strBadge || x.strLogo || "" })).filter((x) => x.name);
@@ -7611,40 +7550,6 @@ async function commonsLeagueLogoSearch(name, country = "") {
   } catch (_) { return []; }
 }
 
-async function apiFootballCoachSearch(env, query) {
-  const term = String(query || "").trim().slice(0, 80);
-  if (!apiFootballKey(env) || term.length < 3) return [];
-  const data = await cached("af-coach-search:v1:" + nkp(term), async () => ({ body: await apiFootballJSON(env, "/coachs", { search: term }), ttl: 86400 }));
-  return (data.body.response || []).map(x => x.coach || x).filter(x => x && x.id && x.name)
-    .map(x => ({ name: x.name, af: String(x.id), team: x.team && x.team.name || "", logo: x.photo || "https://media.api-sports.io/football/coachs/" + x.id + ".png", role: "coach" }));
-}
-async function apiFootballCoachCareer(env, name, knownCoachId = "") {
-  if (!apiFootballKey(env) || (!knownCoachId && String(name || "").trim().length < 3)) return null;
-  const key = knownCoachId || nkp(name);
-  const data = await cached("af-coach-career:v1:" + key, async () => ({
-    body: await apiFootballJSON(env, "/coachs", knownCoachId ? { id: String(knownCoachId) } : { search: String(name).trim() }), ttl: 86400,
-  }));
-  const coaches = (data.body.response || []).map(x => x.coach || x).filter(x => x && x.id);
-  let coach = knownCoachId ? coaches.find(x => String(x.id) === String(knownCoachId)) : null;
-  const exact = coaches.filter(x => nkp(x.name || [x.firstname, x.lastname].filter(Boolean).join(" ")) === nkp(name));
-  if (!coach && exact.length === 1) coach = exact[0];
-  if (!coach && !knownCoachId && coaches.length === 1) coach = coaches[0];
-  if (!coach) return null;
-  const career = (coach.career || []).map(c => {
-    const team = c.team || c.club || {};
-    const teamName = team.name || c.teamName || c.name || "";
-    if (!teamName) return null;
-    const start = String(c.start || c.from || c.startDate || "").slice(0, 10);
-    const end = String(c.end || c.to || c.endDate || "").slice(0, 10);
-    const sy = (start.match(/(?:19|20)\d{2}/) || [])[0] || "";
-    const ey = (end.match(/(?:19|20)\d{2}/) || [])[0] || "Devam";
-    return { "Takım": teamName, "Dönem": (sy || "—") + " – " + ey, "O": null, "G": null, "B": null, "M": null,
-      teamAfId: team.id == null ? "" : String(team.id), logo: team.logo || "", careerOnly: true, careerOrder: Date.parse(start) || 0 };
-  }).filter(Boolean).sort((a,b)=>(Number(b.careerOrder)||0)-(Number(a.careerOrder)||0));
-  const birth = coach.birth && (coach.birth.date || coach.birth) || "";
-  return { coach, career, photo: coach.photo || (coach.id ? "https://media.api-sports.io/football/coachs/" + coach.id + ".png" : ""),
-    bio: { ...dateBio(birth), "Yaş": coach.age || "", "Uyruk": coach.nationality || "", "Şu Anki Takım": coach.team && coach.team.name || "" } };
-}
 // Arama sağlayıcısı sonucu isolate belleğinde paylaşılır: hızlı geçiş ile hemen ardından gelen tam geçiş aynı ESPN /
 // TheSportsDB çağrısını iki kez yapmaz. Boş sonuç kısa (2 dk), dolu sonuç 30 dk tutulur; hata önbelleğe yazılmaz.
 async function searchProviderMemo(name, term, f) {
@@ -10691,8 +10596,8 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
   const wantInfo = part !== "stats", wantStats = part !== "info";
   let ss = null;
   const tasks = [];
-  const title = async () => wikiT || (name ? await cached("wt2:" + role + ":" + nkp(name), async () => { const r = await wikiSearch(name, coach ? "coach" : "player"); const target=nkp(name); const exact=r.filter(x => nkp(x.name) === target || nkp(x.wiki) === target); const m = exact.length === 1 ? exact[0] : (r.length===1?r[0]:null); return { body: { t: m ? m.wiki : "" }, ttl: m ? 21600 : 60 }; }).then((c) => c.body.t) : "");
-  if (coach && apiFootballKey(env)) tasks.push((async () => { try { out.afCoach = await apiFootballCoachCareer(env, name, afId); st.api_football_coach = out.afCoach && out.afCoach.career.length ? "ok " + out.afCoach.career.length + " takım" : "kariyer verisi yok"; } catch (e) { st.api_football_coach = "hata: " + (e.message || e); } })());
+  // Teknik direktör (26 Ara): kimlik, görevler ve maç sayıları /coach kartından; tanıtım yazısı ve başarılar kartın bulduğu maddeden okunur. Kart kişiyi doğrulayamadıysa aynı adlı başka birinin maddesi açılmaz.
+  const card = coach ? await coachCardPart(env, { name, team: teamHint, code: pitchCode, tid: "", t: wikiT, lang: "en" }).then(r => { const b = r.body || {}; st.wikipedia = b.available ? "ok" : b.wait ? "hata: Wikipedia dinleniyor (HTTP 429)" : b.missing || "bulunamadı"; return b.available ? b : null; }, e => { st.wikipedia = "hata: " + (e && e.message || e); return null; }) : null;
   if (wantInfo && !coach) {
     // İlk profil cevabı yalnızca Supabase'teki hafif oyuncu özetini okur.
     // Harici Wikipedia/SportScore istekleri profil açılışını bekletmez.
@@ -10716,28 +10621,20 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
       }
     })());
   }
-  if (wantInfo && coach) tasks.push((async () => {
-    try {
-      const t = await title();
-      if (!t) { st.wikipedia = "bulunamadı"; return; }
-      const [w, tr] = await Promise.allSettled([wikiPlayer(t), wikiTrAbout(t)]);
-      if (w.status === "fulfilled") { out.wk = w.value; st.wikipedia = "ok"; } else st.wikipedia = "hata: " + (w.reason && w.reason.message);
-      out.trAbout = tr.status === "fulfilled" ? tr.value : "";
-      try { out.wbio = await wikiInfobox(t); st.wikipedia_profil = Object.keys(out.wbio).length ? "ok" : "bilgi kutusu boş"; } catch (e) { st.wikipedia_profil = "hata: " + (e.message || e); }
-      try { out.honours = await wikiHonours(t); st.wikipedia_basarilar = out.honours.available ? "ok " + out.honours.groups.length : "bölüm yok"; } catch (e) { st.wikipedia_basarilar = "hata: " + (e.message || e); }
-    } catch (e) { st.wikipedia = "hata: " + (e.message || e); }
-  })());
-  if (wantStats && coach) {
-    tasks.push((async () => {
-      try {
-        const t = await title();
-        if (!t) return;
-        let rows = await wikiManagerStats(t, "en");
-        if (!rows.length) { const tt = await wikiTrTitle(t).catch(() => ""); if (tt) rows = await wikiManagerStats(tt, "tr"); }
-        out.coachRows = rows; st.wikipedia_teknik_direktor = rows.length ? "ok " + rows.length : "tablo bulunamadı";
-      } catch (e) { st.wikipedia_teknik_direktor = "hata: " + (e.message || e); }
+  if (coach) {
+    const en = card ? card.titles.en : wikiT, tr = card ? card.titles.tr : "", sum = (lang, t) => getJSON("https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(t.replace(/ /g, "_")), 2), got = r => r.status === "fulfilled" ? r.value : null;
+    if (wantInfo && (en || tr)) tasks.push((async () => {
+      const [a, b, h] = (await Promise.allSettled([tr ? sum("tr", tr) : null, en ? sum("en", en) : null, en ? wikiHonours(en) : null])).map(got), img = [b, a].map(j => j && (j.originalimage && j.originalimage.source || j.thumbnail && j.thumbnail.source) || "").find(Boolean);
+      out.trAbout = a && a.extract || ""; out.wk = { photo: img || "", about: b && b.extract || "" };
+      let hon = h, lang = "en"; if (tr && !(hon && hon.available)) { hon = await wikiHonours(tr, "tr").catch(() => null) || hon; lang = "tr"; }
+      if (hon) out.honours = { ...hon, ...(card && card.article.lang === lang ? { date: card.article.date } : {}) }; st.wikipedia_basarilar = hon ? hon.available ? "ok " + hon.groups.length : "bölüm yok" : "hata: okunamadı";
     })());
-  } else if (!coach && wantStats) {
+    if (card) {
+      const c = card.career, year = x => (x.from || "—") + " – " + (x.open ? "Devam" : x.to || "—"), n = v => v == null ? null : String(v);
+      out.coachRows = c.map(x => ({ "Takım": x.club + (x.level ? " " + x.level : "") + (x.role ? " (" + x.role + ")" : ""), "Dönem": year(x), "O": n(x.games), "G": n(x.wins), "B": n(x.draws), "M": n(x.losses), logo: x.logo || "" })).reverse(); st.wikipedia_teknik_direktor = c.length ? "ok " + c.length : "tablo bulunamadı";
+      const b = card.bio; out.wbio = { ...(b.born ? dateBio(b.born) : {}), ...(b.nations && b.nations.length ? { "Uyruk": b.nations.join(", ") } : {}), ...(b.height ? { "Boy": (b.height / 100).toFixed(2).replace(".", ",") + " m" } : {}), ...(card.club ? { "Şu Anki Takım": card.club.name } : {}) };
+    }
+  } else if (wantStats) {  } else if (!coach && wantStats) {
     // Full history is loaded only by the stats/history request.
     tasks.push((async () => {
       try {
@@ -10768,10 +10665,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
 
   const nm = (ss && ss.player && ss.player.name) || (out.af && out.af.player) || (out.sm && out.sm.player) || name;
   const bio = {};
-  [out.ts && out.ts.bio, out.es && out.es.bio, out.wbio, out.af && out.af.bio, out.afCoach && out.afCoach.bio, out.sm && out.sm.bio, out.tm && out.tm.bio].forEach((b) => Object.entries(b || {}).forEach(([k, v]) => { if (v !== "" && v != null) bio[k] = v; }));
-  // API-Football's /transfers endpoint is the freshest current-club record; don't
-  // let an older Transfermarkt profile override it when the providers disagree.
-  if (coach && out.afCoach && out.afCoach.bio && out.afCoach.bio["Şu Anki Takım"]) bio["Şu Anki Takım"] = out.afCoach.bio["Şu Anki Takım"];
+  [out.ts && out.ts.bio, out.es && out.es.bio, out.wbio, out.af && out.af.bio, out.sm && out.sm.bio, out.tm && out.tm.bio].forEach((b) => Object.entries(b || {}).forEach(([k, v]) => { if (v !== "" && v != null) bio[k] = v; }));
   const esRows = (out.es && out.es.seasons || []).map((r) => ({ ...r, "Sezon": String(r["Sezon"] || ""), "Takım": r["Takım"] || "", "Maç": r["Maç"] == null ? null : num(r["Maç"]), "Gol": r["Gol"] == null ? null : num(r["Gol"]), "Asist": r["Asist"] == null ? null : num(r["Asist"]), "İlk 11": r["İlk 11"] == null ? null : num(r["İlk 11"]), "Sarı Kart": r["Sarı Kart"] == null ? null : num(r["Sarı Kart"]), "Kırmızı Kart": r["Kırmızı Kart"] == null ? null : num(r["Kırmızı Kart"]), cats: r.cats || null }));
   // Oyuncu kariyer tablosunun tek veri kaynağı Transfermarkt'tır.
   // PitchAPI, API-Football, ESPN ve diğer sağlayıcılar sezon istatistiklerine eklenmez.
@@ -10845,19 +10739,7 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
   }
   const sp = splitSeasons(rows);
   // Career and player-history sections are returned from the Supabase bundle only.
-  if (coach && out.afCoach && out.afCoach.career.length) {
-    const apiRows = out.afCoach.career;
-    const wikiRows = out.coachRows || [];
-    for (const apiRow of apiRows) {
-      const match = wikiRows.find(r => teamSearchKey(r["Takım"]) === teamSearchKey(apiRow["Takım"]) && String(r["Dönem"] || "").slice(0,4) === String(apiRow["Dönem"] || "").slice(0,4));
-      if (match) Object.assign(apiRow, { "O": match["O"] ?? null, "G": match["G"] ?? null, "B": match["B"] ?? null, "M": match["M"] ?? null, careerOnly: false });
-    }
-    const apiKeys = new Set(apiRows.map(r => teamSearchKey(r["Takım"]) + "|" + String(r["Dönem"] || "").slice(0,4)));
-    for (const row of wikiRows) if (!apiKeys.has(teamSearchKey(row["Takım"]) + "|" + String(row["Dönem"] || "").slice(0,4))) apiRows.push(row);
-    out.coachRows = apiRows.sort((a,b)=>(Number(b.careerOrder)||0)-(Number(a.careerOrder)||0));
-    await attachCareerTeamLogos(env, out.coachRows);
-  }
-  const photos = [...new Set([out.tm && out.tm.photo, ...(out.tm && out.tm.photos || []), out.pitchPhoto, ...(out.profilePhotos || []), ...out.photos, out.afCoach && out.afCoach.photo, out.es && out.es.headshot, ss && ss.player && ss.player.logo, ...(out.ts && out.ts.photos || []), out.wk && out.wk.photo, out.af && out.af.photo, out.sm && out.sm.photo].filter(x => typeof x === "string" && /^https?:\/\//i.test(x)))];
+  const photos = [...new Set([out.tm && out.tm.photo, ...(out.tm && out.tm.photos || []), out.pitchPhoto, ...(out.profilePhotos || []), ...out.photos, card && card.photo && card.photo.url, out.es && out.es.headshot, ss && ss.player && ss.player.logo, ...(out.ts && out.ts.photos || []), out.wk && out.wk.photo, out.af && out.af.photo, out.sm && out.sm.photo].filter(x => typeof x === "string" && /^https?:\/\//i.test(x)))];
   const photo = photos[0] || "";
   const afTransfers=out.af&&Array.isArray(out.af.transfers)?out.af.transfers:[];
   const tmRaw=out.tm&&out.tm.transfers;
@@ -17344,7 +17226,7 @@ const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bC
 const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_PUMP = "pump-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
 const HUB_RUNNERS = 24, HUB_WAIT_MS = 4000;
 // Merkezin kendi kayıtlarını okuyan yollar işçiye verilmez.
-const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status"]); // liste yolu tek iç çağrıdır; işçi harcamaz
+const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status", "/coach"]); // liste yolu tek iç çağrıdır; işçi harcamaz
 const HUB_PLACE = { [HUB_MAIN]: "eeur", [HUB_JOBS]: "weur" }; // Türkiye'ye ve veritabanına yakın bölgeler
 const HUB_DB_MIN_TTL = 3600;             // bundan kısa ömürlü kalıcı kayıt yalnız merkezde tutulur
 const HUB_KEEP_STALE_MS = 7 * 86400e3;   // süresi dolan kayıt 7 gün "son doğru kopya" olarak saklanır
@@ -21114,7 +20996,7 @@ function atClubOf(v) { const raw = String(v || "").replace(/^[^|\[{]*=[^|\[{]*\|
 // Kadro şablonları: ad parametresi ve anlamı şablona göre değişir.
 // Uyruk: "TUR", "Brazil", "brasil", "HRV" → Türkçe ülke adı; ülke olmayan metin ("Devre arası ayrılan") boş kalır.
 const AT_NAT = Object.fromEntries("SPA:İspanya ROM:Romanya HRV:Hırvatistan NLD:Hollanda DEU:Almanya PRT:Portekiz CHE:İsviçre DNK:Danimarka GRC:Yunanistan NGR:Nijerya SLO:Slovenya SVN:Slovenya SVK:Slovakya KVX:Kosova KOS:Kosova BIH:Bosna_Hersek MKD:Kuzey_Makedonya MNE:Karadağ ALB:Arnavutluk ISL:İzlanda ISR:İsrail CYP:Kıbrıs GEO:Gürcistan AZE:Azerbaycan ARM:Ermenistan KAZ:Kazakistan BLR:Belarus MDA:Moldova LVA:Letonya LTU:Litvanya EST:Estonya MLT:Malta LUX:Lüksemburg FRO:Faroe_Adaları NIR:Kuzey_İrlanda YUG:Yugoslavya SCG:Sırbistan-Karadağ FRY:Yugoslavya TCH:Çekoslovakya URS:Sovyetler_Birliği GDR:Doğu_Almanya FRG:Almanya CIS:BDT ZAI:Zaire KSA:Suudi_Arabistan IRQ:Irak SYR:Suriye JOR:Ürdün LBN:Lübnan LIB:Lübnan KUW:Kuveyt BHR:Bahreyn OMA:Umman YEM:Yemen PLE:Filistin UZB:Özbekistan TKM:Türkmenistan TJK:Tacikistan KGZ:Kırgızistan AFG:Afganistan PAK:Pakistan BAN:Bangladeş VIE:Vietnam SIN:Singapur SGP:Singapur PHI:Filipinler PRK:Kuzey_Kore HKG:Hong_Kong TPE:Tayvan NZL:Yeni_Zelanda FIJ:Fiji CIV:Fildişi_Sahili SEN:Senegal CMR:Kamerun MLI:Mali BFA:Burkina_Faso GUI:Gine GIN:Gine GNB:Gine-Bissau GAM:Gambiya SLE:Sierra_Leone LBR:Liberya TOG:Togo BEN:Benin NIG:Nijer GAB:Gabon CGO:Kongo COG:Kongo COD:Demokratik_Kongo_Cumhuriyeti DRC:Demokratik_Kongo_Cumhuriyeti ANG:Angola ZAM:Zambiya ZIM:Zimbabve MOZ:Mozambik MAD:Madagaskar KEN:Kenya UGA:Uganda TAN:Tanzanya RWA:Ruanda BDI:Burundi ETH:Etiyopya SUD:Sudan LBY:Libya MTN:Moritanya CPV:Yeşil_Burun_Adaları COM:Komorlar NAM:Namibya CTA:Orta_Afrika_Cumhuriyeti CHA:Çad EQG:Ekvator_Ginesi MRI:Mauritius JAM:Jamaika TRI:Trinidad_ve_Tobago HON:Honduras CRC:Kosta_Rika PAN:Panama GUA:Guatemala SLV:El_Salvador NCA:Nikaragua CUB:Küba HAI:Haiti DOM:Dominik_Cumhuriyeti CUW:Curaçao SUR:Surinam GUY:Guyana GLP:Guadeloupe MTQ:Martinik GUF:Fransız_Guyanası BER:Bermuda PUR:Porto_Riko BHU:Bhutan BRU:Brunei CAM:Kamboçya GUM:Guam LAO:Laos MAC:Makao MDV:Maldivler MNG:Moğolistan MYA:Myanmar NEP:Nepal SRI:Sri_Lanka TLS:Doğu_Timor BOT:Botsvana DJI:Cibuti ERI:Eritre SWZ:Esvatini LES:Lesotho MWI:Malavi STP:São_Tomé_ve_Príncipe SEY:Seyşeller SOM:Somali SSD:Güney_Sudan SDN:Sudan AIA:Anguilla ATG:Antigua_ve_Barbuda ARU:Aruba BAH:Bahamalar BRB:Barbados BLZ:Belize VGB:Britanya_Virjin_Adaları CAY:Cayman_Adaları DMA:Dominika GRN:Grenada MSR:Montserrat SKN:Saint_Kitts_ve_Nevis LCA:Saint_Lucia VIN:Saint_Vincent_ve_Grenadinler TCA:Turks_ve_Caicos_Adaları VIR:ABD_Virjin_Adaları BOE:Bonaire SMN:Saint_Martin SXM:Sint_Maarten ASA:Amerikan_Samoası COK:Cook_Adaları NCL:Yeni_Kaledonya PNG:Papua_Yeni_Gine SAM:Samoa SOL:Solomon_Adaları TAH:Tahiti TGA:Tonga VAN:Vanuatu AND:Andorra GIB:Cebelitarık LIE:Lihtenştayn SMR:San_Marino MON:Monako".split(" ").map(x => { const i = x.indexOf(":"); return [x.slice(0, i), x.slice(i + 1).replace(/_/g, " ")]; }));
-const AT_NAT_NAME = { brasil: "Brezilya", "west germany": "Almanya", "east germany": "Doğu Almanya", yugoslavia: "Yugoslavya", czechoslovakia: "Çekoslovakya", "soviet union": "Sovyetler Birliği", "ivory coast": "Fildişi Sahili", "côte d'ivoire": "Fildişi Sahili", "dr congo": "Demokratik Kongo Cumhuriyeti", "demokratik kongo cum": "Demokratik Kongo Cumhuriyeti", "south korea": "Güney Kore", "republic of ireland": "İrlanda", "irish free state": "İrlanda", "united states": "ABD", "fr yugoslavia": "Yugoslavya", "serbia and montenegro": "Sırbistan-Karadağ", "slovak republic": "Slovakya" };
+const AT_NAT_NAME = { brasil: "Brezilya", catalonia: "Katalonya", catalunya: "Katalonya", "basque country": "Bask Bölgesi", "west germany": "Almanya", "east germany": "Doğu Almanya", yugoslavia: "Yugoslavya", czechoslovakia: "Çekoslovakya", "soviet union": "Sovyetler Birliği", "ivory coast": "Fildişi Sahili", "côte d'ivoire": "Fildişi Sahili", "dr congo": "Demokratik Kongo Cumhuriyeti", "demokratik kongo cum": "Demokratik Kongo Cumhuriyeti", "south korea": "Güney Kore", "republic of ireland": "İrlanda", "irish free state": "İrlanda", "united states": "ABD", "fr yugoslavia": "Yugoslavya", "serbia and montenegro": "Sırbistan-Karadağ", "slovak republic": "Slovakya" };
 // İngilizce ad ve yaygın yazılışları → kod (Türkçe ad yukarıdaki kod tablosundan gelir)
 for (const x of "AFG afghanistan|BAN bangladesh|BHU bhutan|BRU brunei darussalam|BRU brunei|CAM cambodia|TPE chinese taipei|GUM guam|KGZ kyrgyzstan|KGZ kyrgyz republic|LAO laos|MAC macau|MAC macao|MDV maldives|MNG mongolia|MYA myanmar|NEP nepal|PRK korea dpr|PLE palestine|SRI sri lanka|TJK tajikistan|TLS timor-leste|TLS east timor|TKM turkmenistan|BOT botswana|CPV cape verde|CPV cabo verde|CPV cape verde islands|CTA central african republic|CHA chad|COM comoros|COM comoros islands|CGO congo|CGO republic of the congo|CGO congo republic|COD congo dr|COD democratic republic of the congo|COD congo democratic republic|DJI djibouti|EQG equatorial guinea|ERI eritrea|SWZ eswatini|SWZ swaziland|GAM gambia|GAM the gambia|GUI guinea|GNB guinea-bissau|GNB guinea bissau|LES lesotho|LBR liberia|MAD madagascar|MWI malawi|MTN mauritania|MOZ mozambique|NAM namibia|NIG niger|RWA rwanda|STP são tomé and príncipe|STP sao tome and principe|SEY seychelles|SOM somalia|SSD south sudan|AIA anguilla|ATG antigua and barbuda|ARU aruba|BAH bahamas|BRB barbados|BLZ belize|VGB british virgin islands|CAY cayman islands|CUW curacao|DMA dominica|GRN grenada|MSR montserrat|PUR puerto rico|SKN saint kitts and nevis|SKN st kitts and nevis|SKN st. kitts and nevis|LCA saint lucia|LCA st lucia|LCA st. lucia|VIN saint vincent and the grenadines|VIN st vincent and grenadines|SUR suriname|TRI trinidad & tobago|TCA turks and caicos islands|VIR us virgin islands|VIR u.s. virgin islands|MTQ martinique|GUF french guiana|BOE bonaire|SMN saint martin|SXM sint maarten|ASA american samoa|COK cook islands|NCL new caledonia|PNG papua new guinea|SAM samoa|SOL solomon islands|TAH tahiti|TGA tonga|VAN vanuatu|BIH bosnia-herzegovina|BIH bosnia & herzegovina|MON monaco".split("|")) AT_NAT_NAME[x.slice(4)] = AT_NAT[x.slice(0, 3)];
 Object.assign(AT_NAT_NAME, { turkiye: "Türkiye", "china pr": "Çin", "china p.r": "Çin", "ir iran": "İran", "united states of america": "ABD", "korea republic": "Güney Kore", "republic of korea": "Güney Kore" });
@@ -22481,9 +22363,10 @@ function plBox(text) {
   const src = String(text || ""), i = src.search(PL_BOX); if (i < 0) return null; const t = arTpl(src, i); if (!t) return null; const a = plKeys(arArgs(t.parts)), g = (...k) => { for (const x of k) if (a[x] != null && a[x] !== "") return a[x]; return ""; };
   const rows = (yk, ck, ak, gk) => { const out = []; for (let k = 1, gap = 0; k <= 40 && gap < 4; k++) { const f = l => g(...l.map(x => x + k), ...(k === 1 ? l : [])), c = plClub(f(ck)), y = plYears(f(yk)); if (!c) { gap++; continue; } gap = 0; out.push([y ? y[0] : 0, y ? y[1] : 0, c[0], c[1], ...(ak ? [plNum(f(ak)), plNum(f(gk)), c[2]] : [])]); } return out; };
   const file = arText(g("image", "resim")).replace(/^(?:File|Image|Dosya|Resim):/i, "").trim(), now = plClub(g("currentclub", "bulunduğukulüp", "kulübü"));
-  const o = { b: plBorn(g("birthdate", "dateofbirth", "doğumtarihi")), bp: arText(g("birthplace", "cityofbirth", "doğumyeri")).replace(/\s*,\s*,/g, ",").replace(/^,\s*|,\s*$/g, "").slice(0, 80), h: plCm(g("height", "boyu", "boy")), fn: arText(g("fullname", "tamadı", "tamisim")).slice(0, 90), ps: plPos(g("position", "pozisyon", "mevki", "mevkisi")), no: plNum(g("clubnumber", "numarası", "numara")), cc: now ? [now[0], now[1]] : null, im: wdPhotoFile(file) };
+  const o = { b: plBorn(g("birthdate", "dateofbirth", "doğumtarihi")), bp: arText(g("birthplace", "cityofbirth", "doğumyeri").split(/\[https?:/i)[0]).replace(/\s*,\s*,/g, ",").replace(/^,\s*|,\s*$/g, "").slice(0, 80), h: plCm(g("height", "boyu", "boy")), fn: arText(g("fullname", "tamadı", "tamisim")).slice(0, 90), ps: plPos(g("position", "pozisyon", "mevki", "mevkisi")), no: plNum(g("clubnumber", "numarası", "numara")), cc: now ? [now[0], now[1]] : null, im: wdPhotoFile(file) };
   o.y = rows(["youthyears", "altyapıyıl", "altyapıyılları"], ["youthclubs", "altyapıkulübü", "altyapıkulüpleri"]); o.c = rows(["years", "kulüpyıl", "yıllar", "yıl"], ["clubs", "kulüp", "kulüpler"], ["caps", "maç", "maçlar"], ["goals", "gol", "goller"]);
   o.n = rows(["nationalyears", "milliyıl", "milliyıllar"], ["nationalteam", "nationalteams", "millitakım"], ["nationalcaps", "millimaç", "millimaçlar"], ["nationalgoals", "milligol", "milligoller"]).map(r => r.slice(0, 6));
+  o.m = rows(["manageryears", "manageryear", "çalıştığıyıl", "teknikdirektörlükyılı"], ["managerclubs", "managerclub", "çalıştığıkulüp", "çalıştığıtakım"]); o.dd = plDay(g("deathdate", "ölümtarihi"));
   o.u = plDay(g("clubupdate", "pcupdate", "güncelleme")); o.nu = plDay(g("nationalteamupdate", "ntupdate", "milligüncelleme")); o.keys = Object.keys(a).length; return o;
 }
 // Ad benzerliği: 3 = aynı ad (sıra ve tire farkı sayılmaz), 2 = biri diğerinin içinde ya da soyadı ve ilk harf aynı, 1 = bir uzun sözcük ortak ya da yazım çok yakın, 0 = farklı
@@ -22669,7 +22552,7 @@ function plCheck(p, c, box, keys, y = 0, land = "", from = 0) {
   const age = (y > 0 ? y : now) - Number(box.b.slice(0, 4)); if (box.b && y >= 0 && (age < 14 || age > 47)) return ["", "yaş"]; if (c.how === "k") return ["k"];
   return mine() || land && box.n.some(r => plLandOf(r[2]) === land) ? ["b"] : ["", "kulüp"];
 }
-const plPack = o => { const w = {}; for (const [k, v] of Object.entries(o)) if (!(v == null || v === "" || v === 0 || Array.isArray(v) && !v.length) && k !== "keys") w[k] = v; return w; };
+const plPack = o => { const w = {}; for (const [k, v] of Object.entries(o)) if (!(v == null || v === "" || v === 0 || Array.isArray(v) && !v.length) && k !== "keys" && k !== "m" && k !== "dd") w[k] = v; return w; };
 // Kulüp sayacı: [oyuncu, fotoğraf, doğum tarihi, uyruk, kariyer, madde, eşleşmeyen]
 const plCount = R => { const l = Object.values(R), n = f => l.filter(f).length; return [l.length, n(r => r.ph || r.w && r.w.im), n(r => r.b), n(r => r.na || r.pc && r.pc !== "-"), n(r => r.w && r.w.c), n(r => r.w && (r.w.t || r.w.tr)), n(r => !r.w)]; };
 // Aynı gün doğan, adı eşit derecede tutan birden çok kayıt: Wikidata'da aynı kişi iki kez açılmış olabilir (biri maddesiz). Maddesi olan tek kayıt varsa odur; değilse seçim yapılmaz.
@@ -22688,7 +22571,7 @@ async function plWiki(hub, env, P, code, ids, now) {
     c.P.forEach((p, i) => { const e = eA.has(i) ? E[eA.get(i)] : null, o = c.old[p.pid] || {}; p.e = e; p.born = [...new Set([e && e[2], p.tm && p.tm[1], !e && o.bs === "e" ? o.b : ""].filter(b => /^\d{4}-\d\d-\d\d$/.test(b || "")))]; p.nat = e && e[4] || atNation(o.pc) || o.na || c.land || ""; });
     // Kulüp maddesi doğru kulübün mü? Kadrodan en az üç ad tutmuyorsa bu maddenin kadrosu kullanılmaz (adaş kulüp, eski sayfa). Birden çok aday maddede kadrosu en çok tutan seçilir.
     const loose = c.T[2][0] === "?", tries = titles(c).map(t => pages.get(t)).filter(Boolean).map(g => { const sq = plSquad(world ? plNationPart(g.text, c.land) : g.text), A = plAssign(c.P.length, sq.length, (i, j) => plScore(c.P[i], [sq[j][3], sq[j][4]], sq[j][0], atNation(sq[j][1]), sq[j][2])); return { g, sq, A, sure: [...A].filter(([i, j]) => plLike(c.P[i].tk, sq[j][3]) > 1).length }; }).sort((a, b) => b.sure - a.sure), top = tries[0], fits = !!top && top.sure >= (world ? 1 : Math.min(3, c.P.length));
-    if (fits && loose && top.sure > 2) c.T[2] = top.g.title; c.squad = fits ? top.sq : []; const sA = fits ? top.A : new Map(); c.keys = plClubKeys(c.T, fits && !world ? top.g : null);
+    if (fits && loose && top.sure > 2) c.T[2] = top.g.title; c.squad = fits ? top.sq : []; if (fits && !world) { const m = plCoachOf(top.g.text); if (m.length) c.T[8] = m; } const sA = fits ? top.A : new Map(); c.keys = plClubKeys(c.T, fits && !world ? top.g : null);
     c.P.forEach((p, i) => { const q = sA.has(i) ? c.squad[sA.get(i)] : null, o = c.old[p.pid], w = o && o.w; if (q) { p.land = atNation(q[1]) || c.land; if (q[4]) p.c.push({ how: "k", t: q[4], s: Math.max(plLike(p.tk, q[3]), plLike(p.tk, q[4])) }); else p.alias = q[3]; } if (w && w.t && !p.c.length) p.c.push({ how: w.v === "b" ? "n" : w.v, t: w.t, s: 2 }); else if (w && !w.t && w.q && !p.c.length) p.c.push({ how: w.v === "d" ? "d" : "n", q: w.q, tr: w.tr, b: o.bs === "w" ? o.b : "", s: 2 }); });
   }
   const all = clubs.flatMap(c => c.P.map(p => ((p.club = c), p))), open = all.filter(p => !p.c.length); let soft = false; log.players = all.length;
@@ -22792,7 +22675,7 @@ async function plCard(hub, q) {
 // Doluluk: lig → [oyuncu, fotoğraf, doğum tarihi, uyruk, kariyer, madde, eşleşmeyen]; full: seçilen ligin eşleşmeyen oyuncuları ve nedenleri
 function plStatus(hub, q) {
   const P = plPlan(hub), now = Date.now(), by = {}, T = Object.entries(P.T); let done = 0, land = 0; for (const [, t] of T) { const b = by[t[0]] || (by[t[0]] = [0, 0, 0, 0, 0, 0, 0, 0, 0]); b[7]++; if (!t[7]) continue; done++; b[8]++; if (t[5] > now) land++; t[7].forEach((v, i) => { b[i] += v; }); }
-  const out = { clubs: T.length, read: done, lands: land, articles: T.filter(([, t]) => t[2]).length, errors: T.filter(([, t]) => t[6]).length, leagues: by, opened: plDb(hub)("SELECT COUNT(*) AS n FROM px WHERE k NOT LIKE 'a|%' AND k NOT LIKE 'p|%'")[0].n, next: Math.min(P.at || now, ...T.map(([, t]) => t[4])) };
+  const out = { clubs: T.length, read: done, lands: land, articles: T.filter(([, t]) => t[2]).length, errors: T.filter(([, t]) => t[6]).length, leagues: by, opened: plDb(hub)("SELECT COUNT(*) AS n FROM px WHERE k NOT LIKE 'a|%' AND k NOT LIKE 'p|%' AND k NOT LIKE 'c|%'")[0].n, next: Math.min(P.at || now, ...T.map(([, t]) => t[4])) };
   if (q.code) out.miss = T.filter(([, t]) => t[0] === q.code).flatMap(([id, t]) => Object.entries(plOwn(hub, id)).filter(([, r]) => !r.w).map(([pid, r]) => [pid, r.n, t[1], r.b || "", ...(r.x || [])])); if (q.code) out.teams = T.filter(([, t]) => t[0] === q.code).map(([id, t]) => [id, ...t.slice(1, 7), ...(t[7] || [])]); return out;
 }
 // Bir seferde en çok 40 oyuncunun doğrulanmış görselleri: kimlik → [PitchAPI anahtarı, Commons dosyası]
@@ -22877,10 +22760,101 @@ function ipStat(hub) {
   const S = ipState(hub), P = plPlan(hub), by = {}, sum = [0, 0, 0, 0, 0, 0], fails = []; for (const [id, t] of Object.entries(P.T)) { if (t[0] === PL_WORLD) continue; const x = S.T[id] || [IP_NEW, 0, 0, 0, 0, 0, 0, ""], b = by[t[0]] || (by[t[0]] = [0, 0, 0, 0, 0, 0]), v = [1, x[0] === IP_DONE ? 1 : 0, (t[7] || [])[0] || 0, x[4] - x[3], x[5], x[6]]; v.forEach((n, i) => { b[i] += n; sum[i] += n; }); if (x[0] === IP_FAIL) fails.push([t[0], t[1], x[7]]); }
   return { columns: ["kulüp", "tamamlanan", "oyuncu", "geçmişi sorgulanan", "sakatlık kaydı olan", "kaynakta eşleşmeyen"], total: sum, leagues: by, fails: fails.slice(0, 60), requests: S.D, perDay: Math.round(ipRate(S)), daysLeft: ipDays(hub, ""), season: S.y, waitUntil: S.at > Date.now() ? new Date(S.at).toISOString() : "" };
 }
+// ---------- Teknik direktör (26 Ara 2026, madde 17 ve 23) ----------
+// Kök neden: maç sayılarının tablosu aranırken sayfadaki eşleşen ilk bölüm alınıyordu; Okan Buruk'un sekiz görevinden yalnız Galatasaray'daki lig sezonları görünüyordu. Kısa adıyla bilinen kişinin
+// ("Marcelino") maddesi de aramada tek sonuç çıkmadığı için bulunamıyordu. Burada kişi önce kulübünün maddesindeki "manager" bağlantısından bulunur; görevler bilgi kutusundan, maç sayıları en çok
+// takımı kapsayan tablodan gelir. Kaynakta sayısı yazmayan görev boş kalır, hiçbir toplam uydurulmaz.
+const PL_ROLES = [[/assistant|yardımcı/i, "Yardımcı antrenör"], [/caretaker|interim|geçici|vekil/i, "Geçici"], [/player[- ]?(?:manager|coach)|oyuncu[- ]?(?:antrenör|teknik)/i, "Oyuncu-antrenör"], [/youth|academy|altyapı|under[- ]?\d\d|^u-?\d\d$/i, "Altyapı"], [/(?:sport(?:ing|s|if)?|technical|football) director|director of football|sportif direkt|futbol direkt/i, "Sportif direktör"], [/coach|manager|teknik (?:direktör|sorumlu)|antrenör/i, ""]];
+const plJob = n => { const m = /\s*\(([^()]{2,40})\)\s*$/.exec(n), r = m && PL_ROLES.find(([re]) => re.test(m[1])); return r ? [n.slice(0, m.index).trim(), r[1]] : [n, ""]; };
+// {{WDL|maç|galibiyet|beraberlik|mağlubiyet|for=|against=|diff=yes}} dört (ya da yedi) hücre ve yüzde sütunu yazar.
+const plWdl = v => String(v || "").replace(/[ \t]*\{\{\s*(?:WDL(?:tot)?|Win[ _]draw[ _]lose(?:[ _]totals?)?)\s*\|([^{}]*)\}\}/gi, (_, p) => { const a = arArgs(["", ...p.split("|")]), n = k => String(a[k] == null ? "" : a[k]).trim(); return "\n|" + [n(1), n(2), n(3), n(4), ...(a.for != null || a.against != null ? [n("for"), n("against"), ""] : []), ""].join("\n|"); });
+// Dipnotlar ({{efn|…}}) hücredeki tarih ve sayıyı bozmasın diye atılır.
+function plNoNote(v) { let s = String(v || ""), i; for (let n = 0; n < 400 && (i = s.search(/\{\{\s*(?:efn(?:-\w+)?|refn|notetag|sfn|cref)\s*[|}]/i)) >= 0; n++) { const t = arTpl(s, i); if (!t) break; s = s.slice(0, i) + s.slice(t.end); } return s; }
+// Görev süresi: [ilk yıl, son yıl (0 = sürüyor), başlangıç günü, bitiş günü]
+function plSpell(a, b) { const y = v => Number((/\b(1[89]\d\d|20\d\d)\b/.exec(v) || [])[1]) || 0, open = !b.trim() || /present|current|incumbent|devam|h[aâ]len|günümüz/i.test(b); return y(a) || y(b) ? [y(a) || y(b), open ? 0 : y(b) || y(a), plDay(a), open ? "" : plDay(b)] : null; }
+// Teknik direktörlük istatistikleri tablosu: { rows: [{ y, z, d, e, n ad, l madde, v: [maç, galibiyet, beraberlik, mağlubiyet, atılan, yenen] }], at }
+function plCoachStats(text) {
+  const src = plWdl(plNoNote(arStrip(text))), secs = arSections(src), low = c => atLow(arText(plAbbr(c && c.raw))).replace(/[.:]/g, "").replace(/\s+/g, " ").trim(); let best = null;
+  for (const lines of wikitextTables(src)) {
+    const G = arGrid(lines); let he = -1, N = null; if (G.length < 2) continue;
+    for (let i = 0; i < Math.min(4, G.length) && he < 0; i++) {
+      const h = G[i].map(low), at = (re, k = 0) => h.findIndex((x, j) => j >= k && re.test(x)), b = at(/^(?:b|beraberlik)$/);
+      const [p, w, d, l] = b >= 0 ? [at(/^(?:o|om|m|maç|oynadığı maçlar)$/), at(/^(?:g|galibiyet)$/), b, at(/^(?:m|mağlubiyet|y|yenilgi)$/, b)] : [at(/^(?:g|p|m|gp|mp|pld|gm|games?|matches|played)$/), at(/^(?:w|won|wins?)$/), at(/^(?:d|t|drawn?|draws?|ties?)$/), at(/^(?:l|lost|loss(?:es)?)$/)];
+      if (p >= 0 && w > p && l > p) { he = i; N = [p, w, d, l, at(/^(?:gf|f|ag)$/, p), at(/^(?:ga|a|yg)$/, p)]; }
+    }
+    if (he < 0) continue; const top = G.slice(0, he + 1), col = re => { for (let i = 0; i < N[0]; i++) if (top.some(r => re.test(low(r[i])))) return i; return -1; };
+    const ti = col(/^(?:team|club|side|team managed|takım|kulüp|takımı|kulübü)$/), fi = col(/^(?:from|start|started|appointed|başlangıç|başlama|başladığı tarih)$/), oi = col(/^(?:to|until|end|ended|left|bitiş|ayrılış|ayrıldığı tarih)$/), pi = col(/^(?:tenure|years?|period|dates?|spell|dönem|tarih|tarihler|yıl|yıllar|yılları)$/); if (ti < 0 || fi < 0 && pi < 0) continue;
+    const key = lines.find(x => x.length > 14 && x.includes("[[")) || "", sec = secs.filter(x => key && src.slice(x.from, x.to).includes(key)).sort((a, b) => a.to - a.from - b.to + b.from)[0]; if (sec && /play(?:er|ing)|futbolcu|oyunculuk/i.test(sec.h)) continue;
+    const rows = []; for (const r of G.slice(he + 1)) {
+      const t = r[ti], c = t && r[N[0]] !== t ? plClub(t.raw.replace(/^\s*(?:align|style|scope|bgcolor|rowspan|colspan)\s*=\s*"?[^|[\]{}]*\|\s*(?=\[\[)/i, "")) : null; if (!c || /^(?:career |grand |overall )?totals?\b|^toplam|^genel/i.test(atLow(c[0]))) continue; const v = N.map(i => i < 0 ? null : plNum(r[i] && r[i].raw)); if (v[0] == null || v[1] == null || v[3] == null) continue;
+      const cell = i => i >= 0 && r[i] ? arText(r[i].raw) : "", x = fi >= 0 ? [cell(fi), oi >= 0 ? cell(oi) : cell(fi)] : cell(pi).split(/\s*[–—]\s*|\s+(?:-|to|until)\s+|(?<=\d{4})-(?=\d{4}|$)/), p = plSpell(x[0] || "", x.length > 1 ? x[1] : x[0] || ""); if (p) rows.push({ y: p[0], z: p[1], d: p[2], e: p[3], n: c[0], l: c[1], v });
+    }
+    const n = new Set(rows.map(r => arKey(r.l || r.n))).size, m = rows.reduce((a, r) => a + r.v[0], 0); if (!rows.length || best && (best.n > n || best.n === n && best.m >= m)) continue;
+    const u = sec && [...src.slice(sec.from, sec.to).matchAll(/\{\{\s*(?:updated|güncellendi|güncelleme)\s*\|([^{}]*)\}\}|\b(?:as of|statistics accurate|itibarıyla|son güncelleme)[^\n]{0,80}/gi)].map(x => plDay(x[1] || x[0])).filter(Boolean).sort().pop(); best = { rows, n, m, at: u || "" };
+  }
+  return best;
+}
+// Bilgi kutusundaki görevler + tablodaki maç sayıları. Aynı kulüp ve kesişen yıllar eşlenir; tablo bir görevi sezonlara bölmüşse ve sezonlar kesişmiyorsa toplanır. → [ilk yıl, son yıl, ad, madde, rol, başlangıç, bitiş, [sayılar]]
+function plCoachJobs(m, st) {
+  // Aynı maddede aynı görünen ad aynı kulüptür (bağlantı biri "Göztepe A.Ş.", öbürü "Göztepe S.K." olsa da); genç millî takımlarda yaş grubu da tutmalıdır.
+  const far = 9999, age = n => (/\bu-?\s?(\d\d)\b|under-?\s?(\d\d)\b/i.exec(n) || []).slice(1).find(Boolean) || "", flat = n => plTok(n).join(" "), K = (a, b) => age(a.n) === age(b.n) && (flat(a.n) === flat(b.n) || plSameClub({ n: plClubSig(a.n), l: a.l === 0 ? [] : [plClubSig(a.l || a.n)] }, [b.n, b.l])), J = m.map(r => { const [n, ro] = plJob(r[2]); return { y: r[0], z: r[1], n, l: r[3], ro, s: [] }; }).filter(x => x.n);
+  for (const s of st) { const gap = x => Math.abs(x.y - s.y) + Math.min(5, Math.abs((x.z || far) - (s.z || far))), c = J.filter(x => !/^(?:Yardımcı|Sportif)/.test(x.ro) && K(x, s) && s.y <= (x.z || far) && (s.z || far) >= x.y).sort((a, b) => gap(a) - gap(b))[0]; if (c) c.s.push(s); else J.push({ y: s.y, z: s.z, n: s.n, l: s.l, ro: "", s: [s], own: 1 }); }
+  // Tablo tek görevi liglere bölmüşse (Ankaragücü 2017–2018: 1. Lig 34 maç, Süper Lig 19 maç; tarihler aynı) satırlar toplanır; biri ötekilerin toplamıysa yalnız o alınır.
+  const part = l => { const G = []; for (const r of l) { const g = G.find(q => q.y === r.y && q.z === r.z && q.d === r.d && q.e === r.e); if (g) g.p.push(r.v); else G.push({ ...r, p: [r.v] }); } for (const g of G) if (g.p.length > 1) { const big = g.p.reduce((a, b) => b[0] > a[0] ? b : a), sum = l => big.map((_, i) => l.every(v => v[i] != null) ? l.reduce((a, v) => a + v[i], 0) : null), rest = sum(g.p.filter(v => v !== big)); g.v = [0, 1, 2, 3].every(i => rest[i] === big[i]) ? big : sum(g.p); } return G; };
+  return J.map(x => {
+    const L = part(x.s).sort((a, b) => a.y - b.y || (a.d < b.d ? -1 : 1)), on = (a, b) => a.d && a.e && b.d ? b.d < a.e : b.y < (a.z || far) && !(a.z === b.y); let v = null, one = L[0]; if (L.length === 1) v = L[0].v; else if (L.length) { if (L.some((r, i) => i && on(L[i - 1], r))) { one = L.slice().sort((a, b) => b.v[0] - a.v[0])[0]; v = one.v; L.splice(0, L.length, one); } else v = L[0].v.map((_, i) => L.every(r => r.v[i] != null) ? L.reduce((a, r) => a + r.v[i], 0) : null); }
+    return [x.y, x.z, x.n, x.l, x.ro, L.length ? L[0].d : "", L.length && x.z ? L[L.length - 1].e : "", v];
+  }).sort((a, b) => a[0] - b[0] || ((a[5] || "") < (b[5] || "") ? -1 : (a[5] || "") > (b[5] || "") ? 1 : (a[1] || far) - (b[1] || far)));
+}
+// Kulüp maddesinin bilgi kutusundaki teknik direktör(ler): [ad, madde]. Bağlantısı olmayan ad kimlik sayılmaz.
+function plCoachOf(text) {
+  const src = arStrip(text), i = src.search(/\{\{\s*Infobox (?:football club|soccer club|football team|national (?:football|soccer) team)|\{\{\s*(?:Futbol kulübü|Futbol takımı|Millî futbol takımı|Milli futbol takımı) bilgi kutusu/i), t = i < 0 ? null : arTpl(src, i); if (!t) return []; const a = plKeys(arArgs(t.parts)), out = [];
+  for (const m of String(a.manager || a.headcoach || a.coach || a.teknikdirektör || a.teknikdirektörü || a.antrenör || "").matchAll(/\[\[\s*([^\]|#]+)(?:\|([^\]]*))?\]\]/g)) if (!/^(?:file|image|dosya|resim)\s*:/i.test(m[1])) out.push([arText(m[2] || m[1]).trim(), m[1].replace(/_/g, " ").trim()]); return out.slice(0, 4);
+}
+// Uyruk, maddenin ilk cümlesinden: "is an Italian-German professional football manager" → İtalya, Almanya. "Italian-born" uyruk değildir.
+const PL_ADJ = new Map([...Object.entries(AT_ADJ).map(([c, a]) => [a.toLowerCase(), c.toUpperCase()]), ..."argentine:ARG argentinian:ARG uruguayan:URU chilean:CHI colombian:COL peruvian:PER ecuadorian:ECU venezuelan:VEN bolivian:BOL american:USA canadian:CAN australian:AUS moroccan:MAR tunisian:TUN nigerian:NGA ghanaian:GHA senegalese:SEN cameroonian:CMR ivorian:CIV welsh:WAL northern_irish:NIR irish:IRL bosnian:BIH kosovar:KVX kosovan:KVX montenegrin:MNE azerbaijani:AZE kazakhstani:KAZ kazakh:KAZ uzbekistani:UZB uzbek:UZB saudi:KSA saudi_arabian:KSA lebanese:LBN syrian:SYR jordanian:JOR kuwaiti:KUW bahraini:BHR omani:OMA thai:THA vietnamese:VIE malaysian:MAS singaporean:SGP icelandic:ISL faroese:FRO luxembourgish:LUX luxembourgian:LUX costa_rican:CRC honduran:HON guatemalan:GUA salvadoran:SLV panamanian:PAN jamaican:JAM south_african:RSA zimbabwean:ZIM zambian:ZAM malian:MLI guinean:GUI burkinabé:BFA gabonese:GAB angolan:ANG mozambican:MOZ cape_verdean:CPV new_zealand:NZL moldovan:MDA belarusian:BLR hong_kong:HKG libyan:LBY sudanese:SDN togolese:TOG beninese:BEN".split(" ").map(x => x.replace("_", " ").split(":"))]);
+function plNations(text) {
+  const src = arStrip(text), i = src.search(PL_BOX), t = i < 0 ? null : arTpl(src, i), lead = arText(src.slice(t ? t.end : 0, (t ? t.end : 0) + 2500).split(/\n==/)[0]), m = /\b(?:is|was) (?:an?|the) ((?:[\p{L}]+[- ]){1,5}?)(?:(?:professional|former|retired|semi-professional|licensed|association|ex-)[- ]?)*(?:football|soccer|manager|coach|head coach)\b/u.exec(lead); if (!m) return [];
+  return [...new Set(m[1].replace(/\p{L}+-born\s*/gu, "").split(/-(?=\p{Lu})|\s+and\s+/u).map(x => x.trim().toLowerCase()).map(x => PL_ADJ.get(x) || "").filter(Boolean).map(c => atNation(c)).filter(Boolean))];
+}
+// Wikidata kaydı: [kimlik, doğum, İngilizce madde, Türkçe madde, fotoğraf, ülke kodları]. Ada göre aramada mesleği teknik direktör olan kişiler sorulur.
+async function plCoachWd(how, v) {
+  const pick = how === "t" ? "?z schema:name " + plStr(v) + "@en; schema:isPartOf <https://en.wikipedia.org/>; schema:about ?p." : how === "tr" ? "?z schema:name " + plStr(v) + "@tr; schema:isPartOf <https://tr.wikipedia.org/>; schema:about ?p." : "VALUES ?l { " + ["en", "mul", "tr"].map(l => plStr(v) + "@" + l).join(" ") + " } ?p rdfs:label|skos:altLabel ?l; wdt:P106 wd:Q628099.";
+  return (await atSparql("SELECT (STRAFTER(STR(?p),\"/entity/\") AS ?q) (MIN(?d) AS ?b) (SAMPLE(?en) AS ?e) (SAMPLE(?tr) AS ?t) (SAMPLE(?im) AS ?i) (GROUP_CONCAT(DISTINCT ?c;separator=\"|\") AS ?n) WHERE { " + pick + " OPTIONAL { ?p wdt:P569 ?d } OPTIONAL { ?p wdt:P27/wdt:P298 ?c } " + PL_SITES + " } GROUP BY ?p LIMIT 25", "teknik direktör")).map(r => [r[0], plIso(r[1]), r[2], r[3], plFile(r[4]), (r[5] || "").split("|").filter(Boolean)]);
+}
+// Kulüp planındaki takım: önce kimlik, sonra lig koduyla ad.
+function plCoachTeam(hub, q) {
+  const P = plPlan(hub); if (/^t_[A-Za-z0-9]+$/.test(q.tid || "") && P.T[q.tid]) return P.T[q.tid]; const n = String(q.team || "").trim(); if (!n) return null;
+  const hit = Object.values(P.T).filter(T => T[0] !== PL_WORLD && (plSameClub({ n: plClubSig(T[1]), l: [] }, [n, ""]) || plSameClub(plClubKeys(T, null), [n, ""]))), own = q.code ? hit.filter(T => T[0] === q.code) : []; return own.length === 1 ? own[0] : hit.length === 1 ? hit[0] : null;
+}
+async function plCoach(hub, q) {
+  const db = plDb(hub), clean = (v, n) => String(v || "").trim().slice(0, n), name = clean(q.name, 80), t0 = clean(q.wiki, 120), lang0 = q.lang === "tr" ? "tr" : "en", a = { name, team: clean(q.team, 80), code: clean(q.code, 40), tid: clean(q.tid, 40) }, k = "c|" + (t0 ? lang0 + ":" + t0 : arKey(name) + "|" + (a.tid || arKey(a.team))), get = x => { const r = db("SELECT nxt,j FROM px WHERE k=?", x)[0]; return r ? { nxt: r.nxt, j: stParse(r.j, null) } : null; };
+  let row = get(k), key = k; if (row && row.j && row.j.to) { key = "c|" + row.j.to; const r = get(key); row = r ? { nxt: Math.min(r.nxt, row.nxt), j: r.j } : null; } const old = row && row.j; if (row && row.nxt > Date.now()) return old; if (!t0 && !a.tid && plTok(name).join("").length < 3) return old; if (quotaSaving("wikipedia") || arPause(hub) > Date.now()) return old || { wait: true };
+  const busy = hub.plCo || (hub.plCo = new Map()); if (!busy.has(k)) busy.set(k, plCoachRead(hub, a, t0, lang0, k).finally(() => busy.delete(k))); try { return await busy.get(k); } catch (e) { if (old) return old; if (e && e.pause) return { wait: true }; throw e; }
+}
+async function plCoachRead(hub, a, t0, lang0, k) {
+  const db = plDb(hub), tk = plTok(a.name), now = Date.now(), put = (x, days, j) => db("INSERT INTO px(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", x, now, now + days * 864e5, JSON.stringify(j)), none = x => { const j = { none: x }; put(k, 1, j); return j; };
+  const T = t0 ? null : plCoachTeam(hub, a); let t = lang0 === "en" ? t0 : "", tr = lang0 === "tr" ? t0 : "", how = t0 ? "madde" : "", wd = null; if (!t0) {
+    // Yalnız ön adı ya da yalnız soyadı tutan (Fatih Terim / Fatih Tekke) aynı kişi sayılmaz.
+    const like = l => tk.length ? l.filter(([n, m]) => Math.max(plLike(tk, n), plLike(tk, m)) > 1) : l; let L = like(T && T[8] || []); if (T && T[2] && !L.length) { const c = T[2].replace(/^\?/, "").split("|").filter(Boolean).slice(0, 3), G = await arPages(hub, c), M = c.map(x => G.get(x)).filter(Boolean).map(g => plCoachOf(g.text)).filter(m => m.length); if (M.length === 1 && T[2][0] !== "?") { T[8] = M[0]; plSavePlan(hub); } L = like(M.flat()); } if (new Set(L.map(x => x[1])).size === 1) { t = L[0][1]; how = "kulüp"; }
+  }
+  if (!t && !tr && !tk.length) return none("teknik direktör yazılmamış");
+  if (!t && !tr) {
+    // Kulübün güncel teknik direktörü değilse (eski maç, geçici görev) ad Wikidata'da aranır; çalıştırdığı takımlar arasında bu kulüp olmalıdır.
+    if (quotaSaving("wikidata")) return { wait: true }; let C = (await plCoachWd("ad", a.name)).filter(r => r[2] || r[3]).slice(0, 20); if (!C.length) C = (await wikiSearch(a.name, "coach").catch(() => [])).filter(x => plLike(tk, x.wiki) > 1).map(x => ["", "", x.wiki, "", "", []]); if (a.team && C.length) { const S = { n: plClubSig(T ? T[1] : a.team), l: T && T[2] && T[2][0] !== "?" ? [plClubSig(T[2])] : [] }, ok = []; for (const [lang, i] of [["en", 2], ["tr", 3]]) { const l = C.filter(r => r[i] && (i === 2 || !r[2])); if (!l.length) continue; const G = await plLeads(hub, l.map(r => r[i]), lang); for (const r of l) { const b = G.get(r[i]) && plBox(G.get(r[i]).text); if (b && b.m.some(x => plSameClub(S, [plJob(x[2])[0], x[3]]) || plSameClub({ n: plClubSig(a.team), l: [] }, [plJob(x[2])[0], x[3]]))) ok.push(r); } } C = ok; }
+    if (C.length !== 1) return none(C.length ? "belirsiz" : "madde yok"); if (C[0][0]) wd = C[0]; t = C[0][2]; tr = C[0][3]; how = a.team ? "ad ve kulüp" : "ad";
+  }
+  const facts = (how, v) => quotaSaving("wikidata") ? null : plCoachWd(how, v).then(l => l[0] || null, () => null); let [E, W] = await Promise.all([t ? arPages(hub, [t], "en").then(m => m.get(t) || null) : null, wd || facts(t ? "t" : "tr", t || tr)]); if (!W && E && E.title !== t) W = await facts("t", E.title); if (W && !tr) tr = W[3] || ""; const R = tr ? await arPages(hub, [tr], "tr").then(m => m.get(tr) || null, e => { if (!E) throw e; return null; }) : null;
+  // İki dilde de madde varsa görev ve maç sayısı daha dolu olan esas alınır; Türkçe maddenin daha eski görevleri (yardımcılık, genç millî takım) başa eklenir.
+  const V = [["en", E], ["tr", R]].filter(x => x[1]).map(([lang, g]) => { const b = plBox(g.text), s = plCoachStats(g.text); return b ? { lang, g, b, s, m: plCoachJobs(b.m, s ? s.rows : []) } : null; }).filter(x => x && x.m.length); if (!V.length) return none("görev yok");
+  const full = v => v.m.filter(x => x[7]).length, [v, u] = V.slice().sort((x, y) => (full(y) > 0) - (full(x) > 0) || (x.lang === "en" ? -1 : 1)), first = v.m[0][0], plus = u ? u.m.filter(x => x[0] && x[1] && x[0] <= first && x[1] <= Math.max(first, x[0]) && !v.m.some(y => plClubSig(y[2]).w === plClubSig(x[2]).w && y[4] === x[4])) : [], m = [...plus.map(x => [...x, 1]), ...v.m].slice(-60);
+  const pick = f => v.b[f] && (!Array.isArray(v.b[f]) || v.b[f].length) ? v.b[f] : u ? u.b[f] : v.b[f], na = E ? plNations(E.text) : [], j = { t: E ? E.title : "", tr: R ? R.title : "", lang: v.lang, ts: v.g.ts, q: W ? W[0] : E && E.q || "", how, b: pick("b") || W && W[1] || "", dd: pick("dd") || "", bp: v.b.bp || u && u.b.bp || "", bpl: v.b.bp ? v.lang : u ? u.lang : "", h: pick("h") || 0, fn: pick("fn") || "", ps: pick("ps") || [], im: pick("im") || W && W[4] || "", na: na.length ? na : (W ? W[5] : []).map(c => atNation(c)).filter(Boolean), m, c: v.b.c, n: v.b.n, at: v.s ? v.s.at : "", o: m.map(x => plClubId(hub, x) || 0), co: v.b.c.map(x => plClubId(hub, x) || 0) };
+  const to = (j.t ? "en:" + j.t : "tr:" + j.tr), days = m.some(x => x[1] === 0) ? 2 : 10; put("c|" + to, days, j); if (k !== "c|" + to) put(k, days, { to }); return j;
+}
 async function plOp(hub, env, q) {
   if (q.op === "past") return { meta: {}, text: JSON.stringify(q.act === "next" ? ipNext(hub) : q.act === "put" ? ipPut(hub, q) : q.act === "who" ? ipWho(hub, q) : ipStat(hub)) };
   if (q.op === "step") return { meta: await plStep(hub, env) };
-  return { meta: {}, text: JSON.stringify(q.op === "status" ? plStatus(hub, q) : q.op === "photos" ? plPhotos(hub, q.pids || []) : q.op === "article" ? await plArticle(hub, q) : await plCard(hub, q)) };
+  return { meta: {}, text: JSON.stringify(q.op === "status" ? plStatus(hub, q) : q.op === "photos" ? plPhotos(hub, q.pids || []) : q.op === "article" ? await plArticle(hub, q) : q.op === "coach" ? await plCoach(hub, q) : await plCard(hub, q)) };
 }
 // ---------- Arşivden arma ve transfer ayrıntısı (yalnız eldeki kayıtlar; dış istek yok) ----------
 // rows: kariyer satırları [ad, madde, ilk yıl, son yıl, kiralık]; who: [ad, İngilizce madde, Türkçe madde]. Transfer yalnız aynı kulübün o yılki listesinde aynı oyuncu varsa ve türü (kiralık / kesin) uyuyorsa bağlanır.
@@ -22889,6 +22863,7 @@ function atPlayer(hub, q) {
   const me = r => r[2] !== 0 && (t && (r[2] || r[1]).replace(/^tr:/, "") === t || tr && r[2] === "tr:" + tr) || plLike(r[1], n) === 3 && (r[2] === 0 || !t || /^tr:/.test(r[2]) || (r[2] || r[1]).replace(/\s*\([^)]*\)$/, "") === t.replace(/\s*\([^)]*\)$/, "") && !/\(/.test(t + r[2])), lists = new Map();
   const list = (c, y) => { const id = c.join("|") + "|" + y; if (!lists.has(id)) { const out = []; for (const x of hubExec(hub, "SELECT pid,j FROM atm WHERE cc=? AND y=? AND k=?", c[0], y, c[1])) for (const r of stParse(x.j, { r: [] }).r || []) out.push([r, x.pid]); if (!out.length) { const a = atGet(hub, c[0], c[1], y); if (a && a.st === 1) for (const r of (stParse(a.j, {}) || {}).tr || []) out.push([r, "s"]); } lists.set(id, out); } return lists.get(id); };
   const find = (c, dir, y, loan) => { if (!c || !y) return null; for (const s of [y, y - 1]) { const l = list(c, s).filter(([r]) => r[0] === dir && me(r) && r[7] !== "d" && (r[7] === "k") === !!loan).map(([r]) => r); if (l.length) return l.sort((a, b) => (b[8] ? 1 : 0) - (a[8] ? 1 : 0) || (b[6] || "").length - (a[6] || "").length)[0].concat([s]); } return null; };
+  if (q.bare) return { g: C.map(logo) };
   let home = null; const moves = L.map((r, i) => { const a = C[i], from = home, hit = find(a, 1, r[2], r[4]) || find(from, 0, r[2], r[4]); if (!r[4]) home = a; return hit ? [hit[6] || "", hit[7] || "", hit[8] || 0, hit[9] || "", hit[hit.length - 1]] : 0; });
   return { g: C.map(logo), m: moves, club: q.club ? logo(K(q.club)) : "", y: (q.youth || []).map(r => logo(K(r))) };
 }
@@ -22916,6 +22891,18 @@ async function playerCard(env, q) {
     photo: r.ph ? { url: stImg(r.ph), source: "PitchAPI" } : w.im ? { url: wdImage(w.im, 330), page: wdCommonsPage(w.im), source: "Wikimedia Commons" } : null,
     article: art ? { lang: art[0], title: art[1], date: w.r || "", url: "https://" + art[0] + ".wikipedia.org/wiki/" + encodeURIComponent(art[1].replace(/ /g, "_")), clubDate: w.u || "", nationalDate: w.nu || "" } : null, wikidata: w.q || "", fetchedAt: new Date().toISOString() };
 }
+// Teknik direktör kartı: görevler (galibiyet, beraberlik, mağlubiyet), bugünkü takımı, futbolculuk kariyeri.
+const PL_NATION = /\bnational (?:[\w'’-]+ )*(?:football|soccer) team\b|\bnational (?:under-?\d+|youth|olympic)|mill[iî] (?:futbol )?takım|\bolympic football team\b/i;
+async function coachCard(env, q) {
+  const r = JSON.parse((await boardAsk(env, PL_OBJ, { op: "coach", ...q, wiki: q.t }, 28e3)).text || "null"); if (!r || !r.m) return { available: false, ...(r && r.wait ? { wait: true } : { missing: r && r.none || "" }) }; const c = r.c || []; let X = {};
+  try { X = JSON.parse((await boardAsk(env, AR_OBJ, { op: "player", bare: 1, tr: r.lang === "tr", rows: [...r.m, ...c].slice(0, 60).map(x => [x[2], x[3], x[0], x[1], 0]) }, 9000)).text || "{}"); } catch (_) {}
+  const bp = arText(r.bp || "").split(",").map(x => x.trim()).filter(Boolean), land = bp.length ? atNation(bp[bp.length - 1]) : "", nat = x => PL_NATION.test(String(x[3] || "")) || x[3] === 0 && !!atNation(x[2].replace(/\s+U-?\d\d$/i, "")), title = r.t || r.tr, team = (x, i, o) => { const [land, level] = nat(x) ? plLevel(x[2]) : ["", ""]; return plPack({ club: land || x[2], nat: land ? true : null, level, logo: plLogo(X.g && X.g[i]), id: o && o[0], code: o && o[1] }); };
+  const career = r.m.map((x, i) => { const v = x[7] || []; return { ...team(x, i, r.o && r.o[i]), ...plSpan(x), ...plPack({ role: x[4], start: x[5], end: x[6] }), games: v[0] ?? null, wins: v[1] ?? null, draws: v[2] ?? null, losses: v[3] ?? null, goalsFor: v[4] ?? null, goalsAgainst: v[5] ?? null, ...(x[8] ? { source: "tr" } : {}) }; }), now = career.filter(x => x.open && !/^(?:Yardımcı|Sportif)/.test(x.role || "")).pop();
+  return { available: true, name: title.replace(/\s*\([^)]*\)$/, ""), verified: r.how || "", bio: plPack({ born: r.b, died: r.dd, birthPlace: land ? [...bp.slice(0, -1), land].join(", ") : bp.join(", "), height: r.h, positions: r.ps, fullName: r.fn, nation: (r.na || [])[0], nations: r.na }), club: now ? { ...plPack({ id: now.id, name: now.club, code: now.code, logo: now.logo, nat: now.nat, level: now.level }), from: now.from, start: now.start || "" } : null, career,
+    playing: c.map((x, i) => ({ ...team(x, r.m.length + i, r.co && r.co[i]), ...plPack({ loan: x[6] }), ...plSpan(x), apps: x[4] ?? null, goals: x[5] ?? null })), national: (r.n || []).map(x => { const [t, level] = plLevel(x[2]); return { ...plSpan(x), team: t, level, apps: x[4] ?? null, goals: x[5] ?? null }; }), photo: r.im ? { url: wdImage(r.im, 330), page: wdCommonsPage(r.im), source: "Wikimedia Commons" } : null, statsAt: r.at || "",
+    article: { lang: r.lang, title: r.lang === "tr" ? r.tr : r.t, date: r.ts || "", url: "https://" + r.lang + ".wikipedia.org/wiki/" + encodeURIComponent((r.lang === "tr" ? r.tr : r.t).replace(/ /g, "_")) }, titles: { en: r.t || "", tr: r.tr || "" }, wikidata: r.q || "", fetchedAt: new Date().toISOString() };
+}
+const coachCardPart = (env, q) => cachedPersist(env, "coach-card:v1:" + (q.t ? (q.lang || "en") + ":" + pitchNorm(q.t) : pitchNorm(q.name) + ":" + (q.tid || pitchNorm(q.team || "") + ":" + (q.code || ""))), async () => { const b = await coachCard(env, q); return { body: b, ttl: b.available ? 21600 : b.wait ? 60 : 3600 }; });
 // Maç deposundaki beş sezonun toplamları (lig lig). Bilinmeyen değer yazılmaz.
 async function playerSeasons(env, pid) {
   const top = Math.max(...stActiveYears()), ys = Array.from({ length: 5 }, (_, i) => top - i), got = await Promise.all(ys.map(y => storeCall(env, y, { op: "career", pid }, 12e3).then(r => [y, r || []], () => [y, null]))), rows = [];
@@ -23429,6 +23416,9 @@ const WORKER_DEF = {
       } else if (p === "/player-article") {
         const a = plQuery(q); if (!a.pid && !a.tm && !a.name) return json({ error: "Oyuncu kimliği ya da adı gerekli." }, 400);
         res = await cached("player-article:v1:" + [a.pid || a.tm || pitchNorm(a.name), a.pid ? "" : a.born || pitchNorm(a.team) + ":" + a.year].join(":"), async () => { const b = await playerArticle(env, a); return { body: b, ttl: b.available ? 21600 : b.wait ? 60 : 3600 }; });
+      } else if (p === "/coach") { // teknik direktör: görevler ve maç sayıları, bugünkü takımı, futbolculuk kariyeri
+        const a = { name: (q.get("name") || "").trim().slice(0, 80), team: (q.get("team") || "").trim().slice(0, 80), code: (q.get("code") || "").trim().slice(0, 40), tid: /^t_[A-Za-z0-9]+$/.test(q.get("tid") || "") ? q.get("tid") : "", t: (q.get("wiki") || "").trim().slice(0, 120), lang: q.get("lang") === "tr" ? "tr" : "en" }; if (!a.t && !a.tid && a.name.length < 3) return json({ error: "Teknik direktör adı ya da kulübü gerekli." }, 400);
+        res = await coachCardPart(env, a);
       } else if (p === "/player-status") {
         const m = await boardAsk(env, PL_OBJ, { op: "status", code: String(q.get("code") || "").slice(0, 40) }, 15e3).then(a => JSON.parse(a.text), e => ({ error: monSafeText(e && e.message || e, 160) }));
         return json(m, 200, { "Cache-Control": "public, max-age=20" });
@@ -23535,7 +23525,7 @@ const WORKER_DEF = {
         const slug = (q.get("slug") || "").trim(), nm = (q.get("name") || "").trim().slice(0, 80), tmId = (q.get("tm") || "").replace(/\D/g, ""), tsId = (q.get("tsdb") || "").replace(/\D/g, ""), afId = (q.get("af") || "").replace(/\D/g, ""), espnId = (q.get("espn") || "").replace(/\D/g, ""), teamHint = (q.get("team") || "").slice(0, 100), posHint = (q.get("pos") || "").slice(0, 40), wk = (q.get("wiki") || "").slice(0, 120), initialPhoto = (q.get("photo") || "").slice(0, 500), pitchId = (q.get("pitch") || "").trim().slice(0, 80), pitchCode = canonicalPitchLeagueCode(q.get("pitchCode") || ""), pitchYear = String(q.get("pitchYear") || "").slice(0, 4), part = q.get("part") === "info" ? "info" : q.get("part") === "stats" ? "stats" : "all", role = q.get("role") === "coach" ? "coach" : "player";
         if (slug && !/^[A-Za-z0-9._\/-]{2,120}$/.test(slug)) return json({ error: "Geçersiz oyuncu" }, 400);
         if (!slug && !nm && !tmId && !afId && !espnId && !tsId) return json({ error: "Oyuncu belirtilmedi" }, 400);
-        res = await cached("pf54:" + role + ":" + part + ":" + (slug || tmId || afId || espnId || tsId || pitchId || nm.toLowerCase()) + ":" + tsId + ":" + afId + ":" + espnId + ":" + pitchId + ":" + pitchCode + ":" + pitchYear + ":" + teamSearchKey(teamHint), async () => {
+        res = await cached("pf55:" + role + ":" + part + ":" + (slug || tmId || afId || espnId || tsId || pitchId || nm.toLowerCase()) + (role === "coach" ? "|" + wk : "") + ":" + tsId + ":" + afId + ":" + espnId + ":" + pitchId + ":" + pitchCode + ":" + pitchYear + ":" + teamSearchKey(teamHint), async () => {
           const r = await playerFull(env, slug, nm, tmId, tsId, wk, part, role, afId, teamHint, posHint, espnId, initialPhoto, pitchId, pitchCode, pitchYear, executionCtx);
           const hasCareer = !!((r.seasons && r.seasons.length) || (r.coach && r.coach.length));
           const providerErrors = Object.values(r.sources || {}).some(value => /HTTP 429|rate limit|zaman aşımı|HTTP 5\d\d|timeout/i.test(String(value)));
