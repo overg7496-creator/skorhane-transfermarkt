@@ -10013,6 +10013,8 @@ async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
     scope:"Veritabanına aktarılmış tarihsel Transfermarkt maç kayıtları",clubIds:{home:homeIds,away:awayIds},leagueCode:code,
     transient:!!(failures&&rows.length===0)};
 }
+// Kiralamanın bitiş günü (kaynak yalnız kiralık satırında verir); transfer tarihinden eskiyse yazılmaz.
+const loanUntil = (x, date) => { const u = String(x && x.contractUntil || "").slice(0, 10); return /^loan$/i.test(String(x && x.transferType || "")) && /^\d{4}-\d\d-\d\d$/.test(u) && u > String(date || "").slice(0, 10) ? u : ""; };
 async function tmPlayer(env, id, preparedBundle = null) {
   const out = { photo: "", bio: {}, seasons: [], transfers: [], marketValueHistory: [], injuries: [], absences: [], recentMatches: [] };
   const playerId = String(id || "").replace(/\D/g, "");
@@ -10196,8 +10198,11 @@ async function tmPlayer(env, id, preparedBundle = null) {
   const b = profileRaw.player || profileRaw.data || profileRaw.profile || profileRaw;
   const statsRaw = row.stats_payload || {};
   let statsRows = tmPayloadArray(statsRaw, ["stats", "statistics", "playerStats", "data", "items"]) || [];
-  let transferRows = bundleTransfers;
+  // Satırlar veritabanından (transfer_date + payload) ya da arşivden (R2: kaynağın ham kaydı, date + transferType + fee) gelir. Ham kayıt veritabanı satırı gibi
+  // okunduğunda tarih, tür ve bedel kayboluyordu; aynı alanlara indirgenir.
+  let transferRows = bundleTransfers.filter(Boolean).map(x => x.payload || x.transfer_date ? x : { transfer_date: x.date || x.transferDate || "", transfer_type: x.transferType || x.type || "", fee_text: typeof x.fee === "string" ? x.fee : "", fee_eur: typeof x.fee === "number" ? x.fee : null, payload: x });
   let marketRows = bundleMarketValues;
+  const rowClubNames = new Map(); // kulüp kimliği → sezon satırlarında geçen gerçek ad
   if (bundleSeasonRows.length) {
     const seasonStart = value => {
       const raw = value && typeof value === "object"
@@ -10214,16 +10219,15 @@ async function tmPlayer(env, id, preparedBundle = null) {
       const club = String(rawClub || pick(item,"clubName","club_name","teamName","team_name") || "").trim().toLowerCase();
       return [seasonStart(pick(item,"seasonID","seasonId","season_id","season","seasonName")),competition,club].join("|");
     };
+    // Aynı satır iki sezon yazımıyla ("2026" ve "2026/27") kayıtlı olabilir: sonraki geçerlidir; maç sayısı aynıysa onda boş olan alan öncekinden tamamlanır.
+    const same = [["starts", "gamesStarted", "appearancesAsStarter", "is_starting"], ["minutes", "minutes_played", "minutesPlayed"], ["assists"], ["goalsConceded", "goals_conceded"], ["cleanSheets", "clean_sheets"]], apps = x => num(pick(x, "appearances", "apps", "matches"));
+    const twin = (old, item) => { if (!old || apps(old) !== apps(item)) return item; const x = { ...item }; for (const k of same) if (pick(item, ...k) === "" && pick(old, ...k) !== "") x[k[0]] = pick(old, ...k); return x; };
     const mergedStats = new Map();
-    for (const item of statsRows) {
+    for (const item of [...statsRows, ...bundleSeasonRows]) {
       if (!item || typeof item !== "object") continue;
-      const key = statKey(item);
-      if (key !== "||") mergedStats.set(key,item);
-    }
-    for (const item of bundleSeasonRows) {
-      if (!item || typeof item !== "object") continue;
-      const key = statKey(item);
-      if (key !== "||") mergedStats.set(key,item);
+      const key = statKey(item), id = String(pick(item, "clubId", "clubID", "club_id")).trim(), name = String(pick(item, "clubName", "club_name", "teamName", "team_name")).trim();
+      if (id && name && !/^(?:Kulüp #)?\d+$/.test(name) && !rowClubNames.has(id)) rowClubNames.set(id, name);
+      if (key !== "||") mergedStats.set(key,twin(mergedStats.get(key), item));
     }
     statsRows = [...mergedStats.values()];
   }
@@ -10264,7 +10268,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
         to:toClub.name || transferClubName(toRaw) || "Bilinmeyen takım",
         fromId:fromClub.id || "", toId:toClub.id || "",
         fromLogo:fromClub.logo || transfermarktClubPng(fromClub.id), toLogo:toClub.logo || transfermarktClubPng(toClub.id),
-        kind:x.transfer_type || "", fee:x.fee_text || (x.fee_eur != null ? Number(x.fee_eur).toLocaleString("tr-TR") + " €" : "") };
+        kind:payload.transferType || x.transfer_type || "", season:String(payload.season || ""), until:loanUntil(payload, x.transfer_date), fee:x.fee_text || (x.fee_eur != null ? Number(x.fee_eur).toLocaleString("tr-TR") + " €" : "") };
     }) : payloadTransfers.map(x => {
       const fromRaw = x.clubFrom || x.club_from || x.from_club || x.from || x.fromClub;
       const toRaw = x.clubTo || x.club_to || x.to_club || x.to || x.toClub;
@@ -10274,7 +10278,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
         to:toClub.name || transferClubName(toRaw),
         fromId:fromClub.id || "", toId:toClub.id || "",
         fromLogo:fromClub.logo || transfermarktClubPng(fromClub.id), toLogo:toClub.logo || transfermarktClubPng(toClub.id),
-        kind:x.transferType || x.transfer_type || x.type || "",
+        kind:x.transferType || x.transfer_type || x.type || "", season:String(x.season || ""), until:loanUntil(x, x.date || x.transferDate || x.transfer_date),
         fee:transferFeeText(x.fee || x.feeText || x.fee_text || x.transferFee || x.transfer_fee) };
     }).sort((a,b)=>String(b.date || "").localeCompare(String(a.date || "")));
   } catch (_) { out.transfers = payloadTransfers; }
@@ -10386,7 +10390,7 @@ async function tmPlayer(env, id, preparedBundle = null) {
       // Felipe /stats may identify the historical club only by clubId. Keep that
       // season row visible instead of silently filtering every numeric club ID.
       if (/^[0-9]+$/.test(clubLabel)) clubLabel = clubMeta.name || "";
-      if (!clubLabel && clubId !== "") clubLabel = "Kulüp #" + String(clubId).trim();
+      if (clubId !== "" && (!clubLabel || /^Kulüp #\d+$/.test(clubLabel))) clubLabel = rowClubNames.get(String(clubId).trim()) || "Kulüp #" + String(clubId).trim();
       // Do not attribute an unattributed historical row to the player's current club.
       if (!clubLabel) continue;
       if (/^(?:[a-z]{2,5}\.)[a-z0-9._-]+$/i.test(clubLabel) || /\b(?:super lig|bundesliga|premier league|serie a|la liga|ligue 1|champions league|europa league)\b/i.test(clubLabel)) continue;
@@ -10874,8 +10878,11 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
     const fromId=String(move.fromId||move.fromClubId||move.from_club_id||"");
     const toId=String(move.toId||move.toClubId||move.to_club_id||"");
     const png=id=>id&&[...id].every(char=>char>="0"&&char<="9")?"https://img.a.transfermarkt.technology/wappen/big/"+id+".png":"";
-    return {date,from,to,fromId,toId,fromLogo:move.fromLogo||move.from_logo||png(fromId),toLogo:move.toLogo||move.to_logo||png(toId),kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee};
-  }).filter(x=>x.from||x.to||x.date).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+    return {date,from,to,fromId,toId,fromLogo:move.fromLogo||move.from_logo||png(fromId),toLogo:move.toLogo||move.to_logo||png(toId),kind:endLoan?'Kiralıktan dönüş':loan?'Kiralık':free?'Bedelsiz':fee?'Bonservis':rawType?'Transfer':'Detay belirtilmemiş',fee,season:String(move.season||''),until:loan&&!endLoan?String(move.until||''):'',...(/^internal$/i.test(rawType)?{inner:true}:{})};
+  }).filter(x=>x.from||x.to||x.date);
+  // Tarihsiz satır, kaynaktaki sırasıyla (yeniden eskiye) komşularının arasında kalır.
+  {let older='';for(let i=tmTransfers.length-1;i>=0;i--){const x=tmTransfers[i];Object.defineProperty(x,'at',{value:x.date||older});if(x.date)older=x.date}
+  const order=new Map(tmTransfers.map((x,i)=>[x,i]));tmTransfers.sort((a,b)=>String(b.at).localeCompare(String(a.at))||order.get(a)-order.get(b))}
   const transfers=tmTransfers;
   if(!skipExternalEnrichment&&!coach&&(rows.length||transfers.length)){
     const transferLogoRows=[],transferLogoRefs=[];
@@ -22915,9 +22922,114 @@ async function playerSeasons(env, pid) {
   for (const [y, l] of got) for (const r of l || []) { const v = r.totals || {}, wide = /^uefa\.|^afc\.|^caf\.|^conmebol\.|^concacaf\./.test(r.code), nat = /^fifa\./.test(r.code); rows.push({ season: y, code: r.code, league: (META[r.code] || [])[2] || r.code, kind: nat ? "milli" : wide ? "kita" : "lig", teams: r.teams, apps: r.apps, starts: r.starts, last: r.last, minutes: v.min ?? null, goals: v.g ?? null, assists: v.a ?? null, yellow: v.y ?? null, red: v.r ?? null, xg: v.xg ?? null, xa: v.xa ?? null, rating: r.rating, ratingMatches: r.ratingMatches, official: r.ratingOfficial, cleanSheets: r.cleanSheets, conceded: v.gc ?? null, saves: v.sv ?? null, pos: r.pos || {}, full: r.full ? 1 : 0, tm: tmCompetitionIdForCode(r.code) || "", known: TM_LEAGUE_KNOWN.has(r.code) ? 1 : 0 }); }
   return { available: rows.length > 0, pid, rows, partial: got.some(([, l]) => l === null), years: ys, source: "PitchAPI maç verisi (SkorHane deposu)" };
 }
+// Lig hücresinin bağlandığı madde ("2018–19 Premier League", "Argentine Primera División") uygulamanın lig koduna çevrilir: "Primera División", "2. Liga" gibi adlar
+// birkaç ülkede birden kullanılır, ülke yalnız bağlantıdan bilinir. Tanınmayan ligde maddenin adı gönderilir.
+const PL_DIV = new Map(), plDivKey = v => atLow(String(v || "").replace(/_/g, " ")).replace(/^\d{4}(?:\s*[–-]\s*\d{2,4})?\s+/, "").replace(/\s+seasons?$/, "").trim();
+function plDivision(title) {
+  if (!PL_DIV.size) {
+    for (const d of AR_LEAGUES.values()) for (const p of [d.pat, ...d.old.map(x => x.pat)]) if (!/ Football League$/.test(p)) PL_DIV.set(plDivKey(p.replace(/\{[SY]\}/, "")), d.code);
+    for (const [c, t] of Object.entries(LEAGUE_ENWIKI)) PL_DIV.set(plDivKey(t), c);
+    for (const l of PL_DIV_MORE.split("\n")) { const [c, t] = l.split("|"); for (const x of t.split(";")) PL_DIV.set(plDivKey(x), c); }
+  }
+  return PL_DIV.get(plDivKey(title)) || "";
+}
+// Bağlantısı olmayan bu adlar birden çok ülkede kullanılır: ülke tahmin edilmez.
+const PL_DIV_LOOSE = /^(?:primera divisi[oó]n|segunda divisi[oó]n|premier (?:league|division|lig)|premiership|s[eé]rie [a-d]|(?:[1-4]\.? ?)?bundesliga|[1-4]\. ?(?:liga?|division|divisjon)|liga (?:1|2|i|ii)|ligue [12]|championship|league (?:one|two)|(?:first|second|third) division|super ?liga|super league|pro league|national league|primera [ab]|regionalliga)$/i;
+// Aynı ligin eski adları ve yönlendirmeleri
+const PL_DIV_MORE = `tur.2|TFF First League;TFF 1. Lig;Turkish Second Football League;TFF Birinci Lig
+tur.3|TFF Second League;TFF 2. Lig;TFF İkinci Lig
+eng.1|FA Premier League
+eng.2|Football League Championship
+eng.3|Football League One
+eng.4|Football League Two
+eng.5|Conference National;Conference Premier;Football Conference;National League (division);National League (English football)
+esp.1|Primera División (Spain);La Liga;LaLiga;La Liga (İspanya)
+esp.2|Segunda División;LaLiga 2;LaLiga Hypermotion
+ger.1|Bundesliga (Almanya)
+ita.1|Serie A (İtalya)
+fra.1|Ligue 1;French Division 1;Ligue 1 (Fransa)
+fra.2|French Division 2
+ned.2|Eerste Divisie
+por.1|Primeira Liga;Liga Portugal;Portuguese Liga;Primeira Divisão
+por.2|LigaPro;Segunda Liga;Liga Portugal 2;Liga de Honra
+bel.1|Belgian First Division A;Jupiler Pro League;Belgian First Division;Belçika Pro Ligi
+bel.2|Belgian First Division B;Belgian Second Division
+sco.1|Scottish Premier League
+sco.2|Scottish First Division
+aut.1|Austrian Bundesliga;Austrian Football Bundesliga
+gre.1|Superleague Greece;Superleague Greece 1;Super League 1
+gre.2|Super League 2;Super League Greece 2;Football League (Greece)
+rus.1|Russian Premier League
+rus.2|Russian Football National League;Russian First Division
+pol.1|Ekstraklasa
+cze.1|Czech First League;Gambrinus liga
+svk.1|Slovak Super Liga;Slovak First Football League;Slovak Superliga
+hun.1|Nemzeti Bajnokság I;OTP Bank Liga
+rou.1|Liga I;Superliga (Romania);SuperLiga (Romania)
+bul.1|First Professional Football League (Bulgaria);A Football Group;Bulgarian A Football Group
+srb.1|Serbian SuperLiga;Serbian Superliga
+cro.1|Croatian First Football League;Prva HNL;Croatian Football League
+svn.1|Slovenian PrvaLiga;Slovenian First League
+bih.1|Premier League of Bosnia and Herzegovina;Premijer liga Bosne i Hercegovine
+alb.1|Albanian Superliga;Kategoria Superiore
+mkd.1|Macedonian First Football League;Macedonian First League
+cyp.1|Cypriot First Division
+isr.1|Israeli Premier League;Ligat ha'Al;Israeli Premier League (football)
+den.1|Danish Superliga
+den.2|Danish 1st Division;Danish 1. Division
+swe.2|Superettan
+nor.1|Tippeligaen;Eliteserien;Norwegian Premier League
+nor.2|1. divisjon;Norwegian First Division;OBOS-ligaen
+isl.1|Úrvalsdeild karla (football);Úrvalsdeild;Besta deild karla (football);Besta deild
+irl.1|League of Ireland Premier Division
+nir.1|IFA Premiership;NIFL Premiership
+wal.1|Welsh Premier League;Cymru Premier
+lva.1|Latvian Higher League;Virslīga
+geo.1|Umaglesi Liga;Erovnuli Liga
+kaz.1|Kazakhstan Premier League
+arg.1|Primera División Argentina;Argentine Primera División;Argentine Primera División (football);Primera División (Argentina)
+arg.2|Primera B Nacional;Primera Nacional
+bra.1|Campeonato Brasileiro Série A;Brazilian Série A
+bra.2|Campeonato Brasileiro Série B
+chi.1|Primera División de Chile;Chilean Primera División;Chilean Primera División (football);Primera División (Chile);Liga de Primera
+col.1|Categoría Primera A
+ecu.1|Ecuadorian Serie A;Ecuadorian Primera Categoría Serie A;LigaPro Serie A
+mex.1|Liga MX;Mexican Primera División;Primera División de México
+par.1|Paraguayan Primera División;División de Honor (Paraguay);Division of Honour (Paraguay)
+per.1|Peruvian Primera División;Torneo Descentralizado;Liga 1 (Peru)
+uru.1|Uruguayan Primera División;Primera División Uruguaya
+ven.1|Venezuelan Primera División;Primera División Venezolana
+usa.1|Major League Soccer
+usa.usl.1|United Soccer League;USL Championship;USL Pro;USL (league);United Soccer League (2011–2018)
+usa.usl.one|USL League One
+aus.1|A-League;A-League Men;A-League (2004–2019)
+jpn.1|J.League Division 1;J1 League;J. League Division 1
+jpn.2|J.League Division 2;J2 League;J. League Division 2
+jpn.3|J3 League
+kor.1|K League Classic;K-League;K League 1
+kor.2|K League Challenge;K League 2
+ksa.1|Saudi Professional League;Saudi Pro League;Saudi Premier League
+ksa.2|Saudi First Division League;Prince Mohammad bin Salman League;Saudi First Division
+qat.1|Qatar Stars League
+uae.1|UAE Pro League;UAE Arabian Gulf League;UAE Football League
+irn.1|Persian Gulf Pro League;Iran Pro League
+irq.1|Iraqi Premier League;Iraq Stars League
+tha.1|Thai League 1;Thai Premier League;Thai League T1
+vie.1|V.League 1
+idn.1|Liga 1 (Indonesia);Indonesia Super League;Super League (Indonesia)
+mys.1|Malaysia Super League
+egy.1|Egyptian Premier League
+rsa.1|South African Premier Division;Premier Soccer League;South African Premiership;South African Premier Soccer League
+mar.1|Botola;Botola Pro
+tun.1|Tunisian Ligue Professionnelle 1;Tunisian Ligue 1
+alg.1|Algerian Ligue Professionnelle 1;Algerian Ligue 1
+nga.1|Nigeria Premier Football League;Nigeria Professional Football League;Nigeria Premier League`;
 async function playerArticle(env, q) {
   const r = JSON.parse((await boardAsk(env, PL_OBJ, { op: "article", ...q }, 25e3)).text || "null"); if (!r || !r.rows) return { available: false, wait: !!(r && r.wait) };
-  return { available: true, lang: r.lang, title: r.title, date: r.at || r.ts, url: "https://" + r.lang + ".wikipedia.org/wiki/" + encodeURIComponent(r.title.replace(/ /g, "_")), rows: r.rows.map(([label, y, club, , div, , v, loan]) => ({ label, year: y, club, division: div, loan: !!loan, league: v.l || null, cup: v.c || null, leagueCup: v.k || null, continental: v.e || null, other: v.o || null, total: v.t || null })) };
+  // Tabloda bir ligin yalnız ilk geçtiği hücre bağlantılıdır: sonraki satırlar aynı adın en yakın bağlantısını alır.
+  const div = r.rows.map(x => [atLow(x[4] || ""), x[5] || ""]), linkOf = i => { if (!div[i][0] || div[i][1]) return div[i][1]; for (let d = 1; d < div.length; d++) for (const k of [i - d, i + d]) if (div[k] && div[k][0] === div[i][0] && div[k][1]) return div[k][1]; return ""; };
+  const league = (name, i) => { const at = linkOf(i), code = plDivision(at) || (at || PL_DIV_LOOSE.test(name) ? "" : plDivision(name)); return code ? { code } : at ? { article: at } : {}; };
+  return { available: true, lang: r.lang, title: r.title, date: r.at || r.ts, url: "https://" + r.lang + ".wikipedia.org/wiki/" + encodeURIComponent(r.title.replace(/ /g, "_")), rows: r.rows.map(([label, y, club, , name, , v, loan], i) => ({ label, year: y, club, division: name, ...league(name, i), loan: !!loan, league: v.l || null, cup: v.c || null, leagueCup: v.k || null, continental: v.e || null, other: v.o || null, total: v.t || null })) };
 }
 // Kupalar ve ödüller: kimliği doğrulanmış maddenin "Honours / Başarıları" bölümü
 async function playerHonoursByPid(env, pid) {
