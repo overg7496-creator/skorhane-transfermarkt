@@ -16741,7 +16741,11 @@ body.light{--ds-draw:#8b95a5;--ds-gold:#b7841b}
 /* Başlık ekrandayken üst çubukta ad ikinci kez yazılmaz; kaydırınca belirir. */
 .sh-title{transition:opacity .16s linear}.sheet.ds-top .sh-title{opacity:0}
 #shBody .stabs.ds-tabs{margin:0!important;top:54px}
-@media(max-width:374px){#shBody .ds-head{grid-template-columns:54px minmax(0,1fr) auto;column-gap:12px;padding-left:12px}#shBody .ds-crest{width:54px;height:54px}#shBody .ds-crest .<style id="sk-player">
+@media(max-width:374px){#shBody .ds-head{grid-template-columns:54px minmax(0,1fr) auto;column-gap:12px;padding-left:12px}#shBody .ds-crest{width:54px;height:54px}#shBody .ds-crest .ds-cr{--cr:42px}#shBody .m.ds-m{grid-template-columns:46px minmax(0,1fr) auto}#shBody .m.ds-m+.m.ds-m::before{left:62px}}
+@media(min-width:720px){#shBody .ds{max-width:820px;margin:0 auto}#shBody .ds-step{margin:0}}
+@media(prefers-reduced-motion:reduce){#shBody .ds-sk{animation:none}.sh-title{transition:none}}
+</style>
+<style id="sk-player">
 /* ============ Oyuncu ve teknik direktör ekranı (madde 17 ve 23) ============
    Parçalar tasarım sisteminden (.ds-*) gelir; burada yalnız bu ekrana özgü olanlar durur: başlık, bilgi kutuları, yüzdelik çubuk, saha, çizgi grafik, zaman çizgisi. */
 #shBody:has(>.ds-tabs){overflow-x:clip!important;overflow-y:visible!important}
@@ -16912,11 +16916,6 @@ body.light #shBody .px-wash img{opacity:.24}body.light #shBody .px-ph.cut img{fi
 @media(max-width:374px){#shBody .px-head{grid-template-columns:minmax(0,1fr) 116px;padding-left:14px}#shBody .px-ph.cut{width:116px;height:126px}#shBody .px-name{font-size:21px}#shBody .px-btn{padding:0 11px}#shBody .px-tr{grid-template-columns:minmax(0,1fr) repeat(var(--c),33px) 44px}}
 @media(min-width:720px){#shBody .px-head{max-width:820px;margin:0 auto}}
 @media(prefers-reduced-motion:no-preference){#shBody .px-pc>i>i,#shBody .ds-split i{animation:pxGrow .5s var(--ds-ease) both}@keyframes pxGrow{from{transform:scaleX(0)}}}
-0)}}}
-grid-template-columns:minmax(0,1fr) repeat(var(--c),33px) 44px}}
-@media(min-width:720px){#shBody .px-head{max-width:820px;margin:0 auto}}
-@media(prefers-reduced-motion:no-preference){#shBody .px-pc>i>i,#shBody .ds-split i{animation:pxGrow .5s var(--ds-ease) both}@keyframes pxGrow{from{transform:scaleX(0)}}}
-0)}}}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
