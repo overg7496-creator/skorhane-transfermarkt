@@ -1,0 +1,28 @@
+// Oyuncu ekranındaki adlar ve biçimler (26 Ara): müsabaka, kulüp ve lig adları, bedel ve yıl yazımı, kulüpten lig tahmini, bölge karması, transfer satırları.
+// Beklenen adlar tests/fixtures/player_names.json içindedir (634 müsabaka, 575 Türk kulübü, 133 maddede geçen lig; tek tek okunmuş listeler).
+// Çalıştırma: node player_names.js <index.html'nin tam yolu> → son satırda JSON { wrong: [...], … }
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path');
+(async()=>{
+  const F=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/player_names.json'),'utf8')),b=await chromium.launch(),p=await b.newPage(),errors=[];
+  p.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));await p.route(/^https?:/,r=>r.abort());await p.goto('file://'+process.argv[2]);await p.waitForFunction(()=>typeof pxOrg==='function');
+  const out=await p.evaluate(F=>{
+    cur={kind:'player',it:{},scr:null};const wrong=[],eq=(k,a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))wrong.push([k,a,b])};
+    for(const [id,n,tr,k,t,y] of F.comps){const o=pxOrg(n,'',id);eq('müsabaka '+id+' '+n,[o.n,o.k,o.t||'',o.yng?1:0],[tr,k,t,y])}
+    for(const [n,tr] of F.clubs)eq('kulüp '+n,pxTeam(n),tr);
+    for(const [d,a,c,tr] of F.div)eq('lig '+d+' '+a+' '+c,pxDiv({division:d,article:a,code:c}).n,tr);
+    const row=(date,from,to,kind,fee,x)=>({date,from,to,kind,fee:fee||'',...x}),tr=(rows,card)=>pxTransfers({transfers:rows},{my:{},card:card?{career:[],transfers:card}:null,wiki:null}).map(x=>[x.d||String(x.y||''),x.f.n,x.o.n,x.k,x.fee,x.until||'',x.home?1:0]);
+    return {wrong,
+      money:Object.fromEntries(['€22.50m','16,5 mil. €','16,50 mil. €','€65.0K','€4.00M','500 bin €','3,5 milyon €','€3.500.000','500.000 €','995000','€1.2bn','1,2 mrd €','750 tsd. €','Bedelsiz','draft','',null,0,1250000].map(v=>[String(v),playerMarketValueNumber(v)])),
+      till:['2025','2026','2027','2028','2029','2030','2031','2040','2027-06-30'].map(pxTill),
+      guess:Object.fromEntries(['Inter Miami CF','Inter','Arsenal FC','Arsenal Kyiv','Galatasaray','Barcelona SC'].map(t=>[t,guessPitchCodeFromTeam(t)])),
+      region:[['Asturias','A'],['Katalonya','A'],['İspanya','A'],['İspanya','U23']].map(([team,level])=>[team,pxLevelOf({team,level}),/<img class="fl"/.test(pxFl(team))]),
+      // Planlı kiralık dönüşü ayrı transfer sayılmaz; kiralık satırına bitiş günü olarak yazılır
+      loan:tr([row('2099-06-30','İstanbul Başakşehir','Bodrum FK','Kiralıktan dönüş'),row('2026-08-20','Bodrum FK','İstanbul Başakşehir','Kiralık'),row('2024-07-01','Altınordu FK','Bodrum FK','Bonservis','€400.000')]),
+      // Aynı kulübün takımları arasındaki geçiş transfer değildir
+      home:tr([row('2023-07-01','SL Benfica U23','FC Midtjylland','Bedelsiz'),row('2022-07-01','SL Benfica U19','SL Benfica U23','Transfer','',{inner:true})]),
+      // Tarihsiz kayıt: maddede o kulübe aynı türde tek geçiş varsa onun yılı ve bedeli; birden çoksa tahmin yok
+      undated:tr([row('','Ajax','Fulham','Bonservis')],[{year:2021,from:'Ajax',to:'Fulham',kind:'b',amount:5e6,currency:'€'}]),
+      unsure:tr([row('','Ajax','Fulham','Bonservis')],[{year:2021,from:'Ajax',to:'Fulham',kind:'b',amount:5e6,currency:'€'},{year:2024,from:'Roma',to:'Fulham',kind:'b',amount:7e6,currency:'€'}]).filter(x=>x[1]==='Ajax'&&!x[0]).length};
+  },F);
+  console.log(JSON.stringify({...out,errors}));await b.close();
+})();
