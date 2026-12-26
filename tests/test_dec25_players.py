@@ -104,6 +104,7 @@ class PlayerBookTests(unittest.TestCase):
         s = self.r["seasons"]
         self.assertEqual([(x["season"], x["code"], x["kind"], x["apps"], x["goals"], x["assists"], x["minutes"]) for x in s["rows"]], [(2026, "tur.1", "lig", 14, 9, None, 1100), (2026, "fifa.world", "milli", 1, 0, None, None), (2023, "uefa.champions", "kita", 6, None, None, None)])
         self.assertEqual([x["pos"] for x in s["rows"]], [{"CF": 12, "LW": 2}, {}, {}])   # oynadığı mevkiler (maç sayısıyla)
+        self.assertEqual([(x["full"], x["tm"], x["known"]) for x in s["rows"]], [(1, "TR1", 1), (0, "", 0), (0, "CL", 1)])   # sezon depoda tam mı; aktarılmış kayıttaki organizasyon kimliği
         self.assertEqual(self.r["bad"], [400, 400, 400])
         p = self.r["photos"]
         self.assertEqual((sorted(p["photos"]), p["checked"], p["asked"]), (["hic bulunmayan|kasimpasa", "maddesiz oyuncu|kasimpasa", "mauro icardi|galatasaray"], 3, 3))

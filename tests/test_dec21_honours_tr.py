@@ -37,7 +37,7 @@ PROPER = [
     "Pirata d'Oro", "Division d'Honneur", "La Gazzetta dello Sport", "Queen's Park", "Manchester City", "Manchester United",
     "Newcastle United", "D.C. United", "West Bromwich Albion", "Tottenham Hotspur", "Aston Villa", "St Johnstone", "St Mirren",
     "Red Bull Salzburg", "South Melbourne", "Brisbane Roar", "Dunfermline Athletic", "Yokohama F. Marinos", "Nagoya Grampus",
-    "Golden Boy", "Media Servis", "Novi list", "Sportske novosti", "Vatrena Krila", "Le Buteur",
+    "Golden Boy", "MLS Supporters' Shield", "Leagues Cup", "Media Servis", "Novi list", "Sportske novosti", "Vatrena Krila", "Le Buteur",
 ]
 
 
@@ -91,12 +91,16 @@ class HonoursTurkishTests(unittest.TestCase):
         for expected in ["Türkiye Kupası", "UEFA Kupası", "Premier Lig Ayın Teknik Direktörü", "İspanya Kral Kupası", "Bayern Münih",
                          "UEFA Şampiyonlar Ligi", "Yılın Teknik Direktörü", "Bireysel", "Futbolculuk dönemi"]:
             self.assertIn(expected, text)
-        # İkincilik kupa sayılmaz: "İkinci" etiketli satırda kupa sayısı (×) yazılmaz.
+        # İkincilik kupa sayılmaz: "İkincilik" yazan satırda kupa sayısı (×) yazılmaz.
         guardiola = self.r["coaches"]["Pep Guardiola"]["kupalar"]
-        self.assertRegex(guardiola, r"İspanya Kral Kupası İkinci\n2010–11")
+        self.assertRegex(guardiola, r"İspanya Kral Kupası\n2010/11 · İkincilik\n(?!\d+×)")
+        # Oyuncuda da: kaynakta "İkinci" yazan derece (büyük İ) kupa sayılmaz.
+        self.assertIn("İngiltere FA Kupası\nManchester City · 2012/13 · İkinci", self.r["players"]["Edin Dzeko"])
+        # Kaynağın futbolculuk/teknik direktörlük diye ayırmadığı kupalar ayrı etiketle durur.
+        self.assertIn("Dönemi kaynakta yazmıyor", self.r["coaches"]["Jürgen Klopp"]["kupalar"])
         # Kaynaktaki "(8)" sayısı yıl sayısıyla aynıysa adın sonunda tekrar edilmez (sağdaki "8×" yeterli).
         terim = self.r["coaches"]["Fatih Terim"]["kupalar"]
-        self.assertIn("Süper Lig\n8×", terim)
+        self.assertRegex(terim, r"Süper Lig\n[0-9/, ]+\n8×")
         self.assertNotIn("Süper Lig (8)", terim)
 
 

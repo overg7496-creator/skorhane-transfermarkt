@@ -82,7 +82,7 @@ class InjuryPastTests(unittest.TestCase):
         code = html[i:html.index("\n}", i) + 2]
         js = code + "const playerHistoryDate=v=>v;console.log(JSON.stringify([['wait',12,''],['wait',0,''],['miss',0,''],['done',0,'2026-12-27'],['',0,'']].map(([history,days,at])=>injuryStateText({injuryState:{history,days,at}},0)).concat(injuryStateText({injuryState:{history:'done'}},3))))"
         out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30).stdout)
-        self.assertEqual(out[0], "Bu oyuncunun eski sakatlıkları sırada. Kaynak günde en çok 100 istek veriyor; tahminen 12 gün içinde eklenecek.")
+        self.assertEqual(out[0], "Daha eski sakatlık kayıtları sırayla ekleniyor; bu oyuncununkiler tahminen 12 gün içinde gelecek.")
         self.assertEqual(out[3], "Kaynakta sakatlık kaydı yok (son kontrol 2026-12-27).")
         self.assertIn("kesin olarak eşleşmedi", out[2])
         self.assertEqual((out[4], out[5]), ("", ""))

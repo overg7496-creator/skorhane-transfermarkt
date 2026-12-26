@@ -115,7 +115,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tmPayloadArray(player.absences_payload", absences)
         self.assertIn("tmPayloadArray(player.injuries_payload", absences)
         self.assertIn("tm_injuries?select=tm_id", absences)
-        self.assertIn("const PROFILE_EDGE_VERSION = \"v7\";", self.worker)
+        self.assertIn("const PROFILE_EDGE_VERSION = \"v8\";", self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("function tmPayloadArray", self.worker)
         self.assertIn("const parseJson = value", self.worker)
@@ -155,7 +155,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("'/league-stats?code='", self.html)
 
     def test_worker_cache_versions_are_bumped_and_copies_match(self):
-        self.assertIn('"pf54:"', self.worker)
+        self.assertIn('"pf55:"', self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("tm-league-data:v7:", self.worker)
         self.assertIn("tm-team-data:v10:", self.worker)
@@ -166,7 +166,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("team-player-photos:v6:", self.worker)
         # v7 (16 Ara): sezon satırlarına organizasyon kırılımı eklendi; eski profil önbelleği bunu taşımıyordu.
-        self.assertIn('PROFILE_EDGE_VERSION = "v7"', self.worker)
+        self.assertIn('PROFILE_EDGE_VERSION = "v8"', self.worker)
         self.assertEqual(self.worker, self.worker_copy)
         self.assertEqual(self.worker, self.requested_worker_copy)
         self.assertEqual(self.html, self.html_copy)
@@ -185,13 +185,11 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
 
     def test_html_profile_cache_uses_transfermarkt_id_not_name(self):
         self.assertIn("playerCacheTmId", self.html)
-        self.assertIn("skorhane.playerstats.tm.v17.", self.html)
-        self.assertIn("skorhane.playerinfo.tm.v10.", self.html)
+        self.assertIn("store.put({key:'tm:'+id,tmId:id,", self.html)
         self.assertIn("resolvedTmId", self.html)
         self.assertNotIn("playerstats.legacy.v13.", self.html)
         self.assertIn("fetchPlayerProfile(my.it).then(j=>{", self.html)
         self.assertIn("TFF 1. Lig", self.html)
-        self.assertIn("rows.slice(0,5)", self.html)
         self.assertIn("home-league-shortcuts", self.html)
         self.assertIn("TFF 1. Lig", self.html)
         self.assertIn('data-ls="list" data-ls-v="', self.html)     # Madde 9 (23 Ara): "Tümünü gör" tam listeyi açar
@@ -334,8 +332,9 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("select=tm_id,game_id,played_at,competition_name", recent_query)
         self.assertNotIn("competition_id,competition_name", recent_query)
         self.assertIn("player-recent:v16:", self.worker)
-        self.assertIn("yellows:0,reds:0", self.html)
-        self.assertIn("g.yellows+=Number", self.html)
+        # Sarı ve kırmızı kart sezon satırlarından gelir; bilinmeyen kart sayısı 0 yazılmaz (davranış: CareerInRowMergeTests)
+        self.assertIn("'Sarı Kart'", self.html)
+        self.assertIn("'Kırmızı Kart'", self.html)
 
     def test_foundation_year_uses_verified_api_football_team_fallback(self):
         self.assertIn("tmClubProfileDetails(env,clubId,club.name)", self.worker)

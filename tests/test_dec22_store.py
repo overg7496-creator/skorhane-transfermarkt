@@ -103,6 +103,12 @@ class PitchStoreTests(unittest.TestCase):
         self.assertEqual(r["refs"], [["John Brooks", 1], ["Thomas Bramall", 9]])
         self.assertEqual(r["fixtures"], [11, 1, "2026/2027"])
 
+    def test_two_clubs_in_one_league_are_separate_career_rows(self):
+        m = self.r["split"]                                           # [kulüp, maç, ilk 11, dakika, gol, puanlı maç, sezon tam mı]
+        self.assertEqual(m["before"], [["Arsenal", 9, 9, 612, 9, 9, 1]])
+        self.assertEqual(m["bench"], [["Arsenal", 8, 8, 544, 8, 8, 1]])          # yalnız kadrosuna girilen kulüp ne satır açar ne satırın adını değiştirir
+        self.assertEqual(m["moved"], [["Arsenal", 8, 8, 544, 8, 8, 1], ["Coventry City", 1, 1, 68, 1, 1, 1]])
+
     def test_scout_query_filters(self):
         s = self.r["scout"]
         self.assertEqual(s["cover"]["ready"], 5)

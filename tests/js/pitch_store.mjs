@@ -210,6 +210,17 @@ const pumpAll = async (max = 40) => { const log = []; for (let i = 0; i < max; i
   const end = (await call({ op: 'status', full: true })).leagues.find(x => x.code === 'bra.1');
   out.rate = { limited: net.limited, stopped: mine[mine.length - 1][1].more === false && !mine[mine.length - 1][1].idle, used, mid: mid.missing, fails, during, end: [end.state, end.missing], calls: log.filter(x => x[0] === Y).length, paced: took >= 40, quiet: again.length > 0 };
 }
+// 14) Aynı ligde kulüp değiştiren oyuncu (26 Ara): kariyer satırları kulüp kulüp ayrılır, toplamı lig toplamına eşittir; yalnız kadrosuna girilen kulüp satır açmaz
+{
+  restart(); T.MEM.clear();
+  const pid = FX['eng.1'].data[FX['eng.1'].matches[0].id]['/players'].players.find(p => /Saka/.test(p.player.name)).player.id, db = stores['pitch-' + Y].db;
+  const mine = rows(Y, "SELECT mid,h,a,lines FROM pm WHERE code='eng.1' AND n>0 ORDER BY dt").filter(r => JSON.parse(r.lines).some(l => l[SL.pid] === pid && l[SL.app] === 1)), short = l => l.map(c => [c.teams.map(t => t.name).join('+'), c.apps, c.starts, c.totals.min, c.totals.g, c.ratingMatches, c.full]);
+  const change = async (r, f) => { const L = JSON.parse(r.lines), l = L.find(x => x[SL.pid] === pid), h = JSON.parse(r.h)[0], a = JSON.parse(r.a)[0]; f(l, l[SL.team] === h ? a : h); db.prepare("UPDATE pm SET lines=? WHERE code='eng.1' AND mid=?").run(JSON.stringify(L), r.mid); db.exec("UPDATE pl SET ver=ver+1 WHERE code='eng.1'"); shift += 11 * 60e3; restart(); await call({ op: 'leaders', code: 'eng.1', metric: 'goals', top: 1 }); };
+  const before = short(await call({ op: 'career', pid })), last = mine[mine.length - 1];
+  await change(last, (l, other) => { l[SL.team] = other; l[SL.app] = 0; }); const bench = short(await call({ op: 'career', pid }));
+  await change(last, l => { l[SL.app] = 1; }); await change(mine[mine.length - 2], (l, other) => { l[SL.team] = other; }); const moved = short(await call({ op: 'career', pid }));
+  out.split = { before, bench, moved };
+}
 T.stCodes.memo = null; out.codes = T.stCodes().length;
 globalThis.Date = RealDate;
 console.log(JSON.stringify(out));

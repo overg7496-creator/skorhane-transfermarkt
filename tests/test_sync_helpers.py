@@ -79,7 +79,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn('profileDbRpc(env, "tm_player_profile_snapshot_get"', worker)
         self.assertIn("tmPayloadArray", worker)
         self.assertIn("transferClubName", worker)
-        self.assertIn('"pf54:"', worker)
+        self.assertIn('"pf55:"', worker)
         self.assertIn("function tmSupabaseBase(env)", worker)
         self.assertIn("SUPABASE_URL Project URL olmalı", worker)
         self.assertIn("function tmPlayerRefreshPlan(row, sourceRecords = [], normalizedCoverage = {})", worker)
@@ -101,24 +101,21 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("async function getPlayerProfileWithEdgeCache", worker)
         self.assertIn("tm_player_profile_snapshots?select=tm_id,payload,refreshed_at", worker)
         self.assertIn("if (!wantStats) tasks.push", worker)
-        self.assertIn("if (wantInfo && coach)", worker)
-        self.assertIn("else if (!coach && wantStats)", worker)
+        # Teknik direktör bilgisi doğrulanmış karttan, futbolcununki hazır paketten; iki dal birbirini kapatmaz
+        self.assertIn("if (wantInfo && !coach) {", worker)
+        self.assertIn("  } else if (wantStats) {", worker)
+        self.assertNotRegex(worker, r"\{\s*\}\s*else if")
         self.assertIn("profileDbRows(env", worker)
         self.assertIn("bundleSeasonRows", worker)
         self.assertIn("bundleTransfers", worker)
         self.assertIn("bundleMarketValues", worker)
         self.assertIn("recentAppearanceRows", worker)
-        self.assertIn("readPlayerInfoCache", html)
-        self.assertIn("function savePlayerInfoCache(tmId,data)", html)
-        self.assertIn("function savePlayerStatsCache(tmId,data)", html)
-        self.assertIn("playerInfoCacheKey=tmId", html)
-        self.assertIn("playerStatsCacheKey=tmId", html)
         self.assertIn("idbSavePlayerProfile", html)
         self.assertIn("profileLoading:true", html)
         self.assertIn("fetchPlayerProfile(my.it).then(j=>{", html)
         self.assertIn("indexedDB.open(PLAYER_PROFILE_DB_NAME", html)
-        self.assertNotIn("localStorage.setItem(playerInfoCacheKey", html)
-        self.assertNotIn("localStorage.setItem(playerStatsCacheKey", html)
+        self.assertNotIn("playerInfoCacheKey", html)          # paket yalnız IndexedDB'de durur
+        self.assertNotIn("playerStatsCacheKey", html)
         self.assertNotIn("api('/player?part=info'+qs)", html)
         self.assertNotIn("api('/player?part=stats'+qs)", html)
 
@@ -909,7 +906,7 @@ class SyncHelperTests(unittest.TestCase):
         self.assertIn("api('/pitch-player-recent?", html)
         self.assertIn("my.pitchRecentEnrichmentAttempted", html)
         self.assertNotIn("attempt===0?6000:12000", html)
-        self.assertIn("skorhane.playerstats.tm.v17.", html)
+        self.assertNotIn("skorhane.playerstats.tm.", html)
         self.assertNotIn("Eksik Transfermarkt kayıtları yenileme kuyruğuna alındı", html)
         self.assertNotIn("profili kısa süre sonra yeniden aç", html)
 
@@ -922,7 +919,7 @@ class SyncHelperTests(unittest.TestCase):
         requested_html = (ROOT / "SkorHane-HTML-kopyalanabilir.txt").read_text(encoding="utf-8")
         self.assertEqual(worker, requested_copy)
         self.assertEqual(html, requested_html)
-        self.assertIn('"pf54:"', worker)
+        self.assertIn('"pf55:"', worker)
         self.assertIn("const bundleAppearanceRows", worker)
         self.assertIn("const bundleAppearanceRows", requested_copy)
 
@@ -1182,20 +1179,19 @@ class HistoryFallbackTests(unittest.TestCase):
 
     def test_player_tab_clicks_only_switch_preloaded_supabase_data(self):
         html = (ROOT / "SkorHane-HTML-kodu-kopyalanabilir.txt").read_text(encoding="utf-8")
-        click_block = html.split("const pt=e.target.closest('[data-pt]');", 1)[1].split("const pf=e.target.closest('[data-pf]');", 1)[0]
+        # Sekme değişimi hazır veriyi çizer; kendi başına ağ isteği yazmaz
+        click_block = html.split("function pxOpenTab(my,tab,top){", 1)[1].split("\n}\n", 1)[0]
         self.assertIn("renderPlayer()", click_block)
-        self.assertIn("loadPitchPlayerRecent(cur)", click_block)
+        self.assertIn("loadPitchPlayerRecent(my)", click_block)
         self.assertNotIn("api(", click_block)
         self.assertIn("my.stats.recentMatches", html)
-        self.assertIn("playerstats.tm.v17.", html)
-        self.assertIn("playerinfo.tm.v10.", html)
 
     def test_player_worker_history_tabs_are_supabase_only(self):
         worker = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
         profile = worker.split("async function playerFull(", 1)[1].split("// ---------- PitchAPI:", 1)[0]
         self.assertIn("tmPlayer(env, id, preparedProfileBundle)", profile)
         self.assertNotIn("const careerLogoTask", profile)
-        self.assertIn("if (coach && out.afCoach", profile)
+        self.assertNotIn("afCoach", profile)          # teknik direktör API-Football'a sorulmaz (kota yalnız sakatlık için)
         tm_player = worker.split("async function tmPlayer(env, id, preparedBundle = null)", 1)[1].split("async function tsdbPlayer", 1)[0]
         self.assertIn('profileDbRpc(env, "tm_player_profile_snapshot_get"', tm_player)
         self.assertNotIn("queueTmPlayerRefresh(", tm_player)

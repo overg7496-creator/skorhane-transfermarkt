@@ -20,7 +20,7 @@ const {chromium}=require('playwright');const fs=require('fs');
       const j={bio:{},seasons:[],achievements:p.trophies,achievementSource:p.source};
       showSheet();cur={kind:'player',it:{name},tab:'basarilar',f:'toplam',info:j,stats:j,infoLoaded:true,statsLoaded:true,playerAchievements:p.trophies,playerAchievementsLoaded:true,playerAchievementsSource:p.source,wikiBioLoaded:true};
       try{renderPlayer();}catch(e){res.players[name]='HATA '+e.message;continue;}
-      res.players[name]=[...document.querySelectorAll('#shBody .player-honours-list')].map(x=>x.innerText).join('\n');
+      res.players[name]=[...document.querySelectorAll('#shBody .player-honour-row')].map(x=>x.innerText).join('\n');
     }
     return res;
   },{coaches,players});
