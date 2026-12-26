@@ -588,7 +588,7 @@ class CareerInRowMergeTests(unittest.TestCase):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("r.comps.push({ id: rawCompId", src)
         self.assertIn("tmCompId: tmCompetitionIdForCode(r && r.league)", src)
-        self.assertIn("if (TM_CALENDAR_COMPS.has(rawCompId)) se = se.slice(0, 4);", src)
+        self.assertIn("TM_LEAGUE_PARTS.has(rawCompId) ? { lg: TM_LEAGUE_PARTS.get(rawCompId) }", src)   # play-off ve Apertura/Clausura parçaları lig koduyla gelir
 
     def test_unknown_fields_show_dash(self):
         src = HTML.read_text(encoding="utf-8")

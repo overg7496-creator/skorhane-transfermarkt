@@ -115,7 +115,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("tmPayloadArray(player.absences_payload", absences)
         self.assertIn("tmPayloadArray(player.injuries_payload", absences)
         self.assertIn("tm_injuries?select=tm_id", absences)
-        self.assertIn("const PROFILE_EDGE_VERSION = \"v7\";", self.worker)
+        self.assertIn("const PROFILE_EDGE_VERSION = \"v8\";", self.worker)
         self.assertIn("tm-player-profile-bundle:v10:", self.worker)
         self.assertIn("function tmPayloadArray", self.worker)
         self.assertIn("const parseJson = value", self.worker)
@@ -166,7 +166,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("match-absences-transfermarkt:v5:", self.worker)
         self.assertIn("team-player-photos:v6:", self.worker)
         # v7 (16 Ara): sezon satırlarına organizasyon kırılımı eklendi; eski profil önbelleği bunu taşımıyordu.
-        self.assertIn('PROFILE_EDGE_VERSION = "v7"', self.worker)
+        self.assertIn('PROFILE_EDGE_VERSION = "v8"', self.worker)
         self.assertEqual(self.worker, self.worker_copy)
         self.assertEqual(self.worker, self.requested_worker_copy)
         self.assertEqual(self.html, self.html_copy)
