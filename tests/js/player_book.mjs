@@ -122,6 +122,7 @@ const row = t => JSON.parse((stores[T.PL_OBJ].db.prepare('SELECT j FROM pw WHERE
   out.firstLog = (await steps()).map(m => m.wiki ? [m.wiki.code, m.wiki.n] : m.clubs ? ['kulüpler', m.clubs] : m.fault ? ['hata', m.fault] : ['uyruk']);
   out.id = { gs: who(row('t_gs')), ka: who(row('t_ka')), ye: who(row('t_ye')), ar: who(row('t_ar')), fo: who(row('t_fo')), tur: who(row('t_tur')) };
   const s = await status('tur.1'); out.count = { tur: s.leagues['tur.1'], eng: s.leagues['eng.1'], world: s.leagues['fifa.world'], cup: s.leagues['uefa.champions'] || null, clubs: s.clubs, read: s.read, errors: s.errors, miss: s.miss.map(x => [x[0], x[4]]).sort(), title: s.teams.find(t => t[0] === 't_ye')[2] };
+  out.fill = (await get('/player-status?fill=1')).body;
   out.cost = { espn: net.espn.length, wd: net.wd.length, wp: net.wp.length, pa: net.pa.length, twice: net.pa.length - new Set(net.pa).size, supabaseWrites: net.other.filter(x => /^(?:POST|PATCH|PUT|DELETE) /.test(x) && !/rpc\/(?:sk_pitch_scout_meta|sk_cache)/.test(x)).length };
 }
 // 2) Boştayken istek ve yazma yok; süresi dolan kulüp yeniden okunur; Wikidata yanıt vermezse eldeki kayıt silinmez; Wikipedia sınır koyarsa ara verilir

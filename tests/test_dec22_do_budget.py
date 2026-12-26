@@ -50,7 +50,10 @@ class ObjectBudgetTests(unittest.TestCase):
         self.assertEqual(m["flush"], 1)
         self.assertGreaterEqual(m["counted"], 10)  # zamanlayıcının yaptığı çağrılar günlük haktan düşülür
         self.assertEqual((m["pumpStow"], m["days"]), (0, 0))  # dakikada boşuna satır yazılmaz
-        # Depo dolarken beklemeli çağrılar Worker'da sürer: 1 + en çok 7
+        # 26 Ara ölçümü: depo dolarken kalan işi Worker sürdürünce 358 çağrının 4'ü yine 10 ms'yi geçti (en çok 13,5 ms). Etkin süre bolken beklemeler nesnededir …
+        self.assertEqual(self.r["inside"]["own"], ["pump-v1/__pump"])
+        self.assertGreaterEqual(self.r["inside"]["fills"], 2)
+        # … günün etkin süresi 30.000 saniyeyi geçtiyse eskisi gibi Worker'da sürer: 1 + en çok 7
         self.assertEqual(c["own"][0], "pump-v1/__pump")
         self.assertEqual(set(c["own"][1:]), {"pitch-%d/__store" % self.season()})
         self.assertLessEqual(len(c["own"]), 8)

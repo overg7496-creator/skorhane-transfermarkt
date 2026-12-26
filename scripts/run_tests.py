@@ -44,7 +44,9 @@ def groups():
 
 def run(group):
     name, expected = group
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join(["tests", os.environ.get("PYTHONPATH", "")]).rstrip(os.pathsep))
+    # Tarayıcıdaki uzun işler sürücünün beklediği sözle değil, yoklanarak beklenir (nedeni pw_wait.cjs'in başında).
+    wait = f'--require "{(ROOT / "tests/js/pw_wait.cjs").as_posix()}"'
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(["tests", os.environ.get("PYTHONPATH", "")]).rstrip(os.pathsep), NODE_OPTIONS=f"{os.environ.get('NODE_OPTIONS', '')} {wait}".strip())
     start = time.time()
     try:
         done = subprocess.run([sys.executable, "-m", "unittest", "-v", name], cwd=ROOT, env=env, text=True, errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
