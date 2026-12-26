@@ -558,18 +558,17 @@ class TransferCareerUiTests(unittest.TestCase):
     def test_missing_fee_wiki_year_and_club_career_at_360(self):
         r = node_json("transfer_career_ui.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["transfers"][0], "⇄ Lille → Olympiacos 2024 (yıl: Wikipedia) · Transfer Bedel bilgisi kaynakta yok")
-        # Trabzonspor bilgi kutusunda iki kez geçiyor: yıl tahmin edilmez
-        self.assertEqual(r["transfers"][1], "⇄ Lille → Trabzonspor Tarih yok · Kiralık Bedel bilgisi kaynakta yok")
-        self.assertEqual(r["transfers"][2], "⇄ Trabzonspor → Lille 01 Tem 2019 · Transfer 16,5 mil. €")
-        self.assertEqual(r["noneClass"], [True, True, False])
-        self.assertEqual(r["titles"], ["Transfer Geçmişi", "Kulüp Kariyeri"])
-        self.assertEqual(r["career"][0], "⇄ Olympiacos 2024 – devam · 21 maç · 2 gol")
-        self.assertEqual(r["career"][1], "↪ Trabzonspor Kiralık 2022–2023 · 13 maç · 3 gol")
-        self.assertEqual(r["loanTags"], 2)
+        # Tarihsiz satırın yılı, maddede o kulübe aynı türde tek geçiş varsa oradan gelir (Trabzonspor'a tek kiralık: 2022).
+        self.assertEqual(r["transfers"], ["2024 Olympiacos Lille kulübünden Bedel bilinmiyor", "2022 Trabzonspor Lille kulübünden Kiralık",
+                                          "2019 1 Tem Lille Trabzonspor kulübünden Bonservis 16,5 mn €"])
+        self.assertEqual(r["titles"], ["Transferler"])
+        self.assertEqual(r["more"], ["Kulüp kariyerini göster"])
+        self.assertEqual(r["tab"], "kariyer")
+        self.assertEqual(r["career"], ["Olympiacos 2024’ten beri 21 2", "Trabzonspor 2022–2023 · Kiralık 13 3", "CSKA Moscow 2022 · Kiralık 10 8",
+                                       "Lille 2019–2024 96 15", "Trabzonspor 2015–2019 87 20"])
         self.assertTrue(r["source"])
         self.assertEqual(r["calls"], 1)
-        self.assertFalse(r["overflow"])
+        self.assertFalse(r["overflow"] or r["overflow2"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

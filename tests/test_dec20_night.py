@@ -54,7 +54,8 @@ class InjuryOpenStaleTests(unittest.TestCase):
         rows = r["rows"]
         self.assertEqual([x["t"] for x in rows], ["Burun kırığı", "Diz sakatlığı", "Ayak sakatlığı"])
         self.assertEqual(rows[2]["pill"], "Bitiş tarihi kaynakta yok")
-        self.assertIn("unknown", rows[2]["cls"])
+        self.assertEqual([x["pill"] for x in rows[:2]], ["Devam ediyor", ""])
+        self.assertEqual(r["nums"], ["3 Sakatlık", "20 Gün", "– Kaçırdığı maç"])   # bilinmeyen sayı 0 yazılmaz
         self.assertTrue(rows[1]["small"].startswith("İlk eksik maç "))
         self.assertGreaterEqual(r["contrast"], 4.5)
 

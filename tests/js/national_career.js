@@ -1,4 +1,4 @@
-// Sorun 6 testi: /player-profile yanıtındaki milli takım kaydı (gerçek R2 arşiv biçimi, Osimhen) Kariyer > Milli Takım'da görünür.
+// Sorun 6 testi: /player-profile yanıtındaki millî takım kaydı (gerçek R2 arşiv biçimi, Osimhen) Kariyer › Millî takım'da görünür.
 const {chromium}=require('playwright');
 const file=process.argv[2];
 (async()=>{const b=await chromium.launch();const pg=await b.newPage();
@@ -10,13 +10,11 @@ await pg.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:')||u.
   return r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(p==='/player-profile'?profile:{matches:[]})})});
 await pg.goto('file://'+file);await pg.waitForTimeout(400);
 await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();localStorage.clear()});
-await pg.evaluate(()=>openPlayer({name:'Victor Osimhen',tm:'401923',team:'Galatasaray'}));await pg.waitForTimeout(900);
-const out={};
-await pg.evaluate(()=>{cur.tab='kariyer';cur.careerMode='milli';renderPlayer()});await pg.waitForTimeout(200);
-out.milli=await pg.evaluate(()=>[...document.querySelectorAll('.career-nat-card')].map(c=>c.textContent.replace(/\s+/g,' ').trim().slice(0,120)));
-out.note=await pg.evaluate(()=>(document.querySelector('#shBody .pnote')||{}).textContent||'');
-await pg.evaluate(()=>{cur.careerMode='toplam';renderPlayer()});await pg.waitForTimeout(100);
-out.toplam_nat=await pg.evaluate(()=>{const e=[...document.querySelectorAll('.career-hero-split div')].find(d=>/Milli Takım/.test(d.textContent));return e?e.textContent.replace(/\s+/g,' '):''});
-await pg.evaluate(()=>{cur.careerMode='kulup';renderPlayer()});
-out.kulup_has_nigeria=await pg.evaluate(()=>/Nigeria|Nijerya/.test((document.querySelector('.player-career-reference-list')||{}).textContent||''));
+await pg.evaluate(()=>openPlayer({name:'Victor Osimhen',tm:'401923',team:'Galatasaray'}));
+for(let i=0;i<100&&!await pg.evaluate(()=>!!cur.info&&!cur.profileLoading);i++)await pg.waitForTimeout(50);
+const out=await pg.evaluate(()=>{const T=x=>x.innerText.replace(/\s+/g,' ').trim(),q=s=>[...document.querySelectorAll('#shBody '+s)].filter(x=>!x.closest('.sk-tab-ghost')),r={};
+  cur.tab='kariyer';cur.careerMode='milli';renderPlayer();r.milli=q('.player-nat-row').map(T);r.source=q('.ds-src').map(T);
+  cur.careerMode='toplam';renderPlayer();r.toplam=q('.px-line').map(T);
+  cur.careerMode='kulup';renderPlayer();r.kulup=q('.player-season-row').map(T);r.kulup_has_nigeria=/Nigeria|Nijerya/.test(document.getElementById('shBody').innerText);
+  cur.tab='ozet';renderPlayer();r.ozet=q('.player-facts .px-line').map(T);return r;});
 console.log(JSON.stringify(out));await b.close();})();

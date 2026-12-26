@@ -59,22 +59,22 @@ class PlayerProfileFinalHardeningTests(unittest.TestCase):
             "scoreHome",
             "scoreAway",
             "tm-player-profile-bundle:v10:",
-            "pf54:",
+            "pf55:",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.worker)
 
-    def test_player_history_ui_has_seasons_badges_trend_icons_and_match_columns(self):
+    def test_player_history_ui_has_seasons_injuries_transfers_market_and_matches(self):
+        # Oyuncu ekranı 26 Ara 2026'da yenilendi: aynı bölümler yeni adlarıyla durur (davranış: test_8_issues, test_dec21_*).
         for token in (
             "data-injury-season",
-            "player-injury-total",
-            "injury-pill",
-            "player-transfer-fee",
-            "playerMarketTrendIcon",
-            ".market-trend-icon.down",
-            "player-form-table",
-            "Puan</th><th>Gol</th><th>Asist</th><th>Dakika",
-            "playerRecentMatchCard",
+            "player-injury-row",
+            "transfer-history-row",
+            "player-value-row",
+            "player-match-row",
+            "player-season-row",
+            "player-nat-row",
+            "function pxMarketChart(",
             "TFF 1. Lig",
             "TFF 2. Lig",
             "TFF 3. Lig",
@@ -82,11 +82,13 @@ class PlayerProfileFinalHardeningTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.html)
 
-    def test_browser_profile_cache_uses_current_indexeddb_namespaces(self):
+    def test_browser_profile_cache_lives_in_indexeddb_only(self):
         self.assertIn("indexeddb-v3", self.html)
-        self.assertIn("skorhane.playerinfo.tm.v10.", self.html)
-        self.assertIn("skorhane.playerstats.tm.v17.", self.html)
         self.assertIn("idbSavePlayerProfile", self.html)
+        self.assertRegex(self.html, r"PLAYER_PROFILE_SCHEMA_VERSION=\d+;")
+        # Oyuncu paketi localStorage'a yazılmaz (kota); eski anahtarları yazan ya da okuyan kod kalmadı.
+        self.assertNotIn("skorhane.playerinfo.tm.", self.html)
+        self.assertNotIn("skorhane.playerstats.tm.", self.html)
 
 
 if __name__ == "__main__":

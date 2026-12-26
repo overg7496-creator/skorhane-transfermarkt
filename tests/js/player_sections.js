@@ -1,4 +1,4 @@
-// Sorun 7 testi: oyuncu profili bölümleri (Son Maç Performansı, Oyuncu Özellikleri, Güçlü/Gelişime Açık Yönler, Maçlar).
+// Sorun 7 testi: oyuncu profili bölümleri (Son maçlar, maç başına ortalamalar, güçlü ve geride kaldığı alanlar, Maçlar sekmesi).
 // Senaryolar: yarış (son maçlar profilden önce gelir), oyuncu değişince eski yanıt, API hatası, boş yanıt, sekme değişimi.
 const {chromium}=require('playwright');
 const file=process.argv[2];
@@ -19,12 +19,17 @@ await pg.route('**/*',async r=>{const u=r.request().url();if(u.startsWith('file:
   return r.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(body)})});
 await pg.goto('file://'+file);await pg.waitForTimeout(400);
 await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();try{localStorage.clear()}catch(_){}});
-const sections=()=>pg.evaluate(()=>{const t=document.getElementById('shBody').textContent;return {last:/Son Maç Performansı/.test(t)&&!/Son maç verileri yükleniyor|doğrulanmış son maç verisi bulunamadı/.test(t),traits:/Oyuncu Özellikleri/.test(t)&&!/yeterli gelişmiş maç istatistiği yayınlanmadı/.test(t),analysis:/Güçlü ve Gelişime Açık Yönler/.test(t),recentCount:(cur.pitchRecentMatches||[]).length,err:cur.pitchRecentError||''}});
+// Her sekme çizilir ve ekrandaki bölümleri okunur; geçişin kısa ömürlü içerik kopyası sayılmaz.
+const read=()=>pg.evaluate(()=>{const el=document.getElementById('shBody'),r={},q=s=>[...el.querySelectorAll(s)].filter(x=>!x.closest('.sk-tab-ghost'));
+  const on=t=>{cur.tab=t;renderPlayer();return el.textContent};
+  r.last=q('.px-form button,.px-form span').length&&(on('ozet'),q('.px-form>*').length);r.lastRow=q('.player-match-row').length;
+  const a=on('analiz');r.averages=q('.player-averages .px-line').length;r.strong=/Son maçlardaki görünümü/.test(a);
+  const m=on('maclar');r.rows=q('.player-match-row').length;r.waiting=/yükleniyor/.test(m)||q('.ds-skm').length>0;
+  on('ozet');r.recentCount=(cur.pitchRecentMatches||[]).length;r.err=cur.pitchRecentError||'';return r;});
+const until=async f=>{for(let i=0;i<100;i++){if(await pg.evaluate(f))return true;await new Promise(r=>setTimeout(r,60));}return false;};
 const out={};
 await pg.evaluate(()=>openPlayer({name:'Victor Osimhen',tm:'401923',team:'Galatasaray',pitchId:'p_2rRKt0',pitchCode:'tur.1'}));
-await pg.waitForTimeout(1500);out.race=await sections();
-await pg.evaluate(()=>{cur.tab='maclar';renderPlayer()});await pg.waitForTimeout(200);
-out.race_matches_tab=await pg.evaluate(()=>(cur.pitchRecentMatches||[]).length>0&&!/yükleniyor/.test(document.getElementById('shBody').textContent.slice(0,4000)));
+await until(()=>(cur.pitchRecentMatches||[]).length===8&&!cur.profileLoading&&!!cur.info);out.race=await read();
 scenario='switch';
 await pg.evaluate(()=>openPlayer({name:'Oyuncu A',tm:'1',team:'Galatasaray',pitchId:'p_A',pitchCode:'tur.1'}));
 await pg.waitForTimeout(150);
@@ -34,10 +39,10 @@ out.switch_b_has_a_data=await pg.evaluate(()=>(cur.pitchRecentMatches||[]).some(
 out.switch_b_count=await pg.evaluate(()=>(cur.pitchRecentMatches||[]).length);
 scenario='error';
 await pg.evaluate(()=>openPlayer({name:'Oyuncu C',tm:'3',team:'Galatasaray',pitchId:'p_C',pitchCode:'tur.1'}));
-await pg.waitForTimeout(1500);
-out.error=await pg.evaluate(()=>({err:cur.pitchRecentError,profileShown:/Oyuncu C|Victor/.test(document.getElementById('shBody').textContent),stillLoadingForever:cur.pitchRecentLoading&&!cur.pitchRecentRequestPending}));
+await until(()=>!!cur.pitchRecentError);
+out.error=await pg.evaluate(()=>{const t=document.getElementById('shBody').textContent;return {err:cur.pitchRecentError,msg:(/Maçlar alınamadı/.exec(t)||[''])[0],profileShown:/Oyuncu C|Victor/.test(t),stillLoadingForever:cur.pitchRecentLoading&&!cur.pitchRecentRequestPending}});
 scenario='empty';
 await pg.evaluate(()=>openPlayer({name:'Oyuncu D',tm:'4',team:'Galatasaray',pitchId:'p_D',pitchCode:'tur.1'}));
-await pg.waitForTimeout(1200);
-out.empty=await pg.evaluate(()=>({loading:cur.pitchRecentLoading,msg:/doğrulanmış son maç verisi bulunamadı|yükleniyor/.exec(document.getElementById('shBody').textContent)?.[0]||''}));
+await until(()=>/Maç kaydı yok/.test(document.getElementById('shBody').textContent));
+out.empty=await pg.evaluate(()=>{const t=document.getElementById('shBody').textContent;return {loading:!!cur.pitchRecentLoading,msg:(/Maç kaydı yok/.exec(t)||/yükleniyor/.exec(t)||[''])[0]}});
 console.log(JSON.stringify(out));await b.close();})();

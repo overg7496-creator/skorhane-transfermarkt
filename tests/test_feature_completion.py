@@ -14,7 +14,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn('"/players/"+encodeURIComponent(id)+"/achievements"', WORKER)
         self.assertIn('"/clubs/"+encodeURIComponent(id)+"/achievements"', WORKER)
         self.assertIn("playerAchievementsWithFallback(env,playerName,tmId,teamHint,posHint,born)", WORKER)
-        self.assertIn('"player-honours:v5:"', WORKER)
+        self.assertIn('"player-honours:v6:"', WORKER)
         # Madde 3 (21 Ara): başarı yolu API-Football'a gitmez (kota yalnız sakatlıklar); hazır yanıt 7 gün saklanır.
         path = WORKER[WORKER.index("async function playerAchievementsWithFallback("):]
         self.assertNotIn("apiFootballJSON", path[:path.index("\n}\n")])
@@ -38,10 +38,11 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("async function loadPlayerAchievements(view,force=false)", HTML)
         self.assertIn("api('/tm-player-achievements?'+params.toString(),45000)", HTML)
         self.assertIn("if(tm)params.set('tm',tm)", HTML)
-        self.assertIn("const detailRows=Array.isArray(item.details)?item.details.slice(0,12)", HTML)
-        self.assertIn("if(cur.tab==='basarilar'&&!cur.playerAchievementsLoaded&&!cur.playerAchievementsLoading)loadPlayerAchievements(cur)", HTML)
+        self.assertIn("(Array.isArray(x.details)?x.details:[]).slice(0,12)", HTML)
+        self.assertIn("if(tab==='basarilar'&&my.it.role!=='coach'&&!my.playerAchievementsLoaded&&!my.playerAchievementsLoading&&!my.playerAchievementsError)loadPlayerAchievements(my)", HTML)
         self.assertIn("data-player-achievement-retry", HTML)
-        self.assertIn("j.achievementSource", HTML)
+        self.assertIn("my.playerAchievementsSourceUrl", HTML)     # kaynak bağlantısı ve okuma tarihi ekranda yazar
+        self.assertIn("my.playerAchievementsDate", HTML)
         self.assertIn("j.achievementMessage", HTML)
 
     def test_scouting_rows_are_enriched_with_verified_transfermarkt_metadata(self):
@@ -139,10 +140,10 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_player_profile_exposes_skorhane_rating_and_strengths_in_overview_and_analysis_tab(self):
         self.assertIn("['analiz','Analiz']", HTML)
         self.assertIn("function playerTraitAnalysis(matches,position)", HTML)
-        self.assertIn("function renderPlayerAnalysisHTML(matches,position)", HTML)
-        self.assertIn("h+=renderPeerAnalysisHTML(cur.peerProfile,renderPlayerAnalysisHTML(recent,bio['Mevki']||it.pos))", HTML)
-        self.assertIn("h+=renderPlayerMetricDetailsHTML", HTML)
-        self.assertIn("SKORHANE OYUNCU PUANI", HTML)
+        # Özet'te "Ligdeki yeri", Analiz'de bütün karşılaştırma, özellikler ve maç başına ortalamalar (davranış: PeerAnalysisTests)
+        for name in ("function pxPeerBrief(", "function pxAnalysis(", "function pxTraits(", "function pxAverages("):
+            self.assertIn(name, HTML)
+        self.assertIn("Hesaplanan", HTML)          # kendi puan tahminimiz resmî puan gibi gösterilmez
         self.assertIn("skorHaneRating", WORKER)
         self.assertIn("skorHaneRatingSource", WORKER)
 
@@ -227,8 +228,9 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("matches:appearanceCount,availableMatches:values.length", WORKER)
         self.assertIn("matches:(Array.isArray(matches)?matches.length:0),availableMatches:metric.values.length", HTML)
         self.assertIn("normalizePlayerMetricSummaryForAppearances", HTML)
-        self.assertIn("veri '+row.availableMatches+' maçta", HTML)
-        self.assertIn("renderPlayerMetricDetailsHTML(cur.pitchRecentMetricSummary||playerMetricSummaryFromMatches(recent),recent.length)", HTML)
+        # Veri maçların bir kısmındaysa satırda "(N maçta)" yazar; üçte birinden azında varsa ortalama gösterilmez.
+        self.assertIn("least=Math.max(1,Math.ceil(l.length/3))", HTML)
+        self.assertIn("x[2]+' maçta'", HTML)
 
     def test_scouting_turkish_league_aliases_and_fast_partial_scan(self):
         for alias in ("Trendyol Süper Lig", "Turkish Super Lig", "Turkey Super Lig"):

@@ -21,7 +21,7 @@ const {chromium}=require('playwright');
     await pg.waitForTimeout(150);
     const r={};
     const state=()=>pg.evaluate(()=>({on:[...document.querySelectorAll('#shBody .pmc.on')].map(x=>x.innerText.replace(/\s+/g,' ').trim()),aria:[...document.querySelectorAll('#shBody .pmc[aria-selected="true"]')].length,
-      titles:[...document.querySelectorAll('#shBody .player-match-league-title b')].map(x=>x.innerText),cards:document.querySelectorAll('#shBody .player-match-list > *').length,
+      titles:[...document.querySelectorAll('#shBody .player-match-summary .ds-hd small')].map(x=>x.innerText.trim()),cards:document.querySelectorAll('#shBody .player-match-row').length,
       overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1}));
     r.chips=await pg.evaluate(()=>[...document.querySelectorAll('#shBody .pmc')].map(x=>x.innerText.replace(/\s+/g,' ').trim()));
     r.initial=await state();r.steps=[];

@@ -105,18 +105,25 @@ class WikiPlayersUiTests(unittest.TestCase):
 
     def test_career_and_transfers(self):
         c = self.r["career"]["Orkun Kökçü"]
-        self.assertEqual(c["transfers"], ["⇄ Benfica → Beşiktaş 2026 · Transfer Bedel bilgisi kaynakta yok", "⇄ Benfica → Beşiktaş 2025 · Kiralık Bedel bilgisi kaynakta yok", "⇄ Feyenoord → Benfica 2023 · Transfer Bedel bilgisi kaynakta yok"])
-        self.assertIn("↪ Beşiktaş Kiralık 2025–2026 · 30 maç · 8 gol", c["clubs"])
-        self.assertEqual(c["national"][0], "Türkiye A Millî 2020 – devam · 56 maç · 4 gol")
-        self.assertIn("Hollanda 19 Yaş Altı 2018–2019 · 7 maç · 2 gol", c["national"])
-        self.assertEqual(c["titles"], ["Transfer Geçmişi", "Kulüp Kariyeri", "Millî Takım Kariyeri"])
+        self.assertEqual(c["transfers"], ["2026 Beşiktaş Benfica kulübünden Bedel bilinmiyor", "2025 Beşiktaş Benfica kulübünden Kiralık",
+                                          "2023 Benfica Feyenoord kulübünden Bedel bilinmiyor"])
+        self.assertIn("Beşiktaş 2025–2026 · Kiralık 30 8", c["clubs"])
+        self.assertEqual(c["national"][0], "Türkiye A millî takım · 2020’den beri 56 4")
+        self.assertIn("Hollanda U19 millî takımı · 2018–2019 7 2", c["national"])
+        self.assertEqual(c["titles"], ["Transferler"])
+        self.assertEqual(c["source"], ["Kaynak: Wikipedia (CC BY-SA) · Fotoğraf Wikimedia Commons"])
+        # Aynı yıl içindeki iki geçiş: sonra olan üstte (önce Kasımpaşa, sonra Fatih Karagümrük).
+        self.assertEqual([x.split(" ")[1] for x in self.r["career"]["Cenk Tosun"]["transfers"][:2]], ["Fatih", "Kasımpaşa"])
+        self.assertTrue(self.r["career"]["Okay Yokuşlu"]["transfers"][1].startswith("2022 West Bromwich Albion"))
+        # A2 millî takımı A takımının hemen altında durur.
+        self.assertTrue(self.r["career"]["Cenk Tosun"]["national"][1].startswith("Türkiye A2 millî takımı"))
 
     def test_profile_tabs(self):
         t = self.r["tab"]
-        self.assertEqual(t["career"], ["Kulüp Kariyeri", "Millî Takım Kariyeri"])
+        self.assertEqual(t["career"], ["Kulüp dönemleri"])
         self.assertEqual(t["emptyMsg"], [])
         self.assertIn("Special:FilePath/Good.jpg", t["hero"])
-        self.assertEqual(t["heroCredit"], [["Fotoğraf: Wikimedia Commons", "https://commons.wikimedia.org/wiki/File:Good.jpg"]])
+        self.assertEqual(t["heroCredit"], [["Wikimedia Commons", "https://commons.wikimedia.org/wiki/File:Good.jpg"]])
         self.assertEqual(t["noBornCalls"], 0)
 
 

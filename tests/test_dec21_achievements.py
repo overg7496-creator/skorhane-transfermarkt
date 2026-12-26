@@ -64,7 +64,11 @@ class AchievementsScreenTests(unittest.TestCase):
         won, places = r["ok"]["secs"][0], r["ok"]["secs"][1]
         self.assertIn("Süper Lig", won)
         self.assertNotIn("Türkiye Kupası", won)
-        self.assertIn("İkincilikler ve Finaller", places)
+        self.assertIn("2 kupa", won)
+        # Kaynak, bağlantısı ve okuma tarihi yazılır.
+        self.assertEqual(r["ok"]["src"], "Kupalar: Wikipedia (26 Ara 2026, CC BY-SA)")
+        self.assertEqual(r["ok"]["link"], "https://en.wikipedia.org/wiki/Oyuncu_A")
+        self.assertIn("İkincilikler ve finaller Kupa sayısına girmez", places)
         self.assertIn("Türkiye Kupası", places)
         self.assertEqual(r["cachedCalls"], 1)
         self.assertTrue(r["down"]["retry"])

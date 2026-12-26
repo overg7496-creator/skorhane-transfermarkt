@@ -37,10 +37,12 @@ const {chromium}=require('playwright');const fs=require('fs');
         const calls=[];const wait=ms=>new Promise(x=>setTimeout(x,ms));
         window.api=async p=>{calls.push(p);if(p.startsWith('/player-wiki-bio?'))return {matched:true,qid:'Q1',verifiedBy:'birthDate',photo:'https://commons.wikimedia.org/wiki/Special:FilePath/Good.jpg?width=400',photoPage:'https://commons.wikimedia.org/wiki/File:Good.jpg',infoboxCareer:c.clubs,infoboxNational:c.national,infoboxUrl:'https://en.wikipedia.org/wiki/X',clubs:[],awards:[]};return {};};
         const it={name:name.replace(' (tr)',''),team:c.clubs[c.clubs.length-1].team,pos:'Attacking Midfield'};
-        cur={kind:'player',it,tab:'transferler',infoLoaded:true,info:{player:{name:it.name},bio:{'Doğum Tarihi':'29 Ocak 1997'},about:'',transfers:[],historyProviderAvailable:true},stats:null};
-        showSheet();renderPlayer();await wait(60);const el=document.querySelector('#shBody'),T=x=>x.innerText.replace(/\s+/g,' ').trim();
-        const r={transfers:[...el.querySelectorAll('.transfer-history-row')].map(T),clubs:[...el.querySelectorAll('.wiki-career-clubs .player-history-row')].map(T),national:[...el.querySelectorAll('.wiki-career-national .player-history-row')].map(T),titles:[...el.querySelectorAll('.player-summary-title b')].map(T)};
-        r.over=[...el.querySelectorAll('.player-history-row,.player-transfer-route,.wiki-photo-credit')].filter(x=>{const q=x.getBoundingClientRect();return q.width&&(q.right>innerWidth+1||q.left<-1)}).length+(document.documentElement.scrollWidth>innerWidth?100:0);
+        cur={kind:'player',it,tab:'transferler',infoLoaded:true,playerAchievements:[],playerAchievementsLoaded:true,info:{player:{name:it.name},bio:{'Doğum Tarihi':'29 Ocak 1997'},about:'',transfers:[],historyProviderAvailable:true},stats:null};
+        showSheet();renderPlayer();for(let i=0;i<40&&!cur.wikiBioLoaded;i++)await wait(25);await wait(40);const el=document.querySelector('#shBody'),T=x=>x.innerText.replace(/\s+/g,' ').trim(),q=s=>[...el.querySelectorAll(s)];
+        const r={transfers:q('.transfer-history-row').map(T),titles:q('.ds-hd h3').map(T)};r.source=q('.ds-src').map(T);
+        cur.tab='kariyer';cur.careerMode='kulup';renderPlayer();r.clubs=q('.px-tb.two .px-tr:not(.hd)').map(T);
+        cur.careerMode='milli';renderPlayer();r.national=q('.player-nat-row').map(T);cur.tab='transferler';renderPlayer();
+        r.over=q('.transfer-history-row,.ds-src,.px-tl strong').filter(x=>{const q=x.getBoundingClientRect();return q.width&&(q.right>innerWidth+1||q.left<-1)}).length+(document.documentElement.scrollWidth>innerWidth?100:0);
         return r;
       },[name,c]);
       if(first)out.career[name]=res;if(res.over)out.overflow.push([width,theme,name,res.over]);
@@ -48,10 +50,10 @@ const {chromium}=require('playwright');const fs=require('fs');
     }
     if(first){
       out.tab=await pg.evaluate(async()=>{const wait=ms=>new Promise(x=>setTimeout(x,ms)),el=document.querySelector('#shBody'),r={};
-        cur.tab='kariyer';renderPlayer();await wait(60);r.career=[...el.querySelectorAll('.player-summary-title b')].map(x=>x.innerText.trim());r.emptyMsg=[...el.querySelectorAll('.empty')].map(x=>x.innerText.trim());
-        cur.tab='ozet';renderPlayer();await wait(500);const h=el.querySelector('.pvx-photo img');r.hero=h&&h.getAttribute('src');r.heroCredit=[...el.querySelectorAll('.pvx-id .wiki-photo-credit')].map(a=>[a.innerText.trim(),a.href]);
+        cur.tab='kariyer';cur.careerMode='kulup';renderPlayer();await wait(60);r.career=[...el.querySelectorAll('.ds-hd h3')].map(x=>x.innerText.trim());r.emptyMsg=[...el.querySelectorAll('.ds-empty')].map(x=>x.innerText.trim());
+        cur.tab='ozet';renderPlayer();await wait(500);const h=el.querySelector('.px-ph img');r.hero=h&&h.getAttribute('src');r.heroCredit=[...el.querySelectorAll('.ds-src a[href*="commons.wikimedia.org"]')].map(a=>[a.innerText.trim(),a.href]);
         // Doğum tarihi yoksa Wikipedia/Wikidata kaydı istenmez.
-        const calls=[];window.api=async p=>{calls.push(p);return {}};cur={kind:'player',it:{name:'Tarihsiz Oyuncu',team:'X'},tab:'transferler',infoLoaded:true,info:{player:{name:'Tarihsiz Oyuncu'},bio:{},transfers:[]},stats:null};renderPlayer();await wait(80);r.noBornCalls=calls.filter(c=>c.startsWith('/player-wiki-bio')).length;r.noBornText=[...el.querySelectorAll('.empty')].map(x=>x.innerText.trim());
+        const calls=[];window.api=async p=>{calls.push(p);return {}};cur={kind:'player',it:{name:'Tarihsiz Oyuncu',team:'X'},tab:'transferler',infoLoaded:true,info:{player:{name:'Tarihsiz Oyuncu'},bio:{},transfers:[]},stats:null};renderPlayer();await wait(80);r.noBornCalls=calls.filter(c=>c.startsWith('/player-wiki-bio')).length;r.noBornText=[...el.querySelectorAll('.ds-empty')].map(x=>x.innerText.replace(/\s+/g,' ').trim());
         return r;});
     }
     await pg.close();

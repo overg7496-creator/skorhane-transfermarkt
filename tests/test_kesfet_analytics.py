@@ -85,10 +85,9 @@ class RedesignRegressionTests(unittest.TestCase):
         for hook in ('id="skAiAnswerLength"', 'data-sk-ai-prefill', 'data-skx-len', 'skx-welcome', 'skx-src', 'id="skAiNew"', 'id="skAiSend"'):
             self.assertIn(hook, self.s)
 
-    def test_player_overview_only_changes_ozet(self):
-        self.assertIn('class="pvx-hero"', self.s)
-        self.assertIn("seasonStats.totalMinutes!=null", self.s)
-        for tab in ("['maclar','Maçlar']", "['kariyer','Kariyer']", "['piyasa','Piyasa Değeri']", "['sakatliklar','Sakatlıklar']", "['transferler','Transferler']"):
+    def test_player_screen_keeps_every_section(self):
+        self.assertIn('class="px-head"', self.s)
+        for tab in ("['ozet','Özet']", "['analiz','Analiz']", "['basarilar','Başarılar']", "['maclar','Maçlar']", "['kariyer','Kariyer']", "['piyasa','Piyasa Değeri']", "['sakatliklar','Sakatlıklar']", "['transferler','Transferler']"):
             self.assertIn(tab, self.s)
 
     def test_prefetch_is_shared_not_duplicated(self):
@@ -122,4 +121,5 @@ class Audit3RegressionTests(unittest.TestCase):
         self.assertIn("function normalizeFavs(j)", self.h)
         self.assertNotIn("FAVS=j;", self.h)
         self.assertIn("if(!d.team||typeof d.team!=='object')", self.h)
-        self.assertIn("cur.profilePending&&cur.profileFetchFailed", self.h)
+        self.assertIn("my.profileFetchFailed", self.h)          # bağlantı hatasında ekran boş kalmaz, "Yeniden dene" çıkar
+        self.assertIn('px-down">Sunucuya ulaşılamadı', self.h)

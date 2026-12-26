@@ -116,19 +116,27 @@ class ScreenTests(unittest.TestCase):
 
     def test_player_sections_race_and_errors(self):
         r = node_json("player_sections.js", HTML)
-        self.assertTrue(r["race"]["last"] and r["race"]["traits"] and r["race"]["analysis"])
-        self.assertEqual(r["race"]["recentCount"], 8)
-        self.assertTrue(r["race_matches_tab"])
+        race = r["race"]
+        self.assertEqual((race["last"], race["recentCount"], race["rows"]), (8, 8, 8))   # Özet'teki form şeridi ve Maçlar sekmesi
+        self.assertGreaterEqual(race["averages"], 5)
+        self.assertTrue(race["strong"])
+        self.assertFalse(race["waiting"])
         self.assertFalse(r["switch_b_has_a_data"])
+        self.assertEqual(r["switch_b_count"], 3)
         self.assertFalse(r["error"]["stillLoadingForever"])
-        self.assertEqual(r["empty"]["msg"], "doğrulanmış son maç verisi bulunamadı")
+        self.assertEqual(r["error"]["msg"], "Maçlar alınamadı")
+        self.assertEqual(r["empty"], {"loading": False, "msg": "Maç kaydı yok"})
 
     def test_national_career(self):
         r = node_json("national_career.js", HTML)
         self.assertEqual(len(r["milli"]), 3)
-        self.assertIn("Maç52Gol35", r["milli"][0])
-        self.assertIn("52 maç · 35 gol", r["toplam_nat"])
+        self.assertTrue(r["milli"][0].startswith("NijeryaA millî takım"), r["milli"][0])
+        self.assertTrue(r["milli"][0].endswith("5235"), r["milli"][0])   # 52 maç, 35 gol sütunları
+        self.assertIn("A millî takım52 maç · 35 gol", r["toplam"])
+        self.assertIn("A millî takımNijerya · 52 maç · 35 gol", r["ozet"])
+        self.assertEqual(len(r["kulup"]), 2)
         self.assertFalse(r["kulup_has_nigeria"])
+        self.assertEqual(r["source"], ["Kaynak: Transfermarkt kayıtları"])
 
     def test_league_skeleton_and_parallel_standings(self):
         r = node_json("league_open.js", HTML)
@@ -396,9 +404,10 @@ class PeerAnalysisTests(unittest.TestCase):
     def test_peer_traits(self):
         r = node_json("peer_analysis.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["strong"], ["goals", "xg", "shots"])
-        self.assertEqual(r["weak"], ["duels", "dribbles"])
-        for k in ("tacklesIgnoredForFwd", "savesIgnored", "htmlHasPeers", "lowMinutesMsg", "fallbackWhenNoData", "rosterQuota", "rosterMissing"):
+        self.assertEqual(r["strong"], ["Gol", "Beklenen gol (xG)", "Şut"])
+        # Hücum oyuncusunda top kapma "geride kaldığı alan" sayılmaz, ama bütün listede durur.
+        self.assertEqual(r["weak"], ["Kazanılan ikili mücadele", "Başarılı çalım"])
+        for k in ("tacklesInFullList", "savesIgnored", "htmlHasPeers", "lowMinutesMsg", "noCardWhenNoData", "rosterQuota", "rosterMissing"):
             self.assertTrue(r[k], k)
 
     def test_compare_result_markup_and_sample_labels(self):
@@ -578,8 +587,20 @@ class CareerInRowMergeTests(unittest.TestCase):
         r = self.r["render"]
         self.assertFalse(r["separateCard"])
         self.assertFalse(r["syncNote"])  # Madde 16: teknik kaynak metni arayüzde gösterilmez
-        self.assertTrue(r["has20"])
+        self.assertEqual(r["rows"], 3)                     # iki A takımı sezonu ve U19 satırı
+        self.assertEqual(r["first"], ["20", "13", "3"])    # 13 + 6 + 1
+        self.assertIn("Süper Lig 13 9 2 –", r["parts"])
+        self.assertEqual(r["total"][:3], ["50", "39", "8"])   # U19 maçları kulüp toplamına girmez
         self.assertEqual(r["err"], "")
+
+    def test_calendar_labels_and_split_seasons(self):
+        # Takvim yılı liginde lig satırı "2026", UEFA satırı "2026/27" kalır; ikisi de kendi satırını günceller.
+        self.assertEqual(self.r["case13"], {"rows": 2, "uefa": 7, "league": 20, "status": ["updated", "updated"]})
+        # MLS + play-off ve Apertura + Clausura parçaları iki kez sayılmaz.
+        self.assertEqual(self.r["case14"], {"rows": 1, "matches": 34, "goals": 24, "minutes": 2940, "status": "updated"})
+        self.assertEqual(self.r["case15"], {"rows": 1, "matches": 36, "goals": 9, "status": "updated"})
+        # J1 2026 listesi iki yarışmayı birlikte tutar: aktarılmış satır olduğu gibi kalır.
+        self.assertEqual(self.r["case16"], {"matches": 18, "status": "two_competitions"})
 
     def test_calendar_year_league_label(self):
         self.assertEqual(self.r["seasonText"], {"swe": "2026", "nor": "2026", "tur": "26-27", "eng": "2026/27"})
@@ -591,9 +612,10 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertIn("TM_LEAGUE_PARTS.has(rawCompId) ? { lg: TM_LEAGUE_PARTS.get(rawCompId) }", src)   # play-off ve Apertura/Clausura parçaları lig koduyla gelir
 
     def test_unknown_fields_show_dash(self):
-        src = HTML.read_text(encoding="utf-8")
-        self.assertIn("const kv=(row,k)=>row.known&&row.known[k]===false?'—':row[k];", src)
-        self.assertIn("<b>${kv(row,'starts')}</b>", src)
+        r = self.r["unknown"]
+        self.assertEqual(r["first"], ["20", "3", "–"])
+        self.assertEqual(r["total"], ["30", "4", "2+", "800+"])   # bir kısmı bilinen toplam "en az" diye yazılır
+        self.assertTrue(r["note"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -669,7 +691,7 @@ class OpenItemsDec18Tests(unittest.TestCase):
 
     def test_coach_header(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("coach?'Teknik Direktör':posTR(it.pos)", html)
+        self.assertIn("M.posText=coach?'Teknik direktör':", html)
 
     def test_peer_position_param(self):
         html = HTML.read_text(encoding="utf-8")
@@ -830,10 +852,10 @@ class PlayerMatchesTabDec18Tests(unittest.TestCase):
 
     def test_source(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("try{const t=trLeague(n);n=String(t&&typeof t==='object'?(t.name||n):(t||n))}catch(e){}", html)
         self.assertNotIn("return 'Diğer müsabakalar'", html)
-        self.assertIn("if(code)return 'code:'+code;return codeKeyByName.get(compNorm(nm))", html)
-        self.assertIn("filter(m=>m&&playedIn(m)&&inSeason(m))", html)
+        r = node_json("player_match_filter.js", HTML)["w360"]
+        # Lig adı nesne ({name,code}) ya da düz metin gelebilir; aynı lig tek düğmedir.
+        self.assertEqual(r["chips"], ["Tümü 11", "Süper Lig 6", "Şampiyonlar Ligi 3", "Türkiye Kupası 1", "UEFA Uluslar Ligi A 1"])
 
 
 class PositionAttributesDec18Tests(unittest.TestCase):
@@ -847,18 +869,22 @@ class PositionAttributesDec18Tests(unittest.TestCase):
         self.assertIn("gol, isabetli şut", r["rows"][0][2])
         self.assertIn("Topsuz koşu", r["missing"])
         self.assertEqual(r["roles"], ["GK", "CB", "FB", "DM", "CM", "AM", "AM", "ST", "CB", "AM"])
-        self.assertTrue(r["lowEmpty"])
+        self.assertEqual(r["radar"], 5)
+        self.assertTrue(r["lowEmpty"] and r["few"])   # süresi yetmeyen oyuncuda puan yok, nedeni yazıyor
         self.assertEqual(r["gk"], ["Şut kurtarma", "Hava topları", "Pas ve oyun kurma"])
 
 
 class ProfilePollEndDec18Tests(unittest.TestCase):
-    """Madde 13: hazır profili olmayan kimlikte 5 yoklamadan sonra bekleme notu kalkar."""
+    """Madde 13: hazır profili olmayan kimlikte 5 yoklamadan sonra ekran bekletmez; her sekme dürüst boş durumunu yazar."""
 
     def test_poll_end(self):
         r = node_json("profile_poll_end.js", HTML)
         self.assertEqual(r["errors"], [])
         self.assertEqual((r["calls"], r["pending"], r["exhausted"]), (5, False, True))
-        self.assertIn("hazır profil paketi şu an yok", r["note"])
+        for tab, v in r["tabs"].items():
+            self.assertEqual(v["wait"], 0, tab)
+            self.assertEqual(len(v["text"]), 1, tab)
+        self.assertFalse(r["technical"])
 
 
 class CoachProfileDec19Tests(unittest.TestCase):
@@ -868,13 +894,18 @@ class CoachProfileDec19Tests(unittest.TestCase):
         r = node_json("coach_profile.js", HTML)
         self.assertEqual(r["errors"], [])
         self.assertEqual(r["tabNames"], ["Profil", "Kariyer", "Kupalar", "Başarılar"])
-        self.assertEqual(r["ppg"], ["2.52 MBPO"])
-        self.assertTrue(r["warn"])
-        self.assertIn("159 maç · 127 G · 20 B · 12 M", r["total"])
-        self.assertIn("Süper Lig 3×", r["kupalar"])
-        self.assertIn("Türkiye Süper Kupası 1×", r["kupalar"])
-        self.assertNotIn("1992–93", r["kupalar"])
-        self.assertIn("Futbolculuk dönemi", r["basarilar"])
+        self.assertEqual(r["sub"], "Türkiye · Teknik direktör")
+        self.assertEqual(r["spells"][0], "Galatasaray 2022’den beri %79,9 galibiyet 159 maç 127 G 20 B 12 M 2,52 puan/maç")
+        self.assertIn("maç sayısını tutmuyor; oran hesaplanmadı", r["spells"][1])
+        self.assertNotIn("puan/maç", r["spells"][1])
+        self.assertEqual(r["spells"][2], "Sivasspor 2017–2018")   # sayıları bilinmeyen görevde 0 yazılmaz
+        self.assertIn("159 Maç %79,9 Galibiyet 2,52 Maç başına puan", r["total"][0])
+        self.assertIn("2 görevin maç sayıları kaynakta eksik ya da tutarsız", r["total"][0])
+        self.assertIn("4 Kupa 1 Takım", r["kupalar"])
+        self.assertIn("Süper Lig 2022/23, 2023/24, 2024/25 3×", r["kupalar"])
+        self.assertIn("Türkiye Süper Kupası 2023", r["kupalar"])
+        self.assertNotIn("1992/93", r["kupalar"])
+        self.assertIn("Futbolculuk dönemi Süper Lig 1992/93, 1993/94 2×", r["basarilar"])
         self.assertIn("Sezonun Teknik Direktörü", r["basarilar"])
 
     def test_worker_honours_parser(self):
@@ -923,7 +954,8 @@ const i=src.indexOf('async function playerWikipediaHonours('),j=src.indexOf('asy
 const groups=[{role:'player',group:'Galatasaray',individual:false,items:[{title:'Süper Lig',years:['2022–23','2023–24']},{title:'Turkish Cup',place:'runner-up',years:['2024']}]},{role:'player',group:'Individual',individual:true,items:[{title:'Süper Lig top scorer',years:['2023–24']}]},{role:'manager',group:'X',individual:false,items:[{title:'Y',years:['2030']}]}];
 const pitchNorm=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 // Madde 3 (21 Ara): eşleşme artık kulüp adıyla değil doğum tarihiyle doğrulanır.
-const f=new Function('wikiTitle','wikiHonours','wikiBirthIso','wikidataFootballerByBirth','pitchNorm','nkp',src.slice(i,j)+';return playerWikipediaHonours;')(async()=> 'Mauro Icardi',async()=>({available:true,groups,url:'u'}),async()=>'1993-02-19',async()=>null,pitchNorm,pitchNorm);
+const hp=src.match(/^const honPlace = .*$/m)[0];
+const f=new Function('wikiTitle','wikiHonours','wikiBirthIso','wikidataFootballerByBirth','pitchNorm','nkp',hp+src.slice(i,j)+';return playerWikipediaHonours;')(async()=> 'Mauro Icardi',async()=>({available:true,groups,url:'u'}),async()=>'1993-02-19',async()=>null,pitchNorm,pitchNorm);
 const ok=await f({},'Mauro Icardi','Galatasaray','1993-02-19');const bad=await f({},'Mauro Icardi','Galatasaray','1990-01-01');const noTeam=await f({},'Mauro Icardi','','');
 console.log(JSON.stringify({ok:ok&&ok.trophies.map(t=>[t.title,t.team,t.count,t.type]),bad,noTeam:!!(noTeam&&noTeam.available)}));
 """
@@ -986,12 +1018,12 @@ class PlayerWikiBioDec19Tests(unittest.TestCase):
         self.assertEqual(r["errors"], [])
         self.assertEqual(r["dates"], ["2005-02-25"] * 5 + [""])
         self.assertEqual(r["call"], "/player-wiki-bio?name=Arda+G%C3%BCler&born=2005-02-25")
-        self.assertIn("Doğum Yeri Ankara", r["kv"])
-        self.assertIn("Boy 1,75 m", r["kv"])
-        self.assertIn("Arda Güler Türk futbolcudur.", r["about"])
-        self.assertEqual(r["awards"], ["🏅 Golden Boy 2024", "🏅 Ayın Oyuncusu Yıl bilgisi kaynakta yok"])
-        self.assertEqual(r["clubs"][0], "⇄ Fenerbahçe 2021 – 2023 · 51 maç · 9 gol")
-        self.assertEqual(r["clubs"][1], "⇄ Real Madrid 2023 – devam")
+        self.assertIn("Doğum yeri Ankara", r["kv"])
+        self.assertIn("Boy 1,75 m", r["kv"])       # profildeki değer; Wikidata'nın 176'sı onu ezmez
+        self.assertEqual(r["about"], "Arda Güler Türk futbolcudur.")
+        self.assertEqual(r["awards"], ["Golden Boy 2024", "Ayın Oyuncusu"])
+        # Bilgi kutusu yoksa Wikidata takım kayıtları: bitişi yazmayan kayıt "sürüyor" sayılmaz, bilinmeyen sayı 0 yazılmaz.
+        self.assertEqual(r["clubs"], ["Real Madrid 2023–? – –", "Fenerbahçe 2021–2023 51 9"])
         self.assertEqual(r["calls"], 1)
 
 

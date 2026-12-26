@@ -109,11 +109,11 @@ class PlayerProfileFallbackTests(unittest.TestCase):
         self.assertIn('fromLogo:fromClub.logo || transfermarktClubPng(fromClub.id)', player)
 
     def test_html_uses_short_nonblocking_empty_states(self):
-        self.assertIn("function playerNoDataMessage", self.html)
-        self.assertIn("GitHub Actions kuyruğuna kabul edildi", self.html)
-        self.assertIn("GitHub Actions başlatılmadı", self.html)
-        self.assertIn("function playerNoDataMessage", self.html)
-        self.assertNotIn("Transfermarkt kariyer verileri yükleniyor", self.html)
+        # Kısa, dürüst boş durumlar; kullanıcıya teknik bilgi (iş kuyruğu, veritabanı) yazılmaz.
+        for text in ("Transfer kaydı yok", "Kariyer kaydı yok", "Kupa kaydı yok", "Sakatlık kaydı yok", "Piyasa değeri yok", "Maç kaydı yok"):
+            self.assertIn(text, self.html)
+        for old in ("GitHub Actions kuyruğuna", "GitHub Actions başlatılmadı", "GITHUB_ACTIONS_TOKEN", "Hazır profil paketi", "Transfermarkt kariyer verileri yükleniyor"):
+            self.assertNotIn(old, self.html)
 
 
     def test_manual_workflow_seeds_felipe_player_match_history(self):

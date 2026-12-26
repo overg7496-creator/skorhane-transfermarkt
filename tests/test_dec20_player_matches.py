@@ -29,9 +29,9 @@ class PlayerMatchFilterTests(unittest.TestCase):
         for key in ("w360", "w430"):
             r = self.r[key]
             self.assertEqual(r["errors"], [])
-            self.assertEqual(r["chips"], ["Tümü 11", "Türkiye Süper Lig 6", "UEFA Şampiyonlar Ligi 3", "Türkiye Kupası 1", "UEFA Uluslar Ligi A 1"])
+            self.assertEqual(r["chips"], ["Tümü 11", "Süper Lig 6", "Şampiyonlar Ligi 3", "Türkiye Kupası 1", "UEFA Uluslar Ligi A 1"])
             self.assertEqual(r["initial"]["cards"], 11)
-            expected = [("Türkiye Süper Lig", 6), ("UEFA Şampiyonlar Ligi", 3), ("Türkiye Kupası", 1), ("UEFA Uluslar Ligi A", 1)]
+            expected = [("Süper Lig", 6), ("Şampiyonlar Ligi", 3), ("Türkiye Kupası", 1), ("UEFA Uluslar Ligi A", 1)]
             for step, (name, count) in zip(r["steps"], expected):
                 self.assertEqual(step["on"], [f"{name} {count}"])
                 self.assertEqual(step["aria"], 1)
@@ -40,7 +40,7 @@ class PlayerMatchFilterTests(unittest.TestCase):
                 self.assertFalse(step["overflow"])
             self.assertEqual(r["back"]["on"], ["Tümü 11"])
             self.assertEqual(r["back"]["cards"], 11)
-            self.assertEqual(r["keyboard"]["on"], ["UEFA Şampiyonlar Ligi 3"])
+            self.assertEqual(r["keyboard"]["on"], ["Şampiyonlar Ligi 3"])
 
     def test_handler_is_on_click_not_change(self):
         html = HTML.read_text(encoding="utf-8")

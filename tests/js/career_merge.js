@@ -61,9 +61,29 @@ const {chromium}=require('playwright');
     const j={seasons:tm,national:[],transfers:[],clubDirectory:[],bio:{}};
     cur={kind:'player',it:{name:'Test Oyuncu',tm:'1'},info:j,stats:j,tab:'kariyer',careerMode:'kulup',infoLoaded:true,statsLoaded:true,
       seasonPitch:{loading:false,rows:[P({league:'tur.1',tmCompId:'TR1',apps:13,starts:12,minutes:1070,goals:9,assists:2,yellow:2,red:0,cardMatches:13})],coverage:{}},seasonPitchTm:'1'};
-    let html='';try{renderPlayer();html=document.getElementById('app')?document.getElementById('app').innerHTML:document.body.innerHTML}catch(e){html='ERR '+e.message}
-    res.render={separateCard:/season-pitch-card|Güncel sezon<\/b>/.test(html),syncNote:/career-sync-note/.test(html)&&/PitchAPI maç verisiyle güncellendi/.test(html),
-      cardCount:(html.match(/player-career-season-card/g)||[]).length,has20:/<small>Maç<\/small><b>20<\/b>/.test(html),err:html.slice(0,4)==='ERR '?html:''};
+    let err='';showSheet();try{renderPlayer()}catch(e){err=e.message}
+    const el=document.getElementById('shBody'),first=el.querySelector('.player-season-row'),T=x=>x.innerText.replace(/\s+/g,' ').trim();
+    res.render={separateCard:/Güncel sezon/.test(el.innerText),syncNote:/PitchAPI maç verisiyle güncellendi/.test(el.innerText),rows:el.querySelectorAll('.player-season-row').length,first:first?[...first.querySelectorAll('u')].map(T):[],parts:[...el.querySelectorAll('.px-part')].map(T),total:[...el.querySelectorAll('.ds-nums b')].slice(0,4).map(T),err};
+    // Bilinmeyen alan 0 değil çizgidir; bir kısmı bilinen toplam "+" ile yazılır
+    const un=[row('2024/25','Sariyer',[comp('TR3','2.Lig',20,3,null,null,null,null,null)]),row('2023/24','Sariyer',[comp('TR3','2.Lig',10,1,2,9,1,0,800)])];
+    cur={kind:'player',it:{name:'Bilinmeyen Alan',tm:'2'},info:{seasons:un,bio:{}},stats:null,tab:'kariyer',careerMode:'kulup',infoLoaded:true,statsLoaded:true,seasonPitch:{loading:false,rows:[],coverage:{}},seasonPitchTm:'2',wikiBioLoaded:true};renderPlayer();
+    res.unknown={first:[...el.querySelector('.player-season-row').querySelectorAll('u')].map(T),total:[...el.querySelectorAll('.ds-nums b')].slice(0,4).map(T),note:/sayı en az bu kadardır/.test(el.innerText)};
+    // 13) Takvim yılı liginde lig satırı "2026", UEFA satırı "2026/27": aynı kulübün iki satırı karışmaz
+    const cal=[row('2026/27','Malmö FF',[comp('EL','Europa League',6,1,0,5,0,0,430)]),row('2026','Malmö FF',[comp('SE1','Allsvenskan',18,4,2,15,2,0,1400)])];
+    m=mergeCareerCurrentSeason(cal,[P({team:'Malmö FF',league:'swe.1',tmCompId:'SE1',apps:20,goals:5,assists:3,starts:18,minutes:1600,yellow:2,red:0,cardMatches:20}),P({team:'Malmö FF',league:'uefa.europa',tmCompId:'EL',apps:7,goals:1,assists:1,starts:6,minutes:520,yellow:0,red:0,cardMatches:7})],2026);
+    res.case13={rows:m.seasons.length,uefa:m.seasons[0]['Maç'],league:m.seasons[1]['Maç'],status:m.report.map(x=>x.status)};
+    // 14) Lig sezonunun parçaları (MLS + play-off) aktarılmış kayıtta iki, kendi depomuzda tek satırdır: toplam depodaki sayıdır, iki kez sayılmaz
+    const parts=[row('2026','Inter Miami CF',[{...comp('MLS1','MLS',28,20,10,27,3,0,2400),lg:'usa.1'},{...comp('POUS','MLS Cup',5,3,2,5,0,0,450),lg:'usa.1'}])];
+    m=mergeCareerCurrentSeason(parts,[P({team:'Inter Miami CF',league:'usa.1',tmCompId:'MLS1',apps:34,goals:24,assists:12,starts:33,minutes:2940,yellow:3,red:0,cardMatches:34})],2026);
+    res.case14={rows:m.seasons.length,matches:m.seasons[0]['Maç'],goals:m.seasons[0]['Gol'],minutes:m.seasons[0]['Toplam Dakika'],status:m.report[0].status};
+    // 15) Arjantin: Apertura ve Clausura parçaları (ana kimlik satırda yok)
+    const arg=[row('2026','River Plate',[{...comp('ARG1','Torneo Apertura',18,4,1,17,2,0,1500),lg:'arg.1'},{...comp('ARGC','Torneo Clausura',17,5,2,17,1,0,1490),lg:'arg.1'}])];
+    m=mergeCareerCurrentSeason(arg,[P({team:'River Plate',league:'arg.1',tmCompId:'AR1N',apps:36,goals:9,assists:3,starts:35,minutes:3080,yellow:3,red:0,cardMatches:36})],2026);
+    res.case15={rows:m.seasons.length,matches:m.seasons[0]['Maç'],goals:m.seasons[0]['Gol'],status:m.report[0].status};
+    // 16) J1 2026 listesi iki ayrı yarışmayı birlikte tutar: tek satıra yazılmaz
+    const jp=[row('2026','Vissel Kobe',[comp('JAP1','J1 100 Year Vision League',18,3,1,18,1,0,1600)])];
+    m=mergeCareerCurrentSeason(jp,[P({team:'Vissel Kobe',league:'jpn.1',tmCompId:'JAP1',apps:35,goals:7,assists:2,starts:35,minutes:3100,yellow:2,red:0,cardMatches:35})],2026);
+    res.case16={matches:m.seasons[0]['Maç'],status:m.report[0].status};
     res.seasonText={swe:leagueSeasonText('swe.1',2026,'short'),nor:leagueSeasonText('nor.1',2026),tur:leagueSeasonText('tur.1',2026,'short'),eng:leagueSeasonText('eng.1',2026)};
     return res;
   });

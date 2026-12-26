@@ -85,12 +85,11 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("comparePlayerSeasonAggregate(rows,seasonText)", self.html)
 
     def test_player_career_prefers_verified_live_current_season_totals(self):
-        self.assertIn("live.failedMatches", self.html)
-        self.assertIn("live.seasonStartYear", self.html)
-        self.assertIn("live.matches", self.html)
-        self.assertIn("live.goals", self.html)
-        self.assertIn("live.assists", self.html)
-        self.assertIn("liveSeasonReady", self.html)
+        # Güncel sezon, kendi maç depomuzun lig lig toplamlarıyla aynı satırda tazelenir (davranış: CareerInRowMergeTests)
+        fresh = self.section(self.html, "const pxFresh=my=>{", "\n")
+        for field in ("season:r.season", "apps:r.apps", "goals:r.goals", "assists:r.assists", "minutes:r.minutes", "tmCompId:r.tm"):
+            self.assertIn(field, fresh)
+        self.assertIn("mergeCareerCurrentSeason(Array.isArray(j.seasons)?j.seasons:[],(j.seasons||[]).length?pxFresh(my):[])", self.html)
 
     def test_team_and_weekly_xi_retry_failed_stat_pages(self):
         team_loader = self.section(self.html, "async function loadPitchWeekTeam(", "// Ülke adı (Türkçe/İngilizce) → ISO-3166 kodu")

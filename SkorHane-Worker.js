@@ -3239,7 +3239,7 @@ async function playerWikipediaHonours(env, name, teamHint, born = "") {
     }
   }
   if (!trophies.length) return { available: false, reason: "no-honours-section", title: used };
-  return { available: true, trophies, achievements: trophies, source: "Wikipedia", sourceUrl: hon.url || "", title: used, verifiedBy: "doğum tarihi" };
+  return { available: true, trophies, achievements: trophies, source: "Wikipedia", sourceUrl: hon.url || "", sourceDate: hon.date || "", title: used, verifiedBy: "doğum tarihi" };
 }
 async function playerAchievementsWithFallback(env, playerName, tmId="", teamHint="", posHint="", born="") {
   // Madde 3 (21 Ara) kök neden: Wikipedia'da kaydı olmayan her oyuncuda sıradaki API-Football çağrısı politika gereği (yalnız sakatlık)
@@ -7307,7 +7307,7 @@ async function wikiHonours(title, lang = "en") {
     const hj = await getJSON(base + "&prop=text&disableeditsection=1&section=" + sec.index, 2);
     const html = String(hj.parse && hj.parse.text && (hj.parse.text["*"] || hj.parse.text) || "");
     const groups = wikiHonoursParse(html);
-    return { body: { available: groups.length > 0, groups, source: "Wikipedia", title, url: "https://" + (tr ? "tr" : "en") + ".wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_")) }, ttl: 604800 };
+    return { body: { available: groups.length > 0, groups, source: "Wikipedia", date: injIstDay(0), title, url: "https://" + (tr ? "tr" : "en") + ".wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_")) }, ttl: 604800 };   // date: maddenin okunduğu gün
   })).body;
 }
 const wikiTitle = async (name) => (await cached("wt:" + nkp(name), async () => {
@@ -23048,7 +23048,7 @@ async function playerHonoursByPid(env, pid) {
   if (!w || !w.t && !w.tr) return none(c ? "Bu oyuncunun doğrulanmış bir Wikipedia maddesi bulunamadı; yanlış kişiye kupa yazılmaması için bilgi gösterilmiyor." : "Oyuncunun kaydı henüz hazırlanıyor; biraz sonra yeniden deneyin.", { transient: !c }); let hon = { groups: [] }, used = "";
   for (const [t, lang] of [[w.t, "en"], [w.tr, "tr"]]) if (t && !hon.available) { hon = await wikiHonours(t, lang) || { groups: [] }; used = t; }
   const trophies = (hon.groups || []).filter(g => g.role !== "manager" && g.role !== "assistant").flatMap(g => g.items.filter(it => it.years.length).map(it => ({ title: it.title, team: g.individual ? "" : g.group, season: it.years.join(", "), count: it.place ? null : it.years.length, type: it.place ? honPlace(it.place) : g.individual ? "Bireysel ödül" : "", place: it.place || "" })));
-  return trophies.length ? { available: true, trophies, achievements: trophies, source: "Wikipedia", sourceUrl: hon.url || "", title: used, verifiedBy: { d: "doğum tarihi", k: "kulübün güncel kadrosu", b: "ad ve kulüp" }[w.v] || "" } : none("Oyuncunun Wikipedia maddesinde kupa ya da ödül listesi yok.");
+  return trophies.length ? { available: true, trophies, achievements: trophies, source: "Wikipedia", sourceUrl: hon.url || "", sourceDate: hon.date || "", title: used, verifiedBy: { d: "doğum tarihi", k: "kulübün güncel kadrosu", b: "ad ve kulüp" }[w.v] || "" } : none("Oyuncunun Wikipedia maddesinde kupa ya da ödül listesi yok.");
 }
 // Fotoğrafı olmayan oyuncular (liste ekranları): kimliği bilinenlerin fotoğrafı oyuncu merkezinden tek çağrıda gelir, kalanlar eski yoldan aranır.
 async function playerPhotoList(env, items) {
@@ -24276,7 +24276,7 @@ const WORKER_DEF = {
         const honourId=plQuery(q).pid;
         if(!playerName&&!tmId&&!honourId)return json({error:"Oyuncu adı veya oyuncu kimliği gerekli."},400);
         // Madde 3: ağır Wikipedia ayrıştırması kalıcı ortak önbellekte (Supabase) 7 gün; doğrulanamayan/boş sonuç 1 gün; geçici hata 60 sn.
-        const trophyCacheKey="player-honours:v5:"+[pitchNorm(playerName),tmId,born,...(honourId?[honourId]:[])].join(":");
+        const trophyCacheKey="player-honours:v6:"+[pitchNorm(playerName),tmId,born,...(honourId?[honourId]:[])].join(":");
         res=await cachedPersist(env,trophyCacheKey,async()=>{
           const own=honourId?await playerHonoursByPid(env,honourId).catch(()=>null):null;
           if(own&&(own.available||!born&&!tmId))return {body:own,ttl:own.available?604800:own.transient?60:86400};
