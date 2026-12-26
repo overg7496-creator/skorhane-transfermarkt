@@ -3235,7 +3235,7 @@ async function playerWikipediaHonours(env, name, teamHint, born = "") {
     for (const it of g.items) {
       if (!it.years.length) continue;
       trophies.push({ title: it.title, team: g.individual ? "" : g.group, season: it.years.join(", "), count: it.place ? null : it.years.length,
-        type: it.place ? (it.place === "third" ? "Üçüncü" : "İkinci") : g.individual ? "Bireysel ödül" : "", place: it.place || "" });
+        type: it.place ? honPlace(it.place) : g.individual ? "Bireysel ödül" : "", place: it.place || "" });
     }
   }
   if (!trophies.length) return { available: false, reason: "no-honours-section", title: used };
@@ -7231,7 +7231,13 @@ function wikiCareerBaseRows(rows) {
 function wikiHonoursParse(html) {
   const strip = v => String(v || "").replace(/<sup[\s\S]*?<\/sup>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
   // Yardımcı antrenörlük dönemi (Mourinho: Porto/Barcelona 1990'lar) teknik direktör kupası sayılmaz; ayrı rol.
-  const roleOf = t => /assistant|yard[ıi]mc[ıi]/i.test(t) ? "assistant" : /^(as an? )?(manager|head coach|coach|teknik direkt[öo]r)s?$/i.test(t) ? "manager" : /^(as an? )?(player|oyuncu)s?$/i.test(t) ? "player" : "";
+  // "Player honours" / "Managerial honours" başlıkları da rol başlığıdır (26 Ara: Aykut Kocaman'da futbolculuk kupaları rolsüz kalıyordu).
+  const roleOf = t => { const s = t.replace(/^(?:honou?rs|başarıları?)\s+/i, "").replace(/^as\s+(?:an?\s+)?/i, "").replace(/\s+(?:honou?rs|career|olarak|kariyeri|başarıları|dönemi)$/i, ""); return /assistant|yard[ıi]mc[ıi]/i.test(t) ? "assistant" : /^(?:manager|managerial|head coach|coach|coaching|teknik direkt[öo]r(?:l[üu]k)?)s?$/i.test(s) ? "manager" : /^(?:player|playing|oyuncu|futbolcu)(?:s|luk)?$/i.test(s) ? "player" : ""; };
+  // Derece: kazanılmayan kupa. Uzun yazılışlar ("semi-finalist", "third-place", "(2nd Place)") adın içinden çıkarılır.
+  const PLACE = [["semifinalist", /\(?\bsemi[- ]?final(?:ists?|s)?\b\)?|\(?yarı final(?:ist)?\)?/i], ["fourth", /\(?\b(?:fourth|4th)[- ]placed?\b\)?|\(?dördüncülü[ğk]ü?\)?/i], ["third", /\(?\b(?:third|3rd)[- ]placed?\b\)?|\(?üçüncülü[ğk]ü?\)?/i], ["runner-up", /\(?\brunners?[- ]?up\b\)?|\(?\b(?:second|2nd)[- ]placed?\b\)?|\(?\bfinalists?\b\)?|\(?ikincili[ğk]i?\)?/i]];
+  const placeIn = t => { const p = PLACE.find(([, r]) => r.test(t)); return p ? p[0] : ""; }, placeAt = t => { const s = t.replace(/^[\s(]+/, ""); return placeIn(s.slice(0, 22)) || (/^(?:third|üçüncü)/i.test(s) ? "third" : /^(?:second|ikinci|finalist)/i.test(s) ? "runner-up" : /^fourth/i.test(s) ? "fourth" : ""); };
+  // Rekor cümleleri ("Most red cards received…", "Longest unbeaten run…", "Only manager to…") kupa değildir.
+  const RECORD = /^(?:most (?!valuable|promising|improved|exciting|outstanding|popular|talented|creative)|longest |only |fewest |highest |fastest |youngest |oldest |all-time |joint(?:-|\s)|(?:the )?first (?:manager|player|coach|man|person|goalkeeper|team|and only)|best (?:winning|unbeaten|scoring)|coach of the team that)/i;
   const groups = []; let role = "", group = "", cur = null;
   // Gerçek sayfalarda (Guardiola, Mourinho, Sergen Yalçın) grup başlığı <p><b>…</b> ile kapanmadan sürebiliyor ya da h4 olarak
   // geliyor; "Player"/"Manager" bazen kalın paragraf. Grup yakalaması liste/paragraf sınırını aşmaz.
@@ -7249,30 +7255,48 @@ function wikiHonoursParse(html) {
     const li = strip(m[5].replace(/<ul[\s\S]*$/, ""));
     if (!li || li.length > 220) continue;
     const ci = li.indexOf(":");
-    const title = (ci > 0 ? li.slice(0, ci) : li.replace(/[\d–\-, ]+$/, "")).trim().replace(/\s*\(\d{1,2}\)$/, ""); // "Süper Kupa (1)" → "Süper Kupa" (adet yıllardan sayılır)
+    let title = (ci > 0 ? li.slice(0, ci) : li.replace(/(?:[\s,–-]*(?:\b(?:and|ve)\b\s*)?\b(?:18|19|20)\d{2}(?:\s*[–-]\s*\d{2,4})?)+[\s,]*$/, "")).trim().replace(/\s*\(\d{1,2}\)$/, ""); // "Süper Kupa (1)" → "Süper Kupa" (adet yıllardan sayılır); "FIFA 100" adın kendisidir
     const tail = ci > 0 ? li.slice(ci + 1) : li.slice(title.length);
     if (!title || title.length < 3) continue;
     // Kupa olmayan uzun rekor cümleleri (yılsız, 70+ karakter) alınmaz.
     if (title.length > 70 && !/\b(?:18|19|20)\d{2}\b/.test(tail)) continue;
-    const titlePlace = /runners?-up|second place|third place|finalist|ikincili[ğk]|üçüncülü[ğk]/i.test(title) ? (/third|üçüncü/i.test(title) ? "third" : "runner-up") : "";
-    const cleanTitle = titlePlace ? title.replace(/\s*\(?(runners?-up|second place|third place|finalist|ikincili[ğk]i?|üçüncülü[ğk]ü?)\)?\s*/ig, " ").trim() : title;
+    const titlePlace = placeIn(title), YEAR = "(?:18|19|20)\\d{2}(?:\\s*[–-]\\s*\\d{2,4})?";
+    let cleanTitle = titlePlace ? PLACE.reduce((t, [, r]) => t.replace(r, " "), title).replace(/\s+/g, " ").replace(/[\s,–-]+$/, "").trim() || title : title;
     const yearsOf = t => (String(t).match(/\b(?:18|19|20)\d{2}(?:\s*[–-]\s*(?:\d{2}|\d{4}))?\b/g) || []).map(x => x.replace(/\s+/g, ""));
-    const individual = /individual|orders|decorations|bireysel|records/i.test(group);
-    if (!cur || cur.group !== group || cur.role !== role) { cur = { role: role || "unknown", group, individual, items: [] }; groups.push(cur); }
+    // Yılı adın içinde yazan satır: "2002 FIFA World Cup third place", "League of Legends (2011)"
+    let own = [];
+    if (!yearsOf(tail).length) { const a = new RegExp("^(" + YEAR + ")\\s+(\\S.*)$").exec(cleanTitle), b = new RegExp("^(.*\\S)\\s*\\((" + YEAR + ")\\)$").exec(cleanTitle); if (a) [own, cleanTitle] = [yearsOf(a[1]), a[2]]; else if (b) [own, cleanTitle] = [yearsOf(b[2]), b[1]]; }
+    title = titlePlace ? title : cleanTitle;
+    const record = RECORD.test(title), part = record ? "Records" : group;
+    const individual = record || /individual|\borders?\b|decorations|bireysel|records|\bawards?\b|personal|ödül|nişan/i.test(group) || !!role && /^(?:others?|achievements?|distinctions?|miscellaneous|medals?)$/i.test(group);
+    if (!cur || cur.group !== part || (cur.role === "unknown" ? "" : cur.role) !== role) { cur = groups.find(g => g.group === part && (g.role === "unknown" ? "" : g.role) === role) || null; if (!cur) groups.push(cur = { role: role || "unknown", group: part, individual, items: [] }); }
     // "Copa del Rey: 2008–09, 2011–12; runner-up: 2010–11" → kazanılan yıllar ve ikincilik ayrı satır (ikincilik kupa sayılmaz).
     const segs = tail.split(/;/), main = segs.shift() || "";
-    const mainPlace = /^\s*\(?(runner|finalist|second|third|ikinci|üçüncü)/i.test(main);
-    const years = yearsOf(main);
+    const mainPlace = placeAt(main), found = yearsOf(main), years = found.length ? found : own;
     if (titlePlace) cur.items.push({ title: cleanTitle, place: titlePlace, years });
-    else if (mainPlace) cur.items.push({ title, place: /third|üçüncü/i.test(main) ? "third" : "runner-up", years });
-    else cur.items.push({ title, years, ...(years.length ? {} : { note: main.trim().slice(0, 80) }) });
-    for (const seg of segs) { const y = yearsOf(seg); if (y.length && /runner|finalist|second|third|ikinci|üçüncü/i.test(seg)) cur.items.push({ title, place: /third|üçüncü/i.test(seg) ? "third" : "runner-up", years: y }); }
+    else if (mainPlace) cur.items.push({ title, place: mainPlace, years });
+    else { const note = found.length || /^\(?\d{1,2}\)?$/.test(main.trim()) ? "" : main.trim().slice(0, 80); cur.items.push({ title, years, ...(years.length && !note ? {} : { note }) }); }
+    for (const seg of segs) { const y = yearsOf(seg), p = placeAt(seg) || placeIn(seg); if (y.length && p) cur.items.push({ title: cleanTitle, place: p, years: y }); }
   }
   return groups.filter(g => g.items.length).slice(0, 30).map(g => ({ ...g, items: g.items.slice(0, 40) }));
 }
+const honPlace = p => ({ third: "Üçüncü", fourth: "Dördüncü", semifinalist: "Yarı finalist" })[p] || "İkinci";
+// Sayfası "futbolculuk / teknik direktörlük" diye ayrılmamış kişilerde başarının dönemi yıllardan bulunur: ilk görevinden önceki yıllar
+// futbolculuk, son maçından sonrakiler teknik direktörlük dönemidir. İki dönem üst üste biniyorsa ya da yıl yazmıyorsa kulübe bakılır.
+function honourRoles(groups, card) {
+  const num = v => Number(String(v || "").slice(0, 4)) || 0, jobs = ((card && card.career) || []).filter(x => !/yardımcı|direktör/i.test(x.role || "")), play = [...((card && card.playing) || []), ...((card && card.national) || [])];
+  const start = Math.min(...jobs.map(x => num(x.from)).filter(Boolean)), last = Math.max(...play.map(x => num(x.to) || num(x.from)).filter(Boolean)); if (!Number.isFinite(start) && !Number.isFinite(last)) return groups;
+  const at = (list, name) => { const k = pitchNorm(name); return !!k && list.some(x => { const c = pitchNorm(x.club || x.team); return !!c && (c === k || k.includes(c) || c.includes(k)); }); };
+  const byClub = g => { const p = at(play, g.group), m = at(jobs, g.group); return p && !m ? "player" : m && !p ? "manager" : "unknown"; };
+  // "2004–05" sezonu 2004'te başlar, 2005'te biter: şubatta göreve gelen teknik direktör o kupayı kazanmış olabilir.
+  const roleOf = (g, y) => { const s = num(y), split = y.length > 4, before = !(split ? s + 1 >= start : s >= start), after = !(split ? s < last : s <= last); return before && after ? "unknown" : before ? "player" : after ? "manager" : byClub(g); };
+  return groups.flatMap(g => { if (g.role !== "unknown") return [g]; const out = new Map(), put = (role, item) => { if (!out.has(role)) out.set(role, { ...g, role, items: [] }); out.get(role).items.push(item); };
+    for (const x of g.items) { const by = new Map(); for (const y of x.years || []) { const r = roleOf(g, y); if (!by.has(r)) by.set(r, []); by.get(r).push(y); } if (!by.size) put(byClub(g), x); else for (const [r, years] of by) put(r, { ...x, years }); }
+    return [...out.values()]; });
+}
 async function wikiHonours(title, lang = "en") {
   const tr = lang === "tr";
-  return (await cached("wiki-honours:v5:" + (tr ? "tr:" : "") + nkp(title), async () => {
+  return (await cached("wiki-honours:v6:" + (tr ? "tr:" : "") + nkp(title), async () => {
     const base = (tr ? WIKI.replace("//en.", "//tr.") : WIKI) + "action=parse&redirects=1&page=" + encodeURIComponent(String(title || "").replace(/ /g, "_"));
     const sj = await getJSON(base + "&prop=sections", 2);
     const secs = (sj.parse && sj.parse.sections) || [];
@@ -10624,17 +10648,17 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
   if (coach) {
     const en = card ? card.titles.en : wikiT, tr = card ? card.titles.tr : "", sum = (lang, t) => getJSON("https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(t.replace(/ /g, "_")), 2), got = r => r.status === "fulfilled" ? r.value : null;
     if (wantInfo && (en || tr)) tasks.push((async () => {
-      const [a, b, h] = (await Promise.allSettled([tr ? sum("tr", tr) : null, en ? sum("en", en) : null, en ? wikiHonours(en) : null])).map(got), img = [b, a].map(j => j && (j.originalimage && j.originalimage.source || j.thumbnail && j.thumbnail.source) || "").find(Boolean);
+      const [a, b, h] = (await Promise.allSettled([tr ? sum("tr", tr) : null, en ? sum("en", en) : null, en ? wikiHonours(en) : null])).map(got), img = card && card.photo ? card.photo.url : [b, a].map(j => j && (j.thumbnail && j.thumbnail.source || j.originalimage && j.originalimage.source) || "").find(Boolean);
       out.trAbout = a && a.extract || ""; out.wk = { photo: img || "", about: b && b.extract || "" };
       let hon = h, lang = "en"; if (tr && !(hon && hon.available)) { hon = await wikiHonours(tr, "tr").catch(() => null) || hon; lang = "tr"; }
-      if (hon) out.honours = { ...hon, ...(card && card.article.lang === lang ? { date: card.article.date } : {}) }; st.wikipedia_basarilar = hon ? hon.available ? "ok " + hon.groups.length : "bölüm yok" : "hata: okunamadı";
+      if (hon) out.honours = { ...hon, groups: honourRoles(hon.groups || [], card), ...(card && card.article.lang === lang ? { date: card.article.date } : {}) }; st.wikipedia_basarilar = hon ? hon.available ? "ok " + hon.groups.length : "bölüm yok" : "hata: okunamadı";
     })());
     if (card) {
       const c = card.career, year = x => (x.from || "—") + " – " + (x.open ? "Devam" : x.to || "—"), n = v => v == null ? null : String(v);
       out.coachRows = c.map(x => ({ "Takım": x.club + (x.level ? " " + x.level : "") + (x.role ? " (" + x.role + ")" : ""), "Dönem": year(x), "O": n(x.games), "G": n(x.wins), "B": n(x.draws), "M": n(x.losses), logo: x.logo || "" })).reverse(); st.wikipedia_teknik_direktor = c.length ? "ok " + c.length : "tablo bulunamadı";
       const b = card.bio; out.wbio = { ...(b.born ? dateBio(b.born) : {}), ...(b.nations && b.nations.length ? { "Uyruk": b.nations.join(", ") } : {}), ...(b.height ? { "Boy": (b.height / 100).toFixed(2).replace(".", ",") + " m" } : {}), ...(card.club ? { "Şu Anki Takım": card.club.name } : {}) };
     }
-  } else if (wantStats) {  } else if (!coach && wantStats) {
+  } else if (wantStats) {
     // Full history is loaded only by the stats/history request.
     tasks.push((async () => {
       try {
@@ -22814,7 +22838,7 @@ function plCoachOf(text) {
 // Uyruk, maddenin ilk cümlesinden: "is an Italian-German professional football manager" → İtalya, Almanya. "Italian-born" uyruk değildir.
 const PL_ADJ = new Map([...Object.entries(AT_ADJ).map(([c, a]) => [a.toLowerCase(), c.toUpperCase()]), ..."argentine:ARG argentinian:ARG uruguayan:URU chilean:CHI colombian:COL peruvian:PER ecuadorian:ECU venezuelan:VEN bolivian:BOL american:USA canadian:CAN australian:AUS moroccan:MAR tunisian:TUN nigerian:NGA ghanaian:GHA senegalese:SEN cameroonian:CMR ivorian:CIV welsh:WAL northern_irish:NIR irish:IRL bosnian:BIH kosovar:KVX kosovan:KVX montenegrin:MNE azerbaijani:AZE kazakhstani:KAZ kazakh:KAZ uzbekistani:UZB uzbek:UZB saudi:KSA saudi_arabian:KSA lebanese:LBN syrian:SYR jordanian:JOR kuwaiti:KUW bahraini:BHR omani:OMA thai:THA vietnamese:VIE malaysian:MAS singaporean:SGP icelandic:ISL faroese:FRO luxembourgish:LUX luxembourgian:LUX costa_rican:CRC honduran:HON guatemalan:GUA salvadoran:SLV panamanian:PAN jamaican:JAM south_african:RSA zimbabwean:ZIM zambian:ZAM malian:MLI guinean:GUI burkinabé:BFA gabonese:GAB angolan:ANG mozambican:MOZ cape_verdean:CPV new_zealand:NZL moldovan:MDA belarusian:BLR hong_kong:HKG libyan:LBY sudanese:SDN togolese:TOG beninese:BEN".split(" ").map(x => x.replace("_", " ").split(":"))]);
 function plNations(text) {
-  const src = arStrip(text), i = src.search(PL_BOX), t = i < 0 ? null : arTpl(src, i), lead = arText(src.slice(t ? t.end : 0, (t ? t.end : 0) + 2500).split(/\n==/)[0]), m = /\b(?:is|was) (?:an?|the) ((?:[\p{L}]+[- ]){1,5}?)(?:(?:professional|former|retired|semi-professional|licensed|association|ex-)[- ]?)*(?:football|soccer|manager|coach|head coach)\b/u.exec(lead); if (!m) return [];
+  const src = arStrip(text), i = src.search(PL_BOX), t = i < 0 ? null : arTpl(src, i), lead = arText(src.slice(t ? t.end : 0, (t ? t.end : 0) + 2500).split(/\n==/)[0]), m = /\b(?:is|was) (?:an?|the) ((?:[\p{L}]+[- ]){1,5}?)(?:(?:professional|former|retired|semi-professional|licensed|association|ex-)[- ]?)*(?:footballer|football|soccer|manager|coach|head coach)\b/u.exec(lead); if (!m) return [];
   return [...new Set(m[1].replace(/\p{L}+-born\s*/gu, "").split(/-(?=\p{Lu})|\s+and\s+/u).map(x => x.trim().toLowerCase()).map(x => PL_ADJ.get(x) || "").filter(Boolean).map(c => atNation(c)).filter(Boolean))];
 }
 // Wikidata kaydı: [kimlik, doğum, İngilizce madde, Türkçe madde, fotoğraf, ülke kodları]. Ada göre aramada mesleği teknik direktör olan kişiler sorulur.
@@ -22899,7 +22923,7 @@ async function coachCard(env, q) {
   const bp = arText(r.bp || "").split(",").map(x => x.trim()).filter(Boolean), land = bp.length ? atNation(bp[bp.length - 1]) : "", nat = x => PL_NATION.test(String(x[3] || "")) || x[3] === 0 && !!atNation(x[2].replace(/\s+U-?\d\d$/i, "")), title = r.t || r.tr, team = (x, i, o) => { const [land, level] = nat(x) ? plLevel(x[2]) : ["", ""]; return plPack({ club: land || x[2], nat: land ? true : null, level, logo: plLogo(X.g && X.g[i]), id: o && o[0], code: o && o[1] }); };
   const career = r.m.map((x, i) => { const v = x[7] || []; return { ...team(x, i, r.o && r.o[i]), ...plSpan(x), ...plPack({ role: x[4], start: x[5], end: x[6] }), games: v[0] ?? null, wins: v[1] ?? null, draws: v[2] ?? null, losses: v[3] ?? null, goalsFor: v[4] ?? null, goalsAgainst: v[5] ?? null, ...(x[8] ? { source: "tr" } : {}) }; }), now = career.filter(x => x.open && !/^(?:Yardımcı|Sportif)/.test(x.role || "")).pop();
   return { available: true, name: title.replace(/\s*\([^)]*\)$/, ""), verified: r.how || "", bio: plPack({ born: r.b, died: r.dd, birthPlace: land ? [...bp.slice(0, -1), land].join(", ") : bp.join(", "), height: r.h, positions: r.ps, fullName: r.fn, nation: (r.na || [])[0], nations: r.na }), club: now ? { ...plPack({ id: now.id, name: now.club, code: now.code, logo: now.logo, nat: now.nat, level: now.level }), from: now.from, start: now.start || "" } : null, career,
-    playing: c.map((x, i) => ({ ...team(x, r.m.length + i, r.co && r.co[i]), ...plPack({ loan: x[6] }), ...plSpan(x), apps: x[4] ?? null, goals: x[5] ?? null })), national: (r.n || []).map(x => { const [t, level] = plLevel(x[2]); return { ...plSpan(x), team: t, level, apps: x[4] ?? null, goals: x[5] ?? null }; }), photo: r.im ? { url: wdImage(r.im, 330), page: wdCommonsPage(r.im), source: "Wikimedia Commons" } : null, statsAt: r.at || "",
+    playing: c.map((x, i) => ({ ...team(x, r.m.length + i, r.co && r.co[i]), ...plPack({ loan: x[6] }), ...plSpan(x), apps: x[4] ?? null, goals: x[5] ?? null })), national: (r.n || []).map(x => { const [t, level] = plLevel(x[2]); return { ...plSpan(x), team: t, level, apps: x[4] ?? null, goals: x[5] ?? null }; }), photo: r.im ? { url: wdImage(r.im, 330), page: wdCommonsPage(r.im), source: "Wikimedia Commons" } : null, statsAt: r.at && career.every(x => x.games === null || !x.start || x.start <= r.at) ? r.at : "",/*sayfadaki "güncellendi" günü, sayısı yazılı son görevden eskiyse gösterilmez*/
     article: { lang: r.lang, title: r.lang === "tr" ? r.tr : r.t, date: r.ts || "", url: "https://" + r.lang + ".wikipedia.org/wiki/" + encodeURIComponent((r.lang === "tr" ? r.tr : r.t).replace(/ /g, "_")) }, titles: { en: r.t || "", tr: r.tr || "" }, wikidata: r.q || "", fetchedAt: new Date().toISOString() };
 }
 const coachCardPart = (env, q) => cachedPersist(env, "coach-card:v1:" + (q.t ? (q.lang || "en") + ":" + pitchNorm(q.t) : pitchNorm(q.name) + ":" + (q.tid || pitchNorm(q.team || "") + ":" + (q.code || ""))), async () => { const b = await coachCard(env, q); return { body: b, ttl: b.available ? 21600 : b.wait ? 60 : 3600 }; });
@@ -23023,7 +23047,7 @@ async function playerHonoursByPid(env, pid) {
   const c = JSON.parse((await boardAsk(env, PL_OBJ, { op: "card", pid }, 8000)).text || "null"), w = c && c.r && c.r.w, none = (message, x) => ({ available: false, trophies: [], achievements: [], source: "", message, ...x });
   if (!w || !w.t && !w.tr) return none(c ? "Bu oyuncunun doğrulanmış bir Wikipedia maddesi bulunamadı; yanlış kişiye kupa yazılmaması için bilgi gösterilmiyor." : "Oyuncunun kaydı henüz hazırlanıyor; biraz sonra yeniden deneyin.", { transient: !c }); let hon = { groups: [] }, used = "";
   for (const [t, lang] of [[w.t, "en"], [w.tr, "tr"]]) if (t && !hon.available) { hon = await wikiHonours(t, lang) || { groups: [] }; used = t; }
-  const trophies = (hon.groups || []).filter(g => g.role !== "manager" && g.role !== "assistant").flatMap(g => g.items.filter(it => it.years.length).map(it => ({ title: it.title, team: g.individual ? "" : g.group, season: it.years.join(", "), count: it.place ? null : it.years.length, type: it.place ? it.place === "third" ? "Üçüncü" : "İkinci" : g.individual ? "Bireysel ödül" : "", place: it.place || "" })));
+  const trophies = (hon.groups || []).filter(g => g.role !== "manager" && g.role !== "assistant").flatMap(g => g.items.filter(it => it.years.length).map(it => ({ title: it.title, team: g.individual ? "" : g.group, season: it.years.join(", "), count: it.place ? null : it.years.length, type: it.place ? honPlace(it.place) : g.individual ? "Bireysel ödül" : "", place: it.place || "" })));
   return trophies.length ? { available: true, trophies, achievements: trophies, source: "Wikipedia", sourceUrl: hon.url || "", title: used, verifiedBy: { d: "doğum tarihi", k: "kulübün güncel kadrosu", b: "ad ve kulüp" }[w.v] || "" } : none("Oyuncunun Wikipedia maddesinde kupa ya da ödül listesi yok.");
 }
 // Fotoğrafı olmayan oyuncular (liste ekranları): kimliği bilinenlerin fotoğrafı oyuncu merkezinden tek çağrıda gelir, kalanlar eski yoldan aranır.
