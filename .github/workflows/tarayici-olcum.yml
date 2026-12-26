@@ -1,0 +1,21 @@
+name: Tarayıcı hatası ölçümü (geçici)
+# Yalnız bu geçici dalda çalışır, her durumda başarılı biter. Amaç: "Execution context was destroyed" iletisinin arkasındaki gerçek protokol hatasını görmek.
+on:
+  push:
+    branches: [claude/tarayici-olcum]
+permissions:
+  contents: read
+jobs:
+  olc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: |
+          npm install -g playwright@1.49.1
+          "$(npm root -g)/playwright/cli.js" install --with-deps chromium
+      - name: Ölçüm
+        run: bash .github/olcum/olc.sh || true
