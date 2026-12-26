@@ -8,8 +8,10 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path');
     const c=await b.newContext({viewport:{width:W,height:800}}),p=await c.newPage(),errors=[],asked={};p.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));
     await p.addInitScript(([t,l])=>{localStorage.setItem('canliskor.theme',t);localStorage.setItem('canliskor.language',l)},[theme,lang]);
     await c.route(/^https?:\/\//,r=>{const u=new URL(r.request().url()),a=F[who].answers[u.pathname];if(!a)return r.abort();asked[u.pathname]=(asked[u.pathname]||0)+1;return r.fulfill(J(a))});
-    // Beklenen sonuç gelene dek bekler (sabit süre yok); iskelet kalkmış, sekme geçişi bitmiş olmalı
-    const calm=()=>p.waitForFunction(()=>{const q=document.querySelector('#shBody');return q&&q.querySelector('.px-head')&&!q.querySelector('.sk-tab-ghost')&&!q.querySelector('.ds-skm')},null,{timeout:20000});
+    // Beklenen sonuç gelene dek bekler (sabit süre yok); iskelet kalkmış, sekme geçişi bitmiş olmalı. Geçiş, dokunuştan sonraki ilk karede başlar: önce iki kare beklenir.
+    const calm=async()=>{await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      await p.waitForFunction(()=>{const q=document.querySelector('#shBody');return q&&q.querySelector('.px-head')&&!q.querySelector('.sk-tab-ghost')&&!q.querySelector('.ds-skm')
+        &&!document.getAnimations().some(a=>a.playState==='running'&&!(a instanceof CSSAnimation)&&a.effect&&a.effect.target&&a.effect.target.closest&&a.effect.target.closest('#shBody'))},null,{timeout:20000})};
     await p.goto('file://'+process.argv[2]);await p.evaluate(()=>{for(const s of ['#skAuth','#splash'])document.querySelector(s)?.remove()});await p.evaluate(it=>{showSheet();openPlayer(it)},F[who].it);await calm();
     const see=()=>p.evaluate(()=>{const q=document.querySelector('#shBody'),W=innerWidth,bad=[],small=[],wide=[];
       const w=document.createTreeWalker(q,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const t=n.nodeValue.trim(),e=n.parentElement;if(!t||!e||!e.getClientRects().length)continue;if(/undefined|NaN|\[object|\bnull\b/.test(t))bad.push(t.slice(0,60));const f=parseFloat(getComputedStyle(e).fontSize);if(f<11)small.push(f+' '+t.slice(0,30));
