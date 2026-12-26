@@ -6785,22 +6785,24 @@ function collectTransferOrderRows(payload) {
 function applyTransferOrderToCareerRows(rows, transferPayload) {
   const order = new Map(), latestIncoming = new Map();
   for (const move of collectTransferOrderRows(transferPayload)) {
-    const date = new Date(move.stamp), seasonStart = date.getUTCMonth() >= 5 ? date.getUTCFullYear() : date.getUTCFullYear() - 1;
-    const prefix = seasonStart + "|";
-    if (move.fromName) {
-      const key = prefix + nkw(move.fromName), stamp = move.stamp - 1;
-      order.set(key, order.has(key) ? Math.max(order.get(key), stamp) : stamp);
-    }
-    if (move.toName) {
-      const key = prefix + nkw(move.toName), stamp = move.stamp;
-      order.set(key, order.has(key) ? Math.max(order.get(key), stamp) : stamp);
-      const previous = latestIncoming.get(seasonStart);
-      if (!previous || move.stamp > previous.stamp) latestIncoming.set(seasonStart, { name: move.toName, stamp: move.stamp });
+    const date = new Date(move.stamp), year = date.getUTCFullYear();
+    // Transfer iki takvime de yazılır: "2025+" = 2025/26 sezonu, "2026" = 2026 takvim yılı sezonu.
+    for (const season of [(date.getUTCMonth() >= 5 ? year : year - 1) + "+", String(year)]) {
+      const prefix = season + "|";
+      if (move.fromName) {
+        const key = prefix + nkw(move.fromName), stamp = move.stamp - 1;
+        order.set(key, order.has(key) ? Math.max(order.get(key), stamp) : stamp);
+      }
+      if (move.toName) {
+        const key = prefix + nkw(move.toName), stamp = move.stamp;
+        order.set(key, order.has(key) ? Math.max(order.get(key), stamp) : stamp);
+        const previous = latestIncoming.get(season);
+        if (!previous || move.stamp > previous.stamp) latestIncoming.set(season, { name: move.toName, stamp: move.stamp });
+      }
     }
   }
   for (const row of rows || []) {
-    const year = Number(String(row["Sezon"] || "").match(/(?:19|20)\d{2}/)?.[0] || 0);
-    const stamp = order.get(year + "|" + nkw(row["Takım"]));
+    const stamp = order.get(careerSeasonKey(row["Sezon"]) + "|" + nkw(row["Takım"]));
     if (stamp) {
       const current = Number(row.careerTimestamp || row.careerOrder) || 0;
       if (!current || stamp > current) {
@@ -6810,8 +6812,8 @@ function applyTransferOrderToCareerRows(rows, transferPayload) {
     }
   }
   // Tarihli transfer geçmişi varsa o sezonun en son gidilen kulübünü açıkça işaretle.
-  for (const [year, latest] of latestIncoming) {
-    const seasonRows = (rows || []).filter(row => Number(String(row["Sezon"] || "").match(/(?:19|20)\d{2}/)?.[0] || 0) === Number(year));
+  for (const [season, latest] of latestIncoming) {
+    const seasonRows = (rows || []).filter(row => careerSeasonKey(row["Sezon"]) === season);
     const matched = seasonRows.filter(row => teamSearchKey(careerTeamLogoLookupName(row["Takım"])) === teamSearchKey(careerTeamLogoLookupName(latest.name)));
     if (matched.length === 1) for (const row of seasonRows) row.transferLastTeam = row === matched[0];
   }
@@ -10369,17 +10371,16 @@ async function tmPlayer(env, id, preparedBundle = null) {
   if ((club && (club.contractExpires || club.contract_expires)) || b.contractUntil || b.contract_until || b.contractExpires || b.contract_expires) out.bio["Sözleşme Bitişi"] = (club && (club.contractExpires || club.contract_expires)) || b.contractUntil || b.contract_until || b.contractExpires || b.contract_expires;
   if (Array.isArray(statsRows)) {
     const mp = new Map();
-    for (const x of statsRows) {
-      const rawSeason = pick(x, "seasonID", "seasonId", "season_id", "season", "seasonName");
-      const rawCompId = String(pick(x, "competitionId", "competitionID", "competition_id") || "").trim().toUpperCase();
-      let se = tmSeasonLabel(rawSeason && typeof rawSeason === "object" ? pick(rawSeason, "name", "displayName", "year", "id") : rawSeason);
-      if (!se) continue;
-      // Takvim yılı ligleri (İsveç, Norveç, MLS…) Transfermarkt'ta tek yılla tutulur: "2026", "2026/27" değil.
-      if (TM_CALENDAR_COMPS.has(rawCompId)) se = se.slice(0, 4);
-      const clubRaw = pick(x, "clubName", "club_name", "teamName", "team_name", "club", "team");
-      const clubObject = clubRaw && typeof clubRaw === "object" ? clubRaw : null;
-      const clubName = clubObject ? pick(clubObject, "name", "displayName", "shortName") : clubRaw;
+    const facts = new Map(statsRows.filter(x => x && typeof x === "object").map(x => {
+      const rawSeason = pick(x, "seasonID", "seasonId", "season_id", "season", "seasonName"), label = tmSeasonLabel(rawSeason && typeof rawSeason === "object" ? pick(rawSeason, "name", "displayName", "year", "id") : rawSeason);
+      const clubRaw = pick(x, "clubName", "club_name", "teamName", "team_name", "club", "team"), clubObject = clubRaw && typeof clubRaw === "object" ? clubRaw : null, clubName = clubObject ? pick(clubObject, "name", "displayName", "shortName") : clubRaw;
       const clubId = pick(x, "clubId", "clubID", "club_id") || (clubObject ? pick(clubObject, "id", "clubId", "clubID") : "");
+      return [x, { y: Number(label.slice(0, 4)) || 0, id: String(pick(x, "competitionId", "competitionID", "competition_id") || "").trim().toUpperCase(), name: String(pick(x, "competitionName", "competition_name") || ""), club: clubId !== "" ? "id:" + String(clubId).trim() : "name:" + teamSearchKey(clubName), clubRaw, clubName, clubId }];
+    }));
+    const seasonName = tmSeasonNamer([...facts.values()]);
+    for (const x of statsRows) {
+      const fact = facts.get(x); if (!fact || !fact.y) continue;
+      const { id: rawCompId, clubRaw, clubName, clubId } = fact, se = seasonName(fact);
       const clubMeta = resolvePlayerClub(clubRaw, clubId);
       let clubLabel = String(clubMeta.name || (clubName == null ? "" : clubName)).trim();
       // Felipe /stats may identify the historical club only by clubId. Keep that
@@ -10495,8 +10496,62 @@ function valueTr(v) {
   if (typeof v === "number") return "€" + (v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0).replace(".", ",") + " Mn" : Math.round(v / 1e3) + " Bin");
   return String(v).replace(/(\d)\.(\d+)\s*m\b/i, "$1,$2 Mn").replace(/(\d)\s*m\b/i, "$1 Mn").replace(/(\d)\s*k\b/i, "$1 Bin");
 }
-// Transfermarkt'ta sezonu takvim yılı olan lig kimlikleri.
-const TM_CALENDAR_COMPS = new Set(["SE1","SE2","NO1","NO2","FI1","MLS1","BRA1","BRA2","ARG1","AR1N","JAP1","RSK1","CSL","CLPD","IS1","IR1","USL"]);
+// Transfermarkt sezon kimlikleri (26 Ara). "2025/26" kimliği sonbahar–ilkbahar organizasyonunda 2025/26 sezonu, takvim yılı oynanan organizasyonda
+// ise 2026 sezonudur (kendi maç sayımımızla karşılaştırılan 54 satırın 54'ünde). Önceden yalnız 17 ligin kimliği tanınıyor ve "2025" yazılıyordu: sezon bir yıl
+// geride görünüyor, aynı kulübün lig ve kupa satırları farklı etiket alıp birleştirmede çakışıyor ve biri siliniyordu.
+// Satır: yıl aralıkları | kimlikler. Aralık kimliğin başlangıç yılıdır (boş uç = sınırsız); sonundaki "=" kimliğin kendi yılını söyler (geçiş turnuvası).
+const TM_CAL = new Map();
+for (const line of `-|SE1 SE2 SE3N SE3S S21N S21S S21P S21M JUNO JUSÖ JUSL NO1 NO2 NO31 NO32 NO41 NO42 NO43 NO44 NO45 NO46 NOSC
+-|FI1 FI2 FI2P F1CL F1CC F1CE POFI FI3A FI3B FI3S YKAU YKCP KCUP FIS FIL FINJ FJE IS1 IS1P IS2 ISP ISL ISLS
+2002-|IR1 IR2 IR12 IRPO IRLC IRMC IRPC ILIP RTIP RESE RESU
+-|EST1 EST2 EST3 ESTR ESTS LET1 LI1 LIM LTU2 KAS1 KAS2 KASC KAZP KAJ1 WER1 UZ1 UZSC
+2016-|GE1N GEO2 GE2P GEP1 GESC
+2016-2016=|GEO1 URUE URE2
+-2009|RU1 RU2
+-2010|ARM1
+-2018|THA1
+-2022|SIN1 SINP
+-2025|JAP1 JAP2 JAP3 JL11 JL12 JAPC JEMP JASP J1PO J1YV SUNC J18E J18W J18C
+-|RSK1 RSK2 RSKA RSKM KREG RKPO RKNL KNPL K4L K18C CSL CLO CN41 CN42 CHFA CHSC CSLC CSLR NZNL NZP1 A2SW
+-|MLS1 POUS MLSP MNP3 MNPP USL USLP USC3 US3P NAFC USSP CAN CDN1
+-|BRA1 BRA2 BRA3 BRA4 BRC BRC2 BRCG BRCR BRCF BRRS BRPR BRCM BRSC BRPE BRCB BRGO BRNE BRNF BRNP BRAL BRCE BRDF BRGA BRMA BRRN BRTI BRVE SCBR BCP1 BCPF BCP2 BCE1 RS2F RSFF RCBR CB20 C20P SPJR
+2014-2015,2020-|AR1N
+2014-2014=,2015-2015,2020-|ARG1
+2020-|ARGC ARG2 A2TP A1P1 A1P2 TDCS SCIN CLPI CLPF CPP1 CPP2 ARY3
+2019-|CDLP CDCA CDCO
+-|PR1A PR1C PAR2 TDEA TDEC PERC PERS EC1N EL1A EL1S ECP1 ECPE ECPL ECSE ECSC ECUP COL1 COLP COLF COLO CO2T CO22 C2P2 CO2P COSP COPO CHIÜ
+2015-|VZ1A VZ1C VZ1L VZ1P VZOA VZOC VEC1
+2016-|URU1 URUC URUI URUP URU2 URU3 URP1 URSC
+2017-|CLPD CSUC CL2B CL2P CHDP BO1A
+-2011,2017-|CH1C
+-2011|CHLA CHL1`.split("\n")) {
+  const [years, ids] = line.split("|"), rules = years.split(",").map(r => { const [, a, dash, b, own] = r.match(/^(\d*)(-?)(\d*)(=?)$/); return [Number(a) || 0, dash ? Number(b) || 9999 : Number(a), own ? 0 : 1]; });
+  for (const id of ids.split(" ")) TM_CAL.set(id, rules);
+}
+// Ulusal kupalar: takvimleri zamanla değişmiştir, kulübün o sezonki ligine uyar.
+const TM_CAL_FOLLOW = new Set("SEC NOPO ESTP LETP LTVP WRPO RUP RUSS GEPO ARCA SCAG THFA THLC ARPO ARSC".split(" "));
+// Kıta ve kıtalar arası kupalar: c = takvim yılı kimlikli; a = ağustos–eylülde oynanır (takvim yılı kimlikli; Avrupa takvimli kulüpte yeni sezonun başıdır);
+// d = kimliği maçın tarihinden gelir (aralık kupaları kendi yılındadır). Listede olmayan kıta kupaları (UEFA vb.) her kulüpte kendi sezon adıyla kalır.
+const TM_CAL_WORLD = { CLI: "c", CS: "c", RECO: "c", CLIY: "c", CCL: "c", AFCL: "c", AFCC: "c", ACLQ: "c", USMX: "a", CAMC: "a", FIYO: "a", SURU: "a", KLUB: "d", FIC1: "d" };
+const tmCalYear = (id, y) => { const l = TM_CAL.get(id); if (!l) return null; const r = l.find(([a, b]) => y >= a && y <= b); return r ? y + r[2] : 0; }; // 0: sonbahar–ilkbahar; null: tabloda yok
+// Oyuncunun bütün satırlarından (yıl, organizasyon, kulüp) → sezon adı: "2026" ya da "2025/26".
+function tmSeasonNamer(facts) {
+  const seen = new Map(), split = y => y + "/" + String((y + 1) % 100).padStart(2, "0"), world = f => f.id in TM_CAL_WORLD || /uefa|fifa|\bafc\b|\bcaf\b|concacaf|conmebol|intercontinental/i.test(f.name || "") || /^(19YL|UCOL|ECLQ|USC|UI|UEQ|UEFA|CL|CLQ|EL|ELQ|ACL|ACLE|ACL2|ACEQ|CAFC|CAFS|CWCQ|ARBC|ASCC)$/.test(f.id);
+  for (const f of facts) {
+    if (!f || !f.y || TM_CAL_FOLLOW.has(f.id) || world(f)) continue;
+    const cal = tmCalYear(f.id, f.y) > 0, club = seen.get(f.club) || seen.set(f.club, new Map()).get(f.club); if (cal || !club.has(f.y)) club.set(f.y, cal || !!club.get(f.y));
+  }
+  const calendar = (club, y) => { const m = seen.get(club); if (!m) return null; for (let d = 0; d < 40; d++) for (const x of d ? [y - d, y + d] : [y]) if (m.has(x)) return m.get(x); return null; };
+  return f => {
+    const y = f.y, own = tmCalYear(f.id, y); if (own) return String(own); if (own === 0) return split(y);
+    const cal = calendar(f.club, y), kind = TM_CAL_WORLD[f.id];
+    if (kind === "c") return f.id === "CCL" && y < 2017 || /^(AFCL|AFCC|ACLQ)$/.test(f.id) && y > 2021 || cal === false ? split(y) : String(y + 1);
+    if (kind === "a") return cal === false ? split(y + 1) : String(y + 1);
+    if (kind === "d") return cal ? String(y <= 2019 || f.id === "FIC1" || y === 2023 ? y : y + 1) : split(y);
+    return !world(f) && cal ? String(y + 1) : split(y);
+  };
+}
+const TM_CALENDAR_COMPS = new Set(["SE1","SE2","NO1","NO2","FI1","MLS1","BRA1","BRA2","ARG1","AR1N","JAP1","RSK1","CSL","CLPD","IS1","IR1","USL"]); // güncel ligler (Tarihçe sekmesi)
 const catOf = (g) => {
   g = String(g || "").trim();
   if (/europe|avrupa|uluslararası|kıta|şampiyonlar|continental|champions\s+league|uefa|libertadores|sudamericana|afc\b|caf\b|concacaf|conmebol|international|intercontinental|club world|world cup|^(cl|el|ecl|ucl|uel|uecl)$/i.test(g)) return "intl";
@@ -10516,7 +10571,8 @@ function splitSeasons(rows) {
   // Yeni sezon üstte; toplam satırları tabloya karışmaz. Takım/lig/kupa toplamlarını sayfa filtreye göre hesaplar.
   const seasons = rows.filter((r) => r["Sezon"] && r["Sezon"] !== "Toplam" && r["Takım"]).map((r) => ({ ...r, "Sezon": String(r["Sezon"]).trim().replace(/[–—−]/g, "-"), cats: r.cats || null, "Asist": r["Asist"] === undefined || r["Asist"] === "" ? null : r["Asist"] }));
   seasons.sort((x, y) => {
-    const yearDiff = (parseInt(String(y["Sezon"]).slice(0, 4), 10) || 0) - (parseInt(String(x["Sezon"]).slice(0, 4), 10) || 0);
+    // Bitiş tarihine göre: 2026/27 > 2026 (takvim yılı) > 2025/26.
+    const end = r => { const s = String(r["Sezon"]), n = parseInt(s.slice(0, 4), 10) || 0; return /^\d{4}$/.test(s) ? n * 2 + 1 : n * 2 + 2; }, yearDiff = end(y) - end(x);
     if (yearDiff) return yearDiff;
     // Aynı sezonda son/current takımı en üste koy; tarih varsa en yeni transfer önce gelir.
     const xo = Number(x.careerTimestamp || x.careerOrder) || 0, yo = Number(y.careerTimestamp || y.careerOrder) || 0;
@@ -10529,15 +10585,20 @@ function splitSeasons(rows) {
   return { seasons };
 }
 function seasonYear(v) { const m = String(v || "").match(/\d{4}/); return m ? m[0] : String(v || "").trim().toLowerCase(); }
-function careerKey(r) { return seasonYear(r["Sezon"]) + "|" + teamSearchKey(r["Takım"]); }
+// "2016" (takvim yılı) ile "2016/17" ayrı sezonlardır; yalnız ilk dört haneye bakmak ikisini birleştirip birinin organizasyonlarını siliyordu.
+const careerSeasonKey = v => { const s = String(v || "").trim(); return seasonYear(s) + (/^\d{4}$/.test(s) ? "" : "+"); };
+// Genç ve B takımı satırları A takımın satırına karışmaz (U21'de atılan gol A takım satırında görünüyordu).
+const careerSide = name => { const m = /(?:^|[\s-])(U-?\d{2}|II|B|Primavera|Juvenil|Juniors?|Youth|Reserves?|Jong|Castilla|Atl[eè]tic)(?=$|[\s.])/i.exec(String(name || "")); return m ? "|" + m[1].toLowerCase().replace("-", "") : ""; };
+function careerKey(r) { return careerSeasonKey(r["Sezon"]) + "|" + teamSearchKey(r["Takım"]) + careerSide(r["Takım"]); }
 function mergeCareerRows(sources) {
-  const merged = new Map();
+  const merged = [];
   for (const rows of sources) for (const raw of rows || []) {
     if (!raw || !raw["Sezon"] || !raw["Takım"] || TOTAL_RE.test(String(raw["Sezon"]))) continue;
-    const key = careerKey(raw);
+    const key = careerKey(raw), id = String(raw.clubId || "").trim();
     if (!key.split("|")[1]) continue;
-    const existing = merged.get(key);
-    if (!existing) { merged.set(key, { ...raw, cats: raw.cats ? JSON.parse(JSON.stringify(raw.cats)) : null }); continue; }
+    // Kulüp kimliği ikisinde de varsa kimlik karar verir: aynı ada sahip iki kulüp (A takım – U21) ayrı satır kalır.
+    const hit = merged.find(m => id && m.id ? m.id === id && m.season === careerSeasonKey(raw["Sezon"]) : m.key === key), existing = hit && hit.row;
+    if (!existing) { merged.push({ key, id, season: careerSeasonKey(raw["Sezon"]), row: { ...raw, cats: raw.cats ? JSON.parse(JSON.stringify(raw.cats)) : null } }); continue; }
     // Primary source owns numeric totals. Other sources only fill fields that are genuinely absent.
     for (const k of Object.keys(raw)) if (k !== "cats" && k !== "careerOrder" && k !== "careerTimestamp" && ((existing[k] == null || existing[k] === "") || (["Maç", "Gol", "Asist", "İlk 11", "Sarı Kart", "Kırmızı Kart"].includes(k) && Number(existing[k]) === 0 && Number(raw[k]) > 0)) && raw[k] != null && raw[k] !== "") existing[k] = raw[k];
     if (raw.seasonLastTeam) existing.seasonLastTeam = true;
@@ -10559,7 +10620,7 @@ function mergeCareerRows(sources) {
       }
     }
   }
-  return [...merged.values()];
+  return merged.map(m => m.row);
 }
 // API-Football is authoritative for exactly these four career fields. Keep the
 // existing Maç/Gol columns and their source untouched. Create a season row only
@@ -10734,8 +10795,8 @@ async function playerFull(env, slug, name, tmId, tsdbId, wikiT, part, role, afId
   // provider transfer timestamps, then the verified current club if present in the same season.
   const byCareerSeason = new Map();
   for (const row of rows) {
-    const sy = Number(String(row["Sezon"] || "").match(/(?:19|20)\d{2}/)?.[0] || 0);
-    if (!sy) continue;
+    if (!/(?:19|20)\d{2}/.test(String(row["Sezon"] || ""))) continue;
+    const sy = careerSeasonKey(row["Sezon"]);
     if (!byCareerSeason.has(sy)) byCareerSeason.set(sy, []);
     byCareerSeason.get(sy).push(row);
   }
