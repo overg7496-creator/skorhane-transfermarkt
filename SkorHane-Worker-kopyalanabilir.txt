@@ -8598,35 +8598,38 @@ async function probableXIData(env, o) {
   if (predicted.away) out.away = predicted.away;
   return { available: !!(out.home || out.away), home: out.home || null, away: out.away || null, message: out.home || out.away ? "" : "Takımların son maç verisi bulunamadı." };
 }
-async function tmClubNameById(env, id) {
-  const clean = String(id || "").replace(/\D/g, "");
-  if (!clean) return "";
-  try {
-    const hit = await cachedPersist(env, "tm:club-name:v1:" + clean, async () => {
-      let name = "";
-      try {
-        const r = await fetch("https://tmapi-alpha.transfermarkt.technology/club/" + clean, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0" }, signal: skTimeout(8000) });
-        if (r.ok) { const j = await r.json(); name = String(j && j.data && (j.data.name || j.data.officialName) || "").trim(); }
-      } catch (_) {}
-      return { body: { name }, ttl: name ? 2592000 : 900 };
-    });
-    return String(hit.body && hit.body.name || "");
-  } catch (_) { return ""; }
+// Kulüp kimliği → ad (26 Ara, madde 17). Ad kendi transfer kayıtlarımızdan tek okumayla bulunur; Transfermarkt'ın iç adresine (tmapi-alpha) artık
+// istek yapılmaz (kullanım izni yok). Kayıtlarda adı geçmeyen altyapı takımının (en çok UEFA Gençlik Ligi) adı, oyuncunun aynı sezondaki tek kulübünden yazılır;
+// o sezon iki kulübü varsa tahmin edilmez.
+async function clubNamesByIds(env, ids) {
+  const list = [...new Set(ids.map(x => String(x || "").replace(/\D/g, "")).filter(Boolean))].sort().slice(0, 12); if (!list.length) return new Map();
+  const hit = await cached("tm:club-names:v1:" + list.join(","), async () => {
+    const q = ".in.(" + list.join(",") + ")", rows = await profileDbRows(env, "tm_transfers?select=a:payload->clubFrom->>id,b:payload->clubFrom->>name,c:payload->clubTo->>id,d:payload->clubTo->>name&or=(payload->clubFrom->>id" + q + ",payload->clubTo->>id" + q + ")&limit=600");
+    const n = new Map(), add = (id, name) => { name = String(name || "").trim(); if (!name || !list.includes(String(id))) return; const m = n.get(String(id)) || new Map(); m.set(name, (m.get(name) || 0) + 1); n.set(String(id), m); };
+    for (const r of rows || []) { add(r.a, r.b); add(r.c, r.d); }
+    return { body: Object.fromEntries([...n].map(([id, m]) => [id, [...m].sort((x, y) => y[1] - x[1])[0][0]])), ttl: 86400 };
+  });
+  return new Map(Object.entries(hit.body || {}));
+}
+const careerBase = name => String(name || "").replace(/\s+(?:UEFA\s+)?(?:U-?\d{2}|II|B|Primavera|Juvenil|Juniors?|Youth|Reserves?|Castilla|Atl[eè]tic)\.?$/i, "").trim();
+function youthClubName(row, rows) {
+  const comps = (row.comps || []).filter(c => c && Number(c.m) > 0).map(c => String(c.name || "")), tag = comps.length && comps.every(n => /UEFA Youth League/i.test(n)) ? "U19" : (() => { const t = new Set(comps.map(n => (/\bU-?(\d{2})\b/i.exec(n) || [])[1] || "")); return t.size === 1 && [...t][0] ? "U" + [...t][0] : ""; })();
+  if (!tag) return "";
+  // Aynı dönem: "2025/26" ile takvim yılı ligindeki "2025" ve "2026" örtüşür; "2025/26" ile "2026/27" örtüşmez.
+  const span = v => { const y = Number(seasonYear(v)) || 0; return /^\d{4}$/.test(String(v || "").trim()) ? [y, y + .4] : [y + .5, y + 1.4]; }, [from, to] = span(row["Sezon"]), base = new Map();
+  for (const r of rows) { const t = String(r["Takım"] || ""), b = careerBase(t), [f, l] = span(r["Sezon"]); if (r !== row && t && !/^Kulüp #/.test(t) && f <= to && l >= from && !atNation(b)) base.set(teamSearchKey(b), b); }
+  return base.size === 1 ? [...base.values()][0] + " " + tag : "";
 }
 async function resolveUnnamedCareerClubs(env, rows) {
-  const ids = new Set();
-  for (const row of rows) { const t = String(row["Takım"] || ""); const m = t.match(/^Kulüp #(\d+)$/); if (m) ids.add(m[1]); else if (!t && row.clubId) ids.add(String(row.clubId)); }
-  const list = [...ids].slice(0, 8);
-  if (!list.length) return;
-  const names = new Map(await Promise.all(list.map(async id => [id, await tmClubNameById(env, id)])));
-  for (const row of rows) {
-    const t = String(row["Takım"] || ""), m = t.match(/^Kulüp #(\d+)$/), id = m ? m[1] : (!t && row.clubId ? String(row.clubId) : "");
-    if (!id) continue;
-    const name = names.get(id);
-    if (name) row["Takım"] = name;
+  const idOf = row => { const t = String(row["Takım"] || ""), m = /^Kulüp #(\d+)$/.exec(t); return m ? m[1] : !t && row.clubId ? String(row.clubId) : ""; }, open = rows.filter(idOf); if (!open.length) return;
+  const names = await clubNamesByIds(env, open.map(idOf)).catch(() => new Map()), late = [];
+  for (const row of open) {
+    const id = idOf(row), name = names.get(id);
+    if (name) row["Takım"] = name; else late.push(row);
     if (!row.clubId) row.clubId = id;
     if (!row.logo) row.logo = "https://img.a.transfermarkt.technology/wappen/big/" + id + ".png";
   }
+  for (const [row, name] of late.map(row => [row, youthClubName(row, rows)])) if (name) row["Takım"] = name;
 }
 async function tmClubProfileDetails(env,clubId,clubName=""){
   const id=String(clubId||"").replace(/\D/g,"");

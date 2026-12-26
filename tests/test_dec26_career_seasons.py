@@ -50,6 +50,13 @@ class CareerSeasonTests(unittest.TestCase):
     def test_last_club_of_a_calendar_season_is_on_top(self):
         self.assertEqual([(x[0], x[1]) for x in self.rows("order")], [("2026", "Nashville SC"), ("2026", "Austin FC"), ("2025", "Austin FC")])
 
+    def test_unnamed_clubs_are_named_from_our_own_records(self):
+        u = self.r["unnamed"]                                                                                       # canlı örnek: Berkay Aslan'ın 29 maçlık U19 satırı A takımda "0 dakika" ile görünüyordu
+        self.assertEqual(u["names"], ["Basaksehir FK U19", "SL Benfica U19", "Malmö FF U19", "Kulüp #41580", "Kulüp #555", "Basaksehir FK U19"])
+        self.assertEqual([u["asked"], u["own"]], [1, True])                                                       # tek okuma, yalnız kendi veri tabanımız
+        self.assertEqual(u["down"], ["Ajax", "Ajax U19"])
+        self.assertNotIn("https://tmapi", WORKER.read_text(encoding="utf-8"))                                      # Transfermarkt'ın iç adresi kullanılmaz
+
     def test_rows_without_club_id(self):
         self.assertEqual(self.r["byName"], [["2020/21", "Ajax", 3, 0, 2], ["2020/21", "Ajax U19", 9, 7, None], ["2020", "Ajax", 1, 1, None]])
         self.assertEqual(self.r["table"]["bad"], [])

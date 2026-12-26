@@ -559,12 +559,12 @@ class TransferCareerUiTests(unittest.TestCase):
         r = node_json("transfer_career_ui.js", HTML)
         self.assertEqual(r["errors"], [])
         # Tarihsiz satırın yılı, maddede o kulübe aynı türde tek geçiş varsa oradan gelir (Trabzonspor'a tek kiralık: 2022).
-        self.assertEqual(r["transfers"], ["2024 Olympiacos Lille kulübünden Bedel bilinmiyor", "2022 Trabzonspor Lille kulübünden Kiralık",
+        self.assertEqual(r["transfers"], ["2024 Olympiakos Lille kulübünden Bedel bilinmiyor", "2022 Trabzonspor Lille kulübünden Kiralık",
                                           "2019 1 Tem Lille Trabzonspor kulübünden Bonservis 16,5 mn €"])
         self.assertEqual(r["titles"], ["Transferler"])
         self.assertEqual(r["more"], ["Kulüp kariyerini göster"])
         self.assertEqual(r["tab"], "kariyer")
-        self.assertEqual(r["career"], ["Olympiacos 2024’ten beri 21 2", "Trabzonspor 2022–2023 · Kiralık 13 3", "CSKA Moscow 2022 · Kiralık 10 8",
+        self.assertEqual(r["career"], ["Olympiakos 2024’ten beri 21 2", "Trabzonspor 2022–2023 · Kiralık 13 3", "CSKA Moskova 2022 · Kiralık 10 8",
                                        "Lille 2019–2024 96 15", "Trabzonspor 2015–2019 87 20"])
         self.assertTrue(r["source"])
         self.assertEqual(r["calls"], 1)

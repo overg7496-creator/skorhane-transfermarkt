@@ -11,7 +11,13 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path');
     for(const [n,tr] of F.clubs)eq('kulüp '+n,pxTeam(n),tr);
     for(const [d,a,c,tr] of F.div)eq('lig '+d+' '+a+' '+c,pxDiv({division:d,article:a,code:c}).n,tr);
     const row=(date,from,to,kind,fee,x)=>({date,from,to,kind,fee:fee||'',...x}),tr=(rows,card)=>pxTransfers({transfers:rows},{my:{},card:card?{career:[],transfers:card}:null,wiki:null}).map(x=>[x.d||String(x.y||''),x.f.n,x.o.n,x.k,x.fee,x.until||'',x.home?1:0]);
-    return {wrong,
+    // Tanıtım metni: biten görevi ya da bırakılan kulübü "şu anda" diye anlatan cümle yazılmaz; ilk cümle düşerse metin hiç yazılmaz
+    const ab=(coach,career,club,t)=>pxAboutNow({coach,my:{},j:{},club:club?{name:club}:null,card:{career}},t),gs=[{club:'Galatasaray',from:2019,to:2025}];
+    const about=[ab(true,[{club:'Türkiye',nat:true,from:2023,to:2026}],'',"Vincenzo Montella, İtalyan teknik direktör ve eski millî futbolcudur. 2023'ten beri Türkiye millî futbol takımını çalıştırmaktadır."),
+      ab(true,[{club:'Liverpool',from:2015,to:2024},{club:'Germany',nat:true,from:2026,open:true}],'Germany','Jürgen Norbert Klopp, Alman teknik direktördür. Almanya millî futbol takımının teknik direktörlüğünü yapmaktadır.'),
+      ab(false,gs,'Benfica',"Kerem, Süper Lig kulüplerinden Galatasaray'da forma giyen Türk millî futbolcudur. Kanat mevkisinde oynamaktadır."),
+      ab(false,gs,'Fenerbahçe',"Kerem, Süper Lig kulüplerinden Fenerbahçe'de forma giyen Türk futbolcudur."),ab(false,gs,'','Kerem, Galatasaray takımında forma giyen futbolcudur.')];
+    return {wrong,about,exo:['FC Bayern Munich','Bayern München Youth','FK Crvena Zvezda','AC Milan','İstanbul Başakşehir F.K.','S.L. Benfica','Sporting CP B','AS Roma','FC Porto'].map(x=>pxTeam(x)),
       money:Object.fromEntries(['€22.50m','16,5 mil. €','16,50 mil. €','€65.0K','€4.00M','500 bin €','3,5 milyon €','€3.500.000','500.000 €','995000','€1.2bn','1,2 mrd €','750 tsd. €','Bedelsiz','draft','',null,0,1250000].map(v=>[String(v),playerMarketValueNumber(v)])),
       till:['2025','2026','2027','2028','2029','2030','2031','2040','2027-06-30'].map(pxTill),
       guess:Object.fromEntries(['Inter Miami CF','Inter','Arsenal FC','Arsenal Kyiv','Galatasaray','Barcelona SC'].map(t=>[t,guessPitchCodeFromTeam(t)])),

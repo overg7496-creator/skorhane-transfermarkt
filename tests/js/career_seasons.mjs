@@ -2,7 +2,7 @@
 // siliniyordu; U21 / B takımı satırları A takıma karışıyordu. Satırlar gerçek oyuncuların kaydından alınmıştır (kimlik, sayı); ağ kullanılmaz.
 import fs from 'fs'; import os from 'os'; import path from 'path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'skr-cs-')), f = path.join(tmp, 'w.mjs');
-fs.writeFileSync(f, fs.readFileSync(process.argv[2], 'utf8') + '\nexport { tmPlayer, playerFull, mergeCareerRows, tmSeasonNamer, TM_CAL };\n');
+fs.writeFileSync(f, fs.readFileSync(process.argv[2], 'utf8') + '\nexport { tmPlayer, playerFull, mergeCareerRows, tmSeasonNamer, TM_CAL, resolveUnnamedCareerClubs };\n');
 globalThis.fetch = async u => { throw new Error('ağ yok: ' + String(u).slice(0, 80)); };
 const M = await import(f);
 const rows = text => text.split(';').map(x => { const [y, comp, club, name, a, g] = x.split('~'); return { season_id: y + '/' + String((Number(y) + 1) % 100).padStart(2, '0'), competition_id: comp, competition_name: '', club_id: club, club_name: name, appearances: Number(a), goals: Number(g), assists: 0, starts: 0, minutes: Number(a) * 90, yellow_cards: 0, red_cards: 0 }; });
@@ -28,4 +28,19 @@ out.order = await run('2025~MLS1~1~Austin FC~10~1;2025~MLS1~2~Nashville SC~12~2;
 // Kimliği olmayan eski satırlar adla birleşir ama U19 A takıma karışmaz.
 out.byName = M.mergeCareerRows([[{ Sezon: '2020/21', 'Takım': 'Ajax', 'Maç': 3, Gol: 0 }, { Sezon: '2020/21', 'Takım': 'Ajax U19', 'Maç': 9, Gol: 7 }, { Sezon: '2020', 'Takım': 'Ajax', 'Maç': 1, Gol: 1 }, { Sezon: '2020/21', 'Takım': 'AFC Ajax', 'Maç': 3, Gol: 0, Asist: 2 }]]).map(r => [r.Sezon, r['Takım'], r['Maç'], r.Gol, r.Asist ?? null]);
 out.table = { size: M.TM_CAL.size, bad: [...M.TM_CAL].filter(([k, l]) => !k || !l.length || l.some(([a, b, s]) => !(a >= 0 && b >= a && (s === 0 || s === 1)))).map(x => x[0]) };
+// Adı kayıtta bulunmayan kulüpler: önce kendi transfer kayıtlarımız (tek okuma), sonra oyuncunun aynı dönemdeki tek kulübü; iki kulüp varsa tahmin yok. Transfermarkt'ın iç adresi hiç çağrılmaz.
+{
+  const asked = [], names = { 73900: 'Basaksehir FK U19' }, row = (Sezon, team, id, comp, m) => ({ Sezon, 'Takım': team, clubId: id, comps: [{ id: 'X', name: comp, m }] });
+  globalThis.fetch = async u => { asked.push(decodeURIComponent(String(u))); return new Response(JSON.stringify(Object.entries(names).flatMap(([id, n]) => [{ a: id, b: n, c: '1', d: 'Başka Kulüp' }, { a: '2', b: 'Öteki', c: id, d: n }])), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const list = [row('2025/26', 'Basaksehir FK', '6890', 'Süper Lig', 0), row('2025/26', 'Kulüp #73900', '73900', 'U19 Süper Lig', 29),
+    row('2024/25', 'SL Benfica B', '9', 'Liga Portugal 2', 20), row('2024/25', 'Portugal U19', '8', 'Friendlies', 3), row('2024/25', 'Kulüp #41593', '41593', 'UEFA Youth League', 6),
+    row('2023/24', 'Malmö FF', '496', 'Allsvenskan', 4), row('2024', 'Malmö FF', '496', 'Allsvenskan', 9), row('2023/24', 'Kulüp #41570', '41570', 'UEFA Youth League', 5),
+    row('2022/23', 'FC Porto', '720', 'Liga Portugal', 2), row('2022/23', 'Rio Ave', '2425', 'Liga Portugal', 11), row('2022/23', 'Kulüp #41580', '41580', 'UEFA Youth League', 4),
+    row('2021/22', 'FC Porto', '720', 'Liga Portugal', 2), row('2021/22', 'Kulüp #555', '555', 'Future Cup', 4), row('2026/27', 'Rio Ave', '2425', 'Liga Portugal', 1), row('2025/26', 'Kulüp #41571', '41571', 'UEFA Youth League', 1)];
+  await M.resolveUnnamedCareerClubs({ PLAYER_PROFILE_SUPABASE_URL: 'https://db.test', PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY: 'x' }, list);
+  out.unnamed = { names: list.filter(r => ['73900', '41593', '41570', '41580', '555', '41571'].includes(r.clubId)).map(r => r['Takım']), asked: asked.length, own: asked.every(u => /^https:\/\/db\.test\/rest\/v1\/tm_transfers\?select=a:payload->clubFrom->>id/.test(u) && /or=\(payload->clubFrom->>id\.in\.\([\d,]+\),payload->clubTo->>id\.in\.\([\d,]+\)\)/.test(u)) };
+  globalThis.fetch = async () => { throw new Error('ağ yok'); };
+  const again = [row('2020/21', 'Ajax', '610', 'Eredivisie', 3), row('2020/21', 'Kulüp #777', '777', 'UEFA Youth League', 7)]; await M.resolveUnnamedCareerClubs({ PLAYER_PROFILE_SUPABASE_URL: 'https://db.test', PLAYER_PROFILE_SUPABASE_SERVICE_ROLE_KEY: 'x' }, again);
+  out.unnamed.down = again.map(r => r['Takım']);
+}
 console.log(JSON.stringify(out));

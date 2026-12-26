@@ -21,8 +21,7 @@ TR_UI = re.compile(r"(?<!\w)(Maç|Maçlar|maç|Gol|gol|Asist|asist|Dakika|dakika
 # Çeviride kalmaması gereken İngilizce sözcükler; yalnız özel adların içindekiler ayıklanır.
 EN = re.compile(r"(?<![^\W\d_])(of|the|year|month|season|players?|coach|manager|winners?|runners?|third|second|first|best|young|awards?|trophy|league|cup|championship|team|goal|golden|boot|shoe|glove|man|match|"
                 r"tournament|promotion|division|world|national|european|youth|hall|fame|record|most|scorer)(?![^\W\d_])", re.I)
-EN_NAMES = re.compile(r"The Best FIFA|The Athletic|World Soccer|Golden (?:Boy|Foot)|Goal NXGN|Leagues Cup|Joy Awards|EFL Trophy|K League(?: \d)?|A-League|(?:USL |İskoçya )?League (?:One|Two)|Match of the Day|"
-                      r"Division d'Honneur|Danimarka [12]\. Division|USL Championship|(?:İskoçya|Kuzey İrlanda) Championship|İrlanda Premier Division")
+EN_NAMES = re.compile(r"The Best FIFA|The Athletic|World Soccer|Golden (?:Boy|Foot)|Goal NXGN|Leagues Cup|Joy Awards|EFL Trophy|K League(?: \d)?|USL (?:Championship|League (?:One|Two))|Match of the Day|Division d'Honneur")
 
 
 def run(script, *args, playwright=False, timeout=150):
@@ -123,7 +122,10 @@ class PlayerScreenTests(unittest.TestCase):
         self.assertEqual(r["guess"], {"Inter Miami CF": "", "Inter": "ita.1", "Arsenal FC": "eng.1", "Arsenal Kyiv": "", "Galatasaray": "tur.1", "Barcelona SC": ""})
         self.assertEqual(r["region"], [["Asturias", "Bölge karması", False], ["Katalonya", "Bölge karması", False], ["İspanya", "A millî takım", True], ["İspanya", "U23 millî takımı", True]])
         self.assertEqual(r["loan"], [["2026-08-20", "Bodrum FK", "İstanbul Başakşehir", "k", None, "2099-06-30", 0], ["2024-07-01", "Altınordu FK", "Bodrum FK", "b", 400000, "", 0]])
-        self.assertEqual(r["home"], [["2023-07-01", "SL Benfica U23", "FC Midtjylland", "s", None, "", 0], ["2022-07-01", "SL Benfica U19", "SL Benfica U23", "", None, "", 1]])
+        self.assertEqual(r["home"], [["2023-07-01", "Benfica U23", "FC Midtjylland", "s", None, "", 0], ["2022-07-01", "Benfica U19", "Benfica U23", "", None, "", 1]])
+        self.assertEqual(r["about"], ["Vincenzo Montella, İtalyan teknik direktör ve eski millî futbolcudur.", "Jürgen Norbert Klopp, Alman teknik direktördür. Almanya millî futbol takımının teknik direktörlüğünü yapmaktadır.", "",
+                                      "Kerem, Süper Lig kulüplerinden Fenerbahçe'de forma giyen Türk futbolcudur.", "Kerem, Galatasaray takımında forma giyen futbolcudur."])
+        self.assertEqual(r["exo"], ["Bayern Münih", "Bayern Münih Altyapı", "Kızılyıldız", "Milan", "İstanbul Başakşehir", "Benfica", "Sporting Lizbon B Takımı", "AS Roma", "FC Porto"])
         self.assertEqual([r["undated"], r["unsure"]], [[["2021", "Ajax", "Fulham", "b", 5000000, "", 0]], 1])
 
 
