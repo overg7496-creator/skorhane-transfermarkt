@@ -127,6 +127,17 @@ class PlayerScreenTests(unittest.TestCase):
                                       "Kerem, Süper Lig kulüplerinden Fenerbahçe'de forma giyen Türk futbolcudur.", "Kerem, Galatasaray takımında forma giyen futbolcudur."])
         self.assertEqual(r["exo"], ["Bayern Münih", "Bayern Münih Altyapı", "Kızılyıldız", "Milan", "İstanbul Başakşehir", "Benfica", "Sporting Lizbon B Takımı", "AS Roma", "FC Porto"])
         self.assertEqual([r["undated"], r["unsure"]], [[["2021", "Ajax", "Fulham", "b", 5000000, "", 0]], 1])
+        # Altyapıdan ya da yedek takımdan yükselmek transfer sayılmaz (190 canlı kartın 89'unda sayılıyordu)
+        self.assertEqual(r["youth"], {"side": "3 transfer", "rows": [["2025", "Gent", "Club Brugge kulübünden · 2026’ya kadar", "Kiralık", 0], ["2024", "Lugo", "Club Brugge kulübünden", "Kiralık", 0], ["2023", "Club Brugge", "Club NXT takımından yükseldi", "", 0],
+                                      ["2022", "Club NXT", "Betis kulübünden", "Bonservis", 0], ["2021", "Betis", "B takımından yükseldi", "", 0], ["2018", "Betis B Takımı", "Altyapısından", "", 1]]})
+        self.assertEqual(r["first"], {"side": "1 transfer", "rows": [["2013", "Litex Lovech", "Horizonte kulübünden", "Bedel bilinmiyor", 0], ["2012", "Horizonte", "Altyapısından yükseldi", "", 0]]})
+
+    def test_newer_club_than_the_article(self):
+        """Maddesi yeni transferi yazmayan oyuncu (Stênio Júnior): yeni kulüp maç kayıtlarımızdan gelir; belirsiz durumda hiçbir şey eklenmez."""
+        r = run("player_names.js", PAGE, playwright=True)["newer"]
+        self.assertEqual(r["moved"], {"n": ["Chonburi FC", 2026, 13, 4, "Rayong"], "moves": [[2026, "Rayong", "Chonburi FC", 1]],
+                                      "spans": [["Chonburi FC", 2026, None, 1, 0, 13], ["Rayong", 2024, 2026, 0, 0, 58], ["Chiangmai", 2023, 2024, 0, 0, 9]]})
+        self.assertEqual({k: v for k, v in r.items() if k != "moved"}, {"spelling": None, "same": None, "fresh": None, "known": None, "empty": None})
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -157,6 +168,8 @@ class HonourNameTests(unittest.TestCase):
         self.assertEqual([[g[0], g[2]] for g in r["gunes"]], [["manager", False], ["manager", True]])                 # ödüller takım kupası sayılmaz
         self.assertEqual([[g[0], g[1], g[2]] for g in r["zidane"]], [["manager", "Real Madrid", False], ["manager", "Records", True], ["player", "Records", True], ["player", "", False]])
         self.assertIn("Longest unbeaten run in Real Madrid history|||40 games", r["zidane"][1])
+        # "Records" başlığının altındaki "Manager" bölümü (canlıda Zidane 11 yerine 13 kupa görünüyordu); başlık hangi biçimde yazılırsa yazılsın sonuç aynı, sonraki bölüm etkilenmez
+        self.assertEqual([[g[:3] + [len(g) - 3] for g in x] for x in r["rekor"]], [[["manager", "Real Madrid", False, 1], ["manager", "Records", True, 3], ["player", "Cannes", False, 2]]] * 3)
         self.assertEqual(r["kocaman"], [["player", "", False, "Turkish Cup||1987–88,1988–89|"], ["manager", "", False, "Turkish Cup||2016–17,2017|", "Süper Kupa|||"]])
         self.assertEqual(r["diger"], [["unknown", "Turkey national under-17 football team", False, "FIFA U-17 World Championship|fourth|2005|"], ["unknown", "Mainz 05", False, "2. Bundesliga promotion|third|2003–04|"],
                                       ["unknown", "Individual", True, "The Best FIFA Men's Coach|runner-up|2017|", "Football Extravaganza's League of Legends||2011|", "UEFA Cup Winners' Cup top scorer||1997|"]])
@@ -164,6 +177,48 @@ class HonourNameTests(unittest.TestCase):
         self.assertEqual(r["korkmaz"], [["player", "Galatasaray", False, "Süper Lig||1987–88,2001–02|", "UEFA Super Cup||2000|"], ["manager", "Galatasaray", False, "Turkish Super Cup||2008|"], ["player", "Turkey", False, "FIFA World Cup|third|2002|"],
                                         ["unknown", "Order", True, "Turkish State Medal of Distinguished Service|||"]])
         self.assertEqual(r["kis"], [["manager", "Porto", False, "UEFA Cup||2004–05|"], ["unknown", "Porto", False, "UEFA Cup||2003–04|"], ["player", "Porto", False, "UEFA Cup||1999–2000|"]])
+
+
+@unittest.skipUnless(shutil.which("node"), "node gerekli")
+class PlayerMoveTests(unittest.TestCase):
+    """Kariyer satırlarından türetilen transferler. Beklenenler gerçek maddelerin bilgi kutularından elle çıkarıldı (tests/fixtures/player_boxes.json)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run("player_moves.mjs", WORKER)
+
+    def test_real_careers(self):
+        real = self.r["real"]
+        self.assertEqual(real["Ilyes Hamache"], [[2021, "Valenciennes", "Valenciennes", "a", 0, 1], [2024, "Valenciennes", "Schalke 04", "", 0, 0], [2025, "Schalke 04", "Amiens", "k", 2026, 0], [2026, "Schalke 04", "Cambuur", "", 0, 0]])
+        self.assertEqual(real["Cristiano Ronaldo"], [[2002, "Sporting CP", "Sporting CP B", "a", 0, 1], [2002, "Sporting CP B", "Sporting CP", "a", 0, 0], [2003, "Sporting CP", "Manchester United", "", 0, 0], [2009, "Manchester United", "Real Madrid", "", 0, 0],
+                                                     [2018, "Real Madrid", "Juventus", "", 0, 0], [2021, "Juventus", "Manchester United", "", 0, 0], [2023, "Manchester United", "Al-Nassr", "", 0, 0]])
+        self.assertEqual(real["Michael Olise"], [[2019, "Reading", "Reading", "a", 0, 1], [2021, "Reading", "Crystal Palace", "", 0, 0], [2024, "Crystal Palace", "Bayern Munich", "", 0, 0]])
+        self.assertEqual(real["Tiago Dantas"][:4], [[2018, "Benfica", "Benfica B", "a", 0, 1], [2019, "Benfica B", "Benfica", "a", 0, 0], [2020, "Benfica", "Bayern Munich", "k", 2021, 0], [2021, "Benfica", "Tondela", "k", 2022, 0]])
+        # Altyapıda Morelia yılları A takım kariyerinden sonra: ilk kulübün çıkışı Morelia değildir
+        self.assertEqual(real["Ariel Uribe"][:3], [[2017, "Santiago Wanderers", "Santiago Wanderers", "a", 0, 1], [2017, "Santiago Wanderers", "Morelia", "", 0, 0], [2020, "Morelia", "Deportes Antofagasta", "k", 2020, 0]])
+        self.assertEqual([m[1:4] for m in real["Dylan Louiserre"]], [["Le Havre", "Le Havre II", "a"], ["Le Havre II", "Le Havre", "a"], ["Le Havre", "Avranches", "k"], ["Le Havre", "Niort", ""], ["Niort", "Guingamp", ""]])
+        self.assertEqual([m[1:4] for m in real["Ángel Baena"]], [["Betis", "Betis B", "a"], ["Betis B", "Lugo", ""], ["Lugo", "Wisła Kraków", ""], ["Wisła Kraków", "Widzew Łódź", ""], ["Widzew Łódź", "Sabadell", ""]])
+        self.assertEqual([m[1:5] for m in real["Jacopo Segre"]][1:3], [["Torino", "Piacenza", "k", 2017], ["Torino", "Piacenza", "k", 2018]])   # iki ayrı kiralık
+        self.assertEqual([(k, m) for k, l in real.items() for m in l if m[1] == m[2] and m[3] != "a"], [])
+
+    def test_reserve_teams_namesakes_and_split_rows(self):
+        r = self.r
+        self.assertEqual(r["names"], [[2018, "Valencia", "Valencia Mestalla", "a", 0, 1], [2020, "Valencia Mestalla", "Valencia", "a", 0, 0], [2023, "Valencia", "Club NXT", "", 0, 0], [2024, "Club NXT", "Club Brugge", "a", 0, 0]])
+        self.assertEqual(r["north"], [[2019, "Athletic Bilbao", "Bilbao Athletic", "a", 0, 1], [2021, "Bilbao Athletic", "Athletic Bilbao", "a", 0, 0]])
+        self.assertEqual(r["namesake"], [[2015, "", "Nacional", "", 0, 0], [2018, "Nacional", "Nacional", "", 0, 0]])   # Uruguay ve Portekiz
+        self.assertEqual(r["down"], [[2015, "", "Kulüp", "", 0, 0], [2020, "Kulüp", "Kulüp II", "a", 0, 0], [2022, "Kulüp II", "Başka", "", 0, 0]])
+        self.assertEqual(r["split"], [[2015, "", "Kulüp", "", 0, 0], [2020, "Kulüp", "Başka", "", 0, 0]])
+        self.assertEqual(r["loan"], [[2019, "", "Benfica", "", 0, 0], [2020, "Benfica", "Bayern Munich", "k", 2021, 0]])
+        self.assertEqual(r["detail"], [[2024, "", "Schalke 04", "b", 0, 0, "2024-07-01", 1000000], [2026, "Schalke 04", "Cambuur", "s", 0, 0, "2026-07-10", 0]])
+
+    def test_reserve_teams_known_by_name(self):
+        kinds = {a: k for a, b, k in self.r["marks"]}
+        self.assertEqual({a for a, k in kinds.items() if k == "a"}, {"Perth Glory NPL", "Kairat-Zhastar", "Red Bull Juniors", "Galatasaray A2", "Portland Timbers 2", "MNUFC2", "Dynamo-3 Kyiv", "Real Madrid Castilla", "Jong PSV"})
+        self.assertEqual({a for a, k in kinds.items() if k == ""}, {"Kairat Moscow", "Boca Juniors", "Atlético Madrid", "Inter Milan"})   # başka kulüpler
+        self.assertEqual(kinds["Schalke 04"], "aynı")
+
+    def test_positions_written_with_list_templates(self):
+        self.assertEqual(self.r["positions"], [["W", "AM"], ["CB", "RB"], ["MF", "FW"], ["MF", "LW"], ["GK"]])
+        self.assertEqual({k: self.r["pos"][k] for k in ("Michael Olise", "Ariel Uribe", "Ilyes Hamache")}, {"Michael Olise": ["W", "AM"], "Ariel Uribe": ["AM", "W"], "Ilyes Hamache": ["W"]})
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

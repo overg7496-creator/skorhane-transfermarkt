@@ -61,6 +61,12 @@ class PlayerBookTests(unittest.TestCase):
         self.assertEqual(self.r["move"]["owners"], ["t_gs"])                     # transferden sonra eski kulübün dizininden düşer
         self.assertEqual((self.r["move"]["club"]["id"], self.r["move"]["club"]["lastMatch"]), ("t_gs", "2027-02-01"))
 
+    def test_fill_table_counts_what_the_screen_shows(self):
+        f = self.r["fill"]
+        self.assertEqual(f["columns"], ["oyuncu", "fotoğraf", "doğum", "uyruk", "boy", "ayak", "mevki", "kariyer", "transfer", "aktarılmış", "madde"])
+        # Elle: transferi olan altı oyuncu Icardi, Gündoğan, aktarılmış kayıt, Emre Can (1999), Maddesiz Oyuncu ve Žužek; tek kulüplü kariyer (Sané, Jules …) transfer sayılmaz
+        self.assertEqual(f["leagues"], {"tur.1": [18, 4, 12, 14, 12, 3, 18, 11, 6, 1, 10], "eng.1": [4, 1, 4, 4, 4, 0, 4, 4, 1, 0, 4], "fifa.world": [1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1]})
+
     def test_budget_and_failures(self):
         c = self.r["cost"]
         self.assertEqual((c["espn"], c["pa"], c["twice"], c["supabaseWrites"]), (3, 23, 0, 0))   # kulüp başına bir ESPN, oyuncu başına bir PitchAPI isteği; Supabase'e yazma yok

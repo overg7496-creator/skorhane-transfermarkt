@@ -1,0 +1,19 @@
+// Kariyerden türetilen transferler: gerçek bilgi kutuları (tests/fixtures/player_boxes.json) ve elle kurulmuş satırlar. node player_moves.mjs <SkorHane-Worker.js> → son satırda JSON
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gecis-')), 'w.mjs'); fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport { plMoves, plBox, plPos };\n');
+const T = await import(pathToFileURL(file).href), boxes = JSON.parse(fs.readFileSync(new URL('../fixtures/player_boxes.json', import.meta.url), 'utf8')), show = m => [m.year, m.from || '', m.to, m.kind, m.until || 0, m.youth || 0], out = { real: {}, pos: {} };
+for (const k in boxes) { const w = T.plBox(boxes[k]); out.real[k] = T.plMoves(w, {}).map(show); out.pos[k] = w.ps || []; }
+// Satır: [başlangıç, bitiş (0 sürüyor, -1 bilinmiyor), ad, madde, maç, gol, kiralık]
+const run = (c, y, X) => T.plMoves({ c, y }, X || {});
+out.names = run([[2018, 2020, 'Valencia Mestalla', 'Valencia CF Mestalla', 40, 3], [2020, 2023, 'Valencia', 'Valencia CF', 60, 4], [2023, 0, 'Club NXT', 'Club NXT', 4, 0], [2024, 0, 'Club Brugge', 'Club Brugge KV', 9, 0]], [[2010, 2018, 'Valencia', 'Valencia CF Academy']]).map(show);
+out.north = run([[2019, 2021, 'Bilbao Athletic', 'Bilbao Athletic', 30, 2], [2021, 0, 'Athletic Bilbao', 'Athletic Bilbao', 80, 9]], [[2012, 2019, 'Athletic Bilbao', 'Lezama Facilities']]).map(show);
+out.namesake = run([[2015, 2018, 'Nacional', 'Club Nacional de Football', 30, 2], [2018, 2020, 'Nacional', 'C.D. Nacional', 50, 1]], []).map(show);          // iki ayrı kulüp, aynı ad
+out.down = run([[2015, 2020, 'Kulüp', 'Kulüp FC', 90, 3], [2020, 2022, 'Kulüp II', 'Kulüp FC II', 20, 0], [2022, 0, 'Başka', 'Başka FC', 5, 0]], []).map(show);    // A takım dönemi bitti, yedek takıma geçti
+out.split = run([[2015, 2018, 'Kulüp', 'Kulüp FC', 30, 2], [2018, 2020, 'Kulüp', 'Kulüp FC', 50, 1], [2017, 2018, 'J.League U-22 Selection', 'J.League U-22 Selection', 3, 0], [2020, 0, 'Başka', 'Başka FC', 5, 0]], []).map(show);
+// Gün, tür ve bedel kulüp listesindeki aynı satırdan gelir: araya giren yedek takım satırları sırayı kaydırmaz
+out.detail = run([[2024, 2026, 'Schalke 04', 'FC Schalke 04', 11, 0], [2024, 2024, 'Schalke 04 II', 'FC Schalke 04 II', 1, 0], [2026, 0, 'Cambuur', 'SC Cambuur', 16, 7]], [], { g: ['a', '', 'b'], m: [['2024-07-01', 'b', 1000000, '€', 2024], null, ['2026-07-10', 's', 0, '', 2026]] }).map(m => [...show(m), m.date || '', m.amount || 0]);
+out.loan = run([[2019, 2024, 'Benfica', 'S.L. Benfica', 0, 0], [2020, 2021, 'Bayern Munich II', 'FC Bayern Munich II', 7, 0, 1], [2021, 2021, 'Bayern Munich', 'FC Bayern Munich', 2, 0, 1], [2021, 2022, 'Benfica B', 'S.L. Benfica B', 3, 0, 1]], []).map(show);
+// Yalnız adından tanınan yedek takımlar
+out.marks = [['Perth Glory NPL', 'Perth Glory'], ['Kairat-Zhastar', 'Kairat'], ['Kairat Moscow', 'Kairat'], ['Red Bull Juniors', 'FC Red Bull Salzburg'], ['Boca Juniors', 'Argentinos Juniors'], ['Galatasaray A2', 'Galatasaray'], ['Portland Timbers 2', 'Portland Timbers'], ['MNUFC2', 'Minnesota United'], ['Dynamo-3 Kyiv', 'Dynamo Kyiv'], ['Schalke 04', 'Schalke'], ['Real Madrid Castilla', 'Real Madrid'], ['Atlético Madrid', 'Real Madrid'], ['Inter Milan', 'AC Milan'], ['Jong PSV', 'PSV Eindhoven']].map(([a, b]) => [a, b, run([[2018, 2020, a, '', 1, 0], [2020, 0, b, '', 1, 0]], [])[1]?.kind ?? 'aynı']);
+out.positions = ['{{hlist|[[Winger (association football)|Winger]], [[attacking midfielder]]}}', '{{ubl|[[Defender (association football)#Centre-back|Centre-back]]|[[Right-back]]}}', '{{flatlist|\n* [[Midfielder]]\n* [[Forward (association football)|Forward]]\n}}', '[[Midfielder]]<br>[[Left winger]]', '{{nowrap|Goalkeeper}}'].map(T.plPos);
+console.log(JSON.stringify(out));
