@@ -12796,7 +12796,8 @@ function pitchEventToApp(event, teams) {
   const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||flag(source.isOwnGoal)||flag(source.ownGoal)||
     flag(details.is_own_goal)||flag(details.own_goal)||flag(details.isOwnGoal)||flag(details.ownGoal)||
     flag(metadata.is_own_goal)||flag(metadata.own_goal)||flag(metadata.isOwnGoal)||flag(metadata.ownGoal)||
-    ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||
+    // Canlı akışta tür alanı doğrudan "own_goal" gelir (is_own_goal alanı yoktur); bitmiş maçta tür "goal" + is_own_goal: true.
+    ownKind(raw)||ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||
     ownKind(details.goal_type)||ownKind(details.goalType)||ownKind(metadata.goal_type)||ownKind(metadata.goalType)||
     /own goal|own-goal|own_goal|kendi kalesine/.test(detailText)||/(^| )og($| )/.test(detailText);
   const isSub=/substitution|substitute|\bsubst\b|(^| )sub($| )|sub in|sub out/.test(typeKey);
