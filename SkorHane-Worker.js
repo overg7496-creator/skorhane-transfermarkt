@@ -15768,7 +15768,7 @@ async function oddsPapiArchivedPrematch(env,home,away,date,status){
       const markets=prematch?oddsPapiNormalizeMarkets(prematch,catalog,matched.reversed):[];
       return {body:{source:'iddaa',provider:'OddsPapi',available:markets.length>0,isLive,preMatchSnapshot:true,historicalSnapshot:true,fixtureId:String(fixture.fixtureId),home,away,markets,totalMarkets:markets.length,updatedAt:history.updatedAt||new Date().toISOString(),message:markets.length?'':'OddsPapi arşivinde maç başlamadan önceye ait kullanılabilir İddaa marketi bulunamadı.'},ttl:markets.length?86400:300};
     }catch(error){
-      return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive,markets:[],updatedAt:new Date().toISOString(),message:'Maç önü arşivi alınamadı. Bu karşılaşma için tarihsel kayıt bulunmayabilir veya arşiv servisi geçici hata vermiş olabilir; cihazda önceden kaydedilmiş market varsa o gösterilir. ('+String(error&&error.message||error).slice(0,120)+')'},ttl:300};
+      return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive,markets:[],updatedAt:new Date().toISOString(),message:'Bu maçın maç önü oranları kaynakta bulunamadı.',cause:monSafeText(error&&error.message||error,120)},ttl:300};
     }
   })).body;
 }
@@ -15889,12 +15889,20 @@ const ALT_MARKET_TR = {
   both_teams_to_score: ["Karşılıklı Gol (KG Var/Yok)", "btts"], double_chance: ["Çifte Şans", "double chance"], draw_no_bet: ["Beraberlikte İade", "draw no bet"],
   corners_total: ["Toplam Korner Alt/Üst", "corners over/under"], cards_total: ["Toplam Kart Alt/Üst", "cards over/under"]
 };
-function altOutcomeLabel(mk, o, reversed) {
+function altOutcomeLabel(mk, o, reversed, ev = {}) {
   const side = String(o.side || "").toLowerCase(), name = String(o.name || "");
   const swap = v => reversed ? ({ home: "away", away: "home" }[v] || v) : v;
   const s = swap(side), pt = o.point != null && o.point !== "" ? String(o.point) : "";
   if (mk === "moneyline_3way" || mk === "draw_no_bet") return { home: ["1", "1"], draw: ["X", "X"], away: ["2", "2"] }[s] || [name, name];
-  if (mk === "double_chance") { const n = pitchNorm(name); return /draw|x/.test(n) && /home|1/.test(n) ? ["1X", "1X"] : /draw|x/.test(n) && /away|2/.test(n) ? ["X2", "X2"] : ["12", "12"]; }
+  if (mk === "double_chance") {
+    // Kaynağın belgesi: "<ev sahibi> or Draw", "<deplasman> or Draw", "<ev sahibi> or <deplasman>" (dino.markets/llms-full.txt); kısa kodlar
+    // (1X, home_draw) da tanınır. Hangisi olduğu kanıtlanamayan seçenek listelenmez: önceden üçü birden "12" yazılıyordu.
+    const norm = t => pitchNorm(t || "").replace(/[^a-z0-9]+/g, " ").trim(), sides = [["h", norm(ev.home)], ["a", norm(ev.away)]].sort((x, y) => y[1].length - x[1].length), has = {};
+    let n = " " + norm(name) + " "; for (const [k, t] of sides) if (t && n.includes(" " + t + " ")) { has[k] = true; n = n.replace(" " + t + " ", " | "); }
+    if (!has.h && !has.a) { has.h = / home | 1 | 1x | x1 | 12 /.test(n); has.a = / away | 2 | x2 | 2x | 12 /.test(n); }
+    const d = / draw | tie | x | 1x | x1 | x2 | 2x /.test(n), h = reversed ? has.a : has.h, a = reversed ? has.h : has.a;
+    return h && d && !a ? ["1X", "1X"] : a && d && !h ? ["X2", "X2"] : h && a && !d ? ["12", "12"] : ["", ""];
+  }
   if (mk === "both_teams_to_score") return /^y|yes/i.test(name) || side === "yes" ? ["KG Var", "yes"] : ["KG Yok", "no"];
   if (mk === "spread") { const v = Number(pt); const signed = Number.isFinite(v) ? (v > 0 ? "+" : "") + v : pt; return [(s === "home" ? "Ev" : "Deplasman") + " " + signed, s + ":" + pt]; }
   if (side === "over" || /^over$/i.test(name)) return ["Üst " + pt, "over:" + pt];
@@ -15909,8 +15917,8 @@ function altMarketsFromEvent(ev, reversed) {
     const line = m.line != null ? String(m.line) : String((m.outcomes || []).find(o => o.point != null)?.point ?? "");
     const id = m.key + (line && m.key !== "spread" ? ":" + line : m.key === "spread" ? ":" + Math.abs(Number(line) || 0) : "");
     if (seen.has(id)) continue;
-    const outs = (m.outcomes || []).map(o => { const [label, oid] = altOutcomeLabel(m.key, o, reversed); return { id: oid, label, odd: Number(o.price) }; }).filter(o => o.label && Number.isFinite(o.odd) && o.odd > 1);
-    if (!outs.length) continue;
+    const outs = (m.outcomes || []).map(o => { const [label, oid] = altOutcomeLabel(m.key, o, reversed, ev); return { id: oid, label, odd: Number(o.price) }; }).filter(o => o.label && Number.isFinite(o.odd) && o.odd > 1);
+    if (!outs.length || new Set(outs.map(o => o.id)).size !== outs.length || m.key === "double_chance" && outs.length !== 3) continue;
     const ORD = ["1", "1X", "X", "12", "X2", "2", "yes", "no"];
     if (/moneyline_3way|draw_no_bet|double_chance|both_teams/.test(m.key)) outs.sort((a, b) => ORD.indexOf(a.id) - ORD.indexOf(b.id));
     const [name, type] = ALT_MARKET_TR[m.key];
