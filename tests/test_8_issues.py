@@ -66,7 +66,7 @@ class MatchEventTests(unittest.TestCase):
         self.assertEqual(self.r["live_minute"], "90+3")
         self.assertEqual(self.r["status_cell"], "90+3")
         self.assertEqual(self.r["event_93_label"], "90+3'")
-        self.assertEqual(self.r["card_kinds"], ["sarı", "kırmızı", "kırmızı"])
+        self.assertEqual(self.r["card_kinds"], ["yellow", "second-yellow", "red", "card"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -694,7 +694,7 @@ class MatchEventsDec18Tests(unittest.TestCase):
             self.assertEqual([x["score"] for x in r["layout"]], ["1–0", "2–0", "2–1", "3–1"])
             self.assertTrue(all(x["scoreInMiddle"] for x in r["layout"]))  # Madde 4 (21 Ara): skor orta sütunda, dakikanın altında
             self.assertLessEqual(max(x["nameLines"] for x in r["layout"]), 2)
-            self.assertEqual([x["sub"] for x in r["layout"]], ["Asist · Lucas Torreira", "Asist bilgisi yok", "Penaltı golü", "Asist · Barış Alper Yılmaz"])
+            self.assertEqual([x["sub"] for x in r["layout"]], ["Asist · Lucas Torreira", "", "Penaltı golü", "Asist · Barış Alper Yılmaz"])
             self.assertEqual(r["gaz"], ["0–1", "0–2", "1–2", "1–3"])
             self.assertEqual(r["keptAnon"], 6)  # 90+3 golünün adsız kopyası elenir, zincirde olmayan adsız goller kalır
 

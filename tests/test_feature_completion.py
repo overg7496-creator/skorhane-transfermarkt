@@ -72,15 +72,13 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
     def test_unclassified_provider_cards_are_not_defaulted_to_yellow(self):
         self.assertIn('detail=/RED/.test(card)?"Red Card":/YELLOW/.test(card)?"Yellow Card":"Card"', WORKER)
         self.assertIn('detail:/red/.test(raw)?"Red Card":/yellow/.test(raw)?"Yellow Card":"Card"', WORKER)
-        self.assertIn("yellow?'yellow':'unknown'", HTML)
-        self.assertIn("yellow?'Sarı kart':'Kart'", HTML)
+        # Ekranda da: türü bilinmeyen kart sarı sayılmaz (davranış: tests/js/match_events_8.js card_kinds)
+        self.assertIn("if(t==='card')return matchEventCardKind(e)||'card'", HTML)
 
     def test_goal_shot_coordinates_accept_provider_aliases_and_shot_pass_sequences(self):
-        self.assertIn("value.shot_x", HTML)
-        self.assertIn("value.coord_x", HTML)
-        self.assertIn("shot.shot_y", HTML)
-        self.assertIn("shotDetails.pass_sequence", HTML)
-        self.assertIn("eventDetails.pass_sequence", HTML)
+        # Davranış: tests/js/match_screen.js "points" (x/y, shot_x, coord_x, coordinates.x, [x, y]; konumu olmayan şut haritaya konmaz)
+        for name in ("v.shot_x", "v.coord_x", "v.shot_y", "e.pass_sequence", "shot.sh.pass_sequence"):
+            self.assertIn(name, HTML)
 
     def test_event_photos_merge_partial_team_rosters_from_all_sources(self):
         self.assertIn('if(pitchApiKey(env)){', WORKER)

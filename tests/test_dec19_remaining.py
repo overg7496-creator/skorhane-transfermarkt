@@ -779,9 +779,8 @@ class MatchAbsencesClubMatchTests(unittest.TestCase):
 
     def test_frontend_does_not_show_unmatched_side_as_no_absences(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("Bu takımın Transfermarkt kadrosu eşleştirilemedi; eksik listesi gösterilemiyor.", html)
-        self.assertIn("side(m.teams.home.name,data.home||[],data.homeMatched)", html)
-        self.assertIn('<b>"+esc(label)+"</b>"', html)
+        self.assertIn("matched===false?'Bu takımın oyuncu listesi eşleştirilemedi; eksikler gösterilemiyor.':'Kayıtlı sakat ya da cezalı yok.'", html)
+        self.assertIn("side(m.teams.home,data.home||[],data.homeMatched)+side(m.teams.away,data.away||[],data.awayMatched)", html)
         self.assertIn('match-absences-transfermarkt:v6:', WORKER.read_text(encoding="utf-8"))
 
 
@@ -827,11 +826,16 @@ class MatchPreviewSpeedTests(unittest.TestCase):
 
     def test_prefetch_and_tab_share_one_request(self):
         r = node_json("match_preview_prefetch.js", HTML, playwright=False)
-        self.assertEqual(r, {"same": True, "calls": 2, "loaded": True, "hasPreview": True, "error": "", "promiseCleared": True})
+        self.assertEqual(r["ok"], {"calls": 2, "waits": [], "done": True, "home": True, "stored": 2, "first": [True, 2]})
+        # Kaynak yanıt vermezse aralıklı beş deneme; aradaki çizimler yeni istek başlatmaz (eskiden saniyede yüzlerce istek)
+        self.assertEqual((r["down"]["calls"], r["down"]["waits"], r["down"]["done"]), (2 * (len(r["ask"]) + 1), r["ask"], True))
+        self.assertEqual((r["wait"]["calls"], r["wait"]["waits"], r["wait"]["home"]), (4, r["ask"][:1], True))
+        self.assertEqual((r["none"]["calls"], r["none"]["done"]), (2, True))
+        self.assertTrue(r["cached"]["home"] and r["cached"]["first"][0], "cihazdaki kopya beklemeden gösterilir")
 
     def test_prefetch_scheduled_only_for_not_started(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("if(cur.data&&!cur.previewPrefetchStarted&&NS.includes(stat(cur.data))){cur.previewPrefetchStarted=true;", html)
+        self.assertIn("if(cur.data&&!cur.mxPreAsked&&NS.includes(stat(cur.data))){cur.mxPreAsked=true;", html)
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

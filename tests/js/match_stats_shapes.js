@@ -20,8 +20,8 @@ const {chromium}=require('playwright');
     for(const [k,m] of Object.entries(cases)){try{const h=statHTML(m);r[k]={ok:true,obj:/\[object Object\]/.test(h),hasRows:/stat|Şut|Korner|Faul|Topa/.test(h)}}catch(e){r[k]={ok:false,err:String(e.message).slice(0,100)}}}
     // maç önü (başlamamış maç) kısmi veri
     const ns={...base,fixture:{id:'z',status:{short:'NS'}}};
-    try{const h=matchPreviewHTML(ns,{matchPreview:{home:{players:[{name:'X',goals:2}],matches:10}}});r.previewPartial={ok:true,empty:/maç önü verisi şu anda alınamıyor/.test(h)}}catch(e){r.previewPartial={ok:false,err:String(e.message).slice(0,100)}}
-    try{matchPreviewHTML({fixture:{id:'q',status:{short:'NS'}}},{matchPreview:{}});r.previewNoTeams={ok:true}}catch(e){r.previewNoTeams={ok:false,err:String(e.message).slice(0,100)}}
+    const view=pre=>({mxPreDone:true,mxPre:pre}),comp={code:'tur.1',kind:'league',name:'Süper Lig',S:{matches:[10,0,0,1,10],goals_pm:[1.5,2,3,6,1.2]}};
+    for(const [k,pre] of Object.entries({previewNone:{},previewPartial:{home:{found:true,team:{id:'1',name:'A'},comps:[comp],matches:[]}},previewOdd:{home:{comps:null},away:{comps:[{code:'tur.1',S:null},null].filter(Boolean)}}}))try{const h=mxCompareHTML(ns,view(pre));r[k]={ok:true,obj:/\[object Object\]|undefined|NaN/.test(h),empty:/Karşılaştırma verisi yok/.test(h),value:/1,50/.test(h)}}catch(e){r[k]={ok:false,err:String(e.message).slice(0,100)}}
     return r;
   });
   out.errors=errors;console.log(JSON.stringify(out));await b.close();

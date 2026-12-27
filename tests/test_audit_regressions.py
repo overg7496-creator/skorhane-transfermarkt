@@ -123,7 +123,7 @@ class FrontendAuditRegressionTests(unittest.TestCase):
         self.assertIn("if(!sheetOpen)render();", HTML)
 
     def test_cached_match_snapshot_is_not_shown_as_confirmed(self):
-        self.assertIn("statusConfirmed=!!cur.data&&!cur.fromCacheOnly", HTML)
+        self.assertIn("sure=!!cur.data&&!cur.fromCacheOnly,live=sure&&liveS(s.short)", HTML)
 
     def test_substitution_row_never_repeats_same_player(self):
         self.assertIn("incoming=actor(e.sub_in_player||e.player_in||e.substitute||e.in_player||(isSub?e.assist:null))", HTML)

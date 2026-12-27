@@ -17,7 +17,7 @@ out.perSectionTimes=Object.keys(my.pitchAnalyticsAtBy).sort().join(',');
 // FT: canlı değilse istek atılmaz
 calls=[];my.data.fixture.status.short='FT';await loadPitchLiveAnalytics(my,true,'heat');out.ftCalls=calls.length;
 // 2) merge guard: canlı paket null analytics ile gelince eskiler korunur
-const m=grab('function mergePitchMatchIntoCurrent');const idx=m.indexOf("for(const key of ['heatmaps'");out.mergeGuardPresent=idx>0;
-const line=m.slice(idx,m.indexOf('\n',idx));const old={heatmaps:{x:1},momentum:{y:1},network:null};const pitch={heatmaps:null,momentum:undefined,shots:{z:1}};const current={pitch:{...old,...pitch}};const oldPitch=old;
-eval(line);out.mergeKeepsHeat=!!current.pitch.heatmaps&&!!current.pitch.momentum&&!!current.pitch.shots;
+for(const n of ['function mergePitchMatchIntoCurrent','function mergeMatchSnapshot'])out.mergeGuardPresent=(out.mergeGuardPresent??true)&&grab(n).includes('mergePitchBlocks(');
+eval('global.mergePitchBlocks='+grab('function mergePitchBlocks').replace(/^function mergePitchBlocks/,'function'));global.mergePitchPlayerRows=global.mergePitchPlayerRows||((a,b)=>b&&b.length?b:a);
+const kept=mergePitchBlocks({heatmaps:{x:1},momentum:{y:1},network:null},{heatmaps:null,momentum:undefined,shots:{z:1}});out.mergeKeepsHeat=!!kept.heatmaps&&!!kept.momentum&&!!kept.shots;
 console.log(JSON.stringify(out));})();

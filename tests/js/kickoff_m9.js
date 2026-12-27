@@ -7,7 +7,7 @@ const shot=process.argv[3]||'';
   for(const width of [360,430]){
     const ctx=await b.newContext({viewport:{width,height:800},timezoneId:'America/New_York'});
     const pg=await ctx.newPage();await pg.route(/^https?:\/\//,r=>r.abort());
-    const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));
+    await pg.clock.setFixedTime(new Date('2026-12-20T09:05:00Z'));/* Türkiye 12:05: kalan süre yazısı çalışma saatine bağlı olmasın */const errors=[];pg.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));
     await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(400);
     const out=await pg.evaluate(async()=>{
       const a=document.getElementById('skAuth');if(a)a.remove();

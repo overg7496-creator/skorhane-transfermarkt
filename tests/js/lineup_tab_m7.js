@@ -46,7 +46,7 @@ const {chromium}=require('playwright');
         r.views[kv]=await pg.evaluate(kv=>{const body=document.getElementById('shBody'),t=body.innerText;
           return {on:(body.querySelector('.pitch-views button.on')||{}).dataset?.kview||'',navButtons:body.querySelectorAll('.pitch-views button').length,
             catchAll:/Veri biçimi beklenmedik/.test(t),viewError:!!body.querySelector('.lu-view-error'),
-            pitch:!!body.querySelector('.pitch,.pitch-wrap,.lu-pitch,svg,.sk-card,.sk-empty,.empty'),
+            pitch:!!body.querySelector('.mx-lu .pitch,.mx-lu .ds-card'),
             overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1}},kv);
       }
       res['w'+width+':'+name]=r;

@@ -39,7 +39,7 @@ for(let i=0;i<pairs.length;i++){const fh=pairs[i],fa=pairs[(i+3)%pairs.length];
   return {players:pp.length,dotOverlap,labelOverlap,outside,truncated,bad:bad.slice(0,4),dotSize:Math.round(dots[0].d.width),
     goal5:by('E Oyuncu5 Soyadıuzun').goalBadge+'/'+by('E Oyuncu5 Soyadıuzun').goalCount,own3:by('D Oyuncu3 Soyadıuzun').own+'/'+by('D Oyuncu3 Soyadıuzun').goalBadge,
     missed7:by('E Oyuncu7 Soyadıuzun').goalBadge,red9:by('D Oyuncu9 Soyadıuzun').red,out8:by('E Oyuncu8 Soyadıuzun').out,
-    ratingOk:dots.every(x=>x.rt&&x.rt.trim()!==''),ratingMismatch:dots.filter(x=>{const m=/Oyuncu(\d+)/.exec(x.name);const exp=m?(6+((+m[1]*7)%35)/10).toFixed(1):'6.8';return parseFloat(x.rt).toFixed(1)!==exp}).map(x=>x.name+':'+x.rt).slice(0,3),overflowX:document.documentElement.scrollWidth>innerWidth+1}
+    ratingOk:dots.every(x=>x.rt&&x.rt.trim()!==''),ratingMismatch:dots.filter(x=>{const m=/Oyuncu(\d+)/.exec(x.name);const exp=m?(6+((+m[1]*7)%35)/10).toFixed(1):'6.8';return x.rt.replace('★','').trim()!==exp.replace('.',',')}).map(x=>x.name+':'+x.rt).slice(0,3),overflowX:document.documentElement.scrollWidth>innerWidth+1}
  },{fh,fa,FH:FORMS[fh],FA:FORMS[fa]});
  out.push([fh+' vs '+fa,r]);
  if(shots&&(i<3))await pg.screenshot({path:shots+'_'+fh+'.png',fullPage:false,clip:{x:0,y:0,width:W,height:900}});
