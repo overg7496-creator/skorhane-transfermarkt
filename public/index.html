@@ -116,11 +116,7 @@ table.tb{width:calc(100% - 16px);margin:6px 8px 0;border-collapse:collapse;font-
 #shBody .pl .pos{flex:0 0 auto;white-space:nowrap}
 .match-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .match-tabs div{min-width:0;padding:9px 2px;font-size:clamp(10px,2.9vw,13px);white-space:nowrap}
-.match-info{padding:10px 12px 18px}
-.match-info-row{display:grid;grid-template-columns:minmax(112px,38%) minmax(0,1fr);gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);align-items:start}
-.match-info-row span{color:var(--mut);font-size:12px}
-.match-info-row b{font-weight:650;text-align:right;overflow-wrap:anywhere}
-.match-info-note,.match-standings-note{padding:10px 14px;color:var(--mut);font-size:11px;line-height:1.45}
+.match-info-note{padding:10px 14px;color:var(--mut);font-size:11px;line-height:1.45}
 .lg-src{padding:2px 14px 9px;color:var(--mut);font-size:11px;text-align:right}
 .match-pending,.match-credit{font-size:13px;line-height:1.5}.match-credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .pl .in{color:var(--acc);font-size:12px;margin-left:6px}
@@ -162,7 +158,6 @@ table.tb{width:calc(100% - 16px);margin:6px 8px 0;border-collapse:collapse;font-
 .sc.rw{background:rgba(46,160,67,.28);color:#56d364;border-radius:8px;padding:2px 8px}.sc.rd{background:rgba(212,167,44,.3);color:#e3b341;border-radius:8px;padding:2px 8px}.sc.rl{background:rgba(248,81,73,.28);color:#ff7b72;border-radius:8px;padding:2px 8px}
 .rs{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line)}.rs .n{width:26px;color:var(--mut);font-size:12px}.rs small{color:var(--mut);margin-left:auto;font-size:11px}.tw td small{display:block;color:var(--mut);font-size:11px}
 .tot{display:flex;justify-content:space-between;gap:10px;margin:0 8px;padding:9px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:6px;font-size:13px}.tot span{color:var(--mut);text-align:right}.tot.all{border-color:var(--acc)}.tot.all b{color:var(--acc)}
-.statrows{padding:10px 12px}.statrow{display:grid;grid-template-columns:42px 1fr 42px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}.statrow:last-child{border-bottom:0}.statrow .label{color:var(--mut);font-size:12px}.statrow .stat-home{color:var(--acc);font-weight:750}.statrow .stat-away{color:var(--mut);font-weight:700}
 .leader{display:grid;grid-template-columns:28px 34px 1fr auto;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}.leader .rank{color:var(--mut);text-align:center}.leader .avt{width:30px;height:30px}.leader .avt img{width:30px;height:30px;object-fit:contain;border-radius:0;background:transparent}.leader .avw{width:30px;height:30px}.leader .avw img{width:100%;height:100%;object-fit:cover;border-radius:50%}.leader small{display:block;color:var(--mut)}.leader b{font-variant-numeric:tabular-nums}
 details.raw{margin:14px 8px;color:var(--mut);font-size:12px}details.raw pre{white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;background:var(--card);padding:8px;border-radius:8px;margin-top:6px}
 .splash{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--bg);transition:opacity .28s ease,visibility .28s ease}.splash.out{opacity:0;visibility:hidden;pointer-events:none}.splash-brand{font-size:32px;font-weight:850;letter-spacing:-1.2px}.splash-brand b{color:var(--acc)}.splash small{color:var(--mut);font-size:13px}
@@ -220,18 +215,16 @@ body.drawer-open{overflow:hidden}
 .match-tabs{display:flex;overflow-x:auto;white-space:nowrap;gap:4px;scrollbar-width:none}
 .match-tabs::-webkit-scrollbar,.pitch-views::-webkit-scrollbar{display:none}
 .match-tabs div{flex:0 0 auto;padding:10px 12px}
-.pitch-source-note{padding:7px 13px;color:var(--mut);font-size:11px;line-height:1.4}
 /* SkorHane maç puanları */
-.match-player-detail{padding:12px}
-.match-player-back{display:inline-flex;align-items:center;gap:7px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--txt);font-weight:700}
+
 .team-competition-chips{display:flex;gap:7px;overflow-x:auto;padding:8px 12px 10px;scrollbar-width:none}
 .team-competition-chips::-webkit-scrollbar{display:none}
 /* Maç öncesi takım karşılaştırması */
-.match-preview{padding:12px}.preview-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:10px}.preview-heading small,.preview-card h4,.preview-empty{color:var(--mut);font-size:11px}.preview-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.preview-card,.preview-summary-card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:9px}.preview-team{display:flex;align-items:center;gap:6px;min-height:30px;margin-bottom:8px;font-size:12px}.preview-team img{width:20px;height:20px;object-fit:contain;flex:none}.preview-card h4{margin:8px 0 4px}.preview-player{display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid var(--line);font-size:11px}.preview-player:last-child{border-bottom:0}.preview-rank{color:var(--mut);width:13px}.preview-player-name{flex:1;min-width:0;overflow-wrap:anywhere}.preview-player b{font-variant-numeric:tabular-nums}.preview-section-title{margin:14px 0 7px}.preview-summary-card>b{font-size:11px}.preview-summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 4px;margin-top:8px}.preview-summary-grid span{display:flex;flex-direction:column;color:var(--mut);font-size:10px}.preview-summary-grid strong{color:var(--tx);font-size:13px}.preview-empty{padding:6px 0}
+
 /* İddaa odds */
 /* İddaa takip alanı ve uzun basma paneli */
 .tracked-picks{margin:10px 8px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}.tracked-picks-heading{display:flex;align-items:center;gap:9px;padding:11px;border-bottom:1px solid var(--line)}.tracked-iddaa-logo{width:42px;height:34px;object-fit:contain;background:#fff;border-radius:5px;padding:4px}.tracked-picks-heading>div{flex:1;min-width:0}.tracked-picks-heading b{display:block;font-size:13px}.tracked-picks-heading small{display:block;color:var(--mut);font-size:10px}.tracked-count{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:2px 8px;font-size:11px}.tracked-empty{padding:12px;color:var(--mut);font-size:11px}.tracked-pick{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:9px 11px;border-bottom:1px solid var(--line)}.tracked-pick:last-child{border-bottom:0}.tracked-pick-teams{min-width:0;font-size:11px;overflow-wrap:anywhere}.tracked-pick-teams small{display:block;color:var(--mut);font-size:10px}.tracked-pick-selection{display:flex;flex-direction:column;align-items:flex-end;font-size:10px;color:var(--mut);gap:2px}.tracked-pick-selection b{color:var(--acc);font-size:13px}.tracked-pick-status{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.tracked-pick-status button{border:0;background:transparent;color:var(--mut);font-size:15px}.pick-countdown{font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:6px;padding:5px 6px;white-space:nowrap}.pick-result{font-size:10px;font-weight:800;white-space:nowrap}.pick-result.good{color:#20c878}.pick-result.bad{color:#ff5b60}.pick-result.pending{color:var(--yel)}.m{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}.iddaa-picker[hidden]{display:none!important}.iddaa-picker:not([hidden]){display:flex!important}.iddaa-picker{position:fixed;inset:0;z-index:200000;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;isolation:isolate}.iddaa-picker-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.76)}.iddaa-picker-panel{position:relative;z-index:1;display:flex;flex-direction:column;width:min(92vw,520px);height:calc(100vh - 16px);max-height:calc(100vh - 16px);min-height:0;box-sizing:border-box;overflow:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:0;box-shadow:0 12px 40px rgba(0,0,0,.38)}@supports(height:100dvh){.iddaa-picker-panel{height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}}#iddaaPickerBody{width:100%;height:100%;flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:0;padding:11px 10px calc(9px + env(safe-area-inset-bottom));box-sizing:border-box}.odds-picker-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:2px 3px 10px}.odds-picker-head>div{min-width:0}.odds-picker-head b{display:block;font-size:14px;overflow-wrap:anywhere}.odds-picker-head small{color:var(--mut);font-size:11px}.iddaa-picker-tabs{display:flex;flex:none;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}.iddaa-picker-tabs::-webkit-scrollbar{display:none}.iddaa-picker-tab{flex:none;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--mut);padding:8px 13px;font:inherit;font-size:11px;font-weight:800;white-space:nowrap}.iddaa-picker-tab.active{background:var(--acc);border-color:var(--acc);color:#fff}.iddaa-picker-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 1px 12px}.iddaa-picker-market{padding:11px;background:var(--card);border:1px solid var(--line);border-radius:12px}.iddaa-picker-market h4{margin:0 0 8px;font-size:12px;line-height:1.35}.iddaa-picker-market small{display:block;color:var(--mut);font-size:10px;margin:-3px 0 8px}.iddaa-picker-outcomes{display:flex;flex-wrap:wrap;gap:6px}.iddaa-picker-outcome{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt);font-size:11px;font-weight:750}.iddaa-picker-outcome.trackable{border-color:var(--acc);color:var(--acc)}.iddaa-picker-status{font-size:10px;color:var(--mut);padding:4px 3px 9px}.iddaa-picker-empty{padding:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--mut)}.odds-picker-foot{flex:none;margin:0;padding:8px 4px 2px;font-size:10px;color:var(--mut);border-top:1px solid var(--line)}@media(min-width:700px){.iddaa-picker{padding:16px}.iddaa-picker-panel{width:min(520px,92vw);height:calc(100vh - 32px);min-height:0;max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:20px}@supports(height:100dvh){.iddaa-picker-panel{height:calc(100dvh - 32px);max-height:calc(100dvh - 32px)}}}
-@media(max-width:390px){.tracked-pick{grid-template-columns:minmax(0,1fr) auto;}.tracked-pick-status{grid-column:1/-1;flex-direction:row;justify-content:space-between}.preview-player{font-size:10px}.preview-card,.preview-summary-card{padding:7px}}
+@media(max-width:390px){.tracked-pick{grid-template-columns:minmax(0,1fr) auto;}.tracked-pick-status{grid-column:1/-1;flex-direction:row;justify-content:space-between}}
 /* Kadro sahası daima dikey/portre: 68 birim genişlik, 105 birim uzunluk. */
 #iddaaPicker:not([hidden]){position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-height:100vh!important;max-height:100vh!important;padding:0!important;margin:0!important;display:flex!important;align-items:stretch!important;justify-content:stretch!important;overflow:hidden!important;z-index:2147483647!important;}
 #iddaaPicker .iddaa-picker-panel{position:relative!important;display:flex!important;flex:1 1 0%!important;flex-direction:column!important;width:100%!important;max-width:none!important;height:100%!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;overflow:hidden!important;}
@@ -242,8 +235,6 @@ body.drawer-open{overflow:hidden}
 /* === SkorHane reference-only team, league, player and match layouts === */
 .team-reference-tabs,.player-reference-tabs{display:flex;gap:18px;overflow-x:auto;white-space:nowrap;border-radius:0;background:#111713;padding:0 10px;scrollbar-width:none}.team-reference-tabs>div,.player-reference-tabs>div{flex:none;padding:14px 3px 11px;font-size:12px}.team-reference-tabs>div.on,.player-reference-tabs>div.on{border-bottom:3px solid #2fc45c;color:#fff}
 .reference-segment{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#202824;border:1px solid #303a33;border-radius:24px}.reference-segment button{border:0;border-radius:20px;background:transparent;color:#aeb8b0;padding:9px 12px;font:700 12px system-ui}.reference-segment button.on{background:#3b8753;color:#fff;box-shadow:0 1px 5px #0005}
-.match-reference-scoreflow{background:#111814;border:1px solid #29362d;border-radius:17px;padding:13px;margin:0 0 12px}.match-flow-side{display:flex;flex-direction:column;gap:5px}.match-flow-team{display:flex;align-items:center;gap:7px;min-width:0}.match-flow-team img{width:19px;height:19px;object-fit:contain}.match-flow-team b{font-size:12px}.match-flow-side.away .match-flow-team{justify-content:flex-start}.match-flow-lane{height:23px;position:relative;margin:0 4px}.match-flow-axis{height:36px;position:relative;margin:0;background:linear-gradient(90deg,#285a36,#3c8551);border-radius:7px;overflow:visible}.match-flow-tick{font-size:9px;padding:4px 0;color:#deeee0}.match-flow-tick i{background:#a6d6aa55}.match-time-marker{position:absolute;top:3px;transform:translateX(-50%);z-index:2;font-size:10px;line-height:1;filter:none}.match-flow-lane .match-time-marker{top:5px}.match-time-marker.card{font-size:9px;top:5px}.match-time-marker.sub{font-size:9px;top:5px}.match-flow-key{padding-top:9px;font-size:9px}
-@media(max-width:430px){.match-flow-tick{font-size:8px}.match-flow-lane{height:20px}.match-flow-axis{height:33px}}
 .data-lab-hero{margin:12px 12px 10px;padding:17px;border:1px solid #284333;border-radius:16px;background:linear-gradient(145deg,#14271d,#111914);color:#eff8f1}
 .data-lab-kicker{font-size:9px;letter-spacing:1.3px;color:#68e39b;font-weight:900}
 .data-lab-hero h2{font-size:20px;line-height:1.2;margin:8px 0}
@@ -266,34 +257,6 @@ body.drawer-open{overflow:hidden}
 .data-lab-search{display:flex;align-items:center;gap:8px;padding:0 10px;margin-bottom:10px;border:1px solid #2c4032;border-radius:9px;background:#17231b;color:#8eaa97}
 .data-lab-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f2f7f3;padding:10px 0;font-size:11px}
 @media(max-width:370px){.data-lab-grid{grid-template-columns:1fr}.data-lab-full{grid-column:auto}}
-.goal-organization{margin:10px 12px;padding:12px;border:1px solid #334638;border-radius:14px;background:#111a14;color:#eff7f0}
-.goal-organization-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.goal-organization-head span{display:block;color:#73dd9b;font-size:8px;font-weight:900;letter-spacing:1.2px}
-.goal-organization-head b{display:block;font-size:14px;margin-top:3px}
-.goal-organization-head>small{color:#8ea294;font-size:9px}
-.goal-organization-picks{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
-.goal-organization-picks button{flex:0 0 auto;display:grid;gap:2px;min-width:74px;padding:7px 9px;border:1px solid #2b3a30;border-radius:9px;background:#18231b;color:#dce9df;text-align:left}
-.goal-organization-picks button.on{border-color:#52c981;background:#1b3525}
-.goal-organization-picks button b{font-size:10px;color:#70e39c}
-.goal-organization-picks button span{font-size:9px;max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.goal-organization-scorer b{font-size:12px}
-.goal-organization-scorer small{display:block;color:#91a397;font-size:9px;margin-top:3px}
-.goal-organization-facts{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
-.goal-organization-facts>div{flex:1;min-width:74px;padding:7px;border:1px solid #29392f;border-radius:8px;background:#17221a}
-.goal-organization-facts small{display:block;color:#8ea294;font-size:8px}
-.goal-organization-facts b{display:block;font-size:11px;color:#f3f7f4;margin-top:3px}
-.goal-shot-pitch{position:relative;margin-top:10px;aspect-ratio:1.55;background:linear-gradient(90deg,#1c5639,#15432e);border:1px solid rgba(255,255,255,.18);border-radius:9px;overflow:hidden}
-.goal-shot-pitch:before{content:"";position:absolute;inset:5%;border:1px solid rgba(255,255,255,.32);border-radius:3px}
-.goal-shot-pitch:after{content:"";position:absolute;left:50%;top:5%;bottom:5%;border-left:1px solid rgba(255,255,255,.28)}
-.goal-shot-pitch small{position:absolute;left:7px;bottom:5px;font-size:8px;color:#d6e7da}
-.goal-shot-marker{position:absolute;z-index:2;width:11px;height:11px;border-radius:50%;background:#ffe07a;border:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 0 0 5px rgba(255,224,122,.2)}
-.goal-organization-subhead{font-size:10px;font-weight:900;margin:12px 0 7px;color:#b9e6c7}
-.goal-organization-chain{display:grid;gap:5px}
-.goal-chain-step{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 7px;padding:7px;background:#17231a;border:1px solid #2a3a30;border-radius:8px}
-.goal-chain-step>span{grid-row:span 2;display:grid;place-items:center;border-radius:50%;width:20px;height:20px;background:#244b32;color:#a6e9bb;font-size:9px;font-weight:900}
-.goal-chain-step b{font-size:10px}
-.goal-chain-step small{font-size:8px;color:#9bad9f}
-.goal-organization-note{padding:9px;border-radius:8px;background:#18231c;color:#9fb0a3;font-size:9px;line-height:1.5}
 .compare-data-note{margin:10px 0;padding:9px 11px;border-radius:9px;background:rgba(128,145,164,.07);color:var(--mut);font-size:11px;line-height:1.5}
 .compare-metric-row b small,.sk-ai-compare-table td small{display:block;color:var(--mut);font-size:9px;font-weight:500;margin-top:3px}
 .sk-ai-compare-table td{vertical-align:middle}
@@ -345,12 +308,11 @@ body.drawer-open{overflow:hidden}
 .iddaa-open-btn img{display:block!important;width:100%!important;height:100%!important;object-fit:contain!important;pointer-events:none!important}
 .iddaa-open-btn:active{transform:scale(.94);background:var(--bg)!important}
 /* Eski maç kadrosu sahası: 780px ile 1000px arasında, ekran genişliğine göre uzun portre saha. */
-@supports(height:100dvh){}
+
 </style>
 <style id="skorhane-final-vertical-pitch">
 /* Preserve the former long pitch height while keeping goals at top/bottom. */
 .iddaa-open-btn{position:relative!important;z-index:20!important;pointer-events:auto!important;touch-action:manipulation!important;min-width:40px!important;min-height:40px!important;width:40px!important;height:40px!important;}
-@supports(height:100dvh){}
 </style>
 <style id="skorhane-final-own-half-portrait-pitch">
 /* Portrait pitch: home keeper at the top goal, away keeper at the bottom goal. */
@@ -367,28 +329,18 @@ body.drawer-open{overflow:hidden}
 :root{--ref-green:#20c45a;--ref-green-dim:#123a25;--ref-panel:#111713;--ref-panel-2:#171e19;--ref-line:#28352c}
 .team-reference-tabs,.player-reference-tabs{display:flex;overflow-x:auto;white-space:nowrap;gap:4px;scrollbar-width:none;padding:5px 0 9px;margin-bottom:9px}.team-reference-tabs>div,.player-reference-tabs>div{flex:0 0 auto;padding:10px 12px;border-radius:10px;background:#171e19;color:#aeb9b0;font-size:12px;font-weight:750}.team-reference-tabs>div.on,.player-reference-tabs>div.on{background:var(--ref-green-dim);color:#6bf08a;box-shadow:inset 0 -2px var(--ref-green)}
 .team-leader-filter{display:flex;overflow-x:auto;gap:7px;padding:5px 0 11px;scrollbar-width:none}.team-leader-filter button{flex:0 0 auto;border:1px solid #2c3930;background:#18211b;color:#c1cfc4;border-radius:18px;padding:8px 12px;font-weight:750;font-size:11px}.team-leader-filter button.on{background:#174629;color:#80f39a;border-color:#247641}
-.match-reference-scoreflow,.match-reference-events{background:#111814;border:1px solid #29362d;border-radius:17px;padding:13px;margin:0 0 12px}.match-flow-tick{position:absolute;top:0;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:#d3ead8;font-size:9px;padding:6px 0}.match-flow-tick i{display:block;width:1px;height:100%;position:absolute;top:0;background:#a0d5aa44}.match-time-marker{position:absolute;top:-15px;transform:translateX(-50%);z-index:2;font-size:14px;filter:drop-shadow(0 1px 2px #000)}.match-time-marker.card{top:20px}.match-time-marker.sub{top:1px}.match-flow-key{display:flex;gap:14px;flex-wrap:wrap;color:#91a095;font-size:9px;padding-top:9px}
+.match-reference-events{background:#111814;border:1px solid #29362d;border-radius:17px;padding:13px;margin:0 0 12px}
 </style>
 
 <style id="skorhane-scout-pressure-stat-fixes-20261206">
-.match-pressure-axis{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0;margin-top:2px;padding:0 1px;color:var(--mut);font-size:9px;line-height:14px;font-variant-numeric:tabular-nums}
-.match-pressure-axis span{text-align:center;white-space:nowrap}
-.match-pressure-axis span:first-child{text-align:left}
-.match-pressure-axis span:last-child{text-align:right}
 </style>
 <style id="skorhane-match-scout-fixes-20261206">
 .scout-shortcut-icon{width:22px;height:22px;display:block}
 .own-goal-tag{display:inline-block;margin-left:6px;color:#ff5e5e;font-size:10px;font-weight:900;letter-spacing:.04em;white-space:nowrap}
-.goal-organization-back{display:inline-flex;align-items:center;margin:0 0 10px;padding:8px 11px;border:1px solid #33473a;border-radius:9px;background:#18251d;color:#d9e8dc;font:inherit;font-size:11px;font-weight:800}
-.sh-event-ball-own{filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
 .stat-no-data button{display:inline-flex;margin-top:10px;padding:8px 12px;border:1px solid #3e694d;border-radius:8px;background:#1b3022;color:#e5f3e9;font:inherit;font-size:11px;font-weight:800}
 .data-lab-grid .data-lab-full{grid-column:1/-1}
 </style>
 <style id="skorhane-match-scout-progress-20261206">
-.match-pressure-axis{display:grid!important;grid-template-columns:repeat(9,minmax(0,1fr));align-items:center;gap:0;min-height:20px;margin-top:5px;overflow:visible}
-.match-pressure-axis span{display:block;text-align:center;white-space:nowrap;writing-mode:horizontal-tb;transform:none;font-size:10px;font-weight:750;line-height:16px;font-variant-numeric:tabular-nums;letter-spacing:-.3px;padding:0 1px;color:var(--muted,#9aa99d)}
-.match-pressure-svg .pressure-line{stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
-@media(max-width:390px){.match-pressure-axis span{font-size:9px;letter-spacing:-.4px}}
 </style><style id="skorhane-tm-profile-search-compare-20261130">
 /* Wide, readable comparison layout */
 .sk-compare-dialog{width:min(94vw,920px)!important;max-width:920px!important;min-width:0;max-height:92vh!important;padding:18px!important}
@@ -419,7 +371,6 @@ body.drawer-open{overflow:hidden}
 #shBody .ds-kr>b{min-width:44px;color:var(--pro-strong);font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 </style>
 <style id="skorhane-unified-lineup-marker-size">
-@media(min-width:421px){}
 </style>
 
 
@@ -485,22 +436,14 @@ header{backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate
 <style id="skorhane-pitch-v2">
 </style>
 <style id="skorhane-mp2">
-.mp2{padding:4px 12px 24px}.mp2-hero{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;margin:8px 0 14px;padding:14px;border-radius:20px;background:linear-gradient(150deg,#16251c,#0e1812);border:1px solid #2a4132}
-.mp2-photo{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:50% 16%;background:#22352a;border:2px solid #3b6b4c}.mp2-avatar{display:grid;place-items:center;font-weight:800;font-size:24px}
-.mp2-id h2{margin:0;font-size:18px;line-height:1.15}.mp2-team{color:var(--mut);font-size:12.5px;margin-top:3px}.mp2-note{display:block;color:var(--mut);font-size:10.5px;margin-top:3px}
-.mp2-ring{--c:#f4c542;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),#ffffff1a 0)}.mp2-ring span{width:46px;height:46px;border-radius:50%;background:#0e1812;display:grid;place-items:center;font-weight:800;font-size:16px}
-.mp2-ring.rating-green{--c:#08b83e}.mp2-ring.rating-blue{--c:#08acc7}.mp2-ring.rating-orange{--c:#f28c28}.mp2-ring.rating-red{--c:#e53935}
-.mp2-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px;margin-bottom:14px}.mp2-tile{background:#ffffff0a;border-radius:14px;padding:12px 6px;text-align:center}.mp2-tile b{display:block;font-size:22px;line-height:1}.mp2-tile small{display:block;margin-top:6px;color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
-.mp2-sec{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#ffffff08}.mp2-sec.gk{border:1px solid #2e9d6366;background:#2e9d6312}.mp2-sec h4{margin:0 0 6px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
-.mp2-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #ffffff0f;font-size:13.5px;position:relative;flex-wrap:wrap}.mp2-row:first-of-type{border-top:0}.mp2-row b{font-weight:700}.mp2-row i{flex-basis:100%;height:4px;border-radius:2px;background:#ffffff14;position:relative;overflow:hidden}.mp2-row i:after{content:"";position:absolute;inset:0;width:var(--w);background:#2e9d63;border-radius:2px}
 </style>
 <style id="skorhane-kadro-v3">
 </style>
-<style>.mp2-link{cursor:pointer}.mp2-open{display:inline-block;margin-top:6px;color:#f4c542;font-weight:600;font-size:12px}</style><style>@keyframes skshim{to{background-position:-200% 0}}.team-retry{margin-top:12px;padding:10px 18px;border-radius:12px;border:0;background:#1f6340;color:#fff;font-weight:600}</style><style id="skorhane-teamstats-v2">.tsd{background:#8ea297}
+<style></style><style>@keyframes skshim{to{background-position:-200% 0}}.team-retry{margin-top:12px;padding:10px 18px;border-radius:12px;border:0;background:#1f6340;color:#fff;font-weight:600}</style><style id="skorhane-teamstats-v2">.tsd{background:#8ea297}
 </style>
 <style id="skorhane-league-v2">
 </style>
-<style>.mp2-shot-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.mp2-shot-kpi div{background:#0a120d;border-radius:12px;padding:9px 4px;text-align:center}.mp2-shot-kpi b{display:block;font-size:18px;color:#fff}.mp2-shot-kpi small{font-size:10px;color:#8ea297}.mp2-shot{display:flex;align-items:center;gap:9px;padding:8px 2px;border-top:1px solid #ffffff10;font-size:13px;color:#d7e4db}.mp2-shot span{width:32px;color:#8ea297}.mp2-shot i{width:9px;height:9px;border-radius:50%}.mp2-shot b{flex:1;font-weight:600}.mp2-shot em{font-style:normal;color:#a9baaf;font-size:12px}</style><style id="skorhane-loading">
+<style></style><style id="skorhane-loading">
 .sk-dots{display:inline-flex;gap:6px;align-items:center;height:14px}.sk-dots i{width:9px;height:9px;border-radius:50%;background:#3fd37f;animation:skdot 1.1s infinite ease-in-out both}.sk-dots i:nth-child(2){animation-delay:.16s}.sk-dots i:nth-child(3){animation-delay:.32s}
 @keyframes skdot{0%,80%,100%{transform:scale(.45);opacity:.35}40%{transform:scale(1);opacity:1}}
 .empty.is-loading{display:flex;flex-direction:column;align-items:center;gap:14px;padding:34px 16px}.empty.is-loading .sk-dots{order:-1}
@@ -3258,18 +3201,6 @@ function matchEventCardKind(e){
   if(/yellow|sarı|sari/.test(text))return 'yellow';
   return '';
 }
-function evIcon(e){
-  const detail=String(e&&e.detail||'').toLowerCase(),rawType=String(e&&(e.type||e.event_type)||'').toLowerCase();
-  const own=!!(e&&(e.is_own_goal===true||e.own_goal===true||e.is_own_goal===1||e.own_goal===1))||/own goal|own-goal|own_goal|kendi kalesine gol/.test([detail,e&&e.description,e&&e.comments].filter(Boolean).join(' ').toLowerCase());
-  const type=/goal|penalty/.test(rawType+' '+detail)?'goal':/substitution|subst/.test(rawType)?'subst':/yellow|red|card/.test(rawType+' '+detail)?'card':rawType;
-  if(type==='goal'&&/miss|saved|not scored|disallow|cancel|ruled out|no goal/.test(detail))return `<svg class="sh-event-svg sh-event-ball sh-event-ball-missed" viewBox="0 0 24 24" aria-label="Gol olmadı"><circle cx="12" cy="12" r="9" fill="#fff" stroke="#d9e3dc" stroke-width="1.2" opacity=".55"/><path d="M7 7l10 10M17 7 7 17" stroke="#e53935" stroke-width="2.4" stroke-linecap="round"/></svg>`;
-  if(type==='goal'&&own)return `<svg class="sh-event-svg sh-event-ball sh-event-ball-own" viewBox="0 0 24 24" aria-label="Kendi kalesine gol"><circle cx="12" cy="12" r="9" fill="#e53935" stroke="#ffb4b4" stroke-width="1.2"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3zM12 7l-2-2M15.2 9.3l3.8-1M14 13.1l2.4 3.1M10 13.1l-2.4 3.1M8.8 9.3 5 8.3" fill="none" stroke="#7d1111" stroke-width="1.25" stroke-linejoin="round"/></svg>`;
-  if(type==='goal')return `<svg class="sh-event-svg sh-event-ball" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#fff" stroke="#d9e3dc" stroke-width="1.2"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3zM12 7l-2-2M15.2 9.3l3.8-1M14 13.1l2.4 3.1M10 13.1l-2.4 3.1M8.8 9.3 5 8.3" fill="#263b2c" stroke="#263b2c" stroke-width="1.1" stroke-linejoin="round"/><path d="m12 7 3.2 2.3-1.2 3.8h-4L8.8 9.3z" fill="#263b2c"/></svg>`;
-  if(type==='card'){const kind=matchEventCardKind(e),red=kind==='red'||kind==='second-yellow',yellow=kind==='yellow';return `<span class="sh-event-card ${red?'red':yellow?'yellow':'unknown'}" aria-label="${kind==='second-yellow'?'İkinci sarı kart':red?'Kırmızı kart':yellow?'Sarı kart':'Kart'}"></span>`;}
-  if(type==='subst')return `<svg class="sh-event-svg sh-event-sub" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14l-3-3m3 3-3 3M20 17H6l3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  if(type==='var')return `<svg class="sh-event-svg sh-event-var" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8m-4-3v3M10 9l5 2.5-5 2.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
-  return '<span class="sh-event-dot"></span>';
-}
 
 
 
@@ -3880,14 +3811,6 @@ function roleCoord(pos,index,count){
   if(group<0)return {x:50,y:50};
   const fallbackY=group===0?5:group===1?18:group===2?31:43;
   return {x:(index+1)/(count+1)*100,y:fallbackY};
-}
-function matchRatingClass(value){
-  if(value==null||value===''||!Number.isFinite(Number(value)))return 'unavailable';
-  const n=Number(value);
-  if(n<6)return 'rating-red';
-  if(n<7)return 'rating-orange';
-  if(n<=8)return 'rating-green';
-  return 'rating-blue';
 }
 function pitchPlayerMetricNumber(row,wanted){
   const aliases=new Set((wanted||[]).map(x=>String(x).toLowerCase().replace(/[^a-z0-9]+/g,'')));
@@ -5249,11 +5172,6 @@ function matchShootoutScore(m){
   const r=String(m&&m.league&&m.league.round||'').match(/^(.+?)\s+(?:wins?|won|advances?)\s+(\d+)\s*-\s*(\d+)\s+on\s+penalties/i);if(!r)return null;
   const h=pitchSameSide(r[1],m.teams&&m.teams.home&&m.teams.home.name||''),a=pitchSameSide(r[1],m.teams&&m.teams.away&&m.teams.away.name||'');if(h===a)return null;
   return h?{home:Number(r[2]),away:Number(r[3])}:{home:Number(r[3]),away:Number(r[2])};
-}
-function matchHeaderLeagueLine(m){
-  const code=matchLeagueCode(m),t=lgT(m.league)||{name:''},name=MATCH_SPONSOR_NAMES[code]||t.name||'';
-  const round=matchRoundLabel(m.league&&m.league.round);
-  return (name+(round?' • '+round:'')).toLocaleUpperCase('tr-TR');
 }
 function matchHalfTimeScore(m){
   const tl=matchGoalScoreTimeline(m);if(!tl||!tl.events)return null;
@@ -7519,8 +7437,8 @@ Object.assign(UI_EN,{'Maç Sonu':'Full time','Devre Arası':'Half-time','Normal 
 'Bu maç için oran açıklanmadı':'No odds published for this match','Maç önü oranı kaydı yok':'No pre-match odds on record','Bu maçın maç önü oranları kaynakta bulunamadı.':'The source has no pre-match odds for this match.','Oranlar açıklandığında burada görünecek.':'Odds will appear here once they are published.','Oranlar şu anda alınamadı':'The odds could not be loaded right now','Oran kaynağı yanıt vermedi. Biraz sonra yeniden deneyebilirsiniz.':'The odds source did not respond. Please try again shortly.','İddaa futbol bülteni':'İddaa football bulletin','Oran türü':'Odds type','Seçtiklerim':'My picks','Seçenekler':'Selections','Maç Sonucu':'Match result','Handikap':'Handicap','Asya Handikabı':'Asian handicap','Kombo':'Combo','Skor':'Score','Devre':'Half','Kart':'Cards','Oranlardan hesaplanan olasılık':'Probability implied by the odds','Çifte Şans':'Double chance','Beraberlik dışında':'Either team to win','Beraberlikte İade':'Draw no bet','Toplam Gol':'Total goals','Toplam Korner':'Total corners','Toplam Kart':'Total cards','Karşılıklı Gol':'Both teams to score','Çizgi':'Line',
 'Genel Tablo':'Overall record','Attığı gol':'Goals scored','Gol yemediği maç':'Clean sheets','Maç başına gol':'Goals per match','İki takım da gol attı':'Both teams scored','3 ve üzeri gol':'3 or more goals','Sıradaki Karşılaşma':'Next meeting','Karşılaşmalar':'Meetings','Saha':'Venue','sahasında':'at home','Tüm Zamanlar':'All time','Turnuva':'Competition','Geçmiş karşılaşma kaydı yok':'No previous meetings on record','Geçmiş maçlar şu anda alınamadı':'Previous meetings could not be loaded right now','Geçmiş maçların skor listesi kaynakta bulunmuyor.':'The source has no list of previous results.','Kaynaklarımızda bu iki takımın önceki maçı bulunamadı. Bu, daha önce hiç karşılaşmadıkları anlamına gelmez.':'Our sources have no previous match between these two teams. That does not mean they have never met.','Tüm zamanlar özeti aranıyor…':'Looking for the all-time record…','Hazırlık maçları dahil':'Including friendlies','Bu sayılar yukarıdaki maç listesine eklenmez.':'These numbers are not added to the match list above.',
 'Organizasyon':'Competition','Tarih ve saat':'Date and time','Stadyum':'Stadium','Şehir':'City','Hakem':'Referee','Hakem profilini aç':'Open referee profile','Seyirci':'Attendance','Türkiye’de yayın':'Broadcast in Türkiye','Sezonun yayın hakkı sahibi. Maçın kanalı için yayın akışına bakın.':'Rights holder for the season. Check the TV guide for this match’s channel.','Başlama saati henüz açıklanmadı':'Kick-off time not announced yet','Teknik Direktörler':'Head coaches',
-'Sıradaki Yerleri':'League positions','Canlı Sıralama':'Live standings','Puanlar eşit':'Level on points','Maç şu anki skorla biterse sıralama böyle olur. Tablo gol oldukça yenilenir.':'This is how the table would look if the match ended with the current score. It updates with every goal.','Puan durumu alınamadı':'The standings could not be loaded','Puan tablosu yok':'No standings','Avrupa Ligi':'Europa League','Konferans Ligi':'Conference League','Sağ Ofansif Orta Saha':'Right attacking midfielder','Sol Ofansif Orta Saha':'Left attacking midfielder','Bu organizasyonda puan tablosu ya da tamamlanmış eleme turu bulunmuyor.':'This competition has no standings or completed knock-out round.'});
-UI_EN_RE.unshift([/^İY (\d+-\d+)$/,'HT $1'],[/^([\d,]+) sn$/,'$1 s'],[/^([\d,]+) m\/sn$/,'$1 m/s'],[/^([\d,]+) km\/sa$/,'$1 km/h'],[/^(\d+)\. dakika$/,'Minute $1'],[/^(\d+)\. dakika, uzatma (\d+)$/,'Minute $1+$2'],[/^(\d+)–(\d+)\. dakika$/,'Minutes $1–$2'],[/^1 (?:kilit pas)$/,'1 key pass'],[/^(\d+) kilit pas$/,'$1 key passes'],[/^1 şut$/,'1 shot'],[/^(\d+) şut$/,'$1 shots'],[/^1 kurtarış$/,'1 save'],[/^(\d+) kurtarış$/,'$1 saves'],[/^1 çalım$/,'1 dribble'],[/^(\d+) çalım$/,'$1 dribbles'],[/^1 top kapma$/,'1 tackle'],[/^(\d+) top kapma$/,'$1 tackles'],[/^1 top çalma$/,'1 interception'],[/^(\d+) top çalma$/,'$1 interceptions'],[/^1 uzaklaştırma$/,'1 clearance'],[/^(\d+) uzaklaştırma$/,'$1 clearances'],[/^1 top kazanma$/,'1 recovery'],[/^(\d+) top kazanma$/,'$1 recoveries'],[/^Son (\d+) maçtan$/,'From the last $1 matches'],[/^(\d+) maçtan$/,'from $1 matches'],[/^([\d.]+) topla aksiyon$/,'$1 actions on the ball'],[/^Tümünü göster \((\d+)\)$/,'Show all ($1)'],[/^En az (\d+) paslaşma$/,'At least $1 passes'],[/^(\d+) paslaşma$/,'$1 passes'],[/^(\d{4}) yılından beri$/,'since $1'],[/^Son (\d+) maçın kazananı$/,'Winners of the last $1 matches'],[/^(\d+) puan fark$/,'$1-point gap'],[/^(-?\d+) puan$/,'$1 pts'],[/^(\d+) numara$/,'No. $1'],[/^(\d\d:\d\d) \(Türkiye saati\)$/,'$1 (Turkish time)'],[/^(\d+) dk sonra$/,'in $1 min'],[/^(\d+) sa sonra$/,'in $1 h'],[/^(\d+) sa (\d+) dk sonra$/,'in $1 h $2 min'],[/^Golden sonra skor (\d+-\d+)$/,'Score after the goal: $1'],[/^(\d+) ve (\d+) maç$/,'$1 and $2 matches'],[/^Turnuvalara göre \((\d+)\)$/,'By competition ($1)']);
+'Sıradaki Yerleri':'League positions','Canlı Sıralama':'Live standings','Puanlar eşit':'Level on points','Maç şu anki skorla biterse sıralama böyle olur. Tablo gol oldukça yenilenir.':'This is how the table would look if the match ended with the current score. It updates with every goal.','Puan durumu alınamadı':'The standings could not be loaded','Puan tablosu yok':'No standings','10 Numara':'Attacking midfielder','Avrupa Ligi':'Europa League','Konferans Ligi':'Conference League','Sağ Ofansif Orta Saha':'Right attacking midfielder','Sol Ofansif Orta Saha':'Left attacking midfielder','Bu organizasyonda puan tablosu ya da tamamlanmış eleme turu bulunmuyor.':'This competition has no standings or completed knock-out round.'});
+UI_EN_RE.unshift([/^İY (\d+-\d+)$/,'HT $1'],[/^([\d,]+) sn$/,'$1 s'],[/^([\d,]+) m\/sn$/,'$1 m/s'],[/^([\d,]+) km\/sa$/,'$1 km/h'],[/^([\d,]+) (km|m|xG|xGOT)$/,'$1 $2'],[/^(\d+)\. dakika$/,'Minute $1'],[/^(\d+)\. dakika, uzatma (\d+)$/,'Minute $1+$2'],[/^(\d+)–(\d+)\. dakika$/,'Minutes $1–$2'],[/^1 (?:kilit pas)$/,'1 key pass'],[/^(\d+) kilit pas$/,'$1 key passes'],[/^1 şut$/,'1 shot'],[/^(\d+) şut$/,'$1 shots'],[/^1 kurtarış$/,'1 save'],[/^(\d+) kurtarış$/,'$1 saves'],[/^1 çalım$/,'1 dribble'],[/^(\d+) çalım$/,'$1 dribbles'],[/^1 top kapma$/,'1 tackle'],[/^(\d+) top kapma$/,'$1 tackles'],[/^1 top çalma$/,'1 interception'],[/^(\d+) top çalma$/,'$1 interceptions'],[/^1 uzaklaştırma$/,'1 clearance'],[/^(\d+) uzaklaştırma$/,'$1 clearances'],[/^1 top kazanma$/,'1 recovery'],[/^(\d+) top kazanma$/,'$1 recoveries'],[/^Son (\d+) maçtan$/,'From the last $1 matches'],[/^(\d+) maçtan$/,'from $1 matches'],[/^([\d.]+) topla aksiyon$/,'$1 actions on the ball'],[/^Tümünü göster \((\d+)\)$/,'Show all ($1)'],[/^En az (\d+) paslaşma$/,'At least $1 passes'],[/^(\d+) paslaşma$/,'$1 passes'],[/^(\d{4}) yılından beri$/,'since $1'],[/^Son (\d+) maçın kazananı$/,'Winners of the last $1 matches'],[/^(\d+) puan fark$/,'$1-point gap'],[/^(-?\d+) puan$/,'$1 pts'],[/^(\d+) numara$/,'No. $1'],[/^(\d\d:\d\d) \(Türkiye saati\)$/,'$1 (Turkish time)'],[/^(\d+) dk sonra$/,'in $1 min'],[/^(\d+) sa sonra$/,'in $1 h'],[/^(\d+) sa (\d+) dk sonra$/,'in $1 h $2 min'],[/^Golden sonra skor (\d+-\d+)$/,'Score after the goal: $1'],[/^(\d+) ve (\d+) maç$/,'$1 and $2 matches'],[/^Turnuvalara göre \((\d+)\)$/,'By competition ($1)']);
 UI_EN_LONG.push([/^Gol · (.+)$/,m=>'Goal · '+m[1].split(' · ').map(enText).join(' · ')],[/^(\d+(?:\+\d+)?') (Gol|[^·]+?) · (.+)$/,m=>m[1]+' '+(m[2]==='Gol'?'Goal':enText(m[2]))+' · '+m[3]],[/^(\d+(?:\+\d+)?') · (.+) baskılı$/,m=>m[1]+' · '+m[2]+' on top'],[/^Teknik direktör: (.+)$/,m=>'Head coach: '+m[1]],[/^Dakika dakika baskı: üstte (.+), altta (.+)$/,m=>'Pressure by minute: '+m[1]+' above, '+m[2]+' below'],[/^Gol organizasyonunu aç: (.+)$/,m=>'Open goal details: '+m[1]],
 [/^Maç başı (sarı kart|kırmızı kart|penaltı|faul) ([\d,]+)(?:, lig ortalaması ([\d,]+))?(?:, (\d+) maçtan)?$/,m=>({'sarı kart':'Yellow cards','kırmızı kart':'Red cards','penaltı':'Penalties','faul':'Fouls'})[m[1]]+' per match '+m[2].replace(',','.')+(m[3]?', league average '+m[3].replace(',','.'):'')+(m[4]?', from '+m[4]+' matches':'')],[/^Beklenen dönüş (.+)$/,m=>'Expected back '+EN_MON(m[1])],[/^(Galibiyet|Beraberlik|Mağlubiyet) (\d+-\d+), (.+)$/,m=>({Galibiyet:'Win',Beraberlik:'Draw','Mağlubiyet':'Loss'})[m[1]]+' '+m[2]+', '+m[3]],[/^(.+), puan (\d+(?:,\d+)?)$/,m=>m[1]+', rating '+m[2].replace(',','.')],[/^(.+) ısı haritası$/,m=>m[1]+' heat map'],[/^Biriken gol beklentisi: (.+) (\d+,\d+), (.+) (\d+,\d+)$/,m=>'Cumulative xG: '+m[1]+' '+m[2].replace(',','.')+', '+m[3]+' '+m[4].replace(',','.')],
 [/^Adı sığmayan: (.+)$/,m=>'No room for the name: '+m[1]],[/^(.+) \(K\.K\.\)$/,m=>m[1]+' (OG)'],[/^Yalnız (.+) gösteriliyor$/,m=>'Showing only '+m[1]],[/^İlk oyuncu değişikliğine kadar \((\d+)\. dakika\) ortalama yerler\. Oyuncuya dokununca yalnız onun pasları görünür\.$/,m=>'Average positions up to the first substitution (minute '+m[1]+'). Tap a player to see only their passes.'],[/^(.+) çizilemedi$/,m=>enText(m[1])+' could not be drawn'],[/^Tahminî kadro \((.+)\)$/,m=>'Predicted line-up ('+m[1]+')'],[/^Yerine giren: (.+)$/,m=>'Replaced by: '+m[1]],[/^Yerine girdiği: (.+)$/,m=>'Came on for: '+m[1]],[/^Asist: (.+)$/,m=>'Assist: '+m[1]],[/^Golü atan: (.+)$/,m=>'Scored by: '+m[1]],
@@ -12655,22 +12573,7 @@ document.addEventListener('click',e=>{
 
 <style id="skorhane-reference-layout-final-overrides">
 /* Keep the match timeline compact and split strictly by home/away side. */
-#shBody .match-reference-scoreflow{display:flex;flex-direction:column;gap:0;overflow:hidden}
-#shBody .match-flow-side{display:flex;flex-direction:column;gap:3px;min-width:0}
-#shBody .match-flow-side.home .match-flow-team{order:0}
-#shBody .match-flow-side.home .match-flow-lane{order:1}
-#shBody .match-flow-side.away .match-flow-lane{order:0}
-#shBody .match-flow-side.away .match-flow-team{order:1}
-#shBody .match-flow-lane{height:20px;min-height:20px;position:relative;margin:0 3px}
-#shBody .match-flow-axis{height:32px;position:relative;margin:0 0 2px;background:linear-gradient(90deg,#285a36,#3c8551);border-radius:7px;overflow:visible}
-#shBody .match-flow-tick{position:absolute;top:0;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#e1eee2;font-size:8px;padding:0}
-#shBody .match-flow-tick i{position:absolute;top:0;bottom:0;left:50%;height:100%;width:1px;background:#a6d6aa55}
-#shBody .match-flow-tick b{position:relative;z-index:1;background:#3c8551;padding:2px 3px;font-size:8px;font-weight:600}
-#shBody .match-time-marker{top:2px!important;transform:translateX(-50%);font-size:8px!important;line-height:1!important;filter:none!important;white-space:nowrap}
-#shBody .match-flow-lane .match-time-marker.card,#shBody .match-flow-lane .match-time-marker.sub{top:2px!important;font-size:8px!important}
-#shBody .match-time-marker small{font-size:6px!important}
-#shBody .match-flow-key{display:flex;gap:10px;flex-wrap:wrap;color:#91a095;font-size:8px;padding-top:7px}
-#shBody .match-flow-key span{font-size:8px}
+
 </style>
 
 
@@ -12687,7 +12590,7 @@ document.addEventListener('click',e=>{
 /* Player match score and stat tiles */
 
 /* Realistic event symbols, no emoji glyph rendering differences. */
-.match-time-marker{display:flex;align-items:center;justify-content:center;width:15px;height:15px;top:-7px;filter:drop-shadow(0 1px 2px #000)}.match-time-marker.card{top:20px}.match-time-marker.sub{top:1px}.sh-event-svg{display:block;width:16px;height:16px;color:#e9f1eb}.sh-event-ball{width:15px;height:15px}.sh-event-card{display:inline-block;width:9px;height:13px;border-radius:2px;border:1px solid #fff;transform:rotate(8deg);box-shadow:0 1px 2px #0008}.sh-event-card.yellow{background:#f4ce36}.sh-event-card.red{background:#e04445}.sh-event-card.unknown{background:#8b9790}.sh-event-sub{color:#43db70;width:18px;height:18px}.sh-event-var{color:#8bc5ff}.sh-event-dot{width:6px;height:6px;background:#9daea2;border-radius:50%;display:inline-block}.match-flow-key{align-items:center}.match-flow-key span{display:flex;align-items:center;gap:5px}.key-ball{width:10px;height:10px;border:1.5px solid #dcebe0;border-radius:50%;background:#fff;display:inline-block}.key-card{width:7px;height:11px;background:#f2d03d;border:1px solid #fff;border-radius:2px;display:inline-block;transform:rotate(8deg)}.key-sub{font-size:14px;color:#4cde78;font-weight:900}
+
 </style>
 
 <style id="skorhane-green-black-unified-skin">
@@ -12710,7 +12613,6 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 </style>
 
 <style id="skorhane-player-history-polish-20261128">
-@media(max-width:420px){}
 </style>
 
 
@@ -12834,21 +12736,8 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .search-follow-row{display:flex;gap:6px;flex-wrap:wrap}
 .search-follow-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Pressure graph, referee statistics and pre-match absences */
-.match-pressure{margin:10px 0 13px;padding:11px 12px 9px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
-.match-pressure-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.match-pressure-head>b{font-size:13px;font-weight:850;margin:0}
-.match-pressure-head>div{display:flex;gap:9px;flex-wrap:wrap}
-.match-pressure-key{font-size:10px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}
-.match-pressure-key:before{content:"";width:8px;height:8px;border-radius:50%;background:#20bd74}
-.match-pressure-key.away:before{background:#e46b72}
-.match-pressure-svg{display:block;width:100%;height:116px;overflow:visible}
-.match-pressure-svg text{font-size:4.5px;fill:var(--mut);font-variant-numeric:tabular-nums;dominant-baseline:middle}
-.match-pressure-svg .pressure-zero{stroke:var(--mut);stroke-width:.8;opacity:.75}
-.match-pressure-svg .pressure-guide{stroke:var(--line);stroke-width:.5;stroke-dasharray:1.2 2}
-.match-pressure-svg .pressure-area{fill:rgba(36,178,111,.16)}
-.match-pressure-svg .pressure-line{fill:none;stroke:#4fd38c;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.match-pressure-foot,.match-referee-source{display:block;margin-top:5px;color:var(--mut);font-size:10px}
-.match-pressure-empty{padding:14px 4px;color:var(--mut);font-size:11px}
+
+.match-referee-source{display:block;margin-top:5px;color:var(--mut);font-size:10px}
 /* Projected standings and red-card badges */
 .tb tr.live-projected{background:rgba(39,180,111,.10)}
 .live-point-delta{display:inline-block;margin-left:3px;padding:1px 3px;border-radius:4px;background:rgba(37,188,111,.16);color:#40cc83;font-size:11px;vertical-align:middle}
@@ -12863,7 +12752,6 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 @media(max-width:560px){
   .sk-compare-overlay{padding:8px}.sk-compare-dialog{max-height:92vh;padding:11px;border-radius:15px}
   .compare-metric-row{font-size:10px;padding:9px 6px;grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,.9fr)}
-  .match-pressure-svg{height:100px}
   #shBody .search-type-grid{gap:5px;padding:10px 4px}
   #shBody .search-type-btn{height:auto;min-height:50px}
 }
@@ -14164,7 +14052,6 @@ body.light .sk-ai-overlay{background:rgba(22,29,38,.45)}
 
 <style id="skorhane-fixes-20261203">
 #shBody .avt,#shBody .avt .avi{background:transparent!important;box-shadow:none!important}#shBody .avt{border:0!important}#shBody .avt .avi{object-fit:contain}
-@media(max-width:560px){}
 /* home-league-shortcuts intentionally removed from homepage output; skorhane-lineup-sofascore-size-20261202 retained as a regression marker; clamp(920px,230vw,1180px) was superseded by responsive player-marker sizing. */
 </style>
 <style id="skorhane-auth-20261211">
@@ -15343,36 +15230,18 @@ header .logo b{color:var(--pro-brand)!important}
 #shBody .match-tabs div,#shBody .stabs div{padding:13px 12px!important;font-size:13.5px!important;font-weight:600!important;color:var(--pro-muted)!important;border:0!important;border-bottom:2px solid transparent!important;background:transparent!important;border-radius:0!important}
 #shBody .match-tabs div.on,#shBody .stabs div.on{color:var(--pro-strong)!important;border-bottom-color:var(--pro-brand)!important}
 /* Kartlar */
-#shBody [class^="match-reference-"],#shBody .card,#shBody .match-info{background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:var(--pro-radius)!important;box-shadow:none!important}
+#shBody [class^="match-reference-"],#shBody .card{background:var(--pro-surface)!important;border:1px solid var(--pro-line)!important;border-radius:var(--pro-radius)!important;box-shadow:none!important}
 #shBody h3{letter-spacing:-.02em}
-#shBody>section,#shBody .match-reference-events,#shBody .match-reference-scoreflow{margin-left:10px!important;margin-right:10px!important}
+#shBody>section,#shBody .match-reference-events{margin-left:10px!important;margin-right:10px!important}
 /* Olay akışı */
 /* Zaman çizgisi: ince, sakin eksen */
-#shBody .match-flow-axis{height:26px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;border-radius:8px!important}
-#shBody .match-flow-tick{color:var(--pro-muted)!important;font-size:9.5px!important;font-weight:600}
-#shBody .match-flow-tick i{background:var(--pro-line-2)!important}
-#shBody .match-flow-team b{font-size:13px!important;font-weight:700!important}
+
 #shBody{background:transparent!important}
 html body #sheet.sheet{background:var(--pro-bg)!important;background-image:none!important}
-#shBody .match-flow-tick b{background:var(--pro-surface-2)!important;color:var(--pro-muted)!important;border-radius:4px}
 /* İstatistik: iki taraflı çubuk */
-#shBody .statrows{padding:6px 12px 12px!important;margin:12px 10px 0;background:var(--pro-surface);border:1px solid var(--pro-line);border-radius:var(--pro-radius)}
-#shBody .statrow.pro-stat{display:block!important;padding:11px 2px!important;border-bottom:1px solid var(--pro-line)!important}
-#shBody .statrow.pro-stat:last-child{border-bottom:0!important}
-#shBody .pro-stat-top{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;margin-bottom:8px}
-#shBody .pro-stat-top .label{font-size:13px;font-weight:500;color:var(--pro-text-2);text-align:center}
-#shBody .pro-stat-top .stat-home,#shBody .pro-stat-top .stat-away{font-size:14px;font-weight:700;color:var(--pro-text-2)!important;justify-self:start;padding:2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
-#shBody .pro-stat-top .stat-away{justify-self:end}
-#shBody .pro-stat.lead-home .stat-home{background:var(--pro-brand);color:#04140b!important}
-#shBody .pro-stat.lead-away .stat-away{background:#3d8bff;color:var(--pro-strong)!important}
-#shBody .pro-stat-bars{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#shBody .pro-stat-bars i{height:6px;border-radius:99px;background:var(--pro-surface-3);overflow:hidden;display:flex}
-#shBody .pro-stat-bars i.h{justify-content:flex-end}
-#shBody .pro-stat-bars u{display:block;height:100%;border-radius:99px;background:var(--pro-muted-2)}
-#shBody .pro-stat.lead-home .pro-stat-bars i.h u{background:var(--pro-brand)}
-#shBody .pro-stat.lead-away .pro-stat-bars i.a u{background:#3d8bff}
+
 /* Profil başlıkları: tek tasarım dili (takım, oyuncu, lig, kariyer) */
-#sheet #shBody .mp2-hero,#sheet #shBody .data-lab-hero{
+#sheet #shBody .data-lab-hero{
   background:radial-gradient(130% 120% at 0% 0%,rgba(31,193,107,.09) 0%,rgba(31,193,107,0) 55%),var(--pro-surface)!important;
   border:1px solid var(--pro-line)!important;border-radius:18px!important;box-shadow:none!important;color:var(--pro-text)!important}
 /* Tablolar (puan durumu vb.) */
@@ -15740,8 +15609,7 @@ document.addEventListener('click',function(e){var s=e.target.closest&&e.target.c
 
 <style id="sk-lineup-x">
 /* ===== Kadro / diziliş – Denetim 4 (daha büyük fotoğraf, fotoğraf üstünde puan rozeti, okunur isim) ===== */
-@media(min-width:381px){}
-@media(min-width:600px){}
+
 /* ===== Formalı silüet ve oyuncu fotoğrafı (22 Ara, madde 13): beyaz kutu yok; fotoğraf yüklenene kadar ve hiç yoksa takımın forma renginde silüet ===== */
 #shBody .lu-face{position:absolute;inset:0;display:block;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 22%,var(--kt),var(--kb))}
 #shBody .lu-man{position:absolute;inset:0;display:block;width:100%;height:100%;transition:opacity .2s ease;animation:luIn .46s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--i,0)*24ms)}
@@ -15779,8 +15647,8 @@ document.addEventListener('click',function(e){var s=e.target.closest&&e.target.c
 @media (pointer:coarse){
 html .search-type-btn,html .match-iddaa-tab,html .pitch-views>button,html .hub-pill,html .scx-chip,html .search-quick-chip,html .ps2-more,html .reference-segment>button,html .sk-ai-secondary,html .sk-btn,html .drawer-select,html .drawer-primary,html .notif-clear,html .notif-test,html .skh-row>button,html .skh-row>input,html .sk-ai-tools>button,html .skx-len>button,html .kd-tabs>button,html .hub-row,html .hub-chip,html .sk-ai-compare-searchbar>input,html .scx-search>input,html .search,html label>select,html label>input:not([type=checkbox]):not([type=radio]){min-height:44px}
 html #skDisc .back,html #skDisc .rf,html .sg-back,html .sk-ai-icon-btn,html .sk-ai-module-close{min-width:44px;min-height:44px}
-html .lgstar,html .match-iddaa-info,html .match-iddaa-collapse,html .btn,html .pnote>a,html .kd-h>a,html .kd-act>a,html .kd-more,html .notif-toggle{position:relative}
-html .lgstar::after,html .fav::after,html .iddaa-open-btn::after,html .match-iddaa-info::after,html .match-iddaa-collapse::after,html .btn::after,html .pnote>a::after,html .kd-h>a::after,html .kd-act>a::after,html .kd-more::after,html .notif-toggle::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+html .lgstar,html .btn,html .pnote>a,html .kd-h>a,html .kd-act>a,html .kd-more,html .notif-toggle{position:relative}
+html .lgstar::after,html .fav::after,html .iddaa-open-btn::after,html .btn::after,html .pnote>a::after,html .kd-h>a::after,html .kd-act>a::after,html .kd-more::after,html .notif-toggle::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 /* aud4 (20 Ara) kalanları: arama türü hapları (!important ile 36 px'e sabitlenmişti), İddaa sekmeleri, keşif/scouting düğmeleri, YZ yazma alanı. */
 html #shBody .search-type-btn{height:44px!important;min-height:44px!important}
 html .match-iddaa-tab,html .skx-len>button{min-width:44px}
