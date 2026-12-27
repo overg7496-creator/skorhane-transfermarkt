@@ -11696,9 +11696,10 @@ function standingSplits(rows, games) {
 // veren aşama kullanılır (ör. Uruguay Clausura). Hiçbiri tutmuyorsa görünüm üretilmez: eksik sonuçtan yanlış tablo çıkmasın.
 async function espnStandingSplits(env, code, year) {
   const none = { found: false, code, season: year, source: "ESPN", tables: [], message: "Kaynak bu ligin maç sonuçlarını tabloyla örtüşecek biçimde yayımlamıyor." }; if (/^[wot]$/.test(cupKind(code))) return none;
-  const tables = parseStandings(await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))));
+  const gone = e => { if (/HTTP 40[04]/.test(e && e.message || "")) return null; throw e; }; // 400/404: ESPN bu yarışmanın o sezonunu tutmuyor
+  const page = await getJSON(SITE_V2 + code + "/standings?season=" + encodeURIComponent(String(year))).catch(gone), tables = page ? parseStandings(page) : [];
   if (!tables.length) return none;
-  const all = await espnSeasonGames(code, year), stages = [...new Set(all.map(g => g.t))].map(t => all.filter(g => g.t === t)), out = [];
+  const all = await espnSeasonGames(code, year).catch(gone) || [], stages = [...new Set(all.map(g => g.t))].map(t => all.filter(g => g.t === t)), out = [];
   for (const t of tables) {
     const ids = new Set(t.rows.map(r => String(r.team.id))); let best = null;
     for (const set of [...stages, all]) {
@@ -11717,8 +11718,10 @@ async function espnSeasonGames(code, year) {
 }
 // PitchAPI'de olmayan yarışma (UEFA kupaları, kadın ligleri, National League…): ESPN'in açık uçları yalnız gol ve asist sıralaması verir; takım satırları maç sonuçlarından. Kalan ölçüler kaynakta yok, yazılmaz.
 async function espnLeagueStats(code, year) {
-  const [lead, games] = await Promise.all([getJSON(SITE + code + "/statistics?season=" + year).catch(e => { if (/HTTP 40[04]/.test(e && e.message || "")) return null; throw e; }), espnSeasonGames(code, year).catch(e => { if (/HTTP 40[04]/.test(e && e.message || "")) return []; throw e; })]);
-  const out = { code, year, state: "ready", season: lead && lead.season && Number(lead.season.year) === year ? String(lead.season.displayName || "") : "", done: games.length, stored: 0, none: 0, missing: 0, detailed: 0, at: Date.now(), T: [], P: [], M: {}, K: [], R: [], S: null, src: "ESPN" };
+  // ESPN'in hiç tutmadığı yarışmalar (Wikipedia ve OpenLigaDB defterleri) için istek yapılmaz. Uçlardan biri yanıt vermezse öbürüyle devam edilir, eksik yanıt kısa saklanır.
+  const known = !/^[wot]$/.test(cupKind(code)), miss = [], soft = v => e => { if (!/HTTP 40[04]/.test(e && e.message || "")) miss.push(e); return v; };
+  const [lead, games] = known ? await Promise.all([getJSON(SITE + code + "/statistics?season=" + year).catch(soft(null)), espnSeasonGames(code, year).catch(soft([]))]) : [null, []]; if (miss.length > 1) throw miss[0];
+  const out = { ...(miss.length ? { partial: 1 } : {}), code, year, state: "ready", season: lead && lead.season && Number(lead.season.year) === year ? String(lead.season.displayName || "") : "", done: games.length, stored: 0, none: 0, missing: 0, detailed: 0, at: Date.now(), T: [], P: [], M: {}, K: [], R: [], S: null, src: "ESPN" };
   const TI = new Map(), crest = t => t && (t.logo || t.logos && t.logos[0] && t.logos[0].href) || "", team = (id, name, logo) => { let i = TI.get(String(id)); if (i == null) { TI.set(String(id), i = out.T.length); out.T.push([String(id), name || "", logo || ""]); } else if (!out.T[i][2] && logo) out.T[i][2] = logo; return i; };
   for (const g of games) { team(g.h, g.hn, g.hl); team(g.a, g.an, g.al); }
   if (lead && Number(lead.season && lead.season.year) === year) {
@@ -19015,6 +19018,9 @@ function bdPitchLive(body) {
 }
 // OpenLigaDB (ODbL; gönüllü skor girişi): kadın Bundesliga, kadın DFB Pokal ve iki Regionalliga grubu. [kısa ad, kod]
 const BD_OLDB = [["ffb1", "ger.w.1"], ["dfbf", "ger.w.cup"], ["rln", "ger.4.nord"], ["rlno", "ger.4.nordost"]];
+// Alman kadın takımları ve ikinci takımlar kulübün armasını taşır. Liste OpenLigaDB'nin dört yarışmasındaki adlarla elle eşlendi (27 Ara 2026); doğrulanamayan kulübe arma konmaz.
+const BD_OLDB_CRESTS = new Map("1. FC Köln=e122|1. FC Magdeburg=e10382|1. FC Nürnberg=e269|1. FC Saarbrücken=e18741|1. FC Union Berlin=e598|1. FSV Mainz 05=e2950|Bayer 04 Leverkusen=e131|Borussia Mönchengladbach=e268|Bremer SV=e17489|Eintracht Frankfurt=e125|Erzgebirge Aue=e3849|FC Bayern München=e132|FC Carl Zeiss Jena=e9865|FC Ingolstadt 04=e6367|FC Schalke 04=e133|FC St. Pauli=e270|Hamburger SV=e127|Hannover 96=e2428|Hansa Rostock=e128|Hertha BSC=e129|Holstein Kiel=e7884|Karlsruher SC=e4471|MSV Duisburg=e3308|RB Leipzig=e11420|SC Freiburg=e126|SV Werder Bremen=e137|Werder Bremen=e137|SpVgg Greuther Fürth=e3070|TSG 1899 Hoffenheim=e7911|TSG Hoffenheim=e7911|VfB Stuttgart=e134|VfL Bochum=e121|VfL Wolfsburg=e138|SC Fortuna Köln=dadc36e7ea9d3b494d82cbd40fd15790e124a85c1066ccca5b601b4da6cdbadb|SV Meppen=b46f8c2573f87c148f7f93df3560641893d36654f87601a60591dbb91499f20e".split("|").map(x => x.split("=")));
+const bdOldbCrest = n => { const g = BD_OLDB_CRESTS.get(String(n || "").replace(/ (?:Frauen|F|II)$/, "")); return g ? crestUrl(g) : ""; };
 function bdOldbRows(list, code) {
   return (Array.isArray(list) ? list : []).map(m => {
     const t = Date.parse(m && m.matchDateTimeUTC || ""), end = (m.matchResults || []).find(r => r && Number(r.resultTypeID) === 2), goals = (m.goals || []).filter(g => g && g.scoreTeam1 != null), last = goals[goals.length - 1];
@@ -19035,7 +19041,7 @@ function bdPlainRow(x, src, now) {
   else if (x.sc && late >= 105 * 60e3 && x.fin !== 0) { sh = x.st === "AWD" ? "AWD" : x.pn ? "PEN" : x.et ? "AET" : "FT"; goals = x.sc; }
   else if (x.sc && x.fin === 0 && late > 0 && late < 150 * 60e3) { sh = "LIVE"; goals = x.sc; }
   const m = { fixture: { id: x.id, date: x.t, status: { short: sh, elapsed: null } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: x.r || "", logo: "" },
-    teams: { home: { id: "", name: x.h, logo: "" }, away: { id: "", name: x.a, logo: "" } }, goals: { home: goals ? goals[0] : null, away: goals ? goals[1] : null } };
+    teams: { home: { id: "", name: x.h, logo: String(x.id).startsWith("o:") ? bdOldbCrest(x.h) : "" }, away: { id: "", name: x.a, logo: String(x.id).startsWith("o:") ? bdOldbCrest(x.a) : "" } }, goals: { home: goals ? goals[0] : null, away: goals ? goals[1] : null } };
   if (sh === "NS" && late > 5 * 60e3) m.fixture.pending = true;
   if (x.pn && sh === "PEN") m.score = { penalty: { home: x.pn[0], away: x.pn[1] } };
   m.credit = src; if (x.l) m.lv = x.l;
@@ -23357,6 +23363,8 @@ const storeFx = (env, code, year, rawYear = year) => cachedPersist(env, "pitch:f
   return { body:{ code, league:league.name, season:league.season, fixtures, source:"PitchAPI", roundFallback:false, ...(fixtures.some(m => m.ext) ? { ext: book.src } : {}) }, ttl:book || !AR_LEAGUES.has(code) ? 600 : 60 };
 });
 const standingsFor=(env,code,year,start=SUBREQ.n)=>cachedPersistSWR(env,"pitch:team-standings:v14:"+code+":"+year,async()=>{
+  // Maç deposu 2022'de başlar. Daha eski sezonun tablosu lig arşivindedir; orada da yoksa bu bir arıza değil, dürüst "yok" yanıtıdır.
+  if(year<ST_FIRST_YEAR)return {body:{found:false,league:(META[code]||[])[2]||"",season:year,tableType:"league",message:"Bu sezonun puan tablosu kaynaklarımızda yok.",tables:[],rounds:[]},ttl:86400};
   const data=await pitchTeamStandingsForCode(env,code,year);
   data.tables=saneTables(data.tables,isPastSeason(code,year));
   await pitchApplyStandingZones(env,code,year,data.tables);
@@ -23875,12 +23883,13 @@ const WORKER_DEF = {
       } else if (p === "/media") {
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80);
         if(!code&&!team)return json({error:"Lig kodu ya da takım gerekli."},400);
-        res=await cached("media:v4:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team,env).catch(e=>({available:false,items:[],message:"Medya akışı alınamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?1800:600};});
+        // Yanıt yalnız isolate belleğindeydi; gezilen 155 ligin 31'inde akış 1,5–2,2 sn sürdü. Artık ortak önbellekte: süresi geçen kopya hemen verilir, yenisi arkada alınır.
+        res=await cachedPersistSWR(env,"media:v4:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team,env);return {body:b,ttl:b.available?1800:21600};},3*86400e3,b=>!!(b&&b.available)).catch(()=>({state:"MISS",body:{available:false,items:[],retry:true,message:"Videolar şu anda alınamadı."},left:0}));
       } else if (p === "/highlights") {
         // Madde 5 (20 Ara): yalnız ligin doğrulanmış Türkiye yayıncısının özetleri; takım verilirse yalnız o takımın maçları.
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80),alt=(q.get("alt")||"").trim().slice(0,80);
         if(!code)return json({error:"Lig kodu gerekli."},400);
-        res=await cached("hl:v2:"+code+":"+pitchNorm(team)+":"+pitchNorm(alt),async()=>{const b=await highlightFeed(code,team,alt,env).catch(e=>({available:false,items:[],message:"Türkiye yayıncısının özetleri şu anda alınamadı.",retry:true,errors:[String(e&&e.message||e).slice(0,100)]}));return {body:b,ttl:b.retry?300:b.available?1800:900};});
+        res=await cachedPersistSWR(env,"hl:v2:"+code+":"+pitchNorm(team)+":"+pitchNorm(alt),async()=>{const b=await highlightFeed(code,team,alt,env);return {body:b,ttl:b.retry?120:b.available?1800:3600};},86400e3,b=>!!(b&&b.available)).catch(()=>({state:"MISS",body:{available:false,items:[],message:"Video akışı şu anda alınamadı.",retry:true},left:0}));
       } else if (p === "/media-broadcasters") {
         res={state:"STATIC",body:{verified:TR_HL_VERIFIED,rows:hlBroadcasterTable()}};
       } else if (p === "/records") {
@@ -24826,7 +24835,7 @@ const WORKER_DEF = {
           const [body, book] = await Promise.all([own ? storeCall(env, year, { op: "leagueStats", code }, 12e3) : espnLeagueStats(code, year), own ? leagueBook(env, code, year) : null]), busy = body.state === "filling" || body.state === "new";
           // Birden çok aşaması olan ligde (Apertura/Clausura, play-off) toplamlar hepsini kapsar; ekranda aşama başına biten maç sayısı yazılır.
           const stages = book ? book.K.map((k, i) => [k[0], book.M.filter(m => m[6] === 2 && m[7] === i).length, k[3] ? 1 : 0]).filter(k => k[1]) : [];
-          return { body: { ...body, ...(stages.length > 1 ? { stages } : {}), ...(book && book.S.some(t => t.rows.some(r => r.d)) ? { ded: 1 } : {}), source: own ? "PitchAPI" : "ESPN" }, ttl: busy ? 30 : year >= seasonStartYear() ? own ? 300 : 900 : 3500 };
+          return { body: { ...body, ...(stages.length > 1 ? { stages } : {}), ...(book && book.S.some(t => t.rows.some(r => r.d)) ? { ded: 1 } : {}), source: own ? "PitchAPI" : "ESPN" }, ttl: busy ? 30 : body.partial ? 60 : year >= seasonStartYear() ? own ? 300 : 900 : 3500 };
         });
       } else if (p === "/pitch-stat-leaders") {
         const code = canonicalPitchLeagueCode(q.get("code") || ""), year = Number(q.get("season") || seasonStartYear());
@@ -24894,13 +24903,13 @@ const WORKER_DEF = {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersist(env, "league-history:v10:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : KD_PAGES.has(code) && !KD_LIVE.has(code) && !body.listed ? 900 : body.available ? (body.filling ? 10800 : 43200) : 600 }; }); // kupa defteri henüz okunmadıysa eski kaynak kısa süre tutulur
+        res = await cachedPersistSWR(env, "league-history:v10:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : KD_PAGES.has(code) && !KD_LIVE.has(code) && !body.listed ? 900 : body.available ? (body.filling ? 10800 : 43200) : 600 }; }, 30 * 86400e3, b => !!(b && b.available)); // geçmiş şampiyonlar değişmez: süresi geçen kopya hemen verilir (Suudi Ligi 17,5 sn sürüyordu); kupa defteri henüz okunmadıysa eski kaynak kısa süre tutulur
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200).replace(/^(week:[\d,-]+):\d{1,3}$/,"$1"); // 22 Ara'dan beri ekran hafta anahtarının sonuna sıra no ekliyordu; istek reddediliyor, sekme hiç açılmıyordu
         const ids=[...new Set((q.get("ids")||"").split(",").map(x=>x.replace(/^p:/,"")).filter(x=>/^m_[A-Za-z0-9]{4,16}$/.test(x)))].slice(0,60).sort();
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1||!(/^(?:round:[^|]+(?:\|dates:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?|week:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)$/.test(week)))return json({error:"Geçersiz lig, sezon veya hafta."},400);
         const refreshToken=q.get("refresh")?"r"+Math.floor(Date.now()/30000):"";
-        res=await cachedPersist(env,"pitch:week-team:v20:"+code+":"+year+":"+(ids.length?"i"+ids.length+":"+textHash(ids.join()):pitchNorm(week))+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,ids);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}});
+        res=await cachedPersistSWR(env,"pitch:week-team:v20:"+code+":"+year+":"+(ids.length?"i"+ids.length+":"+textHash(ids.join()):pitchNorm(week))+":"+refreshToken,async()=>{const body=await pitchWeekTeamBatch(env,code,year,week,refreshToken,ids);return {body,ttl:Number(body&&body.failedMatches)>0?1:Number(body&&body.pendingMatches)>0?8:year===seasonStartYear()?120:900}},6*3600e3,b=>!!b&&!(Number(b.failedMatches)>0)&&!(Number(b.pendingMatches)>0));
       } else if (p === "/pitch-team-standings") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear());
         if(!code||!Number.isInteger(year)||year<1900||year>seasonStartYear()+1)return json({error:"Geçersiz lig veya sezon."},400);
