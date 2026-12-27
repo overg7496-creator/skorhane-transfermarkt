@@ -2639,7 +2639,7 @@ function parseSummary(j, code, rawId) {
       league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round: comp.notes && comp.notes[0] && comp.notes[0].headline || comp.type && comp.type.text || "" },
       teams: { home: tm(h), away: tm(a) },
       goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
-      referee, broadcasts, events, lineups, ...(lineups.length === 2 && lineups.every((l) => l.confirmed) ? { lineupsSource: "ESPN" } : {}), statistics,
+      referee, ...(Number(gameInfo.attendance || comp.attendance) > 0 ? { attendance: Number(gameInfo.attendance || comp.attendance) } : {}), broadcasts, events, lineups, ...(lineups.length === 2 && lineups.every((l) => l.confirmed) ? { lineupsSource: "ESPN" } : {}), statistics,
     },
     live: s.state === "in", done: s.state === "post",
   };
@@ -13817,6 +13817,33 @@ async function pitchMatchEventsById(env, matchId, forceRefresh=false) {
   return {events,source:"PitchAPI maç olayları"};
 }
 
+// Golün asisti (27 Ara). Kök neden: PitchAPI asisti yalnız canlı akışta yazar, biten maçın olay kaydında yazmaz; uygulama maç bitince asistleri kaybediyordu. ESPN kaydı verir.
+// Eşleşme günün listesinden (alt) ya da lig defterinden gelir. Aynı gol iki kaynakta dakika (±1) ve oyuncu adıyla bulunursa yalnız boş olan asist tamamlanır; seyirci sayısı ve şehir de yalnız boşsa oradan alınır.
+const assistKey = v => pitchNorm(v).split(" ").filter(Boolean);
+const assistSame = (a, b) => { const x = assistKey(a), y = assistKey(b); if (!x.length || !y.length) return false; if (x.join(" ") === y.join(" ")) return true; const s = x[x.length - 1] === y[y.length - 1] && x[x.length - 1].length > 2; return s && (x.length < 2 || y.length < 2 || x[0][0] === y[0][0]); };
+function pitchFillAssists(m, other) {
+  const goal = e => e && e.type === "Goal" && !e.is_own_goal && !/miss|own goal/i.test(String(e.detail || "")), min = e => Number(e.time && e.time.elapsed), G = ((other && other.events) || []).filter(e => goal(e) && e.assist && e.assist.name), P = (m.lineups || []).flatMap(t => [...(t.startXI || []), ...(t.substitutes || [])].map(x => x.player || x)), used = new Set(); let n = 0;
+  for (const e of m.events || []) {
+    if (!goal(e) || e.assist && e.assist.name) continue;
+    const hit = G.filter(g => !used.has(g) && Math.abs(min(g) - min(e)) <= 1 && assistSame(g.player && g.player.name, e.player && e.player.name)); if (hit.length !== 1) continue;
+    const who = P.filter(p => assistSame(p.name, hit[0].assist.name)), p = who.length === 1 ? who[0] : null; if (p && assistSame(p.name, e.player.name)) continue;
+    used.add(hit[0]); e.assist = p ? { id: String(p.pitchId || p.id || ""), name: p.name, ...(p.photo || p.logo ? { photo: p.photo || p.logo } : {}) } : { name: hit[0].assist.name }; e.assistSource = "ESPN"; n++;
+  }
+  return n;
+}
+async function pitchOtherId(env, m, id, code) {
+  const day = istDay(m.fixture.date), row = await boardAsk(env, bdName4(day), { op: "row", date: day, id: "p:" + id }, 2500).then(a => JSON.parse(a.text || "null")).catch(() => null), alt = row && [...(row.alt || []), row.fixture.id].find(x => /^e:/.test(String(x))); if (alt) return alt;
+  const y = Number(m.league && m.league.season) || (Number(day.slice(5, 7)) > 6 ? 0 : -1) + Number(day.slice(0, 4)), book = await leagueBook(env, code, y, 2500), at = Date.parse(m.fixture.date), T = book && book.T || [];
+  const hit = book && book.src === "ESPN" ? book.M.filter(b => b[0] && b[6] === 2 && Math.abs(Date.parse(b[1]) - at) < 1296e5 && b[4] === m.goals.home && b[5] === m.goals.away && bdSim(T[b[2]][1], m.teams.home.raw || m.teams.home.name) >= .6 && bdSim(T[b[3]][1], m.teams.away.raw || m.teams.away.name) >= .6) : [];
+  return hit.length === 1 ? "e:" + code + ":" + hit[0][0] : "";
+}
+async function pitchSecondSource(env, m, id, code, alt) {
+  if (!m || !m.fixture || !["FT", "AET", "PEN"].includes(String(m.fixture.status && m.fixture.status.short || "")) || !m.goals || !m.teams) return 0;
+  const ref = /^e:[a-z0-9._-]+:\d+$/i.test(alt || "") ? alt : await pitchOtherId(env, m, id, code), k = ref.match(/^e:([a-z0-9._-]+):(\d+)$/i); if (!k) return 0;
+  const o = (await cached("m:" + k[1] + ":" + k[2] + ":plain", async () => ({ body: parseSummary(await getJSON(SITE + k[1] + "/summary?event=" + k[2]), k[1], k[2]).match, ttl: 3600 }))).body; if (!o || !o.goals || o.goals.home !== m.goals.home || o.goals.away !== m.goals.away || !pitchTeamNameMatches(o.teams.home.name, m.teams.home.raw || m.teams.home.name) || !pitchTeamNameMatches(o.teams.away.name, m.teams.away.raw || m.teams.away.name)) return 0;
+  if (!m.attendance && o.attendance) m.attendance = o.attendance; const v = o.fixture.venue; if (v && v.city) { const w = m.fixture.venue || (m.fixture.venue = { name: v.name }); if (!w.city) { w.city = v.city; if (!w.country) w.country = v.country || ""; } }
+  return pitchFillAssists(m, o);
+}
 async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefresh=false) {
   if (!/^m_[A-Za-z0-9]{6}$/.test(String(matchId || ""))) throw new Error("Geçersiz PitchAPI maç kimliği.");
   const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now() / 30000) : "";
@@ -24256,6 +24283,7 @@ const WORKER_DEF = {
           const make=async()=>{
             const body=pitchMatchBodyDedupe(await pitchMatchBundleById(env,id,code,null,forceRefresh));
             const st=statusOf(body);
+            if(body)await skRace(pitchSecondSource(env,body.match||body,id,code,q.get("alt")||"").catch(()=>0),4500,()=>0);
             return { body, ttl:forceRefresh?10:LIVE.includes(st)?10:["FT","AET","PEN"].includes(st)?3600:Math.min(60,pitchNsTtl(body)) };
           };
           if(forceRefresh)return await make();
