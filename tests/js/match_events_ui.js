@@ -14,7 +14,7 @@ for(const width of [360,390,412,430])for(const theme of ['dark','light']){
       return {n:rows.length,over:[...sec.querySelectorAll('*')].some(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>W+.5||r.left<-.5)}),scroll:document.documentElement.scrollWidth>W,
         mid:rows.every(e=>Math.abs((q(e,'.match-event-minute').left+q(e,'.match-event-minute').right)/2-W/2)<=1.5),
         sides:rows.every(e=>{const c=q(e,'.match-event-copy'),m=q(e,'.match-event-minute');return e.classList.contains('home')?c.right<=m.left:c.left>=m.right}),
-        lines:rows.every(e=>[...e.querySelectorAll('.match-event-name,.match-event-sub')].every(x=>x.scrollHeight<=x.clientHeight+3)&&q(e,'.match-event-name').height<=2*1.25*13+2),icons:rows.every(e=>e.querySelector('.mev-ico svg'))}});
+        lines:rows.every(e=>[...e.querySelectorAll('.match-event-name,.match-event-sub')].every(x=>x.scrollHeight<=x.clientHeight+3)&&q(e,'.match-event-name').height<=2*parseFloat(getComputedStyle(e.querySelector('.match-event-name')).lineHeight)+2),icons:rows.every(e=>e.querySelector('.mev-ico svg'))}});
     out.checked++;if(r.over||r.scroll||!r.mid||!r.sides||!r.lines||!r.icons||!r.n)out.bad.push([width,theme,m.teams.home.name,r]);
   }
   if(width===360&&theme==='dark'){

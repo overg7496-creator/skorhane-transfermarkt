@@ -128,6 +128,11 @@ class MatchScreenTests(unittest.TestCase):
         stat = {x[0]: x[1:] for x in self.done["stat"]["all"]}
         self.assertEqual(self.done["shotSum"][:3], [f"{stat[k][0]} {k} {stat[k][1]}" for k in ("Toplam Şut", "İsabetli Şut", "Beklenen Gol (xG)")])
 
+    def test_a_shot_without_a_place_is_counted_but_not_drawn(self):
+        self.assertEqual(self.R["dar"]["points"], [[1, 2]] * 5 + [None] * 3)
+        (drawn, total), (after, still) = self.R["dar"]["noPlace"]
+        self.assertEqual((after, still), (drawn - 1, total))
+
     def test_pass_network_puts_the_left_back_on_the_left(self):
         nodes = {n["player"]["id"]: n for n in PITCH["network"]["networks"][0]["nodes"]}
         self.assertEqual({i for i, *_ in self.done["nodes"]}, set(nodes))

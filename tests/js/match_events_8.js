@@ -62,7 +62,7 @@ const res=await pg.evaluate(()=>{
   // Kartlar ve dakika sırası: 45+2 ilk yarı golü 46'dan önce
   const order=mergeMatchEventHistory([],[{time:{elapsed:46},team:{id:'1'},type:'Card',detail:'Yellow Card',player:{name:'B'}},{time:{elapsed:45,extra:2},team:{id:'1'},type:'Goal',detail:'Normal Goal',player:{name:'A'}}]);
   out.order_45_2=order.map(e=>(e.time.elapsed)+(e.time.extra?'+'+e.time.extra:'')).join(',');
-  out.card_kinds=['Yellow Card','Second Yellow','Red Card'].map(d=>{const h=evIcon({type:'Card',detail:d});return /yellow"/.test(h)?'sarı':/red"/.test(h)?'kırmızı':'gri'});
+  out.card_kinds=['Yellow Card','Second Yellow','Red Card','Card'].map(d=>{const k=matchEventIconKind({type:'Card',detail:d});return matchEventIconSVG(k).includes('<svg')?k:'simge yok'});
   out.tr_unknown=typeof trEventText==='function'?[trEventText('Excessive celebration'),trEventText('Foul'),trEventText('Some unknown english phrase')]:null;
   if(typeof fmtMatchMinute==='function'){
     out.minutes=[fmtMatchMinute(93,'2H'),fmtMatchMinute(94,'2H'),fmtMatchMinute(47,'1H'),fmtMatchMinute(48,'1H'),fmtMatchMinute(107,'ET',105),fmtMatchMinute(122,'ET'),fmtMatchMinute(60,'2H'),fmtMatchMinute(46,'2H')];

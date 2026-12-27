@@ -146,7 +146,7 @@ class HomeBoardUiTests(unittest.TestCase):
         self.assertTrue(m["pending"])
         self.assertEqual(m["credit"], "Kaynak: Wikipedia: 2026–27 Turkish Cup (CC BY-SA 4.0) · okunma tarihi 22 Aralık 2026")
         self.assertEqual((m["href"], m["rel"]), ("https://en.wikipedia.org/wiki/2026%E2%80%9327_Turkish_Cup", "noopener noreferrer"))
-        self.assertEqual(m["head"], "ZİRAAT TÜRKİYE KUPASI • 5. TUR")  # ayrıntıda tur yoksa listedeki korunur
+        self.assertEqual(m["head"], "Ziraat Türkiye Kupası · 5. Tur")  # ayrıntıda tur yoksa listedeki korunur
         self.assertEqual((m["bad"], self.r["info"], self.r["oneErrors"]), (False, {"credit": True, "crowd": True}, []))
 
     def test_league_names_are_not_half_translated(self):

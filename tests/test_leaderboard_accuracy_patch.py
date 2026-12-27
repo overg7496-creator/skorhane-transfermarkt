@@ -179,7 +179,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("prefetchFixtureDay(key)", adjacent)
         self.assertNotIn("setTimeout", adjacent)
         self.assertIn("const maxAttempts=retryable?(longRoute?2:3):1", self.html)
-        self.assertIn("Number(view.matchPreviewAttempts||0)>=2", self.html)
+        self.assertIn("||n>=TK_ASK.length)my.mxPreDone=true", self.html)  # maç önü kartları da sınırlı denenir
         self.assertIn("Number(view.absencesAttempts||0)>=2", self.html)
 
 
@@ -198,7 +198,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("clamp(920px,230vw,1180px)", self.html)
         self.assertIn("eventTeamPhotoMaps", self.html)
         self.assertIn("match-pre-absence-note", self.html)
-        self.assertIn("Transfermarkt oyuncu sakatlık ve ceza kayıtları", self.html)
+        self.assertIn("Kaynak: Transfermarkt sakatlık ve ceza kayıtları", self.html)
         self.assertNotIn("Transfermarkt · '+season+' sezonunda kaydedilen maç", self.html)
 
     def test_league_sync_writes_canonical_ids_and_versions_checkpoints(self):
@@ -370,8 +370,7 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn('{id:"126",names:["rizespor"', self.worker)
         self.assertIn('await resolveApiFootballTeam(env,name,known,countryHint||ref.row.team.country||"")', self.worker)
         self.assertIn("pitch:team-standings:v8:", self.worker)
-        self.assertIn("#shBody .pitch .pp .dot,#shBody .pitch .pp.compact .dot", self.html)
-        self.assertIn("width:56px!important;height:56px!important", self.html)
+        self.assertIn("#shBody .pp .dot{position:relative;display:block;width:44px;height:44px;", self.html)  # sahada bütün oyuncular aynı boyda
 
 
 

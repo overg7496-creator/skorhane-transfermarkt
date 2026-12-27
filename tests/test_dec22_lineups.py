@@ -120,7 +120,7 @@ class LineupScreenTests(unittest.TestCase):
 
     @every_size
     def test_source_of_the_lineup_is_named_truthfully(self, r):
-        self.assertEqual(r["note"], "Resmî ilk 11 açıklandı · Kaynak: ESPN")
+        self.assertEqual(r["note"], "Resmî ilk 11 açıklandı\nKaynak: ESPN")
         self.assertEqual(r["source"], r["note"])          # ekran yeniden açılıp PitchAPI verisi birleşince de
 
     @every_size
@@ -131,7 +131,7 @@ class LineupScreenTests(unittest.TestCase):
         self.assertEqual((x["white"], x["img"], x["badge"]), (0, 0, 0))
         self.assertEqual((x["home"], x["away"]), ({"--k1": "#2f6a4e", "--k2": "#ffffff"}, {"--k1": "#ffff00", "--k2": "#0000ff"}))
         self.assertEqual(x["gk"], ["Kaique", "Martin Turk"])
-        self.assertEqual((x["bench"], x["coach"]), (12, True))
+        self.assertEqual((x["bench"], x["coach"]), (24, True))  # iki takımın yedekleri birlikte
         self.assertEqual((r["asked"], r["broken"]), (17, [1, 1, 1]))  # bozuk adres bir kez denenir, sonra bir daha istenmez
 
     @every_size

@@ -50,7 +50,7 @@ class LineupTabShapeTests(unittest.TestCase):
             f = self.r[width + ":forced"]
             self.assertFalse(f["shots"]["catchAll"])
             self.assertEqual(f["shots"]["viewError"], "shots")
-            self.assertEqual(f["shots"]["text"], "Şut haritası görünümü çizilemedi.")
+            self.assertEqual(f["shots"]["text"], "Şut Haritası çizilemedi")
             self.assertEqual(f["shots"]["nav"], 6)
             self.assertEqual(f["back"], {"viewError": False, "on": "kadro"})
             self.assertTrue(any("kadro view shots" in x for x in self.r[width + ":logged"]))

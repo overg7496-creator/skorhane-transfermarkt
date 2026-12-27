@@ -44,13 +44,13 @@ class KickoffLabelTests(unittest.TestCase):
             self.assertTrue(all(x == "" for x in r["listScores"][1:]))       # saat/durum soldaki hücrede, tekrar yok
             self.assertIn("Başlama: Bugün 20:00", r["listAria"])
             h = r["header"]
-            self.assertEqual(h["n1"], "20:00 Bugün")
+            self.assertEqual(h["n1"], "20:00 Bugün 7 sa 55 dk sonra")
             self.assertEqual(h["n2"], "21:45 Yarın")
             self.assertTrue(h["n3"].startswith("19:00 "))
             self.assertEqual(h["n4"], "Ertelendi Bugün")
             self.assertIn("saat belli değil", h["n5"])
             self.assertEqual(h["f1"], "2 - 1 Maç Sonu")
-            self.assertTrue(r["below"].endswith("21:45"))                    # alt bilgi de Türkiye saati
+            self.assertEqual(r["below"].strip(), "21 Aralık Pazartesi")          # alt bilgi de Türkiye tarihi (cihaz New York saatinde)
             # Lig ekranı: gün başlıkta, saat solda; ertelenen maçta ve saati açıklanmamış maçta uydurma saat yazılmaz.
             row = r["leagueRow"]
             self.assertEqual((row[0], row[2]), ("Yarın", "Bugün"))

@@ -1,3 +1,4 @@
+import datetime
 import os
 import re
 import sys
@@ -7,6 +8,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sync"))
 import sync_transfermarkt as sync  # noqa: E402
+
+
+def yesterday():
+    """30 gün sınırı gerçek saate göre işler: sabit tarihli "yeni" satır 30 gün sonra eskiyip testi düşürüyordu (27 Ara 08:00 UTC)."""
+    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class SyncHelperTests(unittest.TestCase):
@@ -300,8 +306,10 @@ class SyncHelperTests(unittest.TestCase):
     def test_fixed_detail_cohort_filters_completed_players_after_size_check(self):
         from unittest.mock import patch
 
+        fresh = yesterday()
+
         rows = [
-            {"tm_id": "1", "last_felipe_synced_at": "2026-11-27T08:00:00Z"},
+            {"tm_id": "1", "last_felipe_synced_at": fresh},
             {"tm_id": "2", "last_felipe_synced_at": None},
         ]
         with (
@@ -318,8 +326,10 @@ class SyncHelperTests(unittest.TestCase):
     def test_original_cohort_processes_only_unfinished_players_not_a_fixed_2402(self):
         from unittest.mock import patch
 
+        fresh = yesterday()
+
         rows = [
-            {"tm_id": "1", "last_felipe_synced_at": "2026-11-27T08:00:00Z"},
+            {"tm_id": "1", "last_felipe_synced_at": fresh},
             {"tm_id": "2", "last_felipe_synced_at": None},
             {"tm_id": "3", "last_felipe_synced_at": None},
         ]

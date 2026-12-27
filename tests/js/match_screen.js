@@ -55,7 +55,9 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),zli
       await S.tab('h2h');R.h2h={cards:await S.lines('.mx-h2h .ds-nums>div,.mx-h2h .ds-card'),n:await p.evaluate(()=>h2hRows(cur.data.pitch.h2h).length)};for(const k of ['home','away','all']){await S.tap('[data-mx-h2h="'+k+'"]');R.h2h[k]=await p.evaluate(()=>[...document.querySelectorAll('#shBody .mx-h2h [data-mx-h2hall]')].map(e=>e.innerText.trim())[0]||'')}
       await S.tab('bilgi');R.info=await S.lines('.mx-i');R.note=await S.lines('.mx-inf .ds-note');await S.tab('puan');R.mine=await S.lines('.ptb tr.me');R.places=(await S.lines('.mx-tab .ds-card'))[0];await S.tab('iddaa');R.odds=(await S.lines('.mx-od'))[0];
       await S.c.close();return R},
-    async dar(){const S=await open(430,'light','tr','finished',poor);await S.go();await walk(S);S.R.reduced=null;await S.c.close();
+    async dar(){const S=await open(430,'light','tr','finished',poor);await S.go();await walk(S);S.R.reduced=null;
+      S.R.points=await S.p.evaluate(()=>[{x:1,y:2},{shot_x:1,shot_y:2},{coord_x:'1',coord_y:'2'},{coordinates:{x:1,y:2}},{location:[1,2]},{x:1},{x:null,y:3},null].map(anPoint).map(p=>p&&[p.x,p.y]));
+      await S.tab('kadro');await S.view('shots');S.R.noPlace=await S.p.evaluate(()=>{const n=()=>[document.querySelectorAll('#shBody .an-pitch .an-shot').length,document.querySelector('#shBody .mx-q>b').innerText.trim()],a=n(),P=cur.data.pitch.shots.periods.find(p=>p.shots.length).shots;delete P[0].x;renderMatch();return [a,n()]});await S.c.close();
       // "Hareketi azalt" açıkken çizim animasyonu yok
       const T=await open(360,'light','tr','upcoming');await T.p.emulateMedia({reducedMotion:'reduce'});await T.go();await T.tab('stat');S.R.reduced=await T.p.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.target?.closest?.('#shBody')&&a.effect.getTiming().duration>20).length);S.R.errors.push(...T.R.errors);await T.c.close();return S.R},
     async canli(){
