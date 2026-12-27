@@ -20814,6 +20814,41 @@ function arSame(hub, cc) {
   const bad = new Set(); if (rows.length) for (const Y of atYears(hub, cc)) { const seen = new Map(); for (const { r: t } of Y.tm) { const l = t[1] == null ? "" : t[1] || t[0], q = l && T.get(l); if (!q) continue; const n = arKey(t[0]), o = seen.get(q); if (o && o !== n) bad.add(q); seen.set(q, n); } }
   for (const r of rows) if (bad.has(r.q)) T.delete(r.t); else { add(K, r.k, r.q); add(Q, r.q, r.k); } const out = { T, K, Q, F }; mem.set(cc, out); return out;
 }
+// Maç kaynaklarımızda ligi olmayan ülkelerin kulüpleri: Wikipedia madde adı = ESPN kulüp kimliği (yalnız ESPN'de arması olanlar).
+// Ad, kıta kupası kayıtlarıyla ve elle tek tek doğrulandı (27 Aralık 2026); emin olunamayan kulüp yazılmadı.
+const AR_CREST_TEXT = `tur|Hatayspor=20737|Adana Demirspor=20765
+nir|Linfield F.C.=2555|Coleraine F.C.=2723|Larne F.C.=20039|Glentoran F.C.=571|Dungannon Swifts F.C.=4926|Cliftonville F.C.=7597|Crusaders F.C.=7599|Ballymena United F.C.=7595
+wal|The New Saints F.C.=576
+por|Académica de Coimbra (football)=3698|S.C. Farense=20740|Portimonense S.C.=3719|S.C.U. Torreense=21615|S.L. Benfica B=1929|Sporting CP B=2250|FC Porto B=437
+gre|Panionios F.C.=2789|Asteras Tripolis F.C.=8354|Olympiacos F.C. B=435|PAOK B=605
+rus|FC Nizhny Novgorod=13150|FC Torpedo Moscow=608|PFC Sochi=20019|FC Ufa=17368|FC Arsenal Tula=17495
+ukr|FC Shakhtar Donetsk=493|FC Dynamo Kyiv=440|FC Karpaty Lviv=6229|FC Zorya Luhansk=17520
+swe|IFK Norrköping=8544|Varbergs BoIS=6545|Östersunds FK=5043|Östers IF=2936|Örebro SK=7944|GIF Sundsvall=3010
+nor|Strømsgodset Toppfotball=9811|FK Haugesund=3327|Stabæk Fotball=2554|Odds BK=602
+hun|Ferencvárosi TC=622|Kispest-Honvéd FC=18749
+bul|PFC Ludogorets Razgrad=13018|PFC CSKA Sofia=10834|PFC Levski Sofia=490|PFC Lokomotiv Plovdiv=2952|PFC Slavia Sofia=6216|FC Lokomotiv 1929 Sofia=6175
+svn|NK Celje=3362|NK Maribor=619|NK Olimpija Ljubljana=500|NŠ Mura=20029
+bih|FK Borac Banja Luka=20710|HŠK Zrinjski Mostar=5239|FK Sarajevo=551|NK Široki Brijeg=2542|FK Željezničar Sarajevo=2494
+alb|KF Egnatia=21943|KF Tirana=526|KF Skënderbeu Korçë=17855|FK Partizani Tirana=2551|KF Vllaznia Shkodër=2716
+mkd|FK Vardar=560|KF Shkëndija=8151
+cyp|AEK Larnaca=4039|AC Omonia=617|APOEL FC=2497|Aris Limassol FC=21530|Pafos FC=22281|Apollon Limassol FC=525|Anorthosis Famagusta=2550
+geo|FC Dinamo Tbilisi=498|FC Iberia 1999=20025|FC Torpedo Kutaisi=612|FC Dila Gori=8284
+aze|Sabah FK (Azerbaijan)=21922|Qarabağ FK=10414|Neftçi PFK=504
+arm|FC Noah=20712|FC Pyunik=2493|FC Ararat-Armenia=20024|FC Alashkert=17858|FC Urartu=2719
+kaz|FC Astana=12124|FC Aktobe=6733|FC Irtysh Pavlodar=2695|FC Kairat=2528|FC Tobol=6748
+ltu|FK Kauno Žalgiris=20028|FK Sūduva=2552|FK Žalgiris=523
+est|FC Flora=12146|Nõmme Kalju FC=10376|FCI Levadia Tallinn=2540
+mlt|Valletta F.C.=2698|Hamrun Spartans F.C.=7858|Hibernians F.C.=2499|Birkirkara F.C.=506
+lux|FC Differdange 03=7759|F91 Dudelange=2512|UN Käerjéng 97=7908
+jpn|V-Varen Nagasaki=19001|Tokushima Vortis=6903|Vegalta Sendai=6918|Montedio Yamagata=6915|Ventforet Kofu=7103|Oita Trinita=7105|Hokkaido Consadole Sapporo=9249
+idn|Bali United F.C.=17733|Persib Bandung=8293|PSM Makassar=8112|Arema F.C.=7137|Persija Jakarta=8030|Persebaya Surabaya=8016
+mys|Johor Darul Ta'zim F.C.=17689|Selangor F.C.=17739|Terengganu F.C.=8830
+sgp|Lion City Sailors FC=8040|Tampines Rovers FC=7998|Geylang International FC=7938|Hougang United FC=17736|Balestier Khalsa FC=7939|Young Lions FC=8039
+mar|Wydad AC=8625
+tun|Espérance Sportive de Tunis=8377
+alg|ES Sétif=8525
+nga|Rangers International F.C.=17797|Shooting Stars S.C.=17807|Enyimba F.C.=2227|Kano Pillars F.C.=17802|Nasarawa United=17805|Kwara United F.C.=17803|Niger Tornadoes=18184|Plateau United F.C.=18181|Abia Warriors F.C.=17792`;
+const arCrestOf = cc => { const m = arCrestOf.memo || (arCrestOf.memo = new Map(AR_CREST_TEXT.split("\n").map(l => { const [c, ...r] = l.split("|"); return [c, r.map(x => x.split("="))]; }))); return m.get(cc) || []; };
 // Ülkenin kulüpleri: ad anahtarı → [ESPN kimliği, PitchAPI kimliği, arma]. Arma: PitchAPI dosya adı, "E" = ESPN'de var, "" = kaynaklarda yok.
 function arClubs(hub, cc) { const mem = hub.arClub || (hub.arClub = new Map()); if (!mem.has(cc)) {
   const C = new Map(hubExec(hub, "SELECT k,e,p,g FROM arc WHERE cc=?", cc).map(r => [r.k, [r.e, r.p, r.g]])), best = new Map(), put = (id, g) => { if (id && g && g.length > (best.get(id) || "").length) best.set(id, g); };
@@ -20821,6 +20856,7 @@ function arClubs(hub, cc) { const mem = hub.arClub || (hub.arClub = new Map()); 
   for (const v of C.values()) { put(v[0], v[2]); put(v[1], v[2]); } for (const v of C.values()) for (const id of [v[0], v[1]]) { const g = best.get(id) || ""; if (g.length > (v[2] || "").length) v[2] = g; }
   // Aynı maddeye çıkan adlar kimlikte ve armada birbirini tamamlar.
   const { K, Q } = arSame(hub, cc); for (const s of Q.values()) { const own = [...s].filter(k => K.get(k).size === 1); if (own.length < 2) continue; const r = own.map(k => C.get(k)).filter(Boolean), pick = i => (r.find(v => v[i]) || [])[i] || "", g = r.map(v => v[2] || "").sort((a, b) => b.length - a.length)[0] || ""; if (r.length) for (const k of own) { const v = C.get(k); C.set(k, v ? [v[0] || pick(0), v[1] || pick(1), (v[2] || "").length >= g.length ? v[2] : g] : [pick(0), pick(1), g]); } }
+  for (const [t, id] of arCrestOf(cc)) for (const k of new Set([arLk(t), arKey(t)])) { const v = k && C.get(k); if (k && !(v && v[2])) C.set(k, [v && v[0] || id, v && v[1] || "", v && v[0] && v[0] !== id ? "" : "E"]); }
   mem.set(cc, C);
 } return mem.get(cc); }
 // Kaynaktaki bağlantı (madde adı) önce gelir; ad yalnız bağlantı yazılmamışsa ya da defterde yoksa kullanılır.
@@ -21336,6 +21372,7 @@ function atClubAt(hub, cc, l) {
   if (!out) { const x = hubExec(hub, "SELECT cc,k FROM atx WHERE " + (tr ? "tr" : "en") + "=? LIMIT 2", raw); if (x.length === 1) out = [x[0].cc, x[0].k]; } mem.set(id, out); return out;
 }
 // Arma: PitchAPI dosya adı ya da "e<ESPN kimliği>". Bağlantısı olmayan ad yalnız aynı ülkenin kulüplerinde aranır; emin olunamıyorsa arma takılmaz.
+const crestUrl = g => typeof g !== "string" || g.length < 2 ? "" : /^e\d{1,9}$/.test(g) ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + g.slice(1) + ".png" : stImg(g, "teams");
 const atArt = v => !v || !v[2] ? "" : v[2] === "E" ? "e" + v[0] : v[2];
 function atCrest(hub, cc, n, l) { if (l === 0) return atArt(arClubs(hub, cc).get(arKey(n))); const c = atClubAt(hub, cc, l || n); return c ? atArt(arClubs(hub, c[0]).get(c[1])) : ""; }
 // Lig maçları arşivden (tablo ile denetlenmiş), ayrıntılar (goller, tarih, seyirci) takım sayfasından; kupalar takım sayfasından.
@@ -21684,7 +21721,7 @@ function ofWikiBook(rec, clubs) {
   // Ortak takımı olmayan tablolar (şampiyonluk + küme düşme grubu, konferanslar) aynı aşamanın gruplarıdır: birbirleriyle oynadıkları maçlar da satırlarına dahildir.
   const L = []; for (const s of S) { let g = L.find(x => x.cur === s.cur && !OF_OVERALL.test(s.n) && !OF_OVERALL.test(x.n) && !s.rows.some(r => x.t.has(r.i))); if (!g) L.push(g = { id: L.length, cur: s.cur, n: s.n, t: new Set(), l: [] }); for (const r of s.rows) g.t.add(r.i); g.l.push(s); s.g = g.id; }
   if (L.length > 1) for (const g of L) for (const s of g.l) s.h = g.l.length < 2 ? OF_OVERALL.test(s.n) ? "Genel Sıralama" : s.n || "Normal Sezon" : g.l.every(x => /konferans/i.test(x.n)) ? "Konferanslar" : g.l.some(x => /şampiyonluk|küme düşme/i.test(x.n)) ? "Final Grupları" : "Gruplar";
-  return { v: OF_V, src: "Wikipedia", title: rec.title, ts: rec.ts, T: rec.teams.map(t => { const c = arClub(clubs, t.n, t.l); return [t.p || c && c[1] || "", t.n]; }), K: [], S: S.some(s => s.cur) ? [...S.filter(s => s.cur), ...S.filter(s => !s.cur)] : S, M: rec.m.map(m => ["", m[4] || "", m[0], m[1], m[2], m[3], 2, -1]) };
+  return { v: OF_V, src: "Wikipedia", title: rec.title, ts: rec.ts, w: 2, T: rec.teams.map(t => { const c = arClub(clubs, t.n, t.l); return [t.p || c && c[1] || "", t.n, atArt(c)]; }), K: [], S: S.some(s => s.cur) ? [...S.filter(s => s.cur), ...S.filter(s => !s.cur)] : S, M: rec.m.map(m => ["", m[4] || "", m[0], m[1], m[2], m[3], 2, -1]) };
 }
 async function ofWiki(hub, code, y) {
   const def = AR_LEAGUES.get(code); if (!def) return null;
@@ -21724,7 +21761,7 @@ function ofJob(hub, code, y) {
   }).finally(() => jobs.delete(k)); jobs.set(k, job); hub.ofChain = job.catch(() => null); return job;
 }
 async function ofGet(hub, code, y, ready) {
-  ofDb(hub); const row = hubExec(hub, "SELECT at,nxt,j FROM arb WHERE k=?", "b:" + code + ":" + y)[0], now = Date.now(), good = row && row.j && row.j.startsWith('{"v":' + OF_V + ","); if (good && (row.nxt > now || ready) || row && !row.j && row.nxt > now) return row.j;
+  ofDb(hub); const row = hubExec(hub, "SELECT at,nxt,j FROM arb WHERE k=?", "b:" + code + ":" + y)[0], now = Date.now(), good = row && row.j && row.j.startsWith('{"v":' + OF_V + ",") && (!row.j.includes('"src":"Wikipedia"') || row.j.includes('"w":2')); /* w: armalı kulüp listesi */ if (good && (row.nxt > now || ready) || row && !row.j && row.nxt > now) return row.j;
   // ready: yalnız hazır defter istenir (geçmiş sezon, maç deposu). Yoksa sıraya yazılır, dakikalık adım kurar; tek çağrıda onlarca defter kurulmaz.
   if (ready && !good) { if (!row || row.nxt > now) ofPut(hub, "b:" + code + ":" + y, row ? row.at : 0, now, ""); return ""; } const job = ofJob(hub, code, y); hub.ctx.waitUntil(job.catch(() => null)); return good && now - row.at < 36 * 36e5 ? row.j : await job; // soran vazgeçse de defter kurulur, sonraki istek hazır bulur
 }
@@ -21773,7 +21810,7 @@ function bookJoin(book, items, code, now = Date.now()) {
   // Çift devreli ligde aynı ev sahibi–konuk ikilisi tek maçtır (tarihi iki kaynakta farklı yazılsa da). İskoçya gibi üç-dört devreli ligde değildir:
   // 3 Ağustos'ta oynanan Celtic – Dundee, 9 Ocak'taki Celtic – Dundee ile eşlenmez. half: Apertura/Clausura gibi iki yarıda aynı ikili yeniden karşılaşabilir.
   const usual = [...L.values()].filter(v => v.length > 1).length < L.size * .1, half = (book.K || []).filter(k => k[3]).length > 1, single = k => usual && !half && (L.get(k) || []).length < 2 && many.get(k) < 2, free = k => (L.get(k) || []).filter(m => !pair.has(m)), rest = [];
-  const side = i => { const id = to.get(i), t = id && teams.get(id), b = book.T[i]; return t ? { id: String(t.id), name: t.name || b[1], image_url: t.image_url || t.logo || "" } : { id: /^\d+$/.test(b[0]) ? b[0] : "", name: b[1], image_url: /^\d+$/.test(b[0]) && b[2] ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + b[0] + ".png" : "" }; };
+  const side = i => { const id = to.get(i), t = id && teams.get(id), b = book.T[i]; return t ? { id: String(t.id), name: t.name || b[1], image_url: t.image_url || t.logo || "" } : { id: /^\d+$/.test(b[0]) ? b[0] : "", name: b[1], image_url: /^\d+$/.test(b[0]) && b[2] ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + b[0] + ".png" : crestUrl(b[2]) }; };
   for (const b of list) { const t = Date.parse(b[1]) || 0, l = free(kOf(b)); let m = null; if (t) { for (const x of l) { const d = Math.abs(bkAt(x) - t); if (d <= 10 * W && (!m || d < Math.abs(bkAt(m) - t))) m = x; } } else m = l.find(x => done(x) && ofSame(bkScore(x), [b[4], b[5]], 2)) || null; if (m) pair.set(m, b); else rest.push(b); }
   // Tarihi 10 günden çok ayrılan ya da kaynağı tarihsiz maç: yalnız aynı maç olduğu kesinse eşlenir.
   // Wikipedia ızgarası tarihsizdir: gelecekteki maça yanlışlıkla yazılmış skor (ör. İsrail'de 16 Ocak maçına "0–0") alınmaz.
@@ -21964,7 +22001,7 @@ async function cupLive(env, code, rows) {
 }
 // Defter maçları → uygulamanın maç satırları. ok verilirse yalnız o maçlar (takım ekranı); sıra numarası defterdeki yeridir.
 function cupRows(b, code, year, ok) {
-  const meta = META[code] || [], side = i => { const t = b.T[i], id = /^\d+$/.test(t[0]) ? t[0] : "", name = cupSeat(t[1]); return { id: name === t[1] ? id : "", name, raw: name, logo: id && t[2] ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + id + ".png" : /^t_/.test(t[0]) ? stImg(t[0], "teams") : "" }; };
+  const meta = META[code] || [], side = i => { const t = b.T[i], id = /^\d+$/.test(t[0]) ? t[0] : "", name = cupSeat(t[1]); return { id: name === t[1] ? id : "", name, raw: name, logo: id && t[2] ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + id + ".png" : crestUrl(t[2]) || (/^t_/.test(t[0]) ? stImg(t[0], "teams") : "") }; };
   const row = (m, i) => { const st = m[6], sh = m[9] || (st === 2 ? "FT" : "NS"), short = st === 2 ? /^(?:AET|PEN)$/.test(sh) ? sh : "FT" : st === 1 ? /^(?:1H|HT|2H|ET|BT|P)$/.test(sh) ? sh : "LIVE" : st === 3 ? /^(?:PST|CANC|ABD|SUSP)$/.test(sh) ? sh : "PST" : m[14] ? "TBD" : "NS", on = st === 1 || st === 2; return {
     fixture: { id: m[0] ? "e:" + code + ":" + m[0] : "arc:" + code + ":" + year + ":" + i, date: m[1] || null, status: { short, elapsed: null } }, league: { id: "e:" + code, code, name: meta[2], country: meta[3], season: year, round: b.R && b.R[m[8]] || "", ...(m[12] ? { group: m[12] } : {}) },
     teams: { home: side(m[2]), away: side(m[3]) }, goals: { home: on ? m[4] : null, away: on ? m[5] : null }, ...(m[10] ? { score: { penalty: { home: m[10][0], away: m[10][1] } } } : {}), ...(m[11] ? { leg: m[11] } : {}), ...(m[13] ? { win: m[13] } : {}), ext: b.src, ...(m[0] ? {} : { noDetail: true }) }; };
