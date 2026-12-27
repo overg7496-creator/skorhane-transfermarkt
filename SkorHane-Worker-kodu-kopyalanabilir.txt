@@ -2639,7 +2639,7 @@ function parseSummary(j, code, rawId) {
       league: { id: meta[1] || "e:" + code, code, name: meta[2], country: meta[3], round: comp.notes && comp.notes[0] && comp.notes[0].headline || comp.type && comp.type.text || "" },
       teams: { home: tm(h), away: tm(a) },
       goals: { home: scoreOf(h, s.state), away: scoreOf(a, s.state) },
-      referee, broadcasts, events, lineups, ...(lineups.length === 2 && lineups.every((l) => l.confirmed) ? { lineupsSource: "ESPN" } : {}), statistics,
+      referee, ...(Number(gameInfo.attendance || comp.attendance) > 0 ? { attendance: Number(gameInfo.attendance || comp.attendance) } : {}), broadcasts, events, lineups, ...(lineups.length === 2 && lineups.every((l) => l.confirmed) ? { lineupsSource: "ESPN" } : {}), statistics,
     },
     live: s.state === "in", done: s.state === "post",
   };
@@ -12796,7 +12796,8 @@ function pitchEventToApp(event, teams) {
   const ownGoal=flag(source.is_own_goal)||flag(source.own_goal)||flag(source.isOwnGoal)||flag(source.ownGoal)||
     flag(details.is_own_goal)||flag(details.own_goal)||flag(details.isOwnGoal)||flag(details.ownGoal)||
     flag(metadata.is_own_goal)||flag(metadata.own_goal)||flag(metadata.isOwnGoal)||flag(metadata.ownGoal)||
-    ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||
+    // Canlı akışta tür alanı doğrudan "own_goal" gelir (is_own_goal alanı yoktur); bitmiş maçta tür "goal" + is_own_goal: true.
+    ownKind(raw)||ownKind(source.goal_type)||ownKind(source.goalType)||ownKind(source.goal_type_name)||
     ownKind(details.goal_type)||ownKind(details.goalType)||ownKind(metadata.goal_type)||ownKind(metadata.goalType)||
     /own goal|own-goal|own_goal|kendi kalesine/.test(detailText)||/(^| )og($| )/.test(detailText);
   const isSub=/substitution|substitute|\bsubst\b|(^| )sub($| )|sub in|sub out/.test(typeKey);
@@ -13332,7 +13333,8 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
     const apiRating=apiPlayer&&apiPlayer.rating!=null?apiPlayer.rating:null;
     let rating=detail&&detail.rating!=null?detail.rating:(player.rating!=null?player.rating:apiRating);
     let ratingSource=detail&&detail.ratingSource||(player.ratingSource||null);
-    if(rating==null&&matchHasStarted){
+    // Hızlı yanıtta (oyuncu satırı hiç yok) puan uydurulmaz: önceden 22 oyuncunun hepsine 6,0 yazılıyor, sonradan gelen gerçek puanı örtüyordu.
+    if(rating==null&&matchHasStarted&&playerMap.size){
       const entered=isStarter||pitchSubstituteEntered(player,bundle.events);
       if(entered){
         const ratingInput=detail||player;
@@ -13815,6 +13817,33 @@ async function pitchMatchEventsById(env, matchId, forceRefresh=false) {
   return {events,source:"PitchAPI maç olayları"};
 }
 
+// Golün asisti (27 Ara). Kök neden: PitchAPI asisti yalnız canlı akışta yazar, biten maçın olay kaydında yazmaz; uygulama maç bitince asistleri kaybediyordu. ESPN kaydı verir.
+// Eşleşme günün listesinden (alt) ya da lig defterinden gelir. Aynı gol iki kaynakta dakika (±1) ve oyuncu adıyla bulunursa yalnız boş olan asist tamamlanır; seyirci sayısı ve şehir de yalnız boşsa oradan alınır.
+const assistKey = v => pitchNorm(v).split(" ").filter(Boolean);
+const assistSame = (a, b) => { const x = assistKey(a), y = assistKey(b); if (!x.length || !y.length) return false; if (x.join(" ") === y.join(" ")) return true; const s = x[x.length - 1] === y[y.length - 1] && x[x.length - 1].length > 2; return s && (x.length < 2 || y.length < 2 || x[0][0] === y[0][0]); };
+function pitchFillAssists(m, other) {
+  const goal = e => e && e.type === "Goal" && !e.is_own_goal && !/miss|own goal/i.test(String(e.detail || "")), min = e => Number(e.time && e.time.elapsed), G = ((other && other.events) || []).filter(e => goal(e) && e.assist && e.assist.name), P = (m.lineups || []).flatMap(t => [...(t.startXI || []), ...(t.substitutes || [])].map(x => x.player || x)), used = new Set(); let n = 0;
+  for (const e of m.events || []) {
+    if (!goal(e) || e.assist && e.assist.name) continue;
+    const hit = G.filter(g => !used.has(g) && Math.abs(min(g) - min(e)) <= 1 && assistSame(g.player && g.player.name, e.player && e.player.name)); if (hit.length !== 1) continue;
+    const who = P.filter(p => assistSame(p.name, hit[0].assist.name)), p = who.length === 1 ? who[0] : null; if (p && assistSame(p.name, e.player.name)) continue;
+    used.add(hit[0]); e.assist = p ? { id: String(p.pitchId || p.id || ""), name: p.name, ...(p.photo || p.logo ? { photo: p.photo || p.logo } : {}) } : { name: hit[0].assist.name }; e.assistSource = "ESPN"; n++;
+  }
+  return n;
+}
+async function pitchOtherId(env, m, id, code) {
+  const day = istDay(m.fixture.date), row = await boardAsk(env, bdName4(day), { op: "row", date: day, id: "p:" + id }, 2500).then(a => JSON.parse(a.text || "null")).catch(() => null), alt = row && [...(row.alt || []), row.fixture.id].find(x => /^e:/.test(String(x))); if (alt) return alt;
+  const y = Number(m.league && m.league.season) || (Number(day.slice(5, 7)) > 6 ? 0 : -1) + Number(day.slice(0, 4)), book = await leagueBook(env, code, y, 2500), at = Date.parse(m.fixture.date), T = book && book.T || [];
+  const hit = book && book.src === "ESPN" ? book.M.filter(b => b[0] && b[6] === 2 && Math.abs(Date.parse(b[1]) - at) < 1296e5 && b[4] === m.goals.home && b[5] === m.goals.away && bdSim(T[b[2]][1], m.teams.home.raw || m.teams.home.name) >= .6 && bdSim(T[b[3]][1], m.teams.away.raw || m.teams.away.name) >= .6) : [];
+  return hit.length === 1 ? "e:" + code + ":" + hit[0][0] : "";
+}
+async function pitchSecondSource(env, m, id, code, alt) {
+  if (!m || !m.fixture || !["FT", "AET", "PEN"].includes(String(m.fixture.status && m.fixture.status.short || "")) || !m.goals || !m.teams) return 0;
+  const ref = /^e:[a-z0-9._-]+:\d+$/i.test(alt || "") ? alt : await pitchOtherId(env, m, id, code), k = ref.match(/^e:([a-z0-9._-]+):(\d+)$/i); if (!k) return 0;
+  const o = (await cached("m:" + k[1] + ":" + k[2] + ":plain", async () => ({ body: parseSummary(await getJSON(SITE + k[1] + "/summary?event=" + k[2]), k[1], k[2]).match, ttl: 3600 }))).body; if (!o || !o.goals || o.goals.home !== m.goals.home || o.goals.away !== m.goals.away || !pitchTeamNameMatches(o.teams.home.name, m.teams.home.raw || m.teams.home.name) || !pitchTeamNameMatches(o.teams.away.name, m.teams.away.raw || m.teams.away.name)) return 0;
+  if (!m.attendance && o.attendance) m.attendance = o.attendance; const v = o.fixture.venue; if (v && v.city) { const w = m.fixture.venue || (m.fixture.venue = { name: v.name }); if (!w.city) { w.city = v.city; if (!w.country) w.country = v.country || ""; } }
+  return pitchFillAssists(m, o);
+}
 async function pitchMatchBundleById(env, matchId, code, fixture=null, forceRefresh=false) {
   if (!/^m_[A-Za-z0-9]{6}$/.test(String(matchId || ""))) throw new Error("Geçersiz PitchAPI maç kimliği.");
   const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now() / 30000) : "";
@@ -15768,7 +15797,7 @@ async function oddsPapiArchivedPrematch(env,home,away,date,status){
       const markets=prematch?oddsPapiNormalizeMarkets(prematch,catalog,matched.reversed):[];
       return {body:{source:'iddaa',provider:'OddsPapi',available:markets.length>0,isLive,preMatchSnapshot:true,historicalSnapshot:true,fixtureId:String(fixture.fixtureId),home,away,markets,totalMarkets:markets.length,updatedAt:history.updatedAt||new Date().toISOString(),message:markets.length?'':'OddsPapi arşivinde maç başlamadan önceye ait kullanılabilir İddaa marketi bulunamadı.'},ttl:markets.length?86400:300};
     }catch(error){
-      return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive,markets:[],updatedAt:new Date().toISOString(),message:'Maç önü arşivi alınamadı. Bu karşılaşma için tarihsel kayıt bulunmayabilir veya arşiv servisi geçici hata vermiş olabilir; cihazda önceden kaydedilmiş market varsa o gösterilir. ('+String(error&&error.message||error).slice(0,120)+')'},ttl:300};
+      return {body:{source:'iddaa',provider:'OddsPapi',available:false,isLive,markets:[],updatedAt:new Date().toISOString(),message:'Bu maçın maç önü oranları kaynakta bulunamadı.',cause:monSafeText(error&&error.message||error,120)},ttl:300};
     }
   })).body;
 }
@@ -15889,12 +15918,20 @@ const ALT_MARKET_TR = {
   both_teams_to_score: ["Karşılıklı Gol (KG Var/Yok)", "btts"], double_chance: ["Çifte Şans", "double chance"], draw_no_bet: ["Beraberlikte İade", "draw no bet"],
   corners_total: ["Toplam Korner Alt/Üst", "corners over/under"], cards_total: ["Toplam Kart Alt/Üst", "cards over/under"]
 };
-function altOutcomeLabel(mk, o, reversed) {
+function altOutcomeLabel(mk, o, reversed, ev = {}) {
   const side = String(o.side || "").toLowerCase(), name = String(o.name || "");
   const swap = v => reversed ? ({ home: "away", away: "home" }[v] || v) : v;
   const s = swap(side), pt = o.point != null && o.point !== "" ? String(o.point) : "";
   if (mk === "moneyline_3way" || mk === "draw_no_bet") return { home: ["1", "1"], draw: ["X", "X"], away: ["2", "2"] }[s] || [name, name];
-  if (mk === "double_chance") { const n = pitchNorm(name); return /draw|x/.test(n) && /home|1/.test(n) ? ["1X", "1X"] : /draw|x/.test(n) && /away|2/.test(n) ? ["X2", "X2"] : ["12", "12"]; }
+  if (mk === "double_chance") {
+    // Kaynağın belgesi: "<ev sahibi> or Draw", "<deplasman> or Draw", "<ev sahibi> or <deplasman>" (dino.markets/llms-full.txt); kısa kodlar
+    // (1X, home_draw) da tanınır. Hangisi olduğu kanıtlanamayan seçenek listelenmez: önceden üçü birden "12" yazılıyordu.
+    const norm = t => pitchNorm(t || "").replace(/[^a-z0-9]+/g, " ").trim(), sides = [["h", norm(ev.home)], ["a", norm(ev.away)]].sort((x, y) => y[1].length - x[1].length), has = {};
+    let n = " " + norm(name) + " "; for (const [k, t] of sides) if (t && n.includes(" " + t + " ")) { has[k] = true; n = n.replace(" " + t + " ", " | "); }
+    if (!has.h && !has.a) { has.h = / home | 1 | 1x | x1 | 12 /.test(n); has.a = / away | 2 | x2 | 2x | 12 /.test(n); }
+    const d = / draw | tie | x | 1x | x1 | x2 | 2x /.test(n), h = reversed ? has.a : has.h, a = reversed ? has.h : has.a;
+    return h && d && !a ? ["1X", "1X"] : a && d && !h ? ["X2", "X2"] : h && a && !d ? ["12", "12"] : ["", ""];
+  }
   if (mk === "both_teams_to_score") return /^y|yes/i.test(name) || side === "yes" ? ["KG Var", "yes"] : ["KG Yok", "no"];
   if (mk === "spread") { const v = Number(pt); const signed = Number.isFinite(v) ? (v > 0 ? "+" : "") + v : pt; return [(s === "home" ? "Ev" : "Deplasman") + " " + signed, s + ":" + pt]; }
   if (side === "over" || /^over$/i.test(name)) return ["Üst " + pt, "over:" + pt];
@@ -15909,8 +15946,8 @@ function altMarketsFromEvent(ev, reversed) {
     const line = m.line != null ? String(m.line) : String((m.outcomes || []).find(o => o.point != null)?.point ?? "");
     const id = m.key + (line && m.key !== "spread" ? ":" + line : m.key === "spread" ? ":" + Math.abs(Number(line) || 0) : "");
     if (seen.has(id)) continue;
-    const outs = (m.outcomes || []).map(o => { const [label, oid] = altOutcomeLabel(m.key, o, reversed); return { id: oid, label, odd: Number(o.price) }; }).filter(o => o.label && Number.isFinite(o.odd) && o.odd > 1);
-    if (!outs.length) continue;
+    const outs = (m.outcomes || []).map(o => { const [label, oid] = altOutcomeLabel(m.key, o, reversed, ev); return { id: oid, label, odd: Number(o.price) }; }).filter(o => o.label && Number.isFinite(o.odd) && o.odd > 1);
+    if (!outs.length || new Set(outs.map(o => o.id)).size !== outs.length || m.key === "double_chance" && outs.length !== 3) continue;
     const ORD = ["1", "1X", "X", "12", "X2", "2", "yes", "no"];
     if (/moneyline_3way|draw_no_bet|double_chance|both_teams/.test(m.key)) outs.sort((a, b) => ORD.indexOf(a.id) - ORD.indexOf(b.id));
     const [name, type] = ALT_MARKET_TR[m.key];
@@ -24246,6 +24283,7 @@ const WORKER_DEF = {
           const make=async()=>{
             const body=pitchMatchBodyDedupe(await pitchMatchBundleById(env,id,code,null,forceRefresh));
             const st=statusOf(body);
+            if(body)await skRace(pitchSecondSource(env,body.match||body,id,code,q.get("alt")||"").catch(()=>0),4500,()=>0);
             return { body, ttl:forceRefresh?10:LIVE.includes(st)?10:["FT","AET","PEN"].includes(st)?3600:Math.min(60,pitchNsTtl(body)) };
           };
           if(forceRefresh)return await make();
