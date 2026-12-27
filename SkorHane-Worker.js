@@ -13332,7 +13332,8 @@ function pitchBuildAppMatch(bundle, code, leagueName, season) {
     const apiRating=apiPlayer&&apiPlayer.rating!=null?apiPlayer.rating:null;
     let rating=detail&&detail.rating!=null?detail.rating:(player.rating!=null?player.rating:apiRating);
     let ratingSource=detail&&detail.ratingSource||(player.ratingSource||null);
-    if(rating==null&&matchHasStarted){
+    // Hızlı yanıtta (oyuncu satırı hiç yok) puan uydurulmaz: önceden 22 oyuncunun hepsine 6,0 yazılıyor, sonradan gelen gerçek puanı örtüyordu.
+    if(rating==null&&matchHasStarted&&playerMap.size){
       const entered=isStarter||pitchSubstituteEntered(player,bundle.events);
       if(entered){
         const ratingInput=detail||player;
