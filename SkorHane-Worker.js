@@ -259,6 +259,7 @@ const SUBREQ = { n: 0 };
 const QUOTA_PLAN = {
   sportscore: { label: "SportScore", period: "day", limit: 10000, budget: 8500, use: "Yalnız basketbol (futbol 21 Ara'da ESPN'e taşındı)", counter: "İzleme tablosu (her istek)" },
   "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
+  dino: { label: "dino.markets", period: "month", limit: 2500, budget: 2300, use: "Oran defteri: 65 ligde lig-gün başına bir çağrı (fiyatlı maç başına 1 kredi; ayda ≈1.830)", counter: "KV aylık kredi sayacı + sağlayıcının x-requests-used başlığı" },
   oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
   espn: { label: "ESPN", period: "day", limit: null, budget: 150000, use: "Futbol maç listesi, maç ayrıntısı, puan durumu; basketbol (NBA, G League, WNBA, NCAA) canlı skor", counter: "İzleme tablosu", note: "Yayımlanmış sınır yok; kaçak döngüye karşı üst sınır" },
   pitchapi: { label: "PitchAPI", period: "day", limit: null, budget: 300000, use: "Sezon istatistikleri, 77 ligin maç deposu (doldurma payı günde en çok 180.000)", counter: "İzleme tablosu", note: "Hesap, ücretli planlardan önce açıldığı için kalıcı ve ücretsiz geniş erişimde (günlük sınır yok; 22 Ara'da 2021/22 sezonu okunarak doğrulandı). Dakikada 2.400 istek; iç bütçe 300.000" },
@@ -298,7 +299,7 @@ function hostClosed(u) { try { return HOST_CLOSED.test(typeof u === "string" ? u
 const QUOTA_HOSTS = [
   [/^(media(-\d+)?\.api-sports\.io|a\.espncdn\.com|cdn\.pitchapi\.dev|i\.ytimg\.com|(upload|thumb)\.wikimedia\.org|img\.a\.transfermarkt\.technology)$/, "image-cdn"],
   [/^graph\.(facebook|instagram)\.com$/, "instagram"], [/(^|\.)iddaa\.com$/, "iddaa"], [/(^|\.)tff\.org$/, "tff"],
-  [/(^|\.)sportscore\.com$/, "sportscore"], [/^v3\.football\.api-sports\.io$/, "api-football"], [/^v1\.basketball\.api-sports\.io$/, "api-basketball"], [/(^|\.)oddspapi\.io$/, "oddspapi"],
+  [/(^|\.)sportscore\.com$/, "sportscore"], [/^v3\.football\.api-sports\.io$/, "api-football"], [/^v1\.basketball\.api-sports\.io$/, "api-basketball"], [/(^|\.)oddspapi\.io$/, "oddspapi"], [/(^|\.)dino\.markets$/, "dino"],
   [/(^|\.)espn\.com$/, "espn"], [/(^|\.)pitchapi\.dev$/, "pitchapi"], [/(^|\.)thesportsdb\.com$/, "thesportsdb"],
   [/(^|\.)football-data\.org$/, "football-data"], [/(^|\.)wikidata\.org$/, "wikidata"], [/(^|\.)(wikipedia|wikimedia)\.org$/, "wikipedia"],
   [/(^|\.)openligadb\.de$/, "openligadb"], [/(^|\.)youtube\.com$/, "youtube"], [/\.supabase\.co$/, "supabase"], [/(^|\.)hub\.internal$/, null],
@@ -342,6 +343,7 @@ function quotaUsed(p) {
     if (p === "sportscore" && SS_Q.day === QUOTA.day) n = Math.max(n, SS_Q.base + SS_Q.local);
     if (p === "api-football" && AF_Q.day === QUOTA.day && AF_Q.remaining != null) n = Math.max(n, (Number(AF_Q.limit) || 100) - AF_Q.remaining);
     if (p === "api-basketball" && ABK_Q.day === QUOTA.day && ABK_Q.remaining != null) n = Math.max(n, (Number(ABK_Q.limit) || 100) - ABK_Q.remaining);
+    if (p === "dino") n = ALT_Q.dino && ALT_Q.dino.month === QUOTA.day.slice(0, 7) ? ALT_Q.dino.m : 0; // birim kredi: istek sayısı değil
     if (p === "oddspapi") n = OP_Q.month === QUOTA.day.slice(0, 7) ? Math.max(OP_Q.m, Number(OP_Q.providerCount) || 0) : 0;
   } catch (_) {}
   return n;
@@ -573,7 +575,7 @@ function quotaAdopt(totals) {
   QUOTA.base = {}; for (const [p, n] of Object.entries(totals || {})) if (Number(n) > 0) QUOTA.base[p] = Number(n);
   QUOTA.local = monPendingToday(); QUOTA.loadedAt = Date.now(); QUOTA.viaHubAt = Date.now();
 }
-const quotaTotals = () => { quotaRoll(); const out = {}; for (const p of new Set([...Object.keys(QUOTA.base), ...Object.keys(QUOTA.local)])) if (p !== "oddspapi") out[p] = quotaUsed(p); return out; };
+const quotaTotals = () => { quotaRoll(); const out = {}; for (const p of new Set([...Object.keys(QUOTA.base), ...Object.keys(QUOTA.local)])) if (p !== "oddspapi" && p !== "dino") out[p] = quotaUsed(p); return out; };
 // Son 2 dakikada merkezden iş alan isolate sayaçları kendisi okumaz/yazmaz: merkez tek noktadan okur ve yazar.
 function liveTrackSnapshot() {
   const now = Date.now(), rows = [];
@@ -15931,6 +15933,8 @@ const ALT_ODDS_LEAGUES = {
   "uefa.champions": ["uefa_champs_league", "soccer_uefa_champs_league"], "uefa.europa": ["uefa_europa_league", "soccer_uefa_europa_league"],
   "uefa.europa.conf": ["uefa_europa_conference_league", "soccer_uefa_europa_conference_league"]
 };
+// Oran defterinin öbür ligleri (yalnız dino.markets; anahtarlar sağlayıcının ücretsiz /v2/leagues listesinden, 27 Ara 2026). Sıra önem sırasıdır: pay azalırsa sondakiler atlanır.
+for (const x of "tur.2 turkey_1_lig|sco.1 spl|eng.2 efl_champ|ger.2 germany_bundesliga2|ita.2 italy_serie_b|esp.2 spain_segunda_division|fra.2 france_ligue_two|gre.1 greece_super_league|aut.1 austria_bundesliga|sui.1 switzerland_superleague|den.1 denmark_superliga|nor.1 norway_eliteserien|pol.1 poland_ekstraklasa|cze.1 czech_first_league|cro.1 croatia_hnl|rou.1 romania_liga_1|ukr.1 ukraine_premier_league|rus.1 russia_premier_league|usa.1 usa_mls|mex.1 mexico_ligamx|arg.1 argentina_primera_division|col.1 colombia_primera_a|ecu.1 ecuador_liga_pro|jpn.1 japan_j_league|kor.1 korea_kleague1|aus.1 australia_aleague|qat.1 qatar_stars_league|uae.1 uae_arabian_gulf_league|ger.3 germany_liga3|eng.3 england_league1|eng.4 england_league2|ita.coppa_italia italy_coppa_italia|fra.coupe_de_france france_coupe_de_france|eng.league_cup england_efl_cup|ned.cup netherlands_knvb_beker|uefa.nations uefa_nations_league|ned.2 netherlands_eerste_divisie|por.2 portugal_liga_2|sco.2 scotland_championship|isr.1 israel_premier_league|svk.1 slovakia_superliga|hun.1 hungary_nb_i|svn.1 slovenia_prvaliga|cyp.1 cyprus_first_division|aze.1 azerbaijan_premier_league|egy.1 egypt_premier_league|rsa.1 south_africa_premiership|mar.1 morocco_botola_pro|afc.champions afc_champions_league_elite|eng.5 england_national_league|bel.2 belgium_challenger_pro_league|aut.2 austria_2_liga|irn.1 iran_pro_league|eng.w.1 england_womens_super_league|ger.w.1 germany_bundesliga_women|esp.w.1 spain_liga_f".split("|")) { const [c, k] = x.split(" "); ALT_ODDS_LEAGUES[c] = [k, ""]; }
 const ALT_Q = {};
 function altKey(env, prov) { for (const k of ALT_ODDS[prov].keyNames) { const v = String(env && env[k] || "").trim(); if (v) return v; } return ""; }
 function altRetryAt(kind) {
@@ -15963,24 +15967,48 @@ async function altQuotaRecord(env, prov, cost, headers) {
   if (Number.isFinite(remaining)) { q.providerRemaining = remaining; const impliedUsed = ALT_ODDS[prov].free - remaining; if (impliedUsed > q.m) q.m = impliedUsed; }
   if (env && env.SKORHANE_KV) { try { await env.SKORHANE_KV.put("alt:" + prov + ":m:" + t.month, String(q.m), { expirationTtl: 40 * 86400 }); await env.SKORHANE_KV.put("alt:" + prov + ":d:" + t.day, String(q.d), { expirationTtl: 3 * 86400 }); } catch (_) {} }
 }
-// Bir lig + gün için tek çağrı: sonuç tüm kullanıcılar için kalıcı önbellekte 6 saat tutulur (aynı günün diğer maçları da bundan okunur).
-async function altLeagueDay(env, prov, code, date) {
-  const map = ALT_ODDS_LEAGUES[code]; if (!map) return null;
+// ---------- Oran defteri (27 Ara 2026) ----------
+// Kök neden: gezilen 45 bitmiş maçın 33'ünde "Maç önü oranı kaydı yok" yazıyordu; oran yalnız maçtan önce birisi sekmeyi açtıysa alınıyordu ve OddsPapi'nin ayda 250 isteği buna yetmiyor.
+// Artık lig-gün başına TEK çağrı yapılır (dino.markets, fiyatlı maç başına 1 kredi) ve sonuç o günün liste nesnesinde kalıcıdır: ekran maçtan önce, maç sırasında ve sonrasında aynı kaydı okur.
+// Bütçe: 14 günde bu liglerde 855 maç → ayda ≈1.830 kredi (güvenli sınır 2.300). Hafta sonu yoğun olduğu için pay güne değil ayın gidişatına göre ölçülür.
+const oddsKept = (env, code, date) => cached("odds-day:" + code + ":" + date, async () => { const got = await boardAsk(env, BD_PREFIX + date, { op: "odds", code }, 6000), b = got.text ? JSON.parse(got.text) : null; return { body: b, ttl: b ? 600 : 60 }; }).then(x => x.body).catch(() => null);
+const dinoBounds = date => [date, addDays(date, 1)].map(d => new Date(d + "T00:00:00+03:00").toISOString().replace(/\.\d{3}Z$/, "Z"));
+async function dinoLeagueDay(env, league, date) {
+  const [from, to] = dinoBounds(date), u = new URL("https://api.dino.markets/v2/odds");
+  for (const [k, v] of Object.entries({ league, start_after: from, start_before: to, limit: "100", markets: "moneyline_3way,total,spread,both_teams_to_score,double_chance,draw_no_bet,corners_total,cards_total" })) u.searchParams.set(k, v);
+  const r = await fetch(u.toString(), { headers: { Authorization: "Bearer " + altKey(env, "dino"), Accept: "application/json" }, signal: skTimeout(12000) }), body = r.ok ? await r.json() : null;
+  await altQuotaRecord(env, "dino", Number(r.headers.get("x-requests-last")) || (body && Array.isArray(body.events) ? body.events.filter(ev => (ev.books || []).length).length : 0), r.headers);
+  if (r.status === 429) { const e = new Error("dino.markets istek sınırı ya da kredisi doldu."); e.quota = true; e.retryAt = altRetryAt("day"); throw e; }
+  if (!r.ok) throw new Error("dino.markets HTTP " + r.status);
+  // Saklanan kayıt küçüktür: maç başına bir şirketin ana çizgileri (ekranda gösterilenler).
+  return { at: Date.now(), events: (body.events || []).map(ev => { const books = (ev.books || []).slice().sort((a, b) => (b.markets || []).length - (a.markets || []).length); return { home: ev.home && ev.home.name || "", away: ev.away && ev.away.name || "", start: ev.start_time || "", books: books.slice(0, 2).map(b => ({ key: b.key, name: b.name, markets: (b.markets || []).filter(m => m && !m.paused && m.main !== false && String(m.period || "game") === "game").map(m => ({ key: m.key, ...(m.line != null ? { line: m.line } : {}), outcomes: (m.outcomes || []).map(o => ({ side: o.side, name: o.name, ...(o.point != null ? { point: o.point } : {}), price: o.price })) })) })) }; }) };
+}
+// Dakikalık işten 10 dakikada bir: önümüzdeki 6 saatte ilk maçı başlayacak lig-günler, en çok üçü.
+async function oddsLedgerTick(env, now = Date.now()) {
+  if (!altKey(env, "dino")) return { off: true };
+  const day = new Date(now + 3 * 3600e3), date = day.toISOString().slice(0, 10), all = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate(), q = await altQuotaLoad(env, "dino");
+  let room = Math.min(q.monthSafe, Math.round(q.monthSafe * day.getUTCDate() / all) + 260) - q.used; const order = Object.keys(ALT_ODDS_LEAGUES), ran = [];
+  for (const d of [date, addDays(date, 1)]) {
+    if (ran.length >= 3) break; const got = await boardAsk(env, BD_PREFIX + d, { op: "oddsDue", codes: order }, 9000).catch(() => null), due = (got && got.due || []).filter(x => x[2] - now < 6 * 3600e3 && x[2] - now > -10 * 60e3).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    for (const [code, n] of due) {
+      if (ran.length >= 3) break; if (n > room) continue;
+      try { const j = await dinoLeagueDay(env, ALT_ODDS_LEAGUES[code][0], d); await boardAsk(env, BD_PREFIX + d, { op: "oddsPut", code, j: JSON.stringify(j) }, 9000); room -= n; ran.push(code + " " + j.events.length); monRecord("dino.markets", 0, true, "oran defteri", null); }
+      catch (e) { monRecord("dino.markets", 0, false, "oran defteri", e); if (e && e.quota) return { ran, stop: true }; ran.push(code + " HATA"); await boardAsk(env, BD_PREFIX + d, { op: "oddsPut", code, j: "" }, 6000).catch(() => {}); }
+    }
+  }
+  return { ran, room };
+}
+async function altLeagueDay(env, prov, code, date, kept = false) {
+  const map = ALT_ODDS_LEAGUES[code]; if (!map || prov === "toa" && !map[1]) return null;
+  if (prov === "dino") { const own = await oddsKept(env, code, date); if (own) return own; if (kept) return null; }
+  else if (kept) return null;
   const from = new Date(date + "T00:00:00+03:00").toISOString().replace(/\.\d{3}Z$/, "Z"), to = new Date(addDays(date, 1) + "T00:00:00+03:00").toISOString().replace(/\.\d{3}Z$/, "Z");
   return (await cachedPersist(env, "alt-odds:v1:" + prov + ":" + code + ":" + date, async () => {
     const key = altKey(env, prov);
     if (prov === "dino") {
-      await altQuotaGuard(env, prov, 10);
-      const u = new URL("https://api.dino.markets/v2/odds");
-      u.searchParams.set("league", map[0]); u.searchParams.set("start_after", from); u.searchParams.set("start_before", to); u.searchParams.set("limit", "25");
-      u.searchParams.set("markets", "moneyline_3way,total,spread,both_teams_to_score,double_chance,draw_no_bet,corners_total,cards_total");
-      const r = await fetch(u.toString(), { headers: { Authorization: "Bearer " + key, Accept: "application/json" }, signal: skTimeout(12000) });
-      const body = r.ok ? await r.json() : null;
-      const priced = body && Array.isArray(body.events) ? body.events.filter(ev => (ev.books || []).length).length : 0;
-      await altQuotaRecord(env, prov, Number(r.headers.get("x-requests-last")) || priced, r.headers);
-      if (r.status === 429) { const e = new Error("dino.markets istek sınırı ya da kredisi doldu."); e.quota = true; e.retryAt = altRetryAt("day"); throw e; }
-      if (!r.ok) throw new Error("dino.markets HTTP " + r.status);
-      return { body: { events: (body.events || []).map(ev => ({ home: ev.home && ev.home.name || "", away: ev.away && ev.away.name || "", start: ev.start_time || "", books: ev.books || [] })) }, ttl: 21600 };
+      await altQuotaGuard(env, prov, 10); const j = await dinoLeagueDay(env, map[0], date);
+      if (j.events.length) { const put = backgroundTask(boardAsk(env, BD_PREFIX + date, { op: "oddsPut", code, j: JSON.stringify(j) }, 9000).catch(() => {})); if (put) await put; }
+      return { body: j, ttl: j.events.length ? 21600 : 3600 };
     }
     await altQuotaGuard(env, prov, 3);
     const u = new URL("https://api.the-odds-api.com/v4/sports/" + map[1] + "/odds");
@@ -16037,14 +16065,14 @@ function altMarketsFromEvent(ev, reversed) {
   const order = ["moneyline_3way", "double_chance", "draw_no_bet", "total", "both_teams_to_score", "spread", "corners_total", "cards_total"];
   return [...seen.values()].sort((a, b) => order.indexOf(a.id.split(":")[0]) - order.indexOf(b.id.split(":")[0]));
 }
-async function altOddsForMatch(env, code, home, away, date) {
+async function altOddsForMatch(env, code, home, away, date, kept = false) {
   const tried = [];
   for (const prov of ["dino", "toa"]) {
     if (!altKey(env, prov)) continue;
     let day;
-    try { day = await altLeagueDay(env, prov, code, date); }
+    try { day = await altLeagueDay(env, prov, code, date, kept); }
     catch (e) { tried.push({ provider: ALT_ODDS[prov].label, error: String(e && e.message || e).slice(0, 160), quota: !!(e && e.quota), retryAt: e && e.retryAt || "" }); continue; }
-    if (!day) return null;
+    if (!day) continue;
     const ranked = (day.events || []).map(ev => {
       const d = oddsPapiNameScore(home, ev.home) + oddsPapiNameScore(away, ev.away), r = oddsPapiNameScore(home, ev.away) + oddsPapiNameScore(away, ev.home);
       return { ev, reversed: r > d, score: Math.max(d, r) };
@@ -16053,7 +16081,7 @@ async function altOddsForMatch(env, code, home, away, date) {
     if (!best || (ranked[1] && best.score - ranked[1].score < .08)) { tried.push({ provider: ALT_ODDS[prov].label, error: "Maç güvenli biçimde eşleştirilemedi." }); continue; }
     const markets = altMarketsFromEvent(best.ev, best.reversed);
     if (!markets.length) { tried.push({ provider: ALT_ODDS[prov].label, error: "Bu maç için pazar yok." }); continue; }
-    return { source: "international", provider: ALT_ODDS[prov].label, available: true, isLive: false, home, away, markets, totalMarkets: markets.length, updatedAt: new Date().toISOString(),
+    return { source: "international", provider: ALT_ODDS[prov].label, available: true, isLive: false, home, away, markets, totalMarkets: markets.length, updatedAt: new Date(day.at || Date.now()).toISOString(),
       bookmakerNote: "Bu pazarlar İddaa'dan değil, " + ALT_ODDS[prov].label + " üzerinden uluslararası bahis şirketlerinden alındı. İddaa'da aynı pazar bulunmayabilir.", tried, message: "" };
   }
   return tried.length ? { available: false, tried } : null;
@@ -19288,6 +19316,15 @@ async function bdStep(hub) {
     await Promise.all(run.map(j => bdSlowRun(hub, j.k))); return { ran: run.map(j => j.k + (j.err ? " HATA " + j.err : "")), waiting: due.length - run.length };
   } finally { s.busy = null; }
 }
+// Günün oran defteri: lig → o günün maçlarının maç önü oranları (tek satır, kalıcı). Alınamayan lig iki saat sonra yeniden denenir.
+function bdOddsOp(hub, date, q) {
+  hubExec(hub, "CREATE TABLE IF NOT EXISTS od(c TEXT PRIMARY KEY,at INTEGER NOT NULL,j TEXT NOT NULL) WITHOUT ROWID"); const now = Date.now();
+  if (q.op === "oddsPut") { hubExec(hub, "INSERT INTO od(c,at,j) VALUES(?,?,?) ON CONFLICT(c) DO UPDATE SET at=excluded.at,j=CASE WHEN excluded.j='' THEN od.j ELSE excluded.j END", String(q.code), now, String(q.j || "")); return { meta: { ok: true } }; }
+  if (q.op === "odds") return { meta: {}, text: (hubExec(hub, "SELECT j FROM od WHERE c=?", String(q.code))[0] || {}).j || "" };
+  const have = new Map(hubExec(hub, "SELECT c,at,length(j) AS n FROM od").map(x => [x.c, x])), want = new Set(q.codes || []), L = new Map(), rows = bdBoard(hub, date, true).pub || [];
+  for (const m of rows) { const c = m.league.code, t = Date.parse(m.fixture.date), h = have.get(c); if (!want.has(c) || m.fixture.status.short !== "NS" || !Number.isFinite(t) || h && (h.n || now - h.at < 7200e3)) continue; const x = L.get(c) || [c, 0, Infinity]; x[1]++; x[2] = Math.min(x[2], t); L.set(c, x); }
+  return { meta: { due: [...L.values()], have: have.size } };
+}
 async function bdOp(hub, env, name, q) {
   hub.bdOn = true; if (name === BB_OBJ) return bbOp(hub, env, q); if (name === AR_OBJ) return arOp(hub, env, q); if (name === XI_OBJ) return xiOp(hub, env, q); if (name === RF_OBJ) return rfOp(hub, env, q); if (name === PL_OBJ) return plOp(hub, env, q);
   if (name === BD_SRC) {
@@ -19298,7 +19335,9 @@ async function bdOp(hub, env, name, q) {
     if (q.op === "season") { const k = ["w:", "o:"].map(p => p + q.code).find(x => s.jobs.has(x)), l = k ? bdSlowRows(hub, k) : []; return { meta: { at: k ? s.jobs.get(k).at : 0, title: l[0] && l[0].cr && l[0].cr.t || "" }, text: JSON.stringify(l.map(({ g, ref, v, att, d, y, go, cr, ...x }) => x)) }; } // yarışma sayfası: sezonun bütün satırları
     return { meta: { jobs: [...s.jobs.values()].map(j => ({ k: j.k, rows: bdSlowRows(hub, j.k).length, at: j.at ? new Date(j.at).toISOString() : null, next: j.next ? new Date(j.next).toISOString() : null, fails: j.fails, err: j.err })) } };
   }
-  const date = String(q.date || ""), keep = name === BD_PREFIX + date, bd0 = bdBoard(hub, date, keep);
+  const date = String(q.date || ""), keep = name === BD_PREFIX + date;
+  if (/^odds/.test(q.op || "")) return bdOddsOp(hub, name.slice(BD_PREFIX.length), q);
+  const bd0 = bdBoard(hub, date, keep);
   if (q.op === "row") return { meta: {}, text: JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null) };
   if (q.op === "code") return { meta: {}, text: JSON.stringify((bd0.pub || []).filter(m => m.league.code === q.code)) }; // yarışma sayfasının canlı skorları (liste kurulmaz, hazır olan okunur)
   if (q.op === "mark") { // kadrosu açıklanan maçlar (kadro merkezinden)
@@ -23577,6 +23616,7 @@ const WORKER_DEF = {
       executionCtx.waitUntil(injuryCronTick(env).catch(() => {}).finally(() => monMaybeFlush(!env.__hub)));
       return;
     }
+    if (minute % 10 === 4) executionCtx.waitUntil(oddsLedgerTick(env).catch(() => {})); // oran defteri
     // Madde 1.c: PitchAPI %80'i geçince arka plan maç deposu iki dakikada bir çalışır.
     if (quotaSaving("pitchapi") && minute % 2 === 1) { executionCtx.waitUntil(Promise.resolve(monMaybeFlush(!env.__hub))); return; }
     executionCtx.waitUntil(runQueuedDiag(env).catch(() => {}).then(() => pitchCronTick(env)).finally(() => monMaybeFlush(!env.__hub)));
@@ -23610,7 +23650,7 @@ const WORKER_DEF = {
         // Madde 1.c: herkese açık kota durumu (gizli bilgi yok: anahtar, adres ya da kimlik içermez).
         // Kesin sağlayıcı sayaçları (SportScore izleme toplamı, OddsPapi KV + /v4/account, API-Football kalan hak) da yüklenir;
         // yüklenmezse bu isolate'te o sağlayıcı 0 görünürdü (21 Ara canlı: SportScore 0/8.500 görünüyordu).
-        await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), afQuotaSync(env), hubQuotaHistory(env), hubPlace(env)]);
+        await Promise.allSettled([quotaRefresh(env), ssDailyUsed(env), opQuotaLoad(env), altQuotaLoad(env, "dino"), afQuotaSync(env), hubQuotaHistory(env), hubPlace(env)]);
         const body = quotaStatus(env);
         try {
           const st = (await cached("quota:db-size:v1", async () => { const s = await persistGet(env, "pitch:cron-state:v2"); const b = s && s.body || {}; return { body: { dbBytes: Number(b.dbBytes) || null, at: b.dbSizeAt || null }, ttl: 600 }; })).body;
@@ -24960,8 +25000,8 @@ const WORKER_DEF = {
         // sağlayıcılar denenir (dino.markets → The Odds API). Hiçbiri yoksa dürüst mesaj; oran uydurulmaz.
         const prematch=!/^(1H|2H|HT|ET|BT|P|LIVE|INT|SUSP|FT|AET|PEN|FINISHED|AWD|WO|CANC|PST|ABD)$/.test(status);
         const altFallback=async(base)=>{
-          if(!prematch||!ALT_ODDS_LEAGUES[code]||!(altKey(env,"dino")||altKey(env,"toa")))return base;
-          const alt=await altOddsForMatch(env,code,home,away,date).catch(e=>({available:false,tried:[{error:String(e&&e.message||e).slice(0,160)}]}));
+          if(!ALT_ODDS_LEAGUES[code]||!(altKey(env,"dino")||altKey(env,"toa")))return base;
+          const alt=await altOddsForMatch(env,code,home,away,date,!prematch).catch(e=>({available:false,tried:[{error:String(e&&e.message||e).slice(0,160)}]}));
           if(alt&&alt.available)return {...alt,sourceConfigured:true,primary:{provider:"OddsPapi",message:base.message||""},officialUrl:"https://www.iddaa.com/program/futbol"};
           const tried=alt&&alt.tried||[];const q2=tried.find(t=>t.quota);
           return {...base,fallbackTried:tried,retryAt:base.retryAt||q2&&q2.retryAt||""};
