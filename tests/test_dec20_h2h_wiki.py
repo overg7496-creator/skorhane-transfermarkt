@@ -110,7 +110,7 @@ class H2HWikiScreenTests(unittest.TestCase):
             v = self.r[key]
             self.assertEqual(v["errors"], [])
             both = v["both"]
-            self.assertEqual(both["primaryNote"], "Toplam 5 karşılaşma · Kaynak: Transfermarkt")   # birincil sayı değişmedi
+            self.assertEqual(both["primaryNote"], ["5 maç · 2024 yılından beri", "Kaynak: Transfermarkt"])   # birincil sayı değişmedi
             self.assertEqual(both["wikiState"], "ok")
             self.assertEqual(both["wikiNums"], ["150", "125", "132"])
             self.assertIn("Bu sayılar yukarıdaki maç listesine eklenmez.", both["wikiText"])
@@ -119,7 +119,7 @@ class H2HWikiScreenTests(unittest.TestCase):
             self.assertTrue(both["src"].startswith("https://en.wikipedia.org/wiki/The_Intercontinental_Derby"))
             self.assertEqual(both["comps"], 5)
             self.assertEqual(v["wikiOnly"]["wikiState"], "ok")
-            self.assertIn("doğrulanmış geçmiş karşılaşma kaydı bulunamadı", v["wikiOnly"]["empty"])
+            self.assertIn("Geçmiş karşılaşma kaydı yok", v["wikiOnly"]["empty"])
             self.assertEqual(v["none"]["wikiState"], "none")
             self.assertEqual(v["noneWithPrimary"]["wikiState"], "")
             self.assertEqual(v["conflict"]["wikiState"], "suppressed")

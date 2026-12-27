@@ -27,7 +27,7 @@ const WIKI={available:true,title:'The Intercontinental Derby (football)',section
       },[primaryRows,wiki,theme]);
       await pg.waitForTimeout(250);
       const r=await pg.evaluate(()=>{const body=document.getElementById('shBody'),w=body.querySelector('.h2h-wiki');
-        return {primaryCards:body.querySelectorAll('.h2h-summary:not(.h2h-wiki-sum)').length,primaryNote:(body.querySelector('.pitch-source-note')||{}).innerText||'',
+        return {primaryCards:body.querySelectorAll('.h2h-summary:not(.h2h-wiki-sum)').length,primaryNote:[...body.querySelectorAll('.ds-hd small,.ds-src')].filter(x=>!x.closest('.h2h-wiki')).map(x=>x.innerText.trim()),
           wikiState:w?w.dataset.h2hWiki:'',wikiNums:w?[...w.querySelectorAll('.h2h-wiki-sum b')].map(x=>x.innerText):[],wikiLines:w?[...w.querySelectorAll('.h2h-wiki-line')].map(x=>x.innerText):[],
           wikiText:w?w.innerText.replace(/\s+/g,' ').slice(0,600):'',src:(w&&w.querySelector('.h2h-wiki-src a')||{}).href||'',comps:w?w.querySelectorAll('.h2h-wiki-tr:not(.h2h-wiki-th)').length:0,
           empty:(body.querySelector('.h2h-empty')||{}).innerText||'',apiCalls:window.__apiCalls.slice(),
