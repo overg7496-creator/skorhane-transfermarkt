@@ -2056,6 +2056,41 @@ async function youtubeEmbeddable(env, ids) {
   }
   return out;
 }
+// ---------- Resmî kanalların genişletilmesi (27 Ara 2026) ----------
+// Kök neden (155 lig canlı gezildi): 50 ligin ne kendisinin ne organizatörünün Wikidata'da kanal kaydı var → "Medya" boş; 148 ligde Türkiye yayıncısının özeti yok → "Özetler" boş.
+// Kulüplerin resmî kanalları ise Wikidata'da kayıtlı (P2397). Kulüp, lig arşivindeki Wikipedia maddesiyle bulunur; ada göre kanal tahmini yapılmaz. Akışlar RSS'tir: anahtarsız ve kotasız.
+async function leagueClubChannels(env, code) {
+  if (!AR_LEAGUES.has(code)) return [];
+  return (await cachedPersist(env, "yt-clubs:v1:" + code, async () => {
+    const list = await boardAsk(env, AR_OBJ, { op: "list", code }, 9000), last = (list.rows || [])[0]; if (!last) return { body: [], ttl: 86400 };
+    const row = JSON.parse((await boardAsk(env, AR_OBJ, { op: "season", code, y: last.y }, 12e3)).text || "null"), clubs = (row && row.teams || []).filter(t => t.l && !/^tr:/.test(t.l)).slice(0, 30); if (!clubs.length) return { body: [], ttl: 86400 };
+    const q = "SELECT ?t ?c WHERE { VALUES ?t { " + clubs.map(t => JSON.stringify(t.l.replace(/_/g, " ").replace(/#.*$/, "")) + "@en").join(" ") + " } ?a schema:name ?t ; schema:isPartOf <https://en.wikipedia.org/> ; schema:about ?q . ?q wdt:P2397 ?c . }", rows = await atSparql(q, "kulüp kanalları"), by = new Map(), out = [];
+    for (const [t, c] of rows) if (/^UC[\w-]{22}$/.test(c || "") && !by.has(t)) by.set(t, c);
+    for (const t of clubs) { const c = by.get(t.l.replace(/_/g, " ").replace(/#.*$/, "")); if (c && !out.some(x => x.id === c)) out.push({ id: c, n: t.n }); }
+    return { body: out, ttl: (out.length ? 21 : 5) * 86400 };
+  }).catch(() => ({ body: [] }))).body;
+}
+async function leagueOwnChannels(code) {
+  if (MEDIA_VERIFIED_CHANNELS[code]) return MEDIA_VERIFIED_CHANNELS[code].channels; const qid = await wikidataLeagueQid(code).catch(() => ""); if (!qid) return []; const own = await wdYoutubeChannels(qid); if (own.length) return own;
+  const e = (await wdEntities([qid], "claims"))[qid]; for (const org of wdClaimIds(e, "P664").slice(0, 2)) { const c = await wdYoutubeChannels(org); if (c.length) return c; } return [];
+}
+async function clubMediaFeed(env, code) {
+  const clubs = (await leagueClubChannels(env, code)).slice(0, 12); if (!clubs.length) return null;
+  const feeds = await pitchAllSettledLimit(clubs, 5, c => youtubeChannelFeed(c.id)), items = feeds.flatMap((f, i) => f && f.status === "fulfilled" ? f.value.items.slice(0, 4).map(it => ({ ...it, club: clubs[i].n })) : []).sort((a, b) => String(b.published).localeCompare(String(a.published))).slice(0, 24); if (!items.length) return null;
+  const meta = await youtubeVideoMeta(env, items.map(it => it.id)).catch(() => ({})); for (const it of items) { const m = meta[it.id]; it.embeddable = m ? m.embeddable : null; if (m && m.duration) it.duration = m.duration; if (m && m.blockedTR) it.blockedTR = true; }
+  return { available: true, via: "clubs", channels: clubs.map(c => c.id), items, errors: [], latest: items[0].published, channelSource: "Wikidata resmî kanal kaydı (P2397)", embedCheck: !!(env && env.YOUTUBE_API_KEY), source: "YouTube (kulüplerin resmî kanalları)", message: "" };
+}
+// Türkiye yayıncısı özet yayımlamıyorsa: ligin (yoksa organizatörün) ve kulüplerin resmî kanallarındaki maç özetleri. Bulunanlar birikir (45 gün), aynı video iki kez yazılmaz.
+const HL_ANY = /\b(ozet|ozeti|highlights?|resumen|resume|resumo|melhores momentos|samenvatting|hojdpunkter|hoydepunkter|sammendrag|hojdepunkter|skrot|sazetak|zusammenfassung|sintesi|maalikooste|koosteet|golovi|goluri|rezumat|osszefoglalo|sestrih|zostrih|povzetek|apzvalga|santrauka|ulevaade)\b|обзор|огляд|ملخص|اهداف|하이라이트|ハイライト|集锦|תקציר/i, HL_REST = /\b(u ?1[5-9]|u ?2[0-3]|women|feminin[ao]?|kadin|frauen|vrouwen|academy|akademi|futsal|esports|training|basketbol|basketball)\b/;
+async function officialHighlights(env, code) {
+  return (await cachedPersist(env, "hl-official:v1:" + code, async stored => {
+    const own = await leagueOwnChannels(code).catch(() => []), clubs = (await leagueClubChannels(env, code)).slice(0, 14), ids = [...own.map(id => ({ id, n: "" })), ...clubs]; if (!ids.length) return { body: { items: [], own: 0, clubs: 0 }, ttl: 86400 };
+    const feeds = await pitchAllSettledLimit(ids, 5, c => youtubeUploadsFeed(c.id)), fresh = feeds.flatMap((f, i) => f && f.status === "fulfilled" ? f.value.items.filter(it => { const t = hlFold(it.title); return (HL_ANY.test(t) || HL_ANY.test(it.title)) && !HL_REST.test(t); }).map(it => ({ ...it, ...(ids[i].n ? { club: ids[i].n } : {}) })) : []);
+    const prev = stored && stored.body && Array.isArray(stored.body.items) ? stored.body.items : [], known = new Map(prev.map(it => [it.id, it])); for (const it of fresh) { const k = known.get(it.id); if (k) for (const f of ["duration", "embeddable", "blockedTR"]) if (k[f] != null && it[f] == null) it[f] = k[f]; }
+    const items = hlMerge(fresh, prev), meta = await youtubeVideoMeta(env, items.filter(it => it.embeddable == null).map(it => it.id)).catch(() => ({})); for (const it of items) { const m = meta[it.id]; if (!m) continue; it.embeddable = m.embeddable; if (m.duration) it.duration = m.duration; if (m.blockedTR) it.blockedTR = true; }
+    return { body: { items, own: own.length, clubs: clubs.length }, ttl: 3600 };
+  })).body;
+}
 async function mediaFeed(code, team, env) {
   if (!team && MEDIA_VERIFIED_CHANNELS[code]) {
     const v = MEDIA_VERIFIED_CHANNELS[code];
@@ -2064,7 +2099,7 @@ async function mediaFeed(code, team, env) {
   let qid = "", subject = "";
   if (team) { const ent = await wikidataClubEntity(team, META[code] ? META[code][3] : ""); qid = ent ? ent.id : ""; subject = "team"; }
   else { qid = await wikidataLeagueQid(code); subject = "league"; }
-  if (!qid) return { available: false, items: [], message: subject === "team" ? "Kulüp Wikidata'da doğrulanamadı." : "Bu organizasyon için eşleme yok." };
+  if (!qid) return (subject === "league" ? await clubMediaFeed(env, code).catch(() => null) : null) || { available: false, items: [], message: subject === "team" ? "Bu takımın kayıtlı resmî video kanalı yok." : "Bu yarışmanın kayıtlı resmî video kanalı yok." };
   let channels = await wdYoutubeChannels(qid), via = subject;
   // Canlı: Süper Lig kaydında kanal yok. Bu durumda organizatörün (P664, ör. federasyon) resmî kanalı denenir.
   if (!channels.length) {
@@ -2072,10 +2107,11 @@ async function mediaFeed(code, team, env) {
     for (const org of wdClaimIds(e, "P664").slice(0, 2)) { channels = await wdYoutubeChannels(org); if (channels.length) { via = "organizer"; break; } }
   }
   if (!channels.length) {
-    if (subject === "team") return { available: false, qid, items: [], message: "Kulübün Wikidata kaydında resmî YouTube kanalı yok." };
-    return { available: false, qid, items: [], message: "Wikidata'da resmî YouTube kanalı kaydı yok (organizatör kaydında da yok)." };
+    if (subject === "team") return { available: false, qid, items: [], message: "Bu takımın kayıtlı resmî video kanalı yok." };
+    return await clubMediaFeed(env, code).catch(() => null) || { available: false, qid, items: [], message: "Bu yarışmanın ve kulüplerinin kayıtlı resmî video kanalı yok." };
   }
-  return mediaFeedFromChannels(env, { qid, channels, via, channelSource: "Wikidata resmî kanal kaydı (P2397)" });
+  const feed = await mediaFeedFromChannels(env, { qid, channels, via, channelSource: "Wikidata resmî kanal kaydı (P2397)" });
+  return feed.available || subject === "team" ? feed : await clubMediaFeed(env, code).catch(() => null) || feed;
 }
 async function mediaFeedFromChannels(env, { qid, channels, via, channelSource }) {
   const feeds = await Promise.allSettled(channels.map(youtubeChannelFeed));
@@ -2202,10 +2238,27 @@ function hlMerge(fresh, prev, now = Date.now()) {
   }
   return out.sort((a, b) => String(b.published).localeCompare(String(a.published))).slice(0, HL_KEEP);
 }
+// RSS yalnız son 15 videoyu verir; dört kanal günde onlarca video yayımladığı için hafta sonu özetleri kaçıyordu (27 Ara: Ligue 1 ve Şampiyonlar Ligi'nde 0 özet). YouTube Data API ile yükleme listesi okunur:
+// sayfa başına 1 birim ve 50 video; ilk okumada 8 sayfa (~400 video), sonra 45 dakikada bir 2 sayfa. Anahtar yoksa ya da günlük pay dolduysa RSS.
+async function youtubeUploadsDeep(env, channelId) {
+  const key = String(env && env.YOUTUBE_API_KEY || "").trim(); if (!key) return youtubeUploadsFeed(channelId);
+  return (await cachedPersist(env, "yt-deep:v1:" + channelId, async stored => {
+    const prev = stored && stored.body && Array.isArray(stored.body.items) ? stored.body.items : [], pages = prev.length > 60 ? 2 : 8, fresh = []; let next = "", pid = "UULF" + channelId.slice(2);
+    for (let i = 0; i < pages; i++) {
+      if (!(await ytUnitsUse(env, 1))) break;
+      const res = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId=" + pid + (next ? "&pageToken=" + next : "") + "&key=" + encodeURIComponent(key), { signal: skTimeout(7000) });
+      if (res.status === 404 && !i && pid.startsWith("UULF")) { pid = "UU" + channelId.slice(2); i--; continue; } if (!res.ok) { if (!i && !prev.length) return { body: { ...(await youtubeUploadsFeed(channelId)), items: (await youtubeUploadsFeed(channelId)).items }, ttl: 1800 }; break; }
+      const j = await res.json(); for (const it of j.items || []) { const s = it.snippet || {}, id = it.contentDetails && it.contentDetails.videoId || s.resourceId && s.resourceId.videoId; if (/^[\w-]{11}$/.test(id || "") && !/^(?:Private|Deleted) video$/.test(s.title || "")) fresh.push({ id, title: String(s.title || ""), published: String(it.contentDetails && it.contentDetails.videoPublishedAt || s.publishedAt || ""), channel: String(s.channelTitle || ""), channelId, thumb: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" }); }
+      next = String(j.nextPageToken || ""); if (!next) break;
+    }
+    const seen = new Set(), items = [...fresh, ...prev].filter(it => !seen.has(it.id) && seen.add(it.id)).sort((a, b) => String(b.published).localeCompare(String(a.published))).slice(0, 500); if (!items.length) return { body: await youtubeUploadsFeed(channelId), ttl: 1800 };
+    return { body: { channel: items[0].channel, items }, ttl: 2700 };
+  })).body;
+}
 async function highlightLeagueStore(env, code, cfg) {
-  return (await cached("hl-league:v1:" + code, async () => {
+  return (await cached("hl-league:v2:" + code, async () => {
     const chans = cfg.channels.map(k => TR_HL_CHANNELS[k]);
-    const feeds = await Promise.allSettled(chans.map(c => youtubeUploadsFeed(c.id)));
+    const feeds = await Promise.allSettled(chans.map(c => youtubeUploadsDeep(env, c.id).catch(() => youtubeUploadsFeed(c.id))));
     const errors = feeds.filter(f => f.status === "rejected").map(f => String(f.reason && f.reason.message || f.reason).slice(0, 80));
     const fresh = feeds.filter(f => f.status === "fulfilled").flatMap(f => f.value.items).filter(it => hlIsLeagueHighlight(it.title, cfg)).map(it => ({ ...it }));
     let prev = [];
@@ -2223,20 +2276,15 @@ async function highlightLeagueStore(env, code, cfg) {
   })).body;
 }
 async function highlightFeed(code, team, alt, env) {
-  const cfg = TR_HIGHLIGHT_BROADCASTERS[code];
-  const none = { available: false, items: [], message: "Türkiye yayıncısının özetleri bulunamadı.", code };
-  if (!cfg) return { ...none, reason: "no-verified-broadcaster" };
-  const chans = cfg.channels.map(k => TR_HL_CHANNELS[k]);
-  const info = { broadcaster: cfg.broadcaster, league: cfg.league, channels: chans.map(c => ({ id: c.id, name: c.name, url: c.url })), rights: cfg.rights, rightsNote: cfg.rightsNote, verified: TR_HL_VERIFIED };
-  let store;
-  try { store = await highlightLeagueStore(env, code, cfg); }
-  catch (e) { return { ...none, ...info, message: "Yayıncının video akışı şu anda alınamadı.", retry: true, errors: [String(e && e.message || e).slice(0, 80)] }; }
-  const names = [team, alt].map(x => String(x || "").trim()).filter(Boolean);
-  let items = store.items || [];
-  if (names.length) items = items.filter(it => hlTeamMatch(it.title, names));
-  items = items.slice(0, 20).map(it => ({ ...it }));
-  if (!items.length) return { ...none, ...info, errors: store.errors, reason: "no-matching-video" };
-  return { available: true, code, items, errors: store.errors, stale: !!store.stale, ...info, source: "YouTube (" + chans.map(c => c.name).join(", ") + " resmî kanal RSS)" };
+  const cfg = TR_HIGHLIGHT_BROADCASTERS[code], none = { available: false, items: [], message: team ? "Bu takımın yayımlanmış maç özeti yok." : "Bu yarışmanın yayımlanmış maç özeti yok.", code }, names = [team, alt].map(x => String(x || "").trim()).filter(Boolean);
+  const chans = cfg ? cfg.channels.map(k => TR_HL_CHANNELS[k]) : [], info = cfg ? { broadcaster: cfg.broadcaster, league: cfg.league, channels: chans.map(c => ({ id: c.id, name: c.name, url: c.url })), rights: cfg.rights, rightsNote: cfg.rightsNote, verified: TR_HL_VERIFIED } : {}; let store = null, fault = "";
+  if (cfg) try { store = await highlightLeagueStore(env, code, cfg); } catch (e) { fault = String(e && e.message || e).slice(0, 80); }
+  const mine = l => (names.length ? l.filter(it => hlTeamMatch(it.title, names)) : l).slice(0, 24).map(it => ({ ...it })), items = mine(store && store.items || []);
+  if (items.length) return { available: true, code, items, errors: store.errors, stale: !!store.stale, ...info, source: "YouTube (" + chans.map(c => c.name).join(", ") + " resmî kanal RSS)" };
+  // Yayıncıda yoksa: ligin ve kulüplerin resmî kanalları. Kulübün kendi kanalındaki özet, başlıkta takım adı geçmese de o kulübündür.
+  const off = await officialHighlights(env, code).catch(() => null), list = off ? (names.length ? off.items.filter(it => hlTeamMatch(it.title, names) || it.club && names.some(n => hlSideMatches(it.club, [n]))) : off.items).slice(0, 24).map(it => ({ ...it })) : [];
+  if (list.length) return { available: true, code, items: list, official: true, own: off.own, clubs: off.clubs, league: (META[code] || [])[2] || "", source: "YouTube (ligin ve kulüplerin resmî kanalları)" };
+  return { ...none, ...info, ...(fault ? { message: "Video akışı şu anda alınamadı.", retry: true, errors: [fault] } : { reason: cfg ? "no-matching-video" : "no-official-video" }) };
 }
 // Süre ve Türkiye'de izlenebilirlik: YOUTUBE_API_KEY varsa videos.list?part=status,contentDetails (50 video = 1 birim; aynı günlük
 // 9.000 birim koruması). Anahtar yoksa süre "bilinmiyor" kalır (uydurulmaz).
@@ -23827,12 +23875,12 @@ const WORKER_DEF = {
       } else if (p === "/media") {
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80);
         if(!code&&!team)return json({error:"Lig kodu ya da takım gerekli."},400);
-        res=await cached("media:v3:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team,env).catch(e=>({available:false,items:[],message:"Medya akışı alınamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?1800:600};});
+        res=await cached("media:v4:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team,env).catch(e=>({available:false,items:[],message:"Medya akışı alınamadı: "+String(e&&e.message||e).slice(0,100)}));return {body:b,ttl:b.available?1800:600};});
       } else if (p === "/highlights") {
         // Madde 5 (20 Ara): yalnız ligin doğrulanmış Türkiye yayıncısının özetleri; takım verilirse yalnız o takımın maçları.
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80),alt=(q.get("alt")||"").trim().slice(0,80);
         if(!code)return json({error:"Lig kodu gerekli."},400);
-        res=await cached("hl:v1:"+code+":"+pitchNorm(team)+":"+pitchNorm(alt),async()=>{const b=await highlightFeed(code,team,alt,env).catch(e=>({available:false,items:[],message:"Türkiye yayıncısının özetleri şu anda alınamadı.",retry:true,errors:[String(e&&e.message||e).slice(0,100)]}));return {body:b,ttl:b.retry?300:b.available?1800:900};});
+        res=await cached("hl:v2:"+code+":"+pitchNorm(team)+":"+pitchNorm(alt),async()=>{const b=await highlightFeed(code,team,alt,env).catch(e=>({available:false,items:[],message:"Türkiye yayıncısının özetleri şu anda alınamadı.",retry:true,errors:[String(e&&e.message||e).slice(0,100)]}));return {body:b,ttl:b.retry?300:b.available?1800:900};});
       } else if (p === "/media-broadcasters") {
         res={state:"STATIC",body:{verified:TR_HL_VERIFIED,rows:hlBroadcasterTable()}};
       } else if (p === "/records") {
