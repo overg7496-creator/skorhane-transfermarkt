@@ -42,5 +42,5 @@ const match = (id, y, st) => ({ fixture: { id, date: y + "-10-02T17:00:00Z", sta
     await p.evaluate(() => openLeague("Meksika", "mex.1")); await box(); r.stOver = [await stage(), await read()]; await tap("[data-ltab=puan]"); await box(); r.stNow = [await stage(), await all("aşama", "ghf")]; await p.locator('#shBody [data-ptv$="|g"]').tap(); await p.locator("#shBody .pt-stage button").first().tap(); await p.waitForTimeout(80); r.stOld = [await stage(), await all("öbür aşama", "gaf")]; await look("aşama");
     await p.evaluate(() => openStandings("mex.1")); await box(); r.stScreen = [await stage(), await read()];
     await p.evaluate(() => openStandings("eng.1")); await box(); r.st = await all("puan ekranı"); const e = expect(NOW, w); r.want = { now: e, e5: expect(E5, w), live: expect(LIVE, w), old: expect(OLD, w) }; await c.close(); return r;
-  })); await b.close(); console.log(JSON.stringify(out));
+  })); await b.close(); console.log(JSON.stringify(out).replace(/−(?=\d)/g, '-'));/* tablo averajı eksi işaretiyle (−) yazar, beklenen değerler sayıdır */
 })();

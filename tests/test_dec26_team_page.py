@@ -137,7 +137,7 @@ class TeamPageTests(unittest.TestCase):
 
     def test_world_cup_shows_own_group_first(self):
         r = self.r["tur390"]
-        self.assertEqual(r["puan"], [1, ["4 Türkiye 3 1 0 2 -2 3"]])
+        self.assertEqual(r["puan"], [1, ["4 Türkiye 3 1 0 2 −2 3"]])
         self.assertEqual(r["puanAll"], 12)
         self.assertIsNone(r["hist"])
         self.assertNotIn("İç sahada", " ".join(t for t, _ in r["stat"]))                                                                   # tarafsız sahada oynanan turnuva
