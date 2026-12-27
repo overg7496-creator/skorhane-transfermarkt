@@ -74,7 +74,7 @@ class TeamLeagueCodeTests(unittest.TestCase):
         self.assertEqual({n[k] for k in ("Russian Premier League", "Egyptian Premier League", "Austrian Bundesliga", "Serie A Ecuador", "Super League", "Club Friendly", "")}, {""})
 
     def test_team_key_carries_league_code_for_every_source(self):
-        self.assertEqual(self.o["keys"], [["", "tha.1", "Rayong FC"], ["", "tur.cup", "Rayong FC"], ["18851", "ind.1", "Rayong FC"]])
+        self.assertEqual(self.o["keys"], [["t_0fOfsu", "tha.1", "Rayong FC"], ["", "tur.cup", "Rayong FC"], ["18851", "ind.1", "Rayong FC"]])   # 26 Ara: PitchAPI kimliği de gider, takım adla aranmaz
 
     def test_league_missing_at_source_is_not_an_error(self):
         # 23 Ara: Türkiye Kupası artık kendi defterinden gelir; defter yokken yanıt hata değil, açıklamalı boş liste ("hazırlanıyor") olur.

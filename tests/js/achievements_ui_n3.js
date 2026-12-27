@@ -10,7 +10,7 @@ const {chromium}=require('playwright');
       if(mode==='ok')return r.fulfill(J({available:true,source:'Wikipedia',sourceUrl:'https://en.wikipedia.org/wiki/Oyuncu_A',sourceDate:'2026-12-26',trophies:[{title:'Süper Lig',team:'Galatasaray',season:'2022–23, 2023–24',count:2,type:'',place:''},{title:'Turkish Cup',team:'Galatasaray',season:'2023–24',count:null,type:'İkinci',place:'runner-up'}]}));
       if(mode==='none')return r.fulfill(J({available:false,trophies:[],message:"Wikipedia'da bu oyuncu için doğrulanmış kupa kaydı bulunamadı.",transient:false}));
       return r.fulfill(J({available:false,trophies:[],message:'Kupa kaynağı (Wikipedia) şu anda yanıt vermedi; biraz sonra yeniden denenecek.',transient:true}));}
-    if(/\/team-honours/.test(u)){urls.push('T:'+decodeURIComponent(u.split('?')[1]));return r.fulfill(J({available:true,url:'https://en.wikipedia.org/wiki/X',groups:[{group:'Domestic',items:[{title:'Süper Lig',count:26,years:[]}]}],runners:[{title:'Turkish Cup',count:6,years:['1980–81'],place:'runner-up'}]}));}
+    if(/\/team-honours/.test(u)){urls.push('T:'+decodeURIComponent(u.split('?')[1]));return r.fulfill(J({available:true,url:'https://en.wikipedia.org/wiki/X',title:'Galatasaray S.K. (football)',date:'2026-12-26',groups:[{group:'Domestic',items:[{title:'Süper Lig',count:26,years:[]}]}],runners:[{title:'Turkish Cup',count:6,years:['1980–81'],place:'runner-up'}]}));}
     return r.abort();});
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(600);
   await pg.evaluate(()=>{window.__till=async f=>{for(let i=0;i<200&&!f();i++)await new Promise(r=>setTimeout(r,50));return !!f()}});   // sabit bekleme yok: beklenen sonuç gelene dek (en çok 10 sn)
@@ -24,7 +24,7 @@ const {chromium}=require('playwright');
   mode='down';out.cached=await open('Oyuncu A');out.cachedCalls=urls.filter(u=>/Oyuncu\+?.?A/.test(u)).length;
   out.down=await open('Oyuncu B');mode='none';
   out.afterRetry=await pg.evaluate(async()=>{document.querySelector('[data-player-achievement-retry]').click();await __till(()=>cur.playerAchievementsLoaded);await new Promise(r=>setTimeout(r,50));return document.querySelector('#shBody .ds-card').innerText.replace(/\s+/g,' ').trim();});
-  out.team=await pg.evaluate(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));showSheet();cur={kind:'team',name:'Galatasaray',raw:'Galatasaray',code:'tur.1',tab:'ozet',season:2026,data:{team:{id:1,name:'Galatasaray',country:'Turkey'},groups:[]}};renderTeam();await __till(()=>cur.wikiHonours);
+  out.team=await pg.evaluate(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));showSheet();cur={kind:'team',name:'Galatasaray',raw:'Galatasaray',code:'tur.1',tab:'ozet',season:2026,data:{team:{id:1,name:'Galatasaray',country:'Turkey'},groups:[]}};tkOldTake(cur);cur.teamDataLoaded=true;renderTeam();await __till(()=>cur.wikiHonours);
     const before=!!cur.wikiHonours;document.querySelector('#shBody [data-tt="basarilar"]').click();await __till(()=>document.querySelector('.team-summary-achievements'));return {before,text:document.querySelector('.team-summary-achievements').innerText.replace(/\s+/g,' ')};});
   out.overflow=await pg.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   out.errors=errors;console.log(JSON.stringify(out));await b.close();

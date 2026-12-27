@@ -120,6 +120,6 @@ class Audit3RegressionTests(unittest.TestCase):
     def test_frontend_robust_to_partial_responses(self):
         self.assertIn("function normalizeFavs(j)", self.h)
         self.assertNotIn("FAVS=j;", self.h)
-        self.assertIn("if(!d.team||typeof d.team!=='object')", self.h)
+        self.assertIn("if(j&&j.team&&typeof j.team==='object')", self.h)   # takımsız yanıtta ekran çökmez; "Tekrar dene" çıkar (davranış: test_dec26_team_page)
         self.assertIn("my.profileFetchFailed", self.h)          # bağlantı hatasında ekran boş kalmaz, "Yeniden dene" çıkar
         self.assertIn('px-down">Sunucuya ulaşılamadı', self.h)

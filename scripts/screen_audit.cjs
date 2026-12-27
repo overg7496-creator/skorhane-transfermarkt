@@ -225,7 +225,7 @@ async function crawl(page, base, label) {
     if (await page.locator(PLAYER).count()) {
       await step('player', 'açılış', '#shBody', click(PLAYER));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
-      await eachTab('player', '#shBody .stabs.player-reference-tabs > div', '#shBody', '#shBody .chips > *');
+      await eachTab('player', '#shBody .stabs.player-reference-tabs > div', '#shBody', '#shBody .chips > *, #shBody .px-chips > button, #shBody .px-seg > button');
       // Oyuncu karşılaştırma laboratuvarı: açılış ve ikinci oyuncu araması
       if (await page.locator('#shBody [data-compare-player]').count()) {
         await step('compare', 'oyuncu açılış', '.sk-ai-module-overlay', click('#shBody [data-compare-player]'));
@@ -242,7 +242,7 @@ async function crawl(page, base, label) {
     if (await page.locator(TEAM).count()) {
       await step('team', 'açılış', '#shBody', click(TEAM));
       steps[steps.length - 1].title = await page.$eval('#shTitle', e => e.innerText).catch(() => '');
-      await eachTab('team', '#shBody .stabs.team-reference-tabs > div', '#shBody', '#shBody .chips > *');
+      await eachTab('team', '#shBody .stabs.team-reference-tabs > div', '#shBody', '#shBody .chips > *, #shBody .px-chips > button, #shBody .px-seg > button');
       if (await page.locator('#shBody [data-compare-team]').count()) {
         await step('compare', 'takım açılış', '.sk-ai-module-overlay', click('#shBody [data-compare-team]'));
         await step('compare', 'takım ara: fenerbahçe', '.sk-ai-module-overlay', async () => { await page.locator('#skAiCompareQuery').fill('fenerbahçe'); await page.locator('#skAiCompareFind').click(); });
