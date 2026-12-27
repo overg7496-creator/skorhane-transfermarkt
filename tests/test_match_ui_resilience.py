@@ -19,7 +19,8 @@ class MatchUiResilienceTests(unittest.TestCase):
 
     def test_match_stats_have_requested_colours_and_live_fallback(self):
         self.assertIn(".statrow .stat-home{color:var(--acc)", HTML)
-        self.assertIn("background:#e34b4b", HTML)
+        self.assertIn(".pro-stat-bars i.h u{background:var(--pro-brand)}", HTML)
+        self.assertIn(".pro-stat-bars i.a u{background:#3d8bff}", HTML)
         self.assertIn("const pitch=m.pitch||{},live=pitchUnwrapClient(pitch.live)||{}", HTML)
         self.assertIn("stat-no-data", HTML)
 

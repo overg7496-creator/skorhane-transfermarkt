@@ -126,8 +126,8 @@ class TeamSeasonScreenTests(unittest.TestCase):
             green, red = ([int(v) for v in s[2][4:-1].split(",")] for s in r["now"]["sums"])
             self.assertTrue(green[1] > green[0] and red[0] > red[1])      # gelen yeşil, giden kırmızı
             self.assertEqual(len(r["now"]["rows"]), 4)
-            self.assertIn("SB Serkan Balcı Orta Saha Fenerbahçe Bedel açıklanmadı 5 Oca 2011", r["now"]["rows"])
-            self.assertEqual(r["nowOut"]["rows"], ["GK Gökdeniz Karadeniz Orta Saha Rubin Kazan Kiralıktan dönüş 10 Tem 2010"])
+            self.assertIn("SB Serkan Balcı Fenerbahçe Orta Saha Bedel açıklanmadı 5 Oca 2011", r["now"]["rows"])
+            self.assertEqual(r["nowOut"]["rows"], ["GK Gökdeniz Karadeniz Rubin Kazan Orta Saha Kiralıktan dönüş 10 Tem 2010"])
 
     def test_past_season_opens_with_one_request(self):
         for r in self.runs:
@@ -143,7 +143,7 @@ class TeamSeasonScreenTests(unittest.TestCase):
             self.assertEqual([x.split("|")[1] for x in r["table"]], ["Galatasaray", "MKE Ankaragücü", "Fenerbahçe", "Trabzonspor"])
             self.assertEqual([x.endswith("*") for x in r["table"]], [False, False, False, True])
             self.assertEqual(r["leaders"][0], "1 Burak Yılmaz Ligde 4 gol 4")
-            self.assertIn("Burak Yılmaz Türkiye · 24 yaş 4 gol 17", r["squad"])
+            self.assertIn("17 Burak Yılmaz Türkiye · 24 yaş 4 gol", r["squad"])
 
     def test_photos_use_the_direct_address_and_are_credited(self):
         self.assertTrue(self.o["thumb"].startswith(FILES))
@@ -154,7 +154,7 @@ class TeamSeasonScreenTests(unittest.TestCase):
 
     def test_failure_and_missing_season_are_told_apart(self):
         for r in self.runs:
-            self.assertEqual(r["fail"], ["err", "Sezon şu anda alınamadı.\nTekrar dene"])
+            self.assertEqual(r["fail"], ["err", "Sezona ulaşılamadı\nBağlantı gelince yeniden dene.\nTekrar dene"])
             self.assertIn("Bu takımın 2015/16 sezonu kaynaklarda bulunamadı.", r["none"])
 
 
@@ -209,6 +209,8 @@ class TransferListTests(unittest.TestCase):
 
     def test_clubs_without_own_list_use_other_clubs_and_career_records(self):
         self.assertEqual((self.names("goz", 1), self.names("goz", 0), self.o["goz"]["ti"]), (["Harry Yedek", "Yedek Oyuncu"], ["Uğur Kaan Yıldız"], ["x", "x"]))
+        # Başka ülkenin listesinden yansıyan harekette karşı kulübün arması o ülkenin kulüplerinde aranır (Breiðablik – Norrköping boş kalıyordu)
+        self.assertEqual(self.o["art"], [["Harry Yedek", "Liverpool", "e364"], ["Yedek Oyuncu", "Trabzonspor", "e997"], ["Uğur Kaan Yıldız", "Kocaelispor", ""]])
         self.assertEqual((self.names("kay", 1), self.names("kay", 0), self.o["kay"]["ti"]), (["Kariyer Oyuncusu"], ["Uğurcan Kale"], ["q", "x"]))
         self.assertEqual((self.names("liv", 1), self.names("liv", 0), self.o["liv"]["ti"]), (["Uğurcan Kale"], ["Mohamed Salah", "Harry Yedek"], ["w", "w"]))
 
@@ -258,8 +260,8 @@ class TransferListScreenTests(unittest.TestCase):
             self.assertEqual((len(r["first"]["rows"]), r["first"]["wait"], len(r["full"]["rows"]), r["full"]["wait"]), (2, True, 4, False))
             self.assertEqual([s[:2] for s in r["full"]["sums"]], [["Gelen", "4"], ["Giden", "1"]])
             self.assertEqual([s[0] for s in r["full"]["seg"]], ["Gelen", "Giden"])
-            self.assertEqual(r["out"]["rows"], ["MI Mauro Icardi Forvet Kulüpsüz kaldı Serbest 30 Haz 2026"])
-            self.assertIn("LU Lesley Ugochukwu Orta Saha Burnley Kiralık 13 Tem 2026", r["full"]["rows"])
+            self.assertEqual(r["out"]["rows"], ["MI Mauro Icardi Kulüpsüz kaldı Forvet Serbest 30 Haz 2026"])
+            self.assertIn("LU Lesley Ugochukwu Burnley Orta Saha Kiralık 13 Tem 2026", r["full"]["rows"])
 
     def test_partial_lists_say_so_and_every_source_is_named(self):
         for r in self.runs:

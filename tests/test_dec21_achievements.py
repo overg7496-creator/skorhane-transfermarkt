@@ -75,8 +75,8 @@ class AchievementsScreenTests(unittest.TestCase):
         self.assertNotIn("Bağlantıyı kontrol et", " ".join(r["down"]["secs"]))
         self.assertIn("bulunamadı", r["afterRetry"])
         self.assertTrue(r["team"]["before"])
-        self.assertIn("· Wikipedia", r["team"]["text"])
-        self.assertIn("İkincilikler ve Finaller", r["team"]["text"])
+        self.assertIn("Kaynak: Wikipedia – Galatasaray S.K. (football) (26 Ara 2026) · CC BY-SA 4.0", r["team"]["text"])
+        self.assertIn("İkincilikler Türkiye Kupası İkincilik · 1980/81 6", r["team"]["text"])
         self.assertLessEqual(r["overflow"], 0)
 
 
@@ -100,7 +100,7 @@ class SharedTabsTests(unittest.TestCase):
             self.assertFalse(s["overflow"], name)
             if name != "search":
                 self.assertTrue(s["ink"], name)
-        self.assertEqual(r["nested"]["seq"], "recent/maclar > upcoming/maclar > all/maclar > all/puan")
+        self.assertEqual(r["nested"]["seq"], "upcoming/maclar > recent/maclar > all/maclar > all/puan")
         self.assertTrue(r["nested"]["chipGhost"])
         self.assertEqual(r["reduced"], {"ghost": False, "tab": "puan"})
 

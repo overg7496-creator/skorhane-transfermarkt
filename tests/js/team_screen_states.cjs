@@ -35,19 +35,16 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   const tabText = async label => {
     await page.evaluate(t => { const b = [...document.querySelectorAll('#shBody .stabs.team-reference-tabs > div')].find(x => x.getClientRects().length && x.innerText.trim() === t); if (b) b.click(); }, label);
     await page.waitForTimeout(RECORD ? 4000 : 800);
-    return page.$eval('#shBody', e => { const t = e.innerText; const m = t.match(/[^\n]*(yükleniyor|bulunamadı|görüntülenemiyor)[^\n]*/gi); return (m || []).join(' ¦ '); });
+    return page.$eval('#shBody', e => [...e.querySelectorAll('.ds-empty')].map(x => x.innerText.replace(/\s+/g, ' ').trim()).join(' ¦ ') + (e.querySelector('.ds-skm') ? ' ¦ yükleniyor' : ''));
   };
   const out = { olimpia: {}, gs: {} };
   await openTeam('CD Olimpia', '');
   for (const t of ['Puan Durumu', 'İstatistikler', 'En İyi Oyuncular']) out.olimpia[t] = await tabText(t);
-  out.olimpia.history = await (async () => { await tabText('Özet'); await page.$eval('#shBody [data-team-lazy="history"]', e => e.scrollIntoView()).catch(() => {}); await page.waitForTimeout(RECORD ? 3000 : 600); return page.$eval('#shBody [data-team-lazy="history"]', e => e.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => 'kart yok'); })();
   await openTeam('Galatasaray', 'tur.1');
-  out.gs.before = await page.$eval('#shBody [data-team-lazy="history"]', e => e.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => 'kart yok');
-  out.gs.beforePending = await page.$eval('#shBody [data-team-lazy="history"]', e => !!e.querySelector('.ts3-hist-skel') || /yükleniyor/.test(e.innerText)).catch(() => false);
-  await page.$eval('#shBody [data-team-lazy="history"]', e => e.scrollIntoView()).catch(() => {});
-  await page.waitForTimeout(RECORD ? 4000 : 1200);
-  out.gs.after = await page.$eval('#shBody [data-team-lazy="history"]', e => e.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => 'kart yok');
-  out.gs.seasons = (out.gs.after.match(/\d{4}\/\d{4} \d+\. sıra/g) || []).length;
+  // Merkez (/team-screen) yanıt vermediğinde eski uçlar aynı ekranı doldurur
+  out.gs = await page.$eval('#shBody', e => { const L = q => [...e.querySelectorAll(q)].map(x => x.innerText.replace(/\s+/g, ' ').trim()); return { cards: L('.ds-hd h3'), form: L('.tk-fm'), comps: L('.tk-cr'), history: L('.tk-hs .tk-h'), wait: !!e.querySelector('.ds-skm') }; });
+  for (const t of ['Maçlar', 'Puan Durumu', 'İstatistikler', 'En İyi Oyuncular', 'Kadro']) out.gs[t] = await tabText(t);
+  out.gs.squad = await page.$$eval('#shBody .tk-m', l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
   out.errs = [...new Set(errs)]; out.emptyCodeTmCalls = tm.length; out.missing = [...new Set(missing)].slice(0, 10);
   await ctx.close(); await browser.close(); srv.close();
   console.log(JSON.stringify(out));

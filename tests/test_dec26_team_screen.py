@@ -52,6 +52,8 @@ class TeamScreenTests(unittest.TestCase):
         self.assertEqual((i["founded"], i["fullName"], i["stadium"], i["capacity"], i["president"], i["date"]), ("1905", "Galatasaray Spor Kulübü", "Rams Park", 53387, "Dursun Özbek", "2026-12-24"))
         self.assertEqual(g["coach"], [{"name": "Okan Buruk", "wiki": "Okan Buruk"}])
         self.assertEqual(g["squad"], [["p_1", "Mauro Icardi", 9, 4, "Arjantin", 0, True], ["p_2", "Uğurcan Çakır", 1, 1, "Türkiye", 0, True], ["p_3", "Giden Oyuncu", 6, 2, "", "Trabzonspor", False]])
+        # Piyasa değeri aynı yanıtta gelir; bilinmeyen değer 0'dır (ekranda yazılmaz), başka oyuncunun değeri bağlanmaz
+        self.assertEqual(g["worth"], [["p_1", 3500000, 14], ["p_2", 0, 14], ["p_3", 0, 14]])
 
     def test_season_numbers(self):
         s, raw = self.r["gsStats"], self.r["raw"]
@@ -99,9 +101,53 @@ class TeamScreenTests(unittest.TestCase):
         self.assertEqual([c[0] for c in n["comps"]], ["fifa.world", "uefa.nations", "fifa.friendly"])  # U21 takımının maçı A takımına yazılmaz
         self.assertEqual([m[6] for m in n["matches"]], ["FT", "FT", "FT", "PST", "NS"])
         self.assertEqual(self.r["nat2"], ["t_tur", n["comps"]])
+
+    def test_national_squad_is_linked_by_id(self):
+        # ESPN'in harfsiz adı değil bizim kartımızdaki ad, fotoğraf ve kulüp; kartı olmayan oyuncu ESPN'in yazdığıyla kalır, uyruk satırı yazılmaz
+        n = self.r["nat"]
+        self.assertEqual([[r[0], r[1], r[2], r[3], r[6], r[7], r[8], r[14]] for r in n["squad"]], [
+            ["p_2", "Uğurcan Çakır", 23, "Kaleci", "1996-04-05", "", 191, "Galatasaray"],
+            ["p_3", "Giden Oyuncu", None, "DF", "", "", 0, "Trabzonspor"],
+            ["", "Kart Yok", 7, "FW", "2005-01-02", "", 178, ""]])
+        self.assertTrue(n["squad"][0][5].startswith("https://")); self.assertEqual({len(r) for r in n["squad"]}, {15})
+        self.assertEqual([n["squadOf"], n["at"], self.r["natAsk"]], ["uefa.nations", "2026-12-26", [1, 1]])  # kadro 12 saat saklanır
+        self.assertEqual(self.r["nat3"], [["p_2", "p_3", ""], 0])
+
+    def test_world_cup_groups_come_from_the_official_ledger(self):
+        w = self.r["world"]
+        self.assertEqual([w["type"], w["official"], w["rounds"]], ["groups", "ESPN", 0])
+        self.assertEqual([t[0] for t in w["tables"]], ["A Grubu", "D Grubu"])
+        self.assertEqual(w["tables"][1][1], [[1, "t_tur", 2, 4], [2, "t_usa", 1, 1], [3, "t_aus", 1, 0]])
+        t = self.r["nat"]["table"]
+        self.assertEqual([t["name"], t["size"], t["rank"], t["row"][:4]], ["D Grubu", 3, 1, [2, 1, 1, 0]])
         y = self.r["york"]
-        self.assertEqual([c[0] for c in y["comps"]], ["eng.fa", "eng.5"])
+        self.assertEqual([c[0] for c in y["comps"]], ["eng.5", "eng.fa"])  # kulübün kendi ligi başta
         self.assertEqual((y["table"]["rank"], y["table"]["row"], y["tbd"]), (1, [1, 1, 0, 0, 2, 0, 3, 0], "TBD"))
+
+    def test_clubs_whose_league_is_outside_the_store(self):
+        """26 Ara canlı denetim: Macaristan, Bulgaristan, Ukrayna … kulüplerinde kendi ligi hiç görünmüyor, Avrupa kupası maçları bağlanmıyordu."""
+        s = self.r["small"]
+        for door, name in (("home", "Ferencváros"), ("cup", "Ferencvaros")):  # kendi liginden de Avrupa kupasından da aynı kulüp
+            f = s[door]
+            self.assertEqual((f["id"], f["name"], f["code"], f["country"]), ("t_fer", name, "hun.1", "Macaristan"))
+            self.assertEqual(f["comps"], [["hun.1", 0, 1], ["uefa.champions", 1, 0]])  # Wikipedia lig sayfasında sonuçların günü yazmaz: 1 tarihsiz sonuç
+            self.assertEqual(f["matches"], [["2026-10-21T19:00", "uefa.champions", "Ferencvaros", "Arsenal", 1, 2, "FT"]])
+            self.assertEqual(f["undated"], [["Ferencváros", "t_fer", "Paks", 2, 0]])
+            self.assertEqual((f["table"]["rank"], f["table"]["size"], f["table"]["row"]), (1, 2, [1, 1, 0, 0, 2, 0, 3, 0]))
+            self.assertEqual((f["info"]["founded"], f["info"]["stadium"], f["info"]["capacity"]), ("1899", "Ferencváros Stadion", 23700))  # lig sayfasının bağlantı verdiği madde
+            self.assertEqual(f["coach"], [{"name": "Robbie Keane", "wiki": ""}])  # maddede bağlantısız yazılmış
+        self.assertEqual((s["twin"]["id"], s["twin"]["comps"], s["twin"]["table"]["rank"]), ("", [["bul.1", 0, 1]], 2))  # CSKA 1948'e CSKA Sofia'nın Avrupa maçı yazılmaz
+        self.assertEqual((s["sofia"]["id"], [c[0] for c in s["sofia"]["comps"]]), ("t_cska", ["bul.1", "uefa.champions"]))
+        self.assertEqual((s["sabah"]["code"], s["sabah"]["country"]), ("aze.1", "Azerbaycan"))  # adaşı Malezya'da; UEFA kupası yalnız UEFA ülkesinde aranır
+        self.assertEqual((s["malay"]["id"], s["malay"]["code"], s["malay"]["matches"]), ("", "mys.1", []))
+        self.assertEqual((s["nacional"]["code"], s["nacional"]["comps"]), ("uru.1", [["uru.1", 1, 0], ["conmebol.libertadores", 1, 0]]))  # ESPN numarası kendi liginde de geçiyor
+        self.assertNotIn("stadium", self.r["nat"]["info"])  # "Various" stat adı değildir
+
+    def test_calendar_year_club_in_spring(self):
+        s = self.r["spring"]
+        self.assertEqual(s["before"], [2026, 2026, [["isl.1", 2], ["uefa.champions", 1]], ["2026-04-20T19:15", "2026-10-24T14:00", "2027-02-24T20:00"]])
+        self.assertEqual(s["after"], [2027, 2027, [["isl.1", 1], ["uefa.champions", 1]], ["2027-02-24T20:00", "2027-04-10T19:15"]])  # yeni sezon + süren Avrupa kupası
+        self.assertEqual(s["old"], [2026, 2027, [["isl.1", 2], ["uefa.champions", 1]]])
 
     def test_freshness_past_season_and_bad_requests(self):
         self.assertEqual(self.r["live"], {"cc": "public, max-age=60", "live": [["2026-12-26T09:30", "tur.1", "Kasımpaşa", "Trabzonspor", 1, 0, "1H"]]})
@@ -114,7 +160,7 @@ class TeamScreenTests(unittest.TestCase):
     def test_cost_and_slow_sources(self):
         c = self.r["cost"]
         self.assertEqual(c["wiki"], ["Galatasaray S.K. (football)"])
-        self.assertLessEqual(len(c["calls"]), 11)
+        self.assertLessEqual(len(c["calls"]), 12)
         self.assertEqual((self.r["again"]["wiki"], self.r["again"]["same"]), (0, True))  # kulüp maddesi 14 gün yeniden okunmaz
         self.assertEqual(self.r["hit"], {"calls": 0, "same": True})
         s = self.r["slow"]

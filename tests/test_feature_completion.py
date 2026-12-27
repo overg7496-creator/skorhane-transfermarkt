@@ -120,7 +120,6 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn('cached("tm:club-details:v5:"+id', WORKER)
         self.assertIn('ttl:achievements.length?86400:/HTTP 429|rate limit|too many requests/i.test(achievementLoadError)?21600:300', WORKER)
         self.assertIn("achievementMessage:clubDetails.achievementError", WORKER)
-        self.assertIn("d.team&&d.team.achievementMessage", HTML)
         self.assertIn("tm-team-data:v10:", WORKER)
 
 

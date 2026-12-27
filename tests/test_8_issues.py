@@ -253,17 +253,8 @@ class NameIdentityTests(unittest.TestCase):
         self.assertIn("compareFetchWithRetry('/tm-search?q='", html)
         self.assertIn("if(!comparisonState||comparisonState.request!==request)return;overlay.querySelector", html)
         self.assertIn("COMPARE_POSITION_METRICS", html)
-        self.assertIn("h+=renderTeamSeasonSummaryHTML(cur);", html)
         # Türkçe ı ve benzeri harfler hiçbir ad anahtarında boşluğa dönüşmemeli
         self.assertNotIn(".toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g,' ')", html)
-
-
-class TeamSummaryBrowserTests(unittest.TestCase):
-    def test_team_summary_renders_team_stats_without_render_loop(self):
-        r = node_json("team_summary.js", HTML)
-        self.assertEqual(r["errors"], [])  # eskiden: Maximum call stack size exceeded (renderTeam <-> teamTab)
-        self.assertTrue(r["hasSeason"]); self.assertTrue(r["hasRecord"]); self.assertTrue(r["hasSides"]); self.assertTrue(r["hasStrength"])
-        self.assertFalse(r["oldBox"]); self.assertTrue(r["noPossession"]); self.assertFalse(r["overflow"])
 
 
 class UserProfileTests(unittest.TestCase):
@@ -338,7 +329,7 @@ class StaticContractTests(unittest.TestCase):
         w = WORKER.read_text(encoding="utf-8")
         self.assertIn("used() > BUDGET - 8", w)
         self.assertIn('cachedPersistSWR(env, "league:v11:"', w)
-        self.assertIn('cachedPersistSWR(env,"pitch:team-standings:v13:"', w)
+        self.assertIn('cachedPersistSWR(env,"pitch:team-standings:v14:"', w)
         self.assertIn("attachNationalCareer(env, tmId, body)", w)
         self.assertIn("await crossCheckStaleLive(env, out, date);", w)
         self.assertIn('"X-Subrequests"', w)
@@ -380,7 +371,6 @@ class RosterIdentityTests(unittest.TestCase):
     def test_client_roster_rules(self):
         src = HTML.read_text(encoding="utf-8")
         self.assertIn("if(!tid&&!cd&&!af&&!(my.raw||my.name))", src)
-        self.assertIn("(cur.tab==='maclar'||cur.tab==='ozet'))h+='<div class=\"pnote\">Bu takımın maç ve fikstür verisi", src)
         self.assertIn("data-roster-retry", src)
 
 
@@ -483,22 +473,6 @@ class InstagramErrorTests(unittest.TestCase):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn('"ig:acc:last:v1:"', src)
         self.assertIn("first.appLevel ? [] : await Promise.all(IG_SOURCES.slice(1).map(one))", src)
-
-
-@unittest.skipUnless(shutil.which("node"), "node gerekli")
-class TeamSummaryV3Tests(unittest.TestCase):
-    """Görev 4: Takım Özeti yeni kartları 360/412 px'te taşmaz; gelecekteki maç seçilir; eksik sezon uydurulmaz (simülasyon)."""
-
-    def test_cards(self):
-        r = node_json("team_summary_v3.js", HTML)
-        for w in ("360", "412"):
-            x = r[w]
-            self.assertEqual(x["errors"], [], w)
-            for k in ("nextIsFuture", "missingSeason", "criteria", "value"):
-                self.assertTrue(x[k], (w, k))
-            self.assertFalse(x["overflow"], w)
-            self.assertFalse(x["cardOverflow"], w)
-            self.assertEqual((x["hist"], x["leaders"], x["top3"], x["trophies"]), (5, 9, 3, 3), w)
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -682,8 +656,7 @@ class Error1102Tests(unittest.TestCase):
 
     def test_client_unknown_cards(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("function teamCardText(p,key)", html)
-        self.assertIn("if(apps>0&&known===0)return '—';", html)
+        self.assertIn("y:['Sarı kart','Sarı',p=>p.y]", html)   # takım tablosunda boş değer "–" görünür (davranış: test_dec26_team_page)
 
 
 class OpenItemsDec18Tests(unittest.TestCase):
@@ -1037,13 +1010,18 @@ class TeamHonoursDec19Tests(unittest.TestCase):
         self.assertEqual(r["tr"]["groups"][0]["items"][0], {"title": "Süper Lig", "count": 25, "years": ["1961–62", "1962–63", "2023–24", "2024–25"]})
         self.assertEqual(r["tr"]["groups"][1]["group"], "Continental")
         self.assertFalse(r["noCountryAmbiguous"])
+        self.assertRegex(r["date"], r"^\d{4}-\d\d-\d\d$")  # Wikipedia verisi okunduğu günle birlikte gösterilir
+        # Takım ekranı doğrulanmış maddeyi gönderdiyse Wikidata'da ada göre arama yapılmaz
+        self.assertEqual(r["article"], {"ok": True, "title": "LA Galaxy (soccer)", "url": "https://en.wikipedia.org/wiki/LA_Galaxy_(soccer)", "groups": 2, "hosts": ["en.wikipedia.org:LA_Galaxy_(soccer)"]})
         self.assertEqual(r["nested"], [{"group": "Leagues", "items": [{"title": "1. Lig", "count": 2, "years": ["1987–88", "2002–03"]}]}, {"group": "Cups", "items": [{"title": "Turkish Super Cup", "count": 1, "years": ["2017"]}]}])
         self.assertEqual(r["sibling"], [{"group": "Domestic", "items": [{"title": "Turkish Cup", "count": 7, "years": ["1967–68", "1973–74"]}]}])
         self.assertEqual(r["dl"], [{"group": "Domestic competitions", "items": [{"title": "Süper Lig", "count": 19, "years": ["1959", "1960–61"]}]}])
 
     def test_client_source(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("api('/team-honours?'+new URLSearchParams({name:view.name||view.raw||'',code:view.code||''})", html)
+        # Doğrulanmış madde biliniyorsa liste doğrudan o maddeden istenir
+        self.assertIn("return '/team-honours?'+new URLSearchParams({name:my.name||my.raw||'',code:my.code||'',...(a?{wiki:a}:{})}).toString()", html)
+        self.assertIn("api(tkHonPath(view),20000)", html)
 
 
 class LeagueWinnersWikidataDec19Tests(unittest.TestCase):

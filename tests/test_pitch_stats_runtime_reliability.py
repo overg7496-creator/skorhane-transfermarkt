@@ -95,15 +95,15 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         team_loader = self.section(self.html, "async function loadPitchWeekTeam(", "// Ülke adı (Türkçe/İngilizce) → ISO-3166 kodu")
         self.assertIn("for(let attempt=0;attempt<3;attempt++)", team_loader)
         self.assertIn("result.failedMatches", team_loader)
-        team_stats = self.section(self.html, "async function loadPitchTeamStats(", "function loadPitchTeamHistory(")
-        self.assertIn("for(let attempt=0;attempt<3;attempt++)", team_stats)
-        self.assertIn("page.failedMatches", team_stats)
-        self.assertIn("pitchTeamStatsRetryCount", team_stats)
+        # 26 Ara: takım istatistikleri tek yanıttadır (/team-screen); düşen istek ve "bekle" yanıtı yinelenir (davranış: test_dec26_team_page)
+        team_screen = self.section(self.html, "async function tkLoad(my,tries)", "async function tkOldLoad(")
+        self.assertIn("tries<TK_ASK.length", team_screen)
+        self.assertIn("eldeki kopya ekranda kalır", team_screen)
 
     def test_goal_refresh_token_survives_all_pages_and_is_cleared_only_when_idle(self):
         self.assertIn("function clearPitchStatsRefreshIfIdle(my)", self.html)
         self.assertIn("clearPitchStatsRefreshIfIdle(my)", self.html)
-        self.assertIn("my.pitchTeamStatsRefresh=''", self.html)
+        self.assertIn("if(my&&my.kind==='team'&&cur===my&&my.tk&&!my.tk.old&&!tarPast(my))tkLoad(my,0)", self.html)   # golden sonra takım yanıtı yeniden sorulur
         self.assertIn("my.pitchRecentForceRefresh", self.html)
         self.assertIn("my.pitchRecentRefreshAfterPending", self.html)
         self.assertIn("if(cur.pitchRecentRequestPending)cur.pitchRecentRefreshAfterPending=true;else loadPitchPlayerRecent(cur);", self.html)
@@ -117,8 +117,6 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("const kept=await scoutSnapshotGet(path);", self.html)                   # saklanan sonuçtan sonra ağ yine sorulur
 
     def test_team_and_league_navigation_retries_transient_upstream_failures(self):
-        self.assertIn("my.teamLoadRetryCount", self.html)
-        self.assertIn("Math.min(15000,3000*my.teamLoadRetryCount)", self.html)
         # Madde 9 (23 Ara): sıralı istatistik istekleri kalktı; tek yanıt gelmezse en çok 3 kez yeniden sorulur (davranış: test_dec23_league_stats)
         self.assertIn("e.fails<4?[0,3e3,10e3,30e3][e.fails]:0", self.html)
 

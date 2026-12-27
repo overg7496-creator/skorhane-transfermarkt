@@ -193,12 +193,10 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("home-league-shortcuts", self.html)
         self.assertIn("TFF 1. Lig", self.html)
         self.assertIn('data-ls="list" data-ls-v="', self.html)     # Madde 9 (23 Ara): "Tümünü gör" tam listeyi açar
-        self.assertIn("team:db.teamStats||db.team||{}", self.html)
         self.assertIn("async function loadMatchLineupPhotos(view)", self.html)
         self.assertIn("skorhane-lineup-sofascore-size-20261202", self.html)
         self.assertIn("clamp(920px,230vw,1180px)", self.html)
         self.assertIn("eventTeamPhotoMaps", self.html)
-        self.assertIn("scope='+encodeURIComponent(scope)", self.html)
         self.assertIn("match-pre-absence-note", self.html)
         self.assertIn("Transfermarkt oyuncu sakatlık ve ceza kayıtları", self.html)
         self.assertNotIn("Transfermarkt · '+season+' sezonunda kaydedilen maç", self.html)

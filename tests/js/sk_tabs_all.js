@@ -51,15 +51,15 @@ const {chromium}=require('playwright');
       }catch(e){r.err=String(e&&e.message||e).slice(0,200)}
       res[name]=r;
     }
-    // Alt sekmeler: takım Maçlar (yarışma çipleri + Son/Yaklaşan/Tümü). İç çubuğun sonuna gelince kaydırma ana sekmeye geçer.
+    // Alt sekmeler: takım Maçlar (yarışma çipleri + Yaklaşan/Sonuçlar/Tümü). İç çubuğun sonuna gelince kaydırma ana sekmeye geçer.
     {const r={};try{
       const mk=(id,d,st,h,a)=>({fixture:{id,date:d,status:{short:st}},league:{name:'Süper Lig'},teams:{home:{id:1,name:'Galatasaray'},away:{id:2,name:'Rakip '+id}},goals:{home:h,away:a}});
       const ms=[mk(1,'2026-11-01T17:00:00Z','FT',2,0),mk(2,'2026-11-08T17:00:00Z','FT',1,1),mk(3,'2027-01-10T17:00:00Z','NS',null,null)];
-      showSheet();cur={kind:'team',name:'Galatasaray',raw:'Galatasaray',code:'tur.1',tab:'maclar',comp:-1,teamMatchFilter:'recent',season:2026,data:{team:{id:1,name:'Galatasaray',country:'Turkey'},groups:[{name:'Süper Lig',matches:ms},{name:'Türkiye Kupası',matches:[ms[0]]}]}};renderTeam();await wait(120);
+      showSheet();cur={kind:'team',name:'Galatasaray',raw:'Galatasaray',code:'tur.1',tab:'maclar',comp:-1,teamMatchFilter:'upcoming',season:2026,data:{team:{id:1,name:'Galatasaray',country:'Turkey'},groups:[{name:'Süper Lig',matches:ms},{name:'Türkiye Kupası',matches:[{...mk(4,'2026-12-16T17:00:00Z','FT',1,0),league:{name:'Türkiye Kupası'}}]}]}};tkOldTake(cur);cur.teamDataLoaded=true;renderTeam();await wait(120);
       const chips=document.querySelector('#shBody [data-tc]').parentElement;r.chipsBar=SKTabs.isBar(chips);
       const ghost=watchGhost();SKTabs.items(chips)[1].click();await wait(40);r.chipGhost=await ghost();await wait(400);r.chipAfter=cur.comp;
       document.querySelector('#shBody [data-tc="-1"]').click();await wait(400);
-      const list=()=>{const f=document.querySelector('#shBody .team-mx-filter');let n=f.nextElementSibling;while(n&&n.classList.contains('sk-tab-ghost'))n=n.nextElementSibling;return n||f;};
+      const list=()=>{const f=document.querySelector('#shBody [data-team-mf]').parentElement;let n=f.nextElementSibling;while(n&&n.classList.contains('sk-tab-ghost'))n=n.nextElementSibling;return n||f;};
       const touch=(el,type,x,y)=>{const t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type==='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))};
       const swipeL=()=>{const el=list(),Y=Math.min(innerHeight-40,(el.getBoundingClientRect().top+20)|0),W=innerWidth;touch(el,'touchstart',W*0.8,Y);for(let k=1;k<=10;k++)touch(el,'touchmove',W*0.8-(W*0.55)*k/10,Y+1);touch(el,'touchend',W*0.25,Y+1);};
       const seq=[cur.teamMatchFilter+'/'+cur.tab];

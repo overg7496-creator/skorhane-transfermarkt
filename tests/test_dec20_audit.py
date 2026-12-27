@@ -67,27 +67,25 @@ class TeamScreenStatesTests(unittest.TestCase):
 
     def test_team_without_league_shows_honest_states(self):
         o = self.r["olimpia"]
-        self.assertEqual(o["Puan Durumu"], "Bu takımın lig puan tablosu kaynaklarda bulunamadı.")
-        self.assertEqual(o["İstatistikler"], "Bu takımın sezon istatistikleri kaynaklarda bulunamadı.")
-        self.assertEqual(o["En İyi Oyuncular"], "Bu takımın sezon istatistikleri kaynaklarda bulunamadı.")
-        self.assertIn("lig sıralama geçmişi kaynaklarda bulunamadı", o["history"])
+        self.assertEqual(o["Puan Durumu"], "Puan durumu yok Bu takımın oynadığı bir lig ya da grup bulunamadı.")
+        self.assertEqual(o["En İyi Oyuncular"], "Oyuncu istatistiği yok Takımın oynadığı yarışmalarda oyuncu istatistiği yayımlanmıyor.")
+        self.assertNotIn("yükleniyor", " ".join(o.values()))
 
-    def test_five_season_history_loads(self):
+    def test_old_routes_fill_the_same_screen_when_the_centre_is_silent(self):
+        # 26 Ara: takım ekranı tek yanıtla (/team-screen) dolar; o yanıt yoksa eski uçlar aynı kartları doldurur.
         g = self.r["gs"]
-        # 21 Ara: istek başlamadan önce yazısız iskelet, istek sürerken "yükleniyor" görünür.
-        self.assertTrue(g["beforePending"])
-        self.assertNotIn("bulunamadı", g["before"])
-        self.assertEqual(g["seasons"], 5)
-        self.assertIn("2023/2024 1. sıra 33G 3B 2M", g["after"])
+        self.assertFalse(g["wait"])
+        for card in ("Sıradaki maç", "Son maçlar", "Puan durumu", "Kulvarlar", "Sezon istatistikleri", "Öne çıkan oyuncular", "Lig geçmişi", "Kadro değeri"):
+            self.assertIn(card, g["cards"])
+        self.assertEqual(len(g["form"]), 5)
+        self.assertEqual(g["comps"][0], "Süper Lig 16 maç · 12G 3B 1M · 38-20 1./ 18")
+        self.assertEqual(g["history"][-2:], ["2023/24 38 33 3 2 +66 102 1.", "2022/23 34 26 4 4 +50 82 1."])
+        self.assertGreater(len(g["squad"]), 25)
+        self.assertEqual((g["Maçlar"], g["İstatistikler"], g["En İyi Oyuncular"], g["Kadro"]), ("", "", "", ""))
+
 
 
 class StaticChecks(unittest.TestCase):
-    def test_lazy_cards_are_observable(self):
-        html = HTML.read_text(encoding="utf-8")
-        self.assertIn('data-team-lazy="history"', html)
-        self.assertIn('data-team-lazy="stats"', html)
-        self.assertIn("$('#shBody [data-team-lazy=\"history\"]')", html)
-
     def test_crawler_covers_drawer_screens(self):
         src = (ROOT / "scripts" / "screen_audit.cjs").read_text(encoding="utf-8")
         for action in ("profile", "settings", "notifications", "syshealth", "simulate", "scouting", "discover", "games", "skai"):
@@ -197,8 +195,8 @@ class SeasonNoteTests(unittest.TestCase):
     def test_client_renders_notes(self):
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("tableNotice:data.notice||''", html)
-        self.assertIn("my.stNotice=j.notice||''", html)
-        self.assertIn("rows.map(row=>row&&row.note)", html)
+        self.assertIn("notice:j.notice||''", html)
+        self.assertIn("r.points,0,r.note||'',''])", html)   # "Lig geçmişi" satırı sezon notunu taşır
 
 
 class CompareTeamLeagueTests(unittest.TestCase):
