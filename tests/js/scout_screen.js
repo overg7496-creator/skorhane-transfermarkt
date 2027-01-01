@@ -14,15 +14,17 @@ await pg.route('**/*',r=>{const s=r.request().url();if(s.startsWith('file:')||s.
  return r.fulfill({status:200,contentType:'application/json',headers:h,body:'{}'})});
 await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(500);await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove()});
 const out={};const last=()=>calls[calls.length-1],count=()=>calls.length;const wait=ms=>pg.waitForTimeout(ms);
-await pg.evaluate(()=>openScouting());await wait(500);out.open=[count(),last()];out.rows=await pg.evaluate(()=>document.querySelectorAll('.scx-row').length);
-await pg.click('[data-scout-show-more]');await wait(300);out.more=[last(),await pg.evaluate(()=>document.querySelectorAll('.scx-row').length),await pg.evaluate(()=>document.querySelector('[data-scout-show-more]')&&document.querySelector('[data-scout-show-more]').textContent)];
-await pg.click('[data-scout-group="hucum"]');await wait(100);let n=count();await pg.click('[data-scout-metric-chip="goals"]');await wait(400);out.metric=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-val').textContent)];
-n=count();await pg.click('[data-scout-per="p90"]');await wait(300);out.per=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-val').textContent)];
-await pg.click('[data-scx-dd="pos"]>summary');await wait(100);n=count();await pg.click('[data-scout-position="CB"]');await pg.click('[data-scout-position="LB"]');await wait(700);out.pos=[count()-n,last()];
-await pg.click('[data-scx-dd="lg"]>summary');await wait(100);n=count();await pg.click('[data-scout-preset="big5"]');await wait(300);out.big5=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-lgsplit').textContent.slice(0,60))];
-n=count();await pg.click('.sc-lglist [data-scout-lg="tur.1"]');await pg.click('.sc-lglist [data-scout-lg="ned.1"]');await wait(900);out.leagues=[count()-n,last()];
-n=count();await pg.fill('[data-scout-query]','osi');await wait(800);out.query=[count()-n,last()];await pg.fill('[data-scout-query]','');await wait(700);
-n=count();await pg.selectOption('[data-scout-filter="season"]','2023');await wait(300);out.season=[count()-n,last()];
+// 1 Oca CI: yüklü makinede arama kutusunun isteği 800 ms içinde çıkmadı (0 istek sayıldı). Sabit süre yerine istek ve çizim beklenir; ardından ikinci istek çıkmadığını görmek için kısa süre durulur.
+const sent=async(from,quiet=400)=>{for(let i=0;i<200&&(count()<=from||await pg.evaluate(()=>!!(cur&&cur.loading)));i++)await wait(50);await wait(quiet)};
+await pg.evaluate(()=>openScouting());await sent(0);out.open=[count(),last()];out.rows=await pg.evaluate(()=>document.querySelectorAll('.scx-row').length);
+{const c=count();await pg.click('[data-scout-show-more]');await sent(c,200)}out.more=[last(),await pg.evaluate(()=>document.querySelectorAll('.scx-row').length),await pg.evaluate(()=>document.querySelector('[data-scout-show-more]')&&document.querySelector('[data-scout-show-more]').textContent)];
+await pg.click('[data-scout-group="hucum"]');await wait(100);let n=count();await pg.click('[data-scout-metric-chip="goals"]');await sent(n,300);out.metric=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-val').textContent)];
+n=count();await pg.click('[data-scout-per="p90"]');await sent(n,300);out.per=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-val').textContent)];
+await pg.click('[data-scx-dd="pos"]>summary');await wait(100);n=count();await pg.click('[data-scout-position="CB"]');await pg.click('[data-scout-position="LB"]');await sent(n,600);out.pos=[count()-n,last()];
+await pg.click('[data-scx-dd="lg"]>summary');await wait(100);n=count();await pg.click('[data-scout-preset="big5"]');await sent(n,300);out.big5=[count()-n,last(),await pg.evaluate(()=>document.querySelector('.scx-lgsplit').textContent.slice(0,60))];
+n=count();await pg.click('.sc-lglist [data-scout-lg="tur.1"]');await pg.click('.sc-lglist [data-scout-lg="ned.1"]');await sent(n,700);out.leagues=[count()-n,last()];
+n=count();await pg.fill('[data-scout-query]','osi');await sent(n,600);out.query=[count()-n,last()];n=count();await pg.fill('[data-scout-query]','');await sent(n,600);
+n=count();await pg.selectOption('[data-scout-filter="season"]','2023');await sent(n,300);out.season=[count()-n,last()];
 // doldurma mesajı
 state='fill';await pg.click('[data-scout-preset="tur"]');await wait(300);out.fillText=await pg.evaluate(()=>{const e=document.querySelector('.scx-fill');return e&&e.textContent});out.timerSet=await pg.evaluate(()=>!!cur.timer);
 // 23 Ara CI (PR #228 ve #236): eski Chromium, sayfadaki sözü DevTools üzerinden beklerken "Execution context was destroyed" verdi; gezinme yoktu. Beklenen artık söz değil, ekrandaki sonuç.
