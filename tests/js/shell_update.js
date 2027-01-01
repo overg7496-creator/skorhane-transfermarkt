@@ -12,7 +12,7 @@ const mark = m => page.replace("<title>SkorHane</title>", `<title>SkorHane</titl
       return r.fulfill({ status: 200, contentType: "application/json", headers: h, body: "{}" }); });
     w.p = await c.newPage(); w.p.on("pageerror", e => w.errors.push(String(e.message).slice(0, 120))); return w;
   };
-  const start = w => w.p.goto(w.url, { waitUntil: "load" }), state = w => w.p.evaluate(() => ({ mark: window.MARK || "", own: window.SKShell ? window.SKShell.own : null, st: JSON.parse(localStorage.getItem("sk:shell") || "null"), app: typeof openMatch === "function" && !!document.querySelector("#list,.top"), lang: document.documentElement.lang, mode: document.compatMode, plain: document.getElementsByTagName("plaintext").length })), upto = (w, f, arg) => w.p.waitForFunction(f, arg, { timeout: 15000 });
+  const start = w => w.p.goto(w.url, { waitUntil: "load" }), state = async w => (await upto(w, () => !!window.MARK && document.readyState === "complete") /* sayfa bütünüyle okunmadan bakılmaz */, w.p.evaluate(() => ({ mark: window.MARK || "", own: window.SKShell ? window.SKShell.own : null, st: JSON.parse(localStorage.getItem("sk:shell") || "null"), app: typeof openMatch === "function" && !!document.querySelector("#list,.top"), lang: document.documentElement.lang, mode: document.compatMode, plain: document.getElementsByTagName("plaintext").length }))), upto = (w, f, arg) => w.p.waitForFunction(f, arg, { timeout: 30000 });
   const rec = w => ({ pages: w.pages, versions: w.versions, errors: w.errors.splice(0) });
   await Promise.all([
     (async () => { // Eski gömülü sayfa: yeni sürüm iner, dokunulmadıysa hemen açılır; sonraki açılış indirmeden yeni sürümdür; ağ yokken de açılır

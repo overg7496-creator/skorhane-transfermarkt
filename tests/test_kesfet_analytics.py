@@ -102,16 +102,11 @@ class Audit3RegressionTests(unittest.TestCase):
         self.w = WORKER.read_text(encoding="utf-8")
 
     def test_player_recent_runs_store_and_tm_in_parallel_without_waiting_cache_write(self):
-        best = None
-        for _ in range(4):  # yüklü makinede tek ölçüm şaşar; eski sıralı akış hiçbir ölçümde ~660 ms'nin altına inemez
-            out = subprocess.run(["node", str(ROOT / "tests" / "js" / "player_recent_timing.mjs"), str(WORKER), "tm"],
-                                 capture_output=True, text=True, timeout=60, check=True).stdout
-            self.assertIn("maç: 1", out)
-            ms = int(re.search(r"yanıt ms: (\d+)", out).group(1))
-            best = ms if best is None else min(best, ms)
-            if best < 450:
-                break
-        self.assertLess(best, 450, out)
+        out = subprocess.run(["node", str(ROOT / "tests" / "js" / "player_recent_timing.mjs"), str(WORKER), "tm"],
+                             capture_output=True, text=True, timeout=60, check=True).stdout
+        ms = int(re.search(r"yanıt ms: (\d+)", out).group(1))
+        self.assertIn("maç: 1", out)
+        self.assertLess(ms, 450, out)  # eski sıralı akış ~660 ms
 
     def test_cache_write_is_backgrounded(self):
         self.assertIn("function backgroundTask(promise)", self.w)

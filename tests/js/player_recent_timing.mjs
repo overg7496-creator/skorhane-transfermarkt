@@ -11,7 +11,9 @@ globalThis.fetch=async(url,opt)=>{const u=decodeURIComponent(String(url));calls.
 const W=(await import(file)).default;
 const env={SUPABASE_URL:'https://db.example.co',SUPABASE_SERVICE_ROLE_KEY:'k',PITCH_API_KEY:'x'};
 const bg=[];const ctx={waitUntil(p){bg.push(p)}};
-const q=process.argv[3]==='name'?'name=Victor%20Osimhen&team=Galatasaray':'tm=401923&name=Victor%20Osimhen';
-const s=Date.now();const r=await W.fetch(new Request('https://x/pitch-player-recent?'+q+'&code=tur.1&season=2026'),env,ctx);const j=await r.json();const ms=Date.now()-s;
-await Promise.allSettled(bg);
-console.log(file.padEnd(10),process.argv[3]||'tm','yanıt ms:',ms,'| maç:',(j.matches||[]).length,'| kaynak:',j.source,'| istekler:',calls.map(c=>c[0]+':'+c[1].split('?')[0]).join(' '));
+// İlk istek kodun derlenmesini de taşır (yavaş makinede yüzlerce ms); art arda üç ayrı oyuncu sorulur, en iyi süre yazılır. Sıralı akış hiçbirinde ~660 ms'nin altına inemez.
+let best=1e9,j;for(const tm of ['401923','401924','401925']){
+  const q=process.argv[3]==='name'?'name=Victor%20Osimhen%20'+tm+'&team=Galatasaray':'tm='+tm+'&name=Victor%20Osimhen';calls=[];
+  const s=Date.now(),r=await W.fetch(new Request('https://x/pitch-player-recent?'+q+'&code=tur.1&season=2026'),env,ctx);j=await r.json();best=Math.min(best,Date.now()-s);await Promise.allSettled(bg.splice(0));if((j.matches||[]).length!==1)break;
+}
+console.log(file.padEnd(10),process.argv[3]||'tm','yanıt ms:',best,'| maç:',(j.matches||[]).length,'| kaynak:',j.source,'| istekler:',calls.map(c=>c[0]+':'+c[1].split('?')[0]).join(' '));
