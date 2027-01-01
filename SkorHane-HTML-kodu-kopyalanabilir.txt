@@ -10,10 +10,11 @@ const maxAttempts=retryable?(longRoute?2:3):1
 // Uygulama paketinin (APK) içindeki sayfa kendini günceller: canlı siteden inen son sürüm cihazda saklanır ve açılışta gömülü
 // kopyanın yerine o çalışır. Canlı adreste gerek yoktur (sw.js her açılışta sürüme bakar). Saklanan sürüm iki kez üst üste
 // açılamazsa gömülü kopya çalışır. Bu betik ilk sırada kalmalıdır: devamı ancak hangi sürümün açılacağı belli olunca okunur.
+// Ekran gezgini SK_NO_SHELL ile açar: ölçülen sayfa kendi dosyasıdır, canlıdaki sürümle değişmez.
 (function(){
   try{
     var W='https://skor3.overg7496.workers.dev',K='sk:shell',w=window;
-    if(w.SKShell||location.origin===W||/\.test$/.test(location.hostname))return;
+    if(w.SKShell||w.SK_NO_SHELL||location.origin===W||/\.test$/.test(location.hostname))return;
     var read=function(){try{return JSON.parse(localStorage.getItem(K)||'null')||{}}catch(_){return{}}},save=function(o){try{localStorage.setItem(K,JSON.stringify(o));return true}catch(_){return false}};
     var db=function(mode,fn){return new Promise(function(ok,no){var q=indexedDB.open('skShell',1);q.onupgradeneeded=function(){q.result.createObjectStore('s')};q.onerror=function(){no(q.error)};q.onsuccess=function(){var d=q.result,t=d.transaction('s',mode),x=fn(t.objectStore('s'));t.oncomplete=function(){d.close();ok(x&&x.result)};t.onerror=t.onabort=function(){d.close();no(t.error)}}})};
     var st=read(),own=!st.sha||st.same||(st.fail||0)>=2;

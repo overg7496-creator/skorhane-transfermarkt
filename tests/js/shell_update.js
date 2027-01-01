@@ -29,6 +29,9 @@ const mark = m => page.replace("<title>SkorHane</title>", `<title>SkorHane</titl
     (async () => { // Bozuk yayın: iki açılıştan sonra gömülü sayfa çalışır, düzeltilen yayın yine kendiliğinden gelir
       const w = await world(mark("A"), broken, "s2"); await start(w); await upto(w, () => window.MARK === "C"); out.broken = [(await state(w)).app]; await start(w); out.broken.push((await state(w)).app); await w.p.goto("about:blank"); w.errors.length = 0; /* bozuk sürümün kendi hataları sayılmaz; olaylar sırayla gelir */ await start(w); out.rescued = { ...await state(w), errors: w.errors.splice(0) }; await w.p.waitForTimeout(2600); out.noLoop = w.pages; w.live = mark("D"); w.sha = "s3"; await start(w); await upto(w, () => window.MARK === "D"); out.repaired = await state(w);
     })(),
+    (async () => { // Ekran gezgini (SK_NO_SHELL): sürüm sorulmaz, ölçülen sayfa değişmez
+      const w = await world(mark("A"), mark("B"), "s1"); await w.p.addInitScript(() => { window.SK_NO_SHELL = true; }); await start(w); await w.p.waitForTimeout(6500); out.fixed = [(await state(w)).mark, w.versions, w.pages];
+    })(),
     (async () => { // Canlı adreste devreye girmez
       const c = await b.newContext({ serviceWorkers: "block" }), p = await c.newPage(); await p.route("**/*", r => { const u = new URL(r.request().url()); return u.origin !== LIVE ? r.abort() : u.pathname === "/" ? r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: mark("L") }) : r.fulfill({ status: 200, contentType: "application/json", body: '{"sha":"zz"}' }); }); await p.goto(LIVE + "/", { waitUntil: "load" }); await p.waitForTimeout(2600); out.site = await p.evaluate(() => [window.MARK, typeof window.SKShell, localStorage.getItem("sk:shell")]);
     })()

@@ -55,7 +55,8 @@ async function main() {
   if (process.env.HTTPS_PROXY) launch.proxy = { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' };
   const browser = await chromium.launch(launch);
   const context = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1, hasTouch: WIDTH < 1024, isMobile: WIDTH < 768, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block' });
-  await context.addInitScript(theme => { try { localStorage.setItem('canliskor.theme', theme); } catch (_) {} }, THEME);
+  // SK_NO_SHELL: sayfa kendini canlıdaki sürümle değiştirmesin; ölçülen hep --html dosyasıdır.
+  await context.addInitScript(theme => { window.SK_NO_SHELL = true; try { localStorage.setItem('canliskor.theme', theme); } catch (_) {} }, THEME);
   if (STUB_IMAGES) await context.route(/\.(png|jpe?g|svg|webp|gif)(\?|$)/i, r => r.request().url().startsWith(base) ? r.continue() : r.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }));
   const results = [];
   for (let run = 0; run < RUNS; run++) {
