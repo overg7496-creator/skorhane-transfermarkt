@@ -82,12 +82,12 @@ FEEDS.UULFPe9vNjHF1kEExT5kHwc7aw[1] = [['bein0000010', 'Arsenal - Chelsea | 17. 
 // Yeni isolate (boş bellek önbelleği), aynı kalıcı kayıt.
 const f2 = path.join(tmp, 'w2.mjs'); fs.copyFileSync(process.argv[2], f2);
 const w2 = (await import(f2)).default;
-{ out.keys = [...store.keys()].filter(k => !k.startsWith('hl-acc:')).slice(0, 12); for (const k of [...store.keys()]) if (/(^|:)(hl:v2|yt-up[^:]*|yt-deep[^:]*):/.test(k)) store.delete(k); // yarım saat geçti: hazır yanıtların süresi doldu, birikim kaydı duruyor
+{ out.keys = [...store.keys()].filter(k => !k.startsWith('hl-acc:')).slice(0, 12); for (const k of [...store.keys()]) if (/(^|:)(hl:v\d+|yt-up[^:]*|yt-deep[^:]*):/.test(k)) store.delete(k); // yarım saat geçti: hazır yanıtların süresi doldu, birikim kaydı duruyor
   const r = await w2.fetch(new Request('https://w.dev/highlights?code=eng.1'), env, ctx); const b = await r.json(); await Promise.allSettled(pending.splice(0));
   out.accumulated = t(b); out.accIds = b.items.map(x => x.id); out.accDurKept = b.items.map(x => x.duration || 0); }
 out.metaCallsTotal = metaCalls;
 // Akış çökünce: kalıcı birikim döner, boş yanıt doğru verinin üstüne yazılmaz.
-ytDown = true; for (const k of [...store.keys()]) if (/(^|:)(hl:v2|yt-deep[^:]*):/.test(k)) store.delete(k);
+ytDown = true; for (const k of [...store.keys()]) if (/(^|:)(hl:v\d+|yt-deep[^:]*):/.test(k)) store.delete(k);
 const f3 = path.join(tmp, 'w3.mjs'); fs.copyFileSync(process.argv[2], f3);
 const w3 = (await import(f3)).default;
 { const r = await w3.fetch(new Request('https://w.dev/highlights?code=eng.1'), env, ctx); const b = await r.json(); await Promise.allSettled(pending.splice(0)); out.down = { available: b.available, n: (b.items || []).length, stale: b.stale }; }

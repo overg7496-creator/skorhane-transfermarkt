@@ -457,7 +457,7 @@ class AltOddsAndMediaWorkerTests(unittest.TestCase):
         self.assertEqual(self.r["mediaKey"]["channels"], ["UCdenZo5WJsoVvP1YwRTcOKQ"])
         self.assertEqual(self.r["mediaKey"]["emb"], [True, False])
         self.assertEqual(self.r["mediaKey"]["ytCalls"], 1)
-        self.assertEqual(self.r["mediaKey"]["ytKv"], "1")
+        self.assertEqual(self.r["mediaKey"]["ytKv"], "3")  # gömülebilirlik 1 + federasyon kanalının listesi 2 birim
         self.assertEqual(self.r["media2"], {"via": "organizer", "channels": ["UCVoNfzLtczc_TV8-xKjcmKg"]})
 
 
@@ -517,14 +517,13 @@ class FifaFullRankingTests(unittest.TestCase):
         for key in ("w360", "w430"):
             r = self.ui[key]
             self.assertEqual(r["fifaRows"], 211)
-            self.assertEqual(r["fifaMeta"], "FIFA sıralaması · 25 Kasım 2026 itibarıyla · 211 takım")
-            self.assertIn("▼2", r["trRow"])
-            self.assertEqual(r["usRow"], "16 ABD ▲1 1.984,00")
-            self.assertIn("Fildişi Sahili", r["civRow"])
-            self.assertIn("7 Ekim 2026 sıralamasına göre", r["fifaNote"])
+            self.assertEqual(r["fifaSrc"], "Kaynak: FIFA (veri modülü Wikipedia) 25 Kasım 2026 sıralaması, sonraki yayın 31 Mart 2027")
+            self.assertEqual((r["trRow"], r["usRow"], r["civRow"]), ("33 2 Türkiye 1.967,00", "16 1 ABD 1.984,00", "28 Fildişi Sahili 1.972,00"))
+            self.assertIn('aria-label="2 sıra geriledi"', r["trMove"])
+            self.assertIn('aria-label="1 sıra yükseldi"', r["usMove"])
+            self.assertEqual(r["me"], "Türkiye 33. Dünya sırası 1.967,00 Puan Üstünde Team32 (1,00 puan önde), altında Team34 (1,00 puan geride)")
             self.assertFalse(r["fifaOverflow"])
-            self.assertEqual(r["ntCall"], "/national-team?name=Turkey")
-            self.assertEqual(r["ntCurrent"], "Güncel FIFA sırası 33. (25 Kasım 2026 itibarıyla, 1.556,22 puan)")
+            self.assertEqual(r["nat"][:2], ["team", "Türkiye"])  # satır, sekmeli millî takım ekranını açar
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

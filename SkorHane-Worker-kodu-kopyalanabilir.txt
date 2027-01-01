@@ -22843,7 +22843,7 @@ async function plStep(hub, env) {
     }
     if (Date.now() - now < 25e3 && quotaMode("pitchapi") === "normal") { const land = T.filter(([, t]) => t[4] > now && t[5] <= now && t[7]).sort((a, b) => (order.get(a[1][0]) ?? 999) - (order.get(b[1][0]) ?? 999))[0]; if (land) try { out.land = await plLands(hub, env, P, land[0], now, out.wiki ? PL_ASK : 44); } catch (e) { land[1][5] = now + 30 * 60e3; out.landError = monSafeText(e && e.message || e, 140); } }
     if (!due.length && !out.land) try { const n = await tmFactStep(hub, now); if (n) { out.facts = n; plSavePlan(hub); return { ...out, next: 0 }; } } catch (e) { hub.tmNext = now + 10 * 60e3; out.factError = monSafeText(e && e.message || e, 140); }
-    plSavePlan(hub); const next = Math.min(Math.max(Math.min(P.at, hub.tmNext || 9e15, ...T.map(([, x]) => x[4])), arPause(hub)), ...T.map(([, x]) => x[7] ? x[5] : 9e15)); return { ...out, next: next <= Date.now() ? 0 : next };
+    plSavePlan(hub); const next = Math.min(Math.max(Math.min(P.at, hub.tmNext || 0, ...T.map(([, x]) => x[4])), arPause(hub)), ...T.map(([, x]) => x[7] ? x[5] : 9e15)); return { ...out, next: next <= Date.now() ? 0 : next };
   } finally { hub.plBusy = 0; }
 }
 // ---------- Sorgular ----------
@@ -23374,6 +23374,8 @@ function tmNationBox(box, us, en) {
   const bare = v => { for (let i = 0, m; i < 12 && (m = /\{\{\s*(?:efn|refn|#tag:ref|notetag|sfn|citation needed|cn)\b/i.exec(v)); i++) v = v.slice(0, m.index) + v.slice(Math.max(arTpl(v, m.index).end, m.index + 2)); return v; }; // dipnotlar: içlerindeki cümleler alanın parçası değildir
   const clean = v => bare(String(v || "").replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>/gi, "")).replace(/\{\{\s*#invoke:\s*flag\s*\|/gi, "{{").replace(/'{2,}/g, "").replace(/&hairsp;|&nbsp;/g, " "), split = v => AS.test(v);
   const own = raw => { const v = clean(raw); if (!split(v)) return v.replace(/^[\s\S]*?\bunofficial\b[\s\S]*?(?:^|>)\s*official:?\s*(?=<br)/i, ""); const L = lines(v), h = L.findIndex(l => mine(l) && /^\s*\(?as [^:()]*[:)]*\s*$/i.test(l)); if (h >= 0) { let e = L.findIndex((l, i) => i > h && named(l) && !mine(l)); const P = L.slice(h + 1, e < 0 ? L.length : e), o = P.findIndex(l => /^\s*official:?\s*$/i.test(l)); return P.slice(o + 1).join("<br>"); } return L.find(mine) || L.filter(l => !named(l)).join("<br>"); };
+  const reg = ["regional", "2ndregional", "3rdregional", "4thregional", "5thregional"].find(p => TM_CUPS.some(([re]) => re.test(arText(box[p + "name"] || "")))); // ABD: ilk sırada Olimpiyat, kıta kupası ikinci sıradadır
+  if (reg && reg !== "regional") box = { ...box, ...Object.fromEntries(["name", "cupapps", "cupfirst", "cupbest"].map(k => ["regional" + k, box[reg + k]])) };
   const a = {}; for (const k of ["association", "fifamax", "fifamaxdate", "fifamin", "fifamindate", "firstgame", "largestwin", "largestloss", "regionalname", "worldcupapps", "worldcupfirst", "worldcupbest", "regionalcupapps", "regionalcupfirst", "regionalcupbest"]) a[k] = own(box[k]); a.nickname = clean(box.nickname);
   const txt = k => arText(a[k]), year = k => Number((/(?:^|\D)(19\d\d|20\d\d)(?!\d)/.exec(txt(k)) || [])[1]) || 0, mon = v => { const m = /([A-Za-z]{3,9})\.?\s+((?:19|20)\d\d)/.exec(v), n = m && H2H_EN_MONTHS[m[1].toLowerCase()]; return n ? m[2] + "-" + String(n).padStart(2, "0") : ""; };
   const day = v => { const m = /(\d{1,2})\s+([A-Za-z]{3,9})\s+((?:18|19|20)\d\d)/.exec(v) || (x => x && [0, x[2], x[1], x[3]])(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+((?:18|19|20)\d\d)/.exec(v)), n = m && H2H_EN_MONTHS[String(m[2]).toLowerCase()]; return n ? m[3] + "-" + String(n).padStart(2, "0") + "-" + String(m[1]).padStart(2, "0") : ""; };
@@ -23384,7 +23386,7 @@ function tmNationBox(box, us, en) {
   // Katılım sayısı selefini de kapsıyorsa (bölünmemiş tek sayı) en iyi derece de hepsinin içinden, hangi adla alındığı yazılarak verilir.
   const cup = k => { const n = Number((/^\D{0,3}(\d{1,2})\b/.exec(txt(k + "apps")) || [])[1]); if (!n) return 0; const all = clean(box[k + "best"]), whole = !split(clean(box[k + "apps"])) && split(all), one = whole ? lines(all).find(l => named(l)) : lines(a[k + "best"]).find(l => arText(l)) || "", b = arText(one).replace(/^\s*as [^:]*:\s*/i, ""), old = whole && !mine(one) ? named(one).trim() : "";
     const st = b && !/^(?:tbd|n\/?a|none|-|–)/i.test(b) ? (TM_STAGE.find(([re]) => re.test(b.replace(/\([\s\S]*$/, "").trim())) || [])[1] || "" : "", first = year(k + "first") || Number((/(?:first )?in\D*((?:19|20)\d\d)/i.exec(txt(k + "apps")) || [])[1]) || 0;
-    return [n, first, st, st ? [...new Set(b.match(/(?:19|20)\d\d/g) || [])].map(Number).slice(0, 12) : [], ...(st && old ? [atNation(old) || TM_OLD[old.toLowerCase().split("/")[0]] || ""] : [])]; };
+    return [n, first, st, st ? [...new Set(b.match(/(?:19|20)\d\d/g) || [])].map(Number).slice(0, 30) : [], ...(st && old ? [atNation(old) || TM_OLD[old.toLowerCase().split("/")[0]] || ""] : [])]; };
   const nick = a.nickname.replace(/^\s*\{\{\s*(?:ubl|unbulleted list|plainlist|flatlist|hlist)\s*\|?/i, "").split(/<br\s*\/?>|\n\s*[*|]|\{\{\s*(?:efn|refn)/i).flatMap(x => { const t = arText(x).replace(/["“”]/g, ""), p = /^([^(]*)(?:\(([^()]*)\))?/.exec(t) || []; const low = v => TM_NICK[String(v || "").replace(/^[*|\s]*(?:the )?/i, "").trim().toLowerCase()]; return [low(p[1]) || p[1], low(p[2])]; }).map(x => String(x || "").replace(/^[*|\s]+|[,;:\s}]+$/g, "")).find(x => x.length > 2 && x.length < 41 && /^[\p{Script=Latin}\p{N}\s'’.&/-]+$/u.test(x) && (!/^the /i.test(x) || TM_ENGLISH.test(en || ""))) || "";
   const fm = Number((/^\s*(\d{1,3})\b/.exec(a.fifamax || "") || [])[1]), fl = Number((/^\s*(\d{1,3})\b/.exec(a.fifamin || "") || [])[1]), name = (TM_CUPS.find(([re]) => re.test(txt("regionalname"))) || [])[1] || "", rc = name ? cup("regionalcup") : 0;
   return plPack({ nk: nick, as: (/\(([A-Z][A-Za-z.]{1,9})\)/.exec(arText(a.association)) || [])[1] || "", fx: fm ? [fm, mon(txt("fifamaxdate"))] : 0, fn: fl ? [fl, mon(txt("fifamindate"))] : 0, g1: game("firstgame", 0), gw: game("largestwin", 1), gl: game("largestloss", -1), wc: cup("worldcup"), rc: rc ? [name, ...rc] : 0 });
@@ -23404,7 +23406,7 @@ const tmKeep = (hub, id, f, days) => plDb(hub)("INSERT INTO px(k,at,nxt,j) VALUE
 const tmTitle = T => T[0] === PL_WORLD ? T[1] + " national football team" : /^\?/.test(T[2] || "") ? "" : T[2] || "";
 // Madde okunduysa kayıt; okunmadıysa okuma arka planda başlar (go) ve ekran beklemez: yanıtın sonunda ms kadar sorulur.
 async function tmRead(hub, id, T, ms = 0) {
-  const row = plDb(hub)("SELECT nxt,j FROM px WHERE k=?", "f|" + id)[0], old = row ? stParse(row.j, null) : null; if (row && row.nxt > Date.now() && !(old && T[0] === PL_WORLD && !old.nt)) return { f: old }; const title = tmTitle(T);
+  const row = plDb(hub)("SELECT nxt,j FROM px WHERE k=?", "f|" + id)[0], kept = row ? stParse(row.j, null) : null, old = kept && !kept.x ? kept : null; if (row && row.nxt > Date.now() && !(old && T[0] === PL_WORLD && old.nt === undefined)) return { f: old }; const title = tmTitle(T);
   if (!title || quotaSaving("wikipedia") || arPause(hub) > Date.now()) return { f: old }; const busy = hub.tmBusy || (hub.tmBusy = new Map());
   if (!busy.has(id)) { const job = plLeads(hub, [title], "en").then(m => { const f = tmFacts(m.get(title)); tmKeep(hub, id, f, f ? 14 : 3); return f || old; }, () => { tmKeep(hub, id, null, .1); return old; }).finally(() => busy.delete(id)); busy.set(id, job); hub.ctx.waitUntil(job.catch(() => null)); }
   return ms ? { f: await skRace(busy.get(id), ms, old) } : { f: old, go: 1 };
@@ -23412,11 +23414,15 @@ async function tmRead(hub, id, T, ms = 0) {
 // 1 Oca 2027: künye maddesi ekranı ilk açan kullanıcıda, takım başına ayrı istekle okunuyordu; kaynağın hız sınırına takılınca 211 millî takımın 160'ı saatlerce teknik
 // direktörsüz ve künyesiz kaldı. Artık önce millî takımlar, sonra kulüpler arka planda 20'şer 20'şer okunur: takım başına 14 günde bir, günde ≈6 istek.
 const TM_LOT = 20;
+// Madde okunamadı ya da künyesi yok: eldeki doğru kayıt durur, üç gün sonra yeniden bakılır.
+const tmMissed = (hub, id, club) => { const r = plDb(hub)("SELECT j FROM px WHERE k=?", "f|" + id)[0], old = r ? stParse(r.j, null) : null; tmKeep(hub, id, old && !old.x ? club || old.nt !== undefined ? old : { ...old, nt: 0 } : { x: 1 }, 3); };
 async function tmFactStep(hub, now) {
-  if ((hub.tmNext || 0) > now || quotaSaving("wikipedia") || arPause(hub) > now) return 0; const have = new Map(plDb(hub)("SELECT k,nxt,length(j) n,instr(j,'\"nt\":') v FROM px WHERE k>='f|' AND k<'f}'").map(r => [r.k.slice(2), [r.n > 4 ? r.nxt : Math.min(r.nxt, 1), r.v]])), due = [];
-  for (const [id, T] of Object.entries(plPlan(hub).T)) { const t = tmTitle(T), h = have.get(id) || [0, 1], at = T[0] === PL_WORLD && !h[1] && h[0] > 1 ? 0 : h[0]; if (t && at <= now && !(at === 1 && (hub.tmMiss || (hub.tmMiss = new Map())).get(id) > now)) due.push([T[0] === PL_WORLD ? 0 : 1, at, id, t]); }
+  if ((hub.tmNext || 0) > now) return 0; if (quotaSaving("wikipedia") || arPause(hub) > now) { hub.tmNext = Math.max(arPause(hub), now + 10 * 60e3); return 0; } const have = new Map(plDb(hub)("SELECT k,nxt,length(j) n,instr(j,'\"nt\":')+instr(j,'\"x\":') v FROM px WHERE k>='f|' AND k<'f}'").map(r => [r.k.slice(2), [r.n > 4 ? r.nxt : Math.min(r.nxt, 1), r.v]])), due = [];
+  // Sırası gelen: hiç okunmamış, süresi dolmuş ya da eski biçimde (turnuva geçmişi olmayan millî takım) kayıt. Künyesi olmayan madde {"x":1} diye saklanır: nesne her
+  // uyandığında yeniden sorulmaz.
+  for (const [id, T] of Object.entries(plPlan(hub).T)) { const t = tmTitle(T), h = have.get(id) || [0, 1], at = T[0] === PL_WORLD && !h[1] && h[0] > 1 ? 0 : h[0]; if (t && at <= now) due.push([T[0] === PL_WORLD ? 0 : 1, at, id, t]); }
   if (!due.length) { hub.tmNext = now + 6 * 3600e3; return 0; } const lot = due.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, TM_LOT), m = await plLeads(hub, lot.map(x => x[3]), "en");
-  for (const [, , id, t] of lot) { const f = tmFacts(m.get(t)); tmKeep(hub, id, f, f ? 14 : 3); if (!f) (hub.tmMiss || (hub.tmMiss = new Map())).set(id, now + 3 * 864e5); } return lot.length;
+  for (const [w, , id, t] of lot) { const f = tmFacts(m.get(t)); if (!f) { tmMissed(hub, id, w); continue; } if (!w && f.nt === undefined) f.nt = 0; tmKeep(hub, id, f, 14); } return lot.length;
 }
 // Kadro satırı: [kimlik, ad, forma no, mevki, kaynağın mevki numarası, fotoğraf, doğum, uyruk, boy, son maç, maç, aktarılmış kimlik, ayrıldıysa yeni kulüp]; teamScreen sonuna piyasa değerini ekler
 async function tmClub(hub, q) {
@@ -23559,7 +23565,7 @@ async function teamScreen(env, a) {
 function tmTtl(b) {
   if (b.wait) return 15; if (!b.found) return 300; if (b.year < b.now) return b.infoWait ? 60 : 3600; const now = Date.now(); let ttl = b.infoWait ? 60 : 600; for (const m of b.matches) { if (TM_DONE.test(m.fixture.status.short) || /^(?:CANC|PST)$/.test(m.fixture.status.short)) continue; const d = (Date.parse(m.fixture.date) - now) / 1000; if (d <= 0 && d > -5 * 3600) return 60; if (d > 0) ttl = Math.min(ttl, Math.max(60, d)); } return Math.round(ttl);
 }
-const teamScreenPart = (env, a) => cached(["team-screen:v3", a.id || pitchNorm(a.name), a.id && !/^\d+$/.test(a.id) ? "" : a.code, a.year || "", a.part].join(":"), async () => { const b = await teamScreen(env, a); return { body: b, ttl: tmTtl(b) }; });
+const teamScreenPart = (env, a) => cached(["team-screen:v4", a.id || pitchNorm(a.name), a.id && !/^\d+$/.test(a.id) ? "" : a.code, a.year || "", a.part].join(":"), async () => { const b = await teamScreen(env, a); return { body: b, ttl: tmTtl(b) }; });
 // TEAM-END
 const WORKER_DEF = {
   async scheduled(event, env, executionCtx) {
@@ -24919,7 +24925,7 @@ const WORKER_DEF = {
       } else if (p === "/league-history") {
         const code = canonicalPitchLeagueCode(q.get("code") || "") || String(q.get("code") || "").trim();
         if (!/^[a-z0-9._-]{2,40}$/i.test(code)) return json({ error: "Geçersiz lig." }, 400);
-        res = await cachedPersistSWR(env, "league-history:v10:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : KD_PAGES.has(code) && !KD_LIVE.has(code) && !body.listed ? 900 : body.available ? (body.filling ? 10800 : 43200) : 600 }; }, 30 * 86400e3, b => !!(b && b.available)); // geçmiş şampiyonlar değişmez: süresi geçen kopya hemen verilir (Suudi Ligi 17,5 sn sürüyordu); kupa defteri henüz okunmadıysa eski kaynak kısa süre tutulur
+        res = await cachedPersistSWR(env, "league-history:v11:" + code, async () => { const body = await leagueHistoryData(env, code); return { body, ttl: body.wikidataError ? 120 : KD_PAGES.has(code) && !KD_LIVE.has(code) && !body.listed ? 900 : body.available ? (body.filling ? 10800 : 43200) : 600 }; }, 30 * 86400e3, b => !!(b && b.available)); // geçmiş şampiyonlar değişmez: süresi geçen kopya hemen verilir (Suudi Ligi 17,5 sn sürüyordu); kupa defteri henüz okunmadıysa eski kaynak kısa süre tutulur
       } else if (p === "/pitch-week-team") {
         const code=canonicalPitchLeagueCode(q.get("code")||""),year=Number(q.get("season")||seasonStartYear()),week=(q.get("week")||"").trim().slice(0,200).replace(/^(week:[\d,-]+):\d{1,3}$/,"$1"); // 22 Ara'dan beri ekran hafta anahtarının sonuna sıra no ekliyordu; istek reddediliyor, sekme hiç açılmıyordu
         const ids=[...new Set((q.get("ids")||"").split(",").map(x=>x.replace(/^p:/,"")).filter(x=>/^m_[A-Za-z0-9]{4,16}$/.test(x)))].slice(0,60).sort();

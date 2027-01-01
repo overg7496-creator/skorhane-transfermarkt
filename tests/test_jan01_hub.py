@@ -68,6 +68,37 @@ class HubServerTests(unittest.TestCase):
         self.assertEqual({k: (v["name"], v["total"]) for k, v in h["rec"].items()}, {"goals": ("Cristiano Ronaldo", 992), "apps": ("Fábio", 1461), "intl": ("Cristiano Ronaldo", 146)})
 
 
+class NationFactTests(unittest.TestCase):
+    """211 millî takımın 160'ında teknik direktör ve künye boştu: madde ekranı açan kullanıcıda tek tek okunuyor, kaynağın hız sınırına takılıyordu."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run("nation_facts.mjs", WORKER)
+
+    def test_real_boxes(self):
+        n = self.r["nt"]
+        self.assertEqual(n["Turkey"], {"nk": "Ay-Yıldızlılar", "as": "TFF", "fx": [5, "2004-06"], "fn": [67, "1993-10"], "g1": ["Romanya", "2-2", "1923-10-26"], "gw": ["Suriye", "7-0", "1949-11-20"],
+                                       "gl": ["Polonya", "0-8", "1968-04-24"], "wc": [3, 1954, "Üçüncü", [2002]], "rc": ["Avrupa Şampiyonası", 6, 1996, "Yarı final", [2008]]})
+        # Selefinin (SSCB) sonucu Rusya'ya yazılmaz; ortak sayıda hangi adla alındığı söylenir.
+        self.assertEqual((n["Russia"]["wc"], n["Serbia"]["wc"]), ([4, 1994, "Çeyrek final", [2018]], [13, 1930, "Dördüncü", [1930, 1962], "Yugoslavya"]))
+        self.assertEqual(len(n["Argentina"]["rc"][4]), 16)  # bütün şampiyonluklar; liste yarıda kesilmez
+        self.assertEqual(n["United States"]["rc"], ["Altın Kupa", 20, 1985, "Şampiyon", [1991, 2002, 2005, 2007, 2013, 2017, 2021]])  # ilk sırada Olimpiyat yazsa da kıta kupası okunur
+        self.assertNotIn("rc", n["Slovakia"])  # karışık yazılmış alan yanlış okunmaz, boş kalır
+
+    def test_background_reading_asks_each_article_once(self):
+        r = self.r
+        self.assertEqual((r["first"], r["days"], r["again"]), ([[4, 0], 1], {"t_arg": 14, "t_bos": 3, "t_tur": 14, "t_yok": 3}, [[0], 0]))  # dört takım tek istek; nesne yeniden uyanınca istek yok
+        self.assertEqual((r["later"], r["miss"]), ([[2, 0], 1], [{"x": 1}, {"x": 1}]))
+        self.assertEqual((r["lost"], r["kept"]), ([[4, 0], 1], [[3, 1954, "Üçüncü", [2002]], 3, 14]))  # madde okunamayınca eldeki kayıt durur
+        self.assertEqual((r["old"], r["oldKept"]), ([[1, 0], 1], {"t": "Argentina national football team", "r": "2026-12-01", "nt": 0}))
+        self.assertEqual((r["down"], r["read"]), ([True, 4, 3], [None, True]))
+
+    def test_squad_from_article_section(self):
+        q = self.r["squad"]
+        self.assertEqual((q["n"], q["at"], q["plaque"], self.r["few"]), (13, "2026-11-20T08:00:00Z", "", 0))  # yinelenen oyuncu sayılmaz, anma levhası fotoğraf olmaz, yarım liste gösterilmez
+        self.assertEqual(q["third"], ["", "Liam Walker", 10, "MF", 0, "https://upload.wikimedia.org/x/Walker.jpg", "1988-04-13", "", 0, "", 80, "", 0, 0, "Lincoln Red Imps", "Liam Walker (footballer, born 1988)"])
+
+
 class VideoListTests(unittest.TestCase):
     """Canlı, 1 Oca 2027: Süper Lig'in son videosu beş ay, Millî Takımlar'ınki bir yıl, Ligue 1'inki üç yıl öncesindendi; üç UEFA kupası aynı videoları gösteriyordu."""
 
@@ -175,7 +206,8 @@ class HubScreenTests(unittest.TestCase):
 
     def test_national_team_cards(self):
         n = self.r["nation"]
-        self.assertIn("33. Dünya sırası", n["fifa"].replace("20. ", "33. ", 1) if "20. Dünya" in n["fifa"] else n["fifa"])
+        self.assertIn("20.", n["fifa"])
+        self.assertIn("1.672,34", n["fifa"])
         self.assertEqual(n["cups"], ["Dünya Kupası 3 katılım · ilki 1954 Üçüncü 2002", "Avrupa Şampiyonası 6 katılım · ilki 1996 Yarı final 2008"])
         for line in ["En iyi sırası 5. Haziran 2004", "İlk maç Romanya 2 – 2 26 Eki 1923", "En farklı galibiyet Suriye 7 – 0 20 Kas 1949", "Lakabı Ay-Yıldızlılar"]:
             self.assertIn(line, n["lines"])

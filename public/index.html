@@ -1772,7 +1772,7 @@ function filtered(){
     if(state.tab==='soon'&&!NS.includes(s))return false;
     if(state.tab==='fav'&&!state.favs.has(String(m.fixture.id))&&!isFavLeagueKey(leagueFavKey(m.league)))return false;
     if(state.imp&&rank(m.league)>=1000)return false;
-    if(q&&!skFold([m.teams.home.name,m.teams.away.name,m.league.name,m.league.country,lgT(m.league).name,lgT(m.league).country,(typeof trTeam==='function'?trTeam(m.teams.home.name)+' '+trTeam(m.teams.away.name):''),(typeof trC==='function'?trC(m.league.country||''):'')].join(' ')).includes(q))return false;
+    if(q&&!skFold([m.teams.home.name,m.teams.away.name,m.teams.home.raw,m.teams.away.raw,m.league.name,m.league.country,lgT(m.league).name,lgT(m.league).country,(typeof trTeam==='function'?trTeam(m.teams.home.name)+' '+trTeam(m.teams.away.name):''),(typeof trC==='function'?trC(m.league.country||''):'')].join(' ')).includes(q))return false;
     return true;
   });
 }
@@ -2518,7 +2518,7 @@ async function openMatch(id,b2,initialTab='ozet'){
 }
 function pitchTeamIdentityKey(value){
   const raw=typeof value==='string'?value:value&& (value.name||value.short_name||value.display_name||value.title)||'';
-  return playerNameKey(raw)
+  return clubSame(playerNameKey(raw)) // ekranda Türkçe, kadro kaynağında yabancı adla gelen kulüp aynıdır (Sporting Lizbon / Sporting CP)
     .replace(/\b(man utd|man united)\b/g,'manchester united')
     .replace(/\binter milan\b/g,'internazionale')
     .replace(/\batletico\b/g,'atletico madrid')
@@ -7053,7 +7053,7 @@ const lgCrestOf=my=>{const M=lgModel(my),k=n=>pitchClientTeamKey(lgClub(n));if(!
 const lgTops=(h,list)=>h&&h.listed?(h.tops||[]).filter(t=>t&&t.name&&t.n):arcTitles(list);
 const lgSourceText=c=>{const d=c&&c.date?new Date(c.date):null,day=d&&!Number.isNaN(d.getTime())?' · '+TR_CREDIT_FMT.format(d):'',t='Kaynak: Wikipedia'+(c&&c.title?', “'+c.title+'”':'')+day+' (CC BY-SA 4.0)';return c&&/^https:\/\/en\.wikipedia\.org\/wiki\//.test(c.url||'')?'<a href="'+esc(c.url)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+'</a>':esc(t)};
 function arcTitles(list){
-  const all=[],byName=new Map(),byLogo=new Map(),add=(raw,l)=>{const n=lgClub(raw);if(!n)return;const k=pitchClientTeamKey(n)||n;let x=byName.get(k)||l&&byLogo.get(l);if(!x)all.push(x={name:n,logo:l,n:0});if(!x.logo)x.logo=l;byName.set(k,x);if(l)byLogo.set(l,x);x.n++}; // aynı kulüp: adı ya da arması aynı olan
+  const all=[],byName=new Map(),byLogo=new Map(),add=(raw,l)=>{const n=lgClub(raw);if(!n)return;const k=(pitchClientTeamKey(n)||n).replace(/^(?:fc|fk|sk|cf|sc|afc) | (?:fc|sk|jk|fk|cf|sc|afc|as)$/g,'')||n;let x=byName.get(k)||l&&byLogo.get(l);if(!x)all.push(x={name:n,logo:l,n:0});if(!x.logo)x.logo=l;byName.set(k,x);if(l)byLogo.set(l,x);x.n++}; // aynı kulüp: adı ya da arması aynı olan
   for(const e of list){if(e.champions&&e.champions.length>1){const seen=new Set();for(const c of e.champions)if(c.stage!=='Supporters’ Shield'&&c.stage!=='Yıllık Toplam'&&c.stage!=='Süper Final'&&!seen.has(c.stage+c.name)){seen.add(c.stage+c.name);add(c.name,c.logo)}}else if(e.champion&&!e.vacant)add(e.champion.name,e.champion.logo)}
   return all.sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'tr'));
 }
