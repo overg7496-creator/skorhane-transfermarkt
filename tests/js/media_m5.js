@@ -57,9 +57,9 @@ const shotDir=process.argv[3]||'';
       modal.remove();
       // Doğrulanmış yayıncı yok / özet yok
       document.querySelector('[data-hub-media="uefa.champions"]').click();await wait(80);
-      r.ucl=(document.querySelector('#shBody .md-empty')||{}).innerText||'';r.uclBc=(document.querySelector('#shBody .md-bc')||{}).innerText||'';
+      r.ucl=(document.querySelector('#shBody .md-empty,#shBody .ds-empty')||{}).innerText||'';r.uclBc=(document.querySelector('#shBody .md-bc')||{}).innerText||'';
       document.querySelector('[data-hub-media="ned.1"]').click();await wait(80);
-      r.ned=(document.querySelector('#shBody .md-empty')||{}).innerText||'';
+      r.ned=(document.querySelector('#shBody .md-empty,#shBody .ds-empty')||{}).innerText||'';
       // Takım kartı (hub) → yalnız o takım
       document.querySelector('[data-hub-media="team:Galatasaray|tur.1"]').click();await wait(80);
       r.hubTeamCall=calls.filter(c=>c.startsWith('/highlights?')).pop();

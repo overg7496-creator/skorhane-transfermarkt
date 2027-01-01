@@ -45,6 +45,13 @@ class DayBoardTests(unittest.TestCase):
         self.assertEqual((b["quick"], b["old"], b["fresh"], b["cc"]), (True, "TBD", "NS", "public, max-age=5"))  # eldeki liste hemen, yenisi sonraki istekte
         self.assertEqual(self.r["far"], [32, "2026-12-19", "2027-02-01"])
 
+    def test_calendar_year_league_moves_to_the_new_season_with_its_first_match(self):
+        """1 Oca 2027: Brezilya, MLS, Norveç… başlamamış 2027 sezonuyla açılıyor, istatistik ve haftanın takımı sekmeleri boş kalıyordu."""
+        self.assertEqual(self.r["cal"][:3], ["2027:col.1"] * 3)  # 2026'dan kalan maç, başlamamış maç ve sonbahar ligi saymaz; öbür günlerde ve uyanınca da bilinir
+        html = INDEX.read_text(encoding="utf-8")
+        self.assertIn("return d.getMonth()>=6||CAL_ON.y===y&&CAL_ON.c.includes(String(code))?y:y-1};", html)
+        self.assertIn("calendarSeasonOn(j.calendar);return j;", html)
+
     def test_overdue_match_is_marked_as_waiting(self):
         self.assertEqual(self.r["late"], [[["NS", True]], [["NS", False]]])
 

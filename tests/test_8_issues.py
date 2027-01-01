@@ -1168,7 +1168,7 @@ class BasketballDec19Tests(unittest.TestCase):
         self.assertEqual(r["initial"], "football")
         self.assertEqual((r["sport"], r["saved"]), ("basketball", "basketball"))
         self.assertEqual(r["leagues"], ["Basketbol Süper Ligi", "EuroLeague", "NBA"])  # 22 Ara: Türkiye ligleri, EuroLeague, NBA
-        self.assertIn("3. Periyot Fenerbahçe Beko 61 Real Madrid 58", r["rows"])
+        self.assertIn("3. Per. Fenerbahçe Beko 61 Real Madrid 58", r["rows"])
         self.assertEqual(r["live"], 1)
         self.assertTrue(r["credit"])
         self.assertFalse(r["overflow"])

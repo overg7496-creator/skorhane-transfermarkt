@@ -170,7 +170,7 @@ class AppShellHeaderTests(unittest.TestCase):
             else:
                 blocks[cur].append(line.strip())
         for path in ("/", "/index.html"):
-            self.assertEqual(blocks[path], ["Cache-Control: no-cache"], path)
+            self.assertEqual(blocks[path], ["Cache-Control: no-cache", "Access-Control-Allow-Origin: *"], path)  # telefon paketi yeni sayfayı buradan okur
 
     def test_touch_targets_cover_aud4_leftovers(self):
         html = HTML.read_text(encoding="utf-8")

@@ -81,12 +81,11 @@ class StandingViewsScreenTests(unittest.TestCase):
             self.assertIn("hesaplanıyor", r["waiting"][1][0])
             self.assertTrue(all(x.endswith("/true") for x in r["waiting"][0][1:]))
 
-    def test_unavailable_views_are_passive_with_a_reason(self):
+    def test_views_without_results_are_not_drawn(self):
+        """Kaynak maç sonucu vermiyorsa iç saha/deplasman/form seçenekleri görünmez; genel tablo kalır."""
         for r in self.each():
-            self.assertEqual([x.split("/")[2] for x in r["passive"][0]], ["", "true", "true", "true"])
-            self.assertIn("yayımlamıyor", r["passive"][1][0])
-            self.assertEqual((r["passiveSame"][0], r["passiveSame"][2]), ("Genel/true/", "Clausura"))
-            self.assertEqual([x.split("|")[:2] for x in r["passiveSame"][1]], [x.split("|")[:2] for x in r["want"]["e5"]["g"]])
+            self.assertEqual((r["passive"][0], r["passive"][2]), ([], "Clausura"))
+            self.assertEqual([x.split("|")[:2] for x in r["passive"][1]], [x.split("|")[:2] for x in r["want"]["e5"]["g"]])
 
     def test_leagues_with_stages_show_one_stage_at_a_time(self):
         source = "Resmî sıra, puan silmeleri ve bölgeler: Wikipedia – 2026–27 Liga MX season (22.12.2026, CC BY-SA 4.0)"
