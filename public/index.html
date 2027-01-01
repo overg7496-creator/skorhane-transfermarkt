@@ -641,7 +641,7 @@ const skStore=window.skStore=(()=>{
   const del=k=>{try{localStorage.removeItem(k)}catch(_){}};
   // Ayarlar: önbelleğin boyutu (harf) ve boşaltılması; favoriler ve ayarlar önbellek değildir, silinmez.
   const size=()=>rows().reduce((a,x)=>a+x.n,0),clear=()=>free(Infinity);
-  return {size,clear,set,get,del,trim:()=>trim('')};
+  return {set,get,del,trim:()=>trim(''),size,clear};
 })();
 const $=s=>document.querySelector(s);
 const WORKER_URL='https://skor3.overg7496.workers.dev';
