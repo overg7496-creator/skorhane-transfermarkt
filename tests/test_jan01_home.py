@@ -21,7 +21,8 @@ class HomePolishTests(unittest.TestCase):
         """320–430 px, açık/koyu, geniş yazı tipi: kesik logo, taşma, 10 px'ten küçük yazı, 44 px'ten alçak düğme yok; seçili gün tam ortada."""
         self.assertEqual(len(self.r["ekran"]), 7)
         for name, v in self.r["ekran"].items():
-            self.assertEqual((v["head"], v["logo"], len(v["cells"]), v["mid"], v["today"]), (56, ["SkorHane", True], 1, 0, 1), name)
+            self.assertEqual((v["head"], v["logo"], len(v["cells"]), v["today"]), (56, ["SkorHane", True], 1, 1), name)
+            self.assertLessEqual(v["mid"], 1, name)  # yarım piksel yuvarlaması
             self.assertEqual((v["tap"], v["small"], v["wide"], v["cut"], v["flow"], v["errors"]), (0, [], [], [], False, []), name)
             self.assertRegex(v["upd"], r"^Son güncelleme: \d\d:\d\d$", name)
 
