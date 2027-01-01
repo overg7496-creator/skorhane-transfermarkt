@@ -105,8 +105,8 @@ class Audit3RegressionTests(unittest.TestCase):
         out = subprocess.run(["node", str(ROOT / "tests" / "js" / "player_recent_timing.mjs"), str(WORKER), "tm"],
                              capture_output=True, text=True, timeout=60, check=True).stdout
         ms = int(re.search(r"yanıt ms: (\d+)", out).group(1))
-        self.assertLess(ms, 450, out)  # eski sıralı akış ~660 ms
         self.assertIn("maç: 1", out)
+        self.assertLess(ms, 450, out)  # eski sıralı akış ~660 ms
 
     def test_cache_write_is_backgrounded(self):
         self.assertIn("function backgroundTask(promise)", self.w)

@@ -55,7 +55,8 @@ async function main() {
   if (process.env.HTTPS_PROXY) launch.proxy = { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' };
   const browser = await chromium.launch(launch);
   const context = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1, hasTouch: WIDTH < 1024, isMobile: WIDTH < 768, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block' });
-  await context.addInitScript(theme => { try { localStorage.setItem('canliskor.theme', theme); } catch (_) {} }, THEME);
+  // SK_NO_SHELL: sayfa kendini canlıdaki sürümle değiştirmesin; ölçülen hep --html dosyasıdır.
+  await context.addInitScript(theme => { window.SK_NO_SHELL = true; try { localStorage.setItem('canliskor.theme', theme); } catch (_) {} }, THEME);
   if (STUB_IMAGES) await context.route(/\.(png|jpe?g|svg|webp|gif)(\?|$)/i, r => r.request().url().startsWith(base) ? r.continue() : r.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }));
   const results = [];
   for (let run = 0; run < RUNS; run++) {
@@ -284,18 +285,18 @@ async function crawl(page, base, label) {
     await closeAll();
   }
 
-  // 8) YAN MENÜ ve menüden açılan ekranlar: profil, ayarlar, bildirim merkezi, sistem durumu, simülatör (çekmece içinde);
+  // 8) YAN MENÜ ve menüden açılan ekranlar: profil, ayarlar, bildirimler, veri kaynakları, sistem durumu, simülatör (1 Oca'dan beri tam ekran sayfa);
   // oyuncu keşif merkezi, keşfet, oyunlar, SkorHane AI (kendi katmanlarında).
   await step('menu', 'açılış', '#drawerContent', click('#menuBtn'));
   const drawerItem = (action, via) => async () => {
     if (!(await page.locator('#drawerBackdrop:not([hidden])').count())) { await page.locator('#menuBtn').click(); await page.waitForTimeout(300); }
-    await page.evaluate(() => { try { drawerView = 'home'; renderDrawer(); } catch (_) {} }); // alt sayfadan ana listeye
-    if (via) { await page.locator(`[data-drawer-action="${via}"]`).first().click(); await page.waitForTimeout(150); }
-    await page.locator(`[data-drawer-action="${action}"]`).first().click();
+    await page.locator(`[data-drawer-action="${via || action}"]`).first().click();
+    if (via) { await page.waitForTimeout(350); await page.locator(`[data-page-open="${action}"]`).first().click(); }
   };
-  for (const [action, via] of [['profile'], ['settings'], ['notifications', 'settings'], ['syshealth', 'settings'], ['simulate']]) {
-    await step('menu', action, '#drawerContent', drawerItem(action, via));
-    await page.locator('[data-drawer-action="back"]').first().click().catch(() => {});
+  for (const [action, via] of [['profile'], ['settings'], ['notifications', 'settings'], ['sources', 'settings'], ['syshealth', 'settings'], ['simulate']]) {
+    await step('menu', action, '#shBody', drawerItem(action, via));
+    await closeAll();
+    await page.waitForTimeout(350);
   }
   await page.evaluate(() => { try { closeDrawer(); } catch (_) {} }).catch(() => {});
   await page.waitForTimeout(400); // çekmece kapanma animasyonu (290 ms) bitmeden yeniden açılırsa tıklama boşa düşer

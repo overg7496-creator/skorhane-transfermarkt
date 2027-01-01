@@ -15027,8 +15027,20 @@ async function teamEspn(code, id, year = seasonStartYear()) {
   return { team: { id, name: team.displayName || team.name || "", logo: team.logo || (team.logos && team.logos[0] && team.logos[0].href) || "" }, code, groups: arr, source: "ESPN" };
 }
 const FAV_T = [["Trabzonspor", "tur.1"], ["Galatasaray", "tur.1"], ["Besiktas", "tur.1"], ["Fenerbahce", "tur.1"], ["Real Madrid", "esp.1"], ["Bayern Munich", "ger.1"], ["Arsenal", "eng.1"]];
-const FAV_P = ["Mohamed Salah", "Victor Osimhen", "Mason Greenwood", "Dušan Vlahović", "Cristiano Ronaldo", "Lionel Messi", "Kylian Mbappé", "Lamine Yamal", "Harry Kane", "Erling Haaland"];
-async function favs() {
+// İkinci değer oyuncu kaydımızdaki kimlik: menüde adın altında yazan kulüp ona bakılarak bulunur (kaydı olmayanlarda uygulamanın kendi araması).
+const FAV_P = [["Mohamed Salah", 148455], ["Victor Osimhen", 401923], ["Mason Greenwood", 532826], ["Dušan Vlahović", 357498], ["Cristiano Ronaldo"], ["Lionel Messi"], ["Kylian Mbappé", 342229], ["Lamine Yamal", 937958], ["Harry Kane", 132098], ["Erling Haaland", 418560]];
+async function favClubs(env) {
+  const out = new Map();
+  try {
+    const rows = await profileDbRows(env, "tm_players?select=tm_id,team_name&tm_id=in.(" + FAV_P.map((x) => x[1]).filter(Boolean).join(",") + ")");
+    for (const r of rows || []) { const p = FAV_P.find((x) => x[1] && String(x[1]) === String(r.tm_id)); if (p && r.team_name) out.set(p[0], r.team_name); }
+  } catch (_) {}
+  await Promise.all(FAV_P.filter((x) => !out.has(x[0])).slice(0, 4).map(async ([n]) => {
+    try { const r = await searchAll(env, n, "player", true, { fastMs: 1500 }), hit = (r.items || []).find((i) => i.team && pitchNorm(i.name) === pitchNorm(n)); if (hit) out.set(n, hit.team); } catch (_) {}
+  }));
+  return out;
+}
+async function favs(env) {
   const codes = [...new Set(FAV_T.map((x) => x[1]))];
   const lists = {};
   await Promise.all(codes.map(async (c) => { try { const tl = await getJSON(SITE + c + "/teams"); lists[c] = ((tl.sports && tl.sports[0] && tl.sports[0].leagues && tl.sports[0].leagues[0] && tl.sports[0].leagues[0].teams) || []).map((x) => x.team); } catch (_) { lists[c] = []; } }));
@@ -15036,9 +15048,11 @@ async function favs() {
     const f = (lists[code] || []).find((t) => nameLike(t.displayName || t.name, raw));
     return { raw, code, id: f ? String(f.id) : "", logo: f ? (f.logos && f.logos[0] && f.logos[0].href) || "" : "" };
   });
-  const players = await Promise.all(FAV_P.map(async (n) => {
-    try { const j = await getJSON("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(n.replace(/ /g, "_")), 2); return { name: n, wiki: j.title || n, logo: (j.thumbnail && j.thumbnail.source) || (j.originalimage && j.originalimage.source) || "" }; }
-    catch (_) { return { name: n, wiki: n, logo: "" }; }
+  const clubs = favClubs(env);
+  const players = await Promise.all(FAV_P.map(async ([n]) => {
+    const team = (await clubs).get(n) || "";
+    try { const j = await getJSON("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(n.replace(/ /g, "_")), 2); return { name: n, team, wiki: j.title || n, logo: (j.thumbnail && j.thumbnail.source) || (j.originalimage && j.originalimage.source) || "" }; }
+    catch (_) { return { name: n, team, wiki: n, logo: "" }; }
   }));
   return { teams, players };
 }
@@ -24086,7 +24100,7 @@ const WORKER_DEF = {
           return { body: { team: { ...team, id: team.id || id2 || afTeamId || "" }, code: primaryCode, afTeamId: afTeamId || "", groups, tables, seasons, season: year, source: afFixtures.rows.length && espnBody ? "ESPN + API-Football" : afFixtures.rows.length ? "API-Football" : espnBody ? "ESPN" : "ESPN / TheSportsDB", limited: !!afFixtures.limited || merged.some(m => m.league && m.league.fixturesLimited), warning: err }, ttl: err || !groups.length ? 45 : (year === seasonStartYear() ? 900 : 21600) };
         });
       } else if (p === "/favs") {
-        res = await cached("favs", async () => { const r = await favs(); const ok = r.teams.filter((t) => t.logo).length + r.players.filter((x) => x.logo).length; return { body: r, ttl: ok >= 12 ? 86400 : 120 }; });
+        res = await cached("favs-2", async () => { const r = await favs(env); const ok = r.teams.filter((t) => t.logo).length + r.players.filter((x) => x.logo).length; return { body: r, ttl: ok >= 12 ? 86400 : 120 }; });
       } else if (p === "/league-logos") {
         res = { body: leagueLogos(), state: "HIT", left: 864e5 };
       } else if (p === "/roster") {

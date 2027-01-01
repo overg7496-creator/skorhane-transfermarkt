@@ -47,6 +47,10 @@ class ShellUpdateTests(unittest.TestCase):
         self.assertEqual(self.r["noLoop"], 1)
         self.assertEqual((self.r["repaired"]["mark"], self.r["repaired"]["app"]), ("D", True))
 
+    def test_screen_audit_measures_the_given_file(self):
+        self.assertEqual(self.r["fixed"], ["A", 0, 0])
+        self.assertIn("window.SK_NO_SHELL = true", (ROOT / "scripts/screen_audit.cjs").read_text(encoding="utf-8"))
+
     def test_live_site_is_untouched(self):
         self.assertEqual(self.r["site"], ["L", "undefined", None])
 

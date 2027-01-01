@@ -263,7 +263,7 @@ class UserProfileTests(unittest.TestCase):
         for w in ("360", "412"):
             x = r[w]
             self.assertEqual(x["errors"], [])
-            self.assertTrue(x["hero"]); self.assertEqual(x["chips"], 4); self.assertTrue(x["login"]); self.assertTrue(x["favs"])
+            self.assertTrue(x["hero"]); self.assertEqual(x["chips"], 3); self.assertTrue(x["login"]); self.assertTrue(x["favs"])
             self.assertTrue(x["img"]); self.assertTrue(x["isJpeg"]); self.assertLess(x["savedLen"], 12000)
             self.assertTrue(x["persistedAfterReload"]); self.assertFalse(x["overflow"])
 
