@@ -166,9 +166,9 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertEqual(WORKER, (ROOT / "SkorHane-Worker-kodu-kopyalanabilir.txt").read_text(encoding="utf-8"))
 
     def test_notification_center_reuses_favorite_match_updates_and_persists_preferences_history(self):
-        # Bildirim Merkezi artık üst bardaki zil yerine Ayarlar içinde.
+        # Bildirim Merkezi üst bardaki zil yerine Ayarlar'dan açılan tam ekran sayfadır (1 Oca).
         self.assertNotIn('id="notificationBtn"', HTML)
-        self.assertIn('data-drawer-action=\"notifications\"><span class=\"ico\">${DRAWER_ICONS[\"🔔\"]}</span><span>Bildirim Merkezi', HTML)
+        self.assertIn('data-page-open="notifications"', HTML)
         self.assertIn("skorhane.notificationPreferences.v1", HTML)
         self.assertIn("skorhane.notificationHistory.v1", HTML)
         self.assertIn("function getNotificationPreferences()", HTML)
@@ -185,7 +185,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("markNotificationHistoryRead()", HTML)
         self.assertIn("silent:quiet||!prefs.sound||!soundsEnabled()", HTML)
         self.assertIn("const delivered=notifyFavoriteMatchEvent(id,kind,match)", HTML)
-        self.assertIn("Tarayıcı kapalıyken bildirim için ayrıca Web Push sunucu aboneliği gerekir.", HTML)
+        self.assertIn("Yıldızladığın maçların bildirimleri uygulama açıkken gelir.", HTML)
         self.assertNotIn("state.favs.add(id);requestFavoriteNotificationPermission()", HTML)
 
 

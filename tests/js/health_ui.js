@@ -11,8 +11,8 @@ await pg.goto('file://'+file);await pg.addStyleTag({content:'#skAuth,#splash{dis
 const res={};
 res.cells=await pg.evaluate(()=>{const mk=(st,el,extra)=>({fixture:Object.assign({id:1,date:new Date().toISOString(),status:{short:st,elapsed:el}},extra||{})});
   return {fresh:statusCell(mk('2H',67)),stale:statusCell(mk('2H',67,{dataStale:true,staleSince:new Date(Date.now()-12*60e3).toISOString(),staleReason:'no-change'})),provider:statusCell(mk('HT',45,{dataStale:true,staleReason:'provider'})),finishedIgnoresFlag:statusCell(mk('FT',90,{dataStale:true})),aet:statusCell(mk('AET',120)),pst:statusCell(mk('PST',null)),int:statusCell(mk('INT',30))}});
-await pg.evaluate(()=>{try{localStorage.removeItem('sk_admin_token')}catch(_){}openDrawer();drawerView='settings';renderDrawer()});
-await pg.click('[data-drawer-action="syshealth"]');await pg.waitForTimeout(300);
+await pg.evaluate(()=>{try{localStorage.removeItem('sk_admin_token')}catch(_){}openPage('settings')});
+await pg.click('[data-page-open="syshealth"]');await pg.waitForTimeout(300);
 res.noTokenShowsOnlyInput=await pg.evaluate(()=>!!document.getElementById('skhToken')&&!document.querySelector('.skh-card'));
 await pg.fill('#skhToken','yanlis');await pg.click('[data-skh="load"]');await pg.waitForTimeout(500);
 res.wrong=await pg.evaluate(()=>(document.querySelector('.skh-card')||{}).textContent||'');

@@ -7528,6 +7528,7 @@ function openPage(page,more){
 }
 function renderPage(){
   const my=cur;if(!my||my.kind!=='page')return;
+  if(my.page==='account'&&!(window.SKAUTH&&window.SKAUTH.isLoggedIn()))my.page='profile';
   const box=$('#shBody'),auth=PG_AUTH[my.page],id=my.page+'|'+(my.pgId||(my.pgId=++pgSeq));
   const body=auth?(window.SKAUTH?window.SKAUTH.profileHTML(auth):''):{settings:pgSettings,notifications:pgNotifications,simulate:simHTML,simTeam:simTeamHTML,sources:pgSources,syshealth:skHealthHTML}[my.page](my);
   $('#shTitle').textContent=PG_TITLES[my.page];
@@ -7543,6 +7544,7 @@ const SYS_LIGHT=typeof matchMedia==='function'?matchMedia('(prefers-color-scheme
 const themeMode=()=>skStore.get('canliskor.themeMode')==='auto'?'auto':currentTheme();
 function setThemeMode(v){if(v==='auto')skStore.set('canliskor.themeMode','auto');else skStore.del('canliskor.themeMode');applyTheme(v==='auto'?SYS_LIGHT&&SYS_LIGHT.matches?'light':'dark':v)}
 if(SYS_LIGHT&&SYS_LIGHT.addEventListener)SYS_LIGHT.addEventListener('change',()=>{if(themeMode()==='auto')setThemeMode('auto')});
+if(themeMode()==='auto')setThemeMode('auto');
 const pgSize=n=>n<1024?'0 KB':n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(1).replace('.',currentLang()==='en'?'.':',')+' MB';
 function pgSettings(my){
   const seg=(key,val,opts,label)=>'<div class="pg-field"><b>'+label+'</b><div class="ds-seg" role="radiogroup" aria-label="'+label+'">'+opts.map(([v,l])=>'<button type="button" role="radio" aria-checked="'+(v===val)+'" class="'+(v===val?'on':'')+'" data-set="'+key+':'+v+'"'+(key==='lang'?' translate="no"':'')+'>'+l+'</button>').join('')+'</div></div>';
