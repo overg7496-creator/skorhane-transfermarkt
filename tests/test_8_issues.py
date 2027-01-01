@@ -555,6 +555,7 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertEqual(self.r["case8"], {"rows": 2, "label": "2026", "matches": 20, "status": "added_row"})
         self.assertEqual(self.r["case9"]["status"], "tm_detail_missing")
         self.assertEqual(self.r["case10"], {"status": "past_season", "same": True})
+        self.assertEqual((self.r["case10b"]["matches"], self.r["case10b"]["goals"]), (34, 11))  # 1 Oca 2027: yıl değişince tamamlama durmuştu
         self.assertTrue(self.r["case11"])
 
     def test_render(self):

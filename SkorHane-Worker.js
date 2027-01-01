@@ -18699,6 +18699,8 @@ function bdUnique(rows) {
 // ---------- Wikipedia ulusal kupaları ----------
 // ESPN ve PitchAPI'nin vermediği ulusal kupalar İngilizce Wikipedia'nın sezon sayfasından okunur (CC BY-SA 4.0; kaynak ve tarih ekranda yazılır).
 // Canlı skor yoktur: maç saatine kadar "başlamadı", sonuç sayfaya işlenince bitiş skoru. [kod, sayfa ({S} = 2026–27, {Y} = takvim yılı 2026, {B} = sezonun başladığı yıl), saat dilimi]
+// Takvim yılı oynanan kupanın yeni sezonu ilkbaharda başlar: ocak–mart arasında geçerli sezon biten yıldır ("2027 FAI Cup" sayfası henüz yoktur).
+const bdCupYear = () => { const d = new Date(); return d.getUTCFullYear() - (d.getUTCMonth() < 3 ? 1 : 0); };
 const BD_CUPS = [
   ["tur.cup", "{S} Turkish Cup", "Europe/Istanbul"], ["tur.super_cup", "{B} Turkish Super Cup", "Europe/Istanbul"], ["bel.cup", "{S} Belgian Cup", "Europe/Brussels"], ["sui.cup", "{S} Swiss Cup", "Europe/Zurich"], ["aut.cup", "{S} Austrian Cup", "Europe/Vienna"],
   ["gre.cup", "{S} Greek Football Cup", "Europe/Athens"], ["pol.cup", "{S} Polish Cup", "Europe/Warsaw"], ["cze.cup", "{S} Czech Cup", "Europe/Prague"], ["srb.cup", "{S} Serbian Cup", "Europe/Belgrade"],
@@ -19118,7 +19120,7 @@ async function bdSlowRun(hub, k) {
   const put = (rows, next) => { s.rows.set(k, rows); Object.assign(j, { at: Date.now(), next, fails: 0, err: "" }); hubCachePut(hub, "rows:" + k, rows, BD_YEAR_S); };
   try {
     if (k[0] === "w") {
-      const [, t, zone] = BD_CUPS.find(c => c[0] === code), y = t.includes("{Y}") ? new Date().getUTCFullYear() : year, title = bdCupTitle(t, y), r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw", { headers: H2H_WIKI_UA, signal: skTimeout(9000) });
+      const [, t, zone] = BD_CUPS.find(c => c[0] === code), y = t.includes("{Y}") ? bdCupYear() : year, title = bdCupTitle(t, y), r = await fetch("https://en.wikipedia.org/w/index.php?title=" + encodeURIComponent(title.replace(/ /g, "_")) + "&action=raw", { headers: H2H_WIKI_UA, signal: skTimeout(9000) });
       if (!r.ok) { const e = new Error("Wikipedia HTTP " + r.status); e.status = r.status; e.wait = Number(r.headers.get("Retry-After")) || 0; throw e; }
       const list = bdWikiRows((await r.text()).slice(0, 600000), code, title, zone, y), old = bdSlowRows(hub, k).filter(x => x.cr && x.cr.t === title), credit = { n: "Wikipedia", t: title, d: bdIst() };
       if (list.length * 2 < old.length) throw new Error("sayfa beklenenden kısa (" + list.length + "/" + old.length + ")"); // boşaltılan/bozulan sayfa doğru veriyi ezmez
@@ -22014,7 +22016,7 @@ async function cupFixtures(env, code, year) {
   const wait = o => ({ ...o, pending: true, message: "Maç listesi hazırlanıyor." }); // hazır değil ya da kaynağa şu an ulaşılamıyor: uygulama birazdan yeniden sorar
   const kind = cupKind(code), meta = META[code], now = Date.now(), out = { code, league: meta[2], country: meta[3], season: "", seasonYear: year, kind: "cup", fixtures: [], rounds: [], source: CUP_SRC[kind] || "", updatedAt: "", roundFallback: false };
   if (kind === "w" || kind === "o") {
-    const cal = kind === "w" && BD_CUPS.find(c => c[0] === code)[1].includes("{Y}"), cur = cal ? new Date().getUTCFullYear() : seasonStartYear(); out.season = cal ? String(year) : year + "/" + String(year + 1).slice(-2); if (year !== cur) return { ...out, latest: cur };
+    const cal = kind === "w" && BD_CUPS.find(c => c[0] === code)[1].includes("{Y}"), cur = cal ? bdCupYear() : seasonStartYear(); out.season = cal ? String(year) : year + "/" + String(year + 1).slice(-2); if (year !== cur) return { ...out, latest: cur };
     const got = await cupPlain(env, code).catch(() => null); if (!got) return wait(out); const { rows, at, title } = got, all = rows.map(x => { const m = bdPlainRow(x.t ? x : { ...x, t: "2000-01-01T00:00:00Z", fin: undefined }, null, now), [r, leg] = cupSplit(m.league.round); m.league.round = r; m.league.season = year; if (leg) m.leg = leg; if (!x.t) m.fixture.date = null; delete m.credit; return m; }); await cupCrests(env, code, all);
     out.updatedAt = at ? new Date(at).toISOString() : ""; out.fixtures = all.filter(m => m.fixture.date); if (all.length > out.fixtures.length) out.undated = all.filter(m => !m.fixture.date); if (rows.some(x => /^\d+\. Hafta$/.test(x.r || ""))) out.kind = "league";
     if (kind === "o") out.credit = { name: "OpenLigaDB", license: "ODbL", url: "https://www.openligadb.de", text: "Kaynak: OpenLigaDB (ODbL)" };
@@ -23396,7 +23398,7 @@ async function teamScreen(env, a) {
   // Wikipedia kupaları ve kulübün depoda olmayan kendi ligi: takım kimliği taşımayan listeler; ad bire bir ya da arma ve ad birlikte tutmalıdır.
   const plain = stats || nat || who.taken || y !== fall && y !== now ? [] : Object.keys(META).filter(c => cupKind(c) === "w" && land && tmLand(c) === land && !side), solo = !stats && !nat && !plain.includes(code) && !B.some(b => b.code === code) && /[ot]/.test(cupKind(code)) ? [code] : [], logo = S[0] && S[0].logo ? stImg(S[0].logo, "teams") : "";
   const latest = c => B.filter(b => b.code === c).sort((p, q) => (q.rows.some(m => TM_DONE.test(m.fixture.status.short)) - p.rows.some(m => TM_DONE.test(m.fixture.status.short))) || q.y - p.y)[0];
-  const when = c => plain.includes(c) ? BD_CUPS.find(x => x[0] === c)[1].includes("{Y}") ? new Date().getUTCFullYear() : fall : solo.includes(c) ? a.year || own && own[2] || y : (S.find(x => x.code === c) || (nat ? latest(c) : B.find(x => x.code === c)) || { y }).y;
+  const when = c => plain.includes(c) ? BD_CUPS.find(x => x[0] === c)[1].includes("{Y}") ? bdCupYear() : fall : solo.includes(c) ? a.year || own && own[2] || y : (S.find(x => x.code === c) || (nat ? latest(c) : B.find(x => x.code === c)) || { y }).y;
   const list = [...S.map(s => s.code), ...plain, ...solo], ranked = [...new Set([...S.map(s => s.code), ...B.filter(b => nat ? !/friendly/.test(b.code) : b.league && !TM_NAT.test(b.code) && b.code === code).map(b => b.code), ...solo])].slice(0, 5);
   const last = b => Math.max(0, ...b.rows.filter(m => TM_DONE.test(m.fixture.status.short)).map(m => Date.parse(m.fixture.date) || 0)), team = espn || B[0] && B[0].espn || "", tours = [...new Set([...B.filter(b => !/friendly/.test(b.code) && last(b)).sort((p, q) => last(q) - last(p)).map(b => b.code), ...S.map(s => s.code)])].slice(0, 3);
   const [F, L, facts, worth, caps] = await Promise.all([stats ? [] : Promise.all(list.map(c => tmFx(env, c, when(c)).then(r => [c, r && r.body], e => { note(c, e); return [c, null]; }))), stats ? [] : Promise.all(ranked.map(c => standingsFor(env, c, when(c)).then(r => [c, tmTable(r && r.body, cupKind(c) === "e" ? espn : t, solo.includes(c) ? ours : name)], () => [c, null]))), art && !stats ? ask(PL_OBJ, { op: "club", art }, 3000, {}).then(r => r.f) : null, !stats && who.R && who.R.length ? skRace(storeCall(env, fall, { op: "values", pids: who.R.map(r => r[0]) }, 4000).catch(e => { note("değerler", e); return {}; }), 2500, {}) : {}, nat && !stats && y === now && team ? tmNation(env, team, tours, fall).catch(e => { note("millî kadro", e); return null; }) : null]);

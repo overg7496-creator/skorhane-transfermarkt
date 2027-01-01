@@ -298,7 +298,7 @@ class HomeRenderSpeedTests(unittest.TestCase):
         # One"), ikiye bölünmüş J1 League tek bölüm oldu (144 → 143) ve 4 başlıktan ölü amblem adresi (404) kalktı.
         # 1 Oca 2027 (ana sayfa rötuşu): bölümler ve satırlar aynı; lig adı ayrı öğe, kaybeden skor soluk, penaltı ayrıntısı eklendi.
         self.assertEqual((tabs["all"]["sections"], tabs["all"]["hash"]), (143, "eea69c45a08dc031"))
-        self.assertEqual(tabs["done"]["hash"], "81986a1275153189")
+        self.assertEqual(tabs["done"]["hash"], "6ee42f9e0ecb97cf")
 
     def test_event_photos_are_asked_once_and_retried_after_a_failure(self):
         r = node_json("event_photo_fallback.js", HTML)

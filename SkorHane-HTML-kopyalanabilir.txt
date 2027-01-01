@@ -1954,7 +1954,6 @@ function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||
 // Madde 10 (20 Ara): satırın kaynağı (SportScore, ESPN, API-Basketball) etiketlenir; alt bilgi yalnız kullanılan kaynakları listeler.
 const BB_SRC={SportScore:['SportScore','https://sportscore.com/','Powered by SportScore'],ESPN:['ESPN','https://www.espn.com/nba/scoreboard','ESPN'],'API-Basketball':['API','https://api-sports.io/','API-Basketball (api-sports.io)']};
 function bbCredits(items){const used=[...new Set((items||[]).map(m=>m.src||'SportScore'))];if(!used.length)used.push('SportScore');return used.map(k=>{const c=BB_SRC[k]||[k,'',k];return c[1]?'<a href="'+c[1]+'" target="_blank" rel="noopener">'+esc(c[2])+'</a>':esc(c[2]);}).join(' · ');}
-function bbSrcTag(m){const k=m&&m.src;if(!k||k==='SportScore')return '';const c=BB_SRC[k]||[k];return '<small class="bb-src" title="Skor kaynağı: '+esc(k)+'">'+esc(c[0])+'</small>';}
 // Skoru ya da sonucu kaynakta olmayan maç: tahmin edilmez; futboldaki işaretin aynısı konur. Saati belli olmayan maçta "—" yazar (00:00 uydurma saatti).
 function bbStateNote(m){if(m.pending)return '<i class="st-stale" title="'+esc(m.statusText||'Sonuç bekleniyor')+'" aria-label="'+esc(m.statusText||'Sonuç bekleniyor')+'">!</i>';return /^(FT|AET)$/.test(m.status)&&m.home.score==null?'<small class="bb-wait">Skor yok</small>':'';}
 // Lig sırası sunucudan gelir (league.order: Türkiye ligleri, EuroLeague, NBA, diğer Avrupa, sonra diğerleri); eski biçimli yanıtta yaklaşık sıra kullanılır.
@@ -7415,7 +7414,7 @@ UI_EN_LONG.push([/^([A-Z]\d?) Grubu$/,m=>'Group '+m[1]],[/^(.+), (\d+-\d+), (gal
   [/^Maç maç yazılan golcülerden sayıldı \((\d+) golün (\d+) tanesinin sahibi yazılı\)\.$/,m=>'Counted from the scorers listed match by match ('+m[2]+' of '+m[1]+' goals have a named scorer).'],[/^Kaynaktaki lig tablosu kendi içinde tutarsız olduğundan (\d+) takımın satırı maç sonuçlarından hesaplandı\.$/,m=>'The league table in the source contradicts itself, so the rows of '+m[1]+' teams were calculated from match results.'],[/^Puan düzeltmesi: (.+)\.$/,m=>'Points adjustment: '+m[1]+'.'],
   [/^Kulübün kendi transfer listesi kaynaklarda yok\. Burada yalnız (.+) geçen hareketler var; liste eksik olabilir\.$/,m=>'The sources have no transfer list of the club itself. Only moves found in '+[/diğer/.test(m[1])?'other clubs’ lists':'',/kariyer/.test(m[1])?'player careers':''].filter(Boolean).join(' and ')+' are shown, so the list may be incomplete.'],[/^Bu takımın (\S+) sezonu kaynaklarda bulunamadı\.$/,m=>'The sources have no '+m[1]+' season for this team.'],[/^(\d+-\d+\+?)\. dakikalar: .+$/,m=>m[0].replace(/\. dakikalar: /g,' min: ').replace(/ gol\b/g,' goals')],
   [/^Piyasa değerleri Transfermarkt’tandır(?:; değeri yazmayan (\d+) oyuncu toplama katılmaz)?\.$/,m=>'Market values are from Transfermarkt'+(m[1]?'; '+m[1]+(m[1]==='1'?' player':' players')+' without a value '+(m[1]==='1'?'is':'are')+' not counted':'')+'.'],[/^Çubuk, takımın (\S+) yerini gösterir: .+ En fazla (\d+) takım karşılaştırılır\.$/,m=>'The bar shows the team’s place in the '+(m[1]==='ligdeki'?'league':'tournament')+': a full bar means first. For goals conceded, cards, fouls and matches without scoring, the lowest number ranks first. Green marks the top third, red the bottom third; metrics that are neither good nor bad on their own are grey. Up to '+m[2]+' teams are compared.'],
-  [/^Liste, (o|bu) sezon (?:(.+) maçlarında|maçlarda) forma giyen oyunculardan oluşur\.( Kaynak: .+)?$/,m=>'The list shows players who appeared '+(m[2]?'in the '+enText(m[2]):'in matches')+' '+(m[1]==='o'?'that':'this')+' season.'+(m[3]?enText(m[3]):'')],[/^Kadro (\d{1,2} \S+ \d{4}) itibarıyladır\. (Kaynak: .+)$/,m=>'Squad as of '+EN_MON(m[1])+'. '+enText(m[2])],[/^(.+) kadrosu, (\d{1,2} \S+ \d{4}) itibarıyla\. (Kaynak: .+)$/,m=>enText(m[1])+' squad as of '+EN_MON(m[2])+'. '+enText(m[3])],[/^Kaynak: PitchAPI, ESPN ve Wikipedia(; değerler Transfermarkt)?\.$/,m=>'Source: PitchAPI, ESPN and Wikipedia'+(m[1]?'; values from Transfermarkt':'')+'.'],[/^Kaynak: ((?:PitchAPI|Wikipedia|ESPN|OpenLigaDB|Transfermarkt)(?:, \S+)*(?: ·)?)$/,m=>'Source: '+m[1]],
+  [/^Liste, (o|bu) sezon (?:(.+) maçlarında|maçlarda) forma giyen oyunculardan oluşur\.( Kaynak: .+)?$/,m=>'The list shows players who appeared '+(m[2]?'in the '+enText(m[2]):'in matches')+' '+(m[1]==='o'?'that':'this')+' season.'+(m[3]?enText(m[3]):'')],[/^Kadro (\d{1,2} \S+ \d{4}) itibarıyladır\. (Kaynak: .+)$/,m=>'Squad as of '+EN_MON(m[1])+'. '+enText(m[2])],[/^(.+) kadrosu, (\d{1,2} \S+ \d{4}) itibarıyla\. (Kaynak: .+)$/,m=>enText(m[1])+' squad as of '+EN_MON(m[2])+'. '+enText(m[3])],[/^Kaynak: PitchAPI, ESPN ve Wikipedia(; değerler Transfermarkt)?\.$/,m=>'Source: PitchAPI, ESPN and Wikipedia'+(m[1]?'; values from Transfermarkt':'')+'.'],[/^Kaynak: ((?:PitchAPI|API-Football|Wikipedia|ESPN|OpenLigaDB|Transfermarkt)(?:, \S+)*(?: ·)?)$/,m=>'Source: '+m[1]],
   [/^(.+):$/,m=>{const x=enText(m[1]);return x===m[1]?null:x+':'}]);
 // Türkçe yazılan ülke adının İngilizcesi (ülke sözlüğünün tersi)
 const PX_METEN={goals:'goals',assists:'assists',key_passes:'key passes',xg:'xG',xa:'xA',shots:'shots',shots_on_target:'shots on target',dribbles:'dribbles',tackles:'tackles',interceptions:'interceptions',clearances:'clearances',recoveries:'recoveries',duels:'duels',aerials:'aerials',saves:'saves',touches:'touches',passes:'passes',pass_accuracy:'pass accuracy',fouls:'fouls'};
@@ -10825,7 +10824,9 @@ const careerSeasonSame=(a,b)=>{const k=v=>{const t=String(v||'').trim();return c
 function mergeCareerCurrentSeason(seasons,pitchRows,nowYear){
   const list=(Array.isArray(seasons)?seasons:[]).map(r=>r);
   const report=[];
-  const minYear=(Number(nowYear)||new Date().getFullYear())-1;
+  // Aktarım 2025/26 sezonu sürerken donduruldu: o sezonun son maçları her zaman kendi depomuzdan tamamlanır. Alt sınır bugünkü yıldan türetilince
+  // (yıl − 1) 1 Ocak 2027'de bu tamamlama durmuş, oyuncuların 2025/26 toplamları eksilmişti.
+  const minYear=Number(nowYear)?Number(nowYear)-1:2025;
   const num=v=>v==null||v===''?null:(Number.isFinite(Number(v))?Number(v):null);
   for(const p of Array.isArray(pitchRows)?pitchRows:[]){
     const season=Number(p&&p.season)||0,compId=String(p&&p.tmCompId||'').toUpperCase(),apps=num(p&&p.apps);
@@ -12685,7 +12686,6 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
 .bb-row.live .bb-st{color:#e5534b;font-weight:800;font-size:10.5px;letter-spacing:-.01em;margin:0 -4px}
 .bb-st{font-size:12px;color:var(--mut);text-align:center;line-height:1.2}
 .bb-wait{display:block;margin-top:2px;font-size:9px;line-height:1.15;color:var(--mut)}
-.bb-src{display:block;margin-top:2px;font-size:9px;font-weight:700;letter-spacing:.02em;color:var(--mut);opacity:.85}
 .bb-teams>div{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:6px;font-size:13.5px;min-height:22px}
 /* Madde 10: logo yoksa (ya da yüklenemeyip kaldırılırsa) ad 18 px'lik logo sütununa düşüp tek harfe iniyordu; sütunlar sabitlendi. */
 .bb-teams>div>img{grid-column:1}.bb-teams>div>span{grid-column:2}.bb-teams>div>b{grid-column:3}

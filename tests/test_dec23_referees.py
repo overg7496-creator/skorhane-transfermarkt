@@ -4,6 +4,7 @@ Kök neden: hakem istatistiği yalnız API-Football'dan geliyordu; o kaynak saka
 yazıyordu. Artık maç deposundaki her biten maçın hakemi, kartları, verilen penaltısı, faulü ve sonucu hakem defterine küçük bir satır olarak yazılır.
 Worker'ın gerçek kodu, gerçek üç maçın PitchAPI yanıtlarından üretilen liglerle çalıştırılır; beklenen sayılar maç planından bağımsız hesaplanır."""
 import json
+from datetime import date
 import os
 import re
 import shutil
@@ -150,7 +151,7 @@ class RefereeScreenTests(unittest.TestCase):
     def test_search_rows_say_how_many_matches_are_recorded(self):
         for r in self.sizes:
             self.assertEqual(r["rows"], ["HM Halil Umut Meler Hakem Türkiye 1986 doğumlu · 1.034 maç kaydı", "YA Yiğit Arslan Hakem Türkiye 41 maç kaydı"])
-            self.assertEqual(r["bySearch"], ["/referee-profile?name=Yiğit Arslan&country=Türkiye&year=2026", "/referee-stats?name=Yiğit Arslan&country=Türkiye"])
+            self.assertEqual(r["bySearch"], [f"/referee-profile?name=Yiğit Arslan&country=Türkiye&year={date.today().year}", "/referee-stats?name=Yiğit Arslan&country=Türkiye"])
 
     def test_unknown_ambiguous_missing_and_failed_states(self):
         s = self.s

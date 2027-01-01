@@ -53,6 +53,9 @@ const {chromium}=require('playwright');
     // 10) Geçmiş sezon satırı PitchAPI'den gelse bile değiştirilmez
     m=mergeCareerCurrentSeason(tm,[P({season:2024,league:'tur.1',tmCompId:'TR1',apps:40,goals:40,assists:0,starts:40,minutes:3600,yellow:0,red:0,cardMatches:40})],2026);
     res.case10={status:m.report[0].status,same:m.seasons.every((r,i)=>r===tm[i])};
+    // 10b) Aktarım 2025/26 sürerken donduruldu: o sezonun son maçları yıl değişse de (bugünün tarihiyle) kendi depomuzdan tamamlanır
+    m=mergeCareerCurrentSeason([row('2025/26','Testspor',[comp('TR1','Süper Lig',30,9,2,28,3,0,2500)])],[P({season:2025,team:'Testspor',league:'tur.1',tmCompId:'TR1',apps:34,goals:11,assists:2,starts:32,minutes:2850,yellow:3,red:0,cardMatches:34})]);
+    res.case10b={matches:m.seasons[0]['Maç'],goals:m.seasons[0]['Gol'],status:m.report[0].status};
     // 11) Aynı veri iki kez gelirse sonuç değişmez (idempotent)
     const once=mergeCareerCurrentSeason(tm,[P({league:'tur.1',tmCompId:'TR1',apps:13,goals:9,assists:2,starts:12,minutes:1070,yellow:2,red:0,cardMatches:13})],2026).seasons;
     const twice=mergeCareerCurrentSeason(tm,[P({league:'tur.1',tmCompId:'TR1',apps:13,goals:9,assists:2,starts:12,minutes:1070,yellow:2,red:0,cardMatches:13})],2026).seasons;
