@@ -20,7 +20,7 @@ const out=await pg.evaluate(async()=>{const wait=ms=>new Promise(r=>setTimeout(r
   }
   // Futbol Merkezi'nde kalan kartlar
   await openMenu();document.querySelector('#drawerContent [data-drawer-action="hub"]').click();await wait(150);
-  r.hubCards=[...document.querySelectorAll('.hub-card b')].map(x=>x.innerText);
+  r.hubCards=[...document.querySelectorAll('#shBody .ds-hd h3')].map(x=>x.innerText);
   // Merkez içinden açılan sayfada geri → merkez
   openHub('nt');await wait(50);document.getElementById('shBack').click();await wait(100);r.hubBack=cur.kind+':'+cur.page;
   r.overflow=document.documentElement.scrollWidth>innerWidth+1;

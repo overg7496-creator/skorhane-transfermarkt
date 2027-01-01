@@ -149,7 +149,7 @@ class LineupScreenTests(unittest.TestCase):
     @every_size
     def test_favourite_match_gets_one_notification(self, r):
         self.assertEqual(r["notice"], 0)                  # yıldızlamak tek başına bildirim üretmez
-        self.assertEqual(r["toast"], ["İLK 11 AÇIKLANDI / Sporting CP - Estoril · Başlama 23:45"])
+        self.assertEqual(r["toast"], ["İLK 11 AÇIKLANDI / Sporting Lizbon - Estoril · Başlama 23:45"])
         self.assertEqual(r["history"], 1)
 
     @every_size

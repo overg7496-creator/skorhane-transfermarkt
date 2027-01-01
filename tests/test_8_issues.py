@@ -1048,68 +1048,34 @@ class ArchiveChampionsDec19Tests(unittest.TestCase):
     def test_client(self):
         r = node_json("archive_champions.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["list"], ["1 Galatasaray 3", "2 Fenerbahçe 1", "3 Beşiktaş JK 1"])
-        self.assertEqual(r["sub"], "5 sezon · 1959/60 – 2025/26")
+        self.assertEqual(r["top"], [["Galatasaray", 3], ["Beşiktaş JK", 1], ["Fenerbahçe", 1]])
+        self.assertEqual((r["head"], r["rows"][0], r["rows"][-1]), ("S Süper Lig Türkiye · 5 sezon", "2025/26 Galatasaray", "1959/60 Beşiktaş JK"))
         self.assertIn("Wikidata", r["note"])
         self.assertEqual((r["wc"], r["lig"], r["nations"]), ("2022", "2022/23", "2024"))
         self.assertFalse(r["overflow"])
         self.assertEqual(r["opened"], ["Süper Lig", "tur.1"])
-        self.assertEqual(r["tab"], "tarihce")
 
 
 class RankingsDec19Tests(unittest.TestCase):
-    """Madde 26-27: UEFA katsayıları ve FIFA sıralaması Wikipedia tablolarından (çok satırlı başlık)."""
+    """Madde 27: FIFA sıralamasının yedek tablosu (çok satırlı başlık). UEFA tablosu ve ekranlar test_jan01_hub.py içinde."""
 
     def test_parse(self):
         r = node_json("rankings_parse.mjs", WORKER)
-        self.assertTrue(r["ua"])
-        self.assertEqual(r["asOf"], "5 November 2026")
-        self.assertEqual(r["a0"]["name"], "England")
-        self.assertEqual(r["a0"]["total"], 100)
-        self.assertEqual(r["na"], 25)
-        self.assertEqual(r["c0"], {"rank": 1, "name": "Bayern Munich", "country": "Germany", "total": 133.5})
+        self.assertTrue(r["f"])
         self.assertEqual(r["f0"], {"rank": 1, "team": "Spain", "points": 1995.98, "change": None})
-        self.assertEqual(r["fAsOf"], "20 July 2026")
+        self.assertEqual((r["nf"], r["fAsOf"]), (20, "20 July 2026"))
 
 
 class HubRankingsDec19Tests(unittest.TestCase):
-    """Madde 26-27: Futbol Merkezi girişi, FIFA/UEFA sıralama ekranları."""
-
-    def test_client(self):
-        r = node_json("hub_rankings.js", HTML)
-        self.assertEqual(r["errors"], [])
-        # Madde 4 (21 Ara): UEFA, FIFA ve Medya Futbol Merkezi'nden yan menüye taşındı.
-        # 25 Ara: "Kariyer maçları" listesi kaynakta okunamayınca sekmeler de kayboluyor, kullanıcı öteki listelere geçemiyordu.
-        self.assertEqual((r["recWait"], r["recNone"], r["recAfter"], r["recRace"]), ([3, True, False], [3, True, "apps"], True, ["intl", 1, False]))
-        self.assertEqual(r["cards"], ["Geçmiş Sezon Arşivi", "Millî Takımlar", "Ödüller Merkezi", "Rekorlar Merkezi"])
-        self.assertEqual(r["fifa"][0], "1 İspanya ▲1 1.995,98")
-        self.assertEqual(r["fifaMeta"], "FIFA sıralaması · 20 Temmuz 2026 itibarıyla")
-        self.assertEqual(r["backKind"], "hub:home")
-        self.assertEqual(r["uefa"][1], "9 Türkiye 56,075")
-        self.assertEqual(r["me"], 1)
-        self.assertFalse(r["overflow"])
-        self.assertEqual(r["ntChips"], 18)
-        self.assertEqual(r["nt"], ["Teknik direktör Vincenzo Montella", "Kaptan Hakan Çalhanoğlu", "En çok forma giyen Rüştü Reçber (120)", "Güncel FIFA sırası 25 (20 Temmuz 2026)", "Dünya Kupası en iyi derece Üçüncü (2002)"])
-        self.assertEqual(r["aw"], ["2024 Rodri Manchester City ›", "2023 Lionel Messi ›", "2021 Lionel Messi ›"])
-        self.assertIn("2022", r["awNote"])
-        self.assertEqual(r["awTitle"], "Ballon d'Or")
-        self.assertEqual(r["opened"], "Rodri")
-        self.assertEqual(r["rec"], ["1 Cristiano Ronaldo aktif 2002–günümüz 985 gol", "3 Pelé 1957–1977 762 gol"])
-        self.assertEqual(r["recMeta"], "Resmî maçlarda 500+ gol · 31 Ekim 2026 itibarıyla")
-        self.assertEqual(r["intl"], ["1 Cristiano Ronaldo aktif Portekiz · 234 maç 146 gol"])
+    """Madde 28, 34: rekor listesi ve millî takım profili (sunucu). Ekranların denemesi test_jan01_hub.py içinde."""
 
     def test_worker_records(self):
         r = node_json("records_parse.mjs", WORKER)
-        self.assertTrue(r["g"])
-        self.assertEqual(r["asOf"], "31 October 2026")
-        self.assertEqual(r["g0"], {"rank": 1, "player": "Cristiano Ronaldo", "active": True, "total": 985, "span": "2002–present", "extra": ""})
-        self.assertEqual(r["an"], 11)
-        self.assertEqual(r["a0"]["total"], 1445)
-        # 25 Ara: sayfa yeniden adlandırılıp 317.000 karaktere çıkınca HTML'e çevirme süreyi aşıyordu; ham metin tek istekte okunur.
+        # 25 Ara: sayfa yeniden adlandırılıp 317.000 karaktere çıkınca HTML'e çevirme süreyi aşıyordu; ham metin tek istekte, fotoğraflar ikinci istekte okunur.
         self.assertEqual(r["raw"], [True, "List of men's footballers with 1,000 or more official appearances", "https://en.wikipedia.org/wiki/List_of_men's_footballers_with_1%2C000_or_more_official_appearances", "13 December 2026", 12])
-        self.assertEqual(r["raw0"], {"rank": 1, "player": "Fábio", "active": True, "total": 1461, "span": "1997–", "extra": "GK"})
-        self.assertEqual((r["raw1"]["player"], r["raw24"], r["n1"]), ("Peter Shilton", [1354, "Oyuncu 4"], 1))
-        self.assertEqual((r["down"][0], r["down"][2]), (False, ["query:", "parse:0"]))  # kaynak "çok istek" derse ısrar edilmez
+        self.assertEqual(r["raw0"], {"rank": 1, "player": "Fábio", "wiki": "Fábio (footballer, born 1980)", "active": True, "total": 1461, "span": "1997–", "extra": "GK", "country": "Brezilya", "team": "Kulüp C", "photo": ""})
+        self.assertEqual((r["raw1"]["player"], r["raw24"], r["n1"]), ("Peter Shilton", [1354, "Oyuncu 4"], ["query:revisions", "query:pageimages"]))
+        self.assertEqual((r["down"][0], r["down"][2]), (False, 1))  # kaynak "çok istek" derse ısrar edilmez
         self.assertFalse(r["bad"])
 
     def test_an_empty_answer_never_replaces_good_data(self):
@@ -1126,8 +1092,6 @@ class HubRankingsDec19Tests(unittest.TestCase):
         self.assertEqual(r["qid"], "Q1")
         self.assertEqual(r["coach"], "Vincenzo Montella")
         self.assertIn({"group": "FIFA ranking", "label": "Current", "value": "25 (20 July 2026)"}, r["box"])
-        self.assertEqual(r["aw"], [[2024, "Rodri", "Manchester City"], [2023, "Lionel Messi", ""]])
-        self.assertEqual(r["at"], [[2023, "Lionel Messi", "Inter Miami"], [2019, "Lionel Messi", "Barcelona"], [2018, "Luka Modrić", "Real Madrid"], [2017, "Cristiano Ronaldo", "Real Madrid"], [2016, "Cristiano Ronaldo", "Real Madrid"], [1956, "Stanley Matthews", "Blackpool"]])
         self.assertFalse(r["bad"])
 
 
@@ -1143,13 +1107,6 @@ class MediaDec19Tests(unittest.TestCase):
         self.assertTrue(r["feedUrl"])
         self.assertTrue(r["noKey"])
         self.assertFalse(r["noMap"])
-
-    def test_client(self):
-        r = node_json("hub_rankings.js", HTML)
-        self.assertEqual(r["pills"], 19)
-        self.assertEqual(len(r["videos"]), 1)
-        self.assertTrue(r["iframe"].startswith("https://www.youtube-nocookie.com/embed/AAAAAAAAAAA?"))
-        self.assertTrue(r["closed"])
 
 
 class OddsQuotaDec19Tests(unittest.TestCase):

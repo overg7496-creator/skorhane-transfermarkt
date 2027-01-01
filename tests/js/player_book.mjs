@@ -3,7 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skpl-')), file = path.join(dir, 'w.mjs');
-fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { stCodes, boardAsk, PL_OBJ, AR_OBJ, PL_KEEP, MEM, quotaCount, playerMatchMerge, recordRaw, arLk, pitchFillRoleMap, atNation, plSameClub, plClubKeys };\n');
+fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { stCodes, boardAsk, PL_OBJ, AR_OBJ, PL_KEEP, MEM, quotaCount, playerMatchMerge, arLk, pitchFillRoleMap, atNation, plSameClub, plClubKeys };\n');
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const J = (b, s = 200, h = {}) => new Response(typeof b === 'string' ? b : JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json', ...h } });
 const RealDate = Date, T0 = RealDate.parse('2026-12-25T10:00:00Z'), started = RealDate.now(); let shift = 0;
@@ -171,7 +171,6 @@ const row = t => JSON.parse((stores[T.PL_OBJ].db.prepare('SELECT j FROM pw WHERE
 // 6) Ülkeler: her kodun ve her İngilizce yazımın Türkçesi aynı; rekor sayfasındaki ülke şablonu ülke adına çevrilir
 {
   const LANDS = JSON.parse(fs.readFileSync(new URL('../fixtures/fifa_countries.json', import.meta.url), 'utf8')); out.lands = LANDS.map(([k, names]) => [k, [...new Set([k, ...names].map(x => T.atNation(x)))]]); out.old = ['YUG', 'SCG', 'TCH', 'URS', 'GDR', 'ZAI'].map(k => T.atNation(k)); out.unknown = T.atNation('Uydurma Ülke');
-  out.raw = T.recordRaw('| 1 || {{fb|Portugal}} || {{flagicon|POR}} [[Cristiano Ronaldo]] || {{fbw|Brazil}} || {{flagu|Iran|size=20px}}').replace(/\s+/g, ' ').trim();
 }
 // 6b) Mevki: sağlayıcı "position" metni değil 1–4 arası bir numara veriyor
 { const l = ['p_uyruk', 'p_wd', 'p_kadro'].map(id => ({ id, role: '' })), left = await T.pitchFillRoleMap(env, l, p => p.role, (p, v) => { p.role = v; }); out.roles = [l.map(p => p.role), left]; }

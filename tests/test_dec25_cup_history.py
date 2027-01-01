@@ -148,7 +148,7 @@ class CupHistoryScreenTests(unittest.TestCase):
         self.assertEqual(self.o["wc"]["tops"], [["Brezilya", "5"], ["Almanya", "4"]])
 
     def test_shared_title_and_incomplete_note(self):
-        self.assertEqual(self.o["fr"]["rows"][1], ["1971", "Rennes + Marseille", "Kupa paylaşıldı · Final: 2–2"])
+        self.assertEqual(self.o["fr"]["rows"][1], ["1971", "Rennes + Marsilya", "Kupa paylaşıldı · Final: 2–2"])
         self.assertEqual(self.o["fr"]["tops"], [])
         self.assertEqual(self.o["fr"]["notes"], ["Kaynaktaki listede eksik sezon olabilir."])
 

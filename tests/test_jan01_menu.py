@@ -28,7 +28,7 @@ class MenuPagesTests(unittest.TestCase):
             self.assertGreaterEqual(d["minH"], 44)
             self.assertEqual(d["x"], [44, 44, True])
             self.assertEqual(d["bad"], [], name)
-            self.assertEqual(d["teams"], ["Süper Lig", "LaLiga", "Bundesliga", "Premier League"])
+            self.assertEqual(d["teams"], ["Süper Lig", "La Liga", "Bundesliga", "Premier Lig"])
             self.assertIn("Türkiye", d["leagues"])
             self.assertTrue(d["salah"].endswith("Muhammed Salah\nGençlerbirliği"))  # kulüp adı Türkçe harfleriyle
         self.assertEqual([self.r["drawer"][n]["w"][0] for n in ("360dark", "320light", "820")], [0, 0, 0])

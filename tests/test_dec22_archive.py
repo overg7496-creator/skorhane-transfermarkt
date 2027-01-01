@@ -54,6 +54,17 @@ class SeasonArchiveTests(unittest.TestCase):
     def test_playoffs_are_removed_when_page_has_no_results_grid(self):
         self.assertEqual(self.o["s23"], {"m": 30, "msrc": "ESPN", "chk": [[6, 0, 0]], "dated": 30})
 
+    def test_leader_of_the_running_season_is_not_a_champion(self):
+        """1 Oca 2027: 45 ligde 2026/27 lideri şampiyon sayılıyor, kulübün şampiyonluk sayısı bir fazla çıkıyordu."""
+        r = self.o["run"]
+        self.assertEqual(r["leader"][:3], [None, True, False])          # lider var, şampiyon yok; gol krallığı da kesinleşmedi
+        self.assertTrue(r["leader"][3])                                 # biten sezon aynen kalır
+        self.assertTrue(r["written"][0]); self.assertEqual(r["written"][1:3], [False, True])
+        self.assertEqual(r["back"][:2], [None, True])
+        self.assertEqual(r["july"][:2], [None, False])                  # sezon bitmeden okunmuş kayıttan şampiyon çıkarılmaz
+        self.assertEqual([x for x in r["steps"] if x.startswith("biten sezon")], ["biten sezon tur.1"])   # bir kez yeniden okunur
+        self.assertEqual(r["after"][0], r["written"][0])
+
     def test_champions_of_seasons_already_read_are_used_while_the_archive_fills(self):
         h = self.o["half"]
         self.assertEqual((h["archive"], h["filling"]), (False, True))

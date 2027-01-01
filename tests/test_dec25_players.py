@@ -131,9 +131,8 @@ class PlayerBookTests(unittest.TestCase):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("playerMatchMerge(pitchRows,crossRows)", src)
 
-    def test_roles_and_record_flags(self):
+    def test_roles_from_position_number(self):
         self.assertEqual(self.r["roles"], [["DF", "MF", ""], 1])                 # PitchAPI position_id: 1 KL, 2 DF, 3 OS, 4 FV
-        self.assertEqual(self.r["raw"], "| 1 || Portugal || {{flagicon|POR}} [[Cristiano Ronaldo]] || Brazil || Iran")
 
     def test_every_country_has_a_turkish_name_and_a_flag(self):
         lands = self.r["lands"]                                                  # 217 ülke ve bölge: FIFA kodu + bütün İngilizce yazımları (tests/fixtures/fifa_countries.json)
