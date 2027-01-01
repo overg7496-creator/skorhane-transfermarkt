@@ -207,7 +207,7 @@ class HubScreenTests(unittest.TestCase):
     def test_national_team_cards(self):
         n = self.r["nation"]
         self.assertIn("20.", n["fifa"])
-        self.assertIn("1.672,34", n["fifa"])
+        self.assertIn("1.672 Puan", n["fifa"])
         self.assertEqual(n["cups"], ["Dünya Kupası 3 katılım · ilki 1954 Üçüncü 2002", "Avrupa Şampiyonası 6 katılım · ilki 1996 Yarı final 2008"])
         for line in ["En iyi sırası 5. Haziran 2004", "İlk maç Romanya 2 – 2 26 Eki 1923", "En farklı galibiyet Suriye 7 – 0 20 Kas 1949", "Lakabı Ay-Yıldızlılar"]:
             self.assertIn(line, n["lines"])
