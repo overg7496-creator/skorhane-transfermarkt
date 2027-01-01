@@ -68,5 +68,36 @@ class HubServerTests(unittest.TestCase):
         self.assertEqual({k: (v["name"], v["total"]) for k, v in h["rec"].items()}, {"goals": ("Cristiano Ronaldo", 992), "apps": ("Fábio", 1461), "intl": ("Cristiano Ronaldo", 146)})
 
 
+class VideoListTests(unittest.TestCase):
+    """Canlı, 1 Oca 2027: Süper Lig'in son videosu beş ay, Millî Takımlar'ınki bir yıl, Ligue 1'inki üç yıl öncesindendi; üç UEFA kupası aynı videoları gösteriyordu."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run("media_fresh.mjs", WORKER)
+
+    def test_silent_channel_is_refreshed_from_federation_and_clubs(self):
+        t = self.r["tur.1"]
+        self.assertEqual((t["ok"], t["via"], t["old"]), (True, "mixed", 0))
+        self.assertIn("Trendyol Süper Lig’de ayın golleri", t["t"])
+        self.assertEqual(sum(x in t["t"] for x in ["Galatasaray idmanından kareler", "Florya günlüğü", "Maç sonu", "Yunus Akgün röportajı", "Hafta içi idmanı"]), 4)  # kulüp başına en çok dört
+        for other in ["Kadın Futbol Süper Ligi goller", "Kadın Basketbol maç önü", "U19 maç özeti", "Gazze Bir Yer Değil", "Eski yaz videosu"]:
+            self.assertNotIn(other, t["t"])
+        self.assertEqual(self.r["tur.nt"]["t"], ["#BizimÇocuklar yılın golü", "Ümit Millî Takımımızın golleri", "Yeni formayla ilk A Millî Takım maçları"])
+        self.assertEqual(self.r["tur.2"]["t"], ["Konyaspor kampı", "Transfer: yeni oyuncumuz"])
+
+    def test_every_uefa_cup_shows_its_own_videos(self):
+        named = {c: [x for x in self.r[c]["t"] if x != "This volley!"] for c in ["uefa.champions", "uefa.europa", "uefa.europa.conf"]}
+        both = "The BEST Goals From Matchday 6 | Champions League, Europa League & Conference League"
+        self.assertEqual(named, {"uefa.champions": ["BEST Champions League Goals From 2026", both], "uefa.europa": ["BEST Europa League Goals From 2026", both],
+                                 "uefa.europa.conf": ["Best Conference League Saves From Matchday 6", both]})
+        self.assertEqual(self.r["wikiDown"]["t"], named["uefa.europa"])  # Wikidata yanıt vermese de liste gelir
+
+    def test_one_highlight_per_match_and_second_tier_highlights(self):
+        self.assertEqual(self.r["once"], ["a", "d", "e", "f"])  # Türkiye'de kapalı olan değil, izlenebilen kalır
+        self.assertEqual(self.r["l2"]["t"], ["Maç Özeti I Nesine 2. Lig 17. Hafta I Somaspor - Kastamonuspor", "Maç Özeti I Nesine 2. Lig 17. Hafta I Muş Spor Kulübü - Şanlıurfaspor"])
+        self.assertEqual(self.r["l2one"], ["Maç Özeti I Nesine 2. Lig 17. Hafta I Somaspor - Kastamonuspor"])
+        self.assertEqual(self.r["sides"], ["Somaspor", "GMG Kastamonuspor"])
+
+
 if __name__ == "__main__":
     unittest.main()

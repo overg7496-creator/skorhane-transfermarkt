@@ -1260,7 +1260,7 @@ const CTL=Object.keys(CT).sort((a,b)=>b.length-a.length);
 const CODES={ENG:'İngiltere',ESP:'İspanya',GER:'Almanya',ITA:'İtalya',FRA:'Fransa',NED:'Hollanda',POR:'Portekiz',BEL:'Belçika',SCO:'İskoçya',WAL:'Galler',IRL:'İrlanda',TUR:'Türkiye',GRE:'Yunanistan',RUS:'Rusya',UKR:'Ukrayna',AUT:'Avusturya',SUI:'İsviçre',DEN:'Danimarka',SWE:'İsveç',NOR:'Norveç',FIN:'Finlandiya',POL:'Polonya',CZE:'Çekya',CRO:'Hırvatistan',SRB:'Sırbistan',ROU:'Romanya',HUN:'Macaristan',BUL:'Bulgaristan',USA:'ABD',CAN:'Kanada',MEX:'Meksika',BRA:'Brezilya',ARG:'Arjantin',COL:'Kolombiya',CHI:'Şili',URU:'Uruguay',PAR:'Paraguay',PER:'Peru',ECU:'Ekvador',VEN:'Venezuela',BOL:'Bolivya',JPN:'Japonya',KOR:'Güney Kore',CHN:'Çin',AUS:'Avustralya',IND:'Hindistan',THA:'Tayland',IDN:'Endonezya',MAS:'Malezya',SAU:'Suudi Arabistan',UAE:'BAE',QAT:'Katar',IRN:'İran',EGY:'Mısır',MAR:'Fas',TUN:'Tunus',ALG:'Cezayir',NGA:'Nijerya',RSA:'Güney Afrika',GHA:'Gana'};
 const ADJ={Turkish:'Türkiye',English:'İngiltere',Spanish:'İspanya',German:'Almanya',Italian:'İtalya',French:'Fransa',Dutch:'Hollanda',Portuguese:'Portekiz',Belgian:'Belçika',Scottish:'İskoçya',Welsh:'Galler',Irish:'İrlanda',Greek:'Yunanistan',Russian:'Rusya',Ukrainian:'Ukrayna',Austrian:'Avusturya',Swiss:'İsviçre',Danish:'Danimarka',Swedish:'İsveç',Norwegian:'Norveç',Finnish:'Finlandiya',Polish:'Polonya',Czech:'Çekya',Croatian:'Hırvatistan',Serbian:'Sırbistan',Romanian:'Romanya',Hungarian:'Macaristan',Bulgarian:'Bulgaristan',American:'ABD',Canadian:'Kanada',Mexican:'Meksika',Brazilian:'Brezilya',Argentine:'Arjantin',Argentinian:'Arjantin',Colombian:'Kolombiya',Chilean:'Şili',Uruguayan:'Uruguay',Paraguayan:'Paraguay',Peruvian:'Peru',Ecuadorian:'Ekvador',Venezuelan:'Venezuela',Bolivian:'Bolivya',Japanese:'Japonya',Korean:'Güney Kore',Chinese:'Çin',Australian:'Avustralya',Indian:'Hindistan',Thai:'Tayland',Indonesian:'Endonezya',Malaysian:'Malezya',Saudi:'Suudi Arabistan',Qatari:'Katar',Iranian:'İran',Egyptian:'Mısır',Moroccan:'Fas',Tunisian:'Tunus',Algerian:'Cezayir',Nigerian:'Nijerya','South African':'Güney Afrika',Ghanaian:'Gana',Israeli:'İsrail',Cypriot:'Kıbrıs',Georgian:'Gürcistan'};
 const WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bChampions League\b/gi,'Şampiyonlar Ligi'],[/\bEuropa Conference League\b|\bConference League\b/gi,'Konferans Ligi'],[/\bEuropa League\b/gi,'Avrupa Ligi'],[/\bNations League\b/gi,'Uluslar Ligi'],[/\bWorld Cup\b/gi,'Dünya Kupası'],[/\bSuper Cup\b/gi,'Süper Kupa'],[/\bLeague Cup\b/gi,'Lig Kupası'],[/\bPremier League\b/gi,'Premier Lig'],[/\bSuper League\b|\bSuper Lig\b|\bSuperliga\b/gi,'Süper Lig'],[/\bFirst Division\b|\bDivision 1\b|\bDivision One\b/gi,'1. Lig'],[/\bSecond Division\b|\bDivision 2\b|\bDivision Two\b/gi,'2. Lig'],[/\bThird Division\b|\bDivision 3\b/gi,'3. Lig'],[/\bFriendly\b|\bFriendlies\b/gi,'Hazırlık Maçları'],[/\bQualifiers?\b|\bQualification\b/gi,'Eleme'],[/\bPlay-?offs?\b/gi,'Play-off'],[/\bWomen'?s\b|\bWomen\b|\bFemenino\b|\bFeminino\b|\bFemminile\b|\bFrauen\b/gi,'Kadınlar'],[/\(W\)/g,'(K)'],[/\bYouth\b/gi,'Gençler'],[/\bReserves?\b/gi,'Yedek'],[/\bAmateur\b/gi,'Amatör'],[/(\b[AKV][-. ]|\bJ\.|\bJ[1-3] |\bNational |\bSoccer |\bChallenge |\bFootball |\bUSL )?\bLeague\b( One\b| Two\b)?/gi,(m,a,b)=>a||b?m:'Ligi'],[/\bCup\b/gi,'Kupası'],[/\bDivision\b/gi,'Lig'],[/\bGroup\b/gi,'Grup'],[/\bRegular Season\b/gi,'Normal Sezon'],[/\bRound\b/gi,'Tur'],[/\bPromotion\b/gi,'Yükselme']];
-const NAMED={'Categoría Primera A':['Primera A','Kolombiya'],'Categoria Primera A':['Primera A','Kolombiya'],'Categoría Primera B':['Primera B','Kolombiya'],'Liga Profesional de Fútbol':['Profesyonel Lig','Arjantin'],'Primera División':['Primera División',''],'Campeonato Brasileiro Série A':['Brezilya Serie A','Brezilya'],'Campeonato Brasileiro Série B':['Brezilya Serie B','Brezilya'],'Copa do Brasil':['Brezilya Kupası','Brezilya'],'Copa Libertadores':['Libertadores Kupası','Güney Amerika'],'Copa Sudamericana':['Sudamericana Kupası','Güney Amerika'],'Liga MX':['Liga MX','Meksika'],'Primeira Liga':['Liga Portugal','Portekiz'],'Eerste Divisie':['Eerste Divisie','Hollanda'],'Eredivisie':['Eredivisie','Hollanda'],'Ekstraklasa':['Ekstraklasa','Polonya'],'Allsvenskan':['Allsvenskan','İsveç'],'Eliteserien':['Eliteserien','Norveç'],'Veikkausliiga':['Veikkausliiga','Finlandiya'],'Bundesliga':['Bundesliga','Almanya'],'2. Bundesliga':['2. Bundesliga','Almanya'],'Serie A':['Serie A','İtalya'],'Serie B':['Serie B','İtalya'],'Ligue 1':['Ligue 1','Fransa'],'Ligue 2':['Ligue 2','Fransa'],'La Liga':['La Liga','İspanya'],'Segunda División':['La Liga 2','İspanya'],'Jupiler Pro League':['Pro Lig','Belçika'],'Superliga':['Superliga','Danimarka'],'A-League':['A-League','Avustralya'],'J1 League':['J1 League','Japonya'],'J2 League':['J2 League','Japonya'],'K League 1':['K League 1','Güney Kore'],'Indian Football League':['Hindistan Futbol Ligi','Hindistan'],'J.League World Challenge':['J.League World Challenge','Japonya'],'Chinese Super League':['Süper Lig','Çin'],'Saudi Pro League':['Suudi Pro Lig','Suudi Arabistan']};
+const NAMED={'Categoría Primera A':['Primera A','Kolombiya'],'Categoria Primera A':['Primera A','Kolombiya'],'Categoría Primera B':['Primera B','Kolombiya'],'Liga Profesional de Fútbol':['Profesyonel Lig','Arjantin'],'Primera División':['Primera División',''],'Campeonato Brasileiro Série A':['Brezilya Serie A','Brezilya'],'Campeonato Brasileiro Série B':['Brezilya Serie B','Brezilya'],'Copa do Brasil':['Brezilya Kupası','Brezilya'],'Copa Libertadores':['Libertadores Kupası','Güney Amerika'],'Copa Sudamericana':['Sudamericana Kupası','Güney Amerika'],'Liga MX':['Liga MX','Meksika'],'Primeira Liga':['Liga Portugal','Portekiz'],'Eerste Divisie':['Eerste Divisie','Hollanda'],'Eredivisie':['Eredivisie','Hollanda'],'Ekstraklasa':['Ekstraklasa','Polonya'],'Allsvenskan':['Allsvenskan','İsveç'],'Eliteserien':['Eliteserien','Norveç'],'Veikkausliiga':['Veikkausliiga','Finlandiya'],'Bundesliga':['Bundesliga','Almanya'],'2. Bundesliga':['2. Bundesliga','Almanya'],'Serie A':['Serie A','İtalya'],'Serie B':['Serie B','İtalya'],'Ligue 1':['Ligue 1','Fransa'],'Ligue 2':['Ligue 2','Fransa'],'La Liga':['La Liga','İspanya'],'LaLiga':['La Liga','İspanya'],'LALIGA':['La Liga','İspanya'],'LaLiga 2':['La Liga 2','İspanya'],'LaLiga Hypermotion':['La Liga 2','İspanya'],'Segunda División':['La Liga 2','İspanya'],'Jupiler Pro League':['Pro Lig','Belçika'],'Superliga':['Superliga','Danimarka'],'A-League':['A-League','Avustralya'],'J1 League':['J1 League','Japonya'],'J2 League':['J2 League','Japonya'],'K League 1':['K League 1','Güney Kore'],'Indian Football League':['Hindistan Futbol Ligi','Hindistan'],'J.League World Challenge':['J.League World Challenge','Japonya'],'Chinese Super League':['Süper Lig','Çin'],'Saudi Pro League':['Suudi Pro Lig','Suudi Arabistan']};
 function trLeague(raw){
   if(/^\s*(?:trendyol\s+)?(?:turkish\s+super\s+league|s[uü]per\s+lig|turkish\s+s[uü]per\s+lig)\s*$/i.test(String(raw||'')))return {name:'Süper Lig',country:''};
   if(NAMED[String(raw||'').trim()]){const n=NAMED[String(raw).trim()];return {name:n[0],country:n[1]}}
@@ -7220,7 +7220,7 @@ function renderLeague(){
 
 /* ---------- Menü: takımlar + oyuncu arama ---------- */
 const FAV_TEAMS=[['Trabzonspor','tur.1','Trabzonspor'],['Galatasaray','tur.1','Galatasaray'],['Beşiktaş','tur.1','Besiktas'],['Fenerbahçe','tur.1','Fenerbahce'],['Real Madrid','esp.1','Real Madrid'],['Bayern Münih','ger.1','Bayern Munich'],['Arsenal','eng.1','Arsenal']];
-const FAV_LEAGUES=[['Premier League','eng.1'],['LaLiga','esp.1'],['Bundesliga','ger.1'],['Serie A','ita.1'],['Ligue 1','fra.1'],['Süper Lig','tur.1'],['TFF 1. Lig','tur.2'],['Şampiyonlar Ligi','uefa.champions'],['Avrupa Ligi','uefa.europa'],['Konferans Ligi','uefa.europa.conf']];
+const FAV_LEAGUES=[['Premier Lig','eng.1'],['La Liga','esp.1'],['Bundesliga','ger.1'],['Serie A','ita.1'],['Ligue 1','fra.1'],['Süper Lig','tur.1'],['TFF 1. Lig','tur.2'],['Şampiyonlar Ligi','uefa.champions'],['Avrupa Ligi','uefa.europa'],['Konferans Ligi','uefa.europa.conf']];
 const FAV_PL=[['Muhammed Salah','Mohamed Salah'],['Victor Osimhen','Victor Osimhen'],['Mason Greenwood','Mason Greenwood'],['Dušan Vlahović','Dušan Vlahović'],['Cristiano Ronaldo','Cristiano Ronaldo'],['Lionel Messi','Lionel Messi'],['Kylian Mbappé','Kylian Mbappé'],['Lamine Yamal','Lamine Yamal'],['Harry Kane','Harry Kane'],['Erling Haaland','Erling Haaland']];
 let FAVS=null,favsLoading=false;
 // Denetim: /favs hata nesnesi veya eksik alanlı yanıt döndürdüğünde FAVS.teams.find TypeError atıyor ve menü (☰) hiç açılmıyordu.
@@ -8120,7 +8120,7 @@ function renderTeam(){
 }
 function tkBody(my,M){
   if(my.tab==='transfer')return tarNowHTML(my);
-  if(my.tab==='medya')return teamMediaHTML(my);
+  if(my.tab==='medya')return '<section class="md-sec">'+teamMediaHTML(my)+'</section>';
   if(my.tab==='ozetler')return '<section class="md-sec">'+teamHighlightsHTML(my)+'</section>';
   if(my.tab==='basarilar')return tkHonoursHTML(my);
   if(!M)return my.err?'<div class="ds-card">'+dsEmpty(/yeniden deneniyor/.test(my.err)?'Bağlantı yeniden deneniyor':'Takım verisi alınamadı',/yeniden deneniyor/.test(my.err)?'Yanıt gelince sayfa kendiliğinden dolar.':'Bağlantını kontrol edip yeniden dene.','<button type="button" class="ds-wide" data-team-retry>Tekrar dene</button>')+'</div>':tkWait(my.tab);
@@ -8495,35 +8495,34 @@ function mdWhen(iso){
   const ms=Date.now()-t,h=Math.floor(ms/3600e3),d=Math.floor(ms/86400e3);
   if(ms<0)return new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short',timeZone:'Europe/Istanbul'});
   if(h<1)return 'Az önce';if(h<24)return h+' saat önce';if(d<7)return d+' gün önce';
-  return new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Istanbul'});
+  return new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short',...(d>300?{year:'numeric'}:{}),timeZone:'Europe/Istanbul'});
 }
 // Madde 36-37 (19 Ara) + Madde 5 (20 Ara): büyük küçük resim, süre, tarih, başlık. Gömülemediği YouTube tarafından bildirilen video
 // (embeddable=false) doğrudan YouTube'da açılır; bilinmiyorsa SkorHane içinde YouTube oynatıcısı açılır, altında "YouTube'da aç" olur.
 // Başlığın sonundaki etiketler (#TrendyolSüperLig) yazılmaz; başlık yalnız etiketse olduğu gibi kalır.
 const mdTitle=t=>{const x=String(t||'').replace(/\s+/g,' ').trim();return x.replace(/(?:\s*\|?\s*#[\p{L}\p{N}_]+)+[\s|]*$/u,'').replace(/[\s|]+$/,'').trim()||x};
-function mdCard(it,lead){
-  const dur=mdDur(it.duration),out=it.embeddable===false||it.blockedTR,title=mdTitle(it.title);
+// Maç özeti: "Beşiktaş - Çaykur Rizespor | 16. HAFTA MAÇ ÖZETİ | Trendyol Süper Lig" → "Beşiktaş - Çaykur Rizespor" + "16. hafta"
+const mdMatch=it=>{const s=mdSides(it.title),w=/(\d{1,2})\.?\s*hafta/i.exec(it.title||'');return s?[s.map(x=>trTeam(x)).join(' - '),w?w[1]+'. hafta':'']:null};
+function mdCard(it,lead,hl,one){
+  const dur=mdDur(it.duration),out=it.embeddable===false||it.blockedTR,mt=hl?mdMatch(it):null,title=mt?mt[0]:mdTitle(it.title);
   const body='<span class="md-thumb">'+(it.thumb?'<img src="'+esc(it.thumb)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">':'')+(lead||!dur?'<i class="md-play" aria-hidden="true">'+pgI(out?'out2':'play')+'</i>':'')+(dur?'<em class="md-dur">'+dur+'</em>':'')+'</span>'
-    +'<span class="md-meta"><b>'+esc(title)+'</b><small>'+esc([it.club?lgClub(it.club):it.channel,mdWhen(it.published)].filter(Boolean).join(' · '))+'</small>'+(it.blockedTR?'<small class="md-warn">Türkiye\'de izlenemeyebilir</small>':it.embeddable===false?'<small>YouTube\'da açılır</small>':'')+'</span>';
+    +'<span class="md-meta"><b>'+esc(title)+'</b><small>'+esc([mt&&mt[1],mdWhen(it.published),one?'':it.club?lgClub(it.club):it.channel].filter(Boolean).join(' · '))+'</small>'+(it.blockedTR?'<small class="md-warn">Türkiye\'de izlenemeyebilir</small>':it.embeddable===false?'<small>YouTube\'da açılır</small>':'')+'</span>';
   const c='hub-video md-card'+(lead?' md-lead':'');
   return out?'<a class="'+c+'" href="https://www.youtube.com/watch?v='+esc(it.id)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(title)+' — YouTube\'da aç">'+body+'</a>':'<button type="button" class="'+c+'" data-hub-video="'+esc(it.id)+'" data-hub-video-title="'+esc(title)+'">'+body+'</button>';
 }
 // En yeni video büyük, ötekiler taranması kolay satırlar
-function mediaGridHTML(items){const l=items||[];return '<div class="ds md-grid"><div class="ds-card">'+l.map((it,i)=>mdCard(it,!i)).join('')+'</div></div>';}
+function mediaGridHTML(items,hl){const l=items||[],one=new Set(l.map(it=>it.club||it.channel)).size<2;return '<div class="ds md-grid"><div class="ds-card">'+l.map((it,i)=>mdCard(it,!i,hl,one)).join('')+'</div></div>';}
 function mdSkeleton(n){const c=(x)=>'<div class="md-card md-skel'+(x?'':' md-lead')+'"><span class="md-thumb sk-shimmer"></span><span class="md-meta"><i class="sk-shimmer"></i><i class="sk-shimmer"></i></span></div>';return '<div class="ds md-grid" aria-busy="true" aria-label="Videolar yükleniyor"><div class="ds-card">'+Array.from({length:n||5},(_,i)=>c(i)).join('')+'</div></div>';}
-function mediaSourceNote(d){
-  const via=d&&d.via==='organizer'?'Düzenleyen federasyonun resmî YouTube kanalından.':d&&d.via==='clubs'?'Kulüplerin resmî YouTube kanallarından.':d&&d.via==='mixed'?'Yarışmanın ve kulüplerin resmî YouTube kanallarından.':'Resmî YouTube kanalından.';
-  return '<p class="ds-src">'+via+' Videolar YouTube oynatıcısında açılır.'+(d&&d.channelSource?' Kanal kaydı: '+esc(d.channelSource)+'.':'')+'</p>';
-}
+const mediaSourceNote=()=>'<p class="ds-src">Videolar resmî YouTube kanallarından gelir, YouTube oynatıcısında açılır.</p>';
+// Yayıncının kanalı: tek dokunuşla YouTube'da
 function mdBroadcasterNote(d){
   if(!d||!d.broadcaster)return '';
-  const ch=(d.channels||[]).map(c=>'<a href="'+esc(c.url)+'" target="_blank" rel="noopener noreferrer">'+esc(c.name)+'</a>').join(', ');
-  return '<div class="ds"><div class="ds-card md-bc"><b>Türkiye yayıncısı: '+esc(d.broadcaster)+'</b><small>'+esc(d.league||'')+(ch?' · '+ch:'')+(d.rights?' · <a href="'+esc(d.rights)+'" target="_blank" rel="noopener noreferrer">yayın hakkı kaynağı</a>':'')+'</small></div></div>';
+  return '<div class="ds"><div class="ds-card md-bc">'+(d.channels||[]).map(c=>'<a class="md-ch" href="'+esc(c.url)+'" target="_blank" rel="noopener noreferrer"><i>'+pgI('tv')+'</i><span><b>'+esc(c.name)+'</b><small>'+esc((d.league||'Lig')+' · Türkiye yayıncısı')+'</small></span>'+pgI('out2')+'</a>').join('')+'</div></div>';
 }
 // Başlıktaki "Ev - Deplasman" bölümü (Worker'daki kuralın aynısı): takım süzgeci için.
 function mdSides(title){
   const tag=x=>{const f=skFold(x);return !f||/\b(ozet|ozeti|highlights|hafta|sezon|tur|turu|final|mac)\b/.test(f)||/^\d{4}([ /]\d{2,4})?$/.test(f.trim());};
-  for(const part of String(title||'').replace(/\(\s*[öÖoO][zZ][eE][tT]\s*\)/g,' ').split('|')){
+  for(const part of String(title||'').replace(/\(\s*[öÖoO][zZ][eE][tT]\s*\)/g,' ').split(/\||\s+I\s+/)){
     const segs=part.split(/\s+[-–]\s+|\s+x\s+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>!tag(x));
     if(segs.length===2&&segs.every(x=>x.split(' ').length<=5))return segs;
   }
@@ -8565,7 +8564,7 @@ function mdSectionHTML(view,mode,scope){
     }
     const sel=scope.team?'':(view.mdTeam&&view.mdTeam[key])||'';
     const items=sel?d.items.filter(it=>mdSidesOf(it).includes(sel)):d.items;
-    return (scope.team?'':mdTeamChips(d.items,sel).replace(/data-md-team=/g,'data-md-key="'+esc(key)+'" data-md-team='))+mediaGridHTML(items)+mdBroadcasterNote(d)+'<p class="ds-src">'+(d.official?'Ligin ve kulüplerin resmî YouTube kanallarından.':'Yayıncının resmî YouTube kanalından.')+' Videolar YouTube oynatıcısında açılır.</p>';
+    return (scope.team?'':mdTeamChips(d.items,sel).replace(/data-md-team=/g,'data-md-key="'+esc(key)+'" data-md-team='))+mediaGridHTML(items,1)+mdBroadcasterNote(d)+(d.rights?'<p class="ds-src">Videolar YouTube oynatıcısında açılır. <a href="'+esc(d.rights)+'" target="_blank" rel="noopener noreferrer">Yayın hakkı kaynağı</a></p>':mediaSourceNote());
   }
   if(!d.available||!(d.items||[]).length)return '<div class="ds"><div class="ds-card">'+dsEmpty(esc(d.message||'Bu seçimin kayıtlı resmî video kanalı yok.'),'Yalnız resmî kanalların videoları gösterilir.')+'</div></div>';
   return mediaGridHTML(d.items)+mediaSourceNote(d);
@@ -17081,12 +17080,16 @@ body.light #shBody .hb-w.me .hb-xb .pg-btn.ghost{background:#fff}
 #shBody .md-lead .md-meta b{-webkit-line-clamp:2;font-size:var(--ds-f5);font-weight:700;line-height:1.3}
 #shBody .md-skel{cursor:default;pointer-events:none}
 #shBody .md-skel .md-meta i{display:block;height:11px;border-radius:6px;background:var(--pro-surface-3)}#shBody .md-skel .md-meta i+i{width:56%;margin-top:9px}
-#shBody .ds-card.md-bc{padding:12px 14px}
-#shBody .md-bc b{display:block;font-size:var(--ds-f3);font-weight:650}
-#shBody .md-bc small{display:block;margin-top:4px;color:var(--pro-muted);font-size:var(--ds-f2);line-height:1.5;overflow-wrap:anywhere}
-#shBody .md-bc a{color:var(--pro-text-2);text-decoration:underline;text-underline-offset:2px}
+#shBody .md-ch{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 14px;color:var(--pro-text);text-decoration:none}
+#shBody .md-ch+.md-ch{border-top:1px solid var(--pro-line)}
+#shBody .md-ch:active{background:var(--pro-surface-2)}
+#shBody .md-ch i{display:grid;flex:none;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--pro-surface-3);color:var(--pro-text-2)}
+#shBody .md-ch svg{width:20px;height:20px;flex:none;color:var(--pro-muted)}#shBody .md-ch i svg{color:inherit}
+#shBody .md-ch span{flex:1 1 0;min-width:0}
+#shBody .md-ch b{display:block;font-size:var(--ds-f3);font-weight:650}
+#shBody .md-ch small{display:block;margin-top:2px;color:var(--pro-muted);font-size:var(--ds-f2);line-height:1.35}
 #shBody .md-teams button{min-height:40px;padding:0 13px}
-#shBody :is(.lx,.tk) .md-teams{margin:0;padding:0}
+#shBody .md-sec{display:flex;flex-direction:column;gap:12px;margin:0!important;padding:12px!important}#shBody .px-body>.md-sec{padding:0!important}#shBody .md-sec>.ds{padding:0}
 @media(min-width:720px){#shBody .md-card:not(.md-lead){grid-template-columns:190px minmax(0,1fr)}}
 /* video penceresi */
 .hub-video-modal{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.86)}

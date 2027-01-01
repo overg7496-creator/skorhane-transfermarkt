@@ -1950,9 +1950,11 @@ async function awardWinners(key) {
 // Madde adı → küçük görsel. Yönlendirme ve ad düzeltmeleri geri eşlenir; istenen ad anahtar kalır.
 async function wikiPageImages(titles) {
   const j = await getJSON(WIKI + new URLSearchParams({ action: "query", formatversion: "2", prop: "pageimages", piprop: "thumbnail", pithumbsize: "250", pilimit: "50", redirects: "1", titles: titles.slice(0, 50).join("|") }), 2), q = j.query || {}, to = new Map([...(q.normalized || []), ...(q.redirects || [])].map(x => [x.from, x.to])), by = new Map((q.pages || []).map(p => [p.title, p.thumbnail && p.thumbnail.source || ""])), out = new Map();
-  for (const t of titles) { let n = t; for (let i = 0; i < 3 && to.has(n); i++) n = to.get(n); if (by.get(n)) out.set(t, by.get(n)); }
+  for (const t of titles) { let n = t; for (let i = 0; i < 3 && to.has(n); i++) n = to.get(n); if (by.get(n) && !NOT_FACE.test(by.get(n).split("?")[0])) out.set(t, by.get(n)); }
   return out;
 }
+// Maddenin ilk görseli kişi değilse (mezar, heykel, anma levhası, imza, arma) fotoğraf diye gösterilmez.
+const NOT_FACE = /plaque|statue|gravestone|[_ -]grave[_ .-]|[_ -]tomb[_ .-]|memorial|signature|autograph|mural|monument|logo|coat[_ ]of[_ ]arms|\.svg/i;
 // ---------- Madde 34: rekorlar merkezi (İngilizce Wikipedia liste sayfaları) ----------
 // 25 Ara: "En çok maça çıkanlar" sayfası yeniden adlandırıldı ve kaynağı 317.000 karaktere çıktı; Wikipedia bölümü HTML'e çevirene kadar 6 saniyelik süre
 // doluyor, liste "okunamadı" dönüyordu. Sayfa artık ham metin olarak tek istekte okunur (çevirme beklenmez, yönlendirme izlenir); ham metinden tablo
@@ -2064,22 +2066,45 @@ async function leagueOwnChannels(code) {
 }
 async function clubMediaFeed(env, code) {
   const clubs = (await leagueClubChannels(env, code)).slice(0, 12); if (!clubs.length) return null;
-  const feeds = await pitchAllSettledLimit(clubs, 5, c => youtubeChannelFeed(c.id)), items = feeds.flatMap((f, i) => f && f.status === "fulfilled" ? f.value.items.slice(0, 4).map(it => ({ ...it, club: clubs[i].n })) : []).sort((a, b) => String(b.published).localeCompare(String(a.published))).slice(0, 24); if (!items.length) return null;
+  const feeds = await pitchAllSettledLimit(clubs, 5, c => youtubeChannelFeed(c.id)), pool = feeds.flatMap((f, i) => f && f.status === "fulfilled" ? f.value.items.map(it => ({ ...it, club: clubs[i].n })) : []), men = pool.filter(it => !HL_REST.test(hlFold(it.title))), per = new Map(), items = (men.length >= 6 ? men : pool).sort((a, b) => String(b.published).localeCompare(String(a.published))).filter(it => { const n = (per.get(it.club) || 0) + 1; per.set(it.club, n); return n < 5; }).slice(0, 24); if (!items.length) return null;
   const meta = await youtubeVideoMeta(env, items.map(it => it.id)).catch(() => ({})); for (const it of items) { const m = meta[it.id]; it.embeddable = m ? m.embeddable : null; if (m && m.duration) it.duration = m.duration; if (m && m.blockedTR) it.blockedTR = true; }
   return { available: true, via: "clubs", channels: clubs.map(c => c.id), items, errors: [], latest: items[0].published, channelSource: "Wikidata resmî kanal kaydı (P2397)", embedCheck: !!(env && env.YOUTUBE_API_KEY), source: "YouTube (kulüplerin resmî kanalları)", message: "" };
 }
 // Türkiye yayıncısı özet yayımlamıyorsa: ligin (yoksa organizatörün) ve kulüplerin resmî kanallarındaki maç özetleri. Bulunanlar birikir (45 gün), aynı video iki kez yazılmaz.
-const HL_ANY = /\b(ozet|ozeti|highlights?|resumen|resume|resumo|melhores momentos|samenvatting|hojdpunkter|hoydepunkter|sammendrag|hojdepunkter|skrot|sazetak|zusammenfassung|sintesi|maalikooste|koosteet|golovi|goluri|rezumat|osszefoglalo|sestrih|zostrih|povzetek|apzvalga|santrauka|ulevaade)\b|обзор|огляд|ملخص|اهداف|하이라이트|ハイライト|集锦|תקציר/i, HL_REST = /\b(u ?1[5-9]|u ?2[0-3]|women|feminin[ao]?|kadin|frauen|vrouwen|academy|akademi|futsal|esports|training|basketbol|basketball)\b/;
+const HL_ANY = /\b(ozet|ozeti|highlights?|resumen|resume|resumo|melhores momentos|samenvatting|hojdpunkter|hoydepunkter|sammendrag|hojdepunkter|skrot|sazetak|zusammenfassung|sintesi|maalikooste|koosteet|golovi|goluri|rezumat|osszefoglalo|sestrih|zostrih|povzetek|apzvalga|santrauka|ulevaade)\b|обзор|огляд|ملخص|اهداف|하이라이트|ハイライト|集锦|תקציר/i, HL_REST = /\b(u ?1[5-9]|u ?2[0-3]|women|feminin[ao]?|kadin|frauen|vrouwen|academy|akademi|futsal|esports?|e spor|training|basketbol|basketball|voleybol|volleyball|handball|hentbol)\b/;
 async function officialHighlights(env, code) {
-  return (await cachedPersist(env, "hl-official:v1:" + code, async stored => {
-    const own = await leagueOwnChannels(code).catch(() => []), clubs = (await leagueClubChannels(env, code)).slice(0, 14), ids = [...own.map(id => ({ id, n: "" })), ...clubs]; if (!ids.length) return { body: { items: [], own: 0, clubs: 0 }, ttl: 86400 };
-    const feeds = await pitchAllSettledLimit(ids, 5, c => youtubeUploadsFeed(c.id)), fresh = feeds.flatMap((f, i) => f && f.status === "fulfilled" ? f.value.items.filter(it => { const t = hlFold(it.title); return (HL_ANY.test(t) || HL_ANY.test(it.title)) && !HL_REST.test(t); }).map(it => ({ ...it, ...(ids[i].n ? { club: ids[i].n } : {}) })) : []);
+  return (await cachedPersist(env, "hl-official:v2:" + code, async stored => {
+    const pick = MEDIA_PICK[code], own = (await leagueOwnChannels(code).catch(() => [])).filter(id => !pick || id !== pick[0]), clubs = (await leagueClubChannels(env, code)).slice(0, 14), ids = [...own.map(id => ({ id, n: "" })), ...clubs], named = pick ? await mediaNamed(env, code).catch(() => []) : []; if (!ids.length && !named.length) return { body: { items: [], own: 0, clubs: 0 }, ttl: pick ? 3600 : 86400 };
+    const feeds = await pitchAllSettledLimit(ids, 5, c => youtubeUploadsFeed(c.id)), is = it => { const t = hlFold(it.title); return (HL_ANY.test(t) || HL_ANY.test(it.title)) && !HL_REST.test(t); }, fresh = [...named.filter(is), ...feeds.flatMap((f, i) => f && f.status === "fulfilled" ? f.value.items.filter(is).map(it => ({ ...it, ...(ids[i].n ? { club: ids[i].n } : {}) })) : [])];
     const prev = stored && stored.body && Array.isArray(stored.body.items) ? stored.body.items : [], known = new Map(prev.map(it => [it.id, it])); for (const it of fresh) { const k = known.get(it.id); if (k) for (const f of ["duration", "embeddable", "blockedTR"]) if (k[f] != null && it[f] == null) it[f] = k[f]; }
     const items = hlMerge(fresh, prev), meta = await youtubeVideoMeta(env, items.filter(it => it.embeddable == null).map(it => it.id)).catch(() => ({})); for (const it of items) { const m = meta[it.id]; if (!m) continue; it.embeddable = m.embeddable; if (m.duration) it.duration = m.duration; if (m.blockedTR) it.blockedTR = true; }
-    return { body: { items, own: own.length, clubs: clubs.length }, ttl: 3600 };
+    return { body: { items, own: own.length + (named.length ? 1 : 0), clubs: clubs.length }, ttl: 3600 };
   })).body;
 }
+// ---------- Yarışmanın kendi videoları (1 Oca 2027) ----------
+// Canlı ölçüm: Süper Lig kanalının son videosu 1 Ağustos'tan, Millî Takımlar'ınki 10 Ocak 2026'dan, Ligue 1'inki 18 Şubat 2024'tendi; TFF 1. Lig sayfası TFF kanalındaki bütün
+// videoları, üç UEFA kupası aynı on beş videoyu gösteriyordu. Düzenleyen kurumun kanalından artık yalnız yarışmanın adını taşıyan videolar alınır; yeni video azsa kulüplerin resmî kanalları eklenir.
+const TFF_CH = "UCVoNfzLtczc_TV8-xKjcmKg", UEFA_CH = "UCyGa1YEx9ST66rYrJTGIKOw", MEDIA_FRESH = 21 * 86400e3, MEDIA_OLD = 120 * 86400e3;
+const MEDIA_PICK = {
+  "tur.1": [TFF_CH, /super ?lig/], "tur.2": [TFF_CH, /\b1 lig\b/], "tur.3": [TFF_CH, /\b2 lig\b/], "tur.cup": [TFF_CH, /turkiye kupasi/], "tur.nt": [TFF_CH, /bizim ?cocuklar|milli takim/],
+  "uefa.champions": [UEFA_CH, /champions league|\bucl\b/], "uefa.europa": [UEFA_CH, /europa league|\buel\b/], "uefa.europa.conf": [UEFA_CH, /conference league|\buecl\b/]
+}, MEDIA_NAMES = /champions league|europa league|conference league|nations league|super cup|euro ?20|women|youth|futsal|super ?lig|\blig\b|kupasi|bizim ?cocuklar|milli takim/;
+async function mediaNamed(env, code) {
+  const p = MEDIA_PICK[code]; if (!p) return []; const seen = new Set(), feeds = await Promise.allSettled([youtubeChannelFeed(p[0]), youtubeUploadsDeep(env, p[0])]);
+  return feeds.flatMap(f => f.status === "fulfilled" ? f.value.items : []).filter(it => { const t = hlFold(it.title); return p[1].test(t) && (code === "tur.nt" || !HL_REST.test(t)) && !seen.has(it.id) && seen.add(it.id); }).map(it => ({ ...it }));
+}
 async function mediaFeed(code, team, env) {
+  let fault = null; const feed = team ? await mediaBase(code, team, env) : await mediaBase(code, "", env).catch(e => { fault = e; return { available: false, items: [], message: "" }; }); if (team) return feed;
+  const p = MEDIA_PICK[code], now = Date.now(), age = it => now - (Date.parse(it.published || "") || 0), all = feed.items || [], org = it => !!p && it.channelId === p[0], kinds = new Set(), own = all.filter(it => !org(it)); let list = [...own];
+  const add = (l, k) => { if (l.length) { kinds.add(k); list.push(...l); } }; if (own.length) kinds.add(feed.via || "league"); if (p) add(await mediaNamed(env, code).catch(() => []), "organizer");
+  if (feed.via !== "clubs" && list.filter(it => age(it) < MEDIA_FRESH).length < (p ? 8 : 5)) add(((await clubMediaFeed(env, code).catch(() => null)) || { items: [] }).items, "clubs");
+  if (!list.length || list.length < 6 && p && p[0] === UEFA_CH) add(all.filter(it => org(it) && !MEDIA_NAMES.test(hlFold(it.title))), "organizer"); if (!list.length) { if (fault) throw fault; return { ...feed, available: false, items: [], message: feed.message || "Bu yarışmanın yeni videosu yok." }; }
+  const ids = new Set(), names = new Map(); list = list.sort((a, b) => String(b.published).localeCompare(String(a.published))).filter(it => { const t = hlFold(it.title), at = Date.parse(it.published || "") || 0; if (ids.has(it.id) || t && names.has(t) && Math.abs(names.get(t) - at) < 3 * 86400e3) return false; ids.add(it.id); names.set(t, at); return true; });
+  if (list.filter(it => age(it) < MEDIA_OLD).length > 2) list = list.filter(it => age(it) < MEDIA_OLD); list = list.slice(0, 20);
+  const ask = list.filter(it => it.embeddable === undefined).map(it => it.id), meta = ask.length ? await youtubeVideoMeta(env, ask).catch(() => ({})) : {}; for (const it of list) { const m = meta[it.id]; if (it.embeddable === undefined) it.embeddable = m ? m.embeddable : null; if (m && m.duration) it.duration = m.duration; if (m && m.blockedTR) it.blockedTR = true; }
+  return { ...feed, available: true, via: kinds.size > 1 ? "mixed" : [...kinds][0], items: list, channels: [...new Set(list.map(it => it.channelId).filter(Boolean))], latest: list[0].published, message: "" };
+}
+async function mediaBase(code, team, env) {
   if (!team && MEDIA_VERIFIED_CHANNELS[code]) {
     const v = MEDIA_VERIFIED_CHANNELS[code];
     return mediaFeedFromChannels(env, { qid: "", channels: v.channels, via: v.via, channelSource: v.source });
@@ -2181,11 +2206,21 @@ function hlSideMatches(side, names) {
 }
 function hlFixtureSides(title) {
   const tag = seg => { const f = hlFold(seg); return !f || /\b(ozet|ozeti|highlights|hafta|sezon|tur|turu|final|mac)\b/.test(f) || /^\d{4}( \d{2,4})?$/.test(f); };
-  for (const part of String(title || "").replace(/\(\s*[öÖoO][zZ][eE][tT]\s*\)/g, " ").split("|")) {
+  for (const part of String(title || "").replace(/\(\s*[öÖoO][zZ][eE][tT]\s*\)/g, " ").split(/\||\s+I\s+/)) { // TFF başlıkları " I " ile ayrılır
     const segs = part.split(/\s+[-–]\s+|\s+x\s+/).map(x => x.replace(/\s+/g, " ").trim()).filter(x => !tag(x));
     if (segs.length === 2 && segs.every(x => x.split(" ").length <= 5)) return segs;
   }
   return null;
+}
+// Yayıncı aynı maçı iki kez yükleyebiliyor (uzun özet + Türkiye'de kapalı "Highlights/Özet"). Maç başına bir video kalır: izlenebilen, sonra uzun olan.
+function hlOnce(list) {
+  const by = new Map(), out = [], worth = it => (it.blockedTR ? 0 : 4) + (it.embeddable === false ? 0 : 2);
+  for (const it of list || []) {
+    const s = hlFixtureSides(it.title), k = s ? s.map(x => hlTokens(x).join(" ")).join("|") : "", at = Date.parse(it.published || "") || 0, i = k && by.has(k) ? by.get(k).find(n => Math.abs((Date.parse(out[n].published || "") || 0) - at) < 5 * 86400e3) : undefined;
+    if (i === undefined) { if (k) by.set(k, [...(by.get(k) || []), out.length]); out.push(it); continue; }
+    if (worth(it) > worth(out[i]) || worth(it) === worth(out[i]) && (it.duration || 0) > (out[i].duration || 0)) out[i] = it;
+  }
+  return out.sort((a, b) => String(b.published).localeCompare(String(a.published)));
 }
 function hlTeamMatch(title, names) {
   const sides = hlFixtureSides(title);
@@ -2267,10 +2302,10 @@ async function highlightFeed(code, team, alt, env) {
   const cfg = TR_HIGHLIGHT_BROADCASTERS[code], none = { available: false, items: [], message: team ? "Bu takımın yayımlanmış maç özeti yok." : "Bu yarışmanın yayımlanmış maç özeti yok.", code }, names = [team, alt].map(x => String(x || "").trim()).filter(Boolean);
   const chans = cfg ? cfg.channels.map(k => TR_HL_CHANNELS[k]) : [], info = cfg ? { broadcaster: cfg.broadcaster, league: cfg.league, channels: chans.map(c => ({ id: c.id, name: c.name, url: c.url })), rights: cfg.rights, rightsNote: cfg.rightsNote, verified: TR_HL_VERIFIED } : {}; let store = null, fault = "";
   if (cfg) try { store = await highlightLeagueStore(env, code, cfg); } catch (e) { fault = String(e && e.message || e).slice(0, 80); }
-  const mine = l => (names.length ? l.filter(it => hlTeamMatch(it.title, names)) : l).slice(0, 24).map(it => ({ ...it })), items = mine(store && store.items || []);
+  const mine = l => hlOnce(names.length ? l.filter(it => hlTeamMatch(it.title, names)) : l).slice(0, 24).map(it => ({ ...it })), items = mine(store && store.items || []);
   if (items.length) return { available: true, code, items, errors: store.errors, stale: !!store.stale, ...info, source: "YouTube (" + chans.map(c => c.name).join(", ") + " resmî kanal RSS)" };
   // Yayıncıda yoksa: ligin ve kulüplerin resmî kanalları. Kulübün kendi kanalındaki özet, başlıkta takım adı geçmese de o kulübündür.
-  const off = await officialHighlights(env, code).catch(() => null), list = off ? (names.length ? off.items.filter(it => hlTeamMatch(it.title, names) || it.club && names.some(n => hlSideMatches(it.club, [n]))) : off.items).slice(0, 24).map(it => ({ ...it })) : [];
+  const off = await officialHighlights(env, code).catch(() => null), list = off ? hlOnce(names.length ? off.items.filter(it => hlTeamMatch(it.title, names) || it.club && names.some(n => hlSideMatches(it.club, [n]))) : off.items).slice(0, 24).map(it => ({ ...it })) : [];
   if (list.length) return { available: true, code, items: list, official: true, own: off.own, clubs: off.clubs, league: (META[code] || [])[2] || "", source: "YouTube (ligin ve kulüplerin resmî kanalları)" };
   return { ...none, ...info, ...(fault ? { message: "Video akışı şu anda alınamadı.", retry: true, errors: [fault] } : { reason: cfg ? "no-matching-video" : "no-official-video" }) };
 }
@@ -23326,6 +23361,22 @@ const tmTaken = (hub, q) => { const land = tmLand(q.code), me = bdName(q.name); 
 // Kulüp maddesinin bilgi kutusu: kuruluş, stat, kapasite, başkan, forma renkleri; millî takımda kaptan, en çok oynayan ve en golcü. Yazmayan alan boş kalır.
 const TM_NOWHERE = /^(?:various|multiple|different|several|none|n\/a|tba|tbd|unknown)\b/i;
 const TM_BOX = /\{\{\s*Infobox (?:football club|soccer club|football team|national (?:football|soccer) team)/i;
+// Millî takım kutusu (1 Oca 2027): lakap, federasyon kısaltması, FIFA'daki en iyi/en kötü sıra, ilk maç, en farklı sonuçlar, Dünya Kupası ve kıta kupası geçmişi. Okunamayan alan yazılmaz.
+const TM_STAGE = [[/champion|winner|gold/i, "Şampiyon"], [/runners?[- ]?up|second place|silver|final(?:ists?)?$/i, "İkinci"], [/third/i, "Üçüncü"], [/fourth/i, "Dördüncü"], [/semi/i, "Yarı final"], [/quarter/i, "Çeyrek final"], [/round of 16|last 16/i, "Son 16"], [/round of 32|last 32/i, "Son 32"], [/second (?:group )?(?:round|stage)|round 2/i, "İkinci tur"], [/group|first round|round 1/i, "Grup aşaması"]];
+const TM_CUPS = [[/european championship|uefa euro/i, "Avrupa Şampiyonası"], [/africa/i, "Afrika Uluslar Kupası"], [/asian cup/i, "Asya Kupası"], [/copa am[eé]rica|south american/i, "Copa América"], [/gold cup|concacaf championship/i, "Altın Kupa"], [/ofc|oceania/i, "Okyanusya Uluslar Kupası"]];
+const TM_OLD = { "russian empire": "Rusya İmparatorluğu", "soviet union": "Sovyetler Birliği", "west germany": "Batı Almanya", "east germany": "Doğu Almanya", czechoslovakia: "Çekoslovakya", yugoslavia: "Yugoslavya", "fr yugoslavia": "Yugoslavya", "serbia and montenegro": "Sırbistan-Karadağ", "irish free state": "İrlanda", ireland: "İrlanda", "dutch east indies": "Hollanda Doğu Hint Adaları", zaire: "Zaire", "south vietnam": "Güney Vietnam", "north yemen": "Kuzey Yemen", "south yemen": "Güney Yemen", "united arab republic": "Birleşik Arap Cumhuriyeti", "mandatory palestine": "Filistin Mandası", "kingdom of yugoslavia": "Yugoslavya", urs: "Sovyetler Birliği", frg: "Batı Almanya", gdr: "Doğu Almanya", tch: "Çekoslovakya", yug: "Yugoslavya", scg: "Sırbistan-Karadağ", cis: "BDT", "republic of china": "Çin Cumhuriyeti", roc: "Çin Cumhuriyeti", ina: "Endonezya", "gold coast": "Altın Sahili", dahomey: "Dahomey", ceylon: "Seylan", burma: "Burma", malaya: "Malaya", "british india": "Britanya Hindistanı", "upper volta": "Yukarı Volta", rhodesia: "Rodezya", "southern rhodesia": "Rodezya", "northern rhodesia": "Kuzey Rodezya", nyasaland: "Nyasaland", tanganyika: "Tanganika", zanzibar: "Zanzibar", bohemia: "Bohemya", boh: "Bohemya", saar: "Saar", saa: "Saar", "congo-léopoldville": "Kongo-Léopoldville", "belgian congo": "Belçika Kongosu", "french somaliland": "Fransız Somalisi", "new hebrides": "Yeni Hebridler", "british guiana": "Britanya Guyanası", "dutch guiana": "Surinam", "british honduras": "Belize", "northern mariana islands": "Kuzey Mariana Adaları", nmi: "Kuzey Mariana Adaları", "netherlands antilles": "Hollanda Antilleri", "united arab emirates": "Birleşik Arap Emirlikleri" };
+function tmNationBox(a, us) {
+  const txt = k => arText(a[k]), year = k => Number((/(?:^|\D)(19\d\d|20\d\d)(?!\d)/.exec(txt(k)) || [])[1]) || 0, mon = v => { const m = /([A-Za-z]{3,9})\.?\s+((?:19|20)\d\d)/.exec(v), n = m && H2H_EN_MONTHS[m[1].toLowerCase()]; return n ? m[2] + "-" + String(n).padStart(2, "0") : ""; };
+  const day = v => { const m = /(\d{1,2})\s+([A-Za-z]{3,9})\s+((?:18|19|20)\d\d)/.exec(v) || (x => x && [0, x[2], x[1], x[3]])(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+((?:18|19|20)\d\d)/.exec(v)), n = m && H2H_EN_MONTHS[String(m[2]).toLowerCase()]; return n ? m[3] + "-" + String(n).padStart(2, "0") + "-" + String(m[1]).padStart(2, "0") : ""; };
+  const land = raw => { const t = /\{\{\s*(fb[a-z-]*|flag[a-z ]*|nft[a-z-]*)\s*\|\s*([^|{}]+)/i.exec(raw), w = [t && t[2].trim(), arText(raw)].filter(Boolean); for (const x of w.map(x => x.replace(/\s*\([^)]*\)$/, ""))) { const n = atNation(x) || TM_OLD[x.toLowerCase()]; if (n) return n + (t && /^fbam/i.test(t[1]) ? " amatör" : ""); } return ""; };
+  // "{{fb|TUR}} 7–0 {{fb-rt|SYR}}<br>([[Ankara]]; 20 November 1949)": kendi gol sayısı önce yazılır → [rakip, "7-0", tarih]
+  const game = (k, need) => { const v = String(a[k] || ""), m = /^([\s\S]*?)(?:\[\[[^\]|]*\|\s*)?(?<!\d)(\d{1,2})\s*[–−‒-]\s*(\d{1,2})(?!\d)(?:\s*\]\])?([\s\S]*?)\(([\s\S]*)/.exec(v); if (!m) return 0; const h = land(m[1]), w = land(m[4].replace(/<br[\s\S]*$/i, "")), x = Number(m[2]), y = Number(m[3]), at = day(arText(m[5]).slice(0, 220)); if (!h || !w) return 0;
+    const home = h === us ? true : w === us ? false : need > 0 ? x > y : need < 0 ? x < y : null; if (home === null || need > 0 && (home ? x <= y : y <= x) || need < 0 && (home ? x >= y : y >= x)) return 0; return [home ? w : h, home ? x + "-" + y : y + "-" + x, at]; };
+  const cup = k => { const n = Number((/^\D{0,3}(\d{1,2})\b/.exec(txt(k + "apps")) || [])[1]), b = txt(k + "best"), st = b && !/^(?:tbd|n\/?a|none|-|–)/i.test(b) ? (TM_STAGE.find(([re]) => re.test(b.replace(/\([\s\S]*$/, "").trim())) || [])[1] || "" : ""; return n ? [n, year(k + "first"), st, st ? [...new Set(b.match(/(?:19|20)\d\d/g) || [])].map(Number).slice(0, 12) : []] : 0; };
+  const nick = String(a.nickname || "").replace(/^\s*\{\{\s*(?:ubl|unbulleted list|plainlist|flatlist|hlist)\s*\|?/i, "").split(/<br\s*\/?>|\n\s*[*|]|\{\{\s*(?:efn|refn)/i).flatMap(x => { const t = arText(x).replace(/["“”]/g, ""), p = /^([^(]*)(?:\(([^()]*)\))?/.exec(t) || []; return [p[1], p[2]]; }).map(x => String(x || "").replace(/^[*|\s]+|[,;:\s}]+$/g, "")).find(x => x.length > 2 && x.length < 41 && /^[\p{Script=Latin}\p{N}\s'’.&-]+$/u.test(x)) || "";
+  const fm = Number((/^\s*(\d{1,3})\b/.exec(a.fifamax || "") || [])[1]), fl = Number((/^\s*(\d{1,3})\b/.exec(a.fifamin || "") || [])[1]), name = (TM_CUPS.find(([re]) => re.test(txt("regionalname"))) || [])[1] || "", rc = name ? cup("regionalcup") : 0;
+  return plPack({ nk: nick, as: (/\(([A-Z][A-Za-z.]{1,9})\)/.exec(arText(a.association)) || [])[1] || "", fx: fm ? [fm, mon(txt("fifamaxdate"))] : 0, fn: fl ? [fl, mon(txt("fifamindate"))] : 0, g1: game("firstgame", 0), gw: game("largestwin", 1), gl: game("largestloss", -1), wc: cup("worldcup"), rc: rc ? [name, ...rc] : 0 });
+}
 function tmFacts(g) {
   const src = arStrip(g && g.text || ""), i = src.search(TM_BOX), t = i < 0 ? null : arTpl(src, i); if (!t) return null; const a = plKeys(arArgs(t.parts)), pick = (...k) => { for (const x of k) if (String(a[x] ?? "").trim()) return String(a[x]).trim(); return ""; };
   const line = v => arText(v.split(/<br\s*\/?>|\{\{\s*(?:efn|refn|cn|citation needed)|\n/i)[0]).replace(/\s+/g, " ").replace(/\s*\([^()]*\)\s*$/, "").replace(/[,;:]\s*$/, "").trim().slice(0, 80);
@@ -23335,13 +23386,13 @@ function tmFacts(g) {
   const c = Number((/\d[\d.,\s]*\d|\d/.exec(arText(pick("capacity").replace(/\{\{\s*(?:gaps\s*\||formatnum\s*:)([^{}]*)\}\}/gi, (_, x) => x.replace(/\|/g, "")))) || [""])[0].replace(/\D/g, "")), hex = v => /^[0-9a-f]{6}$/i.test(v || "") ? v.toLowerCase() : "", kit = ["body1", "shorts1", "body2", "shorts2"].map(k => hex(a[k])), best = v => { const m = /^(.{3,60}?)\s*\((\d{1,3})(?:\s*(?:caps|goals|matches|games))?\)/.exec(arText(v.split(/<br\s*\/?>|\n/i)[0]).trim()); return m ? [m[1], Number(m[2])] : 0; };
   const td = plCoachOf(g.text), td0 = td.length ? "" : who(pick("manager", "headcoach", "coach")); // geçici teknik direktörün çoğu kez kendi maddesi (bağlantısı) yoktur
   const gr = line(pick("ground", "stadium", "homestadium")).split(/\s*,\s*/), place = gr.length > 1 && !!atNation(gr[gr.length - 1]) && gr.length < 3; // "Al-Zulfi, Saudi Arabia" stat adı değil, yerdir
-  return plPack({ t: g.title, r: g.ts, y: year, fn: line(pick("fullname")), gr: place || TM_NOWHERE.test(gr[0]) ? "" : gr[0].replace(/stad[ıi]um/i, "Stadium"), cp: c >= 200 && c <= 200000 ? c : 0, ch: ceo ? "" : who(ch), kit: kit[0] || kit[2] ? kit : 0, td: td.length ? td : td0 && /^\p{Lu}[\p{L}.'’-]+(?: [\p{L}.'’-]+){1,4}$/u.test(td0) ? [[td0, ""]] : [], cap: who(pick("captain")), mc: best(pick("mostcaps", "caps")), ts: best(pick("topscorer", "goals")) });
+  return plPack({ ...(/^\{\{\s*Infobox national/i.test(src.slice(i, i + 40)) ? { nt: tmNationBox(a, atNation(String(g.title || "").replace(/ (?:men's )?national (?:football|soccer) team.*$/i, ""))) } : {}), t: g.title, r: g.ts, y: year, fn: line(pick("fullname")), gr: place || TM_NOWHERE.test(gr[0]) ? "" : gr[0].replace(/stad[ıi]um/i, "Stadium"), cp: c >= 200 && c <= 200000 ? c : 0, ch: ceo ? "" : who(ch), kit: kit[0] || kit[2] ? kit : 0, td: td.length ? td : td0 && /^\p{Lu}[\p{L}.'’-]+(?: [\p{L}.'’-]+){1,4}$/u.test(td0) ? [[td0, ""]] : [], cap: who(pick("captain")), mc: best(pick("mostcaps", "caps")), ts: best(pick("topscorer", "goals")) });
 }
 const tmKeep = (hub, id, f, days) => plDb(hub)("INSERT INTO px(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=CASE WHEN excluded.j='null' THEN px.j ELSE excluded.j END", "f|" + id, Date.now(), Math.round(Date.now() + days * 864e5), JSON.stringify(f || null));
 const tmTitle = T => T[0] === PL_WORLD ? T[1] + " national football team" : /^\?/.test(T[2] || "") ? "" : T[2] || "";
 // Madde okunduysa kayıt; okunmadıysa okuma arka planda başlar (go) ve ekran beklemez: yanıtın sonunda ms kadar sorulur.
 async function tmRead(hub, id, T, ms = 0) {
-  const row = plDb(hub)("SELECT nxt,j FROM px WHERE k=?", "f|" + id)[0], old = row ? stParse(row.j, null) : null; if (row && row.nxt > Date.now()) return { f: old }; const title = tmTitle(T);
+  const row = plDb(hub)("SELECT nxt,j FROM px WHERE k=?", "f|" + id)[0], old = row ? stParse(row.j, null) : null; if (row && row.nxt > Date.now() && !(old && T[0] === PL_WORLD && !old.nt)) return { f: old }; const title = tmTitle(T);
   if (!title || quotaSaving("wikipedia") || arPause(hub) > Date.now()) return { f: old }; const busy = hub.tmBusy || (hub.tmBusy = new Map());
   if (!busy.has(id)) { const job = plLeads(hub, [title], "en").then(m => { const f = tmFacts(m.get(title)); tmKeep(hub, id, f, f ? 14 : 3); return f || old; }, () => { tmKeep(hub, id, null, .1); return old; }).finally(() => busy.delete(id)); busy.set(id, job); hub.ctx.waitUntil(job.catch(() => null)); }
   return ms ? { f: await skRace(busy.get(id), ms, old) } : { f: old, go: 1 };
@@ -23350,8 +23401,8 @@ async function tmRead(hub, id, T, ms = 0) {
 // direktörsüz ve künyesiz kaldı. Artık önce millî takımlar, sonra kulüpler arka planda 20'şer 20'şer okunur: takım başına 14 günde bir, günde ≈6 istek.
 const TM_LOT = 20;
 async function tmFactStep(hub, now) {
-  if ((hub.tmNext || 0) > now || quotaSaving("wikipedia") || arPause(hub) > now) return 0; const have = new Map(plDb(hub)("SELECT k,nxt,length(j) n FROM px WHERE k>='f|' AND k<'f}'").map(r => [r.k.slice(2), r.n > 4 ? r.nxt : Math.min(r.nxt, 1)])), due = [];
-  for (const [id, T] of Object.entries(plPlan(hub).T)) { const t = tmTitle(T), at = have.get(id) || 0; if (t && at <= now && !(at === 1 && (hub.tmMiss || (hub.tmMiss = new Map())).get(id) > now)) due.push([T[0] === PL_WORLD ? 0 : 1, at, id, t]); }
+  if ((hub.tmNext || 0) > now || quotaSaving("wikipedia") || arPause(hub) > now) return 0; const have = new Map(plDb(hub)("SELECT k,nxt,length(j) n,instr(j,'\"nt\":') v FROM px WHERE k>='f|' AND k<'f}'").map(r => [r.k.slice(2), [r.n > 4 ? r.nxt : Math.min(r.nxt, 1), r.v]])), due = [];
+  for (const [id, T] of Object.entries(plPlan(hub).T)) { const t = tmTitle(T), h = have.get(id) || [0, 1], at = T[0] === PL_WORLD && !h[1] && h[0] > 1 ? 0 : h[0]; if (t && at <= now && !(at === 1 && (hub.tmMiss || (hub.tmMiss = new Map())).get(id) > now)) due.push([T[0] === PL_WORLD ? 0 : 1, at, id, t]); }
   if (!due.length) { hub.tmNext = now + 6 * 3600e3; return 0; } const lot = due.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, TM_LOT), m = await plLeads(hub, lot.map(x => x[3]), "en");
   for (const [, , id, t] of lot) { const f = tmFacts(m.get(t)); tmKeep(hub, id, f, f ? 14 : 3); if (!f) (hub.tmMiss || (hub.tmMiss = new Map())).set(id, now + 3 * 864e5); } return lot.length;
 }
@@ -23434,6 +23485,11 @@ async function tmNation(env, espn, codes, year) {
   }
   return { rows: [], code: "", at: "" };
 }
+// FIFA sırası: [dünya sırası, puan, kıta, kıta sırası, yayın tarihi]. Liste zaten ortak önbellekte durur; yoksa takım ekranı onu beklemez.
+async function tmFifa(env, nat) {
+  const k = await persistGet(env, "rankings:v7:fifa").catch(() => null), b = k && k.body, l = b && b.rows || []; if (!l.length) return 0; const i = l.findIndex(x => (x.tr || atNation(x.team)) === nat); if (i < 0) return 0;
+  const x = l[i], c = x.conf || ""; return [x.rank, Number(x.points) || 0, c, c ? l.slice(0, i + 1).filter(z => z.conf === c).length : 0, b.asOf || ""];
+}
 async function teamScreen(env, a) {
   const note = (what, e) => monRecord("takım ekranı", 0, false, what, e), ask = (obj, q, ms, d) => boardAsk(env, obj, q, ms).then(r => JSON.parse(r.text || "null") || d, e => { note(q.op, e); return d; });
   const who = await ask(PL_OBJ, { op: "club", id: a.id, code: a.code, name: a.name }, 9000, { id: "" }), espn = who.espn || (/^\d+$/.test(a.id) ? a.id : ""), name = who.name || a.name;
@@ -23473,7 +23529,7 @@ async function teamScreen(env, a) {
   const seen = new Set(), rows = M.filter(m => !seen.has(m.fixture.id) && seen.add(m.fixture.id)).sort((p, q) => (Date.parse(p.fixture.date) || 0) - (Date.parse(q.fixture.date) || 0)); if (rows.length !== M.length) for (const c of comps) c.n = rows.filter(m => m.league.code === c.code).length; if (!nat) comps.sort((p, q) => (q.code === code) - (p.code === code)); // kulübün kendi ligi başta
   const espnCrest = B.find(b => b.crest), crest = logo || (espnCrest ? "https://a.espncdn.com/i/teamlogos/soccer/500/" + espnCrest.espn + ".png" : "") || solo.map(c => crests.get(c + "|" + ours)).find(Boolean) || "", f = (who.go ? (await ask(PL_OBJ, { op: "club", id: t, info: 1 }, 3000, {})).f : who.f || facts) || {}, league = nat ? "" : code; if (!who.id && !rows.length && !U.length && !comps.length) return { found: false, wait };
   return { found: true, ...(wait ? { wait: true } : {}), year: y, now: a.year ? now : y, team: plPack({ id: t, espn: espn || B[0] && B[0].espn || "", name: nat || name, raw: name, logo: crest, code: league, league: league && (META[league] || [])[2] || "", country: nat || (league && META[league] || [])[3] || "", nat: nat ? 1 : 0, article: who.art || art }),
-    info: plPack({ founded: f.y, fullName: f.fn, stadium: TM_NOWHERE.test(f.gr || "") ? "" : f.gr, capacity: f.cp, president: f.ch, captain: f.cap, mostCaps: f.mc, topScorer: f.ts, kit: f.kit, title: f.t, date: f.r, url: f.t ? "https://en.wikipedia.org/wiki/" + encodeURIComponent(f.t.replace(/ /g, "_")) : "" }), ...(who.go && !f.t ? { infoWait: true } : {}), coach: (who.m && who.m.length ? who.m : f.td || []).map(([n, w]) => ({ name: n, wiki: w })),
+    info: plPack({ founded: f.y, fullName: f.fn, stadium: TM_NOWHERE.test(f.gr || "") ? "" : f.gr, capacity: f.cp, president: f.ch, captain: f.cap, mostCaps: f.mc, topScorer: f.ts, nation: f.nt, fifa: nat ? await tmFifa(env, nat) : 0, kit: f.kit, title: f.t, date: f.r, url: f.t ? "https://en.wikipedia.org/wiki/" + encodeURIComponent(f.t.replace(/ /g, "_")) : "" }), ...(who.go && !f.t ? { infoWait: true } : {}), coach: (who.m && who.m.length ? who.m : f.td || []).map(([n, w]) => ({ name: n, wiki: w })),
     comps, matches: rows, ...(U.length ? { undated: U } : {}), squad: stats ? [] : (caps && caps.rows.length ? caps.rows : who.R || []).map(r => { const x = r.slice(); x[5] = /^w:/.test(x[5]) ? wdImage(x[5].slice(2), 120) : stImg(x[5]); if (x.length < 14) x.push(Number(worth && worth[x[0]]) || 0); return x; }), ...(caps && caps.code ? { squadOf: caps.code } : {}), squadAt: caps && caps.at || (who.at ? new Date(who.at).toISOString() : ""), pk: TM_PK, sources: [...src], fetchedAt: new Date().toISOString() };
 }
 // Tazelik: maç sürerken 1 dakika, sıradaki maça kadar en çok 10 dakika; liste hazırlanıyorsa 15 saniye. Geçmiş sezon değişmez.
@@ -23819,12 +23875,12 @@ const WORKER_DEF = {
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80);
         if(!code&&!team)return json({error:"Lig kodu ya da takım gerekli."},400);
         // Yanıt yalnız isolate belleğindeydi; gezilen 155 ligin 31'inde akış 1,5–2,2 sn sürdü. Artık ortak önbellekte: süresi geçen kopya hemen verilir, yenisi arkada alınır.
-        res=await cachedPersistSWR(env,"media:v4:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team,env);return {body:b,ttl:b.available?1800:21600};},3*86400e3,b=>!!(b&&b.available)).catch(()=>({state:"MISS",body:{available:false,items:[],retry:true,message:"Videolar şu anda alınamadı."},left:0}));
+        res=await cachedPersistSWR(env,"media:v5:"+code+":"+pitchNorm(team),async()=>{const b=await mediaFeed(code,team,env);return {body:b,ttl:b.available?1800:21600};},3*86400e3,b=>!!(b&&b.available)).catch(()=>({state:"MISS",body:{available:false,items:[],retry:true,message:"Videolar şu anda alınamadı."},left:0}));
       } else if (p === "/highlights") {
         // Madde 5 (20 Ara): yalnız ligin doğrulanmış Türkiye yayıncısının özetleri; takım verilirse yalnız o takımın maçları.
         const code=(q.get("code")||"").trim().slice(0,40),team=(q.get("team")||"").trim().slice(0,80),alt=(q.get("alt")||"").trim().slice(0,80);
         if(!code)return json({error:"Lig kodu gerekli."},400);
-        res=await cachedPersistSWR(env,"hl:v2:"+code+":"+pitchNorm(team)+":"+pitchNorm(alt),async()=>{const b=await highlightFeed(code,team,alt,env);return {body:b,ttl:b.retry?120:b.available?1800:3600};},86400e3,b=>!!(b&&b.available)).catch(()=>({state:"MISS",body:{available:false,items:[],message:"Video akışı şu anda alınamadı.",retry:true},left:0}));
+        res=await cachedPersistSWR(env,"hl:v3:"+code+":"+pitchNorm(team)+":"+pitchNorm(alt),async()=>{const b=await highlightFeed(code,team,alt,env);return {body:b,ttl:b.retry?120:b.available?1800:3600};},86400e3,b=>!!(b&&b.available)).catch(()=>({state:"MISS",body:{available:false,items:[],message:"Video akışı şu anda alınamadı.",retry:true},left:0}));
       } else if (p === "/media-broadcasters") {
         res={state:"STATIC",body:{verified:TR_HL_VERIFIED,rows:hlBroadcasterTable()}};
       } else if (p === "/records") {
