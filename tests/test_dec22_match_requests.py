@@ -36,7 +36,7 @@ class MatchRequestTests(unittest.TestCase):
         self.assertEqual(plain["ids"] - s["ids"], self.r["storeWant"])
         self.assertGreaterEqual(s["fromStore"], self.r["storeWant"])
         self.assertGreater(s["eventsPhoto"], plain["eventsPhoto"])  # olaydaki aynı oyuncu da tamamlanır
-        self.assertEqual(s["n"], plain["n"])
+        self.assertLessEqual(s["n"] - plain["n"], 1)  # kaynağa ek istek yok; yalnız ortak yüz kaydı bir kez okunur
 
     def test_match_without_player_rows_asks_only_the_starters(self):
         m = self.r["noRows"]
