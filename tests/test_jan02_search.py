@@ -24,7 +24,7 @@ class SearchIndexTests(unittest.TestCase):
 
     def test_other_spellings_and_typos(self):
         self.assertEqual((self.q("vinicius", "player"), self.q("heungmin", "player")), (["Vini Jr"], ["Son Heung-min"]))  # madde adı ve bitişik yazım
-        self.assertEqual((self.q("osimen", "player"), self.r["near"]), (["Victor Osimhen"], {"player": True}))  # yazım yanlışı yalnız hiç sonuç yoksa düzeltilir
+        self.assertEqual((self.q("osimen", "player"), self.r["near"]), (["Victor Osimhen"], True))  # yazım yanlışı yalnız hiç sonuç yoksa düzeltilir
         self.assertEqual((self.q("galata", "team"), self.q("gs", "team"), self.q("kizilyildiz", "team")), (["Galatasaray"], ["Galatasaray"], ["Crvena zvezda"]))
         self.assertEqual((self.q("turkiye", "team"), self.q("brazil", "team")), (["Türkiye"], ["Brezilya"]))  # millî takım iki dilde de bulunur
 
