@@ -47,6 +47,7 @@ const {chromium}=require('playwright');
     if(width===360){
       // Geçersiz hamle: kapalı zarfta negatif / bütçe üstü / boş teklif gönderilmez, neden yazılır
       await pg.evaluate(()=>{window.SKGAMES.open();document.querySelector('#skGames .sg-card[data-game="sealed"]').click();document.querySelector('#skGames [data-mode="ai"][data-game="sealed"]').click();});
+      await pg.waitForSelector('#skGames #sgBid');
       const tryBid=async v=>pg.evaluate(v=>{const i=document.getElementById('sgBid');i.value=v;document.querySelector('#skGames [data-bid]').click();return {err:(document.getElementById('sgBidErr')||{}).textContent||'',still:!!document.getElementById('sgBid')}},v);
       result.sealedInvalid={neg:await tryBid('-5'),over:await tryBid('9999'),empty:await tryBid(''),frac:await tryBid('2.5'),ok:await tryBid('10')};
     }
