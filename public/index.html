@@ -6,6 +6,28 @@ const maxAttempts=retryable?(longRoute?2:3):1
 
 <html lang="tr">
 <head>
+<script id="sk-boot">
+// Uygulama paketinin (APK) içindeki sayfa kendini günceller: canlı siteden inen son sürüm cihazda saklanır ve açılışta gömülü
+// kopyanın yerine o çalışır. Canlı adreste gerek yoktur (sw.js her açılışta sürüme bakar). Saklanan sürüm iki kez üst üste
+// açılamazsa gömülü kopya çalışır. Bu betik ilk sırada kalmalıdır: devamı ancak hangi sürümün açılacağı belli olunca okunur.
+(function(){
+  try{
+    var W='https://skor3.overg7496.workers.dev',K='sk:shell',w=window;
+    if(w.SKShell||location.origin===W||/\.test$/.test(location.hostname))return;
+    var read=function(){try{return JSON.parse(localStorage.getItem(K)||'null')||{}}catch(_){return{}}},save=function(o){try{localStorage.setItem(K,JSON.stringify(o));return true}catch(_){return false}};
+    var db=function(mode,fn){return new Promise(function(ok,no){var q=indexedDB.open('skShell',1);q.onupgradeneeded=function(){q.result.createObjectStore('s')};q.onerror=function(){no(q.error)};q.onsuccess=function(){var d=q.result,t=d.transaction('s',mode),x=fn(t.objectStore('s'));t.oncomplete=function(){d.close();ok(x&&x.result)};t.onerror=t.onabort=function(){d.close();no(t.error)}}})};
+    var st=read(),own=!st.sha||st.same||(st.fail||0)>=2;
+    w.SKShell={W:W,read:read,save:save,db:db,own:own,good:function(h){return typeof h==='string'&&h.length>5e5&&h.indexOf('id="sk-boot"')>0&&/<\/html>\s*$/.test(h.slice(-60))}};
+    if(own)return;
+    st.fail=(st.fail||0)+1;if(!save(st))return; // sayfa sağlıklı açılınca sıfırlanır (SKShell.ok)
+    document.write('<plaintext style="display:none">');
+    var done=false,put=function(h){if(done)return;done=true;document.open();document.write(h);document.close()};
+    var self=function(){if(done)return;w.SKShell.own=true;var go=function(){var p=document.getElementsByTagName('plaintext')[0];put('<!doctype html><html lang="tr"><head>'+(p?p.textContent:''))};document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):go()};
+    db('readonly',function(s){return s.get('page')}).then(function(h){if(w.SKShell.good(h))return put(h);save({});self()},self); // kayıt silinmişse yeniden indirilir
+    setTimeout(self,2500);
+  }catch(_){}
+})();
+</script>
 <meta name="google-site-verification" content="NZo7MqTLaUKaKNljYxVi7_bSeygL2lu3Vnjhmgd2crs" />
 <meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
@@ -16670,6 +16692,30 @@ async function skHealthLoad(force){
   if(drawerOpen&&drawerView==='syshealth')renderDrawer();
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-skh="load"]');if(b)skHealthLoad(true)});
+</script>
+<script id="sk-shell-update">
+// Uygulama paketinde yeni sürüm denetimi (sk-boot'un devamı): açılıştan sonra boşta /version sorulur; yayın değiştiyse sayfa
+// indirilip saklanır. Henüz ekrana dokunulmadıysa hemen, dokunulduysa uygulamaya dönüşte ya da sonraki açılışta geçilir.
+(function(){
+  const S=window.SKShell,home=()=>!sheetOpen&&!drawerOpen,idle=f=>typeof requestIdleCallback==='function'?requestIdleCallback(f,{timeout:4000}):setTimeout(f,300);let used=false,ready=false,away=0,asked=0;
+  for(const t of ['touchstart','mousedown','keydown'])addEventListener(t,()=>{used=true},{capture:true,passive:true,once:true});
+  const again=()=>{if(/^(file|https?):$/.test(location.protocol))location.reload()};
+  addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){away=Date.now();return}const gone=away?Date.now()-away:0;if(!home())return;if(ready&&gone>20e3||!S&&gone>36e5&&location.protocol==='https:')again();else if(S&&Date.now()-asked>15*60e3)check()});
+  async function check(){
+    if(!S)return;asked=Date.now();
+    try{
+      const get=(u,ms)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(S.W+u,{cache:'no-store',signal:c.signal}).finally(()=>clearTimeout(t))},v=await (await get('/version',8000)).json(),st=S.read(),sha=String(v&&v.sha||'');if(!sha||sha===st.sha&&!(st.fail>=2&&Date.now()-(st.at||0)>864e5))return; // açılamayan sürüm en erken bir gün sonra yeniden denenir
+      const r=await get('/',60e3);if(!r.ok)return;const html=await r.text();if(!S.good(html))return;
+      // Gömülü kopya canlıdaki sayfayla aynıysa saklanmaz; aynı sürüm yeniden açılmaz.
+      const code=d=>[...d.querySelectorAll('script,style')].map(e=>e.textContent.trim()).join('\u0001'),same=code(new DOMParser().parseFromString(html,'text/html'))===code(document);
+      if(same&&S.own){S.save({sha,same:1});return}
+      await S.db('readwrite',s=>s.put(html,'page'));if(!S.save({sha,at:Date.now()}))return;ready=!same;if(ready&&!used&&home())again();
+    }catch(_){/* ağ yok: eldeki sürüm sürer, sonraki açılışta yeniden bakılır */}
+  }
+  if(!S)return;const st=S.read();
+  if(st.fail&&!S.own&&typeof openMatch==='function'&&typeof openTeam==='function'&&typeof openLeague==='function'&&typeof translateTree==='function'){delete st.fail;S.save(st)} // saklanan sürüm sağlıklı açıldı
+  addEventListener('load',()=>setTimeout(()=>idle(check),1500));
+})();
 </script>
 <script id="sk-shell-sw">
 // Kalıcılık + hız (20 Ara): uygulama kabuğu hizmet çalışanıyla cihazda saklanır (sw.js: sürüm aynıysa ağdan inmez,

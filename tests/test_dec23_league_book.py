@@ -78,7 +78,7 @@ class LeagueBookTests(unittest.TestCase):
         self.assertEqual(r["chn"], [200, 1])                          # puan silme cezası olan lig işaretlenir
         # İngiltere Ulusal Lig: 267 biten maç, 24 takım; önceki sezonun maçları girmez; ilk 50 gol ve asist aynı sırada; goller ve maçlar toplamı tutar
         self.assertEqual(r["eng5"], [200, "ESPN", "ready", 267, 267, True, 24, ["goals", "assists"], True, True, True, True, True])
-        self.assertEqual(r["down"], [502, 200])                       # kaynak hatası boş liste diye saklanmaz; sonraki istek düzelir
+        self.assertEqual(r["down"], [200, 1, 0, 200, 0])              # oyuncu listesi alınamazsa ekran kapanmaz; yanıt eksik işaretlenir, kısa saklanır, sonraki istek düzelir
         self.assertEqual(r["cup"], [200, "ready", 0, None])           # kaynakta hiç olmayan yarışma boş döner, hata değil
 
     def test_source_outage_keeps_the_screen_working(self):
