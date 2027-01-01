@@ -37,6 +37,7 @@ const espnNow = e => {
 let W, T;
 globalThis.fetch = async url => {
   const u = new URL(String(url && url.url || url)); net.calls.push(u.hostname + u.pathname + u.search);
+  if (net.slow) await new Promise(r => setTimeout(r, net.slow));
   for (const d of net.down) if (u.hostname.includes(d)) return reply({ error: "x" }, 503);
   if (/espn\.com$/.test(u.hostname) && u.pathname.endsWith("/all/scoreboard")) return reply({ events: (fx.espn[u.searchParams.get("dates")] || []).map(espnNow) });
   if (u.hostname === "api.pitchapi.dev") {
@@ -161,6 +162,17 @@ setNow("2026-12-22T09:00:00Z");
 // 9) Web sitesi: aynı liste, kupa bölümünde kaynak ve tarih
 { setNow("2026-12-22T09:30:00Z"); T.MEM.clear(); const r = await W.fetch(new Request("https://skorhane.example/maclar/2026-12-22", { headers: { accept: "text/html", "user-agent": "Googlebot" } }), env, ctx), t = await r.text(); await settle();
   out.site = { status: r.status, cup: /Türkiye Kupası/.test(t), team: /Ümraniyespor/.test(t), credit: /Kaynak: [^<]*Wikipedia: 2026–27 Turkish Cup \(CC BY-SA 4\.0\) · okunma tarihi 22 Aralık/.test(t.replace(/<\/?a[^>]*>/g, "")), bad: /undefined|NaN|\[object/.test(t) }; }
+// 1 Ocak 2027: ileri tarihli maçın saati kaynakta boşken o gün hiç açılmıyordu (RangeError) ve kilit bütün günleri 20 sn kapatıyordu.
+{ sleepObjects(); setNow("2027-01-01T17:00:00Z"); net.live = false; const D = "2027-01-24", lv = fx.pitch["2026-12-22"].concat(fx.pitch["2026-12-20"]).slice(0, 3); fx.pitch[D] = [[lv[0][0], "m_bos", null, "Saatsiz A", "Saatsiz B", null, null, "NS", "t_x1", "t_x2"], [lv[1][0], "m_gun", D, "Günlü A", "Günlü B", null, null, "NS", "t_x3", "t_x4"], [lv[2][0], "m_tam", D + "T15:30:00Z", "Saatli A", "Saatli B", null, null, "NS", "t_x5", "t_x6"]];
+  const r = await day(D), l = (r.j && r.j.response || []).map(m => [m.fixture.id, m.fixture.status.short, m.fixture.date.slice(0, 16)]); await settle(); out.noClock = { status: r.status, rows: l.sort() };
+  T.BD_GUARD.days.set("2027-01-23", Date.now() + 20e3); const bad = await day("2027-01-23"), good = await day("2027-01-25"); T.BD_GUARD.days.clear(); await settle(); out.guard = [bad.status, good.status, T.BD_GUARD.until > Date.now()];
+  // Uzak gün: eldeki liste ağ beklenmeden verilir, kaynaklar arkada okunur, sonraki istek yeni listeyi görür
+  tick(12 * 36e5); T.MEM.clear(); fx.pitch[D] = fx.pitch[D].map(x => x[1] === "m_bos" ? [...x.slice(0, 2), D + "T17:00:00Z", ...x.slice(3)] : x); net.slow = 1500; const t0 = performance.now(), a = await day(D), ms = performance.now() - t0; await settle(); net.slow = 0; tick(6e3); T.MEM.clear(); const b = await day(D), st = x => x.j.response.find(m => m.fixture.id === "p:m_bos").fixture.status.short; out.behind = { quick: ms < 700, old: st(a), cc: a.cc, fresh: st(b) };
+  // Saati üç saatten çok geçtiği hâlde hiçbir kaynağın sonuç vermediği maç "bekleniyor" işareti alır
+  const e = structuredClone(Object.values(fx.espn).flat().find(x => !x.status.type.completed) || Object.values(fx.espn).flat()[0]); e.id = "990001"; e.date = "2027-01-01T01:00Z"; e.status = { displayClock: "0'", type: { name: "STATUS_SCHEDULED", state: "pre", completed: false } }; fx.espn["20261231"] = [e]; fx.espn["20270101"] = [{ ...structuredClone(e), id: "990002", date: "2027-01-02T10:00Z" }]; setNow("2027-01-02T05:00:00Z"); T.MEM.clear();
+  const p = (await day("2027-01-01")).j.response, q = (await day("2027-01-02")).j.response; await settle(); out.late = [p.filter(m => /990001/.test(m.fixture.id)).map(m => [m.fixture.status.short, !!m.fixture.pending]), q.filter(m => /990002/.test(m.fixture.id)).map(m => [m.fixture.status.short, !!m.fixture.pending])];
+  // Uzak günler sırayla hazırlanır: 20 dakikada bir gün, 12 saatte hepsi
+  const far = new Set(), ask = ns.get; ns.get = id => { const o = ask(id); return { fetch: async (r, init) => { const q = init && init.body && String(init.body).startsWith("{") ? JSON.parse(init.body) : {}; if (q.op === "touch" && Math.abs(Date.parse(q.date) - Date.parse("2027-01-02")) > 6.5 * 864e5) far.add(q.date); return q.op === "touch" ? new Response("{}") : new Response("{}"); } }; }; for (let k = 0; k < 720; k++) { await T.boardPump(env, Date.parse("2027-01-02T00:00:00Z") + k * 60e3).catch(() => {}); } ns.get = ask; out.far = [far.size, [...far].sort()[0], [...far].sort().pop()]; }
 await settle();
 console.log(JSON.stringify(out));
 process.exit(0);

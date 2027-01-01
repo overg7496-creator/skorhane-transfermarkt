@@ -182,7 +182,8 @@ function recentSeasonYears(count = 20) {
 const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
 // Uzun listeden kısa önbellek anahtarı (iki bağımsız 32 bit karma).
 const textHash = s => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) + c | 0; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
-const istDay = (iso) => new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 10);
+// Saati bilinmeyen kayıt "" verir: tek bozuk tarih bütün günün listesini düşürmez (1 Ocak: 17–31 Ocak günleri bu yüzden açılmıyordu).
+const istDay = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 3 * 3600e3).toISOString().slice(0, 10) : ""; };
 const digits = (s) => String(s == null ? "" : s).replace(/[^0-9+]/g, "");
 
 // ---------- Bellek önbelleği ----------
@@ -19031,9 +19032,11 @@ function bdEspnRow(ev) {
   return m;
 }
 // PitchAPI: 77 ligin günlük listesi. Lig kimliği → uygulama kodu eşlemesi katalogdan bir kez çıkarılır (24 saat).
-function bdPitchRow(x, lg) {
-  const [code, name, cross] = lg, d = new Date(x.time_utc || x.date || 0), y = d.getUTCFullYear(), m = pitchAppFixture(x, code, name, cross && d.getUTCMonth() < 6 ? y - 1 : y);
+function bdPitchRow(x, lg, day = "") {
+  const [code, name, cross] = lg, iso = String(x.time_utc || x.date || ""), timed = /\dT\d\d:\d\d/.test(iso) && Number.isFinite(Date.parse(iso)), on = timed ? "" : (/^\d{4}-\d\d-\d\d/.exec(iso) || [day])[0];
+  const d = new Date(timed ? iso : on ? on + "T12:00:00Z" : 0), y = d.getUTCFullYear(), m = pitchAppFixture(x, code, name, cross && d.getUTCMonth() < 6 ? y - 1 : y);
   delete m.events; delete m.lineups; delete m.statistics;
+  if (on) { m.fixture.date = on + "T12:00:00Z"; if (bdStage(m.fixture.status.short) === 0) m.fixture.status.short = "TBD"; } // gün belli, saat henüz açıklanmadı: saat uydurulmaz
   if (m.fixture.status.short === "1H") m.fixture.status.short = "LIVE"; // liste yalnız "başladı" der; devre ve dakika canlı uçtan gelir
   if (bdStage(m.fixture.status.short) < 1) m.goals = { home: null, away: null };
   return m;
@@ -19103,7 +19106,7 @@ function bdFuse(g, keys, src, now) {
   m.goals = { home: cur.h, away: cur.a };
   const pen = cur.pen || others.map(k => view(k).pen).find(Boolean); if (pen && /^(PEN|P)$/.test(short)) m.score = { penalty: pen }; else delete m.score;
   if (cur.old && (bdStage(short) === 2 || bdStage(short) === 0 && age > 5)) Object.assign(m.fixture, { dataStale: true, staleSince: new Date(src[cur.k].at || now).toISOString(), staleReason: "provider" });
-  if (bdStage(short) !== 0 || short === "TBD") delete m.fixture.pending; else if (others.length && age > 5 && !["e", "p"].includes(keys[0])) m.fixture.pending = true;
+  if (bdStage(short) !== 0 || short === "TBD") delete m.fixture.pending; else if (others.length && age > 5 && !["e", "p"].includes(keys[0]) || age > 180) m.fixture.pending = true; // üç saat geçtiği hâlde kaynak hâlâ "başlamadı" diyorsa sonuç bekleniyordur
   for (const k of others) {
     const { r, swap } = g.by[k];
     for (const [x, y] of [["home", swap ? "away" : "home"], ["away", swap ? "home" : "away"]]) if (!m.teams[x].logo && r.teams[y].logo) m.teams[x].logo = r.teams[y].logo;
@@ -19165,7 +19168,7 @@ function bdBoard(hub, date, keep) {
     bd = { date, keep, src: {}, pub: null, at: 0, job: null, live: new Map(), logos: null, saved: {}, diag: null }; all.set(date, bd); if (all.size > 4) all.delete(all.keys().next().value);
     if (keep) for (const [k, name] of [["pub", "pub"], ["logos", "logos"], ...["e0", "e1", "p0", "p1", "s"].map(x => [x, "src:" + x])]) {
       const c = hubCacheGet(hub, name); if (!c) continue;
-      if (k === "pub") { bd.pub = c.body; applyFinalGuard(bd.pub.map(m => ({ ...m, fixture: { ...m.fixture } }))); } else if (k === "logos") bd.logos = c.body; else bd.src[k] = { ...c.body, job: null };
+      if (k === "pub") { bd.pub = c.body; bd.pubAt = c.updatedAt || 0; applyFinalGuard(bd.pub.map(m => ({ ...m, fixture: { ...m.fixture } }))); } else if (k === "logos") bd.logos = c.body; else bd.src[k] = { ...c.body, job: null };
     }
   }
   return bd;
@@ -19189,7 +19192,7 @@ async function bdPitchLeagues(hub, env) {
 function bdSources(hub, env, bd) {
   const date = bd.date, prev = addDays(date, -1), today = bdIst(), mine = rows => rows.filter(r => istDay(r.fixture.date) === date), far = date > addDays(today, 1);
   const espn = day => ({ k: "e", load: async () => { const j = await scoreboardFetch("all", day.replace(/-/g, "") + "&limit=1000", { left: 2, pending: 0 }); return (j.events || []).map(e => { try { return bdEspnRow(e); } catch (_) { return null; } }).filter(m => m && Math.abs(Date.parse(m.fixture.date) - Date.parse(date + "T09:00:00Z")) < 48 * 36e5); }, ttl: (rows, now) => quotaTtl("espn", far ? 1800 : bdTtl(mine(rows), now)) });
-  const pitch = day => ({ k: "p", load: async () => { const lg = await bdPitchLeagues(hub, env); return pitchUnwrapList(await pitchApiJSON(env, "/v1/date/" + day + "?status=all"), ["matches"]).filter(x => x && x.league && lg[x.league.id]).map(x => bdPitchRow(x, lg[x.league.id])); },
+  const pitch = day => ({ k: "p", load: async () => { const lg = await bdPitchLeagues(hub, env); return pitchUnwrapList(await pitchApiJSON(env, "/v1/date/" + day + "?status=all"), ["matches"]).filter(x => x && x.league && lg[x.league.id]).map(x => bdPitchRow(x, lg[x.league.id], day)); },
     ttl: (rows, now) => { let t = date < today ? 21600 : 600; for (const m of mine(rows)) { const q = bdStage(m.fixture.status.short), d = (Date.parse(m.fixture.date) - now) / 1000; if (q === 2 && d > -5 * 3600 || q === 0 && d <= 120 && d > -4 * 3600) t = Math.min(t, bd.pub && bd.pub.some(r => r.pitchId === m.pitchId && String(r.fixture.id).startsWith("p:")) ? 45 : 75); else if (q === 0 && d > 120) t = Math.min(t, Math.max(30, d - 90)); } return quotaTtl("pitchapi", far ? 3600 : t); } });
   return { e0: espn(prev), e1: espn(date), p0: pitch(prev), p1: pitch(date),
     s: { k: "s", load: async () => JSON.parse((await boardAsk(env, BD_SRC, { op: "plain", date }, 6000)).text), ttl: rows => far ? 3600 : rows.some(x => x.c && !x.sc && !x.st && istDay(x.t) === date && Date.parse(x.t) < Date.now()) ? 90 : 300 } };
@@ -19237,6 +19240,8 @@ async function bdBuild(hub, env, date, keep) {
       .catch(e => { cur.fails++; cur.err = monSafeText(e && e.message || e, 120); cur.next = Date.now() + Math.min(300e3, 8000 * 2 ** Math.min(5, cur.fails - 1)); }).finally(() => { cur.job = null; });
     hub.ctx.waitUntil(cur.job); jobs.push(cur.job);
   }
+  // Dün, bugün ve yarın dışındaki günün bir günden yeni listesi hemen verilir; kaynaklar arkada okunur, sonraki istek yenisini görür.
+  bd.behind = false; if (jobs.length && bd.pub && Math.abs(Date.parse(date) - Date.parse(bdIst())) > 864e5 && t0 - (bd.at || bd.pubAt || 0) < 1.5 * 864e5) { bd.behind = true; return bd; }
   // Elde hazır liste varsa yavaş kaynak en çok 2,5 sn beklenir (kalanı arkada tamamlanır, sonraki istekte görünür); ilk açılışta 7 sn.
   if (jobs.length) { let t; await Promise.race([Promise.all(jobs), new Promise(r => { t = setTimeout(r, bd.pub ? 2500 : 7000); })]); clearTimeout(t); }
   const now = Date.now(); if (bd.pub && !bd.dirty && now - bd.at < 15e3) return bd;
@@ -19255,7 +19260,7 @@ async function bdBuild(hub, env, date, keep) {
   return bd;
 }
 function bdAnswer(bd) {
-  const now = Date.now(), rows = bd.pub || [], ttl = bd.incomplete ? 8 : Math.max(5, Math.min(600, xiWanted(rows, now).length ? 45 : 600, bdTtl(rows, now))); // kadrosu beklenen maç varken liste en çok 45 sn paylaşılır
+  const now = Date.now(), rows = bd.pub || [], ttl = bd.incomplete ? 8 : bd.behind ? 5 : Math.max(5, Math.min(600, xiWanted(rows, now).length ? 45 : 600, bdTtl(rows, now))); // kadrosu beklenen maç varken liste en çok 45 sn paylaşılır
   const src = Object.fromEntries(Object.entries(bd.src).map(([k, s]) => [k, { n: s.rows ? s.rows.length : null, at: s.at ? new Date(s.at).toISOString() : null, ...(s.fails ? { fails: s.fails } : {}) }]));
   return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + OpenLigaDB + Wikipedia", board: 1, date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src }) };
 }
@@ -19360,17 +19365,20 @@ async function boardAsk(env, name, q, timeoutMs = 12e3) {
     return hubUnframe(await r.text());
   } finally { skTimeoutEnd(limit); } })();
   monMerge(meta.stats || []); liveAdopt(meta.live); hubSpent(meta.ms);
-  if (meta.error) throw new Error(meta.error);
+  if (meta.error) throw Object.assign(new Error(meta.error), { inside: true });
   return { ...meta, text: rest };
 }
 // Dakikalık hazırlık: yavaş kaynaklardan bir adım + bugünün listesi + sırayla komşu günler (kullanıcı açmadan önce hazır olur).
 const BD_TURN = [1, -1, 1, 2, 1, -1, 3, 1, -1, 4, 1, 2, -1, 5, 1, -2, 6, 1, -1, 3];
+// Tarih şeridindeki uzak günler (3–14 gün önce, 7–30 gün sonra) 20 dakikada bir, biri hazırlanır: her gün 12 saatte bir tazelenir.
+const BD_FAR = [...Array.from({ length: 24 }, (_, i) => i + 7), ...Array.from({ length: 12 }, (_, i) => -3 - i)];
 async function boardPump(env, at = Date.now()) {
   // Gece yarısına yakın, yarının ilk maçlarının kadrosu da izlenir: yarının listesi her dakika yoklanır.
   const today = bdIst(at), next = bdIst(at + XI_BEFORE), other = next !== today ? next : addDays(today, BD_TURN[Math.floor(at / 60e3) % BD_TURN.length]), log = [], boards = [];
   const ask = async (n, q, ms = 25e3) => { try { const { text, stats, live, xi, ...m } = await boardAsk(env, n, q, ms); log.push([n, m]); if (n === AR_OBJ) AR_IDLE.until = m.next > at ? Math.min(m.next, at + 30 * 60e3) : 0; if (n === RF_OBJ) RF_IDLE.until = m.next > at ? Math.min(m.next, at + 30 * 60e3) : 0; if (n === PL_OBJ) PL_IDLE.until = m.next > at ? Math.min(m.next, at + 30 * 60e3) : 0; if (xi && xi.length) boards.push({ date: q.date, xi }); } catch (e) { log.push([n, "hata " + monSafeText(e && e.message || e, 120)]); } };
   // Kadro yoklaması yalnız iki günün listesini bekler; basketbol, arşiv ve yavaş kaynak adımları (en çok 25 sn) onu geciktirmez.
-  const lineups = async () => { await Promise.all([ask(BD_PREFIX + today, { op: "touch", date: today }), ask(BD_PREFIX + other, { op: "touch", date: other })]); if (boards.length) try { log.push([XI_OBJ, await xiPump(env, at, boards)]); } catch (e) { monRecord("lineup", 0, false, XI_OBJ, e); log.push([XI_OBJ, "hata " + monSafeText(e && e.message || e, 120)]); } };
+  const lineups = async () => { await Promise.all([ask(BD_PREFIX + today, { op: "touch", date: today }), ask(BD_PREFIX + other, { op: "touch", date: other })]);
+    const turn = Math.floor(at / 60e3); if (turn % 20 === 13) { const d = addDays(today, BD_FAR[Math.floor(turn / 20) % BD_FAR.length]); await ask(BD_PREFIX + d, { op: "touch", date: d }); } if (boards.length) try { log.push([XI_OBJ, await xiPump(env, at, boards)]); } catch (e) { monRecord("lineup", 0, false, XI_OBJ, e); log.push([XI_OBJ, "hata " + monSafeText(e && e.message || e, 120)]); } };
   await Promise.all([lineups(), ask(BB_OBJ, { op: "step" }), ...(at < AR_IDLE.until ? [] : [ask(AR_OBJ, { op: "step" }, 40e3)]), ask(BD_SRC, { op: "step" }), ...(at < RF_IDLE.until ? [] : [ask(RF_OBJ, { op: "step" }, 30e3)]), ...(at < PL_IDLE.until ? [] : [ask(PL_OBJ, { op: "step" }, 50e3)])]);
   return log;
 }
@@ -19389,14 +19397,15 @@ async function boardMatch(env, id) {
   return m;
 }
 // Merkez yanıt vermezse bu isolate 20 sn yeniden denemez; eldeki son liste varsa "bayat" olarak (paylaşılmadan) verilir.
-const BD_GUARD = { until: 0, error: "" };
+// Nesnenin kendi içindeki hata (o günün verisi) yalnız o günü bekletir; ulaşılamayan merkez bütün günleri.
+const BD_GUARD = { until: 0, error: "", days: new Map() };
 async function boardList(env, date) {
   const key = "board:" + date, now = Date.now(), hit = MEM.get(key); if (hit && now - hit.at < hit.ttl) return { body: hit.body, state: "HIT", left: hit.ttl - (now - hit.at) };
-  const old = () => hit ? { body: hit.body, state: "STALE", left: 0 } : null; if (BD_GUARD.until > now || !(env && env.SK_HUB)) return old();
+  const old = () => hit ? { body: hit.body, state: "STALE", left: 0 } : null; if (BD_GUARD.until > now || (BD_GUARD.days.get(date) || 0) > now || !(env && env.SK_HUB)) return old();
   // Nesne içinde aynı günü isteyenler tek çağrıyı bekler (Worker'da istekler birbirinin sözünü bekleyemez).
   const jobs = env.__hub && (env.__hub.bdJobs || (env.__hub.bdJobs = new Map())); let job = jobs && jobs.get(date);
   if (!job) { job = boardAsk(env, bdName4(date), { op: "list", date }, 9500).then(r => { const body = { text: r.text, rows: null }, ttl = Math.max(1, Number(r.ttl) || 7) * 1000; MEM.set(key, { body, at: Date.now(), ttl }); return { body, state: "MISS", left: ttl }; }).finally(() => { if (jobs) jobs.delete(date); }); if (jobs) jobs.set(date, job); }
-  try { return await job; } catch (e) { BD_GUARD.until = Date.now() + 20e3; BD_GUARD.error = monSafeText(e && e.message || e, 160); return old(); }
+  try { return await job; } catch (e) { const t = Date.now() + 20e3; if (e && e.inside) { if (BD_GUARD.days.size > 60) BD_GUARD.days.clear(); BD_GUARD.days.set(date, t); } else BD_GUARD.until = t; BD_GUARD.error = monSafeText(e && e.message || e, 160); return old(); }
 }
 async function boardFixtures(env, date, part, size, credit) {
   const all = part === "all", extra = part === "s", n = Number(part), len = size === FIXTURE_SMALL_PART ? FIXTURE_SMALL_PART : PART_SIZE, parts = Math.ceil(LEAGUES.length / len);
