@@ -56,6 +56,7 @@ class HomePolishTests(unittest.TestCase):
             self.assertEqual(re.findall(r"\w*[çğışöüÇĞİŞÖÜ]\w*|\b(?:maç|lig|yok|ve|ara|biten|takip)\b", text), [], key)
             self.assertIn("SkorHane", r[key])  # marka adı çevrilmez
         self.assertIn("FA Cup", r["all"])
+        self.assertEqual(r["days"], [])
         self.assertIn("No matches for “zzq”.", r["search"])
 
 

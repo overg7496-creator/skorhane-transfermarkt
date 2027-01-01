@@ -16719,6 +16719,7 @@ header .top .top-ailogo{font-size:13.5px!important;font-weight:700!important;let
 @media (min-width:760px){.subhead .dates{--n:9}}
 .subhead .dates .d{flex:0 0 calc((100% - (var(--n) - 1)*var(--g))/var(--n))!important;min-width:0!important;box-sizing:border-box;padding:7px 2px!important;border-radius:12px!important;scroll-snap-align:start;white-space:nowrap;font-variant-numeric:tabular-nums;transition:background .15s,border-color .15s}
 .subhead .dates .d small{font-size:10.5px!important;letter-spacing:.05em}
+html[lang="en"] .subhead .dates .d small{font-size:11px!important;letter-spacing:0;text-transform:none!important}
 .subhead .dates .d.today:not(.on) small{color:var(--pro-brand)!important}
 .subhead .dates .d.on{background:var(--pro-surface)!important;border-color:var(--pro-brand)!important}
 /* Sekmeler: altısı da 360 px'e sığar */
