@@ -106,13 +106,10 @@ class BasketballAndSearchUiTests(unittest.TestCase):
 
     def test_search_all_basketball_and_recent(self):
         r = self.r["w360"]
-        self.assertEqual(r["defaultType"], "all")
-        self.assertTrue(r["chipsOneRow"])
-        self.assertEqual(r["allSections"], ["FUTBOLCULAR", "TAKIMLAR"])
-        # Madde 3 (21 Ara): yeni kart düzeni (baş harf, ad, tür etiketi, takım, ülke · doğum yılı).
-        self.assertEqual(r["bbRows"], ["JS John Smith Basketbolcu Galatasaray Basketbol ABD · 1995 doğumlu"])
+        self.assertEqual(r["defaultType"], "basketball")  # basketbol kipinde arama doğrudan basketbolcuda açılır
+        self.assertEqual(r["bbRows"], ["JS John Smith Galatasaray Basketbol · ABD · 1995 doğumlu"])
         self.assertEqual(r["searchCall"], "/bb-player?qid=Q200")
-        self.assertEqual(r["recent"], ["John Smith Basketbolcu"])
+        self.assertEqual(r["recent"], ["JS John Smith Galatasaray Basketbol"])
         self.assertTrue(r["recentCleared"])
 
 
@@ -765,14 +762,9 @@ class PitchMatchPayloadTests(unittest.TestCase):
 class SearchUiAndTimingTests(unittest.TestCase):
     """19 Ara: arama çubuğunda tek temizle düğmesi (44 px), "Tümü" başlığı tekrarlanmaz; Worker sağlayıcı süresi döner."""
 
-    def test_search_bar_in_chromium(self):
-        r = node_json("search_ui.js", HTML)
-        self.assertEqual(r["chromium"], {"title": "Arama", "head": "Tümünde Ara", "clearVisible": True,
-                                         "clearW": 44, "clearH": 44, "errors": 0})
-
     def test_native_cancel_hidden_and_timings_returned(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("#shBody .ps2-bar #psq::-webkit-search-cancel-button,#shBody .ps2-bar #psq::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}", html)
+        self.assertIn("#shBody .pg .sx-box input::-webkit-search-cancel-button{display:none}", html)  # tarayıcının yerleşik ✕ düğmesi kendi temizle düğmemizle çiftleşmez
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn("return { items, sources: st, timings, raw, type, partial, allFailed: ", src)
         self.assertIn("timings:{player:pl.timings||{},team:tm.timings||{},league:lg.timings||{},coach:co.timings||{}}", src)

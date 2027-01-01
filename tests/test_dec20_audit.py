@@ -150,9 +150,9 @@ class PersistSearchUiTests(unittest.TestCase):
 
     def test_all_search_shows_turkish_coach_and_referee_rows(self):
         joined = " ".join(self.r["search"])
-        # Madde 3 (21 Ara): yeni kart düzeni; Wikipedia açıklaması Türkçe ülke · doğum yılı olarak kalır.
-        self.assertIn("Okan Buruk Teknik Direktör Türkiye · 1973 doğumlu", joined)
-        self.assertIn("Cüneyt Çakır Hakem Türkiye 1976 doğumlu", joined)
+        # Wikipedia açıklaması Türkçe ülke · doğum yılı olarak yazılır (yeni arama ekranı, 2 Oca).
+        self.assertIn("Okan Buruk Teknik direktör Türkiye · 1973 doğumlu", joined)
+        self.assertIn("Cüneyt Çakır Türkiye · 1976 doğumlu", joined)
         self.assertNotIn("football manager", joined)
 
 

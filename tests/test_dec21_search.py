@@ -1,67 +1,13 @@
-"""Madde 3 (21 Aralık 2026): arama ekranı yeniden tasarımı ve arama kalitesi.
-Tarayıcı testi masaüstü Chromium'da 360/390/412/430 px (gerçek Android cihaz testi değildir); ağ yoktur, görseller bilerek
-yüklenemez ki baş harfli yer tutucunun kırık görsel yerine çıktığı doğrulansın."""
+"""Madde 3 (21 Aralık 2026): arşiv aramasının sıralama kuralları. Ekranın testi: test_jan02_search."""
 import re
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
 
-from tests.test_8_issues import node_json
-
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / "public" / "index.html"
 WORKER = ROOT / "SkorHane-Worker.js"
-
-
-@unittest.skipUnless(shutil.which("node"), "node gerekli")
-class SearchScreenBrowserTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.rows = node_json("search_m3.js", HTML)
-
-    def test_layout_all_widths_and_themes(self):
-        self.assertEqual(len(self.rows), 8)
-        for r in self.rows:
-            with self.subTest(w=r["w"], theme=r["theme"]):
-                self.assertEqual(r["errors"], [])
-                self.assertTrue(r["tabsOneRow"])
-                self.assertTrue(r["tabsScroll"])
-                self.assertGreaterEqual(r["tabMinH"], 40)
-                self.assertFalse(r["overflow"])
-                self.assertEqual(r["brokenVisible"], 0)
-                self.assertTrue(r["keyboard"]["barVisible"])
-                self.assertTrue(r["keyboard"]["barAfterScroll"], "klavye açıkken kaydırınca arama çubuğu üstte kalmalı")
-                self.assertFalse(r["keyboard"]["overflow"])
-                for t, cards in r["cards"].items():
-                    for c in cards:
-                        self.assertTrue(c["inView"], (t, c))
-                        self.assertGreaterEqual(c["picW"], 52)
-
-    def test_cards_content(self):
-        c = self.rows[0]["cards"]
-        self.assertEqual([x["badge"] for x in c["player"]], ["Futbolcu", "Futbolcu"])
-        self.assertEqual(c["player"][0]["l1"], "Real Madrid · Orta Saha")
-        self.assertEqual(c["player"][0]["ini"], "AG")
-        self.assertEqual(c["player"][1]["l1"], "Kulüpsüz · Forvet")     # "_Free Agent Soccer" ham metni görünmez
-        self.assertEqual((c["team"][0]["name"], c["team"][0]["l1"], c["team"][0]["l2"]), ("Fenerbahçe", "Süper Lig", "Türkiye"))
-        self.assertEqual(c["team"][0]["round"], "14px")                  # logo kare, kişi yuvarlak
-        self.assertEqual(c["player"][0]["round"], "50%")
-        self.assertEqual((c["league"][0]["badge"], c["league"][0]["l1"]), ("Lig", "İngiltere"))
-        self.assertEqual((c["coach"][0]["badge"], c["coach"][0]["l1"]), ("Teknik Direktör", "İtalya · 1959 doğumlu"))
-        self.assertEqual((c["referee"][0]["badge"], c["referee"][0]["l1"]), ("Hakem", "Türkiye"))
-        self.assertEqual((c["basketball"][0]["badge"], c["basketball"][0]["l1"]), ("Basketbolcu", "Houston Rockets"))
-
-    def test_showcase_states(self):
-        r = self.rows[0]
-        self.assertEqual(r["allShelves"], 5)
-        self.assertGreaterEqual(r["showcaseCards"], 40)
-        self.assertEqual(r["popular"], 10)
-        self.assertEqual(r["allSections"], ["FUTBOLCULAR", "TAKIMLAR", "LİGLER", "TEKNİK DİREKTÖRLER", "HAKEMLER"])
-        self.assertEqual(r["skeleton"], 5)
-        self.assertIn("için futbolcu bulunamadı", r["empty"])
-        self.assertEqual(r["err"], "Arama şu anda tamamlanamadı.")
-        self.assertTrue(r["retry"])
 
 
 class SearchQualityWorkerTests(unittest.TestCase):
@@ -99,7 +45,7 @@ console.log(JSON.stringify({pl:f('premier league').map(x=>x.code),cl:f('champion
         self.assertIn('wdSearchIds([q], "P106=" + WD_BB_PLAYER, 12, "incoming_links_desc")', s)
         self.assertIn('...(sort ? { srsort: sort } : {})', s)
         self.assertIn('if (pv) kept.sort((a, b) => views(b) - views(a) || (a.index || 0) - (b.index || 0));', s)
-        self.assertIn('res = await cached("q25:" + (fast', s)   # eski sıralamalı sonuçlar ortak önbellekte kalmasın
+        self.assertIn('res = await cached("q26:" + (fast', s)   # eski sıralamalı sonuçlar ortak önbellekte kalmasın
 
 
 if __name__ == "__main__":

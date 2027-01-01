@@ -43,9 +43,9 @@ const shot=process.argv[3]||'';
       const box=document.createElement('div');box.innerHTML='<div class="ds">'+lgList([ms[1],ms[3],ms[4]],{})+'</div>';document.body.appendChild(box);
       r.leagueRow=[...box.querySelectorAll('.ds-day,.ds-m')].map(x=>x.innerText.replace(/\s+/g,' ').trim());box.remove();
       // Arama ekranı maç satırı: başka günün maçında gün de yazılır
-      showSheet();cur={kind:'search',type:'match',q:'bes',items:[ms[1],ms[0]],fastItems:null,partial:false};if(typeof renderSearch==='function')renderSearch();await wait(40);
-      r.searchTimes=[...document.querySelectorAll('#shBody .ps2-match-time')].map(x=>x.innerText.replace(/\s+/g,' ').trim());
-      r.searchOverflow=[...document.querySelectorAll('#shBody .ps2-match')].some(x=>x.scrollWidth>x.clientWidth+1);hideSheet();
+      const eski=state.data;state.data=[ms[1],ms[0]];openSearch('match');await wait(40);
+      r.searchTimes=[...document.querySelectorAll('#shBody .sx-m em')].map(x=>x.innerText.replace(/\s+/g,' ').trim());
+      r.searchOverflow=[...document.querySelectorAll('#shBody .sx-m')].some(x=>x.scrollWidth>x.clientWidth+1);hideSheet();state.data=eski;
       return r;});
     if(shot&&width===360){await pg.evaluate(()=>{const m=state.data[1];openMatch(m.fixture.id,m,'ozet');cur.fromCacheOnly=false;renderMatch();});await pg.waitForTimeout(100);await pg.screenshot({path:shot+'/m9-header-360.png'});
       await pg.evaluate(()=>{hideSheet();render();});await pg.waitForTimeout(100);await pg.screenshot({path:shot+'/m9-list-360.png'});}

@@ -55,7 +55,7 @@ class KickoffLabelTests(unittest.TestCase):
             row = r["leagueRow"]
             self.assertEqual((row[0], row[2]), ("Yarın", "Bugün"))
             self.assertTrue(row[1].startswith("21:45 ") and row[3].startswith("Ertelendi ") and row[5].startswith("— "), row)
-            self.assertEqual(r["searchTimes"], ["Yarın 21:45", "20:00"])
+            self.assertEqual(r["searchTimes"], ["20:00", "Yarın 21:45"])
             self.assertFalse(r["searchOverflow"])
             self.assertFalse(r["ovf"])
 
