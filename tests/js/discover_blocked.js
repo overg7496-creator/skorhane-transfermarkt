@@ -10,5 +10,5 @@ const {chromium}=require('playwright');
   await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();window.SKDISCOVER.open();});
   await pg.waitForTimeout(1500);
   const t=await pg.evaluate(()=>{const n=document.querySelector('.kd-blocked');return n?n.innerText:''});
-  console.log(JSON.stringify({errors,blocked:/Meta tarafından engelli/.test(t)&&/18 hesabın hepsini/.test(t),text:t.slice(0,200)}));await b.close();
+  console.log(JSON.stringify({errors,blocked:/Meta tarafından engelli/.test(t)&&/bütün hesapları aynı anda/.test(t),text:t.slice(0,200)}));await b.close();
 })();

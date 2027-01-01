@@ -24528,7 +24528,8 @@ const WORKER_DEF = {
         });
       } else if (p === "/ig-feed") {
         if (!env.IG_ACCESS_TOKEN || (!env.IG_USER_ID && !/^IG/.test(String(env.IG_ACCESS_TOKEN)))) return json({ error: "ig_not_configured", posts: [], failed: [] }, 200);
-        res = await cached("ig:feed:v2", async () => {
+        // Açılış beklemez (1 Oca ölçümü: kayıt soğukken 4,7 sn): son akış kalıcı kayıttan hemen verilir, yenisi arkada hazırlanır.
+        res = await cachedPersistSWR(env, "ig:feed:v3", async () => {
           // Görev 1 kök neden (canlı, 15 Ara): 18 hesabın hepsi aynı Meta hatasını ("API access blocked.") döndürüyor; sorun hesaplarda
           // değil, Instagram erişim anahtarında/uygulamasında. Artık: (1) önce tek hesap denenir; hata uygulama düzeyindeyse diğer 17 hesap
           // boşuna denenmez ve hata açıkça "ig_app_blocked" olarak bildirilir; (2) her hesabın son başarılı gönderileri 7 gün saklanır ve
@@ -24537,7 +24538,7 @@ const WORKER_DEF = {
           const one = async ([u, n]) => {
             try {
               const r = await cached("ig:acc:v2:" + u, async () => ({ body: await igFetchAccount(env, u), ttl: 600 }));
-              if (Array.isArray(r.body) && r.body.length) { try { await persistPut(env, lastKey(u), { posts: r.body, at: new Date().toISOString() }, 7 * 86400); } catch (_) {} }
+              if (r.state !== "HIT" && Array.isArray(r.body) && r.body.length) { try { await persistPut(env, lastKey(u), { posts: r.body, at: new Date().toISOString() }, 7 * 86400); } catch (_) {} }
               return { u, n, posts: r.body || [] };
             } catch (e) {
               let last = null; try { const st = await persistGet(env, lastKey(u)); last = st && st.body; } catch (_) {}
@@ -24563,7 +24564,7 @@ const WORKER_DEF = {
           const blocked = first.appLevel ? { reason: first.err, code: first.code } : null;
           // "error" alanı kullanılmaz: istemci api() hata alanı olan yanıtı hata sayıp açıklamayı hiç göstermiyordu (canlı doğrulamada görüldü).
           return { body: { posts: posts.slice(0, 160), failed, stale, blocked, status: blocked ? "ig_app_blocked" : "ok", updated: new Date().toISOString() }, ttl: blocked ? 900 : 300 };
-        });
+        }, 3 * 86400e3, b => !!(b && Array.isArray(b.posts) && b.posts.length));
       } else if (p === "/pitch-day-cards") {
         const date = (q.get("date") || "").trim();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Geçersiz tarih" }, 400);

@@ -216,7 +216,6 @@ details.raw{margin:14px 8px;color:var(--mut);font-size:12px}details.raw pre{whit
 .team-mx-filter button small{margin-left:6px;font-size:10px;color:var(--mut,#91a096);font-weight:600}
 .team-mx-filter button.on{background:#1f7a45;border-color:#2bc15f;color:#fff}.team-mx-filter button.on small{color:#d8f5e2}
 .lg-cup-badge{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.02em;margin-left:6px;padding:1px 6px;border-radius:8px;background:rgba(242,188,85,.16);color:#f2bc55;vertical-align:middle}.lg-cup>.lgh{border-left:3px solid #f2bc55}
-.kd-blocked{border:1px solid rgba(242,188,85,.45);background:rgba(242,188,85,.08);margin:10px 12px;line-height:1.45}
 /* Madde 11 (19 Ara): arama türleri tek satırda kaydırılabilir çipler; "Tümü" bölümleri; son aramalar; klavye açıkken sabit çubuk */
 .search-fill-grid{display:flex;flex-wrap:wrap;gap:6px}.search-fill-grid button{cursor:pointer}
 .iddaa-picker-source{border:1px solid var(--line,#2a3140);border-radius:12px;padding:8px 10px;margin:0 0 10px;display:flex;flex-direction:column;gap:2px}.iddaa-picker-source small{opacity:.75;font-size:11.5px;line-height:1.35}.iddaa-picker-tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.iddaa-picker-tabs .iddaa-picker-tab{flex:0 0 auto;white-space:nowrap}</style>
@@ -386,81 +385,132 @@ header{backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate
 .sg-pitch .tn{position:absolute;left:10px;font-style:normal;font-size:11px;font-weight:800;background:rgba(0,0,0,.45);color:#fff;padding:3px 9px;border-radius:99px}.sg-pitch .tn.a{bottom:8px}.sg-pitch .tn.b{top:8px}
 </style>
 <style id="sk-discover-css">
-#skDisc{position:fixed;inset:0;z-index:9000;background:#070d14;color:#e8eef5;display:flex;flex-direction:column}#skDisc[hidden]{display:none}
-.kd-top{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(7,13,20,.92);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.07)}
-.kd-top button.back{width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#101a26;color:#fff;font-size:18px}.kd-top b{font-size:18px;letter-spacing:.2px;flex:1}.kd-top .rf{width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#101a26;color:#fff;font-size:16px}
-.kd-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid rgba(255,255,255,.07)}.kd-tabs button{padding:12px;background:none;border:0;border-bottom:2px solid transparent;color:#8da0b3;font-weight:800;font-size:14px}.kd-tabs button.on{color:#fff;border-color:#fff}
-.kd-rail{display:flex;gap:12px;overflow-x:auto;padding:12px;scrollbar-width:none}.kd-rail::-webkit-scrollbar{display:none}
-.kd-ac{flex:0 0 64px;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;color:#c3cfdb;font-size:10.5px;font-weight:700}.kd-ac .ring{width:58px;height:58px;border-radius:50%;padding:2.5px;background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)}.kd-ac.on .ring{box-shadow:0 0 0 2px #fff}.kd-ac .ring>*{width:100%;height:100%;border-radius:50%;border:2px solid #070d14;object-fit:cover;background:#16212e;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff}.kd-ac span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kd-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:30px}
-.kd-card{border-bottom:1px solid rgba(255,255,255,.07);padding-bottom:10px;margin-bottom:6px}
-.kd-h{display:flex;align-items:center;gap:10px;padding:10px 12px}.kd-h .av{width:36px;height:36px;border-radius:50%;object-fit:cover;background:#16212e;display:grid;place-items:center;font-weight:900;flex:0 0 36px;color:#fff}.kd-h div{flex:1;min-width:0}.kd-h b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kd-h small{color:#8da0b3;font-size:11.5px}.kd-h a{color:#8da0b3;text-decoration:none;font-size:20px;padding:4px 8px}
-.kd-media{position:relative;background:#0c141d;aspect-ratio:1/1;overflow:hidden}.kd-media.reel{aspect-ratio:auto;width:100%;height:min(78vh,177.7vw)}.kd-media img,.kd-media video,.kd-media iframe{width:100%;height:100%;object-fit:cover;display:block;border:0}
-.kd-play{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(transparent 55%,rgba(0,0,0,.45));border:0;width:100%;color:#fff}.kd-play i{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid #fff;display:grid;place-items:center;font-style:normal;font-size:26px;padding-left:4px}
-.kd-badge{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:99px;padding:4px 9px;font-size:11px;font-weight:800}
-.kd-car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:1/1;scrollbar-width:none}.kd-car::-webkit-scrollbar{display:none}.kd-car>*{flex:0 0 100%;scroll-snap-align:center;position:relative;background:#0c141d}.kd-car img,.kd-car video{width:100%;height:100%;object-fit:cover}
-.kd-act{display:flex;gap:16px;padding:10px 12px 2px;color:#e8eef5;font-size:13.5px;font-weight:700}.kd-act span{display:flex;gap:5px;align-items:center}.kd-act a{margin-left:auto;color:#8da0b3;font-weight:700;text-decoration:none;font-size:12.5px}
-.kd-cap{padding:4px 12px;font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}.kd-cap b{margin-right:6px}.kd-cap.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.kd-more{background:none;border:0;color:#8da0b3;padding:0 12px;font-size:13px}
-.kd-empty{padding:40px 22px;text-align:center;color:#9fb0c1;line-height:1.55}.kd-empty b{display:block;color:#fff;font-size:16px;margin-bottom:6px}
-.kd-note{margin:12px;padding:10px 12px;border-radius:12px;background:rgba(245,197,66,.1);border:1px solid rgba(245,197,66,.3);color:#f5d98a;font-size:12px;line-height:1.45}
-</style>
-<style id="sk-reels-css">
-.kd-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px}.kd-g{position:relative;aspect-ratio:9/16;border:0;padding:0;background:#0c141d;overflow:hidden}.kd-g img{width:100%;height:100%;object-fit:cover;display:block}
-.kd-gp{position:absolute;left:6px;bottom:22px;color:#fff;font-size:11.5px;font-weight:800;text-shadow:0 1px 3px #000}.kd-ga{position:absolute;left:6px;right:6px;bottom:6px;color:#fff;font-size:10.5px;font-weight:700;text-shadow:0 1px 3px #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.kd-g:after{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.65))}.kd-gp,.kd-ga{z-index:1}
-.rvw{position:fixed;inset:0;z-index:9100;background:#000}.rvw-scroll{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}.rvw-scroll::-webkit-scrollbar{display:none}
-.rvw-s{position:relative;height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;background:#000;overflow:hidden}.rvw-m{position:absolute;inset:0}.rvw-m img,.rvw-m video,.rvw-m iframe{width:100%;height:100%;object-fit:cover;border:0;display:block;background:#000}
-.rvw-x{position:absolute;left:12px;top:max(12px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:20px}
-.rvw-ov{position:absolute;left:0;right:0;bottom:0;padding:60px 14px max(22px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.72));pointer-events:none;z-index:3}
-.rvw-info{flex:1;min-width:0;color:#fff}.rvw-who{display:flex;align-items:center;gap:9px;margin-bottom:8px}.rvw-who .av{width:34px;height:34px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#16212e;font-weight:900}.rvw-who b{font-size:14px}.rvw-who small{color:#cbd5e1;font-size:11.5px}
-.rvw-cap{font-size:13.5px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;pointer-events:auto;white-space:pre-wrap;word-break:break-word}.rvw-cap.open{-webkit-line-clamp:12;max-height:40vh;overflow-y:auto}
-.rvw-side{display:flex;flex-direction:column;align-items:center;gap:16px;color:#fff;font-size:22px;pointer-events:auto}.rvw-side span{display:flex;flex-direction:column;align-items:center}.rvw-side small{font-size:11.5px;font-weight:800}.rvw-side a{color:#fff;text-decoration:none;font-size:24px}
-.rvw-snd{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:18px}
-</style>
-<style id="sk-kd-fit">
-.kd-media{aspect-ratio:auto!important;min-height:56vw;max-height:none;display:flex;align-items:center;justify-content:center;background:#0c141d}
-.kd-media>img,.kd-media>video{width:100%;height:auto!important;max-height:150vw;object-fit:contain!important}
-.kd-media.reel{height:auto!important;min-height:0}
-.kd-car{aspect-ratio:auto!important;align-items:center}
-.kd-car>*{display:flex;align-items:center;justify-content:center;min-height:56vw}
-.kd-car img,.kd-car video{width:100%;height:auto!important;max-height:150vw;object-fit:contain!important}
-.rvw-m img,.rvw-m video{object-fit:contain!important}
-.rvw-open{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:99px;white-space:nowrap}
+/* Keşfet (2 Oca 2027): uygulamanın ortak renk ve ölçüleri; açık ve koyu temada aynı düzen. */
+#skDisc{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:var(--pro-bg);color:var(--pro-text);font-size:14px}
+#skDisc[hidden],#skDisc [hidden]{display:none!important}
+#skDisc svg{display:block;width:22px;height:22px;flex:none}
+#skDisc button,#skDisc a{font-family:inherit;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+#skDisc button{cursor:pointer}
+#skDisc{outline:0}#skDisc :focus-visible{outline:2px solid var(--pro-brand);outline-offset:-2px}
+.kd-top{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 12px;padding-top:max(6px,env(safe-area-inset-top));background:var(--pro-bg)}
+#skDisc .kd-tb{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border:0;border-radius:12px;background:none;color:var(--pro-text-2)}
+#skDisc .kd-tb.back{margin-left:-6px}#skDisc .kd-tb.rf{margin-right:-6px}
+#skDisc .kd-tb:active{background:var(--pro-surface-2)}
+.kd-ttl{flex:1;min-width:0}.kd-ttl b{display:block;font-size:17px;line-height:22px;font-weight:750;letter-spacing:-.01em}
+.kd-ttl small{display:block;font-size:11.5px;line-height:15px;color:var(--pro-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kd-busy .kd-tb.rf svg{animation:kdSpin .9s linear infinite}
+.kd-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--pro-line);background:var(--pro-bg)}
+#skDisc .kd-tabs button{position:relative;height:44px;padding:0 12px;border:0;background:none;color:var(--pro-muted);font-size:14px;font-weight:650}
+#skDisc .kd-tabs button.on{color:var(--pro-text);font-weight:750}
+.kd-tabs button.on::after{content:"";position:absolute;left:50%;bottom:-1px;width:44px;height:3px;margin-left:-22px;border-radius:3px 3px 0 0;background:var(--pro-brand)}
+.kd-scroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+.kd-scroll>*{max-width:640px;margin-left:auto;margin-right:auto}
+.kd-rail{display:flex;gap:6px;overflow-x:auto;padding:12px 10px 10px;scrollbar-width:none}.kd-rail::-webkit-scrollbar{display:none}
+#skDisc .kd-ac{flex:0 0 70px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--pro-text-2);font-size:11.5px;line-height:14px;font-weight:600}
+.kd-ac>span:last-child{display:block;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kd-ring{display:block;width:60px;height:60px;padding:3px;border-radius:50%;background:var(--pro-line-2);transition:background .18s}
+.kd-ac.new .kd-ring{background:var(--pro-muted-2)}
+.kd-ac.on .kd-ring{background:var(--pro-brand)}#skDisc .kd-ac.on{color:var(--pro-text);font-weight:750}
+.kd-av{position:relative;display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:50%;overflow:hidden;background:var(--pro-surface-3);color:var(--pro-text-2);font-size:15px;font-weight:750}
+.kd-av i{font-style:normal}.kd-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.kd-ring .kd-av,.kd-ring>.kd-bone{width:54px;height:54px;border:2px solid var(--pro-bg);border-radius:50%;font-size:19px}
+.kd-av.all{background:var(--pro-surface-2);color:var(--pro-text)}
+.kd-card{margin:0 0 8px;padding:12px 0 10px;background:var(--pro-surface);border-block:1px solid var(--pro-line);content-visibility:auto;contain-intrinsic-size:auto 620px}
+.kd-h{display:flex;align-items:center;gap:10px;padding:0 14px 10px}
+.kd-h>div{flex:1;min-width:0}.kd-h b{display:block;font-size:14px;line-height:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kd-h small{display:block;font-size:12px;line-height:16px;color:var(--pro-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kd-h time{flex:none;align-self:flex-start;padding-top:1px;font-size:12px;line-height:16px;color:var(--pro-muted)}
+.kd-media{position:relative;width:100%;aspect-ratio:var(--r,.8);overflow:hidden;background:var(--pro-surface-2)}
+.kd-media.video{aspect-ratio:.8}
+.kd-media>img,.kd-car img{display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}
+.kd-media img.on{opacity:1}
+.kd-car{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}.kd-car::-webkit-scrollbar{display:none}
+.kd-car>div{position:relative;flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always}
+.kd-car img{object-fit:contain}.kd-car video{width:100%;height:100%;object-fit:contain;background:#000}
+.kd-none{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:100%;min-height:120px;color:var(--pro-muted);font-size:12.5px;text-align:center}
+#skDisc .kd-none svg{width:30px;height:30px}
+#skDisc .kd-play{position:absolute;inset:0;width:100%;display:grid;place-items:center;border:0;background:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.22))}
+#skDisc .kd-play i,#skDisc .kd-tap{display:grid;place-items:center;width:64px;height:64px;padding:0;border:0;border-radius:50%;background:rgba(10,13,18,.62);color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#skDisc .kd-play svg,#skDisc .kd-tap svg{width:30px;height:30px;margin-left:3px}
+.kd-badge{position:absolute;right:10px;top:10px;display:flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:13px;background:rgba(10,13,18,.66);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
+.kd-badge b{font-weight:700}#skDisc .kd-badge svg{width:15px;height:15px}
+#skDisc .kd-go{position:absolute;top:50%;width:36px;height:36px;margin-top:-18px;display:none;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(10,13,18,.62);color:#fff}
+.kd-go.l{left:10px}.kd-go.r{right:10px}
+.kd-dots{display:flex;justify-content:center;gap:5px;height:16px;padding-top:10px}.kd-dots i{width:6px;height:6px;border-radius:50%;background:var(--pro-line-2);transition:background .15s,transform .15s}.kd-dots i.on{background:var(--pro-brand);transform:scale(1.15)}
+.kd-act{display:flex;align-items:center;gap:18px;min-height:44px;padding:4px 6px 0 14px;color:var(--pro-text-2)}
+.kd-act>span{display:flex;align-items:center;gap:6px;font-size:13px}.kd-act b{font-weight:650;font-variant-numeric:tabular-nums}.kd-act>i{flex:1}
+#skDisc .kd-ib{width:44px;height:44px;margin-left:-18px;display:grid;place-items:center;padding:0;border:0;border-radius:12px;background:none;color:var(--pro-text-2)}
+.kd-act>i+.kd-ib{margin-left:0}#skDisc .kd-ib:active{background:var(--pro-surface-2)}
+.kd-cap{margin:0;padding:2px 14px 0;font-size:14px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--pro-text)}
+.kd-cap em,.rvw-cap em{font-style:normal;font-weight:600;color:var(--pro-brand)}
+.kd-cap.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#skDisc .kd-more{display:block;min-height:40px;padding:4px 14px 0;border:0;background:none;color:var(--pro-muted);font-size:13px;font-weight:650}
+#skDisc .kd-b{display:inline-grid;place-items:center;min-height:44px;padding:0 20px;border:1px solid var(--pro-line-2);border-radius:12px;background:var(--pro-surface-2);color:var(--pro-text);font-size:14px;font-weight:700}
+#skDisc .kd-b.main{border-color:transparent;background:var(--pro-brand);color:#04170d}
+.kd-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:56px 28px;text-align:center;color:var(--pro-muted);line-height:1.5}
+#skDisc .kd-empty svg{width:40px;height:40px;margin-bottom:8px;color:var(--pro-muted-2)}.kd-empty b{font-size:16px;color:var(--pro-text)}.kd-empty p{margin:0 0 12px;max-width:320px;font-size:13.5px}
+.kd-note{margin:12px;padding:12px 14px;border:1px solid var(--pro-line);border-radius:14px;background:var(--pro-surface);color:var(--pro-text-2);font-size:13px;line-height:1.5}
+.kd-note b{color:var(--pro-text)}.kd-note.kd-blocked{border-color:color-mix(in srgb,var(--pro-yellow) 45%,transparent)}
+.kd-end{display:grid;place-items:center;height:72px}.kd-fin{margin:0 auto;padding:18px 28px 8px;text-align:center;font-size:12.5px;line-height:1.5;color:var(--pro-muted)}
+.kd-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:2px 3px}
+#skDisc .kd-g{position:relative;display:block;width:100%;aspect-ratio:9/16;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--pro-surface-2);color:#fff;text-align:left}
+.kd-g img{display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}.kd-g img.on{opacity:1}
+.kd-g::after{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.78))}
+.kd-gi{position:absolute;z-index:1;left:8px;right:8px;bottom:7px;display:flex;flex-direction:column;gap:2px}
+.kd-gi b{font-size:12px;line-height:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kd-gi small{display:flex;align-items:center;gap:4px;font-size:11.5px;line-height:14px;font-weight:600}
+#skDisc .kd-gi svg{width:14px;height:14px}.kd-gx{position:absolute;z-index:1;top:7px;right:7px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(10,13,18,.6)}#skDisc .kd-gx svg{width:14px;height:14px}
+#skDisc .kd-pill{position:absolute;left:50%;top:calc(112px + env(safe-area-inset-top));z-index:5;transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:40px;padding:0 16px 0 12px;border:0;border-radius:20px;background:var(--pro-brand);color:#04170d;font-size:13px;font-weight:750;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+#skDisc .kd-pill svg{width:18px;height:18px}
+.kd-bone{display:block;background:var(--pro-surface-2);animation:kdPulse 1.3s ease-in-out infinite}.kd-bone.t{width:60%;height:11px;border-radius:6px}.kd-bone.t.s{width:34%;height:9px;margin-top:7px}
+.kd-ac .kd-bone.t{width:46px;height:9px}
+@keyframes kdPulse{50%{opacity:.5}}@keyframes kdSpin{to{transform:rotate(360deg)}}
+@media (hover:hover) and (pointer:fine){#skDisc .kd-go:not([hidden]){display:grid}#skDisc .kd-tb:hover,#skDisc .kd-ib:hover{background:var(--pro-surface-2)}}
+@media (min-width:600px){.kd-scroll>.kd-list,.kd-scroll>.kd-note{max-width:520px}.kd-card{margin-top:12px;border:1px solid var(--pro-line);border-radius:16px;overflow:hidden}.kd-grid{grid-template-columns:repeat(4,1fr)}.kd-scroll>.kd-grid,.kd-scroll>.kd-rail{max-width:820px}}
+/* Reels tam ekran: video için her temada siyah zemin. */
+#skDisc .rvw{position:absolute;inset:0;z-index:20;background:#000;color:#fff}
+.rvw-scroll{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;outline:0!important}.rvw-scroll::-webkit-scrollbar{display:none}
+.rvw-s{position:relative;height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#000}
+.rvw-m{position:absolute;inset:0}.rvw-m>img{width:100%;height:100%;object-fit:contain;display:block}
+#skDisc .rvw-x,#skDisc .rvw-snd{position:absolute;z-index:7;top:max(10px,env(safe-area-inset-top));width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(10,13,18,.5);color:#fff}
+.rvw-x{left:10px}.rvw-snd{right:10px}
+.rvw-ov{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:flex-end;gap:12px;padding:72px 12px max(24px,env(safe-area-inset-bottom)) 16px;background:linear-gradient(transparent,rgba(0,0,0,.78));pointer-events:none}
+.rvw-info{flex:1;min-width:0}.rvw-who{display:flex;align-items:center;gap:9px}.rvw-who b{min-width:0;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rvw-who small{flex:none;font-size:12px;color:#d5dbe4}
+.rvw-who .kd-av{background:#232a35;color:#fff}
+.rvw-cap{margin-top:8px;font-size:13.5px;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;pointer-events:auto;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere}.rvw-cap.open{-webkit-line-clamp:14;max-height:42vh;overflow-y:auto}.rvw-cap em{color:#7fe3ad}
+.rvw-side{flex:none;display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:auto}
+#skDisc .rvw-side>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:52px;min-height:44px;padding:0;border:0;background:none;color:#fff}
+#skDisc .rvw-side svg{width:27px;height:27px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}.rvw-side small{font-size:11.5px;line-height:14px;font-weight:650}
+.rvw-bar{position:absolute;left:0;right:0;bottom:0;z-index:6;height:3px;background:rgba(255,255,255,.18)}.rvw-bar i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:0 50%}
+@media (min-width:600px){.rvw-s>*{max-width:480px;margin:0 auto}.rvw-x{left:calc(50% - 230px)}}
 </style>
 <style id="sk-kd-player">
-.kd-media.kd-active{display:block!important;min-height:0!important;max-height:none!important;position:relative}
-.kd-media.kd-active>video{width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important;background:#000;display:block}
+.kd-media.kd-active{aspect-ratio:auto;max-height:none;background:#000}
 .kd-media.kd-active>iframe{width:100%;height:100%;border:0;display:block;background:#fff}
-.kd-state{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none}
-.kd-state.loading{background:rgba(0,0,0,.25)}
-.kd-spin{width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:kdSpin .8s linear infinite}
-@keyframes kdSpin{to{transform:rotate(360deg)}}
-.kd-state.error{background:rgba(5,8,12,.86);pointer-events:auto;padding:18px}
-.kd-err{max-width:300px;text-align:center;color:#e8eef5;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.45}
-.kd-err b{font-size:15px;color:#fff}
-.kd-err div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:4px}
-.kd-err a,.kd-err button{border-radius:99px;padding:9px 14px;font-weight:700;font-size:12.5px;text-decoration:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff}
-.rvw-m .kd-state{z-index:4}
-.rvw-side button{background:none;border:0;color:#fff;font-size:22px;display:flex;flex-direction:column;align-items:center;padding:0}
-.rvw-side small{display:block}
-.rvw-snd{z-index:6!important}
-.kd-media.kd-active{background:#000!important}
-.kd-vwrap{position:relative;width:100%;height:100%;background:#000;overflow:hidden}
-.kd-vwrap>img.kd-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.kd-vwrap{position:relative;width:100%;height:100%;overflow:hidden;background:#000}
+.kd-vwrap>img.kd-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:1}
 .kd-vwrap>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:transparent;opacity:0;transition:opacity .18s}
 .kd-vwrap.kd-on>video{opacity:1}
-.kd-state.tap{pointer-events:auto;background:rgba(0,0,0,.28);cursor:pointer}
-.kd-tap{width:72px;height:72px;border-radius:50%;background:rgba(0,0,0,.6);border:2px solid #fff;color:#fff;display:grid;place-items:center;font-size:28px;padding-left:4px}
-.kd-code{font-size:10.5px;color:#8da0b3;letter-spacing:.02em}
-.kd-x{position:absolute;right:10px;top:10px;z-index:6;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:17px;line-height:1;display:grid;place-items:center}
-.kd-emb{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;background:#000;padding:56px 0 20px}
-.kd-emb iframe{width:100%!important;max-width:540px;height:760px;border:0!important;background:#fff!important;object-fit:initial!important;border-radius:10px;flex:0 0 auto}
+.kd-state{position:absolute;inset:0;z-index:4;display:grid;place-items:center;pointer-events:none;color:#fff}
+.kd-state.loading{background:rgba(0,0,0,.22)}.kd-state.tap{pointer-events:auto;background:rgba(0,0,0,.22);cursor:pointer}
+.kd-state.error{pointer-events:auto;padding:18px;background:rgba(6,8,12,.88)}
+.kd-spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:kdSpin .8s linear infinite}
+.kd-end .kd-spin{width:26px;height:26px;border-color:var(--pro-line-2);border-top-color:var(--pro-brand)}
+.kd-err{max-width:300px;display:flex;flex-direction:column;gap:8px;text-align:center;font-size:13px;line-height:1.45;color:#dfe5ee}.kd-err>b{font-size:15.5px;color:#fff}
+.kd-err div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}#skDisc .kd-err .kd-b:not(.main){border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff}
+.kd-code{font-size:11px;color:#8b95a5}
+#skDisc .kd-x{position:absolute;right:8px;top:8px;z-index:6;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(10,13,18,.62);color:#fff}
+.kd-emb{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;background:#000;padding:64px 0 24px}
+.kd-emb iframe{width:100%;max-width:540px;height:760px;flex:0 0 auto;border:0;border-radius:12px;background:#fff}
 .rvw-s.kd-embon .rvw-ov{display:none}
-.rvw-noplay{position:absolute;left:16px;right:16px;bottom:max(120px,18vh);z-index:4;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:#fff;background:rgba(6,9,13,.78);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:14px 14px 12px;backdrop-filter:blur(6px)}
-.rvw-noplay b{font-size:14px}.rvw-noplay span{font-size:12px;color:#c9d2de;line-height:1.35}
-.rvw-ig{display:block;width:100%;background:#fff;color:#0b0e13;font-weight:800;font-size:14px;border-radius:12px;padding:11px 0;text-decoration:none}
-.rvw-try{background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:12px;padding:8px 14px;font-size:12.5px;font-weight:700}
-.rvw-embfallback{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:99px;white-space:nowrap}
-.kd-emblabel{position:absolute;left:12px;bottom:12px;z-index:5;font-size:11px;font-weight:700;color:#cbd5e1;background:rgba(0,0,0,.55);padding:4px 9px;border-radius:99px;pointer-events:none}
+.rvw-m .kd-state{z-index:6}
+.rvw-noplay{position:absolute;z-index:6;left:12px;right:12px;bottom:12px;max-width:400px;margin:0 auto;padding:14px;border-radius:16px;background:rgba(10,13,18,.84);color:#fff;text-align:center;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.rvw-m>.rvw-noplay{right:76px;bottom:calc(132px + env(safe-area-inset-bottom));margin:0;text-align:left}
+.rvw-noplay b{display:block;font-size:14px;line-height:19px}.rvw-noplay span{display:block;margin-top:2px;font-size:12.5px;line-height:17px;color:#c6cedb}
+.rvw-noplay>div{display:flex;gap:8px;margin-top:10px}
+#skDisc .rvw-ig,#skDisc .rvw-try{flex:1 1 auto;display:grid;place-items:center;min-height:44px;padding:0 12px;border-radius:12px;font-size:13.5px;font-weight:750;white-space:nowrap}
+#skDisc .rvw-ig{background:#fff;color:#0b0e13}#skDisc .rvw-try{border:1px solid rgba(255,255,255,.28);background:none;color:#fff;font-size:13px;font-weight:650}
+#skDisc .rvw-embfallback{position:absolute;z-index:6;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;place-items:center;height:44px;padding:0 18px;border-radius:22px;background:rgba(10,13,18,.72);color:#fff;font-size:12.5px;font-weight:700;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.kd-bone,.kd-spin,.kd-busy .kd-tb.rf svg{animation-duration:2.4s}.kd-media>img,.kd-car img,.kd-g img,.kd-vwrap>video{transition:none}}
 </style>
 </head>
 <body>
@@ -7426,7 +7476,13 @@ const EN_DATE=(w=>new RegExp('^\\d{1,2}(?: (?:'+w+'))?(?: – \\d{1,2})?(?: (?:'
 Object.assign(UI_EN,{'Teknik direktörler':'Coaches','Hakemler':'Referees','Basketbolcular':'Basketball players','Popüler oyuncular':'Popular players','Popüler takımlar':'Popular teams','Son aramalar':'Recent searches','Takip ettiklerin':'Following','Temizle':'Clear','Son aramaları temizle':'Clear recent searches','Arama türü':'Search type','Ligler ve kupalar':'Leagues and cups','Tümünde ara':'Search everything','Sonuçlar alınamadı':'Results could not be loaded','Liste alınamadı':'The list could not be loaded','Bağlantını denetleyip yeniden dene; yazarak arama yine çalışır.':'Check your connection and try again; typing a search still works.','Arşivde aranıyor…':'Searching the archive…','Kadrolarda olmayanlar':'Not in a current squad','Daha kısa yaz ya da yalnız soyadını dene.':'Try fewer letters or only the surname.','Daha kısa yaz ya da yalnız soyadını dene. Başka türde de arayabilirsin.':'Try fewer letters or only the surname. You can also search another type.','Yalnız seçili günün maçlarında aranır.':'Only matches of the selected day are searched.','Bu gün için maç listesi yüklenmedi':'The match list of this day is not loaded','Ana sayfadan başka bir gün seçebilirsin.':'You can pick another day on the home page.','Günün maçları':'Matches of the day','Basketbolcu ara':'Search basketball players','Adını ya da soyadını yaz; NBA, EuroLeague ve millî takım oyuncuları bulunur.':'Type a first name or surname; NBA, EuroLeague and national team players are found.','Oyuncu, takım, lig, hakem…':'Player, team, league, referee…','Oyuncu adı yaz':'Type a player name','Takım ya da ülke yaz':'Type a team or country','Lig, kupa ya da ülke yaz':'Type a league, cup or country','Teknik direktör adı yaz':'Type a coach name','Hakem adı yaz':'Type a referee name','Takım ya da lig yaz':'Type a team or league','Basketbolcu adı yaz':'Type a basketball player name','Lüksemburg Ulusal Ligi':'Luxembourg National Division','Oyuncular: tümü':'All players','Takımlar: tümü':'All teams','Ligler: tümü':'All leagues','Teknik direktörler: tümü':'All coaches','Hakemler: tümü':'All referees','Maçlar: tümü':'All matches'});
 // Futbol Merkezi, UEFA, FIFA, ödüller, rekorlar, arşiv ve medya sayfaları
 Object.assign(UI_EN,{'kez':'times','Sezon sürüyor':'Season in progress','Ülke':'Country','Demokratik Kongo Cumhuriyeti':'DR Congo','Dominika':'Dominica','Millî takım ara':'Search national team','Geçmiş Sezon Arşivi':'Past seasons','Millî Takımlar':'National teams','Ödüller Merkezi':'Awards','Rekorlar Merkezi':'Records','Avrupa Altın Ayakkabı':'European Golden Shoe','Kariyerinde en çok gol atanlar':'Most career goals','Kariyerinde en çok maça çıkanlar':'Most career appearances','Ülkesinin en golcü oyuncuları':'Top scorer of each country','Ülkeler':'Countries','Kulüpler':'Clubs','Kalan takım':'Teams left','Takımı kalmadı':'No teams left','bu sezon':'this season','Sıralama türü':'Ranking type','Son beş sezonun UEFA katsayısı':'UEFA coefficients of the last five seasons','Kuzey ve Orta Amerika':'North and Central America','Ülke ara':'Search country','Öne çıkanlar':'Featured','Yılın en iyileri':'Best of the year','UEFA Yılın Oyuncusu':'UEFA Player of the Year','FIFA Yılın Teknik Direktörü':'FIFA Coach of the Year','Golcüler ve goller':'Scorers and goals','Gerd Müller Kupası':'Gerd Müller Trophy','FIFA Puskás Ödülü':'FIFA Puskás Award','Gençler ve kaleciler':'Young players and goalkeepers','Kopa Kupası':'Kopa Trophy','Yashin Kupası':'Yashin Trophy','Dünya Kupası Altın Top':'World Cup Golden Ball','Dünya Kupası Altın Ayakkabı':'World Cup Golden Boot','Dünya Kupası Altın Eldiven':'World Cup Golden Glove','Dünya Kupası En İyi Genç':'World Cup Best Young Player','En çok kazananlar':'Most wins','Yıllara göre':'By year','Yılın futbolcusu':'Player of the year','Yılın erkek oyuncusu':'Men’s player of the year','Avrupa’da sezonun en iyisi':'Best in Europe each season','son kez 2023’te verildi':'last awarded in 2023','Erkek takımları':'Men’s teams','Yılın kadın futbolcusu':'Women’s player of the year','Avrupa liglerinin gol kralı':'Top scorer of the European leagues','Yılın golcüsü':'Striker of the year','Yılın en güzel golü':'Best goal of the year','21 yaş altının en iyisi':'Best player under 21','Avrupa’nın en iyi genci':'Best young player in Europe','Yılın kalecisi':'Goalkeeper of the year','Turnuvanın en iyi oyuncusu':'Best player of the tournament','Turnuvanın gol kralı':'Top scorer of the tournament','Turnuvanın en iyi kalecisi':'Best goalkeeper of the tournament','Turnuvanın en iyi genç oyuncusu':'Best young player of the tournament','Hâlâ oynuyor':'Still playing','Resmî maçlar, 500 gol ve üzeri':'Official matches, 500 goals or more','Resmî maçlar, 1.000 maç ve üzeri':'Official matches, 1,000 appearances or more','Rekor listesi':'Record list','Ülke ya da oyuncu ara':'Search country or player','Lig ya da kupa ara':'Search league or cup','Lig seç':'Choose league','Her ülkenin en çok gol atan oyuncusu':'The leading scorer of every country','Son videolar':'Latest videos','Maç özetleri':'Highlights','Video türü':'Video type','Lig ve takım seç':'Choose league or team','Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.':'Source: Wikipedia (CC BY-SA 4.0). Tap a season for its table, results and top scorers.','Videolar resmî YouTube kanallarından gelir, YouTube oynatıcısında açılır.':'Videos come from official YouTube channels and play in the YouTube player.','Kaynak: FIFA (veri modülü':'Source: FIFA (data module','Yükselme/Düşme Play-off':'Promotion/relegation play-off'});
-const UI_EN_RE=[[/^FIFA sıralamasında (\d+)\.$/,'FIFA ranking: $1'],[/^FIFA (\d+)\.$/,'FIFA No. $1'],[/^İlk (\d+) sonuç\. Aradığın yoksa adın devamını yaz\.$/,'First $1 results. Keep typing to narrow them down.'],[/^(\d+) takım yarışta$/,'$1 teams still in'],[/^(\d+) sıra yükseldi$/,'up $1'],[/^(\d+) sıra geriledi$/,'down $1'],[/^(\d{4}(?:\/\d{2})?) kazananı$/,'$1 winner'],[/^Bütün sezonları göster \((\d+)\)$/,'Show all $1 seasons'],[/^(\d{4}(?:\/\d{2})?) sezonunu aç$/,'Open the $1 season'],[/^(\d+) katılım$/,'$1 appearances'],[/^(\d+) katılım · ilki (\d{4})$/,'$1 appearances · first in $2'],[/^(\d+) kez$/,'$1 times'],[/^(\d+)\. sırada$/,'No. $1'],[/^(\d+)\. sırada · (\d+) maç$/,'No. $1 · $2 played'],[/^Gol beklentisi ([\d.]+) – ([\d.]+)$/,'Expected goals $1 – $2'],[/^(\d+) kez$/,'$1 times'],[/^([\d.,]+ [KM]B) boşaltıldı$/,'$1 freed'],[/^Son güncelleme: (.+)$/,'Updated $1'],[/^([\d.]+) maç · ([\d.]+) lig$/,'$1 matches · $2 leagues'],[/^(\d)\. Per\.$/,'Q$1'],[/^Günün listesi tamamlanıyor: (\d+) lig sorgusu kaldı\.$/,'Completing the day’s list: $1 league queries left.'],[/^(\d+)\. Hafta$/,'Matchweek $1'],[/^(\d+)\. Tur$/,'Round $1'],[/^Tümü \((\d+)\)$/,'All ($1)'],[/^Tümünü gör \((\d+)\)$/,'Show all ($1)'],[/^([\d.]+) maç$/,'$1 matches'],[/^([\d.]+) maç · ([\d.]+) dk$/,'$1 matches · $2 min'],[/^([\d.]+) maç kaldı$/,'$1 matches left'],[/^\/ ([\d.]+) maç oynandı$/,'/ $1 matches played'],[/^([\d.]+) takım$/,'$1 teams'],[/^([\d.]+) oyuncu$/,'$1 players'],[/^([\d.]+) sezon$/,'$1 seasons'],[/^(\d+) tur$/,'$1 rounds'],[/^(\d+) aşama$/,'$1 stages'],[/^En çok kazananlar \((.+) – bugün\)$/,'Most titles ($1 – today)'],[/^(.+) – bugün$/,'$1 – today'],[/^Rövanş, toplam (.+)$/,'Second leg, $1 on aggregate']];
+// Keşfet, Oyunlar, Keşif Merkezi ve SkorHane AI (2 Oca 2027)
+Object.assign(UI_EN,{'Gönderiler':'Posts','Devamını gör':'See more','Yenile':'Refresh','Paylaş':'Share','Beğeni':'Likes','Yorum':'Comments','Oynat':'Play','Hesaplar':'Accounts','Gönderinin görselleri':'Images in this post','Önceki görsel':'Previous image','Sonraki görsel':'Next image','Görselin süresi dolmuş':'This image has expired',
+  'Instagram\'da aç':'Open in Instagram','Instagram\'da izle':'Watch on Instagram','Burada dene':'Try here','Bu video yalnız Instagram\'da oynatılıyor':'This video only plays on Instagram','Çoğunlukla telifli müzik nedeniyle video dosyası paylaşılmıyor.':'The file is not shared, usually because of licensed music.','Video siyah kalıyorsa Instagram\'da izle':'Screen stays black? Watch on Instagram',
+  'Video oynatılamadı':'The video could not be played','Bu video uygulama içinde açılamadı. Instagram\'da izleyebilirsin.':'This video could not be opened in the app. You can watch it on Instagram.','Instagram oynatıcısı yanıt vermedi':'The Instagram player did not respond','Video bağlantısı geçersiz veya süresi dolmuş':'The video link is invalid or has expired','Video ağ hatası nedeniyle yüklenemedi':'The video could not be loaded because of a network error','Video çözümlenemedi (cihaz bu biçimi oynatamıyor)':'This device cannot play the video format','Cihaz bu videonun görüntüsünü çözemedi':'This device could not decode the picture','Cihaz videoyu başlatmadı':'The device did not start the video','Video zamanında yüklenemedi':'The video did not load in time','Videoyu kapat':'Close video','Sesi aç':'Unmute','Sesi kapat':'Mute','Kopyalandı':'Copied','Bağlantı kopyalandı.':'Link copied.','Yeni paylaşımlar şu an alınamadı.':'New posts are not available right now.',
+  'Keşfet açılamadı':'Discover could not be opened','Sunucuya ulaşılamadı. İnternetini kontrol edip tekrar dene.':'The server could not be reached. Check your connection and try again.','Yeniden dene':'Try again','Keşfet henüz bağlanmadı':'Discover is not connected yet','Instagram bağlantısı tamamlandığında paylaşımlar burada görünecek.':'Posts will appear here once Instagram is connected.','Reels bulunamadı':'No reels found','Gönderi bulunamadı':'No posts found','Bu hesap için şu an gösterilecek paylaşım yok.':'There is nothing to show for this account right now.','Bütün hesapları göster':'Show all accounts','Henüz paylaşım yok':'No posts yet','Paylaşımlar gelince burada görünecek.':'Posts will appear here as they arrive.',
+  'Hepsi bu kadar. Paylaşımlar Instagram\'daki herkese açık spor hesaplarından gelir.':'That is everything. Posts come from public sports accounts on Instagram.','Şu an alınamayan hesaplar':'Accounts unavailable right now','Bu hesapların son başarılı paylaşımları gösteriliyor.':'Their last available posts are shown.','Instagram bağlantısı şu an Meta tarafından engelli.':'Meta is currently blocking the Instagram connection.'});
+const UI_EN_RE=[[/^(\d+) yeni paylaşım$/,'$1 new posts'],[/^FIFA sıralamasında (\d+)\.$/,'FIFA ranking: $1'],[/^FIFA (\d+)\.$/,'FIFA No. $1'],[/^İlk (\d+) sonuç\. Aradığın yoksa adın devamını yaz\.$/,'First $1 results. Keep typing to narrow them down.'],[/^(\d+) takım yarışta$/,'$1 teams still in'],[/^(\d+) sıra yükseldi$/,'up $1'],[/^(\d+) sıra geriledi$/,'down $1'],[/^(\d{4}(?:\/\d{2})?) kazananı$/,'$1 winner'],[/^Bütün sezonları göster \((\d+)\)$/,'Show all $1 seasons'],[/^(\d{4}(?:\/\d{2})?) sezonunu aç$/,'Open the $1 season'],[/^(\d+) katılım$/,'$1 appearances'],[/^(\d+) katılım · ilki (\d{4})$/,'$1 appearances · first in $2'],[/^(\d+) kez$/,'$1 times'],[/^(\d+)\. sırada$/,'No. $1'],[/^(\d+)\. sırada · (\d+) maç$/,'No. $1 · $2 played'],[/^Gol beklentisi ([\d.]+) – ([\d.]+)$/,'Expected goals $1 – $2'],[/^(\d+) kez$/,'$1 times'],[/^([\d.,]+ [KM]B) boşaltıldı$/,'$1 freed'],[/^Son güncelleme: (.+)$/,'Updated $1'],[/^([\d.]+) maç · ([\d.]+) lig$/,'$1 matches · $2 leagues'],[/^(\d)\. Per\.$/,'Q$1'],[/^Günün listesi tamamlanıyor: (\d+) lig sorgusu kaldı\.$/,'Completing the day’s list: $1 league queries left.'],[/^(\d+)\. Hafta$/,'Matchweek $1'],[/^(\d+)\. Tur$/,'Round $1'],[/^Tümü \((\d+)\)$/,'All ($1)'],[/^Tümünü gör \((\d+)\)$/,'Show all ($1)'],[/^([\d.]+) maç$/,'$1 matches'],[/^([\d.]+) maç · ([\d.]+) dk$/,'$1 matches · $2 min'],[/^([\d.]+) maç kaldı$/,'$1 matches left'],[/^\/ ([\d.]+) maç oynandı$/,'/ $1 matches played'],[/^([\d.]+) takım$/,'$1 teams'],[/^([\d.]+) oyuncu$/,'$1 players'],[/^([\d.]+) sezon$/,'$1 seasons'],[/^(\d+) tur$/,'$1 rounds'],[/^(\d+) aşama$/,'$1 stages'],[/^En çok kazananlar \((.+) – bugün\)$/,'Most titles ($1 – today)'],[/^(.+) – bugün$/,'$1 – today'],[/^Rövanş, toplam (.+)$/,'Second leg, $1 on aggregate']];
 // Oyuncu ve teknik direktör ekranı (26 Ara). Müsabaka, ödül ve sakatlık adları kaynağından Türkçeye çevrilmiş olarak gelir, İngilizce arayüzde de öyle kalır.
 Object.assign(UI_EN,{'Kupalar:':'Trophies:','Bireysel ödüller:':'Individual awards:','İkincilik':'Runners-up','Üçüncülük':'Third place','Dördüncülük':'Fourth place','Yarı final':'Semi-final','Bölge karması':'Regional team','Dönemi kaynakta yazmıyor':'Period not stated in the source',
   'Analiz':'Analysis','Piyasa Değeri':'Market value','Piyasa değeri':'Market value','Başarılar':'Honours','Sakatlıklar':'Injuries','Transferler':'Transfers','Kupalar':'Trophies','Profil':'Profile','Karşılaştır':'Compare','Takip et':'Follow','Takipte':'Following','Son kulübü':'Last club','Son görevi':'Last job','Teknik direktör':'Coach',
@@ -7538,6 +7594,9 @@ Object.assign(UI_EN,{'Maç Sonu':'Full time','Devre Arası':'Half-time','Normal 
 'Organizasyon':'Competition','Tarih ve saat':'Date and time','Stadyum':'Stadium','Şehir':'City','Hakem':'Referee','Hakem profilini aç':'Open referee profile','Seyirci':'Attendance','Türkiye’de yayın':'Broadcast in Türkiye','Sezonun yayın hakkı sahibi. Maçın kanalı için yayın akışına bakın.':'Rights holder for the season. Check the TV guide for this match’s channel.','Başlama saati henüz açıklanmadı':'Kick-off time not announced yet','Teknik Direktörler':'Head coaches',
 'Sıradaki Yerleri':'League positions','Canlı Sıralama':'Live standings','Puanlar eşit':'Level on points','Maç şu anki skorla biterse sıralama böyle olur. Tablo gol oldukça yenilenir.':'This is how the table would look if the match ended with the current score. It updates with every goal.','Puan durumu alınamadı':'The standings could not be loaded','Puan tablosu yok':'No standings','10 Numara':'Attacking midfielder','Avrupa Ligi':'Europa League','Konferans Ligi':'Conference League','Sağ Ofansif Orta Saha':'Right attacking midfielder','Sol Ofansif Orta Saha':'Left attacking midfielder','Bu organizasyonda puan tablosu ya da tamamlanmış eleme turu bulunmuyor.':'This competition has no standings or completed knock-out round.'});
 UI_EN_RE.unshift([/^İY (\d+-\d+)$/,'HT $1'],[/^([\d,]+) sn$/,'$1 s'],[/^([\d,]+) m\/sn$/,'$1 m/s'],[/^([\d,]+) km\/sa$/,'$1 km/h'],[/^([\d,]+) (km|m|xG|xGOT)$/,'$1 $2'],[/^(\d+)\. dakika$/,'Minute $1'],[/^(\d+)\. dakika, uzatma (\d+)$/,'Minute $1+$2'],[/^(\d+)–(\d+)\. dakika$/,'Minutes $1–$2'],[/^1 (?:kilit pas)$/,'1 key pass'],[/^(\d+) kilit pas$/,'$1 key passes'],[/^1 şut$/,'1 shot'],[/^(\d+) şut$/,'$1 shots'],[/^1 kurtarış$/,'1 save'],[/^(\d+) kurtarış$/,'$1 saves'],[/^1 çalım$/,'1 dribble'],[/^(\d+) çalım$/,'$1 dribbles'],[/^1 top kapma$/,'1 tackle'],[/^(\d+) top kapma$/,'$1 tackles'],[/^1 top çalma$/,'1 interception'],[/^(\d+) top çalma$/,'$1 interceptions'],[/^1 uzaklaştırma$/,'1 clearance'],[/^(\d+) uzaklaştırma$/,'$1 clearances'],[/^1 top kazanma$/,'1 recovery'],[/^(\d+) top kazanma$/,'$1 recoveries'],[/^Son (\d+) maçtan$/,'From the last $1 matches'],[/^(\d+) maçtan$/,'from $1 matches'],[/^([\d.]+) topla aksiyon$/,'$1 actions on the ball'],[/^Tümünü göster \((\d+)\)$/,'Show all ($1)'],[/^En az (\d+) paslaşma$/,'At least $1 passes'],[/^(\d+) paslaşma$/,'$1 passes'],[/^(\d{4}) yılından beri$/,'since $1'],[/^Son (\d+) maçın kazananı$/,'Winners of the last $1 matches'],[/^(\d+) puan fark$/,'$1-point gap'],[/^(-?\d+) puan$/,'$1 pts'],[/^(\d+) numara$/,'No. $1'],[/^(\d\d:\d\d) \(Türkiye saati\)$/,'$1 (Turkish time)'],[/^(\d+) dk sonra$/,'in $1 min'],[/^(\d+) sa sonra$/,'in $1 h'],[/^(\d+) sa (\d+) dk sonra$/,'in $1 h $2 min'],[/^Golden sonra skor (\d+-\d+)$/,'Score after the goal: $1'],[/^(\d+) ve (\d+) maç$/,'$1 and $2 matches'],[/^Turnuvalara göre \((\d+)\)$/,'By competition ($1)']);
+// "5 dk önce" biçimli süreler ve Keşfet başlığı
+const enAgo=t=>t.replace(/^(\d+) dk önce$/,'$1 min ago').replace(/^(\d+) sa önce$/,'$1 h ago').replace(/^(\d+) gün önce$/,(_,n)=>n+(n==='1'?' day ago':' days ago'));
+UI_EN_LONG.push([/^\d+ (?:dk|sa|gün) önce$/,m=>enAgo(m[0])],[/^(\d+) hesap(?: · (.+) güncellendi)?$/,m=>m[1]+(m[1]==='1'?' account':' accounts')+(m[2]?' · updated '+(/önce$/.test(m[2])?enAgo(m[2]):m[2]):'')]);
 UI_EN_LONG.push([/^Gol · (.+)$/,m=>'Goal · '+m[1].split(' · ').map(enText).join(' · ')],[/^(\d+(?:\+\d+)?') (Gol|[^·]+?) · (.+)$/,m=>m[1]+' '+(EN_EV[m[2]]||enText(m[2]))+' · '+m[3]],[/^(\d+(?:\+\d+)?') · (.+) baskılı$/,m=>m[1]+' · '+m[2]+' on top'],[/^Teknik direktör: (.+)$/,m=>'Head coach: '+m[1]],[/^Dakika dakika baskı: üstte (.+), altta (.+)$/,m=>'Pressure by minute: '+m[1]+' above, '+m[2]+' below'],[/^Gol organizasyonunu aç: (.+)$/,m=>'Open goal details: '+m[1]],
 [/^Maç başı (sarı kart|kırmızı kart|penaltı|faul) ([\d,]+)(?:, lig ortalaması ([\d,]+))?(?:, (\d+) maçtan)?$/,m=>({'sarı kart':'Yellow cards','kırmızı kart':'Red cards','penaltı':'Penalties','faul':'Fouls'})[m[1]]+' per match '+m[2].replace(',','.')+(m[3]?', league average '+m[3].replace(',','.'):'')+(m[4]?', from '+m[4]+' matches':'')],[/^Beklenen dönüş (.+)$/,m=>'Expected back '+EN_MON(m[1])],[/^(Galibiyet|Beraberlik|Mağlubiyet) (\d+-\d+), (.+)$/,m=>({Galibiyet:'Win',Beraberlik:'Draw','Mağlubiyet':'Loss'})[m[1]]+' '+m[2]+', '+m[3]],[/^(.+), puan (\d+(?:,\d+)?)$/,m=>m[1]+', rating '+m[2].replace(',','.')],[/^(.+) ısı haritası$/,m=>m[1]+' heat map'],[/^Biriken gol beklentisi: (.+) (\d+,\d+), (.+) (\d+,\d+)$/,m=>'Cumulative xG: '+m[1]+' '+m[2].replace(',','.')+', '+m[3]+' '+m[4].replace(',','.')],
 [/^Adı sığmayan: (.+)$/,m=>'No room for the name: '+m[1]],[/^(.+) \(K\.K\.\)$/,m=>m[1]+' (OG)'],[/^Yalnız (.+) gösteriliyor$/,m=>'Showing only '+m[1]],[/^İlk oyuncu değişikliğine kadar \((\d+)\. dakika\) ortalama yerler\. Oyuncuya dokununca yalnız onun pasları görünür\.$/,m=>'Average positions up to the first substitution (minute '+m[1]+'). Tap a player to see only their passes.'],[/^(.+) çizilemedi$/,m=>enText(m[1])+' could not be drawn'],[/^Tahminî kadro \((.+)\)$/,m=>'Predicted line-up ('+m[1]+')'],[/^Yerine giren: (.+)$/,m=>'Replaced by: '+m[1]],[/^Yerine girdiği: (.+)$/,m=>'Came on for: '+m[1]],[/^Asist: (.+)$/,m=>'Assist: '+m[1]],[/^Golü atan: (.+)$/,m=>'Scored by: '+m[1]],
@@ -7585,7 +7644,7 @@ function translateAttrs(el){
 }
 function applyLanguage(lang){skStore.set('canliskor.language',lang==='en'?'en':'tr');document.documentElement.lang=lang==='en'?'en':'tr';translateTree();if(drawerOpen)renderDrawer();pgRefresh()}
 function applyTheme(theme){const value=theme==='light'?'light':'dark';skStore.set('canliskor.theme',value);document.body.classList.toggle('light',value==='light');}
-function openDrawer(){drawerOpen=true;$('#drawerBackdrop').hidden=false;document.body.classList.add('drawer-open');requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));renderDrawer();if(!FAVS&&!favsLoading){favsLoading=true;api('/favs').then(j=>{FAVS=normalizeFavs(j);renderDrawer()}).catch(()=>{}).finally(()=>{favsLoading=false})}loadLeagueLogos()}
+function openDrawer(){drawerOpen=true;setTimeout(()=>{try{drawerOpen&&window.SKDISCOVER&&SKDISCOVER.warm()}catch(_){}},400);$('#drawerBackdrop').hidden=false;document.body.classList.add('drawer-open');requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));renderDrawer();if(!FAVS&&!favsLoading){favsLoading=true;api('/favs').then(j=>{FAVS=normalizeFavs(j);renderDrawer()}).catch(()=>{}).finally(()=>{favsLoading=false})}loadLeagueLogos()}
 window.__skRefreshDrawer=()=>{if(typeof drawerOpen!=='undefined'&&drawerOpen)renderDrawer();pgRefresh('profile')};
 function closeDrawer(){const back=$('#drawerBackdrop');if(!drawerOpen)return;drawerOpen=false;back.classList.remove('open');back.querySelector('#drawerPanel').style.transform='';document.body.classList.remove('drawer-open');setTimeout(()=>{if(!drawerOpen)back.hidden=true},260)}
 /* Yan menü: sıra, ad ve açıklamalar aynı; bütün simgeler tek çizgi ailesinden, amblem ve fotoğraflar aynı hizada. */
@@ -14793,14 +14852,39 @@ document.addEventListener('touchstart',warm,{passive:true,capture:true});
 <style id="skorhane-picker-20261212">
 </style>
 <script id="sk-discover-js">
+/* Keşfet (2 Oca 2027): son akış telefondaki kayıttan anında açılır, yenisi arkada gelir; kartlar parça parça çizilir;
+   açık/koyu tema ve ortak simgeler. Video güvenliği (siyah ekran yerine kapak + gerçek durum) aynen korunur. */
 (function(){
 'use strict';
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let root=null,data=null,tab='posts',acc='',loading=false,err='',reelList=[],viewer=null,vio=null;
+const PATH='/ig-feed',STEP={posts:8,reels:24},KEEP=60;
+let root=null,data=null,tab='posts',acc='',loading=null,err='',reelList=[],viewer=null,vio=null,next=null,endIo=null,backT=0,wake=null;
+const at={posts:{n:STEP.posts,top:0},reels:{n:STEP.reels,top:0}},RATIO=new Map();
+const svg=(d,f)=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="'+(f?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
+const IC={
+ back:svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+ again:svg('<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300"/><path d="M19.700 3.800v4.400h-4.400"/>'),
+ like:svg('<path d="M12 19.800s-7.700-4.500-7.700-10.100a4.200 4.200 0 0 1 7.700-2.400 4.200 4.200 0 0 1 7.700 2.400c0 5.600-7.700 10.100-7.700 10.100Z"/>'),
+ note:svg('<path d="M20.300 11.600a8.100 8.100 0 0 1-11.800 7.200L4 20.200l1.400-4.300a8.100 8.100 0 1 1 14.900-4.300Z"/>'),
+ send:svg('<path d="M20.500 3.500 10.300 13.700M20.500 3.500l-6.300 17-3.900-6.800-6.800-3.900z"/>'),
+ out:svg('<path d="M14 4.500h5.500V10M19.500 4.500 11 13"/><path d="M17.500 14v3.500a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2H10"/>'),
+ play:svg('<path d="M8.500 5.600v12.800L18.800 12z"/>',1),
+ mute:svg('<path d="M4.500 9.800v4.400h3L12 18V6L7.500 9.800z"/><path d="m16 9.800 4.400 4.400M20.400 9.800 16 14.200"/>'),
+ loud:svg('<path d="M4.500 9.800v4.400h3L12 18V6L7.500 9.800z"/><path d="M15.500 9.300a4 4 0 0 1 0 5.400M18 6.800a7.500 7.500 0 0 1 0 10.400"/>'),
+ x:svg('<path d="m6.500 6.500 11 11M17.500 6.500l-11 11"/>'),
+ all:svg('<rect x="4.500" y="4.500" width="6" height="6" rx="1.600"/><rect x="13.500" y="4.500" width="6" height="6" rx="1.600"/><rect x="4.500" y="13.500" width="6" height="6" rx="1.600"/><rect x="13.500" y="13.500" width="6" height="6" rx="1.600"/>'),
+ reel:svg('<rect x="4" y="4" width="16" height="16" rx="4.500"/><path d="M4 9h16M9 4l2.600 5M14 4l2.600 5"/><path d="m10.600 12 4 2.400-4 2.400z" fill="currentColor"/>'),
+ pic:svg('<rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.500"/><path d="m5 17 4.500-4 3 2.500L16 12l4 4"/>'),
+ left:svg('<path d="m14.500 6-6 6 6 6"/>'),right:svg('<path d="m9.500 6 6 6-6 6"/>'),up:svg('<path d="M12 19V5M6 11l6-6 6 6"/>')
+};
 const isReel=p=>p.product==='REELS'||(p.type==='VIDEO'&&p.product!=='AD'&&p.product!=='STORY'&&!!p.permalink&&/\/reel\//.test(p.permalink));
-function ago(t){const d=Date.parse(t);if(!d)return '';const m=Math.max(1,Math.round((Date.now()-d)/60000));if(m<60)return m+' dk önce';const h=Math.round(m/60);if(h<24)return h+' sa önce';const g=Math.round(h/24);if(g<7)return g+' gün önce';return new Date(d).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})}
-const n=v=>v==null?'—':Number(v).toLocaleString('tr-TR');
-function avatar(p,cls){return p.avatar?'<img class="'+cls+'" src="'+esc(p.avatar)+'" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.outerHTML=\'<span class=&quot;'+cls+'&quot;>'+esc((p.name||'?')[0])+'</span>\'">'.replace("+esc((p.name||'?')[0])+",esc((p.name||'?')[0])):'<span class="'+cls+'">'+esc((p.name||'?')[0])+'</span>'}
+function ago(t){const d=Date.parse(t);if(!d)return '';const m=Math.max(1,Math.round((Date.now()-d)/60000));if(m<60)return m+' dk önce';const h=Math.round(m/60);if(h<24)return h+' sa önce';const g=Math.round(h/24);if(g<7)return g+' gün önce';return new Date(d).toLocaleDateString(typeof currentLang==='function'&&currentLang()==='en'?'en-GB':'tr-TR',{day:'numeric',month:'long'})}
+const num=v=>Number(v).toLocaleString(typeof currentLang==='function'&&currentLang()==='en'?'en-GB':'tr-TR');
+const short=v=>{v=Number(v);if(!(v>=10000))return num(v);const en=typeof currentLang==='function'&&currentLang()==='en',d=(x,o)=>x.toLocaleString(en?'en-GB':'tr-TR',{maximumFractionDigits:x<100?1:0})+o;return v>=1e6?d(v/1e6,en?'M':' Mn'):d(v/1e3,en?'K':' B')};
+// Instagram görsel bağlantıları birkaç gün sonra geçersiz olur (bağlantıdaki "oe" alanı); süresi dolmuş görsel istenmez, kırık resim görünmez.
+const alive=u=>{const m=/[?&]oe=([0-9A-F]{8})/i.exec(String(u||''));return u&&(!m||parseInt(m[1],16)*1000>Date.now()+60e3)?String(u):''};
+const link=(p,cls,body,label)=>'<a class="'+cls+'" href="'+esc(p.permalink)+'" target="_blank" rel="noopener"'+(label?' aria-label="'+label+'"':'')+'>'+body+'</a>';
+function face(p,cls){const a=alive(p.avatar);return '<span class="kd-av'+(cls?' '+cls:'')+'" translate="no"><i>'+esc((p.name||p.account||'?').trim()[0].toLocaleUpperCase('tr'))+'</i>'+(a?'<img src="'+esc(a)+'" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'')+'</span>'}
 function embedUrl(p){return String(p.permalink||'').replace(/\/?(\?.*)?$/,'/')+'embed/'}
 // ---- Instagram gömülü oynatıcı: gerçekten yüklendi mi? ----
 // Instagram'ın gömme sayfası yüklendiğinde üst sayfaya {type:'MEASURE',details:{height}} mesajı gönderir.
@@ -14816,9 +14900,9 @@ function kdOverlay(box,kind,p,msg,code){
   let o=box.querySelector(':scope>.kd-state');if(!o){o=document.createElement('div');o.className='kd-state';box.appendChild(o)}
   if(kind==='none'){o.remove();return}
   o.className='kd-state '+kind;
-  o.innerHTML=kind==='loading'?'<span class="kd-spin" aria-label="Yükleniyor"></span>'
-    :kind==='tap'?'<span class="kd-tap" data-kd-tapplay aria-label="Oynat">▶</span>'
-    :'<div class="kd-err"><b>'+esc(msg||'Video oynatılamadı')+'</b><span>Bu video uygulama içinde açılamadı. Instagram\'da izleyebilirsin.</span><div><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Instagram\'da aç ↗</a><button type="button" data-kd-retryplay>Tekrar dene</button></div>'+(code?'<small class="kd-code">Hata kodu: '+esc(code)+'</small>':'')+'</div>';
+  o.innerHTML=kind==='loading'?'<span class="kd-spin" role="status" aria-label="Yükleniyor"></span>'
+    :kind==='tap'?'<button type="button" class="kd-tap" data-kd-tapplay aria-label="Oynat">'+IC.play+'</button>'
+    :'<div class="kd-err"><b>'+esc(msg||'Video oynatılamadı')+'</b><span>Bu video uygulama içinde açılamadı. Instagram\'da izleyebilirsin.</span><div>'+link(p,'kd-b main','Instagram\'da aç')+'<button type="button" class="kd-b" data-kd-retryplay>Tekrar dene</button></div>'+(code?'<small class="kd-code" translate="no">'+esc(code)+'</small>':'')+'</div>';
   if(kind==='tap')o.setAttribute('data-kd-tapplay','');else o.removeAttribute('data-kd-tapplay');
 }
 function mountEmbed(box,p,opts){
@@ -14841,8 +14925,8 @@ function mountEmbed(box,p,opts){
 // Video gerçekten görüntü üretmeden kapak görseli kaldırılmaz: oynatma engellenirse/takılırsa siyah ekran yerine
 // kapak + "Oynat" düğmesi ya da gerçek hata (kodlu) gösterilir. WebView'lar otomatik oynatmayı çoğu zaman engeller.
 function mountVideo(box,p,opts){
-  opts=opts||{};
-  box.innerHTML='<div class="kd-vwrap">'+(p.image?'<img class="kd-poster" src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'<video playsinline webkit-playsinline preload="auto"'+(opts.loop?' loop':'')+(opts.controls?' controls':'')+(opts.muted?' muted':'')+'></video></div>';
+  opts=opts||{};const cover=alive(p.image);
+  box.innerHTML='<div class="kd-vwrap"'+(opts.touch?' data-kd-toggle':'')+'>'+(cover?'<img class="kd-poster" src="'+esc(cover)+'" alt="" referrerpolicy="no-referrer">':'')+'<video playsinline webkit-playsinline preload="auto"'+(opts.loop?' loop':'')+(opts.controls?' controls':'')+(opts.muted?' muted':'')+'></video></div>';
   const wrap=box.firstChild,v=wrap.querySelector('video');let shown=false,failed=false,frameSeen=false;
   // Sorun 8: Kapak yalnız GERÇEK bir video karesi çizildiğinde kaldırılır. Eskiden currentTime>0 yetiyordu; Android WebView
   // görüntü kanalını çözemediğinde (ses çalar, kare yok) zaman ilerliyor, kapak kalkıyor ve ekran siyah kalıyordu.
@@ -14854,139 +14938,223 @@ function mountVideo(box,p,opts){
   const fail=(msg,code)=>{if(failed)return;failed=true;wrap.classList.remove('kd-on');kdOverlay(box,'error',p,msg,code)};
   v.addEventListener('timeupdate',reveal);v.addEventListener('playing',()=>{if(shown){kdOverlay(box,'none',p);return}kdOverlay(box,'loading',p);setTimeout(reveal,60)});
   v.addEventListener('waiting',()=>{if(!failed&&!v.paused)kdOverlay(box,'loading',p)});
-  v.addEventListener('pause',()=>{if(!failed&&shown&&!v.ended)kdOverlay(box,'none',p)});
+  v.addEventListener('pause',()=>{if(!failed&&shown&&!v.ended)kdOverlay(box,opts.touch?'tap':'none',p)});
   v.addEventListener('error',()=>{const c=v.error&&v.error.code;fail(c===4?'Video bağlantısı geçersiz veya süresi dolmuş':c===2?'Video ağ hatası nedeniyle yüklenemedi':c===3?'Video çözümlenemedi (cihaz bu biçimi oynatamıyor)':'Video oynatılamadı','MEDIA_ERR_'+(c||0))});
+  if(opts.bar)v.addEventListener('timeupdate',()=>{if(v.duration>0)opts.bar.style.transform='scaleX('+(v.currentTime/v.duration).toFixed(4)+')'});
   v.muted=!!opts.muted;v.src=p.video;kdOverlay(box,'loading',p);
-  const start=()=>{const pr=v.play();if(pr&&pr.catch)pr.catch(err=>{if(failed||v.error)return;
+  const start=()=>{const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{if(failed||v.error)return;
     // Tarayıcı/WebView otomatik oynatmayı reddetti: sessiz dene, o da olmazsa dokunarak oynat.
     if(!v.muted){v.muted=true;v.play().catch(()=>{if(!v.error)kdOverlay(box,'tap',p)})}else kdOverlay(box,'tap',p)})};
   if(opts.autoplay)start();else kdOverlay(box,'tap',p);
-  box._kdPlay=()=>{kdOverlay(box,'loading',p);v.play().catch(e=>{if(!v.error)fail('Cihaz videoyu başlatmadı','PLAY_REJECTED:'+(e&&e.name||''))})};
+  box._kdPlay=()=>{kdOverlay(box,'loading',p);v.play().then(()=>{if(shown)kdOverlay(box,'none',p)}).catch(e=>{if(!v.error)fail('Cihaz videoyu başlatmadı','PLAY_REJECTED:'+(e&&e.name||''))})};
   // 12 sn içinde ilk kare gelmezse süresiz siyah/yükleniyor yerine gerçek durum söylenir.
   setTimeout(()=>{if(!shown&&!failed&&v.isConnected&&!v.paused)fail('Video zamanında yüklenemedi','STALL_RS'+v.readyState+'_NS'+v.networkState)},12000);
   return v;
 }
 let reelMuted=true;
-function kdStopBtn(box){const b=document.createElement('button');b.type='button';b.className='kd-x';b.setAttribute('data-kd-stop','');b.setAttribute('aria-label','Videoyu kapat');b.textContent='✕';box.appendChild(b)}
+const stopVideo=v=>{try{v.pause();v.removeAttribute('src');v.load()}catch(_){}};
+function kdStopBtn(box){const b=document.createElement('button');b.type='button';b.className='kd-x';b.setAttribute('data-kd-stop','');b.setAttribute('aria-label','Videoyu kapat');b.innerHTML=IC.x;box.appendChild(b)}
+// Video dosyası paylaşılmayan gönderi: kapak + açık seçenekler (kök neden notu mountReel içinde).
+const noFile=p=>'<div class="rvw-noplay"><b>Bu video yalnız Instagram\'da oynatılıyor</b><span>Çoğunlukla telifli müzik nedeniyle video dosyası paylaşılmıyor.</span><div>'+link(p,'rvw-ig','Instagram\'da izle')+'<button type="button" class="rvw-try" data-kd-embed>Burada dene</button></div></div>';
 
-function media(p,i,reel){
-  if(p.album&&p.album.length>1)return '<div class="kd-media"><div class="kd-car">'+p.album.map(c=>'<div>'+(c.video?'<video src="'+esc(c.video)+'" poster="'+esc(c.image)+'" controls playsinline preload="none"></video>':'<img src="'+esc(c.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">')+'</div>').join('')+'</div><span class="kd-badge">1/'+p.album.length+' ⟷</span></div>';
-  if(p.type==='VIDEO'||reel){
-    const poster=p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';
-    return '<div class="kd-media'+(reel?' reel':'')+'" data-kd-media="'+i+'">'+poster+'<button class="kd-play" data-kd-play="'+i+'" aria-label="Oynat"><i>▶</i></button>'+(reel?'<span class="kd-badge">Reels</span>':'')+'</div>';
-  }
-  return '<div class="kd-media">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'</div>';
+// ---- Akış ----
+const posts=()=>(data&&data.posts)||[];
+const byId=id=>posts().find(p=>String(p.id)===String(id));
+const rows=()=>{const l=posts().filter(p=>!acc||p.account===acc);return tab==='reels'?l.filter(isReel):l};
+const pic=(src,extra)=>'<img src="'+esc(src)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"'+(extra||'')+'>';
+const noPic='<div class="kd-none">'+IC.pic+'<span>Görselin süresi dolmuş</span></div>';
+function media(p){
+  const r=RATIO.get(p.id),box=r?' style="--r:'+r+'"':'';
+  if(p.album&&p.album.length>1)return '<div class="kd-media album"'+box+'><div class="kd-car" tabindex="0" aria-label="Gönderinin görselleri">'+p.album.map(c=>{const a=alive(c.image);return '<div>'+(c.video?'<video src="'+esc(c.video)+'"'+(a?' poster="'+esc(a)+'"':'')+' controls playsinline preload="none"></video>':a?pic(a):noPic)+'</div>'}).join('')+'</div><span class="kd-badge" translate="no">1/'+p.album.length+'</span><button type="button" class="kd-go l" data-kd-go="-1" aria-label="Önceki görsel" hidden>'+IC.left+'</button><button type="button" class="kd-go r" data-kd-go="1" aria-label="Sonraki görsel">'+IC.right+'</button></div><div class="kd-dots" aria-hidden="true">'+p.album.slice(0,10).map((_,k)=>'<i'+(k?'':' class="on"')+'></i>').join('')+'</div>';
+  const a=alive(p.image);
+  if(p.type==='VIDEO')return '<div class="kd-media video" data-kd-media>'+(a?pic(a):noPic)+'<button type="button" class="kd-play" data-kd-play="'+esc(p.id)+'" aria-label="Oynat"><i>'+IC.play+'</i></button>'+(isReel(p)?'<span class="kd-badge">'+IC.reel+'<b translate="no">Reels</b></span>':'')+'</div>';
+  return '<div class="kd-media"'+box+'>'+(a?pic(a):noPic)+'</div>';
 }
-function card(p,i,reel){
-  const cap=String(p.caption||'');const long=cap.length>140||cap.split('\n').length>3;
-  return '<article class="kd-card" data-kd-i="'+i+'"><div class="kd-h">'+avatar(p,'av')+'<div><b>'+esc(p.name||p.account)+'</b><small>@'+esc(p.account)+' · '+esc(ago(p.time))+'</small></div><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗</a></div>'
-   +media(p,i,reel)+'<div class="kd-act"><span>♥ '+n(p.likes)+'</span><span>💬 '+n(p.comments)+'</span><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Instagram\'da aç</a></div>'
-   +(cap?'<div class="kd-cap'+(long?' clamp':'')+'"><b>'+esc(p.account)+'</b>'+esc(cap)+'</div>'+(long?'<button class="kd-more" data-kd-more>devamı</button>':''):'')+'</article>';
+// #etiket ve @hesap adları metin içinde belirginleşir (metin önce güvenli hâle getirilir).
+const words=t=>esc(t).replace(/(^|\s)([#@][^\s#@<,;:!?()]{2,40})/g,'$1<em>$2</em>');
+function card(p){
+  const cap=String(p.caption||'').trim(),long=cap.length>150||cap.split('\n').length>3;
+  return '<article class="kd-card" data-kd-i="'+esc(p.id)+'"><div class="kd-h">'+face(p)+'<div translate="no"><b>'+esc(p.name||p.account)+'</b><small>@'+esc(p.account)+'</small></div><time>'+esc(ago(p.time))+'</time></div>'
+   +media(p)+'<div class="kd-act">'+(p.likes==null?'':'<span aria-label="Beğeni">'+IC.like+'<b translate="no">'+short(p.likes)+'</b></span>')+(p.comments==null?'':'<span aria-label="Yorum">'+IC.note+'<b translate="no">'+short(p.comments)+'</b></span>')+'<i></i><button type="button" class="kd-ib" data-kd-share="'+esc(p.id)+'" aria-label="Paylaş">'+IC.send+'</button>'+link(p,'kd-ib',IC.out,'Instagram\'da aç')+'</div>'
+   +(cap?'<p class="kd-cap'+(long?' clamp':'')+'" translate="no">'+words(cap)+'</p>'+(long?'<button type="button" class="kd-more" data-kd-more>Devamını gör</button>':''):'')+'</article>';
 }
-function rail(posts){
-  const seen=new Map();(data.posts||[]).forEach(p=>{if(!seen.has(p.account))seen.set(p.account,p)});
-  return '<div class="kd-rail"><button class="kd-ac'+(acc?'':' on')+'" data-kd-acc=""><span class="ring"><b>★</b></span><span>Tümü</span></button>'+[...seen.values()].map(p=>'<button class="kd-ac'+(acc===p.account?' on':'')+'" data-kd-acc="'+esc(p.account)+'"><span class="ring">'+avatar(p,'x')+'</span><span>'+esc(p.name||p.account)+'</span></button>').join('')+'</div>';
+const tile=(p,j)=>{const a=alive(p.image);return '<button type="button" class="kd-g" data-kd-reel="'+j+'" aria-label="'+esc((p.name||p.account)+' · '+String(p.caption||'').slice(0,60))+'">'+(a?pic(a):noPic)+(p.video?'':'<span class="kd-gx">'+IC.out+'</span>')+'<span class="kd-gi" translate="no"><b>'+esc(p.name||p.account)+'</b>'+(p.likes==null?'':'<small>'+IC.like+short(p.likes)+'</small>')+'</span></button>'};
+function rail(){
+  const seen=new Map();posts().forEach(p=>{if(!seen.has(p.account))seen.set(p.account,p)});
+  return '<div class="kd-rail" role="group" aria-label="Hesaplar"><button type="button" class="kd-ac'+(acc?'':' on')+'" data-kd-acc="" aria-pressed="'+!acc+'"><span class="kd-ring"><span class="kd-av all">'+IC.all+'</span></span><span>Tümü</span></button>'+[...seen.values()].map(p=>'<button type="button" class="kd-ac'+(acc===p.account?' on':'')+(Date.now()-Date.parse(p.time)<864e5?' new':'')+'" data-kd-acc="'+esc(p.account)+'" aria-pressed="'+(acc===p.account)+'"><span class="kd-ring">'+face(p)+'</span><span translate="no">'+esc(p.name||p.account)+'</span></button>').join('')+'</div>';
+}
+const bones=()=>'<div class="kd-rail" aria-hidden="true">'+'<span class="kd-ac"><span class="kd-ring"><span class="kd-bone"></span></span><span class="kd-bone t"></span></span>'.repeat(6)+'</div>'+(tab==='reels'?'<div class="kd-grid" aria-hidden="true">'+'<span class="kd-g kd-bone"></span>'.repeat(9)+'</div>':'<div class="kd-list" aria-hidden="true">'+'<div class="kd-card"><div class="kd-h"><span class="kd-av kd-bone"></span><div><span class="kd-bone t"></span><span class="kd-bone t s"></span></div></div><div class="kd-media kd-bone"></div></div>'.repeat(2)+'</div>');
+const empty=(t,s,b)=>'<div class="kd-empty">'+IC.pic+'<b>'+t+'</b><p>'+s+'</p>'+(b||'')+'</div>';
+function notes(){
+  // Görev 1: uygulama düzeyindeki engel (tüm hesaplar) ile tek hesap hatası ayrı gösterilir; eski içerik "son başarılı" tarihiyle işaretlenir.
+  const old=data.stale&&data.stale.length;
+  if(data.blocked)return ['<div class="kd-note kd-blocked" role="status"><b>Instagram bağlantısı şu an Meta tarafından engelli.</b> Meta, SkorHane\'nin Instagram erişimine "<span translate="no">'+esc(String(data.blocked.reason||'API access blocked'))+'</span>" yanıtı veriyor. Bu, bütün hesapları aynı anda etkiliyor; hesaplarda bir sorun yok. Erişim yeniden açılınca paylaşımlar kendiliğinden gelir.'+(old?' Aşağıda son başarılı alınan paylaşımlar gösteriliyor.':'')+'</div>',''];
+  if(data.failed&&data.failed.length)return ['','<div class="kd-note" role="status"><b>Şu an alınamayan hesaplar</b> <span translate="no">'+data.failed.map(f=>esc(f.name)).join(', ')+'</span>'+(old?'<br>Bu hesapların son başarılı paylaşımları gösteriliyor.':'')+'</div>'];
+  return ['',''];
+}
+function head(){
+  const w=root.querySelector('.kd-when');if(!w)return;
+  const k=new Set(posts().map(p=>p.account)).size,t=data&&data.updated?ago(data.updated):'';
+  w.textContent=k?k+' hesap'+(t?' · '+t+' güncellendi':''):'';w.hidden=!k;
 }
 function view(){
-  const body=root.querySelector('.kd-scroll');
-  if(loading&&!data){body.innerHTML='<div class="kd-empty"><b>Yükleniyor</b><span class="sk-dots"><i></i><i></i><i></i></span></div>';return}
-  if(err||!data){body.innerHTML='<div class="kd-empty"><b>Keşfet açılamadı</b>'+esc(err||'Bağlantı kurulamadı.')+'<br><br><button class="kd-more" data-kd-retry style="color:#fff;font-weight:800;border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:10px 18px">Yeniden dene</button></div>';return}
-  if(data.error==='ig_not_configured'){body.innerHTML='<div class="kd-empty"><b>Keşfet henüz bağlanmadı</b>Instagram bağlantısı (Meta API anahtarı) Worker\'a eklenince paylaşımlar burada görünecek.</div>';return}
-  let list=(data.posts||[]).filter(p=>!acc||p.account===acc);
-  const reels=list.filter(isReel);
-  const shown=tab==='reels'?reels:list;
-  let h=rail()+'<div style="height:0"></div>';
-  if(!shown.length)h+='<div class="kd-empty"><b>'+(tab==='reels'?'Reels bulunamadı':'Gönderi bulunamadı')+'</b>Bu filtrede şu an gösterilecek paylaşım yok.</div>';
-  else if(tab==='reels'){reelList=shown;h+='<div class="kd-grid">'+shown.map((p,j)=>'<button class="kd-g" data-kd-reel="'+j+'">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="kd-gp">▶ '+(p.likes==null?'':n(p.likes))+'</span><span class="kd-ga">'+esc(p.name||p.account)+'</span></button>').join('')+'</div>'}
-  else h+='<div>'+shown.map(p=>card(p,data.posts.indexOf(p),false)).join('')+'</div>';
-  // Görev 1: uygulama düzeyindeki engel (tüm hesaplar) ile tek hesap hatası ayrı gösterilir; eski içerik "son başarılı" tarihiyle işaretlenir.
-  if(data.blocked)h='<div class="kd-note kd-blocked"><b>Instagram bağlantısı şu an Meta tarafından engelli.</b> Meta, SkorHane\'nin Instagram erişim anahtarına "'+esc(String(data.blocked.reason||'API access blocked'))+'" yanıtı veriyor. Bu, 18 hesabın hepsini aynı anda etkiliyor; hesaplarda bir sorun yok. Erişim yeniden açılınca paylaşımlar kendiliğinden gelir.'+(data.stale&&data.stale.length?' Aşağıda son başarılı alınan paylaşımlar gösteriliyor.':'')+'</div>'+h;
-  else if(data.failed&&data.failed.length)h+='<div class="kd-note">'+data.failed.length+' hesap alınamadı: '+data.failed.map(f=>esc(f.name)).join(', ')+'. Diğer hesaplar etkilenmez.'+(data.stale&&data.stale.length?' Alınamayan hesapların son başarılı paylaşımları gösteriliyor.':'')+'</div>';
-  body.innerHTML=h;
+  if(!root)return;
+  const body=root.querySelector('.kd-scroll');if(endIo){endIo.disconnect();endIo=null}
+  head();
+  if(!data&&!err){body.innerHTML=bones();return}
+  if(!data){body.innerHTML=empty('Keşfet açılamadı',esc(err),'<button type="button" class="kd-b main" data-kd-retry>Yeniden dene</button>');return}
+  if(data.error==='ig_not_configured'){body.innerHTML=empty('Keşfet henüz bağlanmadı','Instagram bağlantısı tamamlandığında paylaşımlar burada görünecek.');return}
+  if(acc&&!posts().some(p=>p.account===acc))acc='';
+  const list=rows(),s=at[tab],[before,after]=notes();
+  if(tab==='reels')reelList=list;
+  const part=list.slice(0,s.n),left=list.length>part.length;
+  body.innerHTML=before+rail()+(!list.length?(posts().length?empty(tab==='reels'?'Reels bulunamadı':'Gönderi bulunamadı','Bu hesap için şu an gösterilecek paylaşım yok.','<button type="button" class="kd-b" data-kd-acc="">Bütün hesapları göster</button>'):empty('Henüz paylaşım yok','Paylaşımlar gelince burada görünecek.','<button type="button" class="kd-b" data-kd-retry>Yenile</button>'))
+    :tab==='reels'?'<div class="kd-grid">'+part.map(tile).join('')+'</div>':'<div class="kd-list">'+part.map(card).join('')+'</div>')
+    +'<div class="kd-end"'+(left?'':' hidden')+'><span class="kd-spin"></span></div>'+(list.length?'<p class="kd-fin"'+(left?' hidden':'')+'>Hepsi bu kadar. Paylaşımlar Instagram\'daki herkese açık spor hesaplarından gelir.</p>':'')+after;
+  const on=body.querySelector('.kd-ac.on'),rl=body.querySelector('.kd-rail');if(acc&&on&&rl)rl.scrollLeft=Math.max(0,on.offsetLeft-rl.clientWidth/2+on.offsetWidth/2);
+  if(left){if(typeof IntersectionObserver!=='function'){while(grow());}else{endIo=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!grow()&&endIo){endIo.disconnect();endIo=null}},{root:body,rootMargin:'1400px 0px'});endIo.observe(body.querySelector('.kd-end'))}}
 }
-async function load(force){
-  loading=true;err='';if(!data)view();
-  try{const j=await api('/ig-feed'+(force?'?t='+Date.now():''),25000);data=j;}catch(e){err='Sunucuya ulaşılamadı. İnternetini kontrol edip tekrar dene.'}
-  loading=false;view();
+// Sıradaki parça listenin sonuna eklenir; çizilmiş kartlara (oynayan video dahil) dokunulmaz.
+function grow(){
+  const body=root.querySelector('.kd-scroll'),list=rows(),s=at[tab],box=body.querySelector(tab==='reels'?'.kd-grid':'.kd-list');if(!box||s.n>=list.length)return false;
+  const from=s.n;s.n=Math.min(list.length,from+STEP[tab]);
+  box.insertAdjacentHTML('beforeend',list.slice(from,s.n).map((p,k)=>tab==='reels'?tile(p,from+k):card(p)).join(''));
+  const more=s.n<list.length,end=body.querySelector('.kd-end'),fin=body.querySelector('.kd-fin');if(end)end.hidden=!more;if(fin)fin.hidden=more;return more;
 }
+const same=(a,b)=>a&&b&&a.length===b.length&&a.every((p,i)=>p.id===b[i].id&&p.image===b[i].image&&p.video===b[i].video);
+const busy=()=>!!viewer||!!root.querySelector('.kd-active')||root.querySelector('.kd-scroll').scrollTop>120||[...root.querySelectorAll('.kd-car video')].some(v=>!v.paused);
+function pill(k){
+  let b=root.querySelector('.kd-pill');if(!k){if(b)b.remove();return}
+  if(!b){b=document.createElement('button');b.type='button';b.className='kd-pill';b.setAttribute('data-kd-new','');root.appendChild(b)}
+  b.innerHTML=IC.up+'<span>'+k+' yeni paylaşım</span>';
+}
+// Yeni yanıt: kullanıcı aşağıda okuyorsa ya da video açıksa liste altından kaydırılmaz; üstte "N yeni paylaşım" düğmesi çıkar.
+function take(j,force){
+  const old=posts(),firstId=old[0]&&old[0].id;
+  if(!data||!old.length||force||!root||root.hidden){data=j;next=null;if(root){pill(0);if(!root.hidden){if(force)root.querySelector('.kd-scroll').scrollTop=0;view()}}return}
+  if(same(old,(j.posts||[]).slice(0,old.length))&&old.length===(j.posts||[]).length){data.updated=j.updated;head();return}
+  if(busy()){const ids=new Set(old.map(p=>p.id)),k=(j.posts||[]).filter(p=>!ids.has(p.id)&&Date.parse(p.time)>=Date.parse(old[0].time||0)).length;next=j;if(k&&firstId)pill(k);return}
+  data=j;next=null;pill(0);view();
+}
+const keep=j=>{try{if(Array.isArray(j.posts)&&j.posts.length&&!j.blocked)skCacheWrite(PATH,{posts:j.posts.slice(0,KEEP),failed:j.failed||[],stale:[],blocked:null,updated:j.updated})}catch(_){}};
+function load(force){
+  if(loading)return loading;
+  err='';if(root){root.classList.add('kd-busy');if(!data){const c=typeof skCacheRead==='function'?skCacheRead(PATH):null;if(c&&c.d&&Array.isArray(c.d.posts)&&c.d.posts.length){data=c.d;data._t=c.t}view()}}
+  loading=api(PATH+(force?'?t='+Date.now():''),25000).then(j=>{if(!j||typeof j!=='object')throw new Error('boş');j._t=Date.now();backT=j._t;take(j,force);keep(j);
+    // Sunucu bekletmemek için son akışı verip yenisini arkada hazırladıysa kısa süre sonra bir kez daha sorulur.
+    if(!force&&j.updated&&Date.now()-Date.parse(j.updated)>6*60e3&&!wake)wake=setTimeout(()=>{if(root&&!root.hidden)load2();else wake=null},9000)})
+    .catch(()=>{if(!data){err='Sunucuya ulaşılamadı. İnternetini kontrol edip tekrar dene.';view()}else if(force)showFavoriteToast('Keşfet','Yeni paylaşımlar şu an alınamadı.')})
+    .finally(()=>{loading=null;if(root)root.classList.remove('kd-busy')});
+  return loading;
+}
+function load2(){api(PATH+'?s='+Math.floor(Date.now()/60e3),25000).then(j=>{if(j&&Array.isArray(j.posts)&&j.posts.length){j._t=Date.now();take(j,false);keep(j)}}).catch(()=>{}).finally(()=>{setTimeout(()=>{wake=null},240e3)})}
 
+// ---- Reels tam ekran ----
 function mountReel(sec,p){
   const box=sec.querySelector('.rvw-m');if(!box||box.dataset.on==='1')return;
   // Ekranda yalnız bir video oynasın: diğer açık bölümler kapatılır (önceki videonun sesi devam etmez).
   if(viewer)viewer.querySelectorAll('.rvw-m[data-on="1"]').forEach(other=>{if(other!==box){const os=other.closest('.rvw-s');unmountReel(os,reelList[+os.dataset.i])}});
   box.dataset.on='1';
-  if(p.video){mountVideo(box,p,{autoplay:true,loop:true,muted:reelMuted});const b=document.createElement('button');b.className='rvw-snd';b.setAttribute('data-kd-snd','');b.setAttribute('aria-label','Ses');b.textContent=reelMuted?'🔇':'🔊';box.appendChild(b)}
+  if(p.video){mountVideo(box,p,{autoplay:true,loop:true,muted:reelMuted,touch:true,bar:sec.querySelector('.rvw-bar>i')});const b=document.createElement('button');b.type='button';b.className='rvw-snd';b.setAttribute('data-kd-snd','');b.setAttribute('aria-label',reelMuted?'Sesi aç':'Sesi kapat');b.innerHTML=reelMuted?IC.mute:IC.loud;box.appendChild(b)}
   // Sorun 8 kök nedeni (gerçek veri, 15 Ara): Reels'in yaklaşık üçte ikisinde Meta API video dosyası vermiyor (telifli müzik).
   // Bunlar Instagram'ın gömülü oynatıcısına düşüyor; bu oynatıcı uygulama içi WebView'de yüklenmiş görünse de videoyu
   // oynatmayıp siyah kalabiliyor ve uygulama bunu çerçevenin içine bakamadığı için anlayamıyor. Artık varsayılan ekran kapak
-  // görseli + açık seçeneklerdir: "Instagram'da izle" (her zaman çalışır) ve isteğe bağlı "Uygulama içinde dene".
-  else box.innerHTML=(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<div class="rvw-noplay"><b>Bu Reels için video dosyası paylaşılmıyor</b><span>Instagram bu videoyu (çoğunlukla telifli müzik nedeniyle) yalnız kendi uygulamasında oynatıyor.</span><a class="rvw-ig" href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Instagram\'da izle ↗</a><button type="button" class="rvw-try" data-kd-embed>Uygulama içinde dene</button></div>';
+  // görseli + açık seçeneklerdir: "Instagram'da izle" (her zaman çalışır) ve isteğe bağlı "Burada dene".
+  else box.innerHTML=cover(p)+noFile(p);
 }
+const cover=(p,lazy)=>{const a=alive(p&&p.image);return a?'<img src="'+esc(a)+'" alt="" referrerpolicy="no-referrer"'+(lazy?' loading="lazy"':'')+' decoding="async">':''};
 // Video dosyası verilmeyen (telifli müzikli) Reels yalnız Instagram'ın kendi oynatıcısıyla açılabilir.
 // Akıştaki çalışan ayarla aynı şekilde gerçek yüksekliğinde, ortalanmış bir kart olarak gösterilir (tam ekran siyah çerçeve değil).
 function reelEmbed(sec,p){
   const box=sec.querySelector('.rvw-m');box.dataset.on='1';sec.classList.add('kd-embon');
-  box.innerHTML='<div class="kd-emb"></div><span class="kd-emblabel">Instagram oynatıcısı</span><a class="rvw-embfallback" href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Video siyah kalıyorsa Instagram\'da izle ↗</a>';
+  box.innerHTML='<div class="kd-emb"></div>'+link(p,'rvw-embfallback','Video siyah kalıyorsa Instagram\'da izle');
   mountEmbed(box.firstChild,p,{autoHeight:true});
 }
-function unmountReel(sec,p){const box=sec&&sec.querySelector('.rvw-m');if(!box||box.dataset.on!=='1')return;box.dataset.on='';sec.classList.remove('kd-embon');const v=box.querySelector('video');if(v){try{v.pause();v.removeAttribute('src');v.load()}catch(_){}}box.innerHTML=p&&p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':''}
+function unmountReel(sec,p){const box=sec&&sec.querySelector('.rvw-m');if(!box||box.dataset.on!=='1')return;box.dataset.on='';sec.classList.remove('kd-embon');const v=box.querySelector('video'),bar=sec.querySelector('.rvw-bar>i');if(v)stopVideo(v);if(bar)bar.style.transform='scaleX(0)';box.innerHTML=cover(p)}
 function openViewer(start){
   closeViewer();
   const list=reelList;if(!list.length)return;
-  viewer=document.createElement('div');viewer.className='rvw';
-  viewer.innerHTML='<button class="rvw-x" data-kd-vclose aria-label="Kapat">←</button><div class="rvw-scroll">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><a class="rvw-open" href="'+esc(p.permalink)+'" target="_blank" rel="noopener">Açılmıyor mu? Instagram\'da aç ↗</a><div class="rvw-m">'+(p.image?'<img src="'+esc(p.image)+'" alt="" referrerpolicy="no-referrer">':'')+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+avatar(p,'av')+'<b>'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap>'+esc(p.caption)+'</div>':'')+'</div><div class="rvw-side"><span title="Beğeni">♥<small>'+n(p.likes)+'</small></span><span title="Yorum">💬<small>'+n(p.comments)+'</small></span><button type="button" data-kd-share="'+i+'" aria-label="Paylaş">➦<small>Paylaş</small></button><a href="'+esc(p.permalink)+'" target="_blank" rel="noopener" aria-label="Instagram\'da aç">↗<small>Aç</small></a></div></div></section>').join('')+'</div>';
+  viewer=document.createElement('div');viewer.className='rvw';viewer.setAttribute('role','dialog');viewer.setAttribute('aria-label','Reels');
+  viewer.innerHTML='<div class="rvw-scroll" tabindex="-1">'+list.map((p,i)=>'<section class="rvw-s" data-i="'+i+'"><div class="rvw-m">'+cover(p,Math.abs(i-start)>1)+'</div><div class="rvw-ov"><div class="rvw-info"><div class="rvw-who">'+face(p)+'<b translate="no">'+esc(p.name||p.account)+'</b><small>'+esc(ago(p.time))+'</small></div>'+(p.caption?'<div class="rvw-cap" data-kd-cap translate="no">'+words(p.caption)+'</div>':'')+'</div><div class="rvw-side">'+(p.likes==null?'':'<span aria-label="Beğeni">'+IC.like+'<small translate="no">'+short(p.likes)+'</small></span>')+(p.comments==null?'':'<span aria-label="Yorum">'+IC.note+'<small translate="no">'+short(p.comments)+'</small></span>')+'<button type="button" data-kd-share="'+esc(p.id)+'">'+IC.send+'<small>Paylaş</small></button>'+link(p,'rvw-open',IC.out+'<small>Instagram</small>','Instagram\'da aç')+'</div></div><div class="rvw-bar"><i></i></div></section>').join('')+'</div><button type="button" class="rvw-x" data-kd-vclose aria-label="Kapat">'+IC.back+'</button>';
   root.appendChild(viewer);
   const sc=viewer.querySelector('.rvw-scroll');
   vio=new IntersectionObserver(es=>es.forEach(e=>{const sec=e.target,p=list[+sec.dataset.i];if(e.isIntersecting&&e.intersectionRatio>=.6)mountReel(sec,p);else if(!e.isIntersecting||e.intersectionRatio<.2)unmountReel(sec,p)}),{root:sc,threshold:[0,.2,.6,.9]});
   sc.querySelectorAll('.rvw-s').forEach(sec=>vio.observe(sec));
   const t=sc.children[start]||sc.children[0];if(t)sc.scrollTop=t.offsetTop;
+  try{sc.focus({preventScroll:true})}catch(_){}
   try{window.skEnsureGuard&&skEnsureGuard()}catch(_){}
 }
 function closeViewer(){if(vio){try{vio.disconnect()}catch(_){}vio=null}if(viewer){
   // Kapatırken (yüklenirken çıkış dahil) tüm videolar durdurulup kaynakları boşaltılır; ses/veri arkada devam etmez.
-  viewer.querySelectorAll('video').forEach(v=>{try{v.pause();v.removeAttribute('src');v.load()}catch(_){}});
+  viewer.querySelectorAll('video').forEach(stopVideo);
   viewer.querySelectorAll('iframe').forEach(fr=>{try{igFrames.delete(fr);fr.src='about:blank'}catch(_){}});
   viewer.remove();viewer=null}}
+function share(t,p){
+  const url=p&&p.permalink;if(!url)return;
+  if(navigator.share){navigator.share({title:(p.name||p.account||'Instagram'),url}).catch(()=>{});return}
+  if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>{const s=t.querySelector('small');if(s)s.textContent='Kopyalandı';else showFavoriteToast('Keşfet','Bağlantı kopyalandı.')},()=>{});
+}
 function build(){
-  root=document.createElement('div');root.id='skDisc';root.hidden=true;
-  root.innerHTML='<div class="kd-top"><button class="back" data-kd-close aria-label="Geri">←</button><b>Keşfet</b><button class="rf" data-kd-refresh aria-label="Yenile">↻</button></div><div class="kd-tabs"><button data-kd-tab="posts" class="on">Gönderiler</button><button data-kd-tab="reels">Reels</button></div><div class="kd-scroll"></div>';
+  root=document.createElement('div');root.id='skDisc';root.hidden=true;root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-label','Keşfet');
+  root.innerHTML='<div class="kd-top"><button type="button" class="kd-tb back" data-kd-close aria-label="Geri">'+IC.back+'</button><div class="kd-ttl"><b>Keşfet</b><small class="kd-when" hidden></small></div><button type="button" class="kd-tb rf" data-kd-refresh aria-label="Yenile">'+IC.again+'</button></div><div class="kd-tabs" role="tablist"><button type="button" role="tab" aria-selected="true" data-kd-tab="posts" class="on">Gönderiler</button><button type="button" role="tab" aria-selected="false" data-kd-tab="reels" translate="no">Reels</button></div><div class="kd-scroll"></div>';
   document.body.appendChild(root);
+  // Görselin gerçek oranı yüklendiğinde öğrenilir ve hatırlanır; aynı gönderi yeniden çizilince sayfa kaymaz.
+  root.addEventListener('load',e=>{const im=e.target;if(!im||im.tagName!=='IMG')return;im.classList.add('on');
+    const box=im.closest('.kd-media'),c=im.closest('.kd-card');if(!box||!c||box.classList.contains('video')||box.classList.contains('kd-active')||!im.naturalWidth||(box.classList.contains('album')&&im.closest('.kd-car>div')!==box.querySelector('.kd-car>div')))return;
+    const r=Math.round(Math.min(1.91,Math.max(.75,im.naturalWidth/im.naturalHeight))*1000)/1000;RATIO.set(c.dataset.kdI,r);if(RATIO.size>400)RATIO.delete(RATIO.keys().next().value);box.style.setProperty('--r',r)},true);
+  root.addEventListener('error',e=>{const im=e.target;if(!im||im.tagName!=='IMG')return;if(im.closest('.kd-av')){im.remove();return}const box=im.closest('.kd-media,.kd-g');if(box&&!im.classList.contains('kd-poster'))im.outerHTML=noPic;else im.remove()},true);
+  root.addEventListener('scroll',e=>{const c=e.target;if(!c||!c.classList)return;
+    if(c.classList.contains('kd-scroll')){at[tab].top=c.scrollTop;if(next&&c.scrollTop<8&&!busy())swap();return}
+    if(!c.classList.contains('kd-car'))return;
+    const m=c.parentNode,all=c.children.length,k=Math.max(0,Math.min(all-1,Math.round(c.scrollLeft/Math.max(1,c.clientWidth))));
+    m.querySelector('.kd-badge').textContent=(k+1)+'/'+all;const go=m.querySelectorAll('.kd-go');go[0].hidden=k===0;go[1].hidden=k===all-1;
+    const d=m.nextElementSibling;if(d&&d.classList.contains('kd-dots'))[...d.children].forEach((x,i)=>x.classList.toggle('on',i===Math.min(k,d.children.length-1)))},true);
+  root.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();return}
+    if(viewer&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const sc=viewer.querySelector('.rvw-scroll');sc.scrollBy({top:(e.key==='ArrowDown'?1:-1)*sc.clientHeight,behavior:'smooth'})}});
   root.addEventListener('click',e=>{
-    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap],[data-kd-embed],[data-kd-share],[data-kd-retryplay],[data-kd-tapplay],[data-kd-stop]');if(!t)return;
+    const t=e.target.closest('[data-kd-close],[data-kd-refresh],[data-kd-tab],[data-kd-acc],[data-kd-play],[data-kd-more],[data-kd-retry],[data-kd-reel],[data-kd-vclose],[data-kd-snd],[data-kd-cap],[data-kd-embed],[data-kd-share],[data-kd-retryplay],[data-kd-tapplay],[data-kd-stop],[data-kd-toggle],[data-kd-go],[data-kd-new]');if(!t)return;
     if(t.hasAttribute('data-kd-vclose'))return closeViewer();
+    if(t.hasAttribute('data-kd-new'))return swap(true);
+    if(t.dataset.kdGo){const c=t.parentNode.querySelector('.kd-car');c.scrollBy({left:+t.dataset.kdGo*c.clientWidth,behavior:'smooth'});return}
     if(t.dataset.kdReel!=null)return openViewer(+t.dataset.kdReel);
-    if(t.hasAttribute('data-kd-embed')){const sec=t.closest('.rvw-s');reelEmbed(sec,reelList[+sec.dataset.i]);return}
+    if(t.hasAttribute('data-kd-embed')){const sec=t.closest('.rvw-s');if(sec){reelEmbed(sec,reelList[+sec.dataset.i]);return}const box=t.closest('.kd-media'),p=byId(t.closest('.kd-card').dataset.kdI);mountEmbed(box,p,{autoHeight:true});kdStopBtn(box);return}
     if(t.hasAttribute('data-kd-tapplay')){const box=t.closest('.kd-media,.rvw-m');if(box&&box._kdPlay)box._kdPlay();return}
-    if(t.hasAttribute('data-kd-stop')){const card=t.closest('.kd-card'),i=+card.dataset.kdI,box=card.querySelector('.kd-media');const v=box.querySelector('video');if(v){try{v.pause();v.removeAttribute('src');v.load()}catch(_){}}box.outerHTML=media(data.posts[i],i,isReel(data.posts[i]));return}
-    if(t.hasAttribute('data-kd-snd')){const v=t.parentNode.querySelector('video');if(v){v.muted=!v.muted;reelMuted=v.muted;t.textContent=v.muted?'🔇':'🔊';if(!v.muted&&v.paused)v.play().catch(()=>{})}return}
-    if(t.hasAttribute('data-kd-share')){const pp=reelList[+t.dataset.kdShare];const url=pp&&pp.permalink;if(!url)return;
-      if(navigator.share){navigator.share({title:(pp.name||pp.account||'Instagram'),url}).catch(()=>{})}
-      else if(navigator.clipboard){navigator.clipboard.writeText(url).then(()=>{t.querySelector('small').textContent='Kopyalandı'},()=>{})}
-      return}
+    if(t.hasAttribute('data-kd-toggle')){const v=t.querySelector('video');if(v&&!v.paused&&t.classList.contains('kd-on'))v.pause();return}
+    if(t.hasAttribute('data-kd-stop')){const c=t.closest('.kd-card'),p=byId(c.dataset.kdI),box=c.querySelector('.kd-media');const v=box.querySelector('video');if(v)stopVideo(v);box.outerHTML=media(p);return}
+    if(t.hasAttribute('data-kd-snd')){const v=t.parentNode.querySelector('video');if(v){v.muted=!v.muted;reelMuted=v.muted;t.innerHTML=v.muted?IC.mute:IC.loud;t.setAttribute('aria-label',v.muted?'Sesi aç':'Sesi kapat');if(!v.muted&&v.paused)v.play().catch(()=>{})}return}
+    if(t.hasAttribute('data-kd-share'))return share(t,byId(t.dataset.kdShare));
     if(t.hasAttribute('data-kd-retryplay')){
       const sec=t.closest('.rvw-s');
       if(sec){const pp=reelList[+sec.dataset.i],box=sec.querySelector('.rvw-m');box.dataset.on='';if(pp.video)mountReel(sec,pp);else reelEmbed(sec,pp);return}
-      const card=t.closest('.kd-card'),pp=card&&data.posts[+card.dataset.kdI],box=card&&card.querySelector('.kd-media');if(pp&&box){if(pp.video)mountVideo(box,pp,{controls:true,autoplay:true});else mountEmbed(box,pp,{autoHeight:true});kdStopBtn(box)}
+      const c=t.closest('.kd-card'),pp=c&&byId(c.dataset.kdI),box=c&&c.querySelector('.kd-media');if(pp&&box){if(pp.video)mountVideo(box,pp,{controls:true,autoplay:true});else mountEmbed(box,pp,{autoHeight:true});kdStopBtn(box)}
       return}
     if(t.hasAttribute('data-kd-cap')){t.classList.toggle('open');return}
     if(t.hasAttribute('data-kd-close'))return close();
-    if(t.hasAttribute('data-kd-refresh')||t.hasAttribute('data-kd-retry'))return load(true);
-    if(t.dataset.kdTab){tab=t.dataset.kdTab;root.querySelectorAll('.kd-tabs button').forEach(b=>b.classList.toggle('on',b===t));root.querySelector('.kd-scroll').scrollTop=0;return view()}
-    if(t.hasAttribute('data-kd-acc')){acc=t.dataset.kdAcc;return view()}
+    if(t.hasAttribute('data-kd-refresh')||t.hasAttribute('data-kd-retry')){if(err){err='';view()}load(true);return}
+    if(t.dataset.kdTab){if(tab===t.dataset.kdTab)return;tab=t.dataset.kdTab;root.querySelectorAll('.kd-tabs button').forEach(b=>{const on=b===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});const top=at[tab].top;view();root.querySelector('.kd-scroll').scrollTop=top;return}
+    if(t.hasAttribute('data-kd-acc')){acc=t.dataset.kdAcc;Object.keys(at).forEach(k=>{at[k].n=STEP[k];at[k].top=0});view();root.querySelector('.kd-scroll').scrollTop=0;return}
     if(t.hasAttribute('data-kd-more')){const c=t.previousElementSibling;c.classList.remove('clamp');t.remove();return}
-    if(t.dataset.kdPlay!=null){const p=data.posts[+t.dataset.kdPlay],box=t.closest('.kd-media');
+    if(t.dataset.kdPlay!=null){const p=byId(t.dataset.kdPlay),box=t.closest('.kd-media');if(!p)return;
+      // Başka kartta açık video varsa durur: aynı anda tek ses.
+      root.querySelectorAll('.kd-scroll video').forEach(v=>{if(!v.paused)v.pause()});
       // Kök neden: kutunun yüksekliği kapak görselinden geliyordu; görsel silinince iframe 150px'e, video 0'a çöküyordu.
       // Oynatmadan önce mevcut yükseklik sabitlenir; Instagram oynatıcısı kendi gerçek yüksekliğini bildirince ona geçilir.
       const h=Math.max(Math.round(box.getBoundingClientRect().height),Math.round(box.clientWidth*0.8));
       box.style.height=h+'px';box.classList.add('kd-active');
       if(p.video)mountVideo(box,p,{controls:true,autoplay:true});
-      else mountEmbed(box,p,{autoHeight:true});
+      else box.innerHTML=cover(p)+noFile(p);
       kdStopBtn(box);}
   });
 }
-function open(){if(!root)build();root.hidden=false;document.body.style.overflow='hidden';try{window.skEnsureGuard&&skEnsureGuard()}catch(_){}if(!data||Date.now()-(data._t||0)>300000){load(false).then(()=>{if(data)data._t=Date.now()})}else view()}
+function swap(top){if(!next)return;data=next;next=null;pill(0);Object.keys(at).forEach(k=>{at[k].n=STEP[k];at[k].top=0});view();if(top)root.querySelector('.kd-scroll').scrollTop=0}
+function open(){if(!root)build();root.hidden=false;document.body.style.overflow='hidden';try{window.skEnsureGuard&&skEnsureGuard()}catch(_){}
+  if(data)view();if(!data||Date.now()-(data._t||0)>300000)load(false);
+  try{root.focus({preventScroll:true})}catch(_){}}
 function close(){if(!root)return;if(viewer){closeViewer();return}root.hidden=true;document.body.style.overflow='';root.querySelectorAll('video').forEach(v=>v.pause())}
-window.SKDISCOVER={open,close,isOpen:()=>!!root&&!root.hidden};
+// Yan menü açılınca: telefonda kayıtlı akış yoksa ilk açılış için önden istenir (en çok bir kez; kayıt varsa istek yapılmaz).
+let warmed=false;
+function warm(){if(warmed||data||loading)return;warmed=true;try{const c=skCacheRead(PATH);if(c||(typeof skQuotaSaving==='function'&&skQuotaSaving()))return}catch(_){return}load(false)}
+window.SKDISCOVER={open,close,warm,isOpen:()=>!!root&&!root.hidden};
 })();
 </script>
 <style id="sk-design-pro">
@@ -15459,10 +15627,10 @@ document.addEventListener('click',function(e){var s=e.target.closest&&e.target.c
    Tek başına duran düğme/çip/seçim kutuları büyür; satır içindeki küçük öğelerin (yıldız, iddaa, metin bağlantısı) görünümü
    değişmez, yalnız görünmez dokunma alanı ::after ile 44×44 px'e genişler. Fare kullanan masaüstü etkilenmez. */
 @media (pointer:coarse){
-html .match-iddaa-tab,html .pitch-views>button,html .scx-chip,html .reference-segment>button,html .sk-ai-secondary,html .skh-row>button,html .skh-row>input,html .sk-ai-tools>button,html .skx-len>button,html .kd-tabs>button,html .hub-row,html .hub-chip,html .sk-ai-compare-searchbar>input,html .scx-search>input,html .search,html label>select,html label>input:not([type=checkbox]):not([type=radio]){min-height:44px}
-html #skDisc .back,html #skDisc .rf,html .sg-back,html .sk-ai-icon-btn,html .sk-ai-module-close{min-width:44px;min-height:44px}
-html .lgstar,html .btn,html .pnote>a,html .kd-h>a,html .kd-act>a,html .kd-more{position:relative}
-html .lgstar::after,html .fav::after,html .iddaa-open-btn::after,html .btn::after,html .pnote>a::after,html .kd-h>a::after,html .kd-act>a::after,html .kd-more::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+html .match-iddaa-tab,html .pitch-views>button,html .scx-chip,html .reference-segment>button,html .sk-ai-secondary,html .skh-row>button,html .skh-row>input,html .sk-ai-tools>button,html .skx-len>button,html .hub-row,html .hub-chip,html .sk-ai-compare-searchbar>input,html .scx-search>input,html .search,html label>select,html label>input:not([type=checkbox]):not([type=radio]){min-height:44px}
+html .sg-back,html .sk-ai-icon-btn,html .sk-ai-module-close{min-width:44px;min-height:44px}
+html .lgstar,html .btn,html .pnote>a{position:relative}
+html .lgstar::after,html .fav::after,html .iddaa-open-btn::after,html .btn::after,html .pnote>a::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 /* aud4 (20 Ara) kalanları: arama türü hapları (!important ile 36 px'e sabitlenmişti), İddaa sekmeleri, keşif/scouting düğmeleri, YZ yazma alanı. */
 html .match-iddaa-tab,html .skx-len>button{min-width:44px}
 html .scx-go,html .scx-clear,html .scx-pc,html .sc-lgchosen>button{min-height:44px}
