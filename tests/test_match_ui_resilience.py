@@ -28,8 +28,8 @@ class MatchUiResilienceTests(unittest.TestCase):
         self.assertIn("dsEmpty('Geçmiş karşılaşma kaydı yok','Kaynaklarımızda bu iki takımın önceki maçı bulunamadı.", HTML)
         self.assertIn("dsEmpty('Geçmiş maçlar şu anda alınamadı'", HTML)
         self.assertIn("noRecords:!hasMatchH2HData(view.h2h)", HTML)
-        self.assertIn("match-h2h:transfermarkt:v5:", WORKER)
-        self.assertIn("transient:!!(failures&&rows.length===0)", WORKER)
+        self.assertIn("match-h2h:own:v1:", WORKER)
+        self.assertIn("return {body,ttl:body.transient?12:body.available?43200:21600};", WORKER)  # geçici arıza uzun süre saklanmaz
         match_view = HTML.split("function renderMatch(){", 1)[1].split("/* --- Maç bilgisi", 1)[0]
         self.assertNotIn("cur.err&&cur.data?", match_view)
 

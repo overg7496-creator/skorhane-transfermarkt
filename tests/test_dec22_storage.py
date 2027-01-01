@@ -40,6 +40,10 @@ class StorageGuardTests(unittest.TestCase):
         text = HTML.read_text(encoding="utf-8")
         start = text.index("window.skStore=(()=>{")
         rest = text[:start] + text[text.index("return {set,get,del", start):]
+        # 27 Ara: açılış betiği (sk-boot) skStore'dan önce çalışır; tek yazması kendi try/catch'i içindedir ve hata fırlatmaz.
+        boot = re.search(r'<script id="sk-boot">.*?</script>', rest, re.S).group(0)
+        self.assertEqual((boot.count("localStorage.setItem("), boot.count("try{localStorage.setItem(")), (1, 1))
+        rest = rest.replace(boot, "")
         self.assertEqual(re.findall(r"localStorage\.setItem\(|localStorage\.\w+\s*=[^=]|localStorage\[[^\]]+\]\s*=[^=]|sessionStorage\.setItem\(", rest), [])
 
 

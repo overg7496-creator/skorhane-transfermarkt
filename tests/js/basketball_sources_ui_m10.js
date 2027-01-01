@@ -23,7 +23,7 @@ const BODY={date:'2026-12-18',source:'ESPN + API-Basketball + SportScore',notice
       for(let i=0;i<30&&document.querySelectorAll('.bb-row').length<BODY.items.length;i++)await new Promise(r=>setTimeout(r,100));
       const list=document.querySelector('#list')||document.body;
       const rows=[...document.querySelectorAll('.bb-row')].map(r=>({st:r.querySelector('.bb-st').innerText.replace(/\s+/g,' '),tag:(r.querySelector('.bb-src')||{}).innerText||'',
-        nameW:Math.min(...[...r.querySelectorAll('.bb-tn')].map(x=>x.getBoundingClientRect().width)),truncated:[...r.querySelectorAll('.bb-tn')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.innerText)}));
+        nameW:Math.min(...[...r.querySelectorAll('.bb-tn')].map(x=>{const q=x.parentElement.getBoundingClientRect(),n=x.nextElementSibling;return (n?Math.max(n.getBoundingClientRect().left,x.getBoundingClientRect().right):q.right)-x.getBoundingClientRect().left})),truncated:[...r.querySelectorAll('.bb-tn')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.innerText)}));
       const note=(document.querySelector('.bb-quota-note')||{}).innerText||'';
       const credits=[...document.querySelectorAll('.pnote')].map(x=>x.innerText).find(t=>/Basketbol verileri/.test(t))||'';
       const overflow=document.documentElement.scrollWidth>document.documentElement.clientWidth+1||[...document.querySelectorAll('.bb-row, .bb-row *')].some(el=>el.getBoundingClientRect().right>window.innerWidth+1);

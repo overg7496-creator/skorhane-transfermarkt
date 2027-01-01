@@ -56,7 +56,7 @@ class MatchScreenTests(unittest.TestCase):
             self.assertEqual(r["errors"], [], name)
             tabs = r["tabs"]
             if name != "ingilizce":
-                self.assertEqual(set(tabs), set(TABS) | {"kadro:" + v for v in VIEWS}, name)
+                self.assertEqual(set(tabs), set(TABS) | (set() if name.startswith("once") else {"kadro:" + v for v in VIEWS}), name)  # başlamamış maçta boş analiz görünümü çizilmez
             for tab, s in tabs.items():
                 for key in ("bad", "small", "wide", "low", "cut"):
                     self.assertEqual(s[key], [], f"{name} {tab} {key}")
@@ -264,7 +264,7 @@ class MatchScreenTests(unittest.TestCase):
 
     def test_english_screen_has_no_turkish_words(self):
         r = self.R["ingilizce"]
-        self.assertEqual(len(r["tabs"]), 3 * (len(TABS) + len(VIEWS)) + 2)
+        self.assertEqual(len(r["tabs"]), 3 * len(TABS) + 2 * len(VIEWS) + 2)  # başlamamış maçta analiz görünümü yok
         for name in r["names"].values():
             self.assertEqual(name, ["Summary", "Squad", "Statistics", "İddaa", "Head-to-head", "Match info", "Standings"])
         for key, s in r["tabs"].items():

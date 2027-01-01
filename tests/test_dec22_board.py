@@ -33,6 +33,28 @@ class DayBoardTests(unittest.TestCase):
         for state in ("1H", "HT", "2H", "NS", "FT", "PEN"):
             self.assertGreater(live["status"].get(state, 0), 0, state)
 
+    def test_match_without_a_clock_does_not_close_the_day(self):
+        """1 Oca: kaynak ileri tarihli maçın saatini boş gönderince 17–31 Ocak günleri hiç açılmıyordu."""
+        n = self.r["noClock"]
+        self.assertEqual(n["status"], 200)
+        self.assertEqual(n["rows"], [["p:m_bos", "TBD", "2027-01-24T12:00"], ["p:m_gun", "TBD", "2027-01-24T12:00"], ["p:m_tam", "NS", "2027-01-24T15:30"]])  # saat uydurulmaz
+        self.assertEqual(self.r["guard"], [503, 200, False])  # bir günün hatası öbür günleri kapatmaz
+
+    def test_distant_days_open_at_once_and_are_prepared(self):
+        b = self.r["behind"]
+        self.assertEqual((b["quick"], b["old"], b["fresh"], b["cc"]), (True, "TBD", "NS", "public, max-age=5"))  # eldeki liste hemen, yenisi sonraki istekte
+        self.assertEqual(self.r["far"], [32, "2026-12-19", "2027-02-01"])
+
+    def test_calendar_year_league_moves_to_the_new_season_with_its_first_match(self):
+        """1 Oca 2027: Brezilya, MLS, Norveç… başlamamış 2027 sezonuyla açılıyor, istatistik ve haftanın takımı sekmeleri boş kalıyordu."""
+        self.assertEqual(self.r["cal"][:3], ["2027:col.1"] * 3)  # 2026'dan kalan maç, başlamamış maç ve sonbahar ligi saymaz; öbür günlerde ve uyanınca da bilinir
+        html = INDEX.read_text(encoding="utf-8")
+        self.assertIn("return d.getMonth()>=6||CAL_ON.y===y&&CAL_ON.c.includes(String(code))?y:y-1};", html)
+        self.assertIn("calendarSeasonOn(j.calendar);return j;", html)
+
+    def test_overdue_match_is_marked_as_waiting(self):
+        self.assertEqual(self.r["late"], [[["NS", True]], [["NS", False]]])
+
     def test_source_outage_and_takeover(self):
         r = self.r
         self.assertEqual(r["espnDown"]["short"], [119, 0])   # 12 saniyelik kesinti görünmez

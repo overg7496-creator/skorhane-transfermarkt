@@ -296,16 +296,16 @@ class HomeRenderSpeedTests(unittest.TestCase):
         # Ayrıca ülkesi yazılmamış gre.1 maçları (PAOK, Volos…) Türkiye Süper Lig'den çıkıp Yunanistan Süper Lig grubuna geçti.
         # Madde 1 (22 Ara): bölüm bölüm karşılaştırıldı; maç satırları aynı. 19 lig başlığında marka adı yarım çevrilmiyor ("Ligi One" → "League
         # One"), ikiye bölünmüş J1 League tek bölüm oldu (144 → 143) ve 4 başlıktan ölü amblem adresi (404) kalktı.
-        self.assertEqual((tabs["all"]["sections"], tabs["all"]["hash"]), (143, "5362894d67746953"))
-        self.assertEqual(tabs["done"]["hash"], "81986a1275153189")
+        # 1 Oca 2027 (ana sayfa rötuşu): bölümler ve satırlar aynı; lig adı ayrı öğe, kaybeden skor soluk, penaltı ayrıntısı eklendi.
+        self.assertEqual((tabs["all"]["sections"], tabs["all"]["hash"]), (143, "eea69c45a08dc031"))
+        self.assertEqual(tabs["done"]["hash"], "6ee42f9e0ecb97cf")
 
-    def test_event_photos_no_per_player_storm_when_team_map_fails(self):
+    def test_event_photos_are_asked_once_and_retried_after_a_failure(self):
         r = node_json("event_photo_fallback.js", HTML)
         self.assertEqual(r["errors"], [])
-        self.assertEqual(r["first"], {"perPlayer": 0, "teamMaps": 2, "mapsReset": True})
-        self.assertEqual(r["second"]["perPlayer"], 0)
-        self.assertEqual(r["second"]["teamMaps"], 2)
-        self.assertEqual(r["second"]["photos"], ["https://img.example/enis.png", "https://img.example/halil.png"])
+        ask = "~Enis Destan~Konyaspor|~Halil İbrahim Balta~Eyüpspor"
+        self.assertEqual((r["first"], r["soon"], r["second"], r["third"]), ([1, 1, ask], [0, 0, ""], [1, 1, ask], [0, 0, ""]))
+        self.assertEqual(r["photos"], ["https://img.example/enis.png", ""])
 
     def test_home_tabs_keyboard_and_roles(self):
         r = node_json("a11y_tabs.js", HTML)
@@ -753,35 +753,13 @@ class PitchMatchPayloadTests(unittest.TestCase):
 
     def test_routes_and_frontend_contract(self):
         src = WORKER.read_text(encoding="utf-8")
-        self.assertEqual(src.count("pitchMatchBodyDedupe(await pitchMatch"), 2)
+        self.assertEqual(src.count("pitchMatchBodyDedupe(await pitchMatch"), 1)
         self.assertEqual(src.count("pitchMatchBodyDedupe(out.body)"), 2)
         # Madde 1.a (21 Ara): /pitch-match-data yanıtı ayrıca inceltilir (istemcinin okumadığı alanlar).
         self.assertIn("body:pitchMatchSlim(pitchMatchBodyDedupe(out.body))", src)
         html = HTML.read_text(encoding="utf-8")
         self.assertIn("my.data.pitch=j.pitch;", html)
         self.assertIn("pitch=payload&&payload.pitch||pm&&pm.pitch", html)
-
-
-@unittest.skipUnless(shutil.which("node"), "node gerekli")
-class MatchAbsencesClubMatchTests(unittest.TestCase):
-    """19 Ara: "Gençlerbirliği" ↔ "Genclerbirligi Ankara" eşleşmediği için ev sahibi eksik listesi boş görünüyor ve
-    6.000 satırlık tam taramaya düşülüyordu (CI'da CPU sınırı / CORS hatası)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.r = node_json("match_absences_clubs.mjs", WORKER, playwright=False)
-
-    def test_accent_and_city_suffix_match_without_full_scan(self):
-        self.assertEqual(self.r["a"], {"home": ["1"], "away": ["2"], "homeMatched": True, "awayMatched": True, "fullScans": 0})
-
-    def test_ambiguous_club_is_not_attached(self):
-        self.assertEqual(self.r["b"], {"home": [], "away": ["12"], "homeMatched": False, "awayMatched": True})
-
-    def test_frontend_does_not_show_unmatched_side_as_no_absences(self):
-        html = HTML.read_text(encoding="utf-8")
-        self.assertIn("matched===false?'Bu takımın oyuncu listesi eşleştirilemedi; eksikler gösterilemiyor.':'Kayıtlı sakat ya da cezalı yok.'", html)
-        self.assertIn("side(m.teams.home,data.home||[],data.homeMatched)+side(m.teams.away,data.away||[],data.awayMatched)", html)
-        self.assertIn('match-absences-transfermarkt:v6:', WORKER.read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

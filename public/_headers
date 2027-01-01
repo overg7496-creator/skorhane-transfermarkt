@@ -1,11 +1,14 @@
 # Uygulama kabuğu (/ ve /index.html): no-cache, her açılışta sunucuya sorulur (eski sürüm gösterilmez).
 # Not (20 Ara canlı ölçüm): workers.dev HTML yanıtlarında ETag vermiyor, bu yüzden 304 dönmüyor; kabuğu cihazda
 # sürüm kontrolüyle saklayan iş sw.js'dedir (aynı yayında ağdan inmez, yeni yayında yenilenir).
+# Kaynak izni (CORS): uygulama paketindeki (APK) sayfa yeni sürümü bu adresten indirip saklar (index.html, sk-boot).
 /
   Cache-Control: no-cache
+  Access-Control-Allow-Origin: *
 
 /index.html
   Cache-Control: no-cache
+  Access-Control-Allow-Origin: *
 
 /sw.js
   Cache-Control: no-cache

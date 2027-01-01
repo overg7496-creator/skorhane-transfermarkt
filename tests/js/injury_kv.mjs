@@ -13,13 +13,14 @@ const quotaBlock = src.slice(startI, endI);
 const injStart = src.indexOf('const INJ_STATE_KEY'), injEnd = src.indexOf('async function apiFootballPaged(');
 const injBlock = src.slice(injStart, injEnd);
 const store = new Map(); let puts = 0;
-const KV = { get: async (k, t) => store.has(k) ? JSON.parse(store.get(k)) : null, put: async (k, v) => { puts++; store.set(k, v); } };
-let remaining = 60, rate429 = 0, calls = [], fixturesDay = [], injuriesResp = [], sidelinedResp = [];
+const KV = { get: async (k, t) => store.has(k) ? JSON.parse(store.get(k)) : null, put: async (k, v) => { if (!k.startsWith('inj:day:')) puts++; store.set(k, v); } /* günün eksik listesi her gün yazılır; oyuncu kayıtları yalnız değişince */ };
+let refuseDay = true, byDay = null, remaining = 60, rate429 = 0, calls = [], fixturesDay = [], injuriesResp = [], sidelinedResp = [];
 const fetchFake = async (url) => {
   calls.push(url); if (rate429 > 0) { rate429--; return { ok: false, status: 429, headers: { get: () => null }, json: async () => ({}) }; } remaining--;
   const u = new URL(url); let body = { response: [] };
   if (u.pathname.endsWith('/fixtures')) body.response = fixturesDay;
-  if (u.pathname.endsWith('/injuries')) body.response = injuriesResp;
+  if (u.pathname.endsWith('/injuries')) body.response = byDay ? byDay[u.searchParams.get('date')] || [] : injuriesResp;
+  if (refuseDay && u.pathname.endsWith('/injuries') && !u.searchParams.get('league') && !u.searchParams.get('ids')) body = { errors: { plan: 'Free plans do not have access to this request' }, response: [] };
   if (u.pathname.endsWith('/sidelined')) body.response = sidelinedResp;
   return { ok: true, status: 200, headers: { get: h => h === 'x-ratelimit-requests-remaining' ? String(remaining) : h === 'x-ratelimit-requests-limit' ? '100' : null }, json: async () => body };
 };
@@ -28,9 +29,9 @@ const pitchNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]
 const pitchTeamNameMatches = (a, b) => pitchNorm(a) === pitchNorm(b);
 const apiFootballKey = () => 'k';
 const API_FOOTBALL_BASE = 'https://v3.football.api-sports.io';
-const factory = new Function('fetch', 'META', 'pitchNorm', 'pitchTeamNameMatches', 'apiFootballKey', 'API_FOOTBALL_BASE', 'skTimeout',
+const factory = new Function('fetch', 'META', 'pitchNorm', 'pitchTeamNameMatches', 'apiFootballKey', 'API_FOOTBALL_BASE', 'skTimeout', 'monSafeText',
   quotaBlock + grabFn('async function apiFootballJSON(') + injBlock + ';return {apiFootballJSON,injuryCronTick,injuryLookup,AF_Q,injKvGet};');
-const M = factory(fetchFake, META, pitchNorm, pitchTeamNameMatches, apiFootballKey, API_FOOTBALL_BASE, () => undefined);
+const M = factory(fetchFake, META, pitchNorm, pitchTeamNameMatches, apiFootballKey, API_FOOTBALL_BASE, () => undefined, v => String(v));
 const env = { SKORHANE_KV: KV };
 const out = {};
 // 1) Kota (19 Ara: alt sınır 60): kalan 61de "diğer" kullanım 1 istek yapar (kalan 60 olur), sonra durur; sakatlık kullanımı devam eder.
@@ -54,7 +55,7 @@ const r1 = await M.injuryCronTick(env); // fikstür (2 istek)
 const r2 = await M.injuryCronTick(env); // eksikler (1) + eksikler kuyruğu boş → sidelined (1)
 const r3 = await M.injuryCronTick(env); // bitti
 const p50 = JSON.parse(store.get('inj:p:50')), p51 = JSON.parse(store.get('inj:p:51'));
-out.cron = { r1, r2, r3, fixtureFilter: calls.filter(c => /injuries/.test(c)).every(c => /ids=1001(&|$)/.test(c)), p50: p50.records.map(r => [r.status, r.start, r.source]), p51: p51.records.map(r => [r.status, r.source]) };
+out.cron = { r1, r2, r3, dayAsked: calls.filter(c => /injuries\?date=\d{4}-\d\d-\d\d&timezone/.test(c)).length, fixtureFilter: calls.filter(c => /injuries/.test(c) && !/injuries\?date=/.test(c)).every(c => /ids=1001(&|$)/.test(c)), p50: p50.records.map(r => [r.status, r.start, r.source]), p51: p51.records.map(r => [r.status, r.source]) };
 // 3) Ertesi gün: aynı veriler → yazma yok (değişiklik odaklı)
 const st = JSON.parse(store.get('inj:state:v1')); st.day = '2000-01-01'; store.set('inj:state:v1', JSON.stringify(st));
 const before = puts;
@@ -106,4 +107,10 @@ for(let k=0;k<5;k++)await M.injuryCronTick(env);
 // 10) Kısaltılmış ad: "H. Kane" kaydı tam adla ve takımla bulunur; takımsız ya da yanlış takımla bulunmaz.
 out.abbr={full:await M.injuryLookup(env,'Harry Kane','Bayern München').then(r=>r.matched),noTeam:await M.injuryLookup(env,'Harry Kane','').then(r=>r.matched),wrongTeam:await M.injuryLookup(env,'Harry Kane','Galatasaray').then(r=>r.matched),otherInitial:await M.injuryLookup(env,'Tom Kane','Bayern München').then(r=>r.matched)};
 out.league=calls.filter(c=>/injuries/.test(c)).map(c=>new URL(c).search);
+// 11) Gün sorgusu: kaynak izin veriyorsa bugün + yarın iki istekle BÜTÜN liglerin eksiklerini verir; liste güne göre saklanır, öncelikli ligin oyuncusu kaydına işlenir, 6 saat geçmeden tekrar sorulmaz.
+{ const ist = k => new Date(Date.now() + 3 * 36e5 + k * 864e5).toISOString().slice(0, 10), row = (id, name, tid, team, lid, fid, d, type = 'Missing Fixture') => ({ player: { id, name, type, reason: 'Knee Injury' }, team: { id: tid, name: team }, league: { id: lid, season: 2026 }, fixture: { id: fid, date: d + 'T19:00:00+03:00' } });
+  refuseDay = false; store.delete('inj:state:v1'); M.AF_Q.remaining = 90; M.AF_Q.exhausted = false; remaining = 90; calls.length = 0; sidelinedResp = [];
+  byDay = { [ist(0)]: [row(70, 'A Bir', 645, 'Galatasaray', 203, 3001, ist(0)), row(71, 'B İki', 9001, 'Küçük Kulüp', 999999, 3002, ist(0), 'Questionable')], [ist(1)]: [row(72, 'C Üç', 611, 'Fenerbahçe', 203, 3003, ist(1))] };
+  const t = []; for (let k = 0; k < 4; k++) t.push(await M.injuryCronTick(env)); const s = JSON.parse(store.get('inj:state:v1')), d0 = JSON.parse(store.get('inj:day:' + ist(0))).t, d1 = JSON.parse(store.get('inj:day:' + ist(1))).t;
+  out.day = { calls: t.map(x => x.calls || 0), injuries: calls.filter(c => /\/injuries/.test(c)).length, fixtures: calls.filter(c => /\/fixtures/.test(c)).length, mode: s.dateMode, d0: Object.fromEntries(Object.entries(d0).map(([k, v]) => [k, [v[0], v[1].map(x => x[1])]])), d1: Object.keys(d1), player: !!store.get('inj:p:70'), small: !!store.get('inj:p:71') }; }
 console.log(JSON.stringify(out));

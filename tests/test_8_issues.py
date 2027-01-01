@@ -555,6 +555,7 @@ class CareerInRowMergeTests(unittest.TestCase):
         self.assertEqual(self.r["case8"], {"rows": 2, "label": "2026", "matches": 20, "status": "added_row"})
         self.assertEqual(self.r["case9"]["status"], "tm_detail_missing")
         self.assertEqual(self.r["case10"], {"status": "past_season", "same": True})
+        self.assertEqual((self.r["case10b"]["matches"], self.r["case10b"]["goals"]), (34, 11))  # 1 Oca 2027: yıl değişince tamamlama durmuştu
         self.assertTrue(self.r["case11"])
 
     def test_render(self):
@@ -777,6 +778,12 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         self.assertEqual(r["quota"], {"otherBlocked": True, "injuryAllowed": True, "persisted": True})
         self.assertEqual(r["otherPolicy"], {"otherPolicy": True, "otherNetworkCalls": 0})
         self.assertTrue(r["cron"]["fixtureFilter"])
+        self.assertEqual(r["cron"]["dayAsked"], 1)  # gün sorgusu reddedilirse aynı adımda eski yola dönülür, yeniden denenmez
+        day = r["day"]
+        self.assertEqual((day["injuries"], day["fixtures"], day["mode"]), (2, 0, True))  # bugün + yarın: 2 istek, bütün ligler
+        self.assertLessEqual(max(day["calls"]), 2)
+        self.assertEqual(day["d0"], {"645": ["Galatasaray", ["A Bir"]], "9001": ["Küçük Kulüp", ["B İki"]]})
+        self.assertEqual((day["d1"], day["player"], day["small"]), (["611"], True, False))  # kapsam dışı ligin oyuncusu kalıcı kayda yazılmaz
         self.assertEqual(r["cron"]["r1"]["calls"], 2)
         self.assertLessEqual(max(r["cron"][k]["calls"] for k in ("r1", "r2", "r3")), 2)
         self.assertEqual(r["cron"]["p50"], [["active", "2026-12-15", "sidelined"], ["completed", "2025-03-01", "sidelined"]])
@@ -1168,7 +1175,7 @@ class BasketballDec19Tests(unittest.TestCase):
         self.assertEqual(r["initial"], "football")
         self.assertEqual((r["sport"], r["saved"]), ("basketball", "basketball"))
         self.assertEqual(r["leagues"], ["Basketbol Süper Ligi", "EuroLeague", "NBA"])  # 22 Ara: Türkiye ligleri, EuroLeague, NBA
-        self.assertIn("3. Periyot Fenerbahçe Beko 61 Real Madrid 58", r["rows"])
+        self.assertIn("3. Per. Fenerbahçe Beko 61 Real Madrid 58", r["rows"])
         self.assertEqual(r["live"], 1)
         self.assertTrue(r["credit"])
         self.assertFalse(r["overflow"])

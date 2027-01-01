@@ -133,10 +133,11 @@ class BasketballSourcesScreenTests(unittest.TestCase):
         for k, v in self.r.items():
             self.assertEqual(v["errors"], [], k)
             self.assertFalse(v["overflow"], k)
-            self.assertEqual([x["tag"] for x in v["rows"]], ["", "API", "ESPN", "ESPN", "API"], k)  # 22 Ara sırası: Türkiye ligi, EuroLeague, NBA, diğerleri
+            # 1 Oca 2027: satırdaki "API"/"ESPN" kısaltmaları kalktı (kullanıcıya bir şey söylemiyordu); kaynaklar listenin altında ve maç ekranında yazar.
+            self.assertEqual([x["tag"] for x in v["rows"]], [""] * 5, k)
             self.assertEqual([x["truncated"] for x in v["rows"]], [[]] * 5, k)
             self.assertGreater(min(x["nameW"] for x in v["rows"]), 100, k)
-            self.assertEqual(v["rows"][4]["st"], "21:00 API", k)                      # TSİ (UTC 18:00)
+            self.assertEqual(v["rows"][4]["st"], "21:00", k)                      # TSİ (UTC 18:00)
             self.assertIn("SportScore günlük basketbol istek sınırı doldu", v["note"], k)
             self.assertEqual(v["credits"], "Basketbol verileri: ESPN · API-Basketball (api-sports.io) · Powered by SportScore", k)
             e = v["espnOnly"]

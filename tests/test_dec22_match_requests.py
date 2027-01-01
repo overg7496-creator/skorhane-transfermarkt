@@ -32,11 +32,11 @@ class MatchRequestTests(unittest.TestCase):
 
     def test_missing_photos_come_from_the_match_store_by_player_id(self):
         s, plain = self.r["store"], self.r["lva.1"]
-        self.assertEqual(s["asked"], 1)
+        self.assertEqual(s["asked"], 2)  # maç deposu + oyuncu defteri, ikisi de kimlikle ve toplu; oyuncu başına istek yok
         self.assertEqual(plain["ids"] - s["ids"], self.r["storeWant"])
         self.assertGreaterEqual(s["fromStore"], self.r["storeWant"])
         self.assertGreater(s["eventsPhoto"], plain["eventsPhoto"])  # olaydaki aynı oyuncu da tamamlanır
-        self.assertEqual(s["n"], plain["n"])
+        self.assertLessEqual(s["n"] - plain["n"], 1)  # kaynağa ek istek yok; yalnız ortak yüz kaydı bir kez okunur
 
     def test_match_without_player_rows_asks_only_the_starters(self):
         m = self.r["noRows"]

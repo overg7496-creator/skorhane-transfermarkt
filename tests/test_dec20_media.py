@@ -51,10 +51,10 @@ class HighlightsWorkerTests(unittest.TestCase):
         self.assertEqual(r["conf"], ["Konferans Ligi 6. Hafta | Kızılyıldız - Trabzonspor (Özet)"])
 
     def test_unverified_or_empty_says_not_found(self):
-        self.assertEqual(self.r["ucl"]["message"], "Türkiye yayıncısının özetleri bulunamadı.")
+        self.assertEqual(self.r["ucl"]["message"], "Bu yarışmanın yayımlanmış maç özeti yok.")
         self.assertEqual(self.r["ucl"]["reason"], "no-matching-video")
         self.assertEqual(self.r["ucl"]["broadcaster"], "TRT")
-        self.assertEqual(self.r["ned"]["reason"], "no-verified-broadcaster")
+        self.assertEqual(self.r["ned"]["reason"], "no-official-video")
         self.assertFalse(self.r["ned"]["available"])
 
     def test_team_matching_rules(self):
@@ -141,7 +141,7 @@ class MediaScreenTests(unittest.TestCase):
                 self.assertTrue(r["modal"]["fs"] and r["modal"]["full"] and r["modal"]["open"])
                 self.assertIn("Türkiye yayıncısının özetleri bulunamadı.", r["ucl"])
                 self.assertIn("Türkiye yayıncısı: TRT", r["uclBc"])
-                self.assertIn("doğrulanamadı", r["ned"])
+                self.assertIn("başka kanaldan video gösterilmez", r["ned"])
                 self.assertEqual(r["hubTeamCall"], "/highlights?code=tur.1&team=Galatasaray")
                 self.assertEqual(r["skeleton"], 4)
                 self.assertFalse(r["skelText"])

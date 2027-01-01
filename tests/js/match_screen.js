@@ -28,7 +28,7 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),zli
     return {c,p,R,calm,go,tab,view,tap,see,lines,till};
   }
   const TABS=['ozet','kadro','stat','iddaa','h2h','bilgi','puan'],VIEWS=['kadro','heat','shots','network','momentum','ppda'];
-  async function walk(S){const {R}=S;R.tabs={};for(const t of TABS){await S.tab(t);R.tabs[t]=await S.see();if(t==='kadro')for(const v of VIEWS){await S.view(v);R.tabs['kadro:'+v]=await S.see()}}await S.tab('kadro');await S.view('kadro');await S.tab('ozet')}
+  async function walk(S){const {R}=S;R.tabs={};for(const t of TABS){await S.tab(t);R.tabs[t]=await S.see();if(t==='kadro')for(const v of VIEWS)if(await S.p.locator('#shBody [data-kview="'+v+'"]').count()){await S.view(v);R.tabs['kadro:'+v]=await S.see()}}await S.tab('kadro');if(await S.p.locator('#shBody [data-kview=kadro]').count())await S.view('kadro');await S.tab('ozet')}
   // Eski sunucunun uydurma 6,0 puanları ve boş bölümleri: hızlı yanıt dolu ayrıntının üstüne yazamaz
   const poor=(k,a)=>{if(k!=='/pitch-match-fast')return a;const x=JSON.parse(JSON.stringify(a)),m=x.match||x;for(const t of m.lineups||[])for(const e of t.startXI||[]){const q=e.player||e;q.rating=6;q.ratingSource='SkorHane'}return x};
   const back=async S=>{await S.p.evaluate(()=>document.querySelector('#shBack').click());await S.calm()};
