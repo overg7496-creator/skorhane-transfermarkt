@@ -99,7 +99,7 @@ class BasketballBoardScreenTests(unittest.TestCase):
         self.assertNotIn("fatal", r)
         for k, v in r.items():
             self.assertEqual(v["heads"], ["Basketbol Süper Ligi", "Türkiye Basketbol Ligi", "EuroLeague", "NBA", "Liga ACB", "Filipinler MPBL", "Kore Kadınlar Ligi (WKBL)"], k)
-            self.assertEqual(v["rows"], ["3. Per.", "MS", "Yarıda kaldı", "17:00 Sonuç bekleniyor", "02:00", "UZ", "MS Skor yok", "00:00 Saat kesin değil"], k)
+            self.assertEqual(v["rows"], ["3. Per.", "MS", "Yarıda kaldı", "17:00!", "02:00", "UZ", "MS Skor yok", "—"], k)
             self.assertEqual(v["notes"], ["Günün listesi tamamlanıyor: 12 lig sorgusu kaldı.", "Basketbol verileri: ESPN · Powered by SportScore"], k)
             self.assertEqual(v["count"], "8 maç · 7 lig", k)
             self.assertEqual((v["cut"], v["overflow"], v["bad"], v["errors"]), (0, False, False, []), k)

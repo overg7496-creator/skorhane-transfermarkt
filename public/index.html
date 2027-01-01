@@ -1733,6 +1733,9 @@ function renderDates(){
 // Seçili gün tam ortaya gelir; şerit yarım gün göstermeden durur (scrollIntoView sayfayı da kaydırabiliyordu).
 function homeCenterDate(){const box=$('#dates'),on=box&&box.querySelector('.on');if(!on)return;const a=box.getBoundingClientRect(),b=on.getBoundingClientRect();box.scrollLeft+=b.left-a.left-(a.width-b.width)/2}
 document.addEventListener('DOMContentLoaded',homeCenterDate);window.addEventListener('resize',homeCenterDate);
+// Logo hiçbir zaman kesilmez: geniş yazı tipinde ya da büyütülmüş metinde yazı, alanına sığana dek küçülür.
+function homeFitLogo(){const e=document.querySelector('header .top .logo');if(!e)return;e.style.fontSize='';let f=parseFloat(getComputedStyle(e).fontSize)||17;while(f>11&&e.scrollWidth>e.clientWidth){f-=.5;e.style.setProperty('font-size',f+'px','important')}}
+document.addEventListener('DOMContentLoaded',homeFitLogo);window.addEventListener('resize',homeFitLogo);try{document.fonts.ready.then(homeFitLogo)}catch(_){}
 // Liste gelmeden önceki iskelet ve boş durumlar: satır ölçüleri gerçek listeyle aynıdır, içerik gelince ekran zıplamaz.
 const homeSkeleton=text=>'<div class="hm-sk" role="status"><span class="hm-sr">'+esc(text||'Maçlar yükleniyor…')+'</span>'+[3,2,4].map(n=>'<div class="hm-skc" aria-hidden="true"><i></i>'+'<div><i></i><span><i></i><i></i></span><i></i></div>'.repeat(n)+'</div>').join('')+'</div>';
 const HM_ICO={ball:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m12 8 3.800 2.800-1.400 4.400H9.600l-1.400-4.400zM12 3v5m8.600 1.200-4.800 1.600m1.500 8.400-2.900-4m-7.700 4 2.900-4M3.400 9.200l4.800 1.600"/></svg>',star:HM_STAR,find:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.800" cy="10.800" r="6.800"/><path d="m16 16 5 5"/></svg>',off:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.500 15.500a5 5 0 0 1 7 0M5 12a10 10 0 0 1 4-2.500M19 12a10 10 0 0 0-5.500-2.900M2 8.500a15 15 0 0 1 4.300-2.700M22 8.500A15 15 0 0 0 11 5"/><circle cx="12" cy="19" r=".6"/></svg>'};
@@ -1947,13 +1950,13 @@ async function loadBasketball(silent){
   BB.loading=false;if(state.sport==='basketball')render();
   try{dismissSplash()}catch(_){}
 }
-function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Periyot').replace(/Çeyrek/,'Periyot').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return m.statusText==='Yarıda kaldı'?'Yarıda kaldı':'Ert.';if(st==='CANC')return 'İptal';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}):'';}
+function bbStatusText(m){const st=m.status;if(st==='LIVE')return (m.statusText||'Canlı').replace(/\bquarter\b/i,'Periyot').replace(/Çeyrek/,'Periyot').replace(/\b(\d)(st|nd|rd|th)\b/i,'$1.');if(st==='HT')return 'Devre';if(st==='FT'||st==='AET')return st==='AET'?'UZ':'MS';if(st==='PST')return m.statusText==='Yarıda kaldı'?'Yarıda kaldı':'Ert.';if(st==='CANC')return 'İptal';if(st==='NS'&&m.tbd)return '—';const t=Date.parse(m.time);return Number.isFinite(t)?new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}):'';}
 // Madde 10 (20 Ara): satırın kaynağı (SportScore, ESPN, API-Basketball) etiketlenir; alt bilgi yalnız kullanılan kaynakları listeler.
 const BB_SRC={SportScore:['SportScore','https://sportscore.com/','Powered by SportScore'],ESPN:['ESPN','https://www.espn.com/nba/scoreboard','ESPN'],'API-Basketball':['API','https://api-sports.io/','API-Basketball (api-sports.io)']};
 function bbCredits(items){const used=[...new Set((items||[]).map(m=>m.src||'SportScore'))];if(!used.length)used.push('SportScore');return used.map(k=>{const c=BB_SRC[k]||[k,'',k];return c[1]?'<a href="'+c[1]+'" target="_blank" rel="noopener">'+esc(c[2])+'</a>':esc(c[2]);}).join(' · ');}
 function bbSrcTag(m){const k=m&&m.src;if(!k||k==='SportScore')return '';const c=BB_SRC[k]||[k];return '<small class="bb-src" title="Skor kaynağı: '+esc(k)+'">'+esc(c[0])+'</small>';}
-// Skoru ya da sonucu kaynakta olmayan maç: tahmin edilmez, saatin altında yazılır.
-function bbStateNote(m){const t=m.pending?(m.statusText||'Sonuç bekleniyor'):/^(FT|AET)$/.test(m.status)&&m.home.score==null?'Skor yok':m.tbd&&m.status==='NS'?'Saat kesin değil':'';return t?'<small class="bb-wait">'+esc(t)+'</small>':'';}
+// Skoru ya da sonucu kaynakta olmayan maç: tahmin edilmez; futboldaki işaretin aynısı konur. Saati belli olmayan maçta "—" yazar (00:00 uydurma saatti).
+function bbStateNote(m){if(m.pending)return '<i class="st-stale" title="'+esc(m.statusText||'Sonuç bekleniyor')+'" aria-label="'+esc(m.statusText||'Sonuç bekleniyor')+'">!</i>';return /^(FT|AET)$/.test(m.status)&&m.home.score==null?'<small class="bb-wait">Skor yok</small>':'';}
 // Lig sırası sunucudan gelir (league.order: Türkiye ligleri, EuroLeague, NBA, diğer Avrupa, sonra diğerleri); eski biçimli yanıtta yaklaşık sıra kullanılır.
 function bbLeagueOrder(L){if(L.order!=null&&Number.isFinite(+L.order))return +L.order;const n=(L.name||'').toLowerCase(),c=(L.country||'').toLowerCase();return /(turkey|türkiye)/.test(c)?1:/euroleague/.test(n)?100:/^nba$|national basketball association/.test(n)?101:/eurocup|champions/.test(n)?200:L.popular?300:1900;}
 const bbLeagueKey=L=>L.slug||(L.country||'')+'|'+L.name;
@@ -5427,10 +5430,10 @@ async function askPlayerPhotos(list){
   const clean=v=>String(v||'').replace(/[|~]/g,' ').trim(),fold=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[ıøđłßæœ]/g,c=>({'ı':'i','ø':'o','đ':'d','ł':'l','ß':'ss','æ':'ae','œ':'oe'})[c]).replace(/[^a-z0-9]+/g,' ').trim(),parts=[];
   for(let i=0;i<list.length&&i<90;i+=30)parts.push(list.slice(i,i+30));
   const got=await Promise.all(parts.map(l=>api('/player-photos?list='+encodeURIComponent(l.map(x=>'~'+clean(x.name)+'~'+clean(x.team)+(/^p_/.test(String(x.id||''))?'~'+x.id:'')).join('|')),12000).catch(()=>null)));
-  return list.map((x,i)=>{const g=got[Math.floor(i/30)],hit=g&&g.photos&&g.photos[fold(x.name)+'|'+fold(x.team)],photo=String(hit&&hit.photo||'');return /^https:\/\//i.test(photo)?photo:''});
+  return Object.assign(list.map((x,i)=>{const g=got[Math.floor(i/30)],hit=g&&g.photos&&g.photos[fold(x.name)+'|'+fold(x.team)],photo=String(hit&&hit.photo||'');return /^https:\/\//i.test(photo)?photo:''}),{failed:parts.length>0&&got.every(g=>!g)});
 }
 async function loadMatchEventPhotos(my){
-  if(!my||my!==cur||my.kind!=='match'||my.eventPhotoLoading)return;
+  if(!my||my!==cur||my.kind!=='match'||my.eventPhotoLoading||my.eventPhotoNext>Date.now())return;
   const m=my.data||my.base;if(!m||m.faces||!Array.isArray(m.events)||!m.events.length)return;
   const fields=['player','scorer','assist','assist_player','sub_in_player','player_in','substitute','in_player','sub_out_player','player_out','out_player'];
   const known=new Map();
@@ -5462,13 +5465,13 @@ async function loadMatchEventPhotos(my){
   try{
     // Tek istek: oyuncular önce kendi kadrolarımızda (kimlik ya da kulüp + ad), sonra Wikimedia'da aranır. Eskiden iki takım isteği ve oyuncu başına bir istek gidiyordu.
     my.eventPhotoTried=my.eventPhotoTried||new Set();
-    const ask=[];
+    const ask=[],asked=[];
     for(const job of jobs){
       const team=job.team||eventSideNameForPhoto(m,job.name,job.id)||'',key=playerNameKey(job.name)+'|'+playerNameKey(team);
       if(!team||my.eventPhotoTried.has(key))continue;
-      my.eventPhotoTried.add(key);ask.push({...job,team});
+      my.eventPhotoTried.add(key);asked.push(key);ask.push({...job,team});
     }
-    if(ask.length)(await askPlayerPhotos(ask.slice(0,30))).forEach((photo,n)=>{if(photo){ask[n].actor.image_url=photo;ask[n].actor.photo=photo}});
+    if(ask.length){const got=await askPlayerPhotos(ask.slice(0,30));got.forEach((photo,n)=>{if(photo){ask[n].actor.image_url=photo;ask[n].actor.photo=photo}});if(got.failed){asked.forEach(k=>my.eventPhotoTried.delete(k));my.eventPhotoNext=Date.now()+15000}} // istek düşerse 15 sn sonraki çizimde yeniden denenir
   }catch(_){
   }finally{
     my.eventPhotoLoading=false;
@@ -7347,7 +7350,7 @@ const textOriginals=new WeakMap(),attrOriginals=new WeakMap();
 // Sayı ve tarih taşıyan metinler kalıpla çevrilir ("17. Hafta", "144 maç", "15 Ocak Cuma").
 const EN_WORD={'Ocak':'January','Şubat':'February','Mart':'March','Nisan':'April','Mayıs':'May','Haziran':'June','Temmuz':'July','Ağustos':'August','Eylül':'September','Ekim':'October','Kasım':'November','Aralık':'December','Oca':'Jan','Şub':'Feb','Mar':'Mar','Nis':'Apr','May':'May','Haz':'Jun','Tem':'Jul','Ağu':'Aug','Eyl':'Sep','Eki':'Oct','Kas':'Nov','Ara':'Dec','Pazartesi':'Monday','Salı':'Tuesday','Çarşamba':'Wednesday','Perşembe':'Thursday','Cuma':'Friday','Cumartesi':'Saturday','Pazar':'Sunday'};
 const EN_DATE=(w=>new RegExp('^\\d{1,2}(?: (?:'+w+'))?(?: – \\d{1,2})?(?: (?:'+w+'))(?: \\d{4})?(?: (?:'+w+'))?$'))(Object.keys(EN_WORD).join('|'));
-const UI_EN_RE=[[/^(\d+)\. Hafta$/,'Matchweek $1'],[/^(\d+)\. Tur$/,'Round $1'],[/^Tümü \((\d+)\)$/,'All ($1)'],[/^Tümünü gör \((\d+)\)$/,'Show all ($1)'],[/^([\d.]+) maç$/,'$1 matches'],[/^([\d.]+) maç · ([\d.]+) dk$/,'$1 matches · $2 min'],[/^([\d.]+) maç kaldı$/,'$1 matches left'],[/^\/ ([\d.]+) maç oynandı$/,'/ $1 matches played'],[/^([\d.]+) takım$/,'$1 teams'],[/^([\d.]+) oyuncu$/,'$1 players'],[/^([\d.]+) sezon$/,'$1 seasons'],[/^(\d+) tur$/,'$1 rounds'],[/^(\d+) aşama$/,'$1 stages'],[/^En çok kazananlar \((.+) – bugün\)$/,'Most titles ($1 – today)'],[/^(.+) – bugün$/,'$1 – today'],[/^Rövanş, toplam (.+)$/,'Second leg, $1 on aggregate']];
+const UI_EN_RE=[[/^Son güncelleme: (.+)$/,'Updated $1'],[/^([\d.]+) maç · ([\d.]+) lig$/,'$1 matches · $2 leagues'],[/^(\d)\. Per\.$/,'Q$1'],[/^Günün listesi tamamlanıyor: (\d+) lig sorgusu kaldı\.$/,'Completing the day’s list: $1 league queries left.'],[/^(\d+)\. Hafta$/,'Matchweek $1'],[/^(\d+)\. Tur$/,'Round $1'],[/^Tümü \((\d+)\)$/,'All ($1)'],[/^Tümünü gör \((\d+)\)$/,'Show all ($1)'],[/^([\d.]+) maç$/,'$1 matches'],[/^([\d.]+) maç · ([\d.]+) dk$/,'$1 matches · $2 min'],[/^([\d.]+) maç kaldı$/,'$1 matches left'],[/^\/ ([\d.]+) maç oynandı$/,'/ $1 matches played'],[/^([\d.]+) takım$/,'$1 teams'],[/^([\d.]+) oyuncu$/,'$1 players'],[/^([\d.]+) sezon$/,'$1 seasons'],[/^(\d+) tur$/,'$1 rounds'],[/^(\d+) aşama$/,'$1 stages'],[/^En çok kazananlar \((.+) – bugün\)$/,'Most titles ($1 – today)'],[/^(.+) – bugün$/,'$1 – today'],[/^Rövanş, toplam (.+)$/,'Second leg, $1 on aggregate']];
 // Oyuncu ve teknik direktör ekranı (26 Ara). Müsabaka, ödül ve sakatlık adları kaynağından Türkçeye çevrilmiş olarak gelir, İngilizce arayüzde de öyle kalır.
 Object.assign(UI_EN,{'Kupalar:':'Trophies:','Bireysel ödüller:':'Individual awards:','İkincilik':'Runners-up','Üçüncülük':'Third place','Dördüncülük':'Fourth place','Yarı final':'Semi-final','Bölge karması':'Regional team','Dönemi kaynakta yazmıyor':'Period not stated in the source',
   'Analiz':'Analysis','Piyasa Değeri':'Market value','Piyasa değeri':'Market value','Başarılar':'Honours','Sakatlıklar':'Injuries','Transferler':'Transfers','Kupalar':'Trophies','Profil':'Profile','Karşılaştır':'Compare','Takip et':'Follow','Takipte':'Following','Son kulübü':'Last club','Son görevi':'Last job','Teknik direktör':'Coach',
@@ -7371,7 +7374,7 @@ Object.assign(UI_EN,{'Kupalar:':'Trophies:','Bireysel ödüller:':'Individual aw
 UI_EN_RE.push([/^([\d.]+) gol$/,'$1 goals'],[/^([\d.]+) asist$/,'$1 assists'],[/^([\d.]+) dakika$/,'$1 minutes'],[/^([\d.]+) dk$/,'$1 min'],[/^İlk 11: ([\d.]+)$/,'Starts: $1'],[/^([\d.]+) sarı$/,'$1 yellow'],[/^([\d.]+) kırmızı$/,'$1 red'],[/^(\d+) müsabaka$/,'$1 competitions'],[/^(\d+) görev$/,'$1 jobs'],[/^(\d+) kayıt$/,'$1 entries'],[/^(\d+) transfer$/,'$1 transfers'],[/^(\d+) (?:yaş|yaşında)$/,'aged $1'],[/^(\d+) gün$/,'$1 days'],[/^(\d+) yıl (\d+) ay$/,'$1 y $2 m'],[/^(\d+) yıl$/,'$1 years'],[/^(\d+) ay$/,'$1 months'],[/^Son (\d+) maç$/,'Last $1 matches'],[/^(\d{4}(?:\/\d\d)?) sezonu$/,'$1 season'],[/^((?:19|20)\d\d)’[a-zğışüöç]+ beri$/,'since $1'],[/^((?:19|20)\d\d)’[a-zğışüöç]+ kadar$/,'until $1'],[/^(U\d\d) millî takımı$/,'$1 national team'],[/^forma (\d+)$/,'shirt $1'],[/^Ligde (\d+)\.$/,'No. $1 in the league'],[/^90 dakikada ([\d.,]+)$/,'$1 per 90 minutes'],[/^(\d{4}(?:[–-]\d{4})?) · (.+)$/,'$1 · $2']);
 // Uzun ya da birden çok değişken parçası olan kalıplar
 UI_EN_RE.unshift([/^1 gol$/,'1 goal'],[/^1 asist$/,'1 assist'],[/^1 maç$/,'1 match'],[/^1 müsabaka$/,'1 competition'],[/^1 görev$/,'1 job'],[/^1 kayıt$/,'1 entry'],[/^1 transfer$/,'1 transfer'],[/^1 gün$/,'1 day'],[/^1 yıl$/,'1 year'],[/^1 ay$/,'1 month'],[/^1 kupa$/,'1 trophy'],[/^(\d+) kupa$/,'$1 trophies']);
-const EN_MON=t=>t.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+/g,w=>EN_WORD[w]||w),UI_EN_LONG=[
+const EN_MON=t=>t.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+/g,w=>EN_WORD[w]||w),UI_EN_LONG=[[/^“(.+)” ile eşleşen (basketbol maçı|maç) yok\.$/,m=>'No '+(m[2]==='maç'?'matches':'basketball games')+' for “'+m[1]+'”.'],[/^Sıradaki maç (\d\d:\d\d) · (.+) – (.+)$/,m=>'Next match '+m[1]+' · '+enText(m[2])+' – '+enText(m[3])],
   [/^(\d{1,2} \S+) (\d{4})’[a-zğışüöç]+ beri$/,m=>'since '+EN_MON(m[1])+' '+m[2]],[/^(\d{1,2} \S+ \d{4}) tarihine kadar$/,m=>'until '+EN_MON(m[1])],[/^(\d{1,2} \S+(?: \d{4})?) – (\d{1,2} \S+ \d{4})$/,m=>EN_MON(m[0])],
   [/^(.+) takım sayfasını aç$/,m=>'Open team page: '+enText(m[1])],[/^(\S.*?)( U\d\d| B| Olimpiyat)? millî takımı$/,m=>enLand(m[1])+(m[2]===' Olimpiyat'?' Olympic':m[2]||'')+' national team'],[/^(\d+) galibiyet, (\d+) beraberlik, (\d+) mağlubiyet$/,m=>[[m[1],'win','wins'],[m[2],'draw','draws'],[m[3],'loss','losses']].map(x=>x[0]+' '+x[x[0]==='1'?1:2]).join(', ')],[/^(.+), (Galibiyet|Beraberlik|Mağlubiyet), (\d+-\d+)$/,m=>enText(m[1])+', '+UI_EN[m[2]]+', '+m[3]],
   [/^İlk maç (.+?)(?:, son maç (.+))?$/,m=>'First match '+EN_MON(m[1])+(m[2]?', last match '+EN_MON(m[2]):'')],[/^(.+) kulübünden$/,m=>'From '+m[1]],[/^(.+) takımından$/,m=>'From '+m[1]],[/^(.+) takımından yükseldi$/,m=>'Promoted from '+m[1]],[/^(.+) altyapısından$/,m=>'From '+m[1]+' youth'],[/^Altyapı ve yedek takım geçişleri \((\d+)\)$/,m=>'Youth and reserve moves ('+m[1]+')'],
@@ -7417,6 +7420,16 @@ UI_EN_LONG.push([/^([A-Z]\d?) Grubu$/,m=>'Group '+m[1]],[/^(.+), (\d+-\d+), (gal
 // Türkçe yazılan ülke adının İngilizcesi (ülke sözlüğünün tersi)
 const PX_METEN={goals:'goals',assists:'assists',key_passes:'key passes',xg:'xG',xa:'xA',shots:'shots',shots_on_target:'shots on target',dribbles:'dribbles',tackles:'tackles',interceptions:'interceptions',clearances:'clearances',recoveries:'recoveries',duels:'duels',aerials:'aerials',saves:'saves',touches:'touches',passes:'passes',pass_accuracy:'pass accuracy',fouls:'fouls'};
 const PX_AXEN={'Dripling ve adam eksiltme':'Dribbling','Oyun görüşü (pas yaratıcılığı)':'Vision','Güç (ikili mücadele)':'Duels','Fizik (ikili mücadele)':'Duels','Pozisyon alma (xG)':'Positioning (xG)','Savunma pozisyonu':'Defensive positioning','Hız':'Pace','Refleks':'Reflexes','Bire bir performansı':'One-on-ones','Şut kurtarma':'Shot stopping','Hava topları':'Aerials','Yaratıcılık':'Creativity','Pas':'Passing','Şut':'Shooting','Pas ve oyun kurma':'Passing and build-up','Bitiricilik':'Finishing','Top kapma':'Tackling','Pas arası':'Interceptions','Orta':'Crossing','Müdahale':'Tackling','Hava topu':'Aerials','Pas kalitesi':'Passing quality','Markaj':'Marking','Savunma katkısı':'Defensive contribution','Hücum katkısı':'Attacking contribution','Top taşıma':'Ball carrying','Dayanıklılık':'Stamina','Top kazanma':'Ball recovery','İkili mücadele':'Duels','Baskı altında oyun':'Play under pressure','Top kontrolü':'Ball control','Tempo':'Tempo','Topsuz koşu':'Off-ball runs','Pozisyon alma':'Positioning'};
+// Yarışma adı: kurala göre çevrilir ("İsviçre Kupası" → "Swiss Cup"). Sonuçta çevrilmemiş Türkçe parça kalıyorsa metin yarışma adı değildir, dokunulmaz.
+const EN_COMP=[['Kulüpler Dünya Kupası','Club World Cup'],['Dünya Kupası','World Cup'],['Avrupa Şampiyonası','European Championship'],['Şampiyonlar Ligi','Champions League'],['Şampiyonlar Kupası','Champions Cup'],['Uluslar Ligi','Nations League'],['Afrika Uluslar Kupası','Africa Cup of Nations'],['Afrika Uluslar Şampiyonası','African Nations Championship'],['Uluslararası Süper Kupa','International Super Cup'],['Süper Kupası','Super Cup'],['Süper Kupa','Super Cup'],['Altın Kupa','Gold Cup'],['Lig Kupası','League Cup'],['Kral Kupası','King’s Cup'],['Kraliçe Kupası','Queen’s Cup'],['Asya Kupası','Asian Cup'],['Körfez Kupası','Gulf Cup'],['Kıtalararası Kupa','Intercontinental Cup'],['Konfederasyon Kupası','Confederation Cup'],['Orta Amerika Kupası','Central American Cup'],['Olimpiyat Oyunları','Olympic Games'],['Olimpiyat Elemeleri','Olympic qualifying'],['Kadın Milli Hazırlık Maçları','Women’s international friendlies'],['Milli Hazırlık Maçları','international friendlies'],['Kulüpler Hazırlık Maçları','Club friendlies'],['FIFA Dışı Hazırlık Maçları','Non-FIFA friendlies'],['Hazırlık Maçları','friendlies'],['Avrupa Kupası','Europa Cup'],['Konferans Ligi','Conference League'],['Avrupa Ligi','Europa League'],['Futbol Ligi','Football League'],['Yıldızlar Ligi','Stars League'],['Ulusal Lig','National Division'],['Birinci Lig','First League'],['Süper Ligi','Super League'],['Süper Lig','Super League'],['Premier Ligi','Premier League'],['Premier Lig','Premier League'],['Pro Lig','Pro League'],['Kulüpler Kupası','Club Cup'],['Şampiyonası','Championship'],['Turnuvası','Tournament'],['Kupası','Cup'],['Elemeleri','qualifying'],['Basketbol','Basketball'],['Ulusal','National'],['Şehirler Ligi','City League'],['Ligi','League'],['(Kadınlar)','(Women)'],['(Erkekler)','(Men)'],['(Milli)','(International)'],['G. Amerika','South America'],['K. Amerika','North America'],['(Asya)','(Asia)'],['(Afrika)','(Africa)'],['(Okyanusya)','(Oceania)'],['(Hindistan)','(India)']];
+function enLeague(t){
+  if(t.length>64||t==='Süper Lig'||!/(Lig|Ligi|Kupa|Kupası|Şampiyonası|Elemeleri|Maçları|Oyunları|Turnuvası|Kadınlar|Erkekler)\)?(?= |$)/.test(t))return;
+  const M=enLeague.m||(enLeague.m=new Map());if(M.has(t))return M.get(t);
+  let x=t;for(const [a,b] of EN_COMP)x=x.split(a).join(b);x=x.replace(/^Kadınlar (.+)$/,'Women’s $1').replace(/^(.+?) Kadınlar (.+)$/,'$1 Women’s $2').replace(/^(.+) Kadınlar$/,'$1 Women').replace(/^(.+) Erkekler$/,'$1 Men');
+  const A=enLeague.a||(enLeague.a=[...new Map([...Object.entries(ADJ),['Saudi','Suudi'],['Saudi','Suudi Arabistan'],['US','ABD'],['Korean','Kore'],['Israeli','İsrail'],['Algerian','Cezayir'],['Thai','Tayland'],['Iraqi','Irak'],['Egyptian','Mısır'],['Armenian','Ermenistan'],['Azerbaijani','Azerbaycan'],['Macedonian','K. Makedonya'],['Slovenian','Slovenya'],['Albanian','Arnavutluk'],['Bolivian','Bolivya'],['Chilean','Şili'],['Indian','Hindistan'],['Chinese','Çin'],['Argentine','Arjantin'],['European','Avrupa']].map(([e,y])=>[y,e]))].sort((a,b)=>b[0].length-a[0].length));
+  for(const [y,e] of A)if(x.startsWith(y+' ')){x=e+x.slice(y.length);break}
+  x=x[0].toUpperCase()+x.slice(1);const out=x===t||/[çğışöüÇĞİŞÖÜ]/.test(x.replace(/División|América|Première|Campeón|Expansión|Gaúcho|København/g,''))||/\b(Lig|Kupa|ve|maç|için|bu|bir)\b/.test(x)?undefined:x;if(M.size>800)M.clear();M.set(t,out);return out;
+}
 const enLand=t=>{let m=enLand.m;if(!m){m=enLand.m=new Map();for(const T of [CT,NT_X])for(const k in T)if(/^[A-Z]/.test(k)&&k.length>3&&!m.has(T[k]))m.set(T[k],k);m.set('Türkiye','Türkiye')}return m.get(t)};
 // Sayı ve para: "7,4" → "7.4", "%75,9" → "75.9%", "+200 bin €" → "+€200k", "1,86 m" → "1.86 m". Binlik noktası yalnız yeni kartlarda çevrilir (enNode); başka yerde "1.234" ondalık olabilir.
 const enNum=t=>{let m;const n=v=>v.replace(/[.,]/g,c=>c===','?'.':',');
@@ -7425,6 +7438,7 @@ const enNum=t=>{let m;const n=v=>v.replace(/[.,]/g,c=>c===','?'.':',');
   if(m=/^%(\d+(?:,\d+)?)$/.exec(t))return n(m[1])+'%';
   if(m=/^([+–-]?)(\d{1,3}(?:\.\d{3})*,\d+)( m)?$/.exec(t))return m[1]+n(m[2])+(m[3]||'')};
 // Maç ekranı (27 Ara): sekmeler, kadro görünümleri, istatistik, oranlar, oyuncu paneli, gol ayrıntısı
+Object.assign(UI_EN,{'Günün maçlarında ara: takım, lig, ülke':'Search the day’s matches: team, league, country','Ana sayfadaki maçları süz':'Filter the matches on the home page','Takım, lig ya da ülke adının bir bölümünü yaz.':'Type part of a team, league or country name.','Aramayı temizle':'Clear search','Şu an canlı maç yok.':'No live matches right now.','Başlayacak maçlar':'Upcoming matches','Bugüne dön':'Back to today','Bu tarihte favori maçın yok.':'None of your favourites play on this day.','Maç satırındaki ya da lig başlığındaki yıldıza dokun; favorilerin burada toplanır.':'Tap the star on a match or league; your favourites are collected here.','Bu tarihte listelenen maç yok.':'No matches listed for this day.','Yukarıdaki şeritten başka bir gün seçebilirsin.':'Pick another day from the strip above.','Bu tarihte biten maç yok.':'No finished matches on this day.','Bu tarihte başlayacak maç yok.':'No upcoming matches on this day.','Bu filtrede şu anda maç görünmüyor.':'No matches for this filter right now.','Basketbol maçları yükleniyor…':'Loading basketball games…','Dünyadaki maçlar yükleniyor…':'Loading matches worldwide…','Biten':'Finished','Başlayacak':'Upcoming','Takip':'Tracked','Sonuç bekleniyor':'Awaiting result','Skor yok':'No score','Basketbol maçları şu anda alınamadı. Bağlantını kontrol edip yeniden dene.':'Basketball games could not be loaded. Check your connection and try again.','Futbol':'Football','Basketbol':'Basketball','3. Lig':'3. Liga','1. Lig':'First Division','2. Lig':'Second Division','TFF 2. Lig':'TFF Second League','TFF 3. Lig':'TFF Third League','Suudi 1. Ligi':'Saudi First Division','Yunanistan 2. Lig':'Super League Greece 2','Rusya 1. Lig':'Russian First League','Arjantin 2. Lig':'Primera Nacional','FA Kupası':'FA Cup','FA Kupası Elemeleri':'FA Cup qualifying','Basketbol Süper Ligi':'Basketball Super League','Paz':'Sun','Pzt':'Mon','Sal':'Tue','Çar':'Wed','Per':'Thu','Cum':'Fri','Cmt':'Sat','Branş':'Sport','Arama':'Search','S. Arabistan':'Saudi Arabia','Takibe Aldığım Maçlar':'Tracked matches','Seçtiğin İddaa marketleri ve maç başlama sayaçları':'Your İddaa picks and kick-off countdowns','Henüz takipte maç yok. Ana sayfadaki İddaa düğmesine basıp bir market seçtiğinde burada görünecek.':'No tracked matches yet. Tap the İddaa button on the home page and pick a market to see it here.','Basketbol verileri:':'Basketball data:','Ert.':'Postp.','İptal':'Canc.','Yarıda kaldı':'Abandoned'}); // ana sayfa
 Object.assign(UI_EN,{'Maç Sonu':'Full time','Devre Arası':'Half-time','Normal Süre Sonu':'End of normal time','Uzatma arası':'Break before extra time','Uzatma Devre Arası':'Extra-time break','Uzatmalar Sonu':'End of extra time','Penaltılar':'Penalties','Penaltılar Sonu':'End of the shoot-out','Maç Önü':'Pre-match','Maç sürüyor':'Match in progress','Hükmen':'Awarded','Durum doğrulanıyor…':'Checking the match status…','Tarih belli değil':'Date to be confirmed','saat belli değil':'time to be confirmed',
 'İstatistik':'Statistics','İkili Rekabet':'Head-to-head','Maç Bilgisi':'Match info','Maç bölümleri':'Match sections',
 'Maçın Akışı':'Match flow','Zaman Çizgisi':'Timeline','Maç Olayları':'Match events','Öne Çıkanlar':'Standout players','Maçın oyuncusu':'Player of the match','Maçın en iyisi':'Best so far','Maçın en yüksek puanı':'Highest rating of the match','Maçın en yükseği':'Match high','Asist ·':'Assist ·','Olay':'Event','Dengeli':'Balanced',
@@ -7454,6 +7468,7 @@ function enText(value){
   if(x===undefined||x===t)for(const [r,f] of UI_EN_LONG){const m=r.exec(t),y=m&&f(m);if(y){x=y;break}}
   if(x===undefined&&t.length<40&&/\d/.test(t))x=enNum(t);
   if(x===undefined)x=enLand(t);
+  if(x===undefined)x=enLeague(t);
   // "Bissau, Gine-Bissau", "Gine-Bissau, Portekiz": sondaki ülke bilinen bir ülkeyse parçalar ayrı ayrı
   if(x===undefined&&t.length<80&&t.includes(', ')){const l=t.split(', ');if(enLand(l[l.length-1]))x=l.map(w=>enLand(w)||w).join(', ')}
   if((x===undefined||x===t)&&t.length<200&&t.includes(' · ')){const l=t.split(' · '),y=l.map(w=>EN_SOLO[w]||enText(w));if(y.some((w,n)=>w!==l[n]))x=y.join(' · ')}
@@ -7475,7 +7490,7 @@ function enNode(n,v){
   return x===undefined?enText(v):String(v).replace(t,()=>x);
 }
 function translateTextNode(n){
-  const en=currentLang()==='en';if(!n||n.nodeType!==3||!en&&!textOriginals.has(n))return;
+  const en=currentLang()==='en';if(!n||n.nodeType!==3||!en&&!textOriginals.has(n)||n.parentElement&&n.parentElement.closest('.logo'))return; // marka adı çevrilmez ("ScoreHane")
   const kept=textOriginals.get(n),base=kept!==undefined&&(n.nodeValue===kept||n.nodeValue===enNode(n,kept))?kept:n.nodeValue,text=en?enNode(n,base):base;if(en)textOriginals.set(n,base);else textOriginals.delete(n);if(n.nodeValue!==text)n.nodeValue=text;
 }
 function translateTree(root=document){
@@ -15638,7 +15653,7 @@ document.addEventListener('click',function(e){var s=e.target.closest&&e.target.c
 </style>
 <style id="sk-health-css">
 .lg .m .sc.stale{opacity:.55}
-.st .st-stale{display:inline-grid;place-items:center;width:13px;height:13px;margin-left:3px;border-radius:50%;background:#f59e0b;color:#111;font-style:normal;font-size:9px;font-weight:900;vertical-align:1px}
+.st .st-stale,.bb-st .st-stale{display:inline-grid;place-items:center;width:14px;height:14px;margin-left:3px;border-radius:50%;background:#f59e0b;color:#111;font-style:normal;font-size:10px;font-weight:900;vertical-align:1px}
 .st.live.stale{opacity:.8}
 .skh{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
 .skh-row{display:flex;gap:8px}.skh-row input{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid var(--pro-line-2,#2a3a44);background:var(--pro-surface-2,#17222b);color:var(--pro-text,#e6eef5);padding:0 10px}
@@ -16683,6 +16698,7 @@ header .top .top-menu{display:grid;place-items:center;padding:0}
 header .top .top-menu svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 header .top .top-menu:active,header .top .top-searchbar:active,header .top .top-ailogo:active,header .top .top-ball:active{transform:scale(.95)}
 header .top .logo{padding-left:6px;line-height:1.3}
+@media (max-width:345px){header .top{gap:2px!important}header .top .logo{padding-left:4px}header .top .top-sports{margin-left:2px}header .top .top-ball{width:40px!important;min-width:40px!important}header .top .top-ailogo{width:44px!important;min-width:44px!important;padding:0!important;justify-content:center}header .top .top-ailogo b{display:none}}
 header .top .top-sports{margin-left:6px}
 header .top .top-ball{border-width:1.5px;filter:none;opacity:1}
 header .top .top-ball svg{width:25px;height:25px;display:block;transition:filter .2s,opacity .2s;filter:grayscale(1);opacity:.42}
@@ -16802,6 +16818,8 @@ body:not(.light) #list .tm img,body:not(.light) #list .bb-teams img{filter:drop-
 #list .hm-empty button:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){.hm-sk i,.lg .m .st.live::before{animation:none!important}header .top *,#list *{transition:none!important}}
 @media (min-width:760px){#list{max-width:920px;margin:0 auto}}
+/* Dar ekranda sığmayan ipucu metni üç noktayla biter */
+.subhead #q:placeholder-shown{text-overflow:ellipsis}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).

@@ -152,7 +152,7 @@ const BOARD_LEAGUES = [
   ["conmebol.america.femenina","Kadınlar Copa América","G. Amerika"],["conmebol.recopa","Recopa Sudamericana","G. Amerika"],
   ["eng.charity","Community Shield","İngiltere"],["eng.fa_qual","FA Cup Elemeleri","İngiltere"],["eng.w.league_cup","Kadınlar Lig Kupası","İngiltere"],["eng.w.promotion.relegation","Kadınlar Süper Ligi Play-off","İngiltere"],["friendly.emirates_cup","Emirates Cup","İngiltere"],
   ["esp.joan_gamper","Joan Gamper Kupası","İspanya"],["fifa.concacaf.olympicsq","Olimpiyat Elemeleri (K. Amerika)","K. Amerika"],["fifa.conmebol.olympicsq","Olimpiyat Elemeleri (G. Amerika)","G. Amerika"],["fifa.intercontinental.cup","Kıtalararası Kupa (Hindistan)","Hindistan"],
-  ["fifa.intercontinental_cup","FIFA Kıtalararası Kupa","Dünya"],["fifa.olympics","Olimpiyat Oyunları (Erkekler)","Dünya"],["fifa.shebelieves","HerLENS Cup (Kadınlar)","ABD"],["fifa.w.champions_cup","FIFA Kadınlar Şampiyonlar Kupası","Dünya"],
+  ["fifa.intercontinental_cup","FIFA Kıtalararası Kupa","Dünya"],["fifa.olympics","Olimpiyat Oyunları (Erkekler)","Dünya"],["fifa.shebelieves","SheBelieves Cup (Kadınlar)","ABD"],["fifa.w.champions_cup","FIFA Kadınlar Şampiyonlar Kupası","Dünya"],
   ["fifa.w.concacaf.olympicsq","Kadınlar Olimpiyat Elemeleri (K. Amerika)","K. Amerika"],["fifa.w.olympics","Olimpiyat Oyunları (Kadınlar)","Dünya"],["fifa.wcq.ply","Dünya Kupası Play-off","Dünya"],["fifa.world.u17","U17 Dünya Kupası","Dünya"],["fifa.world.u20","U20 Dünya Kupası","Dünya"],
   ["fifa.wwc","Kadınlar Dünya Kupası","Dünya"],["fifa.wwcq.ply","Kadınlar Dünya Kupası Play-off","Dünya"],["fifa.wworld.u17","Kadınlar U17 Dünya Kupası","Dünya"],["fifa.wworldq.uefa","Kadınlar Dünya Kupası Elemeleri (UEFA)","Avrupa"],
   ["fra.1.promotion.relegation","Ligue 1 Play-off","Fransa"],["ger.2.promotion.relegation","2. Bundesliga Play-off","Almanya"],["ger.playoff.relegation","Bundesliga Play-off","Almanya"],
@@ -3078,10 +3078,10 @@ async function injKeepDay(env, state, rows) {
 async function ownAbsences(env, q) {
   const [S, D] = await Promise.all([boardAsk(env, PL_OBJ, { op: "squads", l: [[q.hid, q.home], [q.aid, q.away]], cc: arCc(q.code) }, 6000).then(a => JSON.parse(a.text)).catch(() => [null, null]), injKvGet(env, "inj:day:" + q.date)]), days = Object.entries(D && D.t || {}), out = { home: [], away: [] }, ok = {}; let at = D && D.at || "";
   await Promise.all(["home", "away"].map(async (side, i) => {
-    const club = S[i], name = q[side], seen = new Set(), put = (af, n, status, reason, from, to) => { const pid = club && club.by[af] || "", m = pid && club.men[pid], k = pid || "a" + af; if (seen.has(k)) return; seen.add(k); out[side].push(plPack({ pid, name: m && m[0] || n, position: m && m[1], photo: m ? m[2] ? stImg(m[2]) : m[3] ? wdImage(m[3], 240) : "" : "", status, reason, fromDate: from, untilDate: to })); };
+    const club = S[i], name = q[side], seen = new Set(), put = (af, n, status, reason, from, to, own = "") => { const pid = own || club && club.by[af] || "", m = pid && club.men[pid], k = pid || "a" + af; if (seen.has(k)) return; seen.add(k); out[side].push(plPack({ pid, name: m && m[0] || n, position: m && m[1], photo: m ? m[2] ? stImg(m[2]) : m[3] ? wdImage(m[3], 240) : "" : "", status, reason, fromDate: from, untilDate: to })); };
     const same = days.filter(([id, t]) => club && club.af ? Number(id) === club.af : pitchNorm(t[0]) === pitchNorm(name)), hit = same.length ? same : club && club.af ? [] : days.filter(([, t]) => pitchTeamNameMatches(t[0], name)); if (hit.length === 1) { ok[side] = true; for (const [af, n, type, reason] of hit[0][1][1]) put(af, n, /suspen|red card|yellow card/i.test(reason) ? "suspended" : /question/i.test(type) ? "doubtful" : "injured", reason || type, "", ""); }
     const K = club && club.read ? await injKvGet(env, "inj:k:" + club.tid) : null; if (club && club.read) ok[side] = true; if (!K || !K.p) return; if (K.at > at.slice(0, 10)) at = K.at;
-    for (const [pid, [af, , L]] of Object.entries(K.p)) { const m = club.men[pid]; if (!m) continue; for (const [type, from, to] of L) { if (!from || from > q.date || (to ? to < q.date : (Date.parse(q.date) - Date.parse(from)) / 864e5 > 90)) continue; if (m[4] && m[4] > from) continue; /* bu tarihten sonra oynadı: dönmüş */ put(af, m[0], /suspen|card/i.test(type) ? "suspended" : "injured", type, from, to); break; } }
+    for (const [pid, [af, , L]] of Object.entries(K.p)) { const m = club.men[pid]; if (!m) continue; for (const [type, from, to] of L) { if (!from || from > q.date || (to ? to < q.date : (Date.parse(q.date) - Date.parse(from)) / 864e5 > 90)) continue; if (m[4] && m[4] > from) continue; /* bu tarihten sonra oynadı: dönmüş */ put(af, m[0], /suspen|card/i.test(type) ? "suspended" : "injured", type, from, to, pid); break; } }
   }));
   const sort = (a, b) => Number(b.status === "suspended") - Number(a.status === "suspended") || a.name.localeCompare(b.name, "tr"); out.home.sort(sort); out.away.sort(sort);
   return { available: !!(ok.home || ok.away), source: "API-Football", date: q.date, at: at.slice(0, 10), ...out, homeMatched: !!ok.home, awayMatched: !!ok.away };
@@ -9581,133 +9581,6 @@ async function tmTeamRosterPhotoMap(env, teamName, leagueCode, seasonYear) {
   }
   return photos;
 }
-async function tmMatchAbsences(env, options={}) {
-  const date=String(options.date||"").slice(0,10),home=String(options.home||"").trim(),away=String(options.away||"").trim();
-  const code=String(options.code||""),season=String(Number(options.season)||2026);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!home||!away)return {available:false,source:"Transfermarkt",home:[],away:[],message:"Maç tarihi veya takım adı eksik."};
-  const competitionIds=tmCompetitionIdsForCode(code);
-  const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
-  const normalizedHome=teamSearchKey(home),normalizedAway=teamSearchKey(away);
-  // Maç Avrupa kupası/ulusal kupa gibi Transfermarkt kadro kapsamı dışı bir
-  // turnuvadaysa lig kodu tek başına oyuncu bulmayı engellememeli. Önce iki
-  // takımın doğrulanmış güncel kadrolarını 7 yerel ligden çöz.
-  const membershipBase="tm_profile_seed_memberships?select=tm_id,player_name,club_name,position,photo_url,competition_id,season_id&season_id=eq."+
-    encodeURIComponent(season)+"&competition_id=in.("+allCompetitionIds.join(",")+")";
-  const safeLike=value=>String(value||"").replace(/[,*()\\]/g," ").replace(/\s+/g," ").trim().slice(0,100);
-  // Transfermarkt kulüp adları çoğunlukla aksansız ve şehir ekli ("Genclerbirligi Ankara", "Corum FK"): aksanlı ve aksansız
-  // iki biçim birlikte aranır. Eskiden yalnız aksanlı biçim arandığından iki takım da bulunamayıp 6.000 satırlık tam taramaya
-  // düşülüyordu (CPU sınırı) ve "Gençlerbirliği" hiç eşleşmediği için ev sahibi eksik listesi boş görünüyordu.
-  const likeTerms=[...new Set([home,asciiFold(home),away,asciiFold(away)].map(safeLike).filter(Boolean))];
-  const targetFilter="("+likeTerms.map(term=>"club_name.ilike.*"+term+"*").join(",")+")";
-  // Kulüp anahtarı eşleşmesi: birebir aynı, ya da tek kelimelik ek farkı (şehir adı) olan TEK aday. Birden çok aday varsa
-  // eşleştirilmez (bir takımın oyuncusu başka takıma bağlanmaz).
-  const resolveSideKey=(target,rows)=>{
-    const keys=[...new Set(rows.map(row=>teamSearchKey(row.club_name||"")).filter(Boolean))];
-    if(!target)return "";
-    if(keys.includes(target))return target;
-    const tt=target.split(" ");
-    const near=keys.filter(key=>{
-      const kt=key.split(" "),[shorter,longer]=kt.length<=tt.length?[kt,tt]:[tt,kt];
-      return shorter.join(" ").length>=5&&longer.length-shorter.length===1&&shorter.every(word=>longer.includes(word));
-    });
-    return near.length===1?near[0]:"";
-  };
-  let membershipRowsAll=await profileDbRowsPaged(env,membershipBase+"&or="+encodeURIComponent(targetFilter)+"&order=club_name.asc,tm_id.asc",1000,2000);
-  let homeKey=resolveSideKey(normalizedHome,membershipRowsAll),awayKey=resolveSideKey(normalizedAway,membershipRowsAll);
-  let teamRows=membershipRowsAll.filter(row=>{
-    const club=teamSearchKey(row.club_name||"");
-    return (homeKey&&club===homeKey)||(awayKey&&club===awayKey);
-  });
-  if(!teamRows.length){
-    membershipRowsAll=await profileDbRowsPaged(env,membershipBase+"&order=club_name.asc,tm_id.asc",1000,6000);
-    homeKey=resolveSideKey(normalizedHome,membershipRowsAll);awayKey=resolveSideKey(normalizedAway,membershipRowsAll);
-    teamRows=membershipRowsAll.filter(row=>{
-      const club=teamSearchKey(row.club_name||"");
-      return (homeKey&&club===homeKey)||(awayKey&&club===awayKey);
-    });
-  }
-  if(!teamRows.length)return {available:false,source:"Transfermarkt",date,home:[],away:[],
-    message:"Bu maçtaki takımların doğrulanmış Transfermarkt sezon kadroları bulunamadı."};
-  const scopedRows=competitionIds.length
-    ? teamRows.filter(row=>competitionIds.includes(String(row.competition_id||"")))
-    : teamRows;
-  const enforceCompetition=competitionIds.length>0&&scopedRows.length>0;
-  const membershipRows=scopedRows.length?scopedRows:teamRows;
-  const sideForClub=name=>{
-    const key=teamSearchKey(name);
-    return homeKey&&key===homeKey?"home":awayKey&&key===awayKey?"away":"";
-  };
-  const ids=[...new Set(membershipRows.map(row=>String(row.tm_id||"")).filter(id=>/^\d+$/.test(id)))];
-  const playerRows=[],injuryRows=[],idBatches=[];
-  for(let i=0;i<ids.length;i+=80)idBatches.push(ids.slice(i,i+80));
-  // Fetch a bounded number of roster batches concurrently; avoid sequential latency on large squads.
-  for(let i=0;i<idBatches.length;i+=3){
-    const results=await Promise.all(idBatches.slice(i,i+3).map(async batch=>{
-      const [players,injuries]=await Promise.all([
-        profileDbRows(env,"tm_players?select=tm_id,name,absences_payload,injuries_payload&tm_id=in.("+batch.join(",")+")"),
-        profileDbRows(env,"tm_injuries?select=tm_id,injury,from_date,until_date,season,days,games_missed,payload&tm_id=in.("+batch.join(",")+")")
-      ]);
-      return {players,injuries};
-    }));
-    for(const result of results){playerRows.push(...result.players);injuryRows.push(...result.injuries);}
-  }
-  const playerById=new Map(playerRows.map(row=>[String(row.tm_id||""),row]));
-  const output={home:[],away:[]},seen=new Set();
-  const add=(member,status,reason,fromDate,untilDate)=>{
-    const side=sideForClub(member.club_name);if(!side)return;
-    const id=String(member.tm_id||""),key=id+"|"+status+"|"+reason+"|"+side;
-    if(!id||seen.has(key))return;seen.add(key);
-    output[side].push({
-      id,name:member.player_name||playerById.get(id)&&playerById.get(id).name||"",
-      position:member.position||"",photo:member.photo_url||"",
-      status,reason:String(reason||"Maçta forma giyemeyebilir"),
-      fromDate:String(fromDate||""),untilDate:String(untilDate||"")
-    });
-  };
-  for(const member of membershipRows){
-    const id=String(member.tm_id||""),player=playerById.get(id);
-    if(!player)continue;
-    const absences=tmPayloadArray(player.absences_payload,["absences","items","data"])||[];
-    for(const item of absences){
-      const payload=tmJsonObject(item&&item.payload||item);
-      const from=String(payload.fromDate||payload.from_date||payload.startDate||payload.from||"").slice(0,10);
-      const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
-      if(!from||from>date||(until&&until<date))continue;
-      const itemCompetition=String(payload.competitionId||payload.competition_id||"");
-      if(enforceCompetition&&itemCompetition&&!competitionIds.includes(itemCompetition))continue;
-      const reason=String(payload.reason||payload.type||payload.description||"Maç yokluğu");
-      const suspended=/suspension|suspended|ban|card|ceza|cezalı/i.test(reason);
-      add(member,suspended?"suspended":"unavailable",reason,from,until);
-    }
-    const playerInjuries=tmPayloadArray(player.injuries_payload,["injuries","items","data","injuryHistory"])||[];
-    for(const item of playerInjuries){
-      const payload=tmJsonObject(item&&item.payload||item);
-      const from=String(payload.fromDate||payload.from_date||payload.startDate||payload.from||"").slice(0,10);
-      const until=String(payload.untilDate||payload.until_date||payload.endDate||payload.until||"").slice(0,10);
-      if(!from||from>date||(until&&until<date))continue;
-      add(member,"injured",String(payload.injury||payload.reason||payload.type||payload.description||"Sakatlık"),from,until);
-    }
-  }
-  for(const row of injuryRows){
-    const payload=tmJsonObject(row.payload);
-    const from=String(row.from_date||payload.from_date||payload.fromDate||"").slice(0,10);
-    const until=String(row.until_date||payload.until_date||payload.untilDate||"").slice(0,10);
-    if(!from||from>date||(until&&until<date))continue;
-    const member=membershipRows.find(item=>String(item.tm_id||"")===String(row.tm_id||""));
-    if(!member)continue;
-    const injury=String(row.injury||payload.injury||payload.reason||"Sakatlık");
-    add(member,"injured",injury,from,until);
-  }
-  const sorter=(a,b)=>Number(b.status==="suspended")-Number(a.status==="suspended")||a.name.localeCompare(b.name,"tr");
-  output.home.sort(sorter);output.away.sort(sorter);
-  return {
-    available:true,source:"Transfermarkt",date,competitionIds,rosterScope:"priority-seven-current-season",
-    home:output.home,away:output.away,
-    // Kadrosu eşleştirilemeyen taraf "eksik yok" gibi gösterilmez (ön yüz ayrı not yazar).
-    homeMatched:!!homeKey,awayMatched:!!awayKey,
-    message:output.home.length||output.away.length?"Transfermarkt sakatlık ve ceza kayıtları.":homeKey&&awayKey?"Transfermarkt kayıtlarında bu maç tarihi için aktif sakatlık veya ceza bulunamadı.":"Bir takımın Transfermarkt kadrosu eşleştirilemedi."
-  };
-}
 // ---------- Madde 8 (20 Ara): ikili rekabet için Wikipedia/Wikidata yedeği ----------
 // Birincil kaynaklar (PitchAPI gömülü H2H, senkronize Transfermarkt maç kayıtları) yalnız yakın dönemi ya da aktarılmış sezonları
 // kapsıyor; büyük rekabetlerde tüm zamanların özeti yoktu. Kurallar:
@@ -9971,63 +9844,6 @@ async function h2hWiki(env, homeIn, awayIn, code) {
     homeGoals: flip ? r.goalsB : r.goalsA, awayGoals: flip ? r.goalsA : r.goalsB } : null;
   return { ...base, available: true, title: b.title, section: b.section, url: b.url, asOf: b.asOf, lastEdited: b.lastEdited, revisionId: b.revisionId, validation: b.validation,
     rivalryQid: b.rivalryQid, teams: { home: ea.id, away: eb.id }, hasGoals: b.hasGoals, total: side(b.total), official: side(b.official), competitions: (b.competitions || []).map(side), cache: pair.state };
-}
-async function tmHeadToHead(env, homeName, awayName, year=2026, code="") {
-  const home=String(homeName||"").trim(),away=String(awayName||"").trim();
-  if(!home||!away)return {h2h:null,source:"Transfermarkt",available:false,message:"İki takım adı gerekli."};
-  const allCompetitionIds=["TR1","TR2","GB1","ES1","L1","IT1","FR1"];
-  const searchNeedle=name=>{
-    const tokens=teamSearchKey(name).split(/\s+/).filter(Boolean);
-    return encodeURIComponent(tokens[tokens.length-1]||String(name).trim().split(/\s+/).pop()||"");
-  };
-  const directoryFor=async name=>{
-    const needle=searchNeedle(name);if(!needle)return [];
-    const [membership,directory]=await Promise.all([
-      profileDbRowsPaged(env,"tm_profile_seed_memberships?select=club_id,club_name,competition_id,season_id&club_name=ilike.*"+needle+"*&competition_id=in.("+allCompetitionIds.join(",")+")",1000,1000),
-      profileDbRowsPaged(env,"tm_club_directory?select=club_id,name,short_name,logo_url,club_code&or=(name.ilike.*"+needle+"*,short_name.ilike.*"+needle+"*)",1000,1000)
-    ]);
-    return [...membership.map(row=>({club_id:row.club_id,club_name:row.club_name||""})),
-      ...directory.map(row=>({club_id:row.club_id,club_name:row.name||row.short_name||""}))];
-  };
-  const [homeDirectory,awayDirectory]=await Promise.allSettled([directoryFor(home),directoryFor(away)]);
-  const homeRows=homeDirectory.status==="fulfilled"?homeDirectory.value:[];
-  const awayRows=awayDirectory.status==="fulfilled"?awayDirectory.value:[];
-  const idMatches=(name,rows)=>[...new Set(rows.filter(row=>pitchTeamNameMatches(name,row.club_name||""))
-    .map(row=>String(row.club_id||"")).filter(id=>/^\d+$/.test(id)))].slice(0,2);
-  const homeIds=idMatches(home,homeRows),awayIds=idMatches(away,awayRows),queries=[];
-  if(homeIds.length&&awayIds.length){
-    for(const homeId of homeIds)for(const awayId of awayIds){
-      if(homeId===awayId)continue;
-      queries.push(
-        "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(homeId)+"&payload->opponent->>id=eq."+encodeURIComponent(awayId)+"&order=played_at.desc",
-        "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&payload->club->>id=eq."+encodeURIComponent(awayId)+"&payload->opponent->>id=eq."+encodeURIComponent(homeId)+"&order=played_at.desc"
-      );
-    }
-  }
-  if(!queries.length)queries.push(
-    "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(home)+"&opponent_name=eq."+encodeURIComponent(away)+"&order=played_at.desc",
-    "tm_appearances?select=game_id,played_at,club_name,opponent_name,payload&club_name=eq."+encodeURIComponent(away)+"&opponent_name=eq."+encodeURIComponent(home)+"&order=played_at.desc"
-  );
-  const settled=await Promise.allSettled(queries.map(query=>profileDbRowsPaged(env,query,1000,2000)));
-  const failures=settled.filter(result=>result.status==="rejected").length,rows=settled.flatMap(result=>result.status==="fulfilled"?result.value:[]);
-  if(failures===settled.length)return {h2h:null,source:"Transfermarkt",available:false,transient:true,matchCount:0,scope:"Tarihsel maç geçmişi geçici olarak doğrulanamadı",clubIds:{home:homeIds,away:awayIds},leagueCode:code};
-  const seen=new Set(),matches=[];
-  for(const row of rows){
-    const payload=tmJsonObject(row.payload),id=String(row.game_id||payload.gameId||"");
-    if(!id||seen.has(id))continue;seen.add(id);
-    const club=tmJsonObject(payload.club),opponent=tmJsonObject(payload.opponent),isHome=String(payload.venue||"").toLowerCase()==="home";
-    const clubName=String(row.club_name||club.name||""),opponentName=String(row.opponent_name||opponent.name||"");
-    const cg=Number(payload.clubGoals),og=Number(payload.opponentGoals);
-    if(!Number.isFinite(cg)||!Number.isFinite(og))continue;
-    matches.push({time_utc:String(row.played_at||payload.date||""),
-      home:isHome?{id:String(club.id||""),name:clubName}:{id:String(opponent.id||""),name:opponentName},
-      away:isHome?{id:String(opponent.id||""),name:opponentName}:{id:String(club.id||""),name:clubName},
-      score_home:isHome?cg:og,score_away:isHome?og:cg,finished:true});
-  }
-  const h2h=matches.length?pitchH2HSummaryFromRows(matches,home,away):null;
-  return {h2h,source:"Transfermarkt · senkronize edilmiş maç geçmişi",available:!!h2h,matchCount:matches.length,
-    scope:"Veritabanına aktarılmış tarihsel Transfermarkt maç kayıtları",clubIds:{home:homeIds,away:awayIds},leagueCode:code,
-    transient:!!(failures&&rows.length===0)};
 }
 // Kiralamanın bitiş günü (kaynak yalnız kiralık satırında verir); transfer tarihinden eskiyse yazılmaz.
 const loanUntil = (x, date) => { const u = String(x && x.contractUntil || "").slice(0, 10); return /^loan$/i.test(String(x && x.transferType || "")) && /^\d{4}-\d\d-\d\d$/.test(u) && u > String(date || "").slice(0, 10) ? u : ""; };

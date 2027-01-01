@@ -777,6 +777,12 @@ class InjuryArchiveDec18Tests(unittest.TestCase):
         self.assertEqual(r["quota"], {"otherBlocked": True, "injuryAllowed": True, "persisted": True})
         self.assertEqual(r["otherPolicy"], {"otherPolicy": True, "otherNetworkCalls": 0})
         self.assertTrue(r["cron"]["fixtureFilter"])
+        self.assertEqual(r["cron"]["dayAsked"], 1)  # gün sorgusu reddedilirse aynı adımda eski yola dönülür, yeniden denenmez
+        day = r["day"]
+        self.assertEqual((day["injuries"], day["fixtures"], day["mode"]), (2, 0, True))  # bugün + yarın: 2 istek, bütün ligler
+        self.assertLessEqual(max(day["calls"]), 2)
+        self.assertEqual(day["d0"], {"645": ["Galatasaray", ["A Bir"]], "9001": ["Küçük Kulüp", ["B İki"]]})
+        self.assertEqual((day["d1"], day["player"], day["small"]), (["611"], True, False))  # kapsam dışı ligin oyuncusu kalıcı kayda yazılmaz
         self.assertEqual(r["cron"]["r1"]["calls"], 2)
         self.assertLessEqual(max(r["cron"][k]["calls"] for k in ("r1", "r2", "r3")), 2)
         self.assertEqual(r["cron"]["p50"], [["active", "2026-12-15", "sidelined"], ["completed", "2025-03-01", "sidelined"]])
