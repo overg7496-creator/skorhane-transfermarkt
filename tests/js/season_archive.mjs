@@ -55,6 +55,11 @@ o.sample = { season: s15, list: (await get("/season-list?code=tur.1")).j, histor
 o.ledger = ["eng.1", "eng.w.1", "usa.1", "usa.nwsl", "ksa.wpl", "ksa.1"].map(T.arCc);
 // Boş gelen sayfa dolu kaydı ezmez: 2025/26 yeniden istenir.
 pages.set(title(2025), "{{Infobox football league season\n| season = 2025–26\n}}\n"); const { default: _d } = W; o.keep = (await get("/season-archive?code=tur.1&season=2025")).j.m.length;
+// Süren sezon (1 Oca 2027): lider şampiyon sayılmaz; kaynak yazınca görünür. Sezon bitmeden okunmuş kayıt, sezon değişince arka planda yeniden okunur.
+const running = y => page(y).replace(/^\| champions = .*$/m, "| champions = ").replace(/\n\|status_\w+=C/, ""), crown = async () => { T.MEM.clear(); const h = await T.leagueHistoryData({ ...env, __hub: null }, "tur.1"), x = h.seasons.find(z => z.year === 2026); return [x ? x.champion && x.champion.name : "satır yok", !!(x && x.running), !!(x && x.topScorer), h.seasons.find(z => z.year === 2025).champion.name]; };
+const readNow = async () => { clock += 13 * 3600e3; await ask({ op: "season", code: "tur.1", y: 2026 }); return crown(); };
+o.run = {}; pages.set(title(2026), running(2026)); o.run.leader = await readNow(); pages.set(title(2026), page(2026)); o.run.written = await readNow(); pages.set(title(2026), running(2026)); o.run.back = await readNow();
+clock = RD.parse("2027-07-02T10:00:00Z"); pages.set(title(2026), page(2026)); o.run.july = await crown(); o.run.steps = []; for (let i = 0; i < 4; i++) { o.run.steps.push(out(await ask({ op: "step" })).chain || ""); clock += 61 * 60e3; } o.run.after = await crown();
 // Şampiyon alanı biçimleri
 o.champs = ["Torneo Inicial:<br />[[Club Atlético Vélez Sarsfield|Vélez Sarsfield]] (9th title)<br />Torneo Final:<br />[[Newell's Old Boys]]<br /> (6th title)<br /> [[Copa Campeonato|Super Champions]]:<br />[[Club Atlético Vélez Sarsfield|Vélez Sarsfield]] (10th title)", "[[Estudiantes de La Plata|Estudiantes (LP)]] (Metropolitano) <br> [[Club Atlético Independiente|Independiente]] (Nacional)", "[[Boca Juniors]] (AFA) <br> [[Racing Club de Avellaneda|Racing]] (AAmF)", "[[Fenerbahçe]]<br>18th title"].map(T.arChampions);
 o.awards = ["Player of the Season", "Assistant Referee of the Season", "Rookie Coach of the Year", "Golden Glove", "Golden Boot", "Youth Division top scorer", "Manager of the Season"].map(a => T.arAwardTR(a));
