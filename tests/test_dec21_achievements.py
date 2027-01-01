@@ -98,7 +98,7 @@ class SharedTabsTests(unittest.TestCase):
                 self.assertEqual(s[key]["i"], left - 1, name + " " + key)
             self.assertTrue(s["activeVisible"], name)
             self.assertFalse(s["overflow"], name)
-            if name != "search":
+            if name not in ("search", "hubRecords", "hubUefa"):  # merkez sayfaları 1 Ocak'tan beri bölmeli düğme: çizgi yerine dolgu
                 self.assertTrue(s["ink"], name)
         self.assertEqual(r["nested"]["seq"], "upcoming/maclar > recent/maclar > all/maclar > all/puan")
         self.assertTrue(r["nested"]["chipGhost"])

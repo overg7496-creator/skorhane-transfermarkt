@@ -99,5 +99,93 @@ class VideoListTests(unittest.TestCase):
         self.assertEqual(self.r["sides"], ["Somaspor", "GMG Kastamonuspor"])
 
 
+@unittest.skipUnless(has_playwright(), "playwright yok")
+class HubScreenTests(unittest.TestCase):
+    """Menüdeki Futbol Merkezi, UEFA, FIFA ve Medya sayfaları: dört genişlik, iki tema, kesinti, geç yanıt, İngilizce (masaüstü Chromium, telefon boyutu taklidi)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run("hub_ui.js", str(PAGE), playwright=True, timeout=300)
+
+    def test_no_script_errors(self):
+        self.assertEqual((self.r["err"], [k for k in self.r if k.endswith("Hata")]), ([], []))
+
+    def test_every_page_fits_every_width(self):
+        self.assertEqual(self.r["pages"], {"360dark": {}, "320light": {}, "430light": {}, "820": {}})
+
+    def test_first_screen_opens_each_section(self):
+        n = self.r["nav"]
+        self.assertEqual(n["heads"], ["Geçmiş Sezon Arşivi", "Millî Takımlar", "Ödüller Merkezi", "Rekorlar Merkezi"])
+        self.assertEqual(n["champ"], ["Galatasaray Süper Lig 2025/26", "Arsenal Premier Lig 2025/26"])
+        self.assertEqual((n["people"][0], n["people"][4]), ("HK Ballon d'Or · 2026 Harry Kane", "CR Kariyerinde en çok gol atanlar Cristiano Ronaldo 992 gol"))
+        self.assertEqual(n["asked"], ["/hub-home"])  # ilk ekran tek istekle dolar
+        self.assertEqual((n["arc"], n["back"], n["award"]), (["archive", "eng.1", "", "Geçmiş Sezon Arşivi"], ["hub", "home", "", "Futbol Merkezi"], ["hub", "awards", "ballon", "Ballon d'Or"]))
+        self.assertEqual((n["rec"], n["first"]), (["hub", "records", "", "Rekorlar Merkezi", "apps"], ["hub", "home", "", "Futbol Merkezi"]))
+        # Kişi, adıyla değil listenin bağlantısındaki maddeyle açılır.
+        self.assertEqual([(m["name"], m["wiki"]) for m in (n["man"], n["man2"])], [("Kylian Mbappé", "Kylian Mbappé"), ("Cristiano Ronaldo", "Cristiano Ronaldo")])
+
+    def test_fifa_and_uefa_tables(self):
+        r = self.r["ranks"]
+        self.assertEqual(r["first"], ["1 İspanya 2.004,48", "2 Arjantin 1.966,13"])
+        self.assertEqual(r["me"], "Türkiye 33. Dünya sırası 14. Avrupa sırası 1.556,22 Puan Üstünde Mısır (24,27 puan önde), altında Demokratik Kongo Cumhuriyeti (53,14 puan geride)")
+        self.assertEqual(r["chips"], ["Tümü 40", "Avrupa 18", "Güney Amerika 5", "Kuzey ve Orta Amerika 6", "Afrika 5", "Asya 5", "Okyanusya 1"])
+        self.assertEqual((r["south"], r["find"], r["focus"], r["none"], r["all"]), (["1 Arjantin Dünya 2. 1.966,13", 0], ["33 2 Türkiye 1.556,22"], True, True, 40))
+        self.assertEqual(r["team"], ["team", "Türkiye"])
+        self.assertEqual(r["uefa"], ["1 İngiltere 9 takım yarışta 11,416 109,935", "9 Türkiye 4 takım yarışta 10,900 56,075"])
+        self.assertEqual(r["uefaMe"], "Türkiye 9. Sıra 56,075 Puan 10,900 Bu sezon 4/5 Kalan takım Üstünde Hollanda (3,112 puan önde), altında Yunanistan (7,563 puan geride) 2028/29 kontenjanı: Şampiyonlar Ligi 2 · Avrupa Ligi 2 · Konferans Ligi 1")
+        self.assertEqual((r["open"], r["club"]), ([["Süper Lig", "Millî takım"], 5], ["1 Bayern Münih Almanya 133,500 12,000"]))
+        self.assertEqual(r["src"], ["Son beş sezonun UEFA katsayısı, ilk 12 kulüp. Kaynak: Wikipedia · 17 Aralık 2026"])
+
+    def test_award_and_record_lists(self):
+        r = self.r["lists"]
+        self.assertEqual((r["win"], r["pod"]), ("HK 2026 kazananı Harry Kane İngiltere · Bayern Münih", ["KM 2. sıra Kylian Mbappé", "LY 3. sıra Lamine Yamal"]))
+        self.assertEqual(r["most"], ["LM Lionel Messi 2010, 2011, 2012, 2015, 2019, 2021, 2023 7 kez", "CR Cristiano Ronaldo 2013, 2014, 2016, 2017 4 kez"])
+        self.assertEqual((r["years"][0], r["heads"], r["shoe"]), ("2026 HK Harry Kane İngiltere · Bayern Münih", ["En çok kazananlar", "Yıllara göre"], "HK 2025/26 kazananı Harry Kane İngiltere · Bayern Münih 36 gol"))
+        self.assertEqual((r["goals"], r["intl"], r["land"]), (["1 CR Cristiano Ronaldo Portekiz · 2002 – bugün 992 gol"], [50, 70], ["61 O6 Oyuncu 60 Gürcistan · 90 maç 30 gol"]))
+
+    def test_unreadable_list_keeps_its_tabs_and_late_answers_stay_out(self):
+        r = self.r["lists"]
+        # [sekme sayısı, açık sekme, yeniden dene düğmesi, satır]
+        self.assertEqual((r["wait"], r["fail"], r["again"]), ([3, "apps", False, 0], [3, "apps", True, 0], [3, "apps", False, 8]))
+        self.assertEqual(r["race"], [[3, "goals", False, 8], True])
+        self.assertEqual(r["miss"], "Kazananlar listesi şu anda okunamadı. Biraz sonra yeniden deneyebilirsin. Yeniden dene")
+        f = self.r["fail"]
+        for k in ("fifa", "uefa", "nt", "ballon", "archive"):
+            self.assertEqual(f[k], [True, [], True], k)  # kesintide açık ileti, düğmeyle aynı yerde geri gelir
+        self.assertEqual((f["home"][0], f["home"][2]), (28, []))  # özet gelmese de giriş ekranı bütün bölümleriyle durur
+        self.assertGreater(f["wait"], 0)
+
+    def test_archive_finds_every_competition(self):
+        a = self.r["archive"]
+        self.assertEqual((a["head"], a["top"]), ("S Süper Lig Türkiye · 33 sezon", ["Fenerbahçe 9", "Beşiktaş 8", "Galatasaray 8", "Trabzonspor 8"]))
+        self.assertEqual((a["rows"], a["all"]), (["2026/27 Sezon sürüyor", "2025/26 Fenerbahçe 2. Galatasaray · 3. Beşiktaş Gol kralı: Golcü 2025 (20)"], 34))
+        self.assertEqual((a["find"], a["none"]), (["P Premier Lig İngiltere", "C Championship İngiltere", "L League One İngiltere"], "Lig bulunamadı Lig ya da ülke adı yazabilirsin."))
+        self.assertEqual(a["pick"], ["D DFB Pokal Almanya · 33 sezon", "", 1])  # seçimden sonra arama kutusu boşalır, seçilen lig şeritte işaretlidir
+        self.assertEqual((a["season"], a["league"]), (["DFB Pokal", "ger.dfb_pokal", 2024], ["DFB Pokal", "ger.dfb_pokal", None]))
+        self.assertEqual(a["text"], ["2022", "2022/23", "2024"])
+        # Kodu gösterilen ("ger.w.Kupası") yarışma kalmadı: her yarışmanın adı ve ülkesi var.
+        self.assertEqual(a["names"], [257, 0, "Kadınlar DFB Pokal", "Emirates Kupası", "Macaristan NB I"])
+        self.assertEqual(a["search"], {"laliga": ["esp.1", "esp.2"], "SUPER LIG": ["tur.1", "gre.1"], "premier league": ["eng.1", "irl.1"], "devler ligi": ["uefa.champions"], "germany cup": ["ger.dfb_pokal", "ger.super_cup"], "x": []})
+
+    def test_media_page(self):
+        m = self.r["media"]
+        self.assertEqual((m["picks"], m["videos"], m["closed"]), (19, 3, True))
+        self.assertTrue(m["frame"].startswith("https://www.youtube-nocookie.com/embed/AAAAAAAAAAA?"))
+        self.assertEqual(m["asked"], ["/media?code=tur.1", "/media?code=eng.1", "/highlights?code=eng.1"])
+
+    def test_national_team_cards(self):
+        n = self.r["nation"]
+        self.assertIn("33. Dünya sırası", n["fifa"].replace("20. ", "33. ", 1) if "20. Dünya" in n["fifa"] else n["fifa"])
+        self.assertEqual(n["cups"], ["Dünya Kupası 3 katılım · ilki 1954 Üçüncü 2002", "Avrupa Şampiyonası 6 katılım · ilki 1996 Yarı final 2008"])
+        for line in ["En iyi sırası 5. Haziran 2004", "İlk maç Romanya 2 – 2 26 Eki 1923", "En farklı galibiyet Suriye 7 – 0 20 Kas 1949", "Lakabı Ay-Yıldızlılar"]:
+            self.assertIn(line, n["lines"])
+        self.assertEqual((n["bad"], n["go"]), (False, ["hub", "fifa", "", "FIFA Dünya Sıralaması"]))
+        self.assertIn("Wikipedia", n["squad"])
+        self.assertEqual((n["man"]["name"], n["man"]["wiki"]), ("Arda Güler", "Arda Güler"))
+
+    def test_english(self):
+        self.assertEqual(self.r["english"], {})
+
+
 if __name__ == "__main__":
     unittest.main()

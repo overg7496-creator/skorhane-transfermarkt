@@ -1260,7 +1260,7 @@ const CTL=Object.keys(CT).sort((a,b)=>b.length-a.length);
 const CODES={ENG:'İngiltere',ESP:'İspanya',GER:'Almanya',ITA:'İtalya',FRA:'Fransa',NED:'Hollanda',POR:'Portekiz',BEL:'Belçika',SCO:'İskoçya',WAL:'Galler',IRL:'İrlanda',TUR:'Türkiye',GRE:'Yunanistan',RUS:'Rusya',UKR:'Ukrayna',AUT:'Avusturya',SUI:'İsviçre',DEN:'Danimarka',SWE:'İsveç',NOR:'Norveç',FIN:'Finlandiya',POL:'Polonya',CZE:'Çekya',CRO:'Hırvatistan',SRB:'Sırbistan',ROU:'Romanya',HUN:'Macaristan',BUL:'Bulgaristan',USA:'ABD',CAN:'Kanada',MEX:'Meksika',BRA:'Brezilya',ARG:'Arjantin',COL:'Kolombiya',CHI:'Şili',URU:'Uruguay',PAR:'Paraguay',PER:'Peru',ECU:'Ekvador',VEN:'Venezuela',BOL:'Bolivya',JPN:'Japonya',KOR:'Güney Kore',CHN:'Çin',AUS:'Avustralya',IND:'Hindistan',THA:'Tayland',IDN:'Endonezya',MAS:'Malezya',SAU:'Suudi Arabistan',UAE:'BAE',QAT:'Katar',IRN:'İran',EGY:'Mısır',MAR:'Fas',TUN:'Tunus',ALG:'Cezayir',NGA:'Nijerya',RSA:'Güney Afrika',GHA:'Gana'};
 const ADJ={Turkish:'Türkiye',English:'İngiltere',Spanish:'İspanya',German:'Almanya',Italian:'İtalya',French:'Fransa',Dutch:'Hollanda',Portuguese:'Portekiz',Belgian:'Belçika',Scottish:'İskoçya',Welsh:'Galler',Irish:'İrlanda',Greek:'Yunanistan',Russian:'Rusya',Ukrainian:'Ukrayna',Austrian:'Avusturya',Swiss:'İsviçre',Danish:'Danimarka',Swedish:'İsveç',Norwegian:'Norveç',Finnish:'Finlandiya',Polish:'Polonya',Czech:'Çekya',Croatian:'Hırvatistan',Serbian:'Sırbistan',Romanian:'Romanya',Hungarian:'Macaristan',Bulgarian:'Bulgaristan',American:'ABD',Canadian:'Kanada',Mexican:'Meksika',Brazilian:'Brezilya',Argentine:'Arjantin',Argentinian:'Arjantin',Colombian:'Kolombiya',Chilean:'Şili',Uruguayan:'Uruguay',Paraguayan:'Paraguay',Peruvian:'Peru',Ecuadorian:'Ekvador',Venezuelan:'Venezuela',Bolivian:'Bolivya',Japanese:'Japonya',Korean:'Güney Kore',Chinese:'Çin',Australian:'Avustralya',Indian:'Hindistan',Thai:'Tayland',Indonesian:'Endonezya',Malaysian:'Malezya',Saudi:'Suudi Arabistan',Qatari:'Katar',Iranian:'İran',Egyptian:'Mısır',Moroccan:'Fas',Tunisian:'Tunus',Algerian:'Cezayir',Nigerian:'Nijerya','South African':'Güney Afrika',Ghanaian:'Gana',Israeli:'İsrail',Cypriot:'Kıbrıs',Georgian:'Gürcistan'};
 const WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bChampions League\b/gi,'Şampiyonlar Ligi'],[/\bEuropa Conference League\b|\bConference League\b/gi,'Konferans Ligi'],[/\bEuropa League\b/gi,'Avrupa Ligi'],[/\bNations League\b/gi,'Uluslar Ligi'],[/\bWorld Cup\b/gi,'Dünya Kupası'],[/\bSuper Cup\b/gi,'Süper Kupa'],[/\bLeague Cup\b/gi,'Lig Kupası'],[/\bPremier League\b/gi,'Premier Lig'],[/\bSuper League\b|\bSuper Lig\b|\bSuperliga\b/gi,'Süper Lig'],[/\bFirst Division\b|\bDivision 1\b|\bDivision One\b/gi,'1. Lig'],[/\bSecond Division\b|\bDivision 2\b|\bDivision Two\b/gi,'2. Lig'],[/\bThird Division\b|\bDivision 3\b/gi,'3. Lig'],[/\bFriendly\b|\bFriendlies\b/gi,'Hazırlık Maçları'],[/\bQualifiers?\b|\bQualification\b/gi,'Eleme'],[/\bPlay-?offs?\b/gi,'Play-off'],[/\bWomen'?s\b|\bWomen\b|\bFemenino\b|\bFeminino\b|\bFemminile\b|\bFrauen\b/gi,'Kadınlar'],[/\(W\)/g,'(K)'],[/\bYouth\b/gi,'Gençler'],[/\bReserves?\b/gi,'Yedek'],[/\bAmateur\b/gi,'Amatör'],[/(\b[AKV][-. ]|\bJ\.|\bJ[1-3] |\bNational |\bSoccer |\bChallenge |\bFootball |\bUSL )?\bLeague\b( One\b| Two\b)?/gi,(m,a,b)=>a||b?m:'Ligi'],[/\bCup\b/gi,'Kupası'],[/\bDivision\b/gi,'Lig'],[/\bGroup\b/gi,'Grup'],[/\bRegular Season\b/gi,'Normal Sezon'],[/\bRound\b/gi,'Tur'],[/\bPromotion\b/gi,'Yükselme']];
-const NAMED={'Categoría Primera A':['Primera A','Kolombiya'],'Categoria Primera A':['Primera A','Kolombiya'],'Categoría Primera B':['Primera B','Kolombiya'],'Liga Profesional de Fútbol':['Profesyonel Lig','Arjantin'],'Primera División':['Primera División',''],'Campeonato Brasileiro Série A':['Brezilya Serie A','Brezilya'],'Campeonato Brasileiro Série B':['Brezilya Serie B','Brezilya'],'Copa do Brasil':['Brezilya Kupası','Brezilya'],'Copa Libertadores':['Libertadores Kupası','Güney Amerika'],'Copa Sudamericana':['Sudamericana Kupası','Güney Amerika'],'Liga MX':['Liga MX','Meksika'],'Primeira Liga':['Liga Portugal','Portekiz'],'Eerste Divisie':['Eerste Divisie','Hollanda'],'Eredivisie':['Eredivisie','Hollanda'],'Ekstraklasa':['Ekstraklasa','Polonya'],'Allsvenskan':['Allsvenskan','İsveç'],'Eliteserien':['Eliteserien','Norveç'],'Veikkausliiga':['Veikkausliiga','Finlandiya'],'Bundesliga':['Bundesliga','Almanya'],'2. Bundesliga':['2. Bundesliga','Almanya'],'Serie A':['Serie A','İtalya'],'Serie B':['Serie B','İtalya'],'Ligue 1':['Ligue 1','Fransa'],'Ligue 2':['Ligue 2','Fransa'],'La Liga':['La Liga','İspanya'],'LaLiga':['La Liga','İspanya'],'LALIGA':['La Liga','İspanya'],'LaLiga 2':['La Liga 2','İspanya'],'LaLiga Hypermotion':['La Liga 2','İspanya'],'Segunda División':['La Liga 2','İspanya'],'Jupiler Pro League':['Pro Lig','Belçika'],'Superliga':['Superliga','Danimarka'],'A-League':['A-League','Avustralya'],'J1 League':['J1 League','Japonya'],'J2 League':['J2 League','Japonya'],'K League 1':['K League 1','Güney Kore'],'Indian Football League':['Hindistan Futbol Ligi','Hindistan'],'J.League World Challenge':['J.League World Challenge','Japonya'],'Chinese Super League':['Süper Lig','Çin'],'Saudi Pro League':['Suudi Pro Lig','Suudi Arabistan']};
+const NAMED={'Leagues Cup':['Leagues Cup',''],'Campeones Cup':['Campeones Cup',''],'USL Super League':['USL Super League','ABD'],'Northern Super League (Kadınlar)':['Northern Super League (Kadınlar)','Kanada'],'Categoría Primera A':['Primera A','Kolombiya'],'Categoria Primera A':['Primera A','Kolombiya'],'Categoría Primera B':['Primera B','Kolombiya'],'Liga Profesional de Fútbol':['Profesyonel Lig','Arjantin'],'Primera División':['Primera División',''],'Campeonato Brasileiro Série A':['Brezilya Serie A','Brezilya'],'Campeonato Brasileiro Série B':['Brezilya Serie B','Brezilya'],'Copa do Brasil':['Brezilya Kupası','Brezilya'],'Copa Libertadores':['Libertadores Kupası','Güney Amerika'],'Copa Sudamericana':['Sudamericana Kupası','Güney Amerika'],'Liga MX':['Liga MX','Meksika'],'Primeira Liga':['Liga Portugal','Portekiz'],'Eerste Divisie':['Eerste Divisie','Hollanda'],'Eredivisie':['Eredivisie','Hollanda'],'Ekstraklasa':['Ekstraklasa','Polonya'],'Allsvenskan':['Allsvenskan','İsveç'],'Eliteserien':['Eliteserien','Norveç'],'Veikkausliiga':['Veikkausliiga','Finlandiya'],'Bundesliga':['Bundesliga','Almanya'],'2. Bundesliga':['2. Bundesliga','Almanya'],'Serie A':['Serie A','İtalya'],'Serie B':['Serie B','İtalya'],'Ligue 1':['Ligue 1','Fransa'],'Ligue 2':['Ligue 2','Fransa'],'La Liga':['La Liga','İspanya'],'LaLiga':['La Liga','İspanya'],'LALIGA':['La Liga','İspanya'],'LaLiga 2':['La Liga 2','İspanya'],'LaLiga Hypermotion':['La Liga 2','İspanya'],'Segunda División':['La Liga 2','İspanya'],'Jupiler Pro League':['Pro Lig','Belçika'],'Superliga':['Superliga','Danimarka'],'A-League':['A-League','Avustralya'],'J1 League':['J1 League','Japonya'],'J2 League':['J2 League','Japonya'],'K League 1':['K League 1','Güney Kore'],'Indian Football League':['Hindistan Futbol Ligi','Hindistan'],'J.League World Challenge':['J.League World Challenge','Japonya'],'Chinese Super League':['Süper Lig','Çin'],'Saudi Pro League':['Suudi Pro Lig','Suudi Arabistan']};
 function trLeague(raw){
   if(/^\s*(?:trendyol\s+)?(?:turkish\s+super\s+league|s[uü]per\s+lig|turkish\s+s[uü]per\s+lig)\s*$/i.test(String(raw||'')))return {name:'Süper Lig',country:''};
   if(NAMED[String(raw||'').trim()]){const n=NAMED[String(raw).trim()];return {name:n[0],country:n[1]}}
@@ -1278,6 +1278,143 @@ function trLeague(raw){
 }
 // Madde 6 (21 Ara): kod Türkiye ligiyse kaynağın verdiği eksik ad ("1. Lig", ülkesiz) yerine tam ad ve ülke kullanılır.
 const TR_LEAGUE_CODES={'tur.1':'Süper Lig','tur.2':'TFF 1. Lig','tur.3':'TFF 2. Lig','tur.cup':'Türkiye Kupası','tur.super_cup':'Türkiye Süper Kupası'};
+// 1 Oca: kupa, turnuva ve kadın liglerinin adı (kod|ad|ülke). Ad gelmeyen yerde "ger.w.Kupası" gibi bozuk kod yazıyordu; arşiv ve lig araması da bu yarışmaları bulamıyordu.
+const LG_MORE=new Map(`wal.1|Cymru Premier|Galler
+aus.w.1|A-League Kadınlar|Avustralya
+usa.nwsl|NWSL (Kadınlar)|ABD
+eng.w.1|Kadınlar Süper Ligi|İngiltere
+esp.w.1|Liga F|İspanya
+ger.w.1|Kadınlar Bundesliga|Almanya
+fra.w.1|Première Ligue (Kadınlar)|Fransa
+ita.w.1|Kadınlar Serie A|İtalya
+eng.trophy|EFL Trophy|İngiltere
+eng.charity|Community Shield|İngiltere
+eng.w.fa|Kadınlar FA Cup|İngiltere
+eng.w.league_cup|Kadınlar Lig Kupası|İngiltere
+esp.super_cup|İspanya Süper Kupa|İspanya
+esp.copa_de_la_reina|Kraliçe Kupası|İspanya
+ita.coppa_italia|İtalya Kupası|İtalya
+ita.super_cup|İtalya Süper Kupa|İtalya
+ger.super_cup|Almanya Süper Kupa|Almanya
+ger.w.cup|Kadınlar DFB Pokal|Almanya
+fra.coupe_de_france|Fransa Kupası|Fransa
+fra.super_cup|Fransa Süper Kupa|Fransa
+ned.cup|Hollanda Kupası|Hollanda
+ned.supercup|Johan Cruyff Kupası|Hollanda
+ned.w.knvb_cup|Kadınlar KNVB Kupası|Hollanda
+por.taca.portugal|Portekiz Kupası|Portekiz
+bel.cup|Belçika Kupası|Belçika
+sui.cup|İsviçre Kupası|İsviçre
+aut.cup|Avusturya Kupası|Avusturya
+gre.cup|Yunanistan Kupası|Yunanistan
+pol.cup|Polonya Kupası|Polonya
+cze.cup|Çekya Kupası|Çekya
+srb.cup|Sırbistan Kupası|Sırbistan
+rou.cup|Romanya Kupası|Romanya
+bul.cup|Bulgaristan Kupası|Bulgaristan
+hun.cup|Macaristan Kupası|Macaristan
+svn.cup|Slovenya Kupası|Slovenya
+mkd.cup|Kuzey Makedonya Kupası|Kuzey Makedonya
+alb.cup|Arnavutluk Kupası|Arnavutluk
+ukr.cup|Ukrayna Kupası|Ukrayna
+rus.cup|Rusya Kupası|Rusya
+nor.cup|Norveç Kupası|Norveç
+irl.cup|İrlanda Kupası|İrlanda
+arm.cup|Ermenistan Kupası|Ermenistan
+aze.cup|Azerbaycan Kupası|Azerbaycan
+alg.cup|Cezayir Kupası|Cezayir
+usa.open|ABD Open Cup|ABD
+usa.nwsl.cup|NWSL Challenge Cup|ABD
+usa.usl.l1.cup|USL Cup|ABD
+bra.copa_do_brazil|Brezilya Kupası|Brezilya
+bra.supercopa_do_brazil|Brezilya Süper Kupa|Brezilya
+arg.copa|Arjantin Kupası|Arjantin
+arg.copa_de_la_superliga|Arjantin Lig Kupası|Arjantin
+arg.supercopa|Arjantin Süper Kupa|Arjantin
+arg.supercopa.internacional|Arjantin Uluslararası Süper Kupa|Arjantin
+arg.trofeo_de_la_campeones|Trofeo de Campeones|Arjantin
+chi.copa_chi|Şili Kupası|Şili
+chi.super_cup|Şili Süper Kupa|Şili
+col.copa|Kolombiya Kupası|Kolombiya
+col.superliga|Kolombiya Süper Kupa|Kolombiya
+par.1.supercopa|Paraguay Süper Kupa|Paraguay
+bol.copa|Bolivya Kupası|Bolivya
+mex.campeon|Campeón de Campeones|Meksika
+conmebol.libertadores|Libertadores Kupası|Güney Amerika
+conmebol.sudamericana|Sudamericana Kupası|Güney Amerika
+conmebol.recopa|Recopa Sudamericana|Güney Amerika
+conmebol.america|Copa América|Güney Amerika
+conmebol.america.femenina|Kadınlar Copa América|Güney Amerika
+concacaf.champions|CONCACAF Şampiyonlar Kupası|Kuzey ve Orta Amerika
+concacaf.gold|Altın Kupa|Kuzey ve Orta Amerika
+concacaf.nations.league|CONCACAF Uluslar Ligi|Kuzey ve Orta Amerika
+concacaf.leagues.cup|Leagues Cup|Kuzey ve Orta Amerika
+concacaf.central.american.cup|Orta Amerika Kupası|Kuzey ve Orta Amerika
+concacaf.w.gold|Kadınlar Altın Kupa|Kuzey ve Orta Amerika
+concacaf.w.champions_cup|CONCACAF Kadınlar Şampiyonlar Kupası|Kuzey ve Orta Amerika
+concacaf.womens.championship|CONCACAF Kadınlar Şampiyonası|Kuzey ve Orta Amerika
+campeones.cup|Campeones Cup|Kuzey ve Orta Amerika
+uefa.nations|UEFA Uluslar Ligi|Avrupa
+uefa.euro|Avrupa Şampiyonası|Avrupa
+uefa.weuro|Kadınlar Avrupa Şampiyonası|Avrupa
+uefa.euro_u21|U21 Avrupa Şampiyonası|Avrupa
+uefa.euro.u19|U19 Avrupa Şampiyonası|Avrupa
+uefa.wchampions|UEFA Kadınlar Şampiyonlar Ligi|Avrupa
+uefa.w.nations|UEFA Kadınlar Uluslar Ligi|Avrupa
+uefa.w.europa|UEFA Kadınlar Avrupa Kupası|Avrupa
+fifa.wwc|Kadınlar Dünya Kupası|Dünya
+fifa.world.u20|U20 Dünya Kupası|Dünya
+fifa.world.u17|U17 Dünya Kupası|Dünya
+fifa.wworld.u17|Kadınlar U17 Dünya Kupası|Dünya
+fifa.intercontinental_cup|FIFA Kıtalararası Kupa|Dünya
+fifa.intercontinental.cup|Kıtalararası Kupa (Hindistan)|Hindistan
+fifa.olympics|Olimpiyat Oyunları (Erkekler)|Dünya
+fifa.w.olympics|Olimpiyat Oyunları (Kadınlar)|Dünya
+fifa.shebelieves|SheBelieves Cup (Kadınlar)|ABD
+afc.champions|AFC Şampiyonlar Ligi|Asya
+afc.cup|AFC Şampiyonlar Ligi 2|Asya
+afc.asian.cup|Asya Kupası|Asya
+afc.w.asian.cup|Kadınlar Asya Kupası|Asya
+afc.saff.championship|SAFF Şampiyonası|Asya
+aff.championship|ASEAN Şampiyonası|Asya
+global.gulf_cup|Körfez Kupası|Asya
+caf.nations|Afrika Uluslar Kupası|Afrika
+caf.champions|CAF Şampiyonlar Ligi|Afrika
+caf.confed|CAF Konfederasyon Kupası|Afrika
+caf.championship|Afrika Uluslar Şampiyonası (CHAN)|Afrika
+caf.cosafa|COSAFA Kupası|Afrika
+caf.w.nations|Kadınlar Afrika Uluslar Kupası|Afrika
+global.arnold.clark_cup|Arnold Clark Cup (Kadınlar)|Avrupa
+global.finalissima|Finalissima|Dünya
+global.pinatar_cup|Pinatar Cup (Kadınlar)|Avrupa
+global.w.finalissima|Kadınlar Finalissima|Dünya
+global.u20.intercontinental_cup|U20 Kıtalararası Kupa|Dünya
+friendly.emirates_cup|Emirates Cup|İngiltere
+esp.joan_gamper|Joan Gamper Kupası|İspanya
+can.w.nsl|Northern Super League (Kadınlar)|Kanada
+ned.w.1|Vrouwen Eredivisie|Hollanda
+mex.w.1|Liga MX Femenil|Meksika
+usa.w.usl.1|USL Super League|ABD
+bra.camp.mineiro|Campeonato Mineiro|Brezilya
+bra.camp.paulista|Campeonato Paulista|Brezilya
+bra.camp.carioca|Campeonato Carioca|Brezilya
+bra.camp.gaucho|Campeonato Gaúcho|Brezilya
+ind.2|Hindistan Futbol Ligi|Hindistan
+mex.2|Liga de Expansión MX|Meksika
+uru.2|Uruguay Segunda División|Uruguay
+usa.usl.l1|USL League One|ABD
+usa.ncaa.m.1|NCAA Erkekler|ABD
+usa.ncaa.w.1|NCAA Kadınlar|ABD
+ger.4.nord|Regionalliga Nord|Almanya
+ger.4.nordost|Regionalliga Nordost|Almanya`.split('\n').map(l=>{const [c,n,k]=l.split('|');return [c,[n,k]]}));
+const LG_LAND={'isl':'İzlanda','isr':'İsrail','lva':'Letonya','nir':'Kuzey İrlanda','svk':'Slovakya','svn':'Slovenya','bih':'Bosna Hersek','alb':'Arnavutluk','mkd':'Kuzey Makedonya','cyp':'Kıbrıs','aze':'Azerbaycan','arm':'Ermenistan','kaz':'Kazakistan','mlt':'Malta','lux':'Lüksemburg','ltu':'Litvanya','est':'Estonya','geo':'Gürcistan','vie':'Vietnam','crc':'Kosta Rika','slv':'El Salvador','hon':'Honduras','gua':'Guatemala','ksa':'Suudi Arabistan','mys':'Malezya','sgp':'Singapur','irq':'Irak','fifa':'Dünya','uefa':'Avrupa'};
+const lgName=c=>{try{return PX_LG[c]||(LG_MORE.get(c)||[])[0]||''}catch(_){return ''}},lgLand=c=>{const k=String(c||'').split('.')[0];return (LG_MORE.get(c)||[])[1]||LG_LAND[k]||CODES[k.toUpperCase()]||''};
+// Bilinen bütün yarışmalar: önce ligler, sonra kupalar. Aranan her sözcük ad, ülke (Türkçe ve İngilizce), kod ya da yaygın adda bir sözcüğün
+// başında geçmeli; tam sözcük tutan önce gelir, eşitlikte büyük lig önce. Hiçbiri tutmazsa boşluksuz yazım denenir ("laliga").
+const LG_ALIAS={'tur.1':'trendyol super league birinci lig','tur.2':'birinci lig','tur.3':'ikinci lig','tur.cup':'ziraat','eng.1':'premier league epl','esp.1':'primera','ger.dfb_pokal':'almanya kupasi germany german cup','eng.fa':'ingiltere federasyon kupasi','ita.coppa_italia':'coppa italia','esp.copa_del_rey':'copa del rey','fra.coupe_de_france':'coupe de france','por.1':'primeira','usa.1':'amerika major league soccer','ksa.1':'saudi roshn','uefa.champions':'champions league ucl devler ligi','uefa.europa':'europa league uel','uefa.europa.conf':'conference league uecl','uefa.super_cup':'super cup','uefa.nations':'nations league','uefa.euro':'euro','fifa.world':'world cup mundial','conmebol.america':'copa america','caf.nations':'afcon'};
+const LG_DUP=new Set(['usa.usl.l1','bra.camp.paulista']); // ikisinin arşivi kendi lig koduyla (usa.usl.one, bra.paulista) okunur
+const lgAll=(()=>{let L=null;return ()=>L||(L=[...Object.keys(PX_LG),...LG_MORE.keys()].filter(c=>!LG_DUP.has(c)).map((c,i)=>{const name=pgLeague(c),country=lgLand(c);return {code:c,name,country,i,f:' '+skFold([name,country,c.replace(/[._]/g,' '),LG_ALIAS[c]||'',enLeague(name)||'',enLand(country)||'',(LG_MORE.get(c)||[''])[0]].join(' ')).replace(/[^a-z0-9]+/g,' ').trim().replace(/\b(kupa|lig)s?i\b/g,'$& $1')+' '}}))})();
+const lgFind=(q,n)=>{const w=skFold(q).replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);if(!w.length)return [];let hit=lgAll().filter(r=>w.every(x=>r.f.includes(' '+x)));if(!hit.length){const z=w.join('');hit=z.length>3?lgAll().filter(r=>r.f.replace(/ /g,'').includes(z)):[]}const at=r=>(w.every(x=>r.f.includes(' '+x+' '))?0:1e3)+r.i;return hit.sort((a,b)=>at(a)-at(b)).slice(0,n||40)};
 const lgT=L=>{
   if(!L)return {name:'',country:''};
   {const uk=uefaKind(L);if(uk)return {name:UEFA_NAMES[uk],country:'Avrupa'};}
@@ -5871,7 +6008,7 @@ function switchMatchTab(next,opts){
 // Sekme değişimi ekranın kendi tıklama işleyicisiyle yapılır (iş mantığı değişmez); bileşen yalnız animasyon, gösterge, görünür alana
 // kaydırma ve parmakla kaydırmayı ekler. "Hareketi azalt" açıksa animasyon yapılmaz. Kenardan (sistem geri hareketi) başlayan
 // dokunuş sekme değiştirmez; tarayıcı/Android geri tuşu geçmişe dokunulmadığı için eskisi gibi ekranı kapatır.
-const SK_TAB_BARS='.stabs:not(.match-tabs),.chips,.search-type-grid,.player-match-chips,.career-mode,.bb-tabs,.md-teams,.team-mx-filter,.team-leader-filter,.reference-segment,.team-competition-chips,.sk-seg,.tk-seg,.match-iddaa-tabs,.iddaa-picker-tabs,.kd-tabs,.ls>.ls-seg,.ls>.ls-chips';
+const SK_TAB_BARS='.stabs:not(.match-tabs),.chips,.search-type-grid,.player-match-chips,.career-mode,.bb-tabs,.md-teams,.sw-bar,.team-mx-filter,.team-leader-filter,.reference-segment,.team-competition-chips,.sk-seg,.tk-seg,.match-iddaa-tabs,.iddaa-picker-tabs,.kd-tabs,.ls>.ls-seg,.ls>.ls-chips';
 const SKTabs=(()=>{
   const items=bar=>[...bar.children].filter(el=>/^(DIV|BUTTON)$/.test(el.tagName)&&!el.disabled&&!el.classList.contains('sk-tab-ink')&&[...el.attributes].some(a=>a.name.startsWith('data-')&&a.name!=='data-fallbacks'));
   const active=el=>el.classList.contains('on')||el.classList.contains('active')||el.getAttribute('aria-selected')==='true';
@@ -7236,7 +7373,7 @@ Object.entries(LEAGUE_AF_IDS).forEach(([c,i])=>{if(!LEAGUE_PNGS[c])LEAGUE_PNGS[c
 let LEAGUE_CATALOG_CACHE=null;
 const LEAGUE_CATALOG_BY_CODE=new Proxy({},{get(_,code){if(!LEAGUE_CATALOG_CACHE){const map={},byName={};try{SCOUT_CATALOG_FALLBACK.forEach(r=>{byName[r.name]=(byName[r.name]||0)+1});SCOUT_CATALOG_FALLBACK.forEach(r=>{map[r.code]={name:byName[r.name]>1&&r.country&&!r.name.toLowerCase().includes(r.country.toLowerCase())?r.country+' '+r.name:r.name,country:r.country||''}});LEAGUE_CATALOG_CACHE=map}catch(_){return undefined}}return LEAGUE_CATALOG_CACHE[code]}});
 function leagueNameLooksLikeCode(n,c){const t=String(n||'').trim();return !t||t===String(c||'')||/^[a-z]{2,6}(\.[a-z0-9_]+)+$/i.test(t)||/^af-\d+$/i.test(t)||/^\d+$/.test(t)}
-function resolveLeagueName(name,code){if(!leagueNameLooksLikeCode(name,code))return name;const c=LEAGUE_CATALOG_BY_CODE[code];if(c)return c.name;const l=(typeof FAV_LEAGUES!=='undefined'&&FAV_LEAGUES.find(x=>x[1]===code))||(typeof STL!=='undefined'&&STL.find(x=>x[0]===code));return l?l[0]:(LNAME[code]||String(code||'Lig'))}
+function resolveLeagueName(name,code){if(!leagueNameLooksLikeCode(name,code))return name;const c=LEAGUE_CATALOG_BY_CODE[code];if(c)return c.name;const l=(typeof FAV_LEAGUES!=='undefined'&&FAV_LEAGUES.find(x=>x[1]===code))||(typeof STL!=='undefined'&&STL.find(x=>x[0]===code));return l?l[0]:(LNAME[code]||lgName(code)||String(code||'Lig'))}
 function leagueLogoCandidates(code,af,extra){const c=String(code||'');const id=Number(af||LEAGUE_AF_IDS[c]||0);return photoList([extra,LEAGUE_PNGS[c],id&&LEAGUE_ID_PNGS[id],LEAGUE_LOGOS[c],id?'https://media.api-sports.io/football/leagues/'+id+'.png':''].flat(Infinity))}
 const leagueLogo=L=>{const names=[L&&L.code,L&&L.id,L&&L.name].filter(x=>x!=null).map(x=>String(x).trim());for(const k of names){if(LEAGUE_PNGS[k])return LEAGUE_PNGS[k];if(LEAGUE_PNGS[k.toLowerCase()])return LEAGUE_PNGS[k.toLowerCase()]}const idLogo=LEAGUE_ID_PNGS[Number(L&&L.id)];if(idLogo)return idLogo;if(L&&L.logo)return L.logo;const code=L&&L.code;return code&&LEAGUE_LOGOS[code]||''};
 const UI_EN={
@@ -7309,7 +7446,7 @@ const textOriginals=new WeakMap(),attrOriginals=new WeakMap();
 const EN_WORD={'Ocak':'January','Şubat':'February','Mart':'March','Nisan':'April','Mayıs':'May','Haziran':'June','Temmuz':'July','Ağustos':'August','Eylül':'September','Ekim':'October','Kasım':'November','Aralık':'December','Oca':'Jan','Şub':'Feb','Mar':'Mar','Nis':'Apr','May':'May','Haz':'Jun','Tem':'Jul','Ağu':'Aug','Eyl':'Sep','Eki':'Oct','Kas':'Nov','Ara':'Dec','Pazartesi':'Monday','Salı':'Tuesday','Çarşamba':'Wednesday','Perşembe':'Thursday','Cuma':'Friday','Cumartesi':'Saturday','Pazar':'Sunday'};
 const EN_DATE=(w=>new RegExp('^\\d{1,2}(?: (?:'+w+'))?(?: – \\d{1,2})?(?: (?:'+w+'))(?: \\d{4})?(?: (?:'+w+'))?$'))(Object.keys(EN_WORD).join('|'));
 // Futbol Merkezi, UEFA, FIFA, ödüller, rekorlar, arşiv ve medya sayfaları
-Object.assign(UI_EN,{'Ülke':'Country','Demokratik Kongo Cumhuriyeti':'DR Congo','Dominika':'Dominica','Millî takım ara':'Search national team','Geçmiş Sezon Arşivi':'Past seasons','Millî Takımlar':'National teams','Ödüller Merkezi':'Awards','Rekorlar Merkezi':'Records','Avrupa Altın Ayakkabı':'European Golden Shoe','Kariyerinde en çok gol atanlar':'Most career goals','Kariyerinde en çok maça çıkanlar':'Most career appearances','Ülkesinin en golcü oyuncuları':'Top scorer of each country','Ülkeler':'Countries','Kulüpler':'Clubs','Kalan takım':'Teams left','Takımı kalmadı':'No teams left','bu sezon':'this season','Sıralama türü':'Ranking type','Son beş sezonun UEFA katsayısı':'UEFA coefficients of the last five seasons','Kuzey ve Orta Amerika':'North and Central America','Ülke ara':'Search country','Öne çıkanlar':'Featured','Yılın en iyileri':'Best of the year','UEFA Yılın Oyuncusu':'UEFA Player of the Year','FIFA Yılın Teknik Direktörü':'FIFA Coach of the Year','Golcüler ve goller':'Scorers and goals','Gerd Müller Kupası':'Gerd Müller Trophy','FIFA Puskás Ödülü':'FIFA Puskás Award','Gençler ve kaleciler':'Young players and goalkeepers','Kopa Kupası':'Kopa Trophy','Yashin Kupası':'Yashin Trophy','Dünya Kupası Altın Top':'World Cup Golden Ball','Dünya Kupası Altın Ayakkabı':'World Cup Golden Boot','Dünya Kupası Altın Eldiven':'World Cup Golden Glove','Dünya Kupası En İyi Genç':'World Cup Best Young Player','En çok kazananlar':'Most wins','Yıllara göre':'By year','Yılın futbolcusu':'Player of the year','Yılın erkek oyuncusu':'Men’s player of the year','Avrupa’da sezonun en iyisi':'Best in Europe each season','son kez 2023’te verildi':'last awarded in 2023','Erkek takımları':'Men’s teams','Yılın kadın futbolcusu':'Women’s player of the year','Avrupa liglerinin gol kralı':'Top scorer of the European leagues','Yılın golcüsü':'Striker of the year','Yılın en güzel golü':'Best goal of the year','21 yaş altının en iyisi':'Best player under 21','Avrupa’nın en iyi genci':'Best young player in Europe','Yılın kalecisi':'Goalkeeper of the year','Turnuvanın en iyi oyuncusu':'Best player of the tournament','Turnuvanın gol kralı':'Top scorer of the tournament','Turnuvanın en iyi kalecisi':'Best goalkeeper of the tournament','Turnuvanın en iyi genç oyuncusu':'Best young player of the tournament','Hâlâ oynuyor':'Still playing','Resmî maçlar, 500 gol ve üzeri':'Official matches, 500 goals or more','Resmî maçlar, 1.000 maç ve üzeri':'Official matches, 1,000 appearances or more','Rekor listesi':'Record list','Ülke ya da oyuncu ara':'Search country or player','Lig ya da kupa ara':'Search league or cup','Lig seç':'Choose league','Her ülkenin en çok gol atan oyuncusu':'The leading scorer of every country','Son videolar':'Latest videos','Maç özetleri':'Highlights','Video türü':'Video type','Lig ve takım seç':'Choose league or team','Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.':'Source: Wikipedia (CC BY-SA 4.0). Tap a season for its table, results and top scorers.','Videolar resmî YouTube kanallarından gelir, YouTube oynatıcısında açılır.':'Videos come from official YouTube channels and play in the YouTube player.','Kaynak: FIFA (veri modülü':'Source: FIFA (data module','Yükselme/Düşme Play-off':'Promotion/relegation play-off'});
+Object.assign(UI_EN,{'kez':'times','Sezon sürüyor':'Season in progress','Ülke':'Country','Demokratik Kongo Cumhuriyeti':'DR Congo','Dominika':'Dominica','Millî takım ara':'Search national team','Geçmiş Sezon Arşivi':'Past seasons','Millî Takımlar':'National teams','Ödüller Merkezi':'Awards','Rekorlar Merkezi':'Records','Avrupa Altın Ayakkabı':'European Golden Shoe','Kariyerinde en çok gol atanlar':'Most career goals','Kariyerinde en çok maça çıkanlar':'Most career appearances','Ülkesinin en golcü oyuncuları':'Top scorer of each country','Ülkeler':'Countries','Kulüpler':'Clubs','Kalan takım':'Teams left','Takımı kalmadı':'No teams left','bu sezon':'this season','Sıralama türü':'Ranking type','Son beş sezonun UEFA katsayısı':'UEFA coefficients of the last five seasons','Kuzey ve Orta Amerika':'North and Central America','Ülke ara':'Search country','Öne çıkanlar':'Featured','Yılın en iyileri':'Best of the year','UEFA Yılın Oyuncusu':'UEFA Player of the Year','FIFA Yılın Teknik Direktörü':'FIFA Coach of the Year','Golcüler ve goller':'Scorers and goals','Gerd Müller Kupası':'Gerd Müller Trophy','FIFA Puskás Ödülü':'FIFA Puskás Award','Gençler ve kaleciler':'Young players and goalkeepers','Kopa Kupası':'Kopa Trophy','Yashin Kupası':'Yashin Trophy','Dünya Kupası Altın Top':'World Cup Golden Ball','Dünya Kupası Altın Ayakkabı':'World Cup Golden Boot','Dünya Kupası Altın Eldiven':'World Cup Golden Glove','Dünya Kupası En İyi Genç':'World Cup Best Young Player','En çok kazananlar':'Most wins','Yıllara göre':'By year','Yılın futbolcusu':'Player of the year','Yılın erkek oyuncusu':'Men’s player of the year','Avrupa’da sezonun en iyisi':'Best in Europe each season','son kez 2023’te verildi':'last awarded in 2023','Erkek takımları':'Men’s teams','Yılın kadın futbolcusu':'Women’s player of the year','Avrupa liglerinin gol kralı':'Top scorer of the European leagues','Yılın golcüsü':'Striker of the year','Yılın en güzel golü':'Best goal of the year','21 yaş altının en iyisi':'Best player under 21','Avrupa’nın en iyi genci':'Best young player in Europe','Yılın kalecisi':'Goalkeeper of the year','Turnuvanın en iyi oyuncusu':'Best player of the tournament','Turnuvanın gol kralı':'Top scorer of the tournament','Turnuvanın en iyi kalecisi':'Best goalkeeper of the tournament','Turnuvanın en iyi genç oyuncusu':'Best young player of the tournament','Hâlâ oynuyor':'Still playing','Resmî maçlar, 500 gol ve üzeri':'Official matches, 500 goals or more','Resmî maçlar, 1.000 maç ve üzeri':'Official matches, 1,000 appearances or more','Rekor listesi':'Record list','Ülke ya da oyuncu ara':'Search country or player','Lig ya da kupa ara':'Search league or cup','Lig seç':'Choose league','Her ülkenin en çok gol atan oyuncusu':'The leading scorer of every country','Son videolar':'Latest videos','Maç özetleri':'Highlights','Video türü':'Video type','Lig ve takım seç':'Choose league or team','Kaynak: Wikipedia (CC BY-SA 4.0). Sezona dokununca tablo, sonuçlar ve gol krallığı açılır.':'Source: Wikipedia (CC BY-SA 4.0). Tap a season for its table, results and top scorers.','Videolar resmî YouTube kanallarından gelir, YouTube oynatıcısında açılır.':'Videos come from official YouTube channels and play in the YouTube player.','Kaynak: FIFA (veri modülü':'Source: FIFA (data module','Yükselme/Düşme Play-off':'Promotion/relegation play-off'});
 const UI_EN_RE=[[/^(\d+) takım yarışta$/,'$1 teams still in'],[/^(\d+) sıra yükseldi$/,'up $1'],[/^(\d+) sıra geriledi$/,'down $1'],[/^(\d{4}(?:\/\d{2})?) kazananı$/,'$1 winner'],[/^Bütün sezonları göster \((\d+)\)$/,'Show all $1 seasons'],[/^(\d{4}(?:\/\d{2})?) sezonunu aç$/,'Open the $1 season'],[/^(\d+) katılım$/,'$1 appearances'],[/^(\d+) katılım · ilki (\d{4})$/,'$1 appearances · first in $2'],[/^(\d+) kez$/,'$1 times'],[/^(\d+)\. sırada$/,'No. $1'],[/^(\d+)\. sırada · (\d+) maç$/,'No. $1 · $2 played'],[/^Gol beklentisi ([\d.]+) – ([\d.]+)$/,'Expected goals $1 – $2'],[/^(\d+) kez$/,'$1 times'],[/^([\d.,]+ [KM]B) boşaltıldı$/,'$1 freed'],[/^Son güncelleme: (.+)$/,'Updated $1'],[/^([\d.]+) maç · ([\d.]+) lig$/,'$1 matches · $2 leagues'],[/^(\d)\. Per\.$/,'Q$1'],[/^Günün listesi tamamlanıyor: (\d+) lig sorgusu kaldı\.$/,'Completing the day’s list: $1 league queries left.'],[/^(\d+)\. Hafta$/,'Matchweek $1'],[/^(\d+)\. Tur$/,'Round $1'],[/^Tümü \((\d+)\)$/,'All ($1)'],[/^Tümünü gör \((\d+)\)$/,'Show all ($1)'],[/^([\d.]+) maç$/,'$1 matches'],[/^([\d.]+) maç · ([\d.]+) dk$/,'$1 matches · $2 min'],[/^([\d.]+) maç kaldı$/,'$1 matches left'],[/^\/ ([\d.]+) maç oynandı$/,'/ $1 matches played'],[/^([\d.]+) takım$/,'$1 teams'],[/^([\d.]+) oyuncu$/,'$1 players'],[/^([\d.]+) sezon$/,'$1 seasons'],[/^(\d+) tur$/,'$1 rounds'],[/^(\d+) aşama$/,'$1 stages'],[/^En çok kazananlar \((.+) – bugün\)$/,'Most titles ($1 – today)'],[/^(.+) – bugün$/,'$1 – today'],[/^Rövanş, toplam (.+)$/,'Second leg, $1 on aggregate']];
 // Oyuncu ve teknik direktör ekranı (26 Ara). Müsabaka, ödül ve sakatlık adları kaynağından Türkçeye çevrilmiş olarak gelir, İngilizce arayüzde de öyle kalır.
 Object.assign(UI_EN,{'Kupalar:':'Trophies:','Bireysel ödüller:':'Individual awards:','İkincilik':'Runners-up','Üçüncülük':'Third place','Dördüncülük':'Fourth place','Yarı final':'Semi-final','Bölge karması':'Regional team','Dönemi kaynakta yazmıyor':'Period not stated in the source',
@@ -7334,7 +7471,7 @@ Object.assign(UI_EN,{'Kupalar:':'Trophies:','Bireysel ödüller:':'Individual aw
 UI_EN_RE.push([/^([\d.]+) gol$/,'$1 goals'],[/^([\d.]+) asist$/,'$1 assists'],[/^([\d.]+) dakika$/,'$1 minutes'],[/^([\d.]+) dk$/,'$1 min'],[/^İlk 11: ([\d.]+)$/,'Starts: $1'],[/^([\d.]+) sarı$/,'$1 yellow'],[/^([\d.]+) kırmızı$/,'$1 red'],[/^(\d+) müsabaka$/,'$1 competitions'],[/^(\d+) görev$/,'$1 jobs'],[/^(\d+) kayıt$/,'$1 entries'],[/^(\d+) transfer$/,'$1 transfers'],[/^(\d+) (?:yaş|yaşında)$/,'aged $1'],[/^(\d+) gün$/,'$1 days'],[/^(\d+) yıl (\d+) ay$/,'$1 y $2 m'],[/^(\d+) yıl$/,'$1 years'],[/^(\d+) ay$/,'$1 months'],[/^Son (\d+) maç$/,'Last $1 matches'],[/^(\d{4}(?:\/\d\d)?) sezonu$/,'$1 season'],[/^((?:19|20)\d\d)’[a-zğışüöç]+ beri$/,'since $1'],[/^((?:19|20)\d\d)’[a-zğışüöç]+ kadar$/,'until $1'],[/^(U\d\d) millî takımı$/,'$1 national team'],[/^forma (\d+)$/,'shirt $1'],[/^Ligde (\d+)\.$/,'No. $1 in the league'],[/^90 dakikada ([\d.,]+)$/,'$1 per 90 minutes'],[/^(\d{4}(?:[–-]\d{4})?) · (.+)$/,'$1 · $2']);
 // Uzun ya da birden çok değişken parçası olan kalıplar
 UI_EN_RE.unshift([/^1 gol$/,'1 goal'],[/^1 asist$/,'1 assist'],[/^1 maç$/,'1 match'],[/^1 müsabaka$/,'1 competition'],[/^1 görev$/,'1 job'],[/^1 kayıt$/,'1 entry'],[/^1 transfer$/,'1 transfer'],[/^1 gün$/,'1 day'],[/^1 yıl$/,'1 year'],[/^1 ay$/,'1 month'],[/^1 kupa$/,'1 trophy'],[/^(\d+) kupa$/,'$1 trophies']);
-const enDur=t=>t.replace(' sa',' h').replace(' dk',' min'),EN_MON=t=>t.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+/g,w=>EN_WORD[w]||w),UI_EN_LONG=[[/^Dünya (\d+)\. · (.+) (\d+)\.$/,m=>'World '+m[1]+' · '+enText(m[2])+' '+m[3]],[/^(.+): sezon sezon puan$/,m=>enText(m[1])+': points by season'],[/^Gol kralı: (.+)$/,m=>'Top scorer: '+m[1]],[/^2\. (.+) · 3\. (.+)$/,m=>'2nd '+enText(m[1])+' · 3rd '+enText(m[2])],[/^(?:Üstünde (.+) \((.+) puan önde\))?(?:, )?(?:[aA]ltında (.+) \((.+) puan geride\))?$/,m=>[m[1]&&enText(m[1])+' is '+m[2].replace(',','.')+' points ahead',m[3]&&enText(m[3])+' is '+m[4].replace(',','.')+' points behind'].filter(Boolean).join(', ')],[/^(.+): tümü$/,m=>enText(m[1])+': show all'],[/^(.+), ilk (\d+) kulüp\. Kaynak:$/,m=>enText(m[1])+', top '+m[2]+' clubs. Source:'],[/^(.+)\. Kaynak:$/,m=>enText(m[1])+'. Source:'],[/^· (\d{1,2} \S+ \d{4})$/,m=>'· '+EN_MON(m[1])],[/^(\d{1,2} \S+ \d{4}) sıralaması, sonraki yayın (\d{1,2} \S+ \d{4})$/,m=>'ranking of '+EN_MON(m[1])+', next update '+EN_MON(m[2])],[/^Rakip: (.+)$/,m=>'Opponent: '+enText(m[1])],[/^rakip (.+)$/,m=>'v '+enText(m[1])],
+const enDur=t=>t.replace(' sa',' h').replace(' dk',' min'),EN_MON=t=>t.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+/g,w=>EN_WORD[w]||w),UI_EN_LONG=[[/^(?:(\d{4}\/\d{2}) kontenjanı|Kontenjan): (.+)$/,m=>(m[1]?m[1]+' places: ':'Places: ')+m[2].split(' · ').map(x=>x.replace(/^(.+) (\d+)$/,(_,a,n)=>enText(a)+' '+n)).join(' · ')],[/^Dünya (\d+)\. · (.+) (\d+)\.$/,m=>'World '+m[1]+' · '+enText(m[2])+' '+m[3]],[/^(.+): sezon sezon puan$/,m=>enText(m[1])+': points by season'],[/^Gol kralı: (.+)$/,m=>'Top scorer: '+m[1]],[/^2\. (.+) · 3\. (.+)$/,m=>'2nd '+enText(m[1])+' · 3rd '+enText(m[2])],[/^(?:Üstünde (.+) \((.+) puan önde\))?(?:, )?(?:[aA]ltında (.+) \((.+) puan geride\))?$/,m=>[m[1]&&enText(m[1])+' is '+m[2].replace(',','.')+' points ahead',m[3]&&enText(m[3])+' is '+m[4].replace(',','.')+' points behind'].filter(Boolean).join(', ')],[/^(.+): tümü$/,m=>enText(m[1])+': show all'],[/^(.+), ilk (\d+) kulüp\. Kaynak:$/,m=>enText(m[1])+', top '+m[2]+' clubs. Source:'],[/^(.+)\. Kaynak:$/,m=>enText(m[1])+'. Source:'],[/^· (\d{1,2} \S+ \d{4})$/,m=>'· '+EN_MON(m[1])],[/^\((\d{1,2} \S+ \d{4})\)$/,m=>'('+EN_MON(m[1])+')'],[/^(\d{1,2} \S+ \d{4}) sıralaması, sonraki yayın (\d{1,2} \S+ \d{4})$/,m=>'ranking of '+EN_MON(m[1])+', next update '+EN_MON(m[2])],[/^Rakip: (.+)$/,m=>'Opponent: '+enText(m[1])],[/^rakip (.+)$/,m=>'v '+enText(m[1])],
   [/^(.+) favorilerden çıkar$/,m=>m[1].endsWith(',')?enText(m[1].slice(0,-1))+', remove from favourites':'Remove '+enText(m[1])+' from favourites'],[/^(.+), favorilere ekle$/,m=>enText(m[1])+', add to favourites'],[/^(.+) yüzde (\d+), beraberlik yüzde (\d+), (.+) yüzde (\d+)$/,m=>enText(m[1])+' '+m[2]+' percent, draw '+m[3]+' percent, '+enText(m[4])+' '+m[5]+' percent'],[/^Toplam (\d.*)$/,m=>'Total '+enDur(m[1])],[/^Son 7 gün:? (.+?)( · sütunlar dakika)?$/,m=>'Last 7 days: '+enDur(m[1])+(m[2]?' · columns in minutes':'')],[/^Üyelik: (.+)$/,m=>'Member since '+EN_MON(m[1])],[/^(.+) \(([^()]+)\)$/,m=>enLand(m[2])&&enLand(m[2])!==m[2]?(enLeague(m[1])||m[1])+' ('+enLand(m[2])+')':''],[/^“(.+)” ile eşleşen (basketbol maçı|maç) yok\.$/,m=>'No '+(m[2]==='maç'?'matches':'basketball games')+' for “'+m[1]+'”.'],[/^Sıradaki maç (\d\d:\d\d) · (.+) – (.+)$/,m=>'Next match '+m[1]+' · '+enText(m[2])+' – '+enText(m[3])],
   [/^(\d{1,2} \S+) (\d{4})’[a-zğışüöç]+ beri$/,m=>'since '+EN_MON(m[1])+' '+m[2]],[/^(\d{1,2} \S+ \d{4}) tarihine kadar$/,m=>'until '+EN_MON(m[1])],[/^(\d{1,2} \S+(?: \d{4})?) – (\d{1,2} \S+ \d{4})$/,m=>EN_MON(m[0])],
   [/^(.+) takım sayfasını aç$/,m=>'Open team page: '+enText(m[1])],[/^(\S.*?)( U\d\d| B| Olimpiyat)? millî takımı$/,m=>enLand(m[1])+(m[2]===' Olimpiyat'?' Olympic':m[2]||'')+' national team'],[/^(\d+) galibiyet, (\d+) beraberlik, (\d+) mağlubiyet$/,m=>[[m[1],'win','wins'],[m[2],'draw','draws'],[m[3],'loss','losses']].map(x=>x[0]+' '+x[x[0]==='1'?1:2]).join(', ')],[/^(.+), (Galibiyet|Beraberlik|Mağlubiyet), (\d+-\d+)$/,m=>enText(m[1])+', '+UI_EN[m[2]]+', '+m[3]],
@@ -8501,7 +8638,7 @@ function hubMediaLogo(code){
   return leagueLogoCandidates(code);
 }
 function hubMediaChips(v){
-  return '<div class="hb-strip edge" role="group" aria-label="Lig ve takım seç">'+HUB_MEDIA.map(([c,n])=>{const on=c===v.mediaCode;return '<button type="button" class="hb-c'+(on?' on':'')+'" data-hub-media="'+esc(c)+'" aria-pressed="'+on+'">'+skLogo({code:c,logo:hubMediaLogo(c)},n)+'<b>'+esc(n)+'</b></button>'}).join('')+'</div>';
+  return '<div class="hb-strip edge sw-bar" role="group" aria-label="Lig ve takım seç">'+HUB_MEDIA.map(([c,n])=>{const on=c===v.mediaCode;return '<button type="button" class="hb-c'+(on?' on':'')+'" data-hub-media="'+esc(c)+'" aria-pressed="'+on+'">'+skLogo({code:c,logo:hubMediaLogo(c)},n)+'<b>'+esc(n)+'</b></button>'}).join('')+'</div>';
 }
 function mdDur(sec){sec=Math.round(Number(sec)||0);if(!sec)return '';const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+':'+String(m).padStart(2,'0'):String(m))+':'+String(x).padStart(2,'0');}
 function mdWhen(iso){
@@ -8584,7 +8721,7 @@ function mdSectionHTML(view,mode,scope){
   return mediaGridHTML(d.items)+mediaSourceNote(d);
 }
 const mdFail=(t,attrs)=>'<div class="ds"><div class="ds-card">'+dsEmpty(esc(t),'Bağlantını denetleyip yeniden dene.','<button type="button" class="px-btn" '+attrs+'>Yeniden dene</button>')+'</div></div>';
-function mdModeTabs(mode){return '<div class="ds-seg" role="group" aria-label="Video türü">'+[['medya','Son videolar'],['ozet','Maç özetleri']].map(([k,n])=>'<button type="button" class="'+(mode===k?'on':'')+'" data-md-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+n+'</button>').join('')+'</div>';}
+function mdModeTabs(mode){return '<div class="ds-seg sw-bar" role="group" aria-label="Video türü">'+[['medya','Son videolar'],['ozet','Maç özetleri']].map(([k,n])=>'<button type="button" class="'+(mode===k?'on':'')+'" data-md-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+n+'</button>').join('')+'</div>';}
 function hubMediaPage(v){
   if(!v.mediaCode)v.mediaCode='tur.1';
   const t=String(v.mediaCode).match(/^team:([^|]+)\|(.+)$/),mode=v.mdMode==='ozet'?'ozet':'medya';
@@ -8692,7 +8829,7 @@ function hubNtHTML(v){
 // ---------- UEFA ülke ve kulüp katsayıları ----------
 function hubUefaHTML(v){
   const d=v.data,club=v.sub==='club',list=((club?d.clubs:d.associations)||[]).map(r=>({...r,tr:r.tr||trC(club?r.country:r.name)})),f=x=>hubPts(x,3),last=r=>r.seasons&&r.seasons[r.seasons.length-1];
-  const seg='<div class="ds-seg" role="group" aria-label="Sıralama türü">'+[['assoc','Ülkeler'],['club','Kulüpler']].map(([k,n])=>'<button type="button" class="'+((v.sub==='club')===(k==='club')?'on':'')+'" data-hub-sub="'+k+'" aria-pressed="'+((v.sub==='club')===(k==='club'))+'">'+n+'</button>').join('')+'</div>';
+  const seg='<div class="ds-seg sw-bar" role="group" aria-label="Sıralama türü">'+[['assoc','Ülkeler'],['club','Kulüpler']].map(([k,n])=>'<button type="button" class="'+((v.sub==='club')===(k==='club')?'on':'')+'" data-hub-sub="'+k+'" aria-pressed="'+((v.sub==='club')===(k==='club'))+'">'+n+'</button>').join('')+'</div>';
   if(!list.length)return seg+'<div class="ds-card">'+dsEmpty('Tablo şu anda okunamadı','Biraz sonra yeniden dene.')+'</div>';
   const i=club?-1:list.findIndex(hubIsTR),t=list[i],quota=r=>r.cl==null?'':[[r.cl,'Şampiyonlar Ligi'],[r.el,'Avrupa Ligi'],[r.ecl,'Konferans Ligi']].filter(x=>x[0]).map(x=>x[1]+' '+x[0]).join(' · ');
   const me=t?hubMeCard(t,[['Sıra',t.rank+'.'],['Puan',f(t.total)],...(last(t)?[['Bu sezon',f(last(t).value)]]:[]),...(t.teams?[['Kalan takım',t.teams[0]+'/'+t.teams[1]]]:[])],hubGap(list,i,r=>r.total,f)+(quota(t)?'<br>'+esc((d.next?d.next+' kontenjanı: ':'Kontenjan: ')+quota(t)):''),'data-hub-nt="Türkiye" data-hub-tr="Türkiye"'):'';
@@ -8718,7 +8855,7 @@ function hubAwardHTML(v){
   return hero+best+all+hubSrc(esc(s)+'. Kaynak:',d.url,d.updated?pxDay(d.updated):'');
 }
 // ---------- Rekorlar ----------
-const hubRecTabs=k=>'<div class="ds-seg" role="group" aria-label="Rekor listesi">'+HUB_RECORDS.map(x=>'<button type="button" class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'" aria-pressed="'+(x[0]===k)+'">'+x[1]+'</button>').join('')+'</div>';
+const hubRecTabs=k=>'<div class="ds-seg sw-bar" role="group" aria-label="Rekor listesi">'+HUB_RECORDS.map(x=>'<button type="button" class="'+(x[0]===k?'on':'')+'" data-hub-rec="'+x[0]+'" aria-pressed="'+(x[0]===k)+'">'+x[1]+'</button>').join('')+'</div>';
 function hubRecordsHTML(v){
   const d=v.data,k=v.recKey,[,,t,u]=HUB_RECORDS.find(x=>x[0]===k),all=d.rows||[],q=k==='intl'?skFold(v.q||'').trim():'',hit=q?all.filter(r=>skFold(r.player+' '+(r.country||'')+' '+(r.extra||'')).includes(q)):all,rows=v.all||q?hit:hit.slice(0,50),max=Math.max(...all.map(r=>Number(r.total)||0),1);
   const span=r=>String(r.span||'').replace(/\s*[–-]\s*(?:present)?\s*$/i,' – bugün'),sub=r=>k==='intl'?[r.country||trC(r.extra),r.span?Number(r.span)+' maç':'']:[r.country,r.team?lgClub(r.team):'',span(r)];
@@ -8733,7 +8870,7 @@ function renderHub(){
   hubPaint(box,key,h);
 }
 // Aynı sayfa yeniden çizilirken yalnız değişen parçalar yazılır: arama kutusu odağını, şeritler kaydırma yerini korur.
-function hubPaint(box,key,h){const el=box.firstElementChild;if(el&&el.dataset.pg===key&&box.children.length===1)skPatchHTML(el,h);else box.innerHTML='<div class="ds pg" data-pg="'+key+'">'+h+'</div>'}
+function hubPaint(box,key,h){const el=box.firstElementChild;if(el&&el.dataset.pg===key&&box.children.length===1)skPatchHTML(el,h);else box.innerHTML='<div class="ds pg" data-pg="'+key+'">'+h+'</div>';const q=box.querySelector('[data-hub-q]'),v=String(cur&&cur.q||'');if(q&&q.value!==v)q.value=v}
 // ---------- Geçmiş sezon arşivi: lig seçilir, şampiyonlar ve sezonlar aynı ekranda açılır ----------
 function openArchive(code){
   stopPitchLiveStream(cur);showSheet();
@@ -8744,14 +8881,12 @@ async function loadArchive(my){
   try{h=await api('/league-history?code='+encodeURIComponent(code),30000)}catch(_){err='Arşiv şu anda alınamadı.'}
   if(my.code!==code)return;my.loading=false;my.history=h;my.histOf=h?code:'';my.err=err;my.arcHistAll=false;my.M=null;if(cur===my)renderArchive();
 }
-// Aranan ligler: arama ekranının lig listesi (ad ve ülke, Türkçe)
-const arcFindRows=q=>{const f=skFold(q).trim(),seen=new Set();return LEAGUE_CATALOG.filter(r=>r.code&&!seen.has(r.code)&&seen.add(r.code)&&skFold(r.name+' '+(r.country||'')+' '+pgLeague(r.code)).includes(f)).slice(0,40)};
 function renderArchive(){
   const my=cur;if(!my||my.kind!=='archive')return;$('#shTitle').textContent='Geçmiş Sezon Arşivi';
-  const q=String(my.q||'').trim(),h=my.history,list=h&&Array.isArray(h.seasons)?h.seasons:[],done=list.filter(e=>!e.running),name=pgLeague(my.code),land=(LEAGUE_CATALOG_BY_CODE[my.code]||{}).country||'';
+  const q=String(my.q||'').trim(),h=my.history,list=h&&Array.isArray(h.seasons)?h.seasons:[],done=list.filter(e=>!e.running),name=pgLeague(my.code),land=lgLand(my.code);
   const strip='<div class="hb-strip edge" role="group" aria-label="Lig seç">'+HUB_ARCHIVE.concat(HUB_ARCHIVE.includes(my.code)?[]:[my.code]).map(c=>'<button type="button" class="hb-c'+(c===my.code?' on':'')+'" data-hub-arc="'+c+'" aria-pressed="'+(c===my.code)+'">'+skLogo({code:c},pgLeague(c))+'<b>'+esc(pgLeague(c))+'</b></button>').join('')+'</div>';
   let body;
-  if(q){const l=arcFindRows(q);body='<div class="ds-card">'+(l.length?l.map(r=>'<button type="button" class="pg-row hb-a" data-hub-arc="'+esc(r.code)+'">'+skLogo(r,r.name)+pgText(esc(pgLeague(r.code)),esc(r.country||''))+PG_GO+'</button>').join(''):dsEmpty('Lig bulunamadı','Lig ya da ülke adı yazabilirsin.'))+'</div>'}
+  if(q){const l=lgFind(q);body='<div class="ds-card">'+(l.length?l.map(r=>'<button type="button" class="pg-row hb-a" data-hub-arc="'+esc(r.code)+'">'+skLogo(r,r.name)+pgText(esc(pgLeague(r.code)),esc(r.country||''))+PG_GO+'</button>').join(''):dsEmpty('Lig bulunamadı','Lig ya da ülke adı yazabilirsin.'))+'</div>'}
   else{
     const head='<button type="button" class="ds-card hb-lg" data-hub-lg="'+esc(my.code)+'">'+skLogo({code:my.code},name)+'<span><b>'+esc(name)+'</b><small>'+esc([land&&land!==name?land:'',done.length?done.length+(list[0].finalOnly?' kupa':' sezon'):''].filter(Boolean).join(' · ')||'Lig sayfasını aç')+'</small></span>'+PG_GO+'</button>';
     body=strip+head+(list.length?arcHistoryHTML(my):my.err?'<div class="ds-card">'+dsEmpty(esc(my.err),'Bağlantını denetleyip yeniden dene.','<button type="button" class="pg-btn sm" data-hub-retry>Yeniden dene</button>')+'</div>':h?'<div class="ds-card">'+dsEmpty('Bu yarışmanın şampiyon listesi yok','Kaynaklarda kaydı bulununca burada görünür.')+'</div>':dsWait(8));
@@ -17138,6 +17273,7 @@ body:not(.light) img[src*="/soccer/500/5579.png"]:not(.ds-crest img,.ls-lead img
 body:not(.light) img[src*="/soccer/500/11993.png"]:not(.ds-crest img,.ls-lead img,.sk-lgw img){content:url("https://a.espncdn.com/i/teamlogos/soccer/500-dark/11993.png")}
 body:not(.light) img[src*="/soccer/500/19971.png"]:not(.ds-crest img,.ls-lead img,.sk-lgw img){content:url("https://a.espncdn.com/i/teamlogos/soccer/500-dark/19971.png")}
 body:not(.light) img[src*="/soccer/500/20062.png"]:not(.ds-crest img,.ls-lead img,.sk-lgw img){content:url("https://a.espncdn.com/i/teamlogos/soccer/500-dark/20062.png")}
+#shBody .sw-bar{position:relative}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
