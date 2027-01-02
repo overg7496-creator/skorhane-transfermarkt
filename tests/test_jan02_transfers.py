@@ -58,6 +58,15 @@ class TransferServerTests(unittest.TestCase):
         o = self.r["official"]
         self.assertEqual([o["off"], o["p"], o["st"], o["rumour"], o["listed"]], [True, None, 9, 0, True])  # resmîleşince söylentilerden çıkar
 
+    def test_reading_of_difficult_news(self):
+        r = self.r["read"]
+        self.assertEqual(r["badNews"], ["George Ilenikhena: Galatasaray 2 ret"])  # satan kulübün "resmen duyurdu"su resmî transfer değildir
+        self.assertEqual(r["otherMan"], ["George Ilenikhena: Galatasaray 2"])  # başka oyuncunun kulübü hedef sayılmaz
+        self.assertEqual(r["notYet"], ["Kevin De Bruyne: PSV Eindhoven 4"])  # henüz varılmamış anlaşma
+        self.assertEqual(r["near"], ["Kevin De Bruyne: PSV Eindhoven 5 yakın"])
+        self.assertEqual(r["owner"], ["Ernest Poku: Ajax 1"])  # kiralayan asıl kulüp isteyen sayılmaz
+        self.assertEqual([r["volley"], r["match"]], [[], []])
+
     def test_official_lists(self):
         name, club = self.r["man"]
         self.assertEqual(sorted(x[0] for x in self.r["lists"]), sorted([name, "Deneme Kişisi"]))  # eski, giden, dönen, tarihsiz, gelecekteki ve karşı kayıt alınmaz
