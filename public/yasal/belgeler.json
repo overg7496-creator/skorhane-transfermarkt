@@ -1,5 +1,5 @@
 {
-"aciklama": "Yasal metinlerin TEK kaynağı: uygulama bu dosyayı istek üzerine indirir, web sitesi (/kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme) aynı dosyadan üretilir; başka yerde kopyası yoktur. Blok türleri: metin = paragraf; [..] = liste; {o:[..]} = sıralı adımlar; {t:[başlık satırı, satırlar..]} = tablo; {n:..} = not; {kimlik:1} = aşağıdaki veri sorumlusu bilgileri; {aktarim:1} = yurt dışına aktarımın dayanağı (boşsa hiç görünmez). Yazı içinde **kalın**, [yazı](belge:kimlik ya da https adresi), {eposta} ve {ad} kullanılabilir. Metin değişince surum ve tarih güncellenir; index.html içindeki HK_SURUM aynı olmalıdır (test denetler).",
+"aciklama": "Yasal metinlerin TEK kaynağı: uygulama bu dosyayı istek üzerine indirir, web sitesi (/kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme) aynı dosyadan üretilir; başka yerde kopyası yoktur. Blok türleri: metin = paragraf; [..] = liste; {o:[..]} = sıralı adımlar; {t:[başlık satırı, satırlar..]} = tablo; {n:..} = not; {kimlik:1} = aşağıdaki veri sorumlusu bilgileri; {aktarim:1} = yurt dışına aktarımın dayanağı (boşsa hiç görünmez). Yazı içinde **kalın**, [yazı](belge:kimlik ya da https adresi), {eposta} ve {ad} kullanılabilir. Metin değişince surum ve tarih güncellenir; index.html içindeki HK_D listesi (yol, ad, sürüm) aynı olmalıdır (test denetler).",
 
 "kimlik": {
   "aciklama": "VERİ SORUMLUSU. Boş alanlar hiçbir yerde gösterilmez, yerine tahmin yazılmaz. Kullanıcı bildirince yalnız burası doldurulur: unvan (şirket unvanı ya da gerçek kişinin adı soyadı), adres, telefon, kep, mersis, verbis, temsilci.",
@@ -302,7 +302,7 @@
    [ "Son aramalar, bildirim geçmişi, oyun sonuçları ve oran seçimleri", "İlgili ekranı doldurmak", "Siz silene kadar" ],
    [ "SkorHane AI ziyaretçi anahtarı, son sohbetin numarası ve taktik tahtası", "Sohbete kaldığınız yerden devam etmek", "Anahtar 180 gün; diğerleri siz silene kadar" ],
    [ "Maç ve lig önbelleği, uygulamanın ve son açılan site sayfalarının kopyası", "Hızlı açılış ve çevrimdışı kullanım", "Yenisi gelene ya da siz önbelleği temizleyene kadar" ] ] },
-  "Yalnız önbelleği silmek için Ayarlar › Önbelleği temizle satırını kullanın. Bütün kayıtları silmek için Ayarlar › Hesap ve verilerim sayfasını açın ya da cihazınızın ayarlarından uygulama (tarayıcıda site) verilerini temizleyin.",
+  "Yalnız önbelleği silmek için Ayarlar › Önbelleği temizle satırını kullanın. Cihazdaki bütün kişisel kayıtlarınızı silmek için Ayarlar › Hesap ve verilerim sayfasını açın. Uygulamanın kendi kopyası dâhil her şeyi silmek için cihazınızın ayarlarından uygulama (tarayıcıda site) verilerini temizleyin.",
   "YouTube oynatıcısı ve Google ile giriş ekranı Google’a aittir ve kendi çerezlerini kullanabilir." ] },
  { "b": "Doğrudan yüklenen üçüncü taraf içerikler", "i": [
   "Aşağıdaki içerikler sahibinin sunucusundan doğrudan cihazınıza yüklenir. O sunucu bu sırada IP adresinizi ve tarayıcı bilginizi görür.",
@@ -376,7 +376,7 @@
    [ "Recent searches, notification history, game results and odds selections", "Filling the screen concerned", "Until you delete them" ],
    [ "SkorHane AI visitor key, number of the last conversation and tactics board", "Continuing the conversation where you left off", "Key for 180 days; the others until you delete them" ],
    [ "Cache of matches and leagues, copy of the app and of recently opened site pages", "Fast start and offline use", "Until a newer copy arrives or you clear the cache" ] ] },
-  "To delete only the cache, use Settings › Clear cache. To delete all records, open Settings › Account and my data or clear the data of the app (or of the site in your browser) in your device settings.",
+  "To delete only the cache, use Settings › Clear cache. To delete all your personal records on the device, open Settings › Account and my data. To remove everything, including the app’s own copy, clear the data of the app (or of the site in your browser) in your device settings.",
   "The YouTube player and the Google sign-in screen belong to Google and may use their own cookies." ] },
  { "b": "Third-party content loaded directly", "i": [
   "The content below is loaded to your device directly from its owner’s server. That server sees your IP address and browser information.",
@@ -443,7 +443,7 @@
     "**Favoriler:** Profil sayfasındaki listeden tek tek.",
     "**Bildirim geçmişi:** Ayarlar › Bildirimler › Geçmişi temizle.",
     "**Önbellek:** Ayarlar › Önbelleği temizle.",
-    "**Cihazdaki bütün kayıtlar:** Ayarlar › Hesap ve verilerim › Bu cihazdaki verileri sil." ] ] } ] },
+    "**Cihazdaki bütün kişisel kayıtlar:** Ayarlar › Hesap ve verilerim › Bu cihazdaki verileri sil." ] ] } ] },
 "en": { "ad": "Account and Data Deletion", "oz": "Explains how to delete your SkorHane account and data, what is deleted and what remains for how long. You do not need to reinstall the app.", "bolum": [
  { "b": "Deleting in the app", "i": [
   { "o": [ "Open the SkorHane app and sign in.",
@@ -475,7 +475,7 @@
     "**Favourites:** one by one in the list on the profile page.",
     "**Notification history:** Settings › Notifications › Clear history.",
     "**Cache:** Settings › Clear cache.",
-    "**All records on the device:** Settings › Account and my data › Delete data on this device." ] ] } ] } }
+    "**All personal records on the device:** Settings › Account and my data › Delete data on this device." ] ] } ] } }
 
 }
 }
