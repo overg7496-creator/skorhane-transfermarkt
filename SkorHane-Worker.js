@@ -20447,10 +20447,12 @@ const SF_TR_TOK = new Map("agri:Ağrı,akehirspor:Akşehirspor,ayvalikgucu:Ayval
 const SF_TR_FIX = { "12-bingol-bld": "12 Bingölspor", "1926-polatli-belediye": "1926 Polatlı Belediyespor", "altay-spor-kulubu": "Altay", "bulancak": "Bulancakspor", "denizli-iy-gureller": "Denizli İdmanyurdu", "etimesgut-belediye-spor": "Etimesgut Belediyespor", "galata": "Galata SK", "gaziemir-spor-kulubu": "Gaziemirspor", "inegol-kafkas-genclik": "İnegöl Kafkas", "karabuk-idman": "Karabük İdman Yurdu", "karakopru-belediyesi-spor-kulubu": "Karaköprü Belediyespor", "kdz-ereglispor": "Karadeniz Ereğlispor", "kilis-bldspor": "Kilis Belediyespor", "kirsehir-koyhizmetleri": "Kırşehir Köy Hizmetleri", "kucukcekmece": "Küçükçekmece Sinopspor", "mazidagi-fosfatspo": "Mazıdağı Fosfatspor", "suvermez": "Suvermez Kapadokyaspor", "tokat-bld-plevnespor": "Tokat Belediye Plevnespor", "yeni-mersin-idmanyurdu": "Yeni Mersin İdman Yurdu", "yozgat-bld-bozokspor": "Yozgat Belediye Bozokspor", "zonguldak": "Zonguldakspor", "hekimoglu-trabzon": "1461 Trabzon", "gmg-kastamonuspor": "Kastamonuspor", "menemen-belediye-spor": "Menemen FK", "erbaaspor-s": "Erbaaspor", "atakas-hatayspor": "Hatayspor", "arnavutkoy-bgs": "Arnavutköy Belediyespor", "kahramanmaras-bld": "Kahramanmaraş İstiklalspor", "ankara-bb-fomget-gs": "ABB Fomget", "1207-antalya-muratpasa-women": "1207 Antalyaspor", "besiktas-jk": "Beşiktaş", "genclerbirligi-sk": "Gençlerbirliği", "gaziantep-futbol-kulubu": "Gaziantep FK", "istanbul-basaksehir-fk": "Başakşehir", "manisa-futbol-kulubu": "Manisa FK", "ankara-keciorengucu": "Keçiörengücü", "karagumruk": "Fatih Karagümrük", "erokspor": "Esenler Erokspor", "belediye-vanspor": "Van Spor", "fenerbahce-sk-women": "Fenerbahçe", "galatasaray-sk-women": "Galatasaray", "besiktas-jk-u19": "Beşiktaş U19", "gazisehir-gaziantep-fk-u19": "Gaziantep FK U19", "altay-spor-kulubuu19": "Altay U19", "emar-anadolu-sk-u19": "Emar Anadolu SK U19" };
 const SF_TR_CLUB = /^(besiktas|fenerbahce|galatasaray|goztepe|istanbul-basaksehir|genclerbirligi|kasimpasa|eyupspor|alg-spor|ankara-bb-fomget|hakkarigucu|fatih-karagumruk)(-|$)/;
 const SF_W = /\s*\(\s*w\s*\)|\s*\bwomen'?s?\b|(?<=[a-zçğışöü])women\b|\s+W$/i, SF_YOUNG = /\bU-?\s?(\d\d)\b/i;
+// Kaynağın ayırt etmek için eklediği ülke/şehir etiketi: "Al-Arabi SC(KSA)". Ülke liginde yazılmaz, uluslararası kupada kalır. Brezilya eyaletleri (PB, RJ…) ayırt edicidir, kalır.
+const SF_TAG = /\s*\((UAE|KSA|SYR|OMA|DRC|KUW|EG|ECU|YEM|RWA|BHR|PAR|JOR|IRQ|Irq|EGY|Egy|ZWE|PAN|AUS|BRA|KOS|GFA|SA|QAT|LBN|MAR|ALG|TUN|SUD|LBY|IND|IDN|MAS|THA|VIE|URU|CHI|COL|PER|VEN|BOL|ARG|MEX|CRC|HON|GUA|SLV|Kuwait|Qatar|Manama|Niamey|Seeb|Irbid|VR)\)/g;
 const sfFold = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
 // Ham ad → ekrandaki ad. Kadınlar liginde "Women/(W)" eki, yedekler liginde "Reserves" eki yazılmaz (lig adı zaten söyler); karışık listede "(K)" yazılır.
 function sfTeamName(raw, slug, code) {
-  let s = String(raw || "").replace(/\s+/g, " ").trim(); const wl = BD_WOMEN.test(code), w = SF_W.test(s), age = (/\.(u\d\d)\b/.exec(code) || [])[1];
+  let s = String(raw || "").replace(/(?:\b[A-Z]\.){2,}(?=(.?))/g, (m, x) => m.replace(/\./g, "") + (/\p{L}/u.test(x) ? " " : "")).replace(/\s*\((U\d\d)\)/, " $1").replace(SF_TAG, SF_ROOT.test(code) ? " ($1)" : "").replace(/(\S)\(/g, "$1 (").replace(/\s+/g, " ").trim(); const wl = BD_WOMEN.test(code), w = SF_W.test(s), age = (/\.(u\d\d)\b/.exec(code) || [])[1];
   if (w) s = s.replace(SF_W, " ").replace(/\s+/g, " ").trim();
   if (/\.res\b/.test(code)) s = s.replace(/\s*\(?\bReserves?\b\)?$/i, "").trim(); else s = s.replace(/\s*\(?\bReserves?\b\)?$/i, " (Rezerv)");
   s = s.replace(/\s*\(?\bYouth\b\)?$/i, age ? " " + age.toUpperCase() : " (Genç)").replace(/([a-zçğışöü])(U\d\d)\b/g, "$1 $2").replace(/\bU-?\s?(\d\d)\b/g, "U$1");
@@ -20654,12 +20656,16 @@ const SF_TIER = ["tur", "eng", "esp", "ger", "ita", "fra", "ksa", "por", "ned", 
 const SF_ORDER = new Map();
 function sfOrder(code) {
   let n = SF_ORDER.get(code); if (n != null) return n;
-  const p = code.split("."), l = SF_TIER.indexOf(p[0]), t = l < 0 ? 60 : l, lvl = Number(p[1]) || 0, minor = /\.w\b|\.u\d\d|\.res\b|\.w[a-z]+\b.*|youth|games/.test(code) ? 80 : 0;
-  if (p[0] === "tur") n = lvl ? 101 + lvl : minor ? 112 : 108;
-  else if (SF_ROOT.test(code)) n = 150 + minor; // uluslararası kulüp ve milli takım organizasyonları
-  else if (/^(?:cup|super_cup|league_cup|egypt_cup)$/.test(p[1])) n = 101 + t * 2 + minor;
-  else if (p[1] === "camp") n = (/\d$/.test(code) ? 206 : 181) + t / 10 + minor;
-  else n = (lvl === 1 || lvl === 2 ? 99 + t * 2 + lvl : (lvl === 3 ? 176 : lvl === 4 ? 196 : lvl >= 5 ? 214 + lvl * 4 : minor ? 120 + t : 204) + t / 10) + minor;
+  const p = code.split("."), l = SF_TIER.indexOf(p[0]), t = l < 0 ? 60 : l, lvl = Number(p[1]) || 0, young = /\.u\d\d|\.res\b|youth|games/.test(code), women = /\.w\b|\.w[a-z]+/.test(code);
+  if (p[0] === "tur") n = lvl ? 101 + lvl : young || women ? 112 : 108;
+  else if (SF_ROOT.test(code)) n = young ? 300 : women ? 230 : 150; // uluslararası kulüp ve milli takım organizasyonları
+  else if (young) n = 300 + t;
+  else if (women) n = (Number(p[2]) === 1 ? 180 : 240) + t * 2;
+  else if (/^(?:cup|super_cup|league_cup|egypt_cup)$/.test(p[1])) n = 101 + t * 2;
+  else if (p[1] === "camp") n = (/\d$/.test(code) ? 223 : 181) + t / 100;
+  else if (lvl === 1 || lvl === 2) n = 99 + t * 2 + lvl;
+  else if (lvl === 3) n = (t < 13 ? 176 : 222) + t / 100; // büyük liglerin 3. kademesi öbür ülkelerin üst liglerinden önce
+  else n = (lvl === 4 ? 224 : lvl > 4 ? 216 + lvl * 4 : 223) + t / 100;
   SF_ORDER.set(code, n); return n;
 }
 function bdSfRow(x, lg) {
@@ -25913,6 +25919,7 @@ const WORKER_DEF = {
       } else if (p === "/pitch-match-data") {
         const code = q.get("code") || "", date = q.get("date") || "", home = q.get("home") || "", away = q.get("away") || "";
         if (!code || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !home || !away) return json({error:"PitchAPI maç eşleştirmesi için lig, tarih ve iki takım gerekli."},400);
+        if (sfOnly(code)) return json({ available: false, covered: false, reason: "noLeague" }, 200, { "Cache-Control": "public, max-age=21600" }); // ek ligler bu kaynakta yok; maç ayrıntısı /match yanıtındadır
         const year = Number(q.get("season") || "0"), forceRefresh = q.get("refresh") === "1", pid = /^m_[A-Za-z0-9]{6}$/.test(q.get("pid") || "") ? q.get("pid") : "";
         const refreshToken = forceRefresh ? ":refresh:" + Math.floor(Date.now()/30000) : "";
         const key = "pitch:match-lookup:" + PITCH_MATCH_CACHE_VERSION + ":" + (pid || [code,date,pitchNorm(home),pitchNorm(away),year].join(":")) + refreshToken;

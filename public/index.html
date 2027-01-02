@@ -2493,7 +2493,7 @@ async function openMatch(id,b2,initialTab='ozet'){
   const restored=detailCache&&fresh?mergeMatchSnapshot(detailCache,fresh):fresh;
   if(restored&&restored.fixture)restored.fixture.id=id;
   showSheet();
-  cur={kind:'match',id,fromCacheOnly:!base&&!initial&&!!detailCache,tab:initialTab||'ozet',data:restored,base,err:'',detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,matchCacheHydrated:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
+  cur={kind:'match',id,fromCacheOnly:!base&&!initial&&!!detailCache,tab:initialTab||'ozet',data:restored,base,err:'',pitchNone:/^s:/.test(String(id)),detailLoaded:!!restored,detailLoading:!!restored,detailEnrichmentStarted:false,matchCacheHydrated:false,prev:prevT,kview:'kadro',pitchLookupDone:false,pitchLookupBusy:false,pitchLookupAt:0,pitchLoaded:false,matchPlayerId:'',matchPlayerName:'',matchPlayerData:null,matchPlayerLoading:false,matchPlayerError:'',matchPreview:null,matchPreviewLoading:false,matchPreviewLoaded:false,matchPreviewError:'',matchPreviewAttempts:0,matchPreviewRetryAt:0,iddaa:null,iddaaLoading:false,iddaaLoaded:false,h2h:null,h2hLoading:false,h2hLoaded:false,h2hError:'',h2hAttempts:0,h2hRetryAt:0,absences:null,absencesLoading:false,absencesLoaded:false,absencesAttempts:0,absencesRetryAt:0};
   const savedH2H=readMatchExtra('h2h',restored||base,7*24*3600000);
   const embeddedH2H=restored&&restored.pitch&&restored.pitch.h2h;
   if(hasMatchH2HData(embeddedH2H)){
@@ -4928,7 +4928,7 @@ function odCard(m,g,shut,mine){
   if(!shut&&g.kind==='line'){
     const sg=v=>v>0?'+'+pxF(v,v%1?v*4%2?2:1:0):v<0?'−'+pxF(-v,v%1?v*4%2?2:1:0):'0',at=o=>{const q=/:(-?[\d.]+)$/.exec(String(o&&o.id||''));return q?Number(q[1]):null};
     body=g.spread?'<div class="od-t sp"><div class="hd"><span>'+esc(T[0])+'</span><span>'+esc(T[1])+'</span></div>'+g.rows.map(x=>'<div>'+[x.lo,x.hi].map(o=>'<span class="od-c'+on(o)+'"><small>'+(at(o)==null?'':sg(at(o)))+'</small><b>'+odN(o&&o.odd)+'</b></span>').join('')+'</div>').join('')+'</div>'
-      :'<div class="od-t"><div class="hd"><span>Çizgi</span><span>Alt</span><span>Üst</span></div>'+g.rows.map(x=>'<div><span class="ln">'+pxF(x.line,x.line%1?1:0)+'</span>'+[x.lo,x.hi].map(o=>'<span class="od-c'+on(o)+'"><b>'+odN(o&&o.odd)+'</b></span>').join('')+'</div>').join('')+'</div>';
+      :'<div class="od-t"><div class="hd"><span>Çizgi</span><span>Alt</span><span>Üst</span></div>'+g.rows.map(x=>'<div><span class="ln">'+pxF(x.line,x.line%1?x.line*2%1?2:1:0)+'</span>'+[x.lo,x.hi].map(o=>'<span class="od-c'+on(o)+'"><b>'+odN(o&&o.odd)+'</b></span>').join('')+'</div>').join('')+'</div>';
   }else if(!shut){
     const O=g.id==='both_teams_to_score'?g.O.map(o=>({...o,label:/^y/i.test(o.id||'')?'Var':/^n/i.test(o.id||'')?'Yok':o.label})):g.O;
     body='<div class="od-o n'+(g.kind==='grid'?3:Math.min(3,O.length===4?2:O.length))+'">'+O.map(o=>'<div class="od-c'+on(o)+'"><small>'+esc(o.label)+'</small><b>'+odN(o.odd)+'</b>'+(who(o)?'<em>'+esc(who(o))+'</em>':'')+'</div>').join('')+'</div>';
