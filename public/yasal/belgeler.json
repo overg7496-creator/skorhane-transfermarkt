@@ -1,5 +1,5 @@
 {
-"aciklama": "Yasal metinlerin TEK kaynağı: uygulama bu dosyayı istek üzerine indirir, web sitesi (/kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme) aynı dosyadan üretilir; başka yerde kopyası yoktur. Blok türleri: metin = paragraf; [..] = liste; {t:[başlık satırı, satırlar..]} = tablo; {n:..} = not; {kimlik:1} = aşağıdaki veri sorumlusu bilgileri; {aktarim:1} = yurt dışına aktarımın dayanağı (boşsa hiç görünmez). Yazı içinde **kalın**, [yazı](belge:kimlik ya da https adresi), {eposta} ve {ad} kullanılabilir. Metin değişince surum ve tarih güncellenir; index.html içindeki HK_SURUM aynı olmalıdır (test denetler).",
+"aciklama": "Yasal metinlerin TEK kaynağı: uygulama bu dosyayı istek üzerine indirir, web sitesi (/kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme) aynı dosyadan üretilir; başka yerde kopyası yoktur. Blok türleri: metin = paragraf; [..] = liste; {o:[..]} = sıralı adımlar; {t:[başlık satırı, satırlar..]} = tablo; {n:..} = not; {kimlik:1} = aşağıdaki veri sorumlusu bilgileri; {aktarim:1} = yurt dışına aktarımın dayanağı (boşsa hiç görünmez). Yazı içinde **kalın**, [yazı](belge:kimlik ya da https adresi), {eposta} ve {ad} kullanılabilir. Metin değişince surum ve tarih güncellenir; index.html içindeki HK_SURUM aynı olmalıdır (test denetler).",
 
 "kimlik": {
   "aciklama": "VERİ SORUMLUSU. Boş alanlar hiçbir yerde gösterilmez, yerine tahmin yazılmaz. Kullanıcı bildirince yalnız burası doldurulur: unvan (şirket unvanı ya da gerçek kişinin adı soyadı), adres, telefon, kep, mersis, verbis, temsilci.",
@@ -414,9 +414,9 @@
 "silme": { "yol": "hesap-silme", "surum": "1.0", "tarih": "2027-01-02",
 "tr": { "ad": "Hesap ve Veri Silme", "oz": "SkorHane hesabınızı ve verilerinizi nasıl sileceğinizi, neyin silindiğini ve neyin ne kadar kaldığını anlatır. Uygulamayı yeniden yüklemeniz gerekmez.", "bolum": [
  { "b": "Uygulamadan silme", "i": [
-  [ "SkorHane uygulamasını açın ve giriş yapın.",
+  { "o": [ "SkorHane uygulamasını açın ve giriş yapın.",
     "Menü › Ayarlar › **Hesap ve verilerim** sayfasını açın.",
-    "**Hesabımı sil** düğmesine dokunun, açıklamayı okuyun ve onaylayın. Hesabınız hemen ve kalıcı olarak silinir." ],
+    "**Hesabımı sil** düğmesine dokunun, açıklamayı okuyun ve onaylayın. Hesabınız hemen ve kalıcı olarak silinir." ] },
   "Düğme o sırada görünmüyorsa aynı sayfadaki e-posta yolunu kullanın." ] },
  { "b": "E-postayla silme", "i": [
   "Uygulamayı kaldırdıysanız ya da giriş yapamıyorsanız, **hesabınızda kayıtlı e-posta adresinden** {eposta} adresine “Hesap silme” konusuyla yazmanız yeterlidir. Hesabın size ait olduğunu bu adresten doğrularız; şifrenizi yazmayın.",
@@ -446,9 +446,9 @@
     "**Cihazdaki bütün kayıtlar:** Ayarlar › Hesap ve verilerim › Bu cihazdaki verileri sil." ] ] } ] },
 "en": { "ad": "Account and Data Deletion", "oz": "Explains how to delete your SkorHane account and data, what is deleted and what remains for how long. You do not need to reinstall the app.", "bolum": [
  { "b": "Deleting in the app", "i": [
-  [ "Open the SkorHane app and sign in.",
+  { "o": [ "Open the SkorHane app and sign in.",
     "Open Menu › Settings › **Account and my data**.",
-    "Tap **Delete my account**, read the explanation and confirm. Your account is deleted immediately and permanently." ],
+    "Tap **Delete my account**, read the explanation and confirm. Your account is deleted immediately and permanently." ] },
   "If the button is not shown at that moment, use the e-mail option on the same page." ] },
  { "b": "Deleting by e-mail", "i": [
   "If you have removed the app or cannot sign in, simply write to {eposta} **from the e-mail address registered in your account** with the subject “Account deletion”. We use this address to verify that the account is yours; do not send your password.",
