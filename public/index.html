@@ -16595,23 +16595,27 @@ body.light .sk-ai-tactic-pitch{background:#1f7a4b}
 </style>
 <style id="sk-eleven">
 /* ---------- 11 Oluştur (2 Oca 2027) ---------- */
-#shBody .el{--el-gold:#f6c343;position:relative;padding:10px 8px 0;color:var(--pro-text);-webkit-tap-highlight-color:transparent}
+#shBody .el{--el-gold:#f6c343;position:relative;padding:10px 8px 26px;color:var(--pro-text);-webkit-tap-highlight-color:transparent}
 #shBody .el button,#shBody .el input{font:inherit;letter-spacing:inherit}
 #shBody .el button{margin:0;padding:0;border:0;border-radius:0;background:none;color:inherit;text-align:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}
 #shBody .el-i{display:block;width:22px;height:22px;flex:none}
 #shBody .el-defs{position:absolute;width:0;height:0}
 #shBody .el :focus-visible{outline:2px solid var(--pro-brand);outline-offset:2px}
 #shBody .el-in{max-width:620px;margin:0 auto}
+#shBody .el .gk{--k1:var(--gk1);--k2:var(--gk2);--kn:var(--gkn);--kt:var(--gkt);--kb:var(--gkb);--kr:var(--gkr)}
+#shBody .el .pc{flex:none;display:grid;place-items:center}
+#shBody .el .ini{display:grid;place-items:center;width:100%;height:100%;border-radius:11px;background:var(--pro-surface-3);color:var(--pro-text-2);font-size:12.5px;font-weight:750}
 /* takım şeridi */
-#shBody .el-top{display:flex;align-items:center;gap:10px;min-height:52px;margin:0 2px 8px}
+#shBody .el-top{position:relative;display:flex;align-items:center;gap:10px;min-height:52px;margin:0 2px 8px}
 #shBody .el button.el-kb{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--pro-surface);box-shadow:inset 0 0 0 1px var(--pro-line-2)}
 #shBody .el-kb svg{width:34px;height:32px}
 #shBody .el-id{flex:1;min-width:0;cursor:text}
 #shBody .el input.el-name{display:block;width:100%;height:27px;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--pro-strong);font-size:18px;font-weight:750;letter-spacing:-.02em;text-overflow:ellipsis;-webkit-appearance:none;appearance:none}
 #shBody .el input.el-name:focus{outline:0;box-shadow:0 2px 0 var(--pro-brand)}
-#shBody .el-meta{display:flex;align-items:center;gap:6px;min-width:0;height:18px;color:var(--pro-muted);font-size:12.5px;white-space:nowrap}
+#shBody .el-meta{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;min-width:0;height:18px;overflow:hidden;line-height:18px;color:var(--pro-muted);font-size:12.5px;white-space:nowrap}
 #shBody .el-meta b{color:var(--pro-text-2);font-weight:650;font-variant-numeric:tabular-nums}
-#shBody .el-meta i{flex:none;width:3px;height:3px;border-radius:50%;background:var(--pro-muted-2)}
+#shBody .el-meta i{display:inline-block;flex:none;width:3px;height:3px;margin-right:6px;border-radius:50%;background:var(--pro-muted-2);vertical-align:middle}
+#shBody .el-top .el-ib+.el-ib{margin-left:-8px}
 #shBody .el button.el-ib{position:relative;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:13px;color:var(--pro-text-2)}
 #shBody .el button.el-ib:active{background:var(--pro-surface-2)}
 #shBody .el button.el-ib[disabled]{opacity:.32}
@@ -16636,7 +16640,7 @@ body.light #shBody .el-grass{background:repeating-linear-gradient(180deg,rgba(25
 #shBody .el-n:active .el-pic{transform:scale(.95)}
 #shBody .el-face{position:absolute;inset:0;display:block;overflow:hidden;border-radius:50%;background:radial-gradient(circle at 50% 20%,var(--kt),var(--kb));box-shadow:0 0 0 2.5px var(--kr),0 0 0 4px rgba(4,24,15,.34),0 8px 16px -4px rgba(0,0,0,.5)}
 #shBody .el-man{position:absolute;inset:0;display:block;width:100%;height:100%}
-#shBody .el-ph{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 14%;opacity:0;transition:opacity .22s}
+#shBody .el-ph{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 18%,#f4f6f9,#bcc6d2);object-fit:cover;object-position:50% 14%;opacity:0;transition:opacity .22s}
 #shBody .el-ph.on{opacity:1}#shBody .el-ph.on~.el-man{visibility:hidden}
 #shBody .el-kit{position:absolute;left:50%;top:50%;display:block;width:118%;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 7px rgba(0,0,0,.36))}
 #shBody .el-kit svg,#shBody .el-ks{display:block;width:100%;height:auto}
@@ -16661,9 +16665,9 @@ body.light #shBody .el-grass{background:repeating-linear-gradient(180deg,rgba(25
 #shBody .el .el-view button:before{content:"";position:absolute;inset:-7px 0}
 #shBody .el .el-view button[aria-pressed=true]{background:rgba(255,255,255,.94);color:#0e3323}
 #shBody .el-view svg{width:19px;height:19px}
-#shBody .el-hint{position:absolute;left:10px;right:10px;top:10px;z-index:4;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 4px 4px 14px;border-radius:14px;background:rgba(4,24,15,.86);color:#fff;font-size:13.5px;font-weight:600;line-height:1.3}
+#shBody .el-hint{position:absolute;inset:0;z-index:4;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 16px;border-radius:15px;background:#eef1f6;color:#0b1220;font-size:14px;font-weight:600;line-height:1.3}
 #shBody .el-hint span{flex:1;min-width:0}
-#shBody .el .el-hint button{flex:none;min-height:36px;padding:0 13px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:13px;font-weight:650}
+#shBody .el .el-hint button{flex:none;min-height:42px;padding:0 14px;border-radius:11px;color:#0a6b38;font-size:13.5px;font-weight:750}body.light #shBody .el-hint{background:#111827;color:#fff}body.light #shBody .el .el-hint button{color:#5fe39d}
 /* kart, yedekler, özet */
 #shBody .el-card{margin:10px 0 0;padding:12px 0 12px;border:1px solid var(--pro-line);border-radius:18px;background:var(--pro-surface)}
 #shBody .el-hd{display:flex;align-items:center;gap:8px;min-height:24px;padding:0 14px;margin:0 0 8px}
@@ -16683,19 +16687,20 @@ body.light #shBody .el-grass{background:repeating-linear-gradient(180deg,rgba(25
 #shBody .el-facts small{display:block;color:var(--pro-muted);font-size:12px;line-height:1.3}
 #shBody .el-lines{margin:12px 14px 0;padding-top:10px;border-top:1px solid var(--pro-line);display:grid;gap:9px}
 #shBody .el-lines>div{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px}
-#shBody .el-lines span{flex:none;width:86px;color:var(--pro-muted)}
+#shBody .el-lines>div>span{flex:none;width:86px;color:var(--pro-muted)}
 #shBody .el-lines p{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px 10px;margin:0;color:var(--pro-text);font-weight:600}
 #shBody .el-lines em{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-variant-numeric:tabular-nums}
 #shBody .el-fl{display:block;flex:none;width:20px;height:14px;border-radius:3px;object-fit:cover;box-shadow:0 0 0 .5px rgba(0,0,0,.25)}
 #shBody .el-cr{display:block;flex:none;width:18px;height:18px;object-fit:contain}
 /* hızlı başlangıç */
 #shBody .el-qs{display:flex;gap:8px;overflow-x:auto;padding:2px 14px 2px;scrollbar-width:none}#shBody .el-qs::-webkit-scrollbar{display:none}
-#shBody .el button.el-q{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:84px;padding:10px 4px 8px;border-radius:14px;background:var(--pro-surface-2);color:var(--pro-text);font-size:12px;font-weight:600;line-height:1.2;text-align:center}
-#shBody .el button.el-q:active{background:var(--pro-surface-3)}
-#shBody .el-q .el-cr{width:34px;height:34px}#shBody .el-q .el-fl{width:34px;height:24px;margin:5px 0;border-radius:4px}
+#shBody .el button.el-q{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:10px 4px 8px;border-radius:14px;background:var(--pro-surface-2);color:var(--pro-text);font-size:12px;font-weight:600;line-height:1.2;text-align:center}
+#shBody .el .el-lb button.el-q{background:var(--pro-surface)}#shBody .el button.el-q:active,#shBody .el .el-lb button.el-q:active{background:var(--pro-surface-3)}
+#shBody .el-q .pc{width:38px;height:34px}#shBody .el-q .el-cr{width:34px;height:34px}#shBody .el-q .el-fl{width:34px;height:24px;margin:5px 0;border-radius:4px}
 #shBody .el-q span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* alt çubuk */
-#shBody .el-dock{position:sticky;bottom:0;z-index:20;margin:12px -8px 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--pro-glass);border-top:1px solid var(--pro-line);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%)}
+#shBody .el-dock{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--pro-glass);border-top:1px solid var(--pro-line);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%)}
+#shBody .el.typing .el-dock{display:none}
 #shBody .el-dock>div{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:620px;margin:0 auto}
 #shBody .el button.el-d{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:52px;border-radius:14px;color:var(--pro-text-2);font-size:12px;font-weight:650;text-align:center}
 #shBody .el button.el-d:active{background:var(--pro-surface-2)}
@@ -16719,7 +16724,7 @@ body.light #shBody .el-snack{background:#111827;color:#fff}
 #shBody .el-lay>section{position:relative;display:flex;flex-direction:column;width:100%;max-width:640px;max-height:min(90vh,780px);margin:0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--pro-bg);box-shadow:0 -1px 0 var(--pro-line-2);outline:0}
 #shBody .el-lay>section.tall{height:calc(100vh - 34px);height:calc(100dvh - 34px);max-height:none}
 #shBody .el-lay>section:before{content:"";position:absolute;left:50%;top:7px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--pro-surface-3)}
-#shBody .el-lh{flex:none;display:flex;align-items:center;gap:2px;min-height:60px;padding:12px 8px 0 18px}#shBody .el-lh.bk{padding-left:8px}
+#shBody .el-lay>section{touch-action:pan-y}#shBody .el-lh{touch-action:none;flex:none;display:flex;align-items:center;gap:2px;min-height:60px;padding:12px 8px 0 18px}#shBody .el-lh.bk{padding-left:8px}
 #shBody .el-lh h2{flex:1;min-width:0;margin:0;overflow:hidden;color:var(--pro-strong);font-size:18px;font-weight:740;letter-spacing:-.02em;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
 #shBody .el-lh h2 small{display:block;color:var(--pro-muted);font-size:12.5px;font-weight:500;letter-spacing:0}
 #shBody .el-lb{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 14px calc(16px + env(safe-area-inset-bottom,0px));scrollbar-width:thin}
@@ -16729,20 +16734,23 @@ body.light #shBody .el-snack{background:#111827;color:#fff}
 #shBody .el-btn{display:flex}#shBody .el button.el-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;padding:0 16px;border-radius:14px;background:var(--pro-surface-2);color:var(--pro-strong);font-size:14.5px;font-weight:680;text-align:center}
 #shBody .el button.el-btn:active{background:var(--pro-surface-3)}
 #shBody .el button.el-btn.main{background:var(--pro-brand);color:#04160c}body.light #shBody .el button.el-btn.main{background:#0b7f43;color:#fff}
+body.light #shBody .el button.el-btn:not(.main){background:var(--pro-surface);box-shadow:inset 0 0 0 1px var(--pro-line-2)}body.light #shBody .el button.el-btn:not(.main):active{background:#eef1f5}
 #shBody .el button.el-btn.sm{min-height:40px;padding:0 14px;border-radius:12px;font-size:13.5px}
 #shBody .el button.el-btn[disabled]{opacity:.5}
 #shBody .el-seg{display:flex;gap:4px;margin:0;padding:4px;border-radius:14px;background:var(--pro-surface-2)}
 #shBody .el .el-seg button{flex:1;min-width:0;min-height:40px;padding:0 8px;border-radius:11px;color:var(--pro-muted);font-size:13.5px;font-weight:650;text-align:center}
 #shBody .el .el-seg button[aria-pressed=true]{background:var(--pro-surface);color:var(--pro-strong);box-shadow:0 1px 4px rgba(0,0,0,.22)}body:not(.light) #shBody .el .el-seg button[aria-pressed=true]{background:var(--pro-surface-3)}
-body.light #shBody .el .el-seg button{color:#4b5563}body.light #shBody .el .el-seg button[aria-pressed=true]{color:var(--pro-strong)}
+body.light #shBody .el-seg{background:#e4e8ee}body.light #shBody .el .el-seg button{color:#4b5563}body.light #shBody .el .el-seg button[aria-pressed=true]{color:var(--pro-strong)}
 /* oyuncu menüsü */
-#shBody .el-who{display:flex;align-items:center;gap:14px;padding:4px 4px 14px;--f:66px}
+#shBody .el button.el-cl{position:absolute;right:8px;top:12px;z-index:1}#shBody .el-lb.el-up{padding-top:26px}
+#shBody .el-who{display:flex;align-items:center;gap:14px;padding:2px 42px 16px 4px;--f:68px}
+#shBody .el-who small{display:block;margin:0 0 2px;color:var(--pro-muted);font-size:12.5px;font-weight:600;line-height:1.3}
 #shBody .el-who>div{flex:1;min-width:0}
 #shBody .el-who .el-face{box-shadow:0 0 0 2.5px var(--kr)}
 #shBody .el-who h2{margin:0;color:var(--pro-strong);font-size:20px;font-weight:750;letter-spacing:-.025em;line-height:1.2;overflow-wrap:anywhere}
-#shBody .el-who p{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;margin:5px 0 0;color:var(--pro-text-2);font-size:13px;line-height:1.35}
-#shBody .el-who p>*{display:inline-flex;align-items:center;gap:5px}
-#shBody .el-who p>*+*:before{content:"";flex:none;width:3px;height:3px;margin-right:2px;border-radius:50%;background:var(--pro-muted-2)}
+#shBody .el-who p{display:flex;flex-wrap:wrap;align-items:center;gap:3px 0;margin:5px 0 0 -14px;clip-path:inset(0 0 0 13px);color:var(--pro-text-2);font-size:13px;line-height:1.35}
+#shBody .el-who p>*{position:relative;display:inline-flex;align-items:center;gap:5px;padding-left:14px}
+#shBody .el-who p>*:before{content:"";position:absolute;left:5px;top:50%;width:3px;height:3px;margin-top:-1px;border-radius:50%;background:var(--pro-muted-2)}
 #shBody .el-num{display:flex;align-items:center;gap:6px;min-height:56px;margin:0 0 10px;padding:0 6px 0 14px;border-radius:16px;background:var(--pro-surface)}
 #shBody .el-num span{flex:1;min-width:0;font-size:14.5px;font-weight:620}
 #shBody .el .el-num button{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--pro-surface-2)}
@@ -16770,7 +16778,7 @@ body.light #shBody .el .el-seg button{color:#4b5563}body.light #shBody .el .el-s
 #shBody .el button.el-r{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 16px;--f:46px;content-visibility:auto;contain-intrinsic-size:auto 64px}
 #shBody .el button.el-r:active{background:var(--pro-surface)}
 #shBody .el-r .el-face{box-shadow:none;background:var(--pro-surface-3)}
-#shBody .el-r .el-man{opacity:.9}
+#shBody .el-r .el-ph{background:none}body.light #shBody .el-r .el-face{background:#e7ebf0}
 #shBody .el-rt{min-width:0}#shBody .el-rt b{display:block;overflow:hidden;color:var(--pro-strong);font-size:15px;font-weight:660;letter-spacing:-.012em;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
 #shBody .el-rt small{display:flex;align-items:center;gap:6px;min-width:0;margin-top:2px;color:var(--pro-muted);font-size:12.5px;line-height:1.3}
 #shBody .el-rt small span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shBody .el-rt small .n{flex:none;overflow:visible}
@@ -16778,6 +16786,7 @@ body.light #shBody .el .el-seg button{color:#4b5563}body.light #shBody .el .el-s
 #shBody .el-rt .el-cr{width:16px;height:16px}
 #shBody .el-rr{display:flex;align-items:center;gap:8px}
 #shBody .el-rr i{min-width:38px;padding:4px 6px;border-radius:8px;background:var(--pro-surface-2);color:var(--pro-text-2);font-size:11.5px;font-weight:720;font-style:normal;text-align:center}
+body.light #shBody .el-rr i{background:#e7ebf0}
 #shBody .el-r.has .el-rt b{color:var(--pro-text-2)}#shBody .el-rr i.in{background:var(--pro-brand-soft);color:var(--pro-strong)}
 #shBody .el-msg{padding:34px 24px;color:var(--pro-muted);font-size:14px;line-height:1.5;text-align:center}#shBody .el-msg b{display:block;margin-bottom:4px;color:var(--pro-strong);font-size:16px;font-weight:700}
 #shBody .el .el-msg button{margin:14px auto 0}
@@ -16789,7 +16798,8 @@ body.light #shBody .el .el-seg button{color:#4b5563}body.light #shBody .el .el-s
 #shBody .el-o>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shBody .el-o small{display:block;overflow:hidden;color:var(--pro-muted);font-size:12.5px;font-weight:500;text-overflow:ellipsis}
 #shBody .el-o .pc{flex:none;display:grid;place-items:center;width:32px;height:32px}#shBody .el-o .pc img{max-width:30px;max-height:30px}#shBody .el-o .pc .el-fl{width:30px;height:21px}
 #shBody .el-o .pc i{font-size:11.5px;font-style:normal;font-weight:750;color:var(--pro-text-2)}
-body.light #shBody .el-o .pc .dk{padding:3px;border-radius:7px;background:#1f2937}
+#shBody .el .el-lgo{display:block;box-sizing:border-box;width:32px;height:32px;max-width:none;max-height:none;padding:4px;border-radius:9px;background:#fff;object-fit:contain;box-shadow:inset 0 0 0 1px rgba(16,24,40,.08)}
+#shBody .el button.el-rn{justify-content:flex-start;padding-left:12px;min-height:54px;font-weight:640}#shBody .el-rn .pc{width:34px;height:34px}#shBody .el-rn .el-fl{width:30px;height:21px}#shBody .el-rn>span+span{flex:1;min-width:0;text-align:left}#shBody .el-rn>svg{color:var(--pro-muted)}#shBody .el button.el-rn.busy{opacity:1;box-shadow:inset 0 0 0 2px var(--pro-brand)}#shBody .el-rn.busy>svg{animation:elspin .8s linear infinite;color:var(--pro-brand)}
 /* diziliş */
 #shBody .el-forms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 #shBody .el button.el-f{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;padding:8px 8px 9px;border-radius:16px;background:var(--pro-surface);box-shadow:inset 0 0 0 1px var(--pro-line);text-align:center}
@@ -16815,19 +16825,19 @@ body.light #shBody .el-mini{background:linear-gradient(180deg,#2a8258,#217049)}
 #shBody .el-to b{display:block;overflow:hidden;color:var(--pro-strong);font-size:15.5px;font-weight:700;letter-spacing:-.015em;text-overflow:ellipsis;white-space:nowrap}#shBody .el-to small{display:block;margin-top:2px;color:var(--pro-muted);font-size:12.5px;line-height:1.35;font-variant-numeric:tabular-nums}
 #shBody .el .el-tm .el-ib{width:42px;color:var(--pro-muted)}#shBody .el-tm .el-ib:last-child{margin-right:6px}#shBody .el-tm .el-ib svg{width:20px;height:20px}
 /* hazır kadro */
-#shBody .el-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-#shBody .el button.el-t{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:96px;padding:10px 4px 9px;border-radius:16px;background:var(--pro-surface);color:var(--pro-text);font-size:12px;font-weight:600;line-height:1.22;text-align:center}
+#shBody .el-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#shBody .el button.el-t{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:96px;padding:10px 2px 9px;border-radius:16px;background:var(--pro-surface);color:var(--pro-text);font-size:11.5px;font-weight:600;line-height:1.24;letter-spacing:-.01em;text-align:center}
 #shBody .el button.el-t:active{background:var(--pro-surface-2)}#shBody .el button.el-t[disabled]{opacity:.45}#shBody .el button.el-t.busy{opacity:1;box-shadow:inset 0 0 0 2px var(--pro-brand)}
-#shBody .el-t .el-cr{width:38px;height:38px}#shBody .el-t .el-fl{width:42px;height:29px;margin:4px 0;border-radius:5px}
+#shBody .el-t .pc{width:46px;height:38px}#shBody .el-t .el-cr{width:38px;height:38px}#shBody .el-t .el-fl{width:42px;height:29px;margin:4px 0;border-radius:5px}
 #shBody .el-t span{display:-webkit-box;max-width:100%;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
-#shBody .el-t .ini{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--pro-surface-3);color:var(--pro-text-2);font-size:13px;font-weight:750}
 #shBody .el-note{margin:10px 2px 12px;color:var(--pro-muted);font-size:13px;line-height:1.45}
 #shBody .el-rnd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 /* paylaşım */
-#shBody .el-pv{position:relative;display:grid;place-items:center;height:min(46vh,430px);margin:0 0 12px;border-radius:18px;background:var(--pro-surface-2);overflow:hidden}
+#shBody .el-pv{position:relative;display:flex;align-items:center;justify-content:center;height:min(48vh,460px);margin:0 0 12px;border-radius:18px;background:var(--pro-surface-2);overflow:hidden}
+#shBody .el .el-pv button{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:18px;color:#fff}body.light #shBody .el-pv{background:#e4e8ee}
 #shBody .el-pv img{display:block;max-width:100%;max-height:100%;padding:10px;box-sizing:border-box;object-fit:contain;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))}
-#shBody .el .el-pv button{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:rgba(4,18,12,.72);color:#fff}
-#shBody .el-opts{display:grid;gap:8px;margin:0 0 12px}
+#shBody .el-pv i{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:rgba(8,13,20,.78)}#shBody .el-pv i svg{width:19px;height:19px}
+#shBody .el-opts{display:grid;gap:8px;margin:0 0 12px}#shBody .el-opts.el-two{grid-template-columns:repeat(2,minmax(0,1fr))}#shBody .el .el-two .el-seg button{padding:0 3px;font-size:13px}
 #shBody .el-go{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#shBody .el-go .main{grid-column:1/-1}
 #shBody .el-link{width:100%;height:44px;margin:10px 0 0;padding:0 12px;border:1px solid var(--pro-line-2);border-radius:12px;background:var(--pro-surface);color:var(--pro-text-2);font-size:13px}
 #shBody .el-spin{width:26px;height:26px;border-radius:50%;border:3px solid var(--pro-surface-3);border-top-color:var(--pro-brand);animation:elspin .8s linear infinite}@keyframes elspin{to{transform:rotate(1turn)}}
@@ -16836,7 +16846,7 @@ body.light #shBody .el-mini{background:linear-gradient(180deg,#2a8258,#217049)}
 #shBody .el .el-full button{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top,0px));display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:rgba(0,0,0,.6);color:#fff}
 @media(min-width:560px){#shBody .el-forms,#shBody .el-pats{grid-template-columns:repeat(4,minmax(0,1fr))}#shBody .el-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(min-width:720px){#shBody .el-lay{align-items:center}#shBody .el-lay>section,#shBody .el-lay>section.tall{max-width:560px;border-radius:24px}#shBody .el-lay>section.tall{height:min(86vh,860px)}#shBody .el-lay>section:before{content:none}}
-@media(max-width:340px){#shBody .el-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}#shBody .el button.el-ib{width:40px}#shBody .el-lines span{width:72px}}
+@media(max-width:340px){#shBody .el-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}#shBody .el button.el-ib{width:40px}#shBody .el-lines>div>span{width:72px}}
 @media(prefers-reduced-motion:reduce){#shBody .el *,#shBody .el-lay.in{animation:none!important;transition:none!important}}
 </style>
 <script id="sk-eleven-js">
@@ -16894,7 +16904,7 @@ const keeperKit=k=>{const c=['#f7b52c','#17b3c7','#e4572e','#2f3b46','#d9dee4'],
 const ring=k=>{const g='#1d6546',c=far(k[0],g)>85?k[0]:far(k[1],g)>85?k[1]:'#ffffff';return luLight(c)<.17?luMix(c,'#ffffff',.34):c};
 function tones(k){const a=k[0],l=luLight(a);return {k1:a,k2:k[1]===a?luMix(a,l>.6?'#26323a':'#ffffff',.28):k[1],kn:ink(a),kt:l>.75?luMix(a,'#8ea1af',.5):luMix(a,'#ffffff',.62),kb:l>.75?luMix(a,'#3b4954',.62):l<.2?luMix(a,'#ffffff',.24):luMix(a,'#0b1410',.3),kr:ring(k)}}
 const vars=(k,g)=>{const t=tones(k);return Object.entries(t).map(([a,v])=>'--'+(g?'g':'')+a+':'+v).join(';')};
-function kitSVG(k,no){const [a,b,s]=k,e=ink(a);return '<svg class="el-ks" viewBox="0 0 100 92" aria-hidden="true"><path d="'+TORSO+'" fill="'+a+'"/><path d="'+PATS[s]+'" fill="'+b+'" clip-path="url(#elTorso)"/><path d="'+COLLAR+'" fill="'+b+'"/><path d="'+FOLD+'" fill="rgba(0,0,0,.13)"/><path d="'+TORSO+'" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.100"/>'+(no?'<text x="50" y="'+(s===6?66:63)+'" text-anchor="middle" font-size="'+(String(no).length>1?36:38)+'" font-weight="800" letter-spacing="-1.500" fill="'+e+'" stroke="'+(s?a:'none')+'" stroke-width="5" stroke-linejoin="round" paint-order="stroke">'+esc(no)+'</text>':'')+'</svg>'}
+function kitSVG(k,no){const [a,b,s]=k,e=ink(a);return '<svg class="el-ks" viewBox="0 0 100 92" aria-hidden="true"><path d="'+TORSO+'" fill="'+a+'"/><path d="'+PATS[s]+'" fill="'+b+'" clip-path="url(#elTorso)"/><path d="'+COLLAR+'" fill="'+b+'"/><path d="'+FOLD+'" fill="rgba(0,0,0,.13)"/><path d="'+TORSO+'" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.100"/>'+(no?'<text x="50" y="'+(s===6?66:63)+'" text-anchor="middle" font-size="'+(String(no).length>1?36:38)+'" font-weight="800" letter-spacing="-.400" fill="'+e+'" stroke="'+(s?a:'none')+'" stroke-width="5" stroke-linejoin="round" paint-order="stroke">'+esc(no)+'</text>':'')+'</svg>'}
 
 // ---------- Takım kaydı: cihazda küçük yer tutar, okunurken baştan sona denetlenir ----------
 const txt=(v,n)=>typeof v==='string'||typeof v==='number'?Array.from(String(v).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\ufeff]/g,' ').replace(/\s+/g,' ').trim()).slice(0,n).join(''):'';
@@ -16916,7 +16926,7 @@ function cleanM(m,f){const o={};if(m&&typeof m==='object')for(const [k,v] of Obj
 function cleanT(t){
   if(!t||typeof t!=='object')return null;const f=FORMS[t.f]?t.f:'4-3-3',all=[],one=p=>{const c=cleanP(p);if(!c||all.some(x=>same(x,c)))return null;if(c.k&&all.some(x=>x.k))delete c.k;all.push(c);return c},X=Array.isArray(t.x)?t.x:[];
   const x=Array.from({length:11},(_,i)=>one(X[i])),s=(Array.isArray(t.s)?t.s:[]).slice(0,40).map(one).filter(Boolean).slice(0,MAX_SUBS),c=cleanP(t.c);
-  return {id:/^t[a-z0-9]{4,24}$/.test(t.id)?t.id:newId(),n:txt(t.n,28)||L('İlk 11’im','My XI'),f,k:cleanK(t.k),w:t.w==='s'?'s':'p',x,s,c:c?{n:c.n,...(c.h?{h:c.h}:{}),...(c.w?{w:c.w}:{}),...(c.t?{t:c.t}:{}),...(c.c?{c:c.c}:{})}:null,m:cleanM(t.m,f),at:Number(t.at)>0?Number(t.at):0};
+  return {id:/^t[a-z0-9]{4,24}$/.test(t.id)?t.id:newId(),n:txt(t.n,28)||L('İlk 11’im','My XI'),f,k:cleanK(t.k),w:t.w==='s'?'s':'p',x,s,c:c?{n:c.n,...(c.h?{h:c.h}:{}),...(c.w?{w:c.w}:{}),...(c.t?{t:c.t}:{}),...(c.c?{c:c.c}:{})}:null,m:cleanM(t.m,f),at:Number(t.at)>0?Number(t.at):0,...(t.r===1?{r:1}:{})};
 }
 const newId=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const blank=n=>({id:newId(),n:n||L('İlk 11’im','My XI'),f:'4-3-3',k:['#d4202e','#ffffff',5],w:'p',x:Array(11).fill(null),s:[],c:null,m:{},at:0});
@@ -16935,9 +16945,16 @@ addEventListener('pagehide',flush);document.addEventListener('visibilitychange',
 // Her değişiklik geri alınabilir ve kendiliğinden kaydedilir; boş taslak, ilk oyuncuya kadar listeye girmez.
 function remember(){const was=JSON.stringify(T),inList=stored(),link=T.link;U.undo.push(()=>{const t=JSON.parse(was),i=S.list.findIndex(x=>x.id===t.id);if(link)t.link=1;if(inList){if(i<0)S.list.unshift(t);else S.list[i]=t}else if(i>=0)S.list.splice(i,1);T=t});if(U.undo.length>40)U.undo.shift()}
 function change(fn,note){
-  remember();fn();delete T.link;T.at=Date.now();if(!stored()&&(size(T)||T.s.length||T.c)){if(S.list.length<MAX_TEAMS)S.list.unshift(T);else snack(L('En çok '+MAX_TEAMS+' takım saklanır. Bu takım kaydedilmedi.','You can keep up to '+MAX_TEAMS+' teams. This one is not saved.'))}
+  remember();fn();delete T.link;delete T.r;T.at=Date.now();if(!stored()&&(size(T)||T.s.length||T.c)){if(S.list.length<MAX_TEAMS)S.list.unshift(T);else snack(L('En çok '+MAX_TEAMS+' takım saklanır. Bu takım kaydedilmedi.','You can keep up to '+MAX_TEAMS+' teams. This one is not saved.'))}
   save();paint();if(note)snack(note,true);
 }
+// Hazır ya da rastgele kadro, elle kurulmuş takımın üzerine yazılmaz; ayrı bir takım olarak listeye girer (r: kadro yüklendiğinden beri değişmedi).
+function fresh(fn,note){
+  if(!stored()||!size(T)||T.r||S.list.length>=MAX_TEAMS){change(fn,note);T.r=1;save();return}
+  const old=T;T=blank();T.w=old.w;T.k=[...old.k];fn();T.at=Date.now();T.r=1;S.list.unshift(T);const id=T.id;
+  U.undo.push(()=>{const i=S.list.findIndex(x=>x.id===id);if(i>=0)S.list.splice(i,1);T=S.list.find(x=>x.id===old.id)||old});save();paint();snack(note,true);
+}
+const AUTO=/^(İlk 11’im|My XI|Takım \d+|Team \d+)$/,named=n=>{if(T.r||AUTO.test(T.n))T.n=txt(n,28)};
 function undo(){const f=U.undo.pop();if(!f)return;f();U.swap='';save();hideSnack();paint();if(U.st.length)paintLay()}
 
 // ---------- Yerler: 'x3' sahadaki dördüncü yer, 's0' ilk yedek ----------
@@ -16966,9 +16983,10 @@ const age=b=>{if(!b)return null;const [y,m,d]=b.split('-').map(Number),n=new Dat
 const dec=(v,n=1)=>v.toLocaleString(currentLang()==='en'?'en-GB':'tr-TR',{minimumFractionDigits:n,maximumFractionDigits:n});
 const land=a=>currentLang()==='en'&&a?enLand(a)||a:a||'',club=p=>p.t?trTeam(p.t):'';
 // Sahadaki kısa ad: soyadı. "Júnior", "Filho" gibi ekler ad sayılmaz; aynı soyadı iki oyuncuda varsa baş harf eklenir.
-const short=n=>{const t=trPlayerName(n),w=t.split(' ');return w.length>1&&/^(j[uú]nior|jr\.?|filho|neto|sobrinho|ii|iii)$/i.test(w[w.length-1])?w.length>2?w.slice(1).join(' '):w[0]:surname(t)};
+// Türk oyuncularda soyadı son sözcüktür (Barış Alper Yılmaz → Yılmaz).
+const short=(n,a)=>{const t=trPlayerName(n),w=t.split(' ');if(a==='Türkiye'&&w.length>2)return w[w.length-1];return w.length>1&&/^(j[uú]nior|jr\.?|filho|neto|sobrinho|ii|iii)$/i.test(w[w.length-1])?w.length>2?w.slice(1).join(' '):w[0]:surname(t)};
 function label(p,list,room,px){
-  const s=short(p.n),twin=list.some(x=>x&&x!==p&&short(x.n)===s),full=twin&&s!==p.n?Array.from(trPlayerName(p.n))[0]+'. '+s:s,w=t=>matchEventTextWidth(t,'650 '+px+'px')+14;
+  const s=short(p.n,p.a),twin=list.some(x=>x&&x!==p&&short(x.n,x.a)===s),full=twin&&s!==p.n?Array.from(trPlayerName(p.n))[0]+'. '+s:s,w=t=>matchEventTextWidth(t,'650 '+px+'px')+14;
   if(w(full)<=room)return full;if(w(s)<=room)return s;const last=s.split(' ').pop();return last.length>3?last:s;
 }
 
@@ -16995,7 +17013,7 @@ function render(){
   if(!cur||cur.kind!=='eleven')return;load();
   $('#shTitle').textContent=L('11 Oluştur','Build an XI');const b=$('#shBody');b.dataset.pg='';
   b.innerHTML='<div class="el"><svg class="el-defs" aria-hidden="true"><clipPath id="elTorso"><path d="'+TORSO+'"/></clipPath></svg><div class="el-in"><div class="el-top"><button type="button" class="el-kb" data-el="kit"></button><label class="el-id"><input class="el-name" id="elName" type="text" maxlength="28" autocomplete="off" spellcheck="false" enterkeyhint="done" translate="no"><span class="el-meta"></span></label><button type="button" class="el-ib" data-el="undo">'+IC.undo+'</button><button type="button" class="el-ib" data-el="teams"></button></div><div class="el-bar"></div><div class="el-field" role="group">'+GRASS+'<div class="el-nodes"></div><div class="el-over"></div></div><div class="el-more"></div></div><div class="el-dock"><div></div></div></div>';
-  root=b.firstElementChild;root.addEventListener('pointerdown',grab);root.addEventListener('load',shown,true);root.addEventListener('error',broken,true);
+  root=b.firstElementChild;root.addEventListener('pointerdown',grab);root.addEventListener('pointerdown',pullLay);root.addEventListener('load',shown,true);root.addEventListener('error',broken,true);
   U.snack=null;paint(true);paintLay(true);if(!SX)sxBook().then(()=>{if(live()){if(!size(T))paintMore();if(U.st.length)paintLay()}});
 }
 function shown(e){const t=e.target;if(t.classList.contains('el-ph')){SEEN.add(t.getAttribute('src'));t.classList.add('on')}}
@@ -17005,7 +17023,7 @@ function paint(first){
   q$('.el-kb').innerHTML=kitSVG(T.k,'');q$('.el-kb').setAttribute('aria-label',L('Formayı değiştir','Change the kit'));
   const n=q$('.el-name');n.setAttribute('aria-label',L('Takım adı','Team name'));if(document.activeElement!==n)n.value=T.n;
   const A=T.x.filter(Boolean).map(p=>age(p.b)).filter(Boolean);
-  q$('.el-meta').innerHTML='<b>'+esc(T.f)+'</b><i></i><b>'+size(T)+'/11</b>'+(A.length?'<i></i><span>'+L('Yaş ort.','Avg. age')+' <b>'+dec(A.reduce((a,b)=>a+b,0)/A.length)+'</b></span>':'');
+  q$('.el-meta').innerHTML='<b>'+esc(T.f)+'</b><span><i></i><b>'+size(T)+'/11</b></span>'+(A.length?'<span><i></i>'+L('Yaş ort.','Avg. age')+' <b>'+dec(A.reduce((a,b)=>a+b,0)/A.length)+'</b></span>':'');
   const u=q$('[data-el=undo]');u.disabled=!U.undo.length;u.setAttribute('aria-label',L('Son değişikliği geri al','Undo the last change'));
   const t=q$('[data-el=teams]');t.innerHTML=IC.teams+(S.list.length>1?'<u>'+S.list.length+'</u>':'');t.setAttribute('aria-label',L('Takımlarım','My teams'));
   q$('.el-bar').innerHTML=T.link?'<div class="el-from"><span>'+L('Bu takım seninle paylaşıldı.','This team was shared with you.')+'</span><button type="button" class="el-btn main sm" data-el="keep">'+L('Takımlarıma ekle','Add to my teams')+'</button></div>':'';
@@ -17027,8 +17045,8 @@ function paintField(first){
     else if(fresh&&p)n.animate([{opacity:0,transform:'translate(-50%,-50%) scale(.6)'},{opacity:1,transform:'translate(-50%,-50%) scale(1)'}],{duration:280,easing:'cubic-bezier(.2,.9,.3,1.35)'});
   });
   for(const [k,n] of have)if(!use.has(k))n.remove();
-  q$('.el-over').innerHTML=U.swap?'<div class="el-hint" role="status"><span>'+(U.swap[0]==='s'?L('Sahada oynayacağı yere dokun','Tap the spot to play in'):L('Yeni yerine dokun','Tap the new spot'))+'</span><button type="button" data-el="noswap">'+L('Vazgeç','Cancel')+'</button></div>'
-    :'<div class="el-view" role="group" aria-label="'+L('Görünüm','View')+'"><button type="button" data-el="view" data-v="p" aria-pressed="'+(T.w!=='s')+'" aria-label="'+L('Fotoğrafla göster','Show photos')+'">'+IC.face+'</button><button type="button" data-el="view" data-v="s" aria-pressed="'+(T.w==='s')+'" aria-label="'+L('Formayla göster','Show shirts')+'">'+IC.kit+'</button></div>'+(Object.keys(T.m).length?'<button type="button" class="el-fix" data-el="fix">'+L('Yerleri sıfırla','Reset positions')+'</button>':'');
+  let hint=q$('.el-hint');if(hint)hint.remove();if(U.swap){hint=document.createElement('div');hint.className='el-hint';hint.setAttribute('role','status');hint.innerHTML='<span>'+(U.swap[0]==='s'?L('Oynayacağı yere dokun','Tap the spot to play in'):L('Yeni yerine dokun','Tap the new spot'))+'</span><button type="button" data-el="noswap">'+L('Vazgeç','Cancel')+'</button>';q$('.el-top').appendChild(hint)}
+  q$('.el-over').innerHTML=U.swap?'':'<div class="el-view" role="group" aria-label="'+L('Görünüm','View')+'"><button type="button" data-el="view" data-v="p" aria-pressed="'+(T.w!=='s')+'" aria-label="'+L('Fotoğrafla göster','Show photos')+'">'+IC.face+'</button><button type="button" data-el="view" data-v="s" aria-pressed="'+(T.w==='s')+'" aria-label="'+L('Formayla göster','Show shirts')+'">'+IC.kit+'</button></div>'+(Object.keys(T.m).length?'<button type="button" class="el-fix" data-el="fix">'+L('Yerleri sıfırla','Reset positions')+'</button>':'');
 }
 const benchHTML=()=>'<section class="el-card"><div class="el-hd"><h3>'+L('Yedekler ve teknik direktör','Bench and coach')+'</h3><small>'+T.s.length+'/'+MAX_SUBS+'</small></div><div class="el-row">'
   +'<button type="button" class="el-b'+(T.c?' on':'')+'" data-el="coach" aria-label="'+esc(L('Teknik direktör','Coach')+': '+(T.c?trPlayerName(T.c.n):L('seç','choose')))+'"><span class="el-pic">'+(T.c?face(T.c):'<span class="el-plus">'+IC.user+'</span>')+'</span><span class="el-nm"'+(T.c?' translate="no"':'')+'>'+(T.c?esc(short(T.c.n)):L('Hoca','Coach'))+'</span></button><i class="el-sep" aria-hidden="true"></i>'
@@ -17036,7 +17054,7 @@ const benchHTML=()=>'<section class="el-card"><div class="el-hd"><h3>'+L('Yedekl
   +(T.s.length<MAX_SUBS?'<button type="button" class="el-b" data-el="bench"><span class="el-pic"><span class="el-plus">'+IC.plus+'</span></span><span class="el-nm">'+L('Ekle','Add')+'</span></button>':'')+'</div></section>';
 const groupBy=(l,f)=>{const m=new Map();for(const p of l){const [k,v]=f(p);if(k)m.has(k)?m.get(k).n++:m.set(k,{...v,n:1})}return [...m.values()].sort((a,b)=>b.n-a.n)};
 function factsHTML(){
-  const P=T.x.filter(Boolean),A=P.map(p=>[age(p.b),p]).filter(x=>x[0]),N=groupBy(P,p=>[p.a,{a:p.a}]),C=groupBy(P,p=>[p.t,{t:p.t,l:p.l}]),H=P.map(p=>p.g).filter(Boolean),last=[...A].sort((a,b)=>a[1].b<b[1].b?1:-1),nm=x=>'<span class="nmx" translate="no">'+esc(short(x[1].n))+'</span> '+x[0];
+  const P=T.x.filter(Boolean),A=P.map(p=>[age(p.b),p]).filter(x=>x[0]),N=groupBy(P,p=>[p.a,{a:p.a}]),C=groupBy(P,p=>[p.t,{t:p.t,l:p.l}]),H=P.map(p=>p.g).filter(Boolean),last=[...A].sort((a,b)=>a[1].b<b[1].b?1:-1),nm=x=>'<span class="nmx" translate="no">'+esc(short(x[1].n,x[1].a))+'</span> '+x[0];
   const list=(l,pic,name)=>l.slice(0,8).map(x=>'<em title="'+esc(name(x))+'">'+(pic(x)||'<span translate="no">'+esc(name(x))+'</span>')+x.n+'</em>').join('');
   return '<section class="el-card"><div class="el-hd"><h3>'+L('Takım özeti','Team summary')+'</h3></div><div class="el-facts"><div><b>'+(A.length?dec(A.reduce((a,b)=>a+b[0],0)/A.length):'–')+'</b><small>'+L('Yaş ortalaması','Average age')+'</small></div><div><b>'+(N.length||'–')+'</b><small>'+(N.length===1?L('Ülke','Country'):L('Ülke','Countries'))+'</small></div><div><b>'+(H.length===P.length?dec(H.reduce((a,b)=>a+b,0)/H.length/100,2)+' m':C.length||'–')+'</b><small>'+(H.length===P.length?L('Boy ortalaması','Average height'):C.length===1?L('Kulüp','Club'):L('Kulüp','Clubs'))+'</small></div></div><div class="el-lines">'
     +(A.length>1?'<div><span>'+L('En genç','Youngest')+'</span><p>'+nm(last[0])+'</p></div><div><span>'+L('En yaşlı','Oldest')+'</span><p>'+nm(last[last.length-1])+'</p></div>':'')+(N.length?'<div><span>'+L('Ülkeler','Countries')+'</span><p>'+list(N,x=>flag(x.a),x=>land(x.a))+'</p></div>':'')+(C.length?'<div><span>'+L('Kulüpler','Clubs')+'</span><p>'+list(C,x=>crest(x.l),x=>trTeam(x.t))+'</p></div>':'')+'</div></section>';
@@ -17085,8 +17103,8 @@ const teamSearch=(l,q)=>{const f=sxFold(q);if(!f)return l.map(x=>x[2]);let r=sxP
 const lname=c=>{const n=pgLeague(c);return currentLang()==='en'?enLeague(n)||n:n};
 
 // ---------- Oyuncu seçme penceresi ----------
-const rowHTML=(p,l)=>{const at=whereIs(p),a=age(p.b),en=currentLang()==='en',S1=p.p?rS(p.p):'';return '<button type="button" class="el-r'+(at?' has':'')+'" data-el="take" data-p="'+esc(pk(p))+'">'+face(p,1)+'<span class="el-rt"><b translate="no">'+esc(trPlayerName(p.n))+'</b><small>'+(p.l?crest(p.l,1):'')+(p.t?'<span translate="no">'+esc(club(p))+'</span>':p.a?'<span>'+esc(land(p.a))+'</span>':'')+(a?'<span class="n">'+a+(en?' yrs':' yaş')+'</span>':'')+'</small></span><span class="el-rr">'+flag(p.a,1)+(at?'<i class="in">'+(at[0]==='x'?L('Sahada','Playing'):L('Yedek','Bench'))+'</i>':S1?'<i translate="no">'+S1+'</i>':'')+'</span></button>'};
-const coachRow=p=>'<button type="button" class="el-r'+(T.c&&T.c.n===p.n?' has':'')+'" data-el="take" data-p="'+esc(pk(p))+'">'+face(p,1)+'<span class="el-rt"><b translate="no">'+esc(trPlayerName(p.n))+'</b><small>'+(p.t?'<span translate="no">'+esc(club(p))+'</span>':'')+'</small></span><span class="el-rr"></span></button>';
+const rowHTML=(p,l)=>{const at=whereIs(p),a=age(p.b),en=currentLang()==='en',S1=p.p?rS(p.p):'';return '<button type="button" class="el-r'+(at?' has':'')+'" data-el="take" data-p="'+esc(pk(p))+'"><span class="el-pic">'+face(p,1)+'</span><span class="el-rt"><b translate="no">'+esc(trPlayerName(p.n))+'</b><small>'+(p.l?crest(p.l,1):'')+(p.t?'<span translate="no">'+esc(club(p))+'</span>':p.a?'<span>'+esc(land(p.a))+'</span>':'')+(a?'<span class="n">'+a+(en?' yrs':' yaş')+'</span>':'')+'</small></span><span class="el-rr">'+flag(p.a,1)+(at?'<i class="in">'+(at[0]==='x'?L('Sahada','Playing'):L('Yedek','Bench'))+'</i>':S1?'<i translate="no">'+S1+'</i>':'')+'</span></button>'};
+const coachRow=p=>'<button type="button" class="el-r'+(T.c&&T.c.n===p.n?' has':'')+'" data-el="take" data-p="'+esc(pk(p))+'"><span class="el-pic">'+face(p,1)+'</span><span class="el-rt"><b translate="no">'+esc(trPlayerName(p.n))+'</b><small>'+(p.t?'<span translate="no">'+esc(club(p))+'</span>':'')+'</small></span><span class="el-rr"></span></button>';
 const WAIT='<div class="el-sk" aria-hidden="true">'+'<i></i>'.repeat(7)+'</div>',msg=(t,s,b)=>'<div class="el-msg" role="status"><b>'+t+'</b>'+s+(b||'')+'</div>';
 const RETRY=()=>'<button type="button" class="el-btn sm" data-el="again">'+L('Yeniden dene','Try again')+'</button>';
 function poolPath(l){if(l.to==='c')return '/eleven?kind=coach';const q=[];if(l.pos)q.push('pos='+(TAKES[l.pos]||l.pos));if(l.team)q.push(l.team.nation?'land='+encodeURIComponent(l.team.name):'code='+l.team.code+'&team='+encodeURIComponent(l.team.id||l.team.name));else if(l.code)q.push('code='+l.code);if(l.all)q.push('n=120');return '/eleven?'+q.join('&')}
@@ -17099,8 +17117,8 @@ const passes=(p,l)=>(!l.pos||l.auto||(TAKES[l.pos]||l.pos).split(',').includes(p
 const favs=()=>readPlayerFavorites().filter(x=>x.role!=='coach').slice(0,30).map(fromRow).filter(Boolean).map(p=>{const o=ALL.get(pk(p));return o||p});
 function pickRows(l){
   const near=x=>l.pos&&l.auto?fit(x.p,l.pos):0,uniq=x=>{const out=[];for(const p of x)if(p&&!out.some(o=>same(o,p)))out.push(p);return out};
-  if(l.q){const w=words(l.q),own=uniq([...(l.hits||[]),...(l.hits&&!l.hits.length?[]:[...S.rec,...favs(),...ALL.values()].filter(p=>hit(p,w)))]).filter(p=>passes(p,l));
-    return [{t:'',l:own.slice(0,40)}]}
+  if(l.q){const w=words(l.q),own=uniq([...(l.hits||[]),...(l.hits&&!l.hits.length?[]:[...S.rec,...favs(),...ALL.values()].filter(p=>hit(p,w)))]),inn=own.filter(p=>passes(p,l));
+    return [{t:'',l:inn.slice(0,40)},{t:L('Süzgecin dışındaki sonuçlar','Results outside your filters'),l:own.filter(p=>!inn.includes(p)).slice(0,20)}]}
   const rows=uniq(l.rows||[]);if(!l.auto||l.code||l.team)return [{t:'',l:rows}];
   const mine=uniq(favs()).sort((a,b)=>near(a)-near(b)).slice(0,6),rec=uniq(S.rec).filter(p=>!mine.some(x=>same(x,p))&&(!l.pos||near(p)<3)).slice(0,6);
   return [{t:L('Favori oyuncuların','Your favourite players'),l:mine},{t:L('Son seçtiklerin','Recently chosen'),l:rec},{t:l.pos?L('Öne çıkanlar: ','Top picks: ')+rN(l.pos).toLocaleLowerCase(currentLang()==='en'?'en':'tr'):L('Öne çıkan oyuncular','Top players'),l:rows.filter(p=>!mine.some(x=>same(x,p))&&!rec.some(x=>same(x,p))),pool:1}];
@@ -17111,7 +17129,7 @@ function listHTML(l){
   const s=pickRows(l),n=s.reduce((a,x)=>a+x.l.length,0);
   let h=l.q||l.code||l.team||!l.auto?'':'<div class="el-h">'+L('Takımın kadrosundan seç','Pick from a team’s squad')+'</div><div class="el-qs">'+starters().slice(0,14).map(x=>'<button type="button" class="el-q" data-el="squad" data-id="'+esc(tid(x))+'">'+tpic(x)+'<span translate="no">'+esc(tname(x))+'</span></button>').join('')+'</div>';
   h+=s.map(x=>x.l.length||x.pool&&!l.rows?(x.t?'<div class="el-h">'+x.t+'</div>':'')+x.l.map(put).join(''):'').join('');
-  if(l.q){if(l.busy)return h+(n?'':WAIT);if(!n)return l.serr?msg(L('Arama yapılamadı','Search failed'),L('Bağlantını kontrol edip yeniden dene.','Check your connection and try again.'),RETRY()):msg(L('Oyuncu bulunamadı','No player found'),l.code||l.team||!l.auto?L('Süzgeçleri kaldırmayı ya da adın başka yazılışını dene.','Try clearing the filters or another spelling.'):L('Adın başka yazılışını dene.','Try another spelling.'));return h}
+  if(l.q){if(l.busy)return h+(n?'':WAIT);if(!n)return l.serr?msg(L('Arama yapılamadı','Search failed'),L('Bağlantını kontrol edip yeniden dene.','Check your connection and try again.'),RETRY()):msg(L('Oyuncu bulunamadı','No player found'),L('Adın başka yazılışını dene.','Try another spelling.'));return h}
   if(!l.rows)return h+WAIT;if(l.err)return h+msg(L('Liste alınamadı','The list could not be loaded'),L('Adını yazarak da arayabilirsin.','You can also search by name.'),RETRY());if(!n)return h+msg(L('Bu seçimde oyuncu yok','No players for this selection'),L('Süzgeçlerden birini kaldır.','Remove one of the filters.'));
   return h+(l.more&&!l.all?'<div class="el-msg" style="padding:10px 16px 4px"><button type="button" class="el-btn" style="width:100%;margin:0" data-el="more">'+L('Daha fazla göster','Show more')+'</button></div>':'');
 }
@@ -17147,7 +17165,7 @@ function more(p){if(!p.i||p.b&&p.p&&p.a&&p.l)return;const t=T;byIds([p.i]).then(
 const OPT={pos:()=>L('Mevki seç','Choose a position'),code:()=>L('Lig seç','Choose a league'),team:()=>L('Kulüp seç','Choose a club'),land:()=>L('Ülke seç','Choose a country')};
 function optItems(l){
   const q=l.q,P=l.p;if(l.w==='pos')return PICKS.map(r=>({v:r,t:rN(r),pic:'<i>'+rS(r)+'</i>',on:P.pos===r}));
-  if(l.w==='code'){const n=new Map();for(const x of clubs())n.set(x[2].code,(n.get(x[2].code)||0)+1);const all=lgAll(),rank=c=>{const i=SX_LEAGUES.indexOf(c);if(i>=0)return i;const a=all.findIndex(x=>x.code===c);return 100+(a<0?900:a)},w=words(q);return [...n.keys()].filter(c=>c&&n.get(c)>1).sort((a,b)=>rank(a)-rank(b)).map(c=>({v:c,t:esc(lname(c)),s:esc(land(lgLand(c))),pic:img(leagueLogo({code:c}),'dk',1),ini:dsMono(lname(c),1),on:P.code===c})).filter(x=>!w.length||w.every(y=>(' '+sxFold(x.t+' '+x.s)).includes(' '+y)))}
+  if(l.w==='code'){const n=new Map();for(const x of clubs())n.set(x[2].code,(n.get(x[2].code)||0)+1);const all=lgAll(),rank=c=>{const i=SX_LEAGUES.indexOf(c);if(i>=0)return i;const a=all.findIndex(x=>x.code===c);return 100+(a<0?900:a)},w=words(q);return [...n.keys()].filter(c=>c&&n.get(c)>1).sort((a,b)=>rank(a)-rank(b)).map(c=>({v:c,t:esc(lname(c)),s:esc(land(lgLand(c))),raw:lgPic(c),on:P.code===c})).filter(x=>!w.length||w.every(y=>(' '+sxFold(x.t+' '+x.s)).includes(' '+y)))}
   const l2=l.w==='team'?(q?clubs():starters().filter(x=>!x.nation).concat(clubs().map(x=>x[2])).filter((x,i,a)=>a.indexOf(x)===i).slice(0,80).map(x=>['',0,x])):nations();
   return (q?teamSearch(l2,q):l2.map(x=>x[2])).slice(0,l.w==='team'?80:220).map(x=>({v:tid(x),t:'<span translate="no">'+esc(tname(x))+'</span>',s:x.nation?'':esc(lname(x.code)),raw:tpic(x),on:!!P.team&&tid(P.team)===tid(x)}));
 }
@@ -17160,11 +17178,11 @@ function setOpt(v){const l=top(),p=l.p;closeLay();if(l.w==='pos'){p.pos=v;p.auto
 const act=(k,ic,t,c)=>'<button type="button" class="'+(c||'')+'" data-el="'+k+'">'+ic+t+'</button>';
 LAY.man={name:l=>{const p=get(l.loc);return p?trPlayerName(p.n):''},html(l){
   const p=get(l.loc),x=l.loc[0]==='x',i=+l.loc.slice(1);if(!p)return '';const a=age(p.b),r=x?places(T)[i].r:'';
-  return '<div class="el-lh"><h2><small>'+(x?rN(r):L('Yedek oyuncu','Substitute'))+'</small></h2><button type="button" class="el-ib" data-el="close" aria-label="'+L('Kapat','Close')+'">'+IC.x+'</button></div><div class="el-lb"><div class="el-who'+(x&&!i?' gk':'')+'"><span class="el-pic">'+face(p)+'</span><div><h2 translate="no">'+esc(trPlayerName(p.n))+'</h2><p>'+(p.t?'<span translate="no">'+crest(p.l)+esc(club(p))+'</span>':'')+(p.p?'<span>'+rN(p.p)+'</span>':'')+(a?'<span>'+a+L(' yaşında',' years old')+'</span>':'')+(p.g?'<span>'+dec(p.g/100,2)+' m</span>':'')+(p.a?'<span>'+flag(p.a)+esc(land(p.a))+'</span>':'')+'</p></div></div>'
+  return '<button type="button" class="el-ib el-cl" data-el="close" aria-label="'+L('Kapat','Close')+'">'+IC.x+'</button><div class="el-lb el-up"><div class="el-who'+(x&&!i?' gk':'')+'"><span class="el-pic">'+face(p)+'</span><div><small>'+(x?rN(r):L('Yedek oyuncu','Substitute'))+'</small><h2 translate="no">'+esc(trPlayerName(p.n))+'</h2><p>'+(p.t?'<span translate="no">'+crest(p.l)+esc(club(p))+'</span>':'')+(p.p&&p.p!==r?'<span>'+rN(p.p)+'</span>':'')+(a?'<span>'+a+L(' yaşında',' years old')+'</span>':'')+(p.g?'<span>'+dec(p.g/100,2)+' m</span>':'')+(p.a?'<span>'+flag(p.a)+esc(land(p.a))+'</span>':'')+'</p></div></div>'
     +'<div class="el-num"><span>'+L('Forma numarası','Shirt number')+'</span><button type="button" data-el="no" data-d="-1" aria-label="'+L('Numarayı azalt','Lower number')+'">'+IC.minus+'</button><input id="elNo" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="'+(p.o||'')+'" placeholder="–" aria-label="'+L('Forma numarası','Shirt number')+'"><button type="button" data-el="no" data-d="1" aria-label="'+L('Numarayı artır','Raise number')+'">'+IC.plus+'</button></div>'
     +'<div class="el-acts">'+act('again-pick',IC.change,L('Değiştir','Replace'))+act('swap',IC.swap,x?L('Yerini değiştir','Move'):L('Sahaya al','Bring on'))+act('cap',IC.cap,p.k?L('Kaptanlığı al','Not captain'):L('Kaptan yap','Make captain'),p.k?'on':'')+act('profile',IC.user,L('Profili aç','Open profile'))+(x?act('to-sub',IC.bench,L('Yedeğe al','To the bench')):'')+act('drop',IC.out,L('Takımdan çıkar','Remove'),'out')+'</div></div>'}};
 // Aynı numara iki oyuncuda olmaz: dolu numara yazılırsa iki oyuncu numaralarını değişir; + ve − dolu numaraları atlar.
-function setNo(loc,n){const p=get(loc),all=[...T.x,...T.s].filter(Boolean),o=n&&all.find(x=>x!==p&&x.o===n);if(!p||(p.o||0)===n)return;change(()=>{if(o){if(p.o)o.o=p.o;else delete o.o}if(n)p.o=n;else delete p.o},o?L(n+' numara artık '+short(p.n)+' oyuncusunda','Number '+n+' now belongs to '+short(p.n)):'')}
+function setNo(loc,n){const p=get(loc),all=[...T.x,...T.s].filter(Boolean),o=n&&all.find(x=>x!==p&&x.o===n);if(!p||(p.o||0)===n)return;change(()=>{if(o){if(p.o)o.o=p.o;else delete o.o}if(n)p.o=n;else delete p.o},o?L(n+' numara artık '+short(p.n,p.a)+' oyuncusunda','Number '+n+' now belongs to '+short(p.n,p.a)):'')}
 function stepNo(loc,d){const p=get(loc),busy=new Set([...T.x,...T.s].filter(x=>x&&x!==p).map(x=>x.o));let n=p.o||(d>0?0:100);for(let i=0;i<99;i++){n+=d;if(n>99)n=1;if(n<1)n=99;if(!busy.has(n))break}setNo(loc,n)}
 function numbers(){ // 1–11: kaleci 1, sonra dizilişteki alışılmış numaralar
   const want={GK:[1],RB:[2],RWB:[2],LB:[3],LWB:[3],CB:[4,5,15],DM:[6,16],CM:[8,18,14],AM:[10,20],RM:[7],RW:[7],LM:[11],LW:[11],ST:[9,19]},use=new Set();
@@ -17190,7 +17208,8 @@ LAY.teams={name:()=>L('Takımlarım','My teams'),html:l=>head(L('Takımlarım','
     :'<button type="button" class="el-to" data-el="use" data-id="'+t.id+'">'+mini(t)+'<span><b translate="no">'+esc(t.n)+'</b><small>'+t.f+' · '+size(t)+'/11</small><small>'+DAY(t.at)+'</small></span></button><button type="button" class="el-ib" data-el="rename" data-id="'+t.id+'" aria-label="'+esc(t.n)+': '+L('adını değiştir','rename')+'">'+IC.pen+'</button><button type="button" class="el-ib" data-el="dup" data-id="'+t.id+'" aria-label="'+esc(t.n)+': '+L('kopyala','duplicate')+'">'+IC.copy+'</button><button type="button" class="el-ib" data-el="del" data-id="'+t.id+'" aria-label="'+esc(t.n)+': '+L('sil','delete')+'">'+IC.out+'</button>')+'</div>').join(''):msg(L('Henüz kayıtlı takım yok','No saved teams yet'),L('Sahaya ilk oyuncuyu koyduğunda takımın burada saklanır.','Your team is saved here as soon as you add a player.')))+'</div>'};
 const freeName=n=>{const base=n.replace(/\s*\(\d+\)$/,'').slice(0,23);for(let i=2;i<99;i++){const v=base+' ('+i+')';if(!S.list.some(t=>t.n===v))return v}return base};
 const fullList=()=>{if(S.list.length<MAX_TEAMS)return false;snack(L('En çok '+MAX_TEAMS+' takım saklanır; önce birini sil.','You can keep up to '+MAX_TEAMS+' teams; delete one first.'));return true};
-function goTeam(t){U.undo=[];U.swap='';T=t;save();closeLay(true);paint(true)}
+const toTop=()=>{$('#sheet').scrollTop=0};
+function goTeam(t){U.undo=[];U.swap='';T=t;save();closeLay(true);paint(true);toTop()}
 function delTeam(id){const i=S.list.findIndex(t=>t.id===id),t=S.list[i],was=T;if(!t)return;S.list.splice(i,1);if(was===t)T=S.list[Math.min(i,S.list.length-1)]||blank();U.undo.push(()=>{if(!S.list.some(x=>x.id===t.id))S.list.splice(Math.min(i,S.list.length),0,t);if(was===t)T=t});save();paint(true);paintLay();snack('“'+t.n+'” '+L('silindi','deleted'),true)}
 
 // ---------- Hazır kadro: kulübün ya da millî takımın bu sezon en çok ilk 11 başlayan oyuncuları ----------
@@ -17210,21 +17229,22 @@ function usual(r,it){
 }
 const shelf=l=>{const q=sxFold(l.q);if(l.m==='land')return q?teamSearch(nations(),q):nations().slice(0,60).map(x=>x[2]);return q?teamSearch(clubs(),q):starters().filter(x=>!x.nation).concat(clubs().map(x=>x[2])).filter((x,i,a)=>a.indexOf(x)===i).slice(0,60)};
 LAY.ready={cls:'tall',name:()=>L('Hazır kadro','Ready squad'),html:l=>head(L('Hazır kadro','Ready squad'))+'<div class="el-find"><div class="el-seg" role="group" style="margin-bottom:8px">'+[['club',L('Kulüpler','Clubs')],['land',L('Millî takımlar','National teams')],['rnd',L('Rastgele','Random')]].map(([k,t])=>'<button type="button" data-el="mode" data-v="'+k+'" aria-pressed="'+(l.m===k)+'">'+t+'</button>').join('')+'</div>'+(l.m==='rnd'?'':'<div class="el-sb">'+IC.find+'<input id="elQ" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="'+esc(l.q)+'" placeholder="'+(l.m==='land'?L('Millî takım ara','Search national teams'):L('Kulüp ara','Search clubs'))+'" aria-label="'+(l.m==='land'?L('Millî takım ara','Search national teams'):L('Kulüp ara','Search clubs'))+'"></div>')+'</div><div class="el-lb"></div>',
-  fill(l){const b=q$('.el-lay .el-lb');if(!b)return;if(l.m==='rnd'){skPatchHTML(b,'<p class="el-note">'+L('Seçtiğin yerden, mevkisine uygun 11 bilinen oyuncu rastgele dizilir.','Eleven well-known players are picked at random, each in a position that suits them.')+'</p><div class="el-opts">'+RND().map(([v,t,ic])=>'<button type="button" class="el-btn" style="justify-content:flex-start" data-el="random" data-v="'+v+'"'+(l.busy?' disabled':'')+'>'+ic+'<span>'+t+'</span></button>').join('')+'</div>');return}
+  fill(l){const b=q$('.el-lay .el-lb');if(!b)return;if(l.m==='rnd'){skPatchHTML(b,'<p class="el-note">'+L('Seçtiğin yerden, mevkisine uygun 11 bilinen oyuncu rastgele dizilir.','Eleven well-known players are picked at random, each in a position that suits them.')+'</p><div class="el-opts">'+RND().map(([v,t,ic])=>'<button type="button" class="el-btn el-rn'+(l.busy===(v||'*')?' busy':'')+'" data-el="random" data-v="'+v+'"'+(l.busy?' disabled':'')+'>'+ic+'<span>'+t+'</span>'+IC.dice+'</button>').join('')+'</div>');return}
     const r=shelf(l);skPatchHTML(b,!SX?'<div class="el-msg"><div class="el-spin" style="margin:0 auto"></div></div>':r.length?'<p class="el-note">'+L('Takımın bu sezon en çok ilk 11’de başlayan oyuncuları sahaya dizilir.','The players who start most often this season go onto the pitch.')+'</p><div class="el-tiles">'+r.map(x=>{const id=tid(x);return '<button type="button" class="el-t'+(l.busy===id?' busy':'')+'" data-el="real" data-id="'+esc(id)+'"'+(l.busy?' disabled':'')+'>'+tpic(x)+'<span translate="no">'+esc(tname(x))+'</span></button>'}).join('')+'</div>':msg(L('Takım bulunamadı','No team found'),L('Adın başka yazılışını dene.','Try another spelling.')))}};
-const RND=()=>[['','Dünya karması',IC.globe],['tur.1',lname('tur.1'),IC.dice],['eng.1',lname('eng.1'),IC.dice],['esp.1',lname('esp.1'),IC.dice],['ita.1',lname('ita.1'),IC.dice],['ger.1',lname('ger.1'),IC.dice],['fra.1',lname('fra.1'),IC.dice],['n|Türkiye',L('Türk oyuncular','Turkish players'),IC.dice]].map(x=>x[0]?x:['',L('Dünya karması','World XI'),x[2]]);
+const lgPic=c=>'<span class="pc" data-ini="'+esc(dsMono(lname(c),1))+'">'+(img(leagueLogo({code:c}),'el-lgo',1)||'<span class="ini" translate="no">'+esc(dsMono(lname(c),1))+'</span>')+'</span>';
+const RND=()=>[['',L('Dünya karması','World XI'),'<span class="pc">'+IC.globe+'</span>'],['n|Türkiye',L('Türk oyuncular','Turkish players'),'<span class="pc">'+flag('Türkiye')+'</span>'],...['tur.1','eng.1','esp.1','ita.1','ger.1','fra.1'].map(c=>[c,esc(lname(c)),lgPic(c)])];
 async function loadReal(id){
   const it=teamOf(id),l=top();if(!it||U.busy)return;U.busy=id;if(l&&l.k==='ready'){l.busy=id;paintLay()}else snack(tname(it)+L(' kadrosu getiriliyor…',' squad is loading…'));
   let r=null,bad=false;try{r=await ask('/team-screen?'+new URLSearchParams({name:it.name,code:it.code||'',id:it.nation?it.raw:it.id||''}),20000)}catch(_){bad=true}U.busy='';if(l)l.busy='';if(!live())return;if(U.st.length&&top()!==l)return;
   const u=r&&usual(r,it);if(!u){if(l&&l.k==='ready')paintLay();snack(bad?L('Kadro alınamadı. Bağlantını kontrol edip yeniden dene.','The squad could not be loaded. Check your connection and try again.'):tname(it)+L(' için tam kadro bilgisi yok',' has no complete squad data'));return}
-  closeLay(true);const kit=kitOf(it);change(()=>{const c=cleanT({...T,n:size(T)||T.at?T.n:tname(it),f:u.f,x:u.x,s:u.s,c:u.c,m:{},k:kit||T.k});Object.assign(T,c);if(/^(İlk 11’im|My XI|Takım \d+|Team \d+)$/.test(T.n))T.n=txt(tname(it),28)},u.known?tname(it)+L(': en çok başlayan 11 kuruldu',': most used starters are in'):tname(it)+L(': kadrodan bir 11 kuruldu',': an XI was built from the squad'));
+  closeLay(true);toTop();const kit=kitOf(it);fresh(()=>{named(tname(it));Object.assign(T,cleanT({...T,f:u.f,x:u.x,s:u.s,c:u.c,m:{},k:kit||T.k}))},u.known?tname(it)+L(' kadrosu sahada',' squad is on the pitch'):tname(it)+L(': kadrodan bir 11 kuruldu',': an XI was built from the squad'));
 }
 async function random(v){
   const l=top();if(l){l.busy=v||'*';paintLay()}let r=null;try{r=await ask('/eleven?mix=1'+(/^n\|/.test(v)?'&land='+encodeURIComponent(v.slice(2)):v?'&code='+v:''))}catch(_){}if(l)l.busy='';if(!live()||top()!==l)return;
   const P=r?fromPool(r):[],names=Object.keys(FORMS),f=names[Math.floor(Math.random()*names.length)],x=[],mix=a=>a.map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]);
   for(const s of FORMS[f]){const l=mix(P.filter(p=>!x.some(y=>same(y,p)))).sort((a,b)=>Math.round(Math.max(0,fit(a.p,s.r)-.8)*4)-Math.round(Math.max(0,fit(b.p,s.r)-.8)*4));if(l[0]&&fit(l[0].p,s.r)<9)x.push(l[0]);else x.push(null)}
   if(x.filter(Boolean).length<11){if(l)paintLay();snack(L('Liste alınamadı. Biraz sonra yeniden dene.','The list could not be loaded. Try again shortly.'));return}
-  closeLay(true);change(()=>{T.f=f;T.x=x.map(cleanP);T.s=[];T.c=null;T.m={}},L('Rastgele 11 kuruldu','A random XI is ready'));
+  closeLay(true);toTop();fresh(()=>{named(!v?L('Dünya karması','World XI'):/^n\|/.test(v)?L('Türkiye karması','Turkish XI'):lname(v)+L(' karması',' XI'));T.f=f;T.x=x.map(cleanP);T.s=[];T.c=null;T.m={}},L('Rastgele 11 kuruldu','A random XI is ready'));
 }
 
 // ---------- Paylaşım bağlantısı: takım adresin # bölümündedir, sunucuya gönderilmez ve orada saklanmaz ----------
@@ -17274,16 +17294,19 @@ async function picture(t,fmt,style){
   const shirt=(K,x,y,w,no)=>{const s=w/100;g.save();g.translate(x,y);g.scale(s,s);const P=new Path2D(TORSO);g.save();g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=16;g.shadowOffsetY=9;g.fillStyle=K[0];g.fill(P);g.restore();g.save();g.clip(P);g.fillStyle=K[1];g.fill(new Path2D(PATS[K[2]]));g.restore();g.fillStyle=K[1];g.fill(new Path2D(COLLAR));g.fillStyle='rgba(0,0,0,.13)';g.fill(new Path2D(FOLD));g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=1.1;g.stroke(P);
     if(no){font(800,String(no).length>1?36:38);g.textAlign='center';g.lineJoin='round';if(K[2]){g.strokeStyle=K[0];g.lineWidth=5;g.strokeText(no,50,K[2]===6?66:63)}g.fillStyle=ink(K[0]);g.fillText(no,50,K[2]===6?66:63)}g.restore()};
   // zemin
-  let q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#10251b');q.addColorStop(.5,'#0a1711');q.addColorStop(1,'#060d0a');g.fillStyle=q;g.fillRect(0,0,W,H);
-  for(const [x,col,a] of [[W*.12,k[0],.34],[W*.95,k[1],.16]]){q=g.createRadialGradient(x,0,0,x,0,W*.8);q.addColorStop(0,hexa(col,a));q.addColorStop(1,hexa(col,0));g.fillStyle=q;g.fillRect(0,0,W,H)}
+  let q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#131a24');q.addColorStop(.5,'#0c1118');q.addColorStop(1,'#07090d');g.fillStyle=q;g.fillRect(0,0,W,H);
+  for(const [x,col,a] of [[W*.1,k[0],.3],[W*.96,k[1],.2]]){q=g.createRadialGradient(x,0,0,x,0,W*.8);q.addColorStop(0,hexa(col,a));q.addColorStop(1,hexa(col,0));g.fillStyle=q;g.fillRect(0,0,W,H)}
   // başlık
   const tall=fmt==='story',oy=tall?150:0,A=t.x.filter(Boolean).map(p=>age(p.b)).filter(Boolean);shirt(k,50,oy+46,118);font(800,44);const bw=g.measureText('SkorHane').width;
-  let fs=62;do{font(800,fs);fs-=2}while(g.measureText(t.n).width>W-196-bw-96&&fs>38);line(cutTo(t.n,W-196-bw-96),196,oy+104,'#ffffff');font(650,30);line(t.f+(A.length?'   ·   '+L('Yaş ort. ','Avg. age ')+dec(A.reduce((a,b)=>a+b,0)/A.length):''),196,oy+150,'#b7c8be');
-  font(800,44);line('Skor',W-50-bw,oy+98,'#ffffff');line('Hane',W-50-bw+g.measureText('Skor').width,oy+98,'#2fd07c');font(600,25);line(L('11 Oluştur','Build an XI'),W-50,oy+138,'#8fa69a','right');
+  let fs=62;do{font(800,fs);fs-=2}while(g.measureText(t.n).width>W-196-bw-96&&fs>38);line(cutTo(t.n,W-196-bw-96),196,oy+104,'#ffffff');font(650,30);line(t.f+(A.length?'   ·   '+L('Yaş ort. ','Avg. age ')+dec(A.reduce((a,b)=>a+b,0)/A.length):''),196,oy+150,'#c3cbd6');
+  font(800,44);line('Skor',W-50-bw,oy+98,'#ffffff');line('Hane',W-50-bw+g.measureText('Skor').width,oy+98,'#2fd07c');font(600,25);line(L('11 Oluştur','Build an XI'),W-50,oy+138,'#93a0b0','right');
   // saha
-  const bench=t.s.length||t.c,px=40,py=oy+190,pw=W-80,ph=H-py-(bench?(tall?300:150):(tall?170:44));g.save();round(px,py,pw,ph,46);g.clip();q=g.createLinearGradient(0,py,0,py+ph);q.addColorStop(0,'#237a54');q.addColorStop(.52,'#1a6343');q.addColorStop(1,'#21734f');g.fillStyle=q;g.fillRect(px,py,pw,ph);g.fillStyle='rgba(255,255,255,.04)';for(let i=0;i<10;i+=2)g.fillRect(px,py+i*ph/10,pw,ph/10);
+  const rows=[];if(t.c)rows.push([L('Teknik direktör','Coach'),trPlayerName(t.c.n)]);if(t.s.length)rows.push([L('Yedekler','Bench'),t.s.map(p=>short(p.n,p.a)).join(', ')]);
+  const foot=rows.map(([a,b])=>{font(600,27);const x=g.measureText(a).width+18;font(650,27);const out=[];let cur='';for(const word of b.split(' ')){const n=cur?cur+' '+word:word;if(cur&&g.measureText(n).width>W-100-x){out.push(cur);cur=word}else cur=n}out.push(cur);if(out.length>2)out.splice(1,out.length-1,cutTo(out.slice(1).join(' '),W-100-x));return [a,x,out]}),lines=foot.reduce((n,r)=>n+r[2].length,0);
+  const px=40,py=oy+190,pw=W-80,ph=H-py-(lines?lines*38+(tall?150:62):tall?170:44);g.save();round(px,py,pw,ph,46);g.clip();q=g.createLinearGradient(0,py,0,py+ph);q.addColorStop(0,'#237a54');q.addColorStop(.52,'#1a6343');q.addColorStop(1,'#21734f');g.fillStyle=q;g.fillRect(px,py,pw,ph);g.fillStyle='rgba(255,255,255,.04)';for(let i=0;i<10;i+=2)g.fillRect(px,py+i*ph/10,pw,ph/10);
   q=g.createRadialGradient(W/2,py+ph*.42,0,W/2,py+ph*.42,ph*.62);q.addColorStop(0,'rgba(150,255,205,.13)');q.addColorStop(1,'rgba(150,255,205,0)');g.fillStyle=q;g.fillRect(px,py,pw,ph);
-  const field=new Path2D();field.addPath(new Path2D('M4 4h92v127H4zM4 67.5h92M62.2 67.5a12.2 12.2 0 1 1-24.400 0 12.200 12.200 0 1 1 24.400 0M23 4v19.5h54V4M37 4v7.2h26V4M23 131v-19.5h54V131M37 131v-7.2h26v7.2M41.8 23.5a10 10 0 0 0 16.4 0M41.8 111.5a10 10 0 0 1 16.4 0'),new DOMMatrix([pw/100,0,0,ph/135,px,py]));g.strokeStyle='rgba(255,255,255,.3)';g.lineWidth=3;g.stroke(field);g.restore();
+  const X=v=>px+v/100*pw,Y=v=>py+v/135*ph,R=pw*.12,r2=pw*.1,arc=Math.acos(.55);g.strokeStyle='rgba(255,255,255,.3)';g.lineWidth=3;g.beginPath();g.rect(X(4),Y(4),X(96)-X(4),Y(131)-Y(4));g.moveTo(X(4),Y(67.5));g.lineTo(X(96),Y(67.5));g.moveTo(W/2+R,Y(67.5));g.arc(W/2,Y(67.5),R,0,Math.PI*2);
+  for(const [a,b,w] of [[4,23.5,23],[4,11.2,37],[131,111.5,23],[131,123.8,37]]){g.moveTo(X(w),Y(a));g.lineTo(X(w),Y(b));g.lineTo(X(100-w),Y(b));g.lineTo(X(100-w),Y(a))}for(const [b,d] of [[23.5,1],[111.5,-1]]){const s=d>0?Math.PI/2-arc:-Math.PI/2-arc,cy=Y(b)-d*r2*.55;g.moveTo(W/2+r2*Math.cos(s),cy+r2*Math.sin(s));g.arc(W/2,cy,r2,s,s+2*arc)}g.stroke();g.restore();
   // oyuncular
   const P=places(t);let gap=999;P.forEach((a,i)=>P.forEach((b,j)=>{if(j>i&&Math.abs(a.x-b.x)<17)gap=Math.min(gap,Math.abs(a.y-b.y)/100*ph)}));const f=Math.max(84,Math.min(tall?142:130,gap-60)),man=[...document.querySelectorAll('#luMan path')].map(n=>[new Path2D(n.getAttribute('d')),/var\(--(k\d)\)/.exec(n.getAttribute('style')||''),/fill:(#[0-9a-f]{6})/i.exec(n.getAttribute('style')||'')]);
   P.forEach((s,i)=>{
@@ -17291,15 +17314,14 @@ async function picture(t,fmt,style){
     if(!p){g.save();g.setLineDash([13,11]);g.lineWidth=4;g.strokeStyle='rgba(255,255,255,.5)';g.fillStyle='rgba(4,24,15,.2)';g.beginPath();g.arc(cx,my,f/2-6,0,7);g.fill();g.stroke();g.restore();font(700,27);line(rS(s.r),cx,topY+f+10+30,'rgba(255,255,255,.8)','center');return}
     const pic=style==='p'&&FACE.get(p.i);
     if(style==='s')shirt(K,cx-f*.61,my-f*.56,f*1.22,p.o||'');
-    else{g.save();g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=26;g.shadowOffsetY=14;g.fillStyle=C.kr;g.beginPath();g.arc(cx,my,f/2+6,0,7);g.fill();g.restore();g.save();g.beginPath();g.arc(cx,my,f/2,0,7);g.clip();q=g.createRadialGradient(cx,my-f*.3,0,cx,my-f*.3,f*.9);q.addColorStop(0,C.kt);q.addColorStop(1,C.kb);g.fillStyle=q;g.fillRect(cx-f/2,my-f/2,f,f);
+    else{g.save();g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=26;g.shadowOffsetY=14;g.fillStyle=C.kr;g.beginPath();g.arc(cx,my,f/2+6,0,7);g.fill();g.restore();g.save();g.beginPath();g.arc(cx,my,f/2,0,7);g.clip();q=g.createRadialGradient(cx,my-f*.3,0,cx,my-f*.3,f*.9);q.addColorStop(0,pic?'#f4f6f9':C.kt);q.addColorStop(1,pic?'#bcc6d2':C.kb);g.fillStyle=q;g.fillRect(cx-f/2,my-f/2,f,f);
       if(pic){const z=f/Math.min(pic.width,pic.height),w=pic.width*z,h=pic.height*z;g.imageSmoothingQuality='high';g.drawImage(pic,cx-w/2,my-f/2-(h-f)*.14,w,h)}else{g.translate(cx-f/2,my-f/2);g.scale(f/48,f/48);for(const [d,v,h] of man){g.fillStyle=v?C[v[1]]:h?h[1]:'#4d5a65';g.fill(d)}}g.restore();
       if(p.o){font(800,28);const w=Math.max(42,g.measureText(p.o).width+20),x=cx+f/2-w+14,y=my+f/2-34;g.fillStyle='rgba(4,24,15,.85)';round(x-3.5,y-3.5,w+7,49,24);g.fill();g.fillStyle=K[0];round(x,y,w,42,21);g.fill();line(String(p.o),x+w/2,y+31,C.kn,'center')}}
     if(p.k){const x=cx-f/2+(style==='s'?-2:6),y=my-f/2+18;g.fillStyle='rgba(4,24,15,.85)';g.beginPath();g.arc(x,y,24,0,7);g.fill();g.fillStyle='#f6c343';g.beginPath();g.arc(x,y,20.5,0,7);g.fill();font(850,26);line('C',x,y+9.5,'#231a00','center')}
-    font(700,27);let n=short(p.n);if(t.x.some(x=>x&&x!==p&&short(x.n)===n)&&n!==p.n)n=Array.from(trPlayerName(p.n))[0]+'. '+n;if(g.measureText(n).width>room-26){const l=n.split(' ').pop();if(l.length>3)n=l}let z=27;while(z>21&&g.measureText(n).width>room-26){z--;font(700,z)}n=cutTo(n,room-26);const w=g.measureText(n).width+26;g.fillStyle='rgba(4,24,15,.72)';round(cx-w/2,topY+f+12,w,lh-2,12);g.fill();line(n,cx,topY+f+12+29,'#ffffff','center');
+    font(700,27);let n=short(p.n,p.a);if(t.x.some(x=>x&&x!==p&&short(x.n,x.a)===n)&&n!==p.n)n=Array.from(trPlayerName(p.n))[0]+'. '+n;if(g.measureText(n).width>room-26){const l=n.split(' ').pop();if(l.length>3)n=l}let z=27;while(z>21&&g.measureText(n).width>room-26){z--;font(700,z)}n=cutTo(n,room-26);const w=g.measureText(n).width+26;g.fillStyle='rgba(4,24,15,.72)';round(cx-w/2,topY+f+12,w,lh-2,12);g.fill();line(n,cx,topY+f+12+29,'#ffffff','center');
   });
   // yedekler ve teknik direktör
-  if(bench){let y=py+ph+(tall?62:54);const rows=[];if(t.c)rows.push([L('Teknik direktör','Coach'),trPlayerName(t.c.n)]);if(t.s.length)rows.push([L('Yedekler','Bench'),t.s.map(p=>short(p.n)).join(', ')]);
-    for(const [a,b] of rows){font(600,27);const w=g.measureText(a).width+18;line(a,50,y,'#8fa69a');font(650,27);const max=rows.length===1?2:tall?2:1,W2=W-100-w,all=b.split(' ');let cur='',out=[];for(const word of all){const n=cur?cur+' '+word:word;if(g.measureText(n).width>W2&&cur){out.push(cur);cur=word}else cur=n}out.push(cur);if(out.length>max)out=[...out.slice(0,max-1),cutTo(out.slice(max-1).join(' '),W2)];out.forEach((s,i)=>line(s,50+w,y+i*38,'#eaf2ed'));y+=out.length*38+8}}
+  let fy=py+ph+54;for(const [a,x,out] of foot){font(600,27);line(a,50,fy,'#93a0b0');font(650,27);for(const s of out){line(s,50+x,fy,'#eef2f7');fy+=38}}
   return c;
 }
 const fileName=t=>(sxFold(t.n).replace(/ /g,'-')||'ilk-11')+'-skorhane.png',inApp=()=>/; wv\)/.test(navigator.userAgent)||!!(window.Capacitor||window.cordova)||!/^https?:$/.test(location.protocol);
@@ -17309,7 +17331,7 @@ async function makePic(l){
   if(live()&&top()===l)paintLay();
 }
 const seg=(k,v,now,t)=>'<button type="button" data-el="'+k+'" data-v="'+v+'" aria-pressed="'+(v===now)+'">'+t+'</button>';
-LAY.share={name:()=>L('Takımını paylaş','Share your team'),html:l=>head(L('Takımını paylaş','Share your team'))+'<div class="el-lb"><div class="el-pv">'+(l.now?'<img src="'+l.now.url+'" alt="'+esc(T.n+', '+T.f)+'">'+(l.busy?'':'<button type="button" data-el="full" aria-label="'+L('Görüntüyü tam ekran aç','Open the picture full screen')+'">'+IC.full+'</button>'):l.bad?msg(L('Görsel hazırlanamadı','The picture could not be created'),'',RETRY()):'<div class="el-spin" role="status" aria-label="'+L('Görsel hazırlanıyor','Creating the picture')+'"></div>')+'</div><div class="el-opts"><div class="el-seg" role="group" aria-label="'+L('Boyut','Size')+'">'+seg('fmt','post',l.fmt,L('Gönderi','Post'))+seg('fmt','story',l.fmt,L('Hikâye','Story'))+'</div><div class="el-seg" role="group" aria-label="'+L('Görünüm','View')+'">'+seg('style','p',l.style,L('Fotoğraf','Photos'))+seg('style','s',l.style,L('Forma','Shirts'))+'</div></div><div class="el-go"><button type="button" class="el-btn main" data-el="send"'+(l.now&&!l.busy?'':' disabled')+'>'+IC.share+L('Görseli paylaş','Share the picture')+'</button><button type="button" class="el-btn" data-el="saveimg"'+(l.now&&!l.busy?'':' disabled')+'>'+IC.save+L('Kaydet','Save')+'</button><button type="button" class="el-btn" data-el="copylink">'+IC.link+L('Bağlantı','Copy link')+'</button></div>'+(l.link?'<input class="el-link" type="text" readonly value="'+esc(l.link)+'" aria-label="'+L('Takımın bağlantısı','Team link')+'">':'')+'<p class="el-note" style="margin-bottom:0">'+L('Bağlantıyı açan kişi takımını görür ve kendine kopyalayabilir.','Anyone with the link can see your team and make a copy.')+'</p></div>'};
+LAY.share={name:()=>L('Takımını paylaş','Share your team'),html:l=>head(L('Takımını paylaş','Share your team'))+'<div class="el-lb"><div class="el-pv">'+(l.now?'<button type="button" data-el="full" aria-label="'+L('Görüntüyü tam ekran aç','Open the picture full screen')+'"><img src="'+l.now.url+'" alt="'+esc(T.n+', '+T.f)+'"><i aria-hidden="true">'+IC.full+'</i></button>':l.bad?msg(L('Görsel hazırlanamadı','The picture could not be created'),'',RETRY()):'<div class="el-spin" role="status" aria-label="'+L('Görsel hazırlanıyor','Creating the picture')+'"></div>')+'</div><div class="el-opts el-two"><div class="el-seg" role="group" aria-label="'+L('Boyut','Size')+'">'+seg('fmt','post',l.fmt,L('Gönderi','Post'))+seg('fmt','story',l.fmt,L('Hikâye','Story'))+'</div><div class="el-seg" role="group" aria-label="'+L('Görünüm','View')+'">'+seg('style','p',l.style,L('Fotoğraf','Photos'))+seg('style','s',l.style,L('Forma','Shirts'))+'</div></div><div class="el-go"><button type="button" class="el-btn main" data-el="send"'+(l.now&&!l.busy?'':' disabled')+'>'+IC.share+L('Görseli paylaş','Share the picture')+'</button><button type="button" class="el-btn" data-el="saveimg"'+(l.now&&!l.busy?'':' disabled')+'>'+IC.save+L('Kaydet','Save')+'</button><button type="button" class="el-btn" data-el="copylink">'+IC.link+L('Bağlantı','Copy link')+'</button></div>'+(l.link?'<input class="el-link" type="text" readonly value="'+esc(l.link)+'" aria-label="'+L('Takımın bağlantısı','Team link')+'">':'')+'<p class="el-note" style="margin-bottom:0">'+L('Bağlantıyı açan kişi takımını görür ve kendine kopyalayabilir.','Anyone with the link can see your team and make a copy.')+'</p></div>'};
 function share(){if(!size(T)){snack(L('Önce sahaya en az bir oyuncu koy.','Put at least one player on the pitch first.'));return}const l=openLay('share',{fmt:'post',style:T.w,made:{},now:null,busy:true,end(){this.over=true;Object.values(this.made).forEach(m=>URL.revokeObjectURL(m.url))}});makePic(l)}
 function viewFull(l,hint){if(!l.now)return;U.full='1';const d=document.createElement('div');d.className='el-full';d.setAttribute('role','dialog');d.setAttribute('aria-label',L('Görüntü','Picture'));d.innerHTML='<img src="'+l.now.url+'" alt="'+esc(T.n)+'"><p>'+(hint?L('Kaydetmek için görüntüye basılı tut ya da ekran görüntüsü al.','Press and hold the picture, or take a screenshot, to save it.'):'')+'</p><button type="button" data-el="unfull" aria-label="'+L('Kapat','Close')+'">'+IC.x+'</button>';root.appendChild(d);d.querySelector('button').focus({preventScroll:true})}
 function saveImg(l){if(inApp()){viewFull(l,true);return}const a=document.createElement('a');a.href=l.now.url;a.download=fileName(T);document.body.appendChild(a);a.click();a.remove();snack(L('Görsel indirildi','Picture downloaded'))}
@@ -17358,9 +17380,17 @@ function letGo(e){
 }
 function take_off(loc){const p=get(loc);if(!p)return;change(()=>drop(loc),trPlayerName(p.n)+L(' takımdan çıkarıldı',' was removed'))}
 
+// Pencere başlığından aşağı çekilince kapanır.
+let H=null;
+function pullLay(e){
+  if(e.button>0||G||H||U.full||!U.st.length||!e.target.closest('.el-lh,.el-who,.el-lay>section')||e.target.closest('button,input,.el-lb:not(.el-up),.el-find,.el-chips'))return;const s=q$('.el-lay>section');if(!s||!s.contains(e.target))return;H={s,y:e.clientY,id:e.pointerId,d:0,t:Date.now()};
+  const mv=v=>{if(!H||v.pointerId!==H.id)return;H.d=Math.max(0,v.clientY-H.y);if(H.d>4)s.style.transform='translateY('+H.d+'px)'},up=v=>{if(!H||v.pointerId!==H.id)return;const h=H;H=null;removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(!s.isConnected)return;if(v.type==='pointerup'&&(h.d>110||h.d>36&&h.d/(Date.now()-h.t)>.55)){dragged=Date.now();closeLay(true);return}s.style.transform=''};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);
+}
+
 // ---------- Dokunma, yazma ve klavye ----------
 function spot(loc){
-  if(U.swap){const a=U.swap,p=get(a),q=get(loc);if(a===loc||!p){U.swap='';paint();return}U.swap='';change(()=>move(a,loc),q?L(short(p.n)+' ile '+short(q.n)+' yer değiştirdi',short(p.n)+' and '+short(q.n)+' swapped'):'');return}
+  if(U.swap){const a=U.swap,p=get(a),q=get(loc);if(a===loc||!p){U.swap='';paint();return}U.swap='';change(()=>move(a,loc),q?L(short(p.n,p.a)+' ile '+short(q.n,q.a)+' yer değiştirdi',short(p.n,p.a)+' and '+short(q.n,q.a)+' swapped'):'');return}
   if(get(loc))openLay('man',{loc});else pick(loc);
 }
 const DO={
@@ -17386,7 +17416,8 @@ document.addEventListener('input',e=>{
   if(i.id==='elName'){T.n=txt(i.value,28)||T.n;if(stored())save()}else if(i.id==='elQ'&&l){if(l.k==='pick')typed(l,i.value);else{l.q=i.value.trim();const b=q$('.el-lay .el-lb');if(b)b.scrollTop=0;LAY[l.k].fill(l)}}else if(i.id==='elNo')i.value=i.value.replace(/\D/g,'').slice(0,2);
 });
 document.addEventListener('change',e=>{if(!live())return;if(e.target.id==='elName'){e.target.value=T.n;T.at=Date.now();if(stored())save();paint()}else if(e.target.id==='elNo'&&top()&&top().k==='man'){setNo(top().loc,Number(e.target.value)||0);paintLay()}});
-document.addEventListener('focusin',e=>{if(live()&&e.target.id==='elName')e.target.select()});
+document.addEventListener('focusin',e=>{if(live()&&e.target.id==='elName'){e.target.select();root.classList.add('typing')}});
+document.addEventListener('focusout',e=>{if(live()&&e.target.id==='elName')root.classList.remove('typing')});
 // Pencere açıkken Tab pencerenin içinde döner; Enter yazılanı onaylar; Escape önce en üstteki pencereyi kapatır.
 document.addEventListener('keydown',e=>{
   if(!live()||skAiOpen())return;const i=e.target,b=q$(U.full?':scope>.el-full':':scope>.el-lay');
