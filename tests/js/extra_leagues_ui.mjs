@@ -30,7 +30,7 @@ const J = {
     const score = () => p.evaluate(() => [...document.querySelectorAll("#list .m")].map(e => [e.dataset.m, e.dataset.homeScore, e.dataset.awayScore, e.dataset.status].join())), first = await score();
     asked = []; for (const wait of [55e3, 55e3, 55e3, 55e3, 11 * 60e3]) { W.tick(wait); await step(); await p.evaluate(async off => { window.__off = off; await load(true); }, Date.now() - W.RealDate.now()); }
     const last = await score(); const was = new Set(first); R.moved = last.filter(x => !was.has(x)).length; R.live = last.filter(x => /,(1H|2H|HT)$/.test(x)).length;
-    R.short = asked.filter(x => /part=now/.test(x)).length; R.long = asked.filter(x => /^\/fixtures\?/.test(x) && !/part=now/.test(x));
+    R.short = asked.filter(x => /part=now/.test(x)).length; const full = asked.filter(x => /^\/fixtures\?/.test(x) && !/part=now/.test(x)); R.long = full.filter(x => x.includes("date=2027-01-01")); R.other = full.length - R.long.length; // komşu günlerin ön yüklemesi ayrı iştir, yavaş makinede bu aralığa düşebilir
     R.same = await p.evaluate(async () => { const norm = () => document.querySelector("#list").innerHTML.replace(/ style="[^"]*"/g, "").replace(/match flash"/g, "match \"").replace(/\s+/g, " "), a = norm(); homeListReset(); render(); for (let i = 0; i < 200 && !document.querySelector("#list .ss-foot"); i++) await new Promise(r => requestAnimationFrame(r)); const z = norm(); let i = 0; while (i < a.length && a[i] === z[i]) i++; return [a.length > 2e4, a === z, a === z ? "" : a.slice(Math.max(0, i - 160), i + 160) + " ≠≠ " + z.slice(Math.max(0, i - 20), i + 160)]; });
     await c.close();
   },
