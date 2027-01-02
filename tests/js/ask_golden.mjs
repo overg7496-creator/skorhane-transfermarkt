@@ -1,0 +1,15 @@
+// SkorHane AI veri katmanı: kayıtlı gerçek yanıtlarla (2 Ocak 2027) sorular uçtan uca çalışır; ağ yok. node ask_golden.mjs <worker yolu> [--yaz ham.json]
+import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import zlib from "node:zlib"; import { fileURLToPath, pathToFileURL } from "node:url";
+const FIX = fileURLToPath(new URL("../fixtures/ask_golden.json.gz", import.meta.url)), raw = process.argv[3] === "--yaz" ? process.argv[4] : "";
+const slim = v => JSON.parse(JSON.stringify(v).replace(/[0-9a-f]{64}/g, "")); // fotoğraf kodları yanıtı değiştirmez, dosyayı büyütür
+const D = raw ? slim(JSON.parse(fs.readFileSync(raw, "utf8"))) : JSON.parse(zlib.gunzipSync(fs.readFileSync(FIX)).toString("utf8"));
+const RD = Date; globalThis.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [D.now])); } static now() { return D.now; } };
+globalThis.caches = { default: { match: async () => undefined, put: async () => {} } }; globalThis.fetch = async u => { throw new Error("ağ kapalı: " + u); };
+const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ask-")), "w.mjs"); fs.writeFileSync(tmp, fs.readFileSync(process.argv[2], "utf8") + "\nexport const __t = { askRun, akSpot, sxDb };\n");
+const T = (await import(pathToFileURL(tmp).href)).__t, db = new DatabaseSync(":memory:"), hub = { sql: { exec(q, ...b) { const st = db.prepare(q), rows = /^\s*(select|with)/i.test(q) ? st.all(...b).map(r => ({ ...r })) : (st.run(...b), []); return { toArray: () => rows, rowsRead: rows.length, rowsWritten: 0 }; } } };
+T.sxDb(hub)("SELECT k FROM sx LIMIT 1"); for (const r of D.sx) T.sxDb(hub)("INSERT OR REPLACE INTO sx(k,j) VALUES(?,?)", r.k, r.j);
+const missing = new Set(), io = { get: async p => { if (!(p in D.get)) missing.add(p); return D.get[p] ? JSON.parse(JSON.stringify(D.get[p])) : null; }, spot: async o => T.akSpot(hub, JSON.parse(JSON.stringify(o))), worth: async () => null };
+const sign = a => ({ reply: a.reply, intent: a.intent, sport: a.sport, final: a.final, lang: a.lang, ...(a.rule ? { rule: true } : {}), ent: (a.ent || []).map(e => e.k + ":" + e.name), cards: (a.cards || []).map(c => c.t + ":" + (c.title || c.name || "") + ":" + (c.rows ? c.rows.length : (c.facts || []).length)), sources: (a.sources || []).map(s => s.title || s) });
+const out = []; let prev = null; for (const it of D.soru) { const a = await T.askRun({ q: it.q, sport: it.sport, page: it.page, prev: it.follow ? prev : null }, io, D.now); prev = a; out.push({ q: it.q, ...(it.page ? { page: it.page.kind } : {}), got: sign(a), want: it.want }); if (raw) it.want = sign(a), delete it.a; }
+if (raw) { fs.writeFileSync(FIX, zlib.gzipSync(JSON.stringify({ now: D.now, sx: D.sx, get: D.get, soru: D.soru }), { level: 9 })); console.error("yazıldı", fs.statSync(FIX).size); }
+console.log(JSON.stringify({ n: out.length, missing: [...missing], bad: out.filter(x => JSON.stringify(x.got) !== JSON.stringify(x.want) && !raw), replies: Object.fromEntries(out.map(x => [(x.page ? "[" + x.page + "] " : "") + x.q, x.got.reply])) })); process.exit(0);
