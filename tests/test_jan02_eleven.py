@@ -173,7 +173,7 @@ class ElevenScreenTests(unittest.TestCase):
 
     def test_layout_contrast_and_sizes(self):
         self.assertEqual({k: v for k, v in self.r["layout"].items() if v}, {})
-        self.assertEqual(len(self.r["layout"]), 8)
+        self.assertEqual(len(self.r["layout"]), 9)
 
     def test_english(self):
         for name, text in self.r["english"]:
