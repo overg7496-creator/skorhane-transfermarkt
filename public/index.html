@@ -13107,7 +13107,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
     <svg class="sk-ball" viewBox="0 0 24 24" style="opacity:.9"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#cfe4d6"/><path d="m12 6.5 3.6 2.6-1.4 4.2H9.8L8.4 9.1zM12 6.5V3M15.6 9.1l3.3-1.1M14.2 13.3l2 3.1M9.8 13.3l-2 3.1M8.4 9.1 5.1 8" fill="#1d2b22" stroke="#1d2b22" stroke-width="1" stroke-linejoin="round"/></svg>
   </div>
   <div class="sk-wrap">
-    <div class="sk-brand">Skor<b>Hane</b></div>
+    <div class="sk-brand" translate="no">Skor<b>Hane</b></div>
     <div class="sk-sub">Canlı skorlar, istatistikler ve favorilerin tek yerde</div>
     <div class="sk-card">
       <div class="sk-tabs"><button type="button" data-skmode="login" class="on">Giriş yap</button><button type="button" data-skmode="signup">Kayıt ol</button></div>
@@ -13695,7 +13695,7 @@ function auth(m){
   foot.innerHTML=T('Google ile ya da hesap açmadan devam edersen '+link('sozlesme',term)+' kabul etmiş olursun. Bilgi: '+link('kvkk')+' · '+link('gizlilik'),'By continuing with Google or without an account you accept the '+link('sozlesme',term)+'. Information: '+link('kvkk')+' · '+link('gizlilik'));
   by('hkTerms').addEventListener('change',e=>{if(e.target.checked)box.firstChild.classList.remove('err')});
 }
-function need(){const c=by('hkTerms');if(!c||c.checked)return '';c.parentNode.classList.add('err');try{c.focus({preventScroll:true});c.scrollIntoView({block:'center'})}catch(_){}return T('Hesap oluşturmak için Kullanıcı Sözleşmesi kutusunu işaretle.','Tick the User Agreement box to create an account.')}
+function need(){const c=by('hkTerms');if(!c||c.checked)return '';c.parentNode.classList.add('err');try{c.focus({preventScroll:true});c.scrollIntoView({block:'center'})}catch(_){}return 'Hesap oluşturmak için Kullanıcı Sözleşmesi kutusunu işaretle.'}
 // Sürüm ve zaman hesabın üst verisine yazılır (yeni tablo ya da sütun yok); hesap yoksa yalnız cihazda durur.
 let writing=false;
 async function mark(via){
@@ -13734,6 +13734,9 @@ window.SKLEGAL={open,back,close,isOpen,auth,need,stamp,mark,check,aiSent:aiSeen,
   card:()=>dsCard(T('Yasal ve gizlilik','Legal and privacy'),'',row('kvkk','hkShield',T('Hangi verin neden işleniyor, hakların neler','What data is processed and why, and your rights'))+row('gizlilik','hkLock',T('Cihazında saklananlar ve üçüncü taraflar','What is stored on your device and third parties'))+row('sozlesme','hkDoc',T('Kullanım koşulları','Terms of use'))+row('hesap','hkUser',T('Verilerini indir, sohbetlerini ya da hesabını sil','Download your data, delete conversations or your account'))),
   link:()=>'<div class="ds-card">'+row('hesap','hkUser',T('Verilerini indir ya da sil','Download or delete your data'))+'</div>',
   adult:()=>'<p class="hk-18" translate="no"><b>18+</b><span>'+T('Oranlar bahis tavsiyesi değildir; 18 yaş ve üzeri içindir.','Odds are not betting advice and are for users aged 18 or over.')+'</span></p>'};
+// Giriş ekranının İngilizcede Türkçe kalan yazıları
+Object.assign(UI_EN,{'Giriş yap veya kayıt ol':'Sign in or sign up','Canlı skorlar, istatistikler ve favorilerin tek yerde':'Live scores, statistics and your favourites in one place','Kayıt ol':'Sign up','Ad Soyad':'Full name','Adın ve soyadın':'Your first and last name','ornek@gmail.com':'name@example.com','Şifre':'Password','Şifremi unuttum':'Forgot your password?','Hesap oluştur':'Create account','Hesap oluşturmak için Kullanıcı Sözleşmesi kutusunu işaretle.':'Tick the User Agreement box to create an account.','veya':'or','Google ile devam et':'Continue with Google','Hesap oluşturmadan devam et':'Continue without an account',"Daha sonra menüdeki Profil'den giriş yapabilirsin":'You can sign in later from Profile in the menu'});
+if(en())translateTree(by('skAuth'));
 auth((document.querySelector('#skAuth [data-skmode].on')||{dataset:{}}).dataset.skmode||'login');ai();
 if(window.__hkVia)mark(window.__hkVia);
 // Dil değişince açık duran parçalar yeniden yazılır.

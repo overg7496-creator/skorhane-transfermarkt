@@ -286,7 +286,9 @@ class LegalAppTests(unittest.TestCase):
     def test_login_screen_on_narrow_and_wide_phones(self):
         for key, a in self.r["auth"].items():
             self.assertEqual((a["bad"], a["foot"], a["side"], a["tr"]), ([], [], 0, None), key)
-        self.assertEqual(self.r["auth"]["320en"]["msg"], "Tick the User Agreement box to create an account.")
+        for key in ("320en", "430en"):
+            self.assertEqual(self.r["auth"][key]["msg"], "Tick the User Agreement box to create an account.")
+            self.assertEqual(self.r["auth"][key]["all"], [True, None], "İngilizce giriş ekranında Türkçe kalmaz, marka adı çevrilmez")
 
     def test_web_pages_layout(self):
         self.assertEqual(len(self.r["web"]), 24)
