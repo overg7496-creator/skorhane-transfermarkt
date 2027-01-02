@@ -16575,7 +16575,7 @@ function withCachePolicy(response, request) {
 // aynen geçerlidir. Sayfalar Workers Caching ile kenarda paylaşılır; kenardan verilen sayfa Worker'ı hiç çalıştırmaz.
 // Canlı maç içeren sayfalar en çok 15 sn paylaşılır ve "son güncelleme" saatiyle gösterilir; bayat (STALE) veriyle üretilen
 // sayfa "güncelleniyor" diye işaretlenir ve paylaşılmaz.
-const SITE_RE = /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|sitemap\.xml|robots\.txt)(\/|$)/;
+const SITE_RE = /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|kvkk|gizlilik|kullanici-sozlesmesi|hesap-silme|sitemap\.xml|robots\.txt)(\/|$)/;
 const SITE_INTERNAL = new WeakMap();
 const SITE_TOP = { "tur.1": "super-lig", "tur.2": "1-lig", "tur.cup": "turkiye-kupasi", "eng.1": "premier-lig", "esp.1": "la-liga", "ger.1": "bundesliga",
   "ita.1": "serie-a", "fra.1": "ligue-1", "uefa.champions": "sampiyonlar-ligi", "uefa.europa": "avrupa-ligi", "uefa.europa.conf": "konferans-ligi",
@@ -16732,7 +16732,7 @@ h1{font-size:24px;line-height:1.25;margin:4px 0 12px}.mut{color:var(--mut)}.smal
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--accbg);color:#fff;text-decoration:none;font-weight:700}
 .links{display:flex;flex-wrap:wrap;gap:8px}.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);text-decoration:none}
 .offline{display:none;background:var(--warn);color:#111;padding:10px 14px;text-align:center;font-weight:700}[data-offline] .offline{display:block}
-footer{max-width:1320px;margin:0 auto;padding:16px 12px 40px;color:var(--mut);font-size:14px}footer a{color:var(--mut)}
+footer{max-width:1320px;margin:0 auto;padding:16px 12px 40px;color:var(--mut);font-size:14px}footer a{color:var(--mut)}.lgl a{display:inline-block;padding:10px 0}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--tx);max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:rgba(0,0,0,.5)}kbd{border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--card2);font:inherit;font-size:14px}
 .row[data-sel],.tbl tr[data-sel]{outline:3px solid var(--acc);outline-offset:-3px}
 @media(prefers-reduced-motion:no-preference){.row,.side a{transition:background .15s}}`;
@@ -16760,23 +16760,24 @@ function siteLayout(ctx, o) {
   const crumbs = o.crumbs && o.crumbs.length ? `<nav class="crumb" aria-label="Konum">${o.crumbs.map(([n, h]) => h ? `<a href="${h}">${sx(n)}</a>` : `<span aria-current="page">${sx(n)}</span>`).join(" › ")}</nav>` : "";
   const staleNote = ctx.stale ? `<p class="note" role="status">Bu sayfadaki verilerin bir kısmı önbellekten gösteriliyor; güncelleniyor.</p>` : "";
   const updated = o.live ? `<p class="small mut" id="guncel">Son güncelleme: ${sx(SITE_CLOCK.format(new Date()))} (TSİ) · canlı veriler 30 sn'de bir yenilenir</p>` : "";
-  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${o.lang || "tr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${sx(title)}</title><meta name="description" content="${sx(o.desc)}"><link rel="canonical" href="${sx(canon)}">
 ${o.noindex ? '<meta name="robots" content="noindex,follow">' : '<meta name="robots" content="index,follow,max-image-preview:large">'}
 <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="${o.ogType || "website"}"><meta property="og:site_name" content="SkorHane"><meta property="og:locale" content="tr_TR"><meta property="og:title" content="${sx(o.title)}"><meta property="og:description" content="${sx(o.desc)}"><meta property="og:url" content="${sx(canon)}"><meta property="og:image" content="${sx(ctx.origin)}/icons/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script>try{var t=localStorage.getItem('canliskor.theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(_){document.documentElement.dataset.theme='dark'}</script>
-<style>${SITE_CSS}</style>${ld}</head><body${o.live ? " data-live" : ""}>
+<style>${SITE_CSS}${o.css || ""}</style>${ld}${o.head || ""}</head><body${o.live ? " data-live" : ""}>
 <a class="skip" href="#icerik">İçeriğe geç</a><div class="offline" role="status">Çevrimdışısın: bu sayfa en son kaydedilen sürüm; skorlar ve dakikalar güncel olmayabilir.</div>
 <header class="top"><div class="bar"><a class="brand" href="/maclar" aria-label="SkorHane – bugünün maçları">${SITE_ICON}<span>SkorHane</span></a>
 <form class="q" role="search" action="/ara" method="get"><label for="q" class="sr">Oyuncu, takım veya lig ara</label><input id="q" name="q" type="search" placeholder="Oyuncu, takım, lig ara" value="${sx(o.q || "")}" autocomplete="off" enterkeyhint="search" maxlength="60"></form>
 <button type="button" class="ic" id="tema" aria-label="Açık ya da koyu temaya geç"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button><a class="app" href="${sx(o.appLink || "/")}">Uygulamada aç</a></div>
 <nav class="tabs" aria-label="Ana menü">${tab("/maclar", "Maçlar", sec === "maclar")}${tab("/ligler", "Ligler", sec === "ligler")}${tab("/merkez", "Futbol Merkezi", sec === "merkez")}</nav></header>
-<div class="grid"><nav class="side" aria-label="Popüler ligler"><h2>Popüler ligler</h2><ul>${nav}</ul><p><a href="/ligler">Tüm ligler</a></p></nav>
+<div class="grid">${o.side || `<nav class="side" aria-label="Popüler ligler"><h2>Popüler ligler</h2><ul>${nav}</ul><p><a href="/ligler">Tüm ligler</a></p></nav>`}
 <main id="icerik" tabindex="-1">${crumbs}${staleNote}<div id="canli">${updated ? (o.main.includes("</h1>") ? o.main.replace("</h1>", "</h1>" + updated) : updated + o.main) : o.main}</div></main><aside class="aside" aria-label="Ek bilgiler">${o.aside || ""}</aside></div>
 <footer><p>Veri kaynakları: ${sx(o.sources || "PitchAPI, ESPN, Transfermarkt, Wikidata")}. Saatler Türkiye saatiyle (TSİ) verilir. Kaynakta olmayan bilgi gösterilmez; "—" bilinmeyen değerdir.</p>
-<p><a href="/maclar">Maçlar</a> · <a href="/ligler">Ligler</a> · <a href="/merkez">Futbol Merkezi</a> · <a href="/">Uygulama</a> · <button type="button" class="ic" onclick="document.getElementById('kisayol').showModal()">Klavye kısayolları (?)</button></p></footer>
+<p><a href="/maclar">Maçlar</a> · <a href="/ligler">Ligler</a> · <a href="/merkez">Futbol Merkezi</a> · <a href="/">Uygulama</a> · <button type="button" class="ic" onclick="document.getElementById('kisayol').showModal()">Klavye kısayolları (?)</button></p>
+<p class="lgl"><a href="/kvkk">KVKK Aydınlatma Metni</a> · <a href="/gizlilik">Gizlilik Politikası</a> · <a href="/kullanici-sozlesmesi">Kullanıcı Sözleşmesi</a> · <a href="/hesap-silme">Hesap ve Veri Silme</a> · <a href="mailto:info@skorhane.com">info@skorhane.com</a></p></footer>
 <dialog id="kisayol" aria-labelledby="kisayol-b"><h2 id="kisayol-b">Klavye kısayolları</h2><dl class="kv"><dt><kbd>/</kbd></dt><dd>Aramaya git</dd><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>Listede sonraki / önceki satır</dd><dt><kbd>Enter</kbd></dt><dd>Seçili satırı aç</dd><dt><kbd>t</kbd></dt><dd>Açık / koyu tema</dd><dt><kbd>g</kbd> <kbd>m</kbd></dt><dd>Maçlar</dd><dt><kbd>g</kbd> <kbd>l</kbd></dt><dd>Ligler</dd><dt><kbd>g</kbd> <kbd>h</kbd></dt><dd>Futbol Merkezi</dd><dt><kbd>?</kbd></dt><dd>Bu pencere</dd></dl><p><button type="button" class="ic" id="kapat">Kapat</button></p></dialog>
 <script>${SITE_JS}</script></body></html>`;
 }
@@ -17187,6 +17188,69 @@ function siteOffline(ctx) {
   return siteHtml(ctx, { title: "Çevrimdışı", desc: "İnternet bağlantısı yok.", path: "/cevrimdisi", noindex: true, cap: 86400,
     main: `<h1>Çevrimdışısın</h1><p>İnternet bağlantısı yok ve bu sayfanın kaydedilmiş bir sürümü bulunmuyor. Bağlantı gelince yeniden dene.</p><p><a class="btn" href="/maclar">Yeniden dene</a></p>` });
 }
+// LEGAL-BEGIN
+// ---------- Yasal belgeler (2 Oca 2027): /kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme (İngilizcesi ?dil=en) ----------
+// Metinler burada yazmaz: tek kaynak public/yasal/belgeler.json'dur; uygulama aynı dosyayı gösterir (test iki ekranın metnini karşılaştırır).
+const LEGAL_PATHS = { kvkk: "kvkk", gizlilik: "gizlilik", "kullanici-sozlesmesi": "sozlesme", "hesap-silme": "silme" };
+const LEGAL_WHO = ["unvan", "ad", "adres", "telefon", "eposta", "kep", "mersis", "verbis", "temsilci"];
+const LEGAL_CSS = `
+.hk h1{margin:0;font-size:26px}.hk .lead{margin:8px 0 0;color:var(--mut)}.hk .links{margin-top:12px}.hk .badge{padding:5px 12px}
+.hk section{scroll-margin-top:120px}.hk section h2{display:flex;gap:10px;margin:0 0 10px;font-size:19px;line-height:1.35}.hk section h2 i{flex:none;min-width:1.5em;color:var(--acc);font-style:normal;font-variant-numeric:tabular-nums}
+.hk section p,.hk section ul,.hk section ol{margin:0 0 12px;max-width:72ch}.hk li{margin:0 0 7px}.hk li::marker{color:var(--acc);font-weight:700}.hk .note{max-width:none}
+.hk .kv{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--card2)}.hk,.hk-i{overflow-wrap:anywhere}
+.hk table{width:100%;margin:0 0 14px;border-collapse:collapse;font-size:15px;text-align:left}.hk th,.hk td{padding:10px 12px;border:1px solid var(--line);vertical-align:top}.hk th{background:var(--card2);color:var(--mut);font-size:14px}
+.hk-i ol{margin:0;padding:0;list-style:none}.hk-i li a{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--tx);text-decoration:none}.hk-i li+li{border-top:1px solid var(--line)}.hk-i li a span{min-width:1.5em;color:var(--mut);font-variant-numeric:tabular-nums}
+.hk-i summary{display:flex;align-items:center;min-height:44px;font-weight:700;cursor:pointer}.aside .hk-i{display:none}
+@media(min-width:768px){main .hk-i{display:none}.aside .hk-i{display:block;position:sticky;top:116px;max-height:calc(100vh - 132px);overflow-y:auto}}
+@media(max-width:640px){.hk table,.hk tbody,.hk tr,.hk td{display:block}.hk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.hk tr{margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.hk td{padding:0;border:0}.hk td+td{margin-top:7px}.hk td+td::before{content:attr(data-l);display:block;color:var(--mut);font-size:13px;font-weight:600}}`;
+// İngilizce sayfada site çerçevesinin yazıları
+const LEGAL_EN = [["İçeriğe geç", "Skip to content"], ["Çevrimdışısın: bu sayfa en son kaydedilen sürüm; skorlar ve dakikalar güncel olmayabilir.", "You are offline: this is the last saved version of the page."], ["SkorHane – bugünün maçları", "SkorHane – today’s matches"],
+  ["Oyuncu, takım veya lig ara", "Search for a player, team or league"], ["Oyuncu, takım, lig ara", "Search player, team, league"], ["Açık ya da koyu temaya geç", "Switch between light and dark theme"], [">Uygulamada aç<", ">Open in the app<"], ["\"Ana menü\"", "\"Main menu\""],
+  [">Maçlar<", ">Matches<"], [">Ligler<", ">Leagues<"], [">Futbol Merkezi<", ">Football Hub<"], [">Uygulama<", ">App<"], ["\"Konum\"", "\"Breadcrumb\""], ["\"Ek bilgiler\"", "\"More information\""], ["Klavye kısayolları", "Keyboard shortcuts"], ["Aramaya git", "Go to search"], ["Listede sonraki / önceki satır", "Next / previous row in the list"],
+  ["Seçili satırı aç", "Open the selected row"], ["Açık / koyu tema", "Light / dark theme"], ["Bu pencere", "This window"], [">Kapat<", ">Close<"], ["KVKK Aydınlatma Metni", "KVKK Privacy Notice"], ["Gizlilik Politikası", "Privacy Policy"], ["Kullanıcı Sözleşmesi", "User Agreement"], ["Hesap ve Veri Silme", "Account and Data Deletion"],
+  [/Veri kaynakları: [^<]*/, "Data sources: PitchAPI, ESPN, Transfermarkt, Wikidata. Information not in the source is not shown."], ["content=\"tr_TR\"", "content=\"en_GB\""]];
+let legalDocs = null;
+async function legalLoad(ctx) {
+  if (legalDocs) return legalDocs;
+  const r = await ctx.env.ASSETS.fetch(new Request(ctx.origin + "/yasal/belgeler.json"));
+  if (!r.ok) throw new Error("yasal metinler okunamadı: " + r.status);
+  const j = await r.json(); if (!j || !j.belgeler || !j.kimlik) throw new Error("yasal metinler eksik");
+  return legalDocs = j;
+}
+const legalHref = (J, id, en) => "/" + J.belgeler[id].yol + (en ? "?dil=en" : "");
+const legalMail = J => `<a href="mailto:${sx(J.kimlik.eposta)}">${sx(J.kimlik.eposta)}</a>`;
+function legalText(J, s, en) {
+  return sx(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\{eposta\}/g, () => legalMail(J)).replace(/\{ad\}/g, () => sx(J.kimlik.ad))
+    .replace(/\[([^\]]+)\]\((?:belge:(\w+)|(https:[^)\s]+))\)/g, (m, a, id, u) => id ? `<a href="${legalHref(J, id, en)}">${a}</a>` : `<a href="${u}" rel="noopener">${a}</a>`);
+}
+function legalBlock(J, x, en) {
+  const t = s => legalText(J, s, en), l = en ? "en" : "tr";
+  if (typeof x === "string") return `<p>${t(x)}</p>`;
+  if (Array.isArray(x)) return `<ul>${x.map(i => `<li>${t(i)}</li>`).join("")}</ul>`;
+  if (x.o) return `<ol>${x.o.map(i => `<li>${t(i)}</li>`).join("")}</ol>`;
+  if (x.n) return `<p class="note">${t(x.n)}</p>`;
+  if (x.t) return `<table><thead><tr>${x.t[0].map(h => `<th scope="col">${t(h)}</th>`).join("")}</tr></thead><tbody>${x.t.slice(1).map(r => `<tr>${r.map((c, i) => `<td data-l="${sx(x.t[0][i])}">${t(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  if (x.kimlik) return `<dl class="kv">${LEGAL_WHO.filter(k => J.kimlik[k]).map(k => `<dt>${sx(J.etiket[l][k])}</dt><dd>${k === "eposta" ? legalMail(J) : sx(J.kimlik[k])}</dd>`).join("")}</dl>`;
+  return x.aktarim && J.kimlik.aktarim[l] ? `<p>${t(J.kimlik.aktarim[l])}</p>` : "";
+}
+async function siteLegal(ctx, id, en) {
+  let J; try { J = await legalLoad(ctx); } catch (e) { console.error("[SkorHane site] legal", String(e && e.message || e).slice(0, 200)); return siteUnavailable(ctx, "Metin şu anda açılamadı", "Biraz sonra yeniden dene. Soruların için: info@skorhane.com"); }
+  const d = J.belgeler[id], l = en ? "en" : "tr", x = d[l], L = J.etiket[l], all = Object.keys(J.belgeler), path = legalHref(J, id, en);
+  const date = new Date(d.tarih + "T12:00:00Z").toLocaleDateString(en ? "en-GB" : "tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const toc = `<ol>${x.bolum.map((s, i) => `<li><a href="#b${i + 1}"><span>${i + 1}</span>${sx(s.b)}</a></li>`).join("")}</ol>`;
+  const ask = id === "silme" ? `<p class="links"><a class="btn" href="mailto:${sx(J.kimlik.eposta)}?subject=${encodeURIComponent(en ? "Account deletion" : "Hesap silme")}&amp;body=${encodeURIComponent(en ? "Please delete my SkorHane account and data." : "SkorHane hesabımın ve verilerimin silinmesini istiyorum.")}" style="color:#fff;background:var(--accbg)">${en ? "Request deletion by e-mail" : "E-postayla silme iste"}</a></p>` : "";
+  const main = `<article class="hk"><div class="card"><h1>${sx(x.ad)}</h1><p class="lead">${legalText(J, x.oz, en)}</p><p class="links"><span class="badge">${L.surum} ${sx(d.surum)}</span><span class="badge">${L.tarih}: ${sx(date)}</span><a href="${legalHref(J, id, !en)}" hreflang="${en ? "tr" : "en"}" lang="${en ? "tr" : "en"}">${en ? "Türkçe" : "English"}</a></p>${ask}</div>
+<details class="card hk-i"><summary>${L.icindekiler}</summary>${toc}</details>
+${x.bolum.map((s, i) => `<section class="card" id="b${i + 1}"><h2><i aria-hidden="true">${i + 1}</i>${sx(s.b)}</h2>${s.i.map(b => legalBlock(J, b, en)).join("")}</section>`).join("\n")}
+<nav class="card" aria-label="${L.diger}"><h2>${L.diger}</h2><p class="links">${all.filter(k => k !== id).map(k => `<a href="${legalHref(J, k, en)}">${sx(J.belgeler[k][l].ad)}</a>`).join("")}</p></nav></article>`;
+  const o = { lang: l, title: x.ad, desc: x.oz, path, css: LEGAL_CSS, main, crumbs: [["SkorHane", "/maclar"], [x.ad, null]], aside: `<nav class="card hk-i" aria-label="${L.icindekiler}"><h2>${L.icindekiler}</h2>${toc}</nav>`,
+    head: ["tr", "en"].map(k => `<link rel="alternate" hreflang="${k}" href="${sx(ctx.origin + legalHref(J, id, k === "en"))}">`).join(""),
+    side: `<nav class="side" aria-label="${en ? "Legal documents" : "Yasal belgeler"}"><h2>${en ? "Legal documents" : "Yasal belgeler"}</h2><ul>${all.map(k => `<li><a href="${legalHref(J, k, en)}"${k === id ? ' aria-current="page"' : ""}>${sx(J.belgeler[k][l].ad)}</a></li>`).join("")}</ul></nav>` };
+  let html = siteLayout(ctx, o);
+  if (en) { for (const [a, b] of LEGAL_EN) html = a instanceof RegExp ? html.replace(a, () => b) : html.split(a).join(b); html = html.replace(/href="\/(kvkk|gizlilik|kullanici-sozlesmesi|hesap-silme)"/g, 'href="/$1?dil=en"').replace(`href="/${d.yol}?dil=en" hreflang="tr"`, `href="/${d.yol}" hreflang="tr"`); }
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Language": l, "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" } });
+}
+// LEGAL-END
 async function siteSitemap(ctx) {
   const lg = siteLeagues(), today = siteTrDate(Date.now()), urls = [];
   const add = (p, freq, pri) => urls.push(`<url><loc>${sx(ctx.origin + p)}</loc><changefreq>${freq}</changefreq><priority>${pri}</priority></url>`);
@@ -17194,6 +17258,7 @@ async function siteSitemap(ctx) {
   for (const d of [-1, 1]) add("/maclar/" + siteTrDate(Date.now() + d * 86400e3), "hourly", "0.6");
   add("/ligler", "weekly", "0.7"); add("/merkez", "weekly", "0.5"); add("/merkez/fifa", "monthly", "0.5"); add("/merkez/uefa", "weekly", "0.5");
   for (const l of lg.byCode.values()) add("/lig/" + l.slug, "daily", SITE_NAV.includes(l.code) ? "0.9" : "0.4");
+  for (const p of Object.keys(LEGAL_PATHS)) add("/" + p, "yearly", "0.3");
   // Sitemap yanıtı dış API/lig verilerine bağlı değildir: Google her istekte hızlı, kararlı XML alır.
   // Takım ve maç sayfaları lig ve maç listelerindeki normal bağlantılardan keşfedilir.
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...new Set(urls)].join("")}</urlset>`;
@@ -17206,6 +17271,7 @@ async function siteRoute(request, env, exec, url) {
   const ctx = { env, exec, origin: url.origin, path: url.pathname.replace(/\/+$/, "") || "/", ttls: [], stale: false, noStoreSeen: false };
   const parts = ctx.path.split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (_) { return x; } });
   try {
+    if (LEGAL_PATHS[parts[0]]) return parts.length === 1 ? await siteLegal(ctx, LEGAL_PATHS[parts[0]], url.searchParams.get("dil") === "en") : siteNotFound(ctx);
     switch (parts[0]) {
       case "maclar": return parts.length <= 2 ? await siteMatches(ctx, parts[1] || "") : siteNotFound(ctx);
       case "mac": return parts.length === 4 ? await siteMatch(ctx, parts[1], parts[2], parts[3]) : siteNotFound(ctx);
