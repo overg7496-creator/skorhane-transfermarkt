@@ -75,6 +75,14 @@ class TransferServerTests(unittest.TestCase):
         self.assertEqual(by["Deneme Kişisi"], [0, "Galatasaray", "Yabancı Kulüp", "bonservis", {"v": 1500000, "c": "EUR", "k": "aciklanan"}, "2027-01-01", True, None])  # kimliği doğrulanamayan kişiye fotoğraf ve profil bağlanmaz
         self.assertIn("CC BY-SA", self.r["credit"]["lic"])
 
+    def test_squad_change_settles_the_rumour(self):
+        q = self.r["squad"]
+        self.assertEqual(q["won"], [True, None, 9])  # oyuncu dizinde isteyen kulübe geçti
+        self.assertEqual([q["still"], q["lost"]], [False, False])  # başka kulübe geçenin söylentisi düşer
+
+    def test_unclear_sources_stay_closed(self):
+        self.assertEqual(self.r["switch"], [True, False, False, True, 42])  # belirsizler yalnız TF_SOURCES ile açılır, izinli kaynak da onunla kapatılır
+
     def test_broken_feeds_keep_the_data(self):
         b = self.r["broken"]
         self.assertEqual(b["sporx"][1], "akış çözülemedi")
