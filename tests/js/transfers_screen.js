@@ -2,7 +2,7 @@
 // node transfers_screen.js <index.html mutlak yol> [bölüm]
 const { chromium } = require("playwright"), fs = require("fs"), file = process.argv[2], only = process.argv[3] || "";
 const PX = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#567"/></svg>';
-const H = 36e5, ago = h => new Date(Date.now() - h * H).toISOString(), club = (id, name, code) => ({ id: "t_" + id, name, logo: "https://img.test/" + id + ".png", code });
+const H = 36e5, OFF = new Date().setUTCHours(9, 0, 0, 0) - Date.now(), ago = h => new Date(Date.now() + OFF - h * H).toISOString(), club = (id, name, code) => ({ id: "t_" + id, name, logo: "https://img.test/" + id + ".png", code });
 const C = [club("a", "Kuzey Yıldızı", "tur.1"), club("b", "Liman Gücü", "tur.1"), club("c", "Northbridge Town", "eng.1"), club("d", "Dağ Spor", "tur.1"), club("e", "Saint Rive", "fra.1")];
 const LONG = club("z", "Borussia Mönchengladbach Uzunoğulları", "ger.1");
 const row = (i, o = {}) => ({ id: "r" + i + "~t_b", pl: { pid: "p_" + i, name: "Oyuncu Deneme " + i, photo: i % 3 ? "https://img.test/p" + i + ".png" : "", pos: "CF", age: 20 + i % 15, nat: "Fransa", value: i % 2 ? 25e6 : null }, fr: C[2 + i % 3], to: C[i % 2], st: 1 + i % 8, p: Math.max(2, 90 - i), dp: i % 5 ? null : 8, off: false, no: "", ty: ["bonservis", "kiralik", ""][i % 3], fee: i % 4 ? null : { v: 125e5, c: "EUR", k: "teklif" }, n: 1 + i % 4, last: ago(1 + i), src: "Deneme Spor", say: "Deneme cümlesi " + i + ".", sayEn: "Sample sentence " + i + ".", ...o });
@@ -18,10 +18,11 @@ const sides = r => [r.fr, r.to].filter(Boolean);
     const c = await b.newContext({ viewport: { width: o.w || 360, height: 780 }, reducedMotion: "reduce", hasTouch: true }), p = await c.newPage(); p.errs = []; p.calls = []; p.D = make(); p.mode = o.mode || ""; p.slow = 0;
     p.on("pageerror", e => p.errs.push(String(e.message).slice(0, 200)));
     await p.addInitScript(o => {
+      const D = Date; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + o.off); } static now() { return D.now() + o.off; } };
       window.SK_NO_SHELL = true; const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 75e3 ? 300 : ms >= 7e3 && ms <= 30e3 && ms % 1e3 === 0 && ms !== 2e4 ? 200 : ms, ...a); // 75 sn ve "hazırlanıyor" beklemesi kısaltılır
       window.__hid = false; Object.defineProperty(document, "hidden", { get: () => window.__hid, configurable: true });
       try { if (!localStorage.getItem("canliskor.theme")) { localStorage.setItem("canliskor.theme", o.th || "dark"); localStorage.setItem("canliskor.themeMode", o.th || "dark"); if (o.en) localStorage.setItem("canliskor.language", "en"); if (o.fav) { localStorage.setItem("skorhane.teamFavorites.v1", JSON.stringify(["dag"])); localStorage.setItem("skorhane.favTest", o.fav) } } } catch (_) {}
-    }, o);
+    }, { ...o, off: OFF });
     await p.route("**/*", async r => {
       const u = new URL(r.request().url()), g = k => u.searchParams.get(k) || "", send = j => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
       if (u.host === "tr.test" && u.pathname === "/") return r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: o.font ? html.replace("</head>", '<style>*{font-family:"DejaVu Sans"!important}</style></head>') : html });
