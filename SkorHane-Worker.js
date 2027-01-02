@@ -5066,7 +5066,7 @@ async function ssGet(env, path, params, once) { // once: hata anında yeniden de
   monRecord("sportscore", Date.now() - t0, r.ok || r.status === 404, path + (sport !== "football" ? ":" + sport : ""), r.ok ? null : new Error("SportScore HTTP " + r.status));
   if (!r.ok) {
     if (!once && (r.status >= 500 || r.status === 429)) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {}, signal: skTimeout(9000) }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
-    throw new Error("SportScore HTTP " + r.status);
+    throw Object.assign(new Error("SportScore HTTP " + r.status), { retry: Number(r.headers.get("Retry-After")) || 0 });
   }
   return r.json();
 }
@@ -19179,7 +19179,7 @@ function bdNow(bd) {
 function bdAnswer(bd) {
   const now = Date.now(), rows = bd.pub || [], ttl = bdAnswerTtl(bd, rows, now);
   const src = Object.fromEntries(Object.entries(bd.src).map(([k, s]) => [k, { n: s.rows ? s.rows.length : null, at: s.at ? new Date(s.at).toISOString() : null, ...(s.fails ? { fails: s.fails } : {}) }]));
-  return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, v: bd.ver || "", date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) }) };
+  return { meta: { ttl }, text: sfThin(JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, v: bd.ver || "", date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) })) };
 }
 // ---------- board-src: Wikipedia kupaları ve OpenLigaDB ----------
 const bdCupTitle = (t, y) => t.replace("{S}", y + "–" + String(y + 1).slice(2)).replace(/\{[YB]\}/, String(y));
@@ -19261,7 +19261,7 @@ async function bdOp(hub, env, name, q) {
   const date = String(q.date || ""), keep = name === BD_PREFIX + date;
   if (/^odds/.test(q.op || "")) return bdOddsOp(hub, name.slice(BD_PREFIX.length), q);
   const bd0 = bdBoard(hub, date, keep); if (q.op === "list" || q.op === "now") bd0.eye = Date.now();
-  if (q.op === "row") return { meta: {}, text: JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null) };
+  if (q.op === "row") return { meta: {}, text: sfThin(JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null)) };
   if (q.op === "code") return { meta: {}, text: JSON.stringify((bd0.pub || []).filter(m => m.league.code === q.code)) }; // yarışma sayfasının canlı skorları (liste kurulmaz, hazır olan okunur)
   if (q.op === "mark") { // kadrosu açıklanan maçlar (kadro merkezinden)
     const ids = new Set(Array.isArray(q.ids) ? q.ids : []), hit = (bd0.pub || []).filter(m => !m.xi && xiIds(m).some(id => ids.has(id))); for (const m of hit) m.xi = 1;
@@ -20272,7 +20272,7 @@ async function bbLegacyList(env, date) {
 // skor, olay, istatistik ve kadroyla verir; ücretsizdir, "SportScore" adı ve bağlantısı gösterilerek yayımlanmasına izin verir.
 // Günlük liste 200 satırda (saat sırasıyla) kesildiği için kalan yarışmalar tek tek tamamlanır. Bütün futbol istekleri yalnız bu nesneden
 // çıkar: günde en çok SF_DAY_MAX; basketbola her zaman en az 2.300 istek kalır, ikisinin toplamı 8.300'ü geçmez.
-const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 24, SF_DAY_MAX = 6000, SF_MIN_MAX = 120, SF_MIN_BG = 50, SF_IMG = "https://img.thesports.com/football/";
+const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 20, SF_DAY_MAX = 6000, SF_MIN_MAX = 50, SF_MIN_BG = 30, SF_IMG = "https://img.thesports.com/football/", SF_IMG_Q = "?x-oss-process=image/resize,w_192/format,webp";
 // "ön ek|ülke|[!]adres=kod[:Türkçe ad];…" — ad yalnız uygulamanın daha önce bilmediği yarışmalarda yazılıdır; "!" = SF_SEED günü sezon arasında olan
 // yarışma (ilk kurulumda yoklanmaz; sonrasını nesne kendisi öğrenir).
 const SF_COMPS_TEXT = `tur|Türkiye|turkish-super-league=1;turkish-first-league=2;turkish-second-league=3;turkish-third-league=4:TFF 3. Lig;turkish-cup=cup;turkish-super-cup=super_cup;turkish-womens-super-league=w.1:Kadınlar Süper Ligi;turkish-womens-second-football-league=w.2:Kadınlar 1. Ligi;turkish-u19-a2-league=u19:U19 Gelişim Ligi
@@ -20474,7 +20474,9 @@ function sfTeamName(raw, slug, code) {
 // ---------- Kaynak satırı ----------
 // Ortak satır: { u: maç kimliği, t: ISO saat, z: yarışma adresi, c: kod, h/a: [ham ad, adres, logo], st, el: dakika, p: ilerleme (0 başlamadı … 9 bitti), s: [ev, dep] | null, pn: penaltılar, cv: ayrıntı akışı var }
 const sfNum = v => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
-const sfHash = u => (/\/football\/\w+\/([0-9a-f]{16,64}\.\w{3,4})$/.exec(String(u || "")) || [])[1] || "";
+const sfHash = u => (/\/football\/\w+\/([0-9a-f]{16,64}\.\w{3,4})(?:\?|$)/.exec(String(u || "")) || [])[1] || "";
+// Kaynaktaki armaların bir bölümü çok büyüktür (12.756 × 12.756 piksel olanı var: telefonda yarım GB bellek ve saniyelik takılma). Aynı sunucu küçültülmüş sürümü de verir (ortalama 78 KB yerine 7 KB).
+const sfUrl = (kind, h) => h ? SF_IMG + kind + "/" + h + SF_IMG_Q : "", sfThin = t => String(t).replace(/(https:\/\/img\.thesports\.com\/football\/\w+\/[0-9a-f]{16,64}\.\w{3,4})(?![?\w])/g, "$1" + SF_IMG_Q);
 function sfCode(slug, h, a) {
   const code = SF_COMPS.get(slug); if (code !== "fifa.friendly") return code || "";
   const w = SF_W.test(h) || SF_W.test(a), y = (SF_YOUNG.exec(h) || SF_YOUNG.exec(a) || [])[1]; // milli hazırlık maçları: kadın, U21 ve genç takımlar ayrı başlıkta
@@ -20512,7 +20514,7 @@ function sfDay(S, d) {
   S.days.set(d, x); if (S.days.size > 24) for (const k of S.days.keys()) { if (S.days.size <= 24) break; if (!["m:", "c:"].some(p => S.dirty.has(p + k))) S.days.delete(k); }
   return x;
 }
-const sfMark = (S, k, v) => { S.dirty.set(k, v); if (k !== "use" && k !== "comps") S.ver++; };
+const sfMark = (S, k, v) => { S.dirty.set(k, v); if (!["use", "comps", "fill", "ahead", "pause"].includes(k)) S.ver++; };
 function sfFlush(hub, S) {
   for (const [k, v] of S.dirty) hubCachePutText(hub, "sf:" + k, JSON.stringify(v), BB_KEEP_S); S.dirty.clear();
   for (const r of S.book.values()) hubExec(hub, "INSERT INTO sr(c,u,t,j) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET t=excluded.t,j=excluded.j WHERE sr.j<>excluded.j", r.c, r.u, r.t, JSON.stringify(r)); S.book.clear();
@@ -20524,13 +20526,28 @@ function sfLearn(S, m, r) {
 const sfRoom = (S, share) => { const d = bbUtc(); if (S.use.d !== d) S.use = { d, n: 0 }; return S.pause <= Date.now() && quotaMode("sportscore") !== "blocked" && quotaUsed("sportscore") < SS_CAP.basketball && S.use.n < SF_DAY_MAX * share; };
 // bg: arka plan işi (liste taraması, fikstür doldurma); kullanıcının açtığı maça her dakika yer kalır.
 async function sfFetch(env, S, path, params, bg = true) {
+  if (S.pause > Date.now()) throw Object.assign(new Error("SportScore kısa süre dinleniyor"), { busy: S.pause });
   if (!sfRoom(S, 1)) throw Object.assign(new Error("SportScore futbol payı doldu (bugün " + S.use.n + " istek)"), { quota: true });
-  const min = Math.floor(Date.now() / 60e3); if (!S.min || S.min[0] !== min) S.min = [min, 0]; if (S.min[1] >= (bg ? SF_MIN_BG : SF_MIN_MAX)) throw new Error("SportScore dakikalık sınırı doldu"); S.min[1]++;
-  S.use.n++; sfMark(S, "use", S.use); return ssGet(env, "v1/" + path, { sport: "football", ...params }, SF_GATE);
+  await sfSlot(S, bg); S.use.n++; sfMark(S, "use", S.use); return ssGet(env, "v1/" + path, { sport: "football", ...params }, SF_GATE);
+}
+// Kaynak anahtarsız erişimde dakikada yaklaşık 60 isteği geçince 429 veriyor (2 Ocak 2027 ölçümü: 70. istekte). Kayan 60 saniyede en çok 50 istek gider;
+// arka plan işleri 30'da durur, kullanıcının açtığı sayfa kısa süre sıra bekler. Sıra bulamayan istek hata sayılmaz, boşalan ana ertelenir (busy).
+async function sfSlot(S, bg) {
+  const W = S.win || (S.win = []), cap = bg ? SF_MIN_BG : SF_MIN_MAX, end = Date.now() + (bg ? 0 : 5e3);
+  for (;;) {
+    const now = Date.now(); while (W.length && W[0] <= now - 60e3) W.shift(); if (W.length < cap) { W.push(now); return; }
+    const free = W[W.length - cap] + 60e3; if (free > end) throw Object.assign(new Error("SportScore dakikalık sınırı doldu"), { busy: free }); await sleep(Math.max(60, free - now));
+  }
+}
+// 429: kaynağın istediği kadar, söylemiyorsa 30 saniyeden başlayıp yinelendikçe 3 dakikaya uzayan ara
+function sfSlow(S, e) {
+  if (!/HTTP 429/.test(e && e.message || "")) return; const now = Date.now(); if (S.pause > now) return; S.slow = now - (S.slowAt || 0) < 15 * 60e3 ? Math.min(4, (S.slow || 0) + 1) : 1; S.slowAt = now;
+  S.pause = now + (e.retry > 0 ? Math.min(600, e.retry) * 1e3 : [0, 30e3, 60e3, 120e3, 180e3][S.slow]); sfMark(S, "pause", { until: S.pause });
 }
 function sfFail(S, src, e, now) {
+  if (e && e.busy) { src.next = Math.max(now + 3e3, e.busy); return; }
   src.fails = (src.fails || 0) + 1; src.err = S.err = monSafeText(e && e.message || e, 140); src.next = now + (e && e.quota ? 10 * 60e3 : Math.min(30 * 60e3, 20e3 * 2 ** Math.min(7, src.fails)));
-  if (/HTTP 429/.test(src.err)) { S.pause = now + 3 * 60e3; sfMark(S, "pause", { until: S.pause }); }
+  sfSlow(S, e);
 }
 async function sfList(env, S, params) {
   const j = await sfFetch(env, S, "fixtures/", { ...params, limit: SF_CUT }), raw = j && j.matches; if (!Array.isArray(raw)) throw new Error("SportScore yanıtı beklenen biçimde değil");
@@ -20624,13 +20641,14 @@ function sfSweep(env, S, days, now, ss) {
   for (const d of days) { const gap = bbGap(d, today); if (ss.n <= 0) break; if (!sfRoom(S, gap === 0 || gap === 1 ? .5 : gap === -1 || gap === 2 || gap === 3 ? .32 : .22)) continue; for (const k of sfSweepList(S, d, now)) { if (ss.n <= 0) break; if (S.jobs.has("c" + d + k)) continue; ss.n--; out.push(() => bbJob(S, "c" + d + k, () => sfCompJob(env, S, d, k))); } }
   return out;
 }
-// Dakikalık adım: canlı skor, vadesi gelen günler ve sonuçlar, kalan haklarla kesik günlerin tamamlanması (en çok 24 istek).
+// Dakikalık adım: canlı skor, vadesi gelen günler ve sonuçlar, kalan haklarla kesik günlerin tamamlanması (en çok 20 istek).
 async function sfStep(hub, env) {
   const S = sfBook(hub), now = Date.now(), today = bbUtc(now); if (S.busy && now - S.busy < 55e3) return { busy: true }; S.busy = now;
   try {
     const ss = { n: SF_STEP_MAX }, at = n => addDays(today, n), wish = [...S.want].filter(([, t]) => now - t < 20 * 60e3).flatMap(([d]) => [d, addDays(d, -1)]), near = [0, 1, -1, 2, 3, 4, 5, 6, 7].map(at), days = [...new Set([...near.slice(0, 3), ...wish, ...near, at(-2), at(-3), at(-4)])];
     if (sfRoom(S, 1) && sfLiveDue(S, now, sfEye(S, now) ? 50e3 : 290e3)) { ss.n--; await bbJob(S, "live", () => sfLiveJob(env, S)); }
-    await bbPool(sfDue(env, S, days, now, ss), 5); const fill = sfSweep(env, S, days, Date.now(), ss); await bbPool(fill, 5);
+    await bbPool(sfDue(env, S, days, now, ss), 5); const keep = ss.n > 9 ? 7 : 0; ss.n -= keep; const fill = sfSweep(env, S, days.slice(0, 3 + wish.length), Date.now(), ss); await bbPool(fill, 5); ss.n += keep;
+    await sfAhead(hub, env, S, ss); const far = sfSweep(env, S, days, Date.now(), ss); await bbPool(far, 5); fill.push(...far); // listedeki maçların sekmeleri, uzak günlerin listesinden önce gelir
     // Boş kalan hakla son dört haftanın eski günleri: yarışma sayfalarının fikstürü dolar.
     const more = fill.length > 12 ? 0 : await sfFillStep(hub, env, S, ss);
     if (!fill.length && !more && ss.n > 0 && sfRoom(S, .4)) { const old = Array.from({ length: 24 }, (_, i) => at(-5 - i)).find(d => sfDay(S, d).m.next <= now); if (old) await bbJob(S, "m" + old, () => sfMainJob(env, S, old)); }
@@ -20681,13 +20699,13 @@ function sfOrder(code) {
   SF_ORDER.set(code, n); return n;
 }
 function bdSfRow(x, lg) {
-  const meta = bdMeta(x.c), side = v => { const name = sfTeamName(v[0], v[1], x.c); return { id: v[1] ? "s:" + v[1] : "", name, logo: v[2] ? SF_IMG + "team/" + v[2] : "", ...(name !== v[0] ? { raw: v[0] } : {}) }; }, base = x.st === "1H" && x.el > 45 ? 45 : x.st === "2H" && x.el > 90 ? 90 : 0;
-  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: lg[x.z] ? SF_IMG + "competition/" + lg[x.z] : "", ...(sfOnly(x.c) ? { o: sfOrder(x.c) } : {}) },
+  const meta = bdMeta(x.c), side = v => { const name = sfTeamName(v[0], v[1], x.c); return { id: v[1] ? "s:" + v[1] : "", name, logo: sfUrl("team", v[2]), ...(name !== v[0] ? { raw: v[0] } : {}) }; }, base = x.st === "1H" && x.el > 45 ? 45 : x.st === "2H" && x.el > 90 ? 90 : 0;
+  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: sfUrl("competition", lg[x.z]), ...(sfOnly(x.c) ? { o: sfOrder(x.c) } : {}) },
     teams: { home: side(x.h), away: side(x.a) }, goals: { home: x.s ? x.s[0] : null, away: x.s ? x.s[1] : null }, ...(x.pn ? { score: { penalty: { home: x.pn[0], away: x.pn[1] } } } : {}) };
 }
 // ---------- Belgeler: maç ayrıntısı, puan durumu, gol krallığı, takım, ikili geçmiş, oyuncu ----------
 // Her belge uygulamanın biçimine çevrilip nesnenin SQLite'ında saklanır; aynı belge herkese tek istekten verilir.
-const sfPic = (v, kind) => { const h = sfHash(v); return h ? SF_IMG + kind + "/" + h : ""; };
+const sfPic = (v, kind) => sfUrl(kind, sfHash(v));
 const SF_CREDIT = { n: "SportScore", url: "https://sportscore.com/" };
 const sfAge = v => { const n = Number(v); return n >= 14 && n <= 45 ? n : null; }; // kaynakta 46+ yaşlar yanlış kişi eşleşmesidir
 const SF_STAT = { Corners: "Korner", Attacks: "Atak", "Dangerous Attacks": "Tehlikeli Atak", Fouls: "Faul", Offsides: "Ofsayt" };
@@ -20782,7 +20800,7 @@ const SF_DOCS = {
 };
 function sfHave(hub, S, k) {
   const M = S.docs || (S.docs = new Map()); let d = M.get(k); if (d) { M.delete(k); M.set(k, d); return d; }
-  const r = hubExec(hub, "SELECT at,nxt,j FROM sd WHERE k=?", k)[0]; d = r ? { at: r.at, nxt: r.nxt, body: JSON.parse(r.j), put: r.at } : { at: 0, nxt: 0, body: undefined, put: 0 }; M.set(k, d); if (M.size > 300) M.delete(M.keys().next().value); return d;
+  const r = hubExec(hub, "SELECT at,nxt,j FROM sd WHERE k=?", k)[0]; d = r ? { at: r.at, nxt: r.nxt, body: JSON.parse(sfThin(r.j)), put: r.at } : { at: 0, nxt: 0, body: undefined, put: 0 }; M.set(k, d); if (M.size > 300) M.delete(M.keys().next().value); return d;
 }
 // Belge: geçerliyse hemen; bayatsa eskisi hemen verilir ve arkada yenilenir (canlı maçta yenisi en çok 2,5 sn beklenir); hiç yoksa beklenir.
 async function sfDoc(hub, env, kind, key, wait = 9000, bg = false) {
@@ -20794,9 +20812,9 @@ async function sfDoc(hub, env, kind, key, wait = 9000, bg = false) {
       if (empty) Object.assign(body, { events: d.body.events, lineups: d.body.lineups, statistics: body.statistics.length ? body.statistics : d.body.statistics });
       if (kind === "match" && body && body.od && body.od.live && d.body && d.body.od && !d.body.od.live) body.od = d.body.od; // maç önü oran biliniyorsa o kalır
       if (!body && d.body && kind !== "player") { d.nxt = at + 6 * SF_H; return; }
-      Object.assign(d, { body, at, nxt: at + def.ttl(body, at) * (kind === "match" && quotaSaving("sportscore") ? 4 : 1), err: "", fails: 0 });
+      Object.assign(d, { body, at, nxt: at + def.ttl(body, at) * (kind === "match" && quotaSaving("sportscore") ? 4 : kind === "match" && (S.win || []).length > 36 ? 2 : 1), err: "", fails: 0 });
       if (d.nxt - at > 10 * 60e3 || at - d.put > 5 * 60e3) { d.put = at; hubExec(hub, "INSERT INTO sd(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, at, Math.round(d.nxt), JSON.stringify(body)); }
-    } catch (e) { d.fails = (d.fails || 0) + 1; d.err = monSafeText(e && e.message || e, 140); d.nxt = Date.now() + (e && e.quota ? 10 * 60e3 : Math.min(10 * 60e3, 8e3 * 2 ** Math.min(6, d.fails))); if (/HTTP 429/.test(d.err)) { S.pause = Date.now() + 3 * 60e3; sfMark(S, "pause", { until: S.pause }); } }
+    } catch (e) { if (e && e.busy) { d.nxt = Math.max(Date.now() + 2e3, Math.min(e.busy, Date.now() + 20e3)); return; } d.fails = (d.fails || 0) + 1; d.err = monSafeText(e && e.message || e, 140); d.nxt = Date.now() + (e && e.quota ? 10 * 60e3 : Math.min(10 * 60e3, 8e3 * 2 ** Math.min(6, d.fails))); sfSlow(S, e); }
     finally { sfFlush(hub, S); }
   });
   hub.ctx.waitUntil(run); const live = kind === "match" && d.body && bdLiveS(d.body.fixture.status.short);
@@ -20815,9 +20833,33 @@ function sfLedger(hub, S, code, from) {
   for (const d of [bbUtc(), addDays(bbUtc(), -1)]) for (const r of sfRows(S, d, Date.now())) if (r.c === code) rows.set(r.u, r); // canlı skor ve yeni sonuçlar
   return [...rows.values()].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
 }
+// ---------- Önden hazırlık ----------
+// Listede görünen maçın sekmeleri kullanıcı açmadan okunur: biten maçın son ayrıntısı, liginin tablosu, başlayacak maçın oranı ve kadrosu, ikili rekabet, takımların kadroları.
+// Maç başına yapılanlar tek sayıda tutulur (1 ön ayrıntı, 2 son ayrıntı, 4 rekabet, 8 takımlar). sfSpare: canlı skorun günün kalanındaki payı ve kullanıcı için ayrılan 600 istek çıkınca artan hak.
+const sfSpare = (S, now) => SF_DAY_MAX - S.use.n - (1440 - Math.floor(now % 864e5 / 60e3)) * 2.5 - 600;
+function sfAheadList(hub, S, A, now) {
+  const today = bdIst(now), days = [today, addDays(today, 1), addDays(today, -1)], out = [], tables = new Set(); for (const d of Object.keys(A.b)) if (!days.includes(d)) delete A.b[d];
+  for (const d of days) { const B = A.b[d] || (A.b[d] = {}); for (const r of sfRows(S, d, now)) {
+    if (!r.c || !["s", "t", "w", "o"].includes(cupKind(r.c))) continue; const b = B[r.u] || 0, h = (Date.parse(r.t) - now) / 36e5, over = r.p >= 9, k = sfRank(r.c) / 1e4, add = (o, kind, key, bit) => out.push([o + (d === today || !o ? 0 : 6) + k + Math.abs(h) / 1e6, kind, key, d, r.u, bit]); if (h > 30 || h < -30 || /^(PST|CANC|TBD|ABD)$/.test(r.st)) continue;
+    if (over) { if (!(b & 2)) add(0, "match", r.u, 2); } else if (!(b & 1)) add(h < 3 ? 1 : 3, "match", r.u, 1);
+    if (!tables.has(r.z)) { tables.add(r.z); if (r.z && sfHave(hub, S, "table|" + r.z).nxt <= now) add(2, "table", r.z, 0); }
+    if (r.h[1] && r.a[1] && !(b & 4)) add(4, "h2h", [r.h[1], r.a[1]].sort().join("~"), 4); if (!over && !(b & 8)) for (const t of [r.h[1], r.a[1]]) if (t) add(5, "team", t, 8);
+  } }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+async function sfAhead(hub, env, S, ss) {
+  const now = Date.now(), A = S.ahead || (S.ahead = { b: {}, ...(S.get("ahead") || {}), at: 0, q: [] }); if (ss.n <= 0 || !sfRoom(S, .8) || sfSpare(S, now) <= 0) return 0;
+  if (!A.q.length || now - A.at > 20 * 60e3) { if (now - A.at < 3 * 60e3) return 0; A.at = now; A.q = sfAheadList(hub, S, A, now); } let n = 0, look = 0; const jobs = [];
+  while (A.q.length && ss.n > 0 && look++ < 60) {
+    const [, kind, key, day, u, bit] = A.q.shift(), d = sfHave(hub, S, kind + "|" + key), B = A.b[day] || (A.b[day] = {}), mark = () => { if (bit) { B[u] = (B[u] || 0) | bit; A.w = 1; } }, old = bit === 2 && d.body && !bdDone(d.body.fixture.status.short);
+    if (d.body !== undefined && !old && (bit || d.nxt > now)) { mark(); continue; } if (old) d.nxt = 0; ss.n--; n++; // okunmuş belge istek harcamaz
+    jobs.push(() => sfDoc(hub, env, kind, key, 9000, true).then(x => { if (x.body !== undefined && (bit !== 2 || !x.body || bdDone(x.body.fixture.status.short))) mark(); }, () => {}));
+  }
+  await bbPool(jobs, 5); if (A.w) { A.w = 0; sfMark(S, "ahead", { b: A.b }); } return n;
+}
 async function sfFillStep(hub, env, S, ss) {
   const now = Date.now(), day = bbUtc(now), F = S.fill || (S.fill = S.get("fill") || { d: "", n: 0, q: [], at: {} }); if (F.d !== day) { F.d = day; F.n = 0; }
-  if (ss.n <= 0 || F.n >= SF_FILL_DAY || !sfRoom(S, .7)) return 0; let n = 0;
+  if (ss.n <= 0 || F.n >= SF_FILL_DAY || !sfRoom(S, .7) || sfSpare(S, now) <= 0) return 0; let n = 0;
   if (!F.q.length) { // sırada bekleyen yoksa: maçı olan yarışmalardan en önemlisi (hiç okunmamış ya da 6 günden eski)
     const from = addDays(day, -12), next = [...SF_COMPS].filter(([slug, code]) => (S.comps[slug] || {}).s >= from && !(F.at[slug] > now - 6 * 864e5) && sfOnly(code) && !/friendly/.test(code)).sort((a, b) => sfRank(a[1]) - sfRank(b[1]))[0]; if (!next) return 0; F.q.push([next[0], null]); sfMark(S, "fill", F);
   }
@@ -20855,7 +20897,7 @@ async function sfOp(hub, env, q) {
   }
   if (q.op === "comps") return { meta: {}, text: JSON.stringify(Object.entries(S.comps).filter(([k]) => SF_COMPS.has(k)).map(([k, v]) => [SF_COMPS.get(k), v.l || "", v.s || "", k])) };
   const near = [-1, 0, 1, 2].map(n => addDays(bbUtc(), n)), known = Object.entries(S.comps);
-  return { meta: { now: new Date().toISOString(), used: S.use, cap: SF_DAY_MAX, comps: known.length, unknown: known.filter(([k]) => !SF_COMPS.has(k)).map(([k, v]) => [k, v.n, v.c, v.s]).slice(0, 400), feed: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > Date.now() ? new Date(S.pause).toISOString() : "", err: S.err, fill: S.fill ? { today: S.fill.n, queue: S.fill.q.map(x => [x[0], x[1] ? x[1].length : null]).slice(0, 12), done: Object.keys(S.fill.at).length } : null,
+  return { meta: { now: new Date().toISOString(), used: S.use, cap: SF_DAY_MAX, comps: known.length, unknown: known.filter(([k]) => !SF_COMPS.has(k)).map(([k, v]) => [k, v.n, v.c, v.s]).slice(0, 400), feed: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > Date.now() ? new Date(S.pause).toISOString() : "", err: S.err, lastSlow: S.slowAt ? new Date(S.slowAt).toISOString() : "", minute: (S.win || []).filter(t => t > Date.now() - 60e3).length, spare: Math.round(sfSpare(S, Date.now())), ahead: S.ahead ? { queue: S.ahead.q.length, done: Object.fromEntries(Object.entries(S.ahead.b).map(([d, x]) => [d, [1, 2, 4, 8].map(b => Object.values(x).filter(v => v & b).length)])) } : null, fill: S.fill ? { today: S.fill.n, queue: S.fill.q.map(x => [x[0], x[1] ? x[1].length : null]).slice(0, 12), done: Object.keys(S.fill.at).length } : null,
     book: (hubExec(hub, "SELECT COUNT(*) AS n FROM sr")[0] || {}).n, docs: Object.fromEntries(hubExec(hub, "SELECT substr(k,1,instr(k,'|')-1) AS t,COUNT(*) AS n FROM sd GROUP BY 1").map(r => [r.t, r.n])), days: Object.fromEntries(near.map(d => { const x = sfDay(S, d); return [d, { rows: x.m.n, cut: x.m.cut, at: new Date(x.m.at || 0).toISOString(), comps: Object.keys(x.c.by).length, asked: Object.keys(x.c.z).length, left: sfSweepList(S, d, Date.now()).length, shown: sfRows(S, d, Date.now()).length, err: x.m.err || "" }]; })) } };
 }
 // ---------- Çağıran taraf ----------
@@ -20905,7 +20947,7 @@ function sfLeaders(b, k) { let rank = 0, last = null; return sfLead(b, k).map((r
 function sfStats(b, code, year) {
   const games = b.rows.filter(r => r.p >= 8 && r.s && r.h[1] && r.a[1]), out = { code, year, state: "ready", season: sfLabel(code, year), done: games.length, stored: 0, none: 0, missing: 0, detailed: 0, at: Date.now(), T: [], P: [], M: {}, K: [], R: [], S: null, src: "SportScore", source: "SportScore", credit: SF_TEXT }, TI = new Map();
   const team = (id, name, logo) => { let i = TI.get(id); if (i == null) { TI.set(id, i = out.T.length); out.T.push([id, name || "", logo || ""]); } return i; }, PI = new Map();
-  for (const g of games) for (const t of [g.h, g.a]) team("s:" + t[1], sfTeamName(t[0], t[1], code), t[2] ? SF_IMG + "team/" + t[2] : "");
+  for (const g of games) for (const t of [g.h, g.a]) team("s:" + t[1], sfTeamName(t[0], t[1], code), sfUrl("team", t[2]));
   for (const k of ["goals", "assists"]) { const rows = sfLead(b, k).map(r => { const id = r.ss || r.name; let i = PI.get(id); if (i == null) { PI.set(id, i = out.P.length); out.P.push(["", r.name, r.teamId ? team(r.teamId, r.team, r.teamLogo) : -1, r.photo, "", r.apps || 0, r.minutes || 0, 0, 0, r.ss]); } return [i, r[k]]; }); if (rows.length) out.M[k] = [rows.length, rows]; }
   const res = lsResults(games.map(g => ["s:" + g.h[1], "s:" + g.a[1], g.s[0], g.s[1], g.t, "s:" + g.u])); out.K = [...new Set([...res.rows.values()].flatMap(r => Object.keys(r).filter(k => r[k] != null)))]; out.R = [...res.rows].map(([id, r]) => [team(id), ...out.K.map(k => r[k] ?? null)]);
   if (res.sum) { const at = g => g && [g[5], team(g[0]), team(g[1]), g[2], g[3], g[4]]; out.S = { ...res.sum, big: at(res.sum.big), wild: at(res.sum.wild) }; } return out;
@@ -20932,7 +20974,7 @@ async function sfRoute(env, p, q) {
   const wait = !tables && b.miss.includes("table") ? { pending: true, wait: 4, tableMessage: "Puan durumu hazırlanıyor.", message: "Puan durumu hazırlanıyor." } : null; // kaynak henüz yanıt vermedi: "yok" denmez, ekran yeniden sorar
   if (p !== "/league") return out({ ...base, ...table, season: p === "/standings" ? year : label, ...wait }, wait ? 4 : live ? 60 : 300);
   const goals = sfLeaders(b, "goals"), assists = sfLeaders(b, "assists");
-  return out({ code, name: meta[2], country: meta[3], season: label, seasonYear: year, seasons: [year], logo: lgCrest(code) || (b.logo ? SF_IMG + "competition/" + b.logo : ""), tables: table.tables, tableType: table.tableType, tableMessage: table.message, standingsSource: "SportScore", credit: SF_TEXT, fixtures: lite ? [] : fixtures(), ...(lite ? { fixturesSkipped: true } : {}), goals, assists, ...(b.left ? { pending: b.left, wait: 4 } : {}), ...wait, footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } }, b.left || wait ? 4 : live ? 45 : 300);
+  return out({ code, name: meta[2], country: meta[3], season: label, seasonYear: year, seasons: [year], logo: lgCrest(code) || sfUrl("competition", b.logo), tables: table.tables, tableType: table.tableType, tableMessage: table.message, standingsSource: "SportScore", credit: SF_TEXT, fixtures: lite ? [] : fixtures(), ...(lite ? { fixturesSkipped: true } : {}), goals, assists, ...(b.left ? { pending: b.left, wait: 4 } : {}), ...wait, footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } }, b.left || wait ? 4 : live ? 45 : 300);
 }
 // Arama ve lig ekranı için ek yarışmaların adları: [kod, ad, ülke, İngilizce ad, logo] — yalnız kaynakta maçı görülenler
 async function sfLeagues(env) {
@@ -20950,7 +20992,7 @@ async function sfMatch(env, id, fast, day) {
   if (!m.lineups.some(l => l.startXI.length)) { const ids = [m.teams.home.id, m.teams.away.id].map(x => String(x).slice(2)).filter(Boolean); m.squads = (await Promise.all(ids.map(t => sfDocAsk(env, "team", t, fast ? 1500 : 6000).then(r => r.body && r.body.squad.length ? { team: "s:" + t, players: r.body.squad.map(sfMan) } : null, () => null)))).filter(Boolean); if (!m.squads.length) delete m.squads; }
   return { body: { match: m }, ttl: bdLiveS(st) ? Math.max(8, Math.min(45, Math.round(d.left / 1000))) : bdDone(st) ? Math.max(60, Math.min(21600, Math.round(d.left / 1000))) : Math.max(20, Math.min(600, Math.round(d.left / 1000))) };
 }
-const sfMan = p => ({ name: p[1], ss: p[0], pos: p[2], photo: p[3] ? SF_IMG + "player/" + p[3] : "", country: p[4] || "", age: p[5], height: p[6] });
+const sfMan = p => ({ name: p[1], ss: p[0], pos: p[2], photo: sfUrl("player", p[3]), country: p[4] || "", age: p[5], height: p[6] });
 const sfScoreRow = (x, name) => ({ time_utc: x.t, home: { id: x.h[1], name: name(x.h, x.c) }, away: { id: x.a[1], name: name(x.a, x.c) }, score_home: x.s[0], score_away: x.s[1], finished: true, league: (META[x.c] || [])[2] || x.n || "", id: "s:" + x.u });
 async function sfH2h(env, hid, aid) {
   const h = hid.slice(2), a = aid.slice(2), one = h < a, d = (await sfDocAsk(env, "h2h", one ? h + "~" + a : a + "~" + h, 8500)).body, list = (d && d.matches || []).filter(x => x.p >= 8 && x.s).sort((x, y) => x.t < y.t ? 1 : -1); if (!list.length) return { available: false, source: "SportScore", h2h: null, message: "İki takımın kayıtlı önceki maçı bulunamadı." };
@@ -20979,7 +21021,7 @@ async function sfTeamScreen(env, a) {
     if (t) { const k = Math.max(0, Math.min(me - 2, t.rows.length - 5)), y = t.rows[me]; out.kind = "league"; out.table = { name: t.name || meta[2], size: t.rows.length, rank: y.rank, me: me - k, row: [y.played, y.win, y.draw, y.lose, y.goalsFor, y.goalsAgainst, y.points, y.adjust || 0], rows: t.rows.slice(k, k + 5).map(z => [z.rank, z.team.id, z.team.name, z.team.logo || "", z.played, z.diff, z.points, z.desc || ""]), off: "SportScore" }; const S = sfSeason(led, r, y.team.id); if (S) { out.S = S; out.at = Date.now(); } } return out;
   }));
   const own = [...games.values()].sort((x, y) => x.t < y.t ? -1 : 1).map(x => { const m = sfFixture(x, x.c, now); if (!x.c) Object.assign(m.league, { code: "", name: x.n || "" }); return m; }), meta = META[code] || ["", null, "", ""];
-  return { found: true, year: now, now, team: { id: "s:" + slug, espn: "", name: d.name, raw: d.raw, logo: d.logo, code, league: meta[2], country: d.country || meta[3], article: "" }, info: {}, coach: [], comps, top: top.sort((x, y) => x[1] - y[1]).slice(0, 6), matches: own, squad: d.squad.map(p => ["", p[1], null, p[2], { G: 11, D: 31, M: 65, F: 100 }[p[2]] || 0, p[3] ? SF_IMG + "player/" + p[3] : "", "", p[4] || "", p[6], "", 0, "", 0, 0, "", "", p[0], p[5]]), squadAt: new Date().toISOString(), pk: [], sources: ["SportScore"], credit: SF_TEXT, fetchedAt: new Date().toISOString() };
+  return { found: true, year: now, now, team: { id: "s:" + slug, espn: "", name: d.name, raw: d.raw, logo: d.logo, code, league: meta[2], country: d.country || meta[3], article: "" }, info: {}, coach: [], comps, top: top.sort((x, y) => x[1] - y[1]).slice(0, 6), matches: own, squad: d.squad.map(p => ["", p[1], null, p[2], { G: 11, D: 31, M: 65, F: 100 }[p[2]] || 0, sfUrl("player", p[3]), "", p[4] || "", p[6], "", 0, "", 0, 0, "", "", p[0], p[5]]), squadAt: new Date().toISOString(), pk: [], sources: ["SportScore"], credit: SF_TEXT, fetchedAt: new Date().toISOString() };
 }
 // ---------- Başka kaynaktan gelen maç ve yarışmaların boş bölümleri ----------
 // ESPN, Wikipedia ya da OpenLigaDB maçında istatistik, olay ya da ilk 11 yoksa, günün listesinde eşleşen SportScore kaydından (alt) yalnız eksik bölüm alınır.
