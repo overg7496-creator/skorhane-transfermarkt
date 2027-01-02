@@ -41,6 +41,7 @@ class AiScreenTests(unittest.TestCase):
         r = self.r["context"]
         self.assertEqual((r["bbSent"], r["bb"][1:], len(r["bb"][0])), (["basketball", None], [[], ["Basketbol asistanı"]], 5))
         self.assertEqual((r["waiting"], r["stopped"]), ([["Maçlar okunuyor"], "Yanıtı durdur"], [["Yanıt durduruldu."], [False, "Mesajı gönder"]]))
+        self.assertEqual(r["button"], [38, 38, 20, True, True])  # üst çubuktaki asistan düğmesi görünür ve dokunulabilir (ince bir çizgiye dönüşmüştü)
         self.assertEqual(r["page"], [["Arda Güler"], "Arda Güler bu sezon nasıl oynuyor?", ["Arda Güler"]])
         self.assertEqual(r["pageSent"], {"kind": "player", "name": "Arda Güler", "pid": "p_arda", "extra": [], "match": None})
 
