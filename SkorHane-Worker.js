@@ -24524,6 +24524,8 @@ const gmBook = env => cachedPersist(env, "game-book:v" + GM_V, async () => {
 // ELEVEN-BEGIN
 // 11 Oluştur (2 Oca 2027). /eleven: oyuncu seçme penceresinin listeleri ve paylaşılan takımın oyuncuları; yalnız günlük arama dizini okunur, dış istek yoktur.
 // Satırlar dizinde bilinirlik sırasındadır. Yanıt sıkıştırılmıştır: c = kulüpler [ad, lig kodu, kimlik, arma], p = oyuncular [kimlik, ad, mevki, doğum, uyruk, fotoğraf, kulüp sırası, Transfermarkt, madde].
+// Kota: ekranın açılışı 0 istek; seçme penceresi 1 (cihazda bir gün saklanır), hazır kadro 1 (/team-screen), rastgele 11, teknik direktör listesi ve paylaşılan bağlantı 1’er istek;
+// paylaşma görseli 1 istek ve fotoğraf sunucusuna en çok 20 alt istek (yüzler bellekte kalır, aynı görsel ikinci kez istenmez; "image-cdn" bütçesi dolarsa standart figür çizilir).
 const EL_POS = { CF: 1, ST: 1, SS: 1, FW: 1 }, EL_MIX = [["GK", 14], ["CB,DF", 24], ["LB,LWB", 12], ["RB,RWB", 12], ["DM,CM,MF", 26], ["AM", 12], ["LW,LM", 14], ["RW,RM", 14], ["CF,ST,SS,FW", 18]];
 const elPosSet = v => { const s = new Set(String(v || "").split(",").filter(Boolean)); if (s.has("ST")) for (const k of Object.keys(EL_POS)) s.add(k); return s; };
 function elPool(hub, q) {
@@ -24535,9 +24537,10 @@ function elPool(hub, q) {
   const done = (p, more) => ({ available: true, at: X.at, c: C, p, ...(more ? { more: true } : {}) });
   if (q.ids) { const want = new Set(q.ids), out = []; for (const l of X.P) { const a = l.indexOf("\t", l.indexOf("\t") + 1) + 1, id = l.slice(a, l.indexOf("\t", a)); if (want.has(id)) { want.delete(id); const x = l.split("\t"); out.push(q.face ? [id, x[7]] : row(x)); if (!want.size) break; } } return done(out); }
   let clubs = null; if (q.code) { clubs = new Set(); X.C.forEach((t, i) => { if (t[1] === q.code && (!q.team || t[2] === q.team || t[3] === q.team || t[0] === q.team)) clubs.add(String(i)); }); if (!clubs.size) return done([]); }
+  const tag = q.land ? "\t" + q.land + "\t" : ""; // satırı bölmeden eler
   const fits = (x, pos) => (!clubs || clubs.has(x[3])) && (!pos || pos.has(x[4])) && (!q.land || x[6] === q.land);
-  if (q.mix) { const left = EL_MIX.map(([k, n]) => [new Set(k.split(",")), n]), out = []; let need = left.length; for (const l of X.P) { const x = l.split("\t"); if (!fits(x)) continue; const g = left.find(([s, n]) => n && s.has(x[4])); if (!g) continue; out.push(row(x)); if (!--g[1] && !--need) break; } return done(out); }
-  const pos = q.pos ? elPosSet(q.pos) : null, out = []; for (const l of X.P) { const x = l.split("\t"); if (!fits(x, pos)) continue; if (out.length >= q.n) return done(out, true); out.push(row(x)); } return done(out);
+  if (q.mix) { const left = EL_MIX.map(([k, n]) => [new Set(k.split(",")), n]), out = []; let need = left.length; for (const l of X.P) { if (tag && !l.includes(tag)) continue; const x = l.split("\t"); if (!fits(x)) continue; const g = left.find(([s, n]) => n && s.has(x[4])); if (!g) continue; out.push(row(x)); if (!--g[1] && !--need) break; } return done(out); }
+  const pos = q.pos ? elPosSet(q.pos) : null, out = []; for (const l of X.P) { if (tag && !l.includes(tag)) continue; const x = l.split("\t"); if (!fits(x, pos)) continue; if (out.length >= q.n) return done(out, true); out.push(row(x)); } return done(out);
 }
 // İstemciden gelen değerler tek biçime indirilir: aynı liste tek önbellek kaydıdır. Liste günde bir kurulan dizinden geldiği için altı saat saklanır.
 async function elRoute(env, q) {

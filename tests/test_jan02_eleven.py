@@ -88,6 +88,7 @@ class ElevenScreenTests(unittest.TestCase):
         self.assertEqual((r["calls"], r["chip"], r["placed"]), (["/eleven?pos=RW,RM"], "Sağ kanat", "Arda Çizgi"))
         self.assertEqual((r["mark"], r["once"]), ("Sahada", [True, None, 1]))  # ikinci yerde seçilince yer değiştirir
         self.assertIn("Son seçtiklerin", r["recent"])
+        self.assertEqual(r["favourites"], ["GİR", "Favori oyuncuların", "Bruno Kanatoğlu", 1])  # favori takım şeridin, favori oyuncu listenin başında
 
     def test_filters(self):
         r = self.r["pick"]
@@ -135,6 +136,10 @@ class ElevenScreenTests(unittest.TestCase):
         self.assertEqual((r["fresh"], r["added"]), ([0, 2], 3))  # boş taslak ilk oyuncuya kadar listeye girmez
         self.assertEqual(r["kept"], ["Galatasaray", "Takım 3", "Yedek Kadro", "Rüya Takım (2)"])  # hazır kadro elle kurulan takımın üzerine yazılmaz
         self.assertEqual((r["random"], r["randomUndo"]), (["Dünya karması", 11, 11, 4], "Galatasaray"))
+
+    def test_team_limit(self):
+        full = [30, "Takım 1", "En çok 30 takım saklanır; önce birini sil."]
+        self.assertEqual(self.r["save"]["limit"], [full, full, [29, "Takım 31"]])  # kendiliğinden verilen ad tekrar etmez
 
     def test_damaged_storage(self):
         r = self.r["save"]
