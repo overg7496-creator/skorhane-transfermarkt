@@ -19029,7 +19029,7 @@ function bdTtl(rows, now) {
   let ttl = 21600;
   for (const m of rows) {
     const q = bdStage(m.fixture.status.short), d = (Date.parse(m.fixture.date) - now) / 1000;
-    const ss = m.fixture.id[0] === "s"; // SportScore'un canlı akışı dakikada bir yenilenir
+    const ss = String(m.fixture.id || "")[0] === "s"; // SportScore'un canlı akışı dakikada bir yenilenir
     if (q === 2) ttl = Math.min(ttl, d < -5 * 3600 ? 60 : ss ? 15 : 7);
     else if (q === 0 && ss) ttl = Math.min(ttl, d > 300 ? Math.max(30, Math.min(600, Math.floor(d) - 300)) : d > -3 * 3600 ? 30 : 600);
     else if (q === 0) ttl = Math.min(ttl, m.fixture.status.short === "TBD" ? 600 : m.credit && d < 300 ? d > -86400 ? 60 : 1800 : d <= 300 ? d > -4 * 3600 ? 10 : 1800 : Math.max(15, Math.min(600, Math.floor(d) - 300)));
@@ -20718,7 +20718,7 @@ function sfTableBody(S, j, slug) {
   const code = SF_COMPS.get(slug) || "", seen = new Set(), tables = [];
   for (const g of Array.isArray(j && j.tables) ? j.tables : []) {
     const rows = (g.rows || []).filter(r => r && r.team).map(r => { const name = sfTeamName(r.team, r.team_slug || "", code); return { team: { id: r.team_slug ? "s:" + r.team_slug : "", name, logo: sfPic(r.team_logo, "team"), ...(name !== r.team ? { raw: r.team } : {}) }, rank: sfNum(r.pos), played: sfNum(r.p), win: sfNum(r.w), draw: sfNum(r.d), lose: sfNum(r.l), goalsFor: sfNum(r.gf), goalsAgainst: sfNum(r.ga), diff: sfNum(r.gd), points: sfNum(r.pts), desc: sfPromo(r.promo_name), ...(r.form ? { fm: String(r.form).slice(0, 6) } : {}) }; });
-    const key = rows.map(r => r.team.id + r.points + "." + r.played).join(); if (!rows.length || seen.has(key)) continue; seen.add(key); // aynı tablo iki kez gelebiliyor
+    const key = rows.map(r => r.team.id + r.points + "." + r.played).join(); if (rows.length < 3 || seen.has(key)) continue; seen.add(key); // aynı tablo iki kez gelebiliyor; elemeli kupada 1–2 satırlık anlamsız tablo yazılmaz
     tables.push({ name: sfGroup(g.group), rows });
   }
   const s = j && j.season_stats || null, logo = sfHash(j && j.competition_logo); if (tables.length === 1 && /^\d+\. Grup$/.test(tables[0].name)) tables[0].name = "";
@@ -20730,7 +20730,7 @@ function sfGroup(v) {
 }
 function sfScorerBody(S, j, slug) {
   const code = SF_COMPS.get(slug) || "";
-  return { rows: (Array.isArray(j && j.scorers) ? j.scorers : []).filter(r => r && r.player).map(r => ({ rank: sfNum(r.rank), name: r.player, ss: r.player_slug || "", photo: sfPic(r.player_logo, "player"), team: sfTeamName(r.team, r.team_slug || "", code), teamId: r.team_slug ? "s:" + r.team_slug : "", teamLogo: sfPic(r.team_logo, "team"), goals: sfNum(r.goals), assists: sfNum(r.assists), apps: sfNum(r.matches), minutes: sfNum(r.minutes) })) };
+  return { rows: (Array.isArray(j && j.scorers) ? j.scorers : []).filter(r => r && r.player && !/^unknown$/i.test(r.player)).map(r => ({ rank: sfNum(r.rank), name: sfPerson(r.player), ss: r.player_slug || "", photo: sfPic(r.player_logo, "player"), team: sfTeamName(r.team, r.team_slug || "", code), teamId: r.team_slug ? "s:" + r.team_slug : "", teamLogo: sfPic(r.team_logo, "team"), goals: sfNum(r.goals), assists: sfNum(r.assists), apps: sfNum(r.matches), minutes: sfNum(r.minutes) })) };
 }
 function sfMatches(S, list) { // takım, oyuncu ve ikili geçmiş yanıtlarındaki maçlar deftere de yazılır: yarışma fikstürleri böyle tamamlanır
   const out = []; for (const m of Array.isArray(list) ? list : []) { const r = sfRow(m); if (!r) continue; sfLearn(S, m, r); if (r.c) S.book.set(r.c + r.u, r); out.push(r.c ? r : { ...r, n: String(m.competition || "") }); } return out;
@@ -20805,13 +20805,14 @@ async function sfFillStep(hub, env, S, ss) {
   const job = F.q[0]; if (!job[1]) {
     const d = await sfDoc(hub, env, "table", job[0], 9000, true); ss.n--; F.n++; n++; const teams = d.body ? [...new Set(d.body.tables.flatMap(t => t.rows.map(r => r.team.id.slice(2))))].filter(Boolean) : [], code = SF_COMPS.get(job[0]);
     job[1] = (teams.length ? teams : [...new Set(sfLedger(hub, S, code, addDays(day, -25)).flatMap(r => [r.h[1], r.a[1]]))].filter(Boolean)).slice(0, 120);
+    if (!job[1].length) { F.at[job[0]] = now - (d.body === undefined ? 5.9 : 5.5) * 864e5; F.q.shift(); sfMark(S, "fill", F); return n; }
   }
   const some = job[1].splice(0, Math.min(3, ss.n)); await Promise.all(some.map(t => { ss.n--; F.n++; n++; return sfDoc(hub, env, "team", t, 9000, true); })); if (!job[1].length) { F.at[job[0]] = now; F.q.shift(); } sfMark(S, "fill", F); return n;
 }
 // Kullanıcının açtığı yarışma beklemez: takımların maçları altışar altışar hemen okunur, kalan sayısı döner (ekran "hazırlanıyor" deyip yeniden sorar).
 async function sfMore(hub, env, S, slug, table) {
   const now = Date.now(), F = S.fill, code = SF_COMPS.get(slug); if (F.at[slug] > now - 6 * 864e5) return 0; let x = F.q.find(y => y[0] === slug); if (!x) F.q.unshift(x = [slug, null]);
-  if (!x[1]) { const t = table ? [...new Set(table.tables.flatMap(t => t.rows.map(r => r.team.id.slice(2))))].filter(Boolean) : []; x[1] = (t.length ? t : [...new Set(sfLedger(hub, S, code, addDays(bbUtc(now), -25)).flatMap(r => [r.h[1], r.a[1]]))].filter(Boolean)).slice(0, 120); }
+  if (!x[1]) { const t = table ? [...new Set(table.tables.flatMap(t => t.rows.map(r => r.team.id.slice(2))))].filter(Boolean) : []; x[1] = (t.length ? t : [...new Set(sfLedger(hub, S, code, addDays(bbUtc(now), -25)).flatMap(r => [r.h[1], r.a[1]]))].filter(Boolean)).slice(0, 120); if (!x[1].length) { if (table === undefined) { x[1] = null; return 1; } F.at[slug] = now - 5.5 * 864e5; F.q = F.q.filter(y => y !== x); sfMark(S, "fill", F); return 0; } }
   if (x[1].length && F.n < SF_FILL_DAY && sfRoom(S, .9)) { const some = x[1].splice(0, 6); F.n += some.length; await Promise.all(some.map(t => sfDoc(hub, env, "team", t, 5500, true).then(d => { if (d.body === undefined) x[1].push(t); }, () => {}))); }
   if (!x[1].length) { F.at[slug] = now; F.q = F.q.filter(y => y !== x); } sfMark(S, "fill", F); return x[1].length;
 }
@@ -20829,10 +20830,11 @@ async function sfOp(hub, env, q) {
   if (q.op === "code") { // yarışma sayfası: defterdeki maçlar + puan durumu + kupa ağacı
     const code = String(q.code || ""), slugs = SF_SLUGS.get(code) || [], from = String(q.from || sfSeasonFrom(S, code)); for (const s of slugs) sfWant(S, s);
     const docs = await Promise.all((q.docs || []).flatMap(k => slugs.slice(0, 2).map(s => sfDoc(hub, env, k, s, 6000).then(d => [k, d.body || null, d.at, s], () => [k, null, 0, s]))));
-    let left = 0; if (q.more) for (const s of slugs.slice(0, 2)) { const t = docs.find(d => d[0] === "table" && d[3] === s); left += await sfMore(hub, env, S, s, t ? t[1] : (await sfDoc(hub, env, "table", s, 4000).catch(() => ({}))).body); }
+    let left = 0; if (q.more) for (const s of slugs.slice(0, 2)) { const t = docs.find(d => d[0] === "table" && d[3] === s && d[2]); left += await sfMore(hub, env, S, s, t ? t[1] : (await sfDoc(hub, env, "table", s, 4000).catch(() => ({}))).body); }
     const rows = sfLedger(hub, S, code, from); if (S.dirty.size) sfFlush(hub, S);
-    return { meta: { n: rows.length, left }, text: JSON.stringify({ rows, docs, logo: slugs.map(s => (S.comps[s] || {}).l).find(Boolean) || docs.map(d => d[1] && d[1].logo).find(Boolean) || "" }) };
+    return { meta: { n: rows.length, left, miss: docs.filter(d => !d[2]).map(d => d[0]) }, text: JSON.stringify({ rows, docs, logo: slugs.map(s => (S.comps[s] || {}).l).find(Boolean) || docs.map(d => d[1] && d[1].logo).find(Boolean) || "" }) };
   }
+  if (q.op === "comps") return { meta: {}, text: JSON.stringify(Object.entries(S.comps).filter(([k]) => SF_COMPS.has(k)).map(([k, v]) => [SF_COMPS.get(k), v.l || "", v.s || "", k])) };
   const near = [-1, 0, 1, 2].map(n => addDays(bbUtc(), n)), known = Object.entries(S.comps);
   return { meta: { now: new Date().toISOString(), used: S.use, cap: SF_DAY_MAX, comps: known.length, unknown: known.filter(([k]) => !SF_COMPS.has(k)).map(([k, v]) => [k, v.n, v.c, v.s]).slice(0, 400), feed: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > Date.now() ? new Date(S.pause).toISOString() : "", err: S.err, fill: S.fill ? { today: S.fill.n, queue: S.fill.q.map(x => [x[0], x[1] ? x[1].length : null]).slice(0, 12), done: Object.keys(S.fill.at).length } : null,
     book: (hubExec(hub, "SELECT COUNT(*) AS n FROM sr")[0] || {}).n, docs: Object.fromEntries(hubExec(hub, "SELECT substr(k,1,instr(k,'|')-1) AS t,COUNT(*) AS n FROM sd GROUP BY 1").map(r => [r.t, r.n])), days: Object.fromEntries(near.map(d => { const x = sfDay(S, d); return [d, { rows: x.m.n, cut: x.m.cut, at: new Date(x.m.at || 0).toISOString(), comps: Object.keys(x.c.by).length, asked: Object.keys(x.c.z).length, left: sfSweepList(S, d, Date.now()).length, shown: sfRows(S, d, Date.now()).length, err: x.m.err || "" }]; })) } };
@@ -20849,7 +20851,7 @@ const sfLabel = (code, y) => sfCal(code) ? String(y) : y + "/" + String(y + 1).s
 const SF_TEXT = { name: "SportScore", url: "https://sportscore.com/", text: "Veri: SportScore" };
 async function sfLeague(env, code, year, docs = [], more = false) {
   const from = year + (sfCal(code) ? "-01-01" : "-07-01"), key = "sf:code:v1:" + [code, year, docs.join("."), more ? 1 : 0].join(":");
-  return (await cached(key, async () => { const a = await sfAsk(env, { op: "code", code, from, docs, ...(more ? { more: 1 } : {}) }, more ? 14e3 : 9500); return { body: { ...JSON.parse(a.text), left: a.left || 0, at: Date.now() }, ttl: a.left ? 4 : 45 }; })).body;
+  return (await cached(key, async () => { const a = await sfAsk(env, { op: "code", code, from, docs, ...(more ? { more: 1 } : {}) }, more ? 14e3 : 9500); const miss = a.miss || []; return { body: { ...JSON.parse(a.text), left: a.left || 0, miss, at: Date.now() }, ttl: a.left || miss.length ? 4 : 45 }; })).body;
 }
 function sfFixture(x, code, year, rounds) {
   const m = bdSfRow(x, {}); m.league.season = year; m.league.logo = ""; if (bdStage(m.fixture.status.short) === 0 && Date.now() - Date.parse(x.t) > 3 * 36e5) m.fixture.pending = true;
@@ -20895,22 +20897,28 @@ async function sfRoute(env, p, q) {
   if (year < (sfCal(code) ? now : now) || year > now + 1 || p === "/standings" && q.get("team")) return wiki ? null : sfOld(p, code, year); // geçmiş sezon yalnız arşivde
   const meta = META[code], label = sfLabel(code, year), out = (body, ttl = 60) => ({ body, state: "MISS", left: ttl * 1000 }), base = { code, league: meta[2], country: meta[3], season: label, seasonYear: year, source: "SportScore", credit: SF_TEXT };
   const lead = p === "/pitch-stat-leaders" || p === "/league-stats", lite = p === "/league" && q.get("lite") === "1", want = lead ? ["goals", "assists"] : p === "/pitch-fixtures" ? ["cup"] : lite || /standings/.test(p) ? ["table"] : ["table", "goals", "assists", "cup"];
-  const more = p === "/pitch-fixtures" || p === "/league" && !lite || p === "/league-stats"; let b; try { b = await sfLeague(env, code, year, want, more); } catch (e) { if (wiki) return null; return { body: { ...base, pending: true, tables: [], fixtures: [], rows: [], message: "Veri hazırlanıyor. Birazdan yeniden deneyin." }, state: "MISS", left: 8000 }; }
+  const more = p === "/pitch-fixtures" || p === "/league" && !lite || p === "/league-stats"; let b; try { b = await sfLeague(env, code, year, want, more); } catch (e) { if (wiki) return null; return { body: { ...base, pending: true, wait: 5, tables: [], fixtures: [], rows: [], message: "Veri hazırlanıyor. Birazdan yeniden deneyin." }, state: "MISS", left: 8000 }; }
   if (p === "/pitch-stat-leaders") { const metric = q.get("metric") || "goals", rows = metric === "goals" || metric === "assists" ? sfLeaders(b, metric) : [], cfg = PITCH_STAT_METRICS[metric]; if (!cfg) return null; return out({ code, league: "", season: year, metric, label: cfg.label, rows: rows.slice(0, Number(q.get("limit")) || 100), offset: 0, nextOffset: 0, totalMatches: 0, done: true, failedMatches: 0, unavailableMatches: 0, store: true, available: rows.length > 0, source: "SportScore", message: rows.length ? "" : "Bu yarışma için bu sıralama yayımlanmıyor." }, 900); }
-  if (p === "/league-stats") return out({ ...sfStats(b, code, year), ...(b.left ? { state: "filling", missing: b.left } : {}) }, b.left ? 5 : 300);
+  if (p === "/league-stats") return out({ ...sfStats(b, code, year), ...(b.left || b.miss.length ? { state: "filling", missing: b.left || 1, wait: 5 } : {}) }, b.left || b.miss.length ? 4 : 300);
   const rounds = sfRounds(b.docs), fixtures = () => b.rows.map(x => sfFixture(x, code, year, rounds)), live = b.rows.some(r => r.p >= 2 && r.p < 8), old = wiki && !lite && p !== "/pitch-fixtures" ? await pitchTeamStandingsForCode(env, code, year).catch(() => null) : null;
   if (p === "/pitch-fixtures") {
     const list = fixtures(), far = wiki ? await cupFx(env, code, year).then(r => r.body, () => null) : null; if (wiki && !list.length) return null;
     // Wikipedia sonuçlarının günü yazmaz: SportScore'da karşılığı olan maç tarihli hâliyle gösterilir, kalanı "tarihi bilinmeyen" listesinde durur.
     const undated = far && far.undated ? far.undated.filter(u => !list.some(m => bdSim(m.teams.home.name, u.teams.home.name) >= .8 && bdSim(m.teams.away.name, u.teams.away.name) >= .8)) : [];
-    return out({ ...base, kind: rounds.size ? "cup" : "league", fixtures: list, rounds: [...new Set(list.map(m => m.league.round).filter(Boolean))], updatedAt: new Date(b.at).toISOString(), roundFallback: false, ...(undated.length ? { undated } : {}), ...(b.left ? { pending: b.left } : {}) }, b.left ? 5 : live ? 45 : 300);
+    return out({ ...base, kind: rounds.size ? "cup" : "league", fixtures: list, rounds: [...new Set(list.map(m => m.league.round).filter(Boolean))], updatedAt: new Date(b.at).toISOString(), roundFallback: false, ...(undated.length ? { undated } : {}), ...(b.left ? { pending: b.left, wait: 4 } : {}) }, b.left ? 4 : live ? 45 : 300);
   }
   const t = sfTables(b), tables = t && (wiki ? sfWithWiki(t.tables, old && old.tables) : t.tables); if (wiki && !tables) return null;
   const table = { found: !!tables, tables: tables || [], rounds: [], tableType: !tables ? "knockout" : tables.length > 1 ? "groups" : "league", message: tables ? "" : rounds.size ? "Bu yarışma eleme usulüyle oynanıyor; maçlar turlara göre gösteriliyor." : "Bu yarışma için puan durumu yayımlanmıyor." };
   if (p === "/standings-split") { const l = (tables || []).map(x => ({ name: x.name, rows: x.rows.filter(r => r.h).map(r => ({ team: r.team, h: r.h, a: r.a, f: r.f || [] })) })).filter(x => x.rows.length); return out({ found: l.length > 0, code, season: year, source: "SportScore", tables: l }, 300); }
-  if (p !== "/league") return out({ ...base, ...table, season: p === "/standings" ? year : label }, live ? 60 : 300);
+  const wait = !tables && b.miss.includes("table") ? { pending: true, wait: 4, tableMessage: "Puan durumu hazırlanıyor.", message: "Puan durumu hazırlanıyor." } : null; // kaynak henüz yanıt vermedi: "yok" denmez, ekran yeniden sorar
+  if (p !== "/league") return out({ ...base, ...table, season: p === "/standings" ? year : label, ...wait }, wait ? 4 : live ? 60 : 300);
   const goals = sfLeaders(b, "goals"), assists = sfLeaders(b, "assists");
-  return out({ code, name: meta[2], country: meta[3], season: label, seasonYear: year, seasons: [year], logo: lgCrest(code) || (b.logo ? SF_IMG + "competition/" + b.logo : ""), tables: table.tables, tableType: table.tableType, tableMessage: table.message, standingsSource: "SportScore", credit: SF_TEXT, fixtures: lite ? [] : fixtures(), ...(lite ? { fixturesSkipped: true } : {}), goals, assists, ...(b.left ? { pending: b.left } : {}), footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } }, b.left ? 5 : live ? 45 : 300);
+  return out({ code, name: meta[2], country: meta[3], season: label, seasonYear: year, seasons: [year], logo: lgCrest(code) || (b.logo ? SF_IMG + "competition/" + b.logo : ""), tables: table.tables, tableType: table.tableType, tableMessage: table.message, standingsSource: "SportScore", credit: SF_TEXT, fixtures: lite ? [] : fixtures(), ...(lite ? { fixturesSkipped: true } : {}), goals, assists, ...(b.left ? { pending: b.left, wait: 4 } : {}), ...wait, footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } }, b.left || wait ? 4 : live ? 45 : 300);
+}
+// Arama ve lig ekranı için ek yarışmaların adları: [kod, ad, ülke, İngilizce ad, logo] — yalnız kaynakta maçı görülenler
+async function sfLeagues(env) {
+  const seen = new Map(); for (const [c, l, s, slug] of JSON.parse((await sfAsk(env, { op: "comps" })).text || "[]")) { const o = seen.get(c); if (!o || s > o[1]) seen.set(c, [l || o && o[0] || "", s, slug]); else if (!o[0]) o[0] = l; }
+  const rows = SF_NEW.filter(c => seen.has(c)).sort((a, b) => sfRank(a) - sfRank(b)).map(c => [c, META[c][2], META[c][3], seen.get(c)[2].replace(/-/g, " "), seen.get(c)[0]]); return { available: rows.length > 0, rows, credit: SF_TEXT };
 }
 function sfOld(p, code, year) { const m = "Bu yarışmanın eski sezonları kaynakta yayımlanmıyor.", b = { code, season: year, seasonYear: year, source: "SportScore", message: m, tables: [], fixtures: [], rows: [], rounds: [], found: false, available: false }; return { body: p === "/league" ? { ...b, name: META[code][2], country: META[code][3], tableMessage: m, goals: [], assists: [], errors: {} } : p === "/league-stats" ? { code, year, state: "noseason", T: [], P: [], M: {}, K: [], R: [], S: null } : b, state: "STATIC", left: 36e5 }; }
 // Maç ekranı. Kadro yayımlanmayan maçta iki takımın geniş kadrosu eklenir (squads); hazır değilse arkada okunur, sonraki istekte gelir.
@@ -25535,6 +25543,9 @@ const WORKER_DEF = {
         const id = (q.get("id") || "").trim(), a = { id: /^(?:t_[A-Za-z0-9]+|\d{1,9}|s:[a-z0-9-]{2,90})$/.test(id) ? id : "", code: canonicalPitchLeagueCode(q.get("code") || ""), name: (q.get("name") || "").trim().slice(0, 80), year: Number(q.get("season")) || 0, part: q.get("part") === "stats" ? "stats" : "" };
         if (!a.id && a.name.length < 2 || q.get("code") && !a.code) return json({ error: "Takım kimliği ya da adı gerekli." }, 400); if (a.year && (a.year < 1900 || a.year > seasonStartYear() + 1)) return json({ error: "Geçersiz sezon." }, 400);
         res = a.id.startsWith("s:") ? await cached("sf:team:v1:" + a.id + ":" + a.code, async () => { const body = await sfTeamScreen(env, a); return { body: body || { found: false, message: "Takım kaynakta bulunamadı." }, ttl: body ? 600 : 300 }; }) : await teamScreenPart(env, a);
+      } else if (p === "/more-leagues") { // ek yarışmaların adları (arama ve lig ekranı)
+        const b = await cached("sf:comps:v1", async () => { const b = await sfLeagues(env); return { body: b, ttl: b.available ? 6 * 3600 : 60 }; });
+        return json(b.body, 200, { "Cache-Control": "public, max-age=" + (b.body.available ? 21600 : 60) });
       } else if (p === "/sportscore-status") { // ek liglerin liste merkezi: günlük istek, günler, bekleyen işler
         const m = await sfAsk(env, { op: "status" }, 15e3).then(a => { const { text, ...b } = a; return b; }, e => ({ error: monSafeText(e && e.message || e, 160) }));
         return json(m, 200, { "Cache-Control": "public, max-age=20" });

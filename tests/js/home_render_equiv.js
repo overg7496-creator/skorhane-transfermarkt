@@ -53,6 +53,8 @@ const {chromium}=require('playwright');const fs=require('fs'),zlib=require('zlib
       return {rows:el.querySelectorAll('.m').length||(new DOMParser().parseFromString(finalHTML,'text/html').querySelectorAll('.m').length),sections:keys.length,firstRows,busy,syncMs:Math.round(syncMs),
         orderSame:JSON.stringify(domKeys)===JSON.stringify(keys),domSections:domKeys.length,finalHTML,syncSame:syncHTML==null?null:syncHTML===finalHTML,cancelled:syncHTML==null?null:cancelled};
     },k);
+    // Kaynak bağlantısı (2 Oca 2027) listenin sonundadır; karşılaştırma lig bölümleri üzerinden yapılır.
+    r.foot=(r.finalHTML.match(/<p class="ss-foot">.*?<\/p>$/)||[''])[0];r.finalHTML=r.finalHTML.slice(0,r.finalHTML.length-r.foot.length);
     r.hash=crypto.createHash('sha1').update(r.finalHTML).digest('hex').slice(0,16);r.len=r.finalHTML.length;if(process.env.SKH_DUMP)fs.writeFileSync(process.env.SKH_DUMP+'_'+k+'.html',r.finalHTML);delete r.finalHTML;
     out.tabs[k]=r;
   }

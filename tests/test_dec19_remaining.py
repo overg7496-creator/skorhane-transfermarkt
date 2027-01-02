@@ -238,7 +238,7 @@ class ScreenAuditDay1FixTests(unittest.TestCase):
         self.assertIn("let response = withCachePolicy(await WORKER_DEF.routeFetch(request, env, executionCtx), request);", self.src)
         self.assertNotIn('return json(res.body, 200, { "X-Cache": res.state });', self.src)
         # 7.: web sitesinin iç çağrı yakalaması (SITE_INTERNAL) aynı paylaşılan önbellek süresini sayfaya taşır.
-        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 7)  # 22 Ara: Wikipedia/OpenLigaDB maçı eklendi; 21 Ara: SportScore futbol maç yolu (s:) kaldırıldı
+        self.assertEqual(self.src.count('"Cache-Control": sharedCacheControl(res, q)'), 8)  # 2 Oca 2027: ek liglerin maç yolu (s:) yeniden eklendi; 22 Ara: Wikipedia/OpenLigaDB maçı eklendi; 21 Ara: SportScore futbol maç yolu (s:) kaldırıldı
         self.assertIn('if (SITE_INTERNAL.has(request)) { SITE_INTERNAL.set(request, res); return new Response(null', self.src)
         self.assertNotIn("no-cache, no-transform", self.src)  # canlı akış (SSE) önbelleğe girmemeli
         self.assertNotIn("cachedEdge", self.src)  # Cache API workers.dev'de etkisiz
@@ -296,6 +296,8 @@ class HomeRenderSpeedTests(unittest.TestCase):
         # 1 Oca 2027 (ana sayfa rötuşu): bölümler ve satırlar aynı; lig adı ayrı öğe, kaybeden skor soluk, penaltı ayrıntısı eklendi.
         self.assertEqual((tabs["all"]["sections"], tabs["all"]["hash"]), (143, "eea69c45a08dc031"))
         self.assertEqual(tabs["done"]["hash"], "6ee42f9e0ecb97cf")
+        # 2 Oca 2027: SportScore maçı olan listenin sonunda şartların istediği görünür bağlantı durur (nofollow yok).
+        self.assertIn('<a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a>', tabs["all"]["foot"])
 
     def test_event_photos_are_asked_once_and_retried_after_a_failure(self):
         r = node_json("event_photo_fallback.js", HTML)
