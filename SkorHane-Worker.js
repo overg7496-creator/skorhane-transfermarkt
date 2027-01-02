@@ -19154,7 +19154,7 @@ async function bdBuild(hub, env, date, keep) {
 // Yoğun günde liste 400-900 satırdır; açık duran uygulama her yenilemede tamamını indirmesin diye kısa yanıt (part=now) vardır: canlı, az önce
 // başlayan ve son 15 dakikada değişen satırların skoru. "v" listenin değişmeyen bölümünün kimliğidir; farklıysa uygulama tam listeyi alır.
 const bdFixed = m => m.fixture.id + "|" + m.fixture.date + "|" + m.league.code + "|" + m.league.name + "|" + (m.league.round || "") + "|" + m.teams.home.name + "|" + m.teams.home.logo + "|" + m.teams.away.name + "|" + m.teams.away.logo + "|" + (m.pitchId || "") + "|" + (m.alt || []).join(",");
-const bdMoving = m => { const s = m.fixture.status, p = m.score && m.score.penalty; return s.short + "|" + m.goals.home + "|" + m.goals.away + "|" + (p ? p.home + "-" + p.away : "") + "|" + (m.teams.home.listRedCards || 0) + (m.teams.away.listRedCards || 0) + (m.xi || 0); };
+const bdMoving = m => { const s = m.fixture.status, p = m.score && m.score.penalty; return s.short + "|" + m.goals.home + "|" + m.goals.away + "|" + (p ? p.home + "-" + p.away : "") + "|" + (m.teams.home.listRedCards || 0) + (m.teams.away.listRedCards || 0) + (m.xi || 0) + (m.fixture.pending ? "w" : ""); };
 function bdTrack(bd, rows, now) {
   let h = rows.length; for (const m of rows) { const t = bdFixed(m); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; } bd.ver = (h >>> 0).toString(36);
   const old = bd.moved, map = new Map(); for (const m of rows) { const id = m.fixture.id, v = bdMoving(m), o = old && old.get(id); map.set(id, o && o[0] === v ? o : [v, old ? now : 0]); } bd.moved = map; if (!bd.movedFrom) bd.movedFrom = now;
@@ -19163,7 +19163,7 @@ const bdAnswerTtl = (bd, rows, now) => bd.incomplete ? 8 : bd.behind ? 5 : Math.
 function bdNow(bd) {
   const now = Date.now(), rows = bd.pub || [], fresh = now - (bd.movedFrom || now) < 15 * 60e3; if (!bd.ver) bdTrack(bd, rows, now);
   const pick = m => { const s = m.fixture.status.short, k = Date.parse(m.fixture.date), o = bd.moved.get(m.fixture.id); return bdLiveS(s) || o && o[1] > now - 15 * 60e3 || k < now + 60e3 && (bdStage(s) === 0 ? k > now - 6 * 36e5 : fresh && k > now - 4 * 36e5); };
-  const list = rows.filter(pick).map(m => ({ id: m.fixture.id, s: m.fixture.status, g: [m.goals.home, m.goals.away], ...(m.score ? { p: m.score } : {}), ...(m.teams.home.listRedCards || m.teams.away.listRedCards ? { r: [m.teams.home.listRedCards || 0, m.teams.away.listRedCards || 0] } : {}), ...(m.xi ? { xi: 1 } : {}) }));
+  const list = rows.filter(pick).map(m => ({ id: m.fixture.id, s: m.fixture.status, g: [m.goals.home, m.goals.away], ...(m.score ? { p: m.score } : {}), ...(m.teams.home.listRedCards || m.teams.away.listRedCards ? { r: [m.teams.home.listRedCards || 0, m.teams.away.listRedCards || 0] } : {}), ...(m.xi ? { xi: 1 } : {}), ...(m.fixture.pending ? { w: 1 } : {}) }));
   return { meta: { ttl: Math.min(60, bdAnswerTtl(bd, rows, now)) }, text: JSON.stringify({ date: bd.date, v: bd.ver, n: rows.length, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), rows: list }) };
 }
 function bdAnswer(bd) {
@@ -20653,8 +20653,13 @@ async function sfPlain(hub, env, q) {
 const SF_TIER = ["tur", "eng", "esp", "ger", "ita", "fra", "ksa", "por", "ned", "bel", "bra", "arg", "usa", "sco", "gre", "aut", "sui", "den", "cro", "srb", "cze", "pol", "rou", "mex", "jpn", "kor", "rus", "ukr", "col", "uru", "chi", "qat", "uae", "egy", "mar", "swe", "nor"];
 const SF_ORDER = new Map();
 function sfOrder(code) {
-  let n = SF_ORDER.get(code); if (n != null) return n; const p = code.split("."), l = SF_TIER.indexOf(p[0]), t = l < 0 ? 60 : l, lvl = Number(p[1]) || 0, minor = /\.w\b|\.u\d\d|\.res\b|youth|reserve|weuro|wworld/.test(code);
-  if (p[0] === "tur") n = lvl ? 101 + lvl : minor ? 112 : 108; else n = (lvl === 1 || lvl === 2 ? 99 + t * 2 + lvl : (lvl === 3 ? 176 : lvl === 4 ? 196 : lvl >= 5 ? 214 + lvl * 4 : 204) + t / 10) + (minor ? 80 : 0);
+  let n = SF_ORDER.get(code); if (n != null) return n;
+  const p = code.split("."), l = SF_TIER.indexOf(p[0]), t = l < 0 ? 60 : l, lvl = Number(p[1]) || 0, minor = /\.w\b|\.u\d\d|\.res\b|\.w[a-z]+\b.*|youth|games/.test(code) ? 80 : 0;
+  if (p[0] === "tur") n = lvl ? 101 + lvl : minor ? 112 : 108;
+  else if (SF_ROOT.test(code)) n = 150 + minor; // uluslararası kulüp ve milli takım organizasyonları
+  else if (/^(?:cup|super_cup|league_cup|egypt_cup)$/.test(p[1])) n = 101 + t * 2 + minor;
+  else if (p[1] === "camp") n = (/\d$/.test(code) ? 206 : 181) + t / 10 + minor;
+  else n = (lvl === 1 || lvl === 2 ? 99 + t * 2 + lvl : (lvl === 3 ? 176 : lvl === 4 ? 196 : lvl >= 5 ? 214 + lvl * 4 : minor ? 120 + t : 204) + t / 10) + minor;
   SF_ORDER.set(code, n); return n;
 }
 function bdSfRow(x, lg) {
@@ -20673,6 +20678,14 @@ function sfLineup(L, i, t) {
   const xi = list(L[k + "_xi"]), subs = list(L[k + "_subs"]), form = String(L[k + "_formation"] || ""); if (!xi.length && !subs.length) return null;
   return { team: { id: t.id, name: t.name, logo: t.logo }, formation: /^\d(-\d){2,4}$/.test(form) ? form : "", confirmed: L.confirmed !== false, startXI: xi, substitutes: subs, coach: { name: String(L[k + "_coach"] || "") } };
 }
+// Maç önü piyasa oranları: kaynaktaki şirketlerin ortancası. "open_*" alanları adının tersine maç içi son değerlerdir (biten maçta 451.0 / 1.01), kullanılmaz.
+// Alt/üst ve handikap değerleri Hong Kong biçimindedir (0,87 = 1,87). Çizgi başına en az iki şirket aranır; en çok şirketi olan üç çizgi kalır.
+function sfOdds(M) {
+  const mk = new Map((M.odds && Array.isArray(M.odds.markets) ? M.odds.markets : []).map(k => [k.key, Array.isArray(k.rows) ? k.rows : []])), mid = l => { const v = l.filter(x => x > 1).sort((a, b) => a - b), n = v.length; return n ? Math.round((n % 2 ? v[n >> 1] : (v[n / 2 - 1] + v[n / 2]) / 2) * 100) / 100 : 0; }, out = {};
+  const r = mk.get("1x2") || [], x = ["home", "draw", "away"].map(k => mid(r.map(c => Number(c[k])))); if (x.every(v => v > 1)) { const t = 1 / x[0] + 1 / x[1] + 1 / x[2]; if (t > .98 && t < 1.35) out.x = x; }
+  const lines = (key, a, b) => { const by = new Map(); for (const c of mk.get(key) || []) { const l = Number(c.line); if (!Number.isFinite(l) || !(Number(c[a]) > 0 && Number(c[b]) > 0)) continue; (by.get(l) || by.set(l, []).get(l)).push(c); } return [...by].sort((p, q) => q[1].length - p[1].length).slice(0, 3).map(([l, v]) => [l, mid(v.map(c => 1 + Number(c[a]))), mid(v.map(c => 1 + Number(c[b])))]).filter(v => v[1] > 1 && v[2] > 1).sort((p, q) => p[0] - q[0]); };
+  const ou = lines("ou", "over", "under"), c = lines("corners", "over", "under"), ah = lines("ah", "home", "away"); if (ou.length) out.ou = ou; if (c.length) out.c = c; if (ah.length) out.ah = ah; return Object.keys(out).length ? out : null;
+}
 function sfMatchBody(S, j) {
   const M = j && j.match || j || {}, r = sfRow(M); if (!r) return null; const m = bdSfRow(r, { [r.z]: sfHash(M.competition_logo) }); if (!r.c) Object.assign(m.league, { id: "", code: "", name: String(M.competition || ""), country: siteCountry(M.country) });
   const sides = ["home", "away"], ht = [sfNum(M.home_ht_score), sfNum(M.away_ht_score)], events = [];
@@ -20684,7 +20697,7 @@ function sfMatchBody(S, j) {
   if (ht[0] != null && ht[1] != null && r.p >= 3) m.score = { ...(m.score || {}), halftime: { home: ht[0], away: ht[1] } };
   if (M.venue) m.fixture.venue = { name: String(M.venue), city: String(M.venue_city || ""), country: m.league.country };
   const W = M.weather; if (W && W.temp_c != null) m.weather = { temp: Number(W.temp_c), wind: sfNum(W.wind_kmh), rain: sfNum(W.precip_pct), code: sfNum(W.code) };
-  return Object.assign(m, { events, lineups, statistics, referee: String(M.referee || ""), credit: SF_CREDIT, ...(lineups.length ? { lineupsSource: "SportScore" } : {}), ...(statistics.length ? { statisticsSource: "SportScore" } : {}) });
+  return Object.assign(m, { events, lineups, statistics, referee: String(M.referee || ""), credit: SF_CREDIT, ...((o => o ? { od: o } : {})(sfOdds(M))), ...(lineups.length ? { lineupsSource: "SportScore" } : {}), ...(statistics.length ? { statisticsSource: "SportScore" } : {}) });
 }
 const SF_PROMO = [[/relegation play|play-?\s?out/i, "Küme düşme play-off"], [/relegation|degrade|demotion/i, "Küme düşme"], [/champions league elite/i, "AFC Şampiyonlar Ligi Elit"], [/champions league qual/i, "Şampiyonlar Ligi elemeleri"], [/champions league/i, "Şampiyonlar Ligi"], [/europa league qual/i, "Avrupa Ligi elemeleri"], [/europa league/i, "Avrupa Ligi"], [/conference league qual/i, "Konferans Ligi elemeleri"], [/conference/i, "Konferans Ligi"], [/libertadores/i, "Copa Libertadores"], [/sudamericana/i, "Copa Sudamericana"], [/title play|championship (?:round|group|play)|champion(?:ship)? play/i, "Şampiyonluk play-off"], [/promotion play|upgrade play/i, "Yükselme play-off"], [/play-?\s?offs?/i, "Play-off"], [/promotion|upgrade/i, "Yükselme"], [/next (?:round|stage)|qualified|advance/i, "Üst tur"], [/^champion/i, "Şampiyon"]];
 const sfPromo = v => { const s = String(v || "").trim(); if (!s) return ""; const hit = SF_PROMO.find(p => p[0].test(s)); return hit ? hit[1] : ""; };
@@ -20892,7 +20905,7 @@ async function sfMatch(env, id, fast, day) {
   let d; try { d = await sfDocAsk(env, "match", id, fast ? 6500 : 8500); } catch (e) { // ayrıntı henüz gelmediyse ekran skorla açılır, birkaç saniye sonra yeniden sorar
     const m = /^\d{4}-\d{2}-\d{2}$/.test(day || "") ? JSON.parse((await boardAsk(env, bdName4(day), { op: "row", date: day, id: "s:" + id }, 3000).catch(() => ({}))).text || "null") : null; if (!m) throw e; return { body: { match: { ...m, events: [], lineups: [], statistics: [], referee: "", pending: true, credit: SF_CREDIT } }, ttl: 5 };
   }
-  if (!d.body) return null; const m = d.body, st = m.fixture.status.short;
+  if (!d.body) return null; const { od, ...m } = d.body, st = m.fixture.status.short;
   if (!m.lineups.some(l => l.startXI.length)) { const ids = [m.teams.home.id, m.teams.away.id].map(x => String(x).slice(2)).filter(Boolean); m.squads = (await Promise.all(ids.map(t => sfDocAsk(env, "team", t, fast ? 1500 : 6000).then(r => r.body && r.body.squad.length ? { team: "s:" + t, players: r.body.squad.map(sfMan) } : null, () => null)))).filter(Boolean); if (!m.squads.length) delete m.squads; }
   return { body: { match: m }, ttl: bdLiveS(st) ? Math.max(8, Math.min(45, Math.round(d.left / 1000))) : bdDone(st) ? Math.max(60, Math.min(21600, Math.round(d.left / 1000))) : Math.max(20, Math.min(600, Math.round(d.left / 1000))) };
 }
@@ -20918,6 +20931,16 @@ async function sfTeamScreen(env, a) {
 // ---------- Başka kaynaktan gelen maç ve yarışmaların boş bölümleri ----------
 // ESPN, Wikipedia ya da OpenLigaDB maçında istatistik, olay ya da ilk 11 yoksa, günün listesinde eşleşen SportScore kaydından (alt) yalnız eksik bölüm alınır.
 const sfXI = m => (m.lineups || []).some(l => (l.startXI || []).length);
+// İddaa sekmesi: eldeki oran kaynakları bu maçı tanımıyorsa SportScore'un maç önü piyasa oranları (ortanca). İddaa oranı olmadığı ekranda yazar.
+async function sfOddsFor(env, id) {
+  const d = await sfDocAsk(env, "match", id, 7000).catch(() => null), o = d && d.body && d.body.od; if (!o) return null; const M = [], pt = v => String(v), sg = v => (v > 0 ? "+" : "") + v;
+  const two = (key, name, type, l) => l.forEach(([p, a, b]) => M.push({ id: key + ":" + pt(p), name: name + " " + pt(p), type, period: "fulltime", outcomes: [{ id: "over:" + pt(p), label: "Üst " + pt(p), odd: a }, { id: "under:" + pt(p), label: "Alt " + pt(p), odd: b }] }));
+  if (o.x) M.push({ id: "moneyline_3way", name: "Maç Sonucu (1-X-2)", type: "1x2", period: "fulltime", outcomes: ["1", "X", "2"].map((k, i) => ({ id: k, label: k, odd: o.x[i] })) });
+  two("total", "Toplam Gol Alt/Üst", "over/under", o.ou || []);
+  (o.ah || []).forEach(([p, a, b]) => M.push({ id: "spread:" + pt(p), name: "Handikap (Asya)", type: "handicap", period: "fulltime", outcomes: [{ id: "home:" + pt(-p), label: "Ev " + sg(-p), odd: a }, { id: "away:" + pt(p), label: "Deplasman " + sg(p), odd: b }] }));
+  two("corners_total", "Toplam Korner Alt/Üst", "corners over/under", o.c || []);
+  return { source: "international", provider: "SportScore", providerUrl: SF_TEXT.url, available: true, markets: M, updatedAt: new Date(Number(d.at) || Date.now()).toISOString(), sourceConfigured: true };
+}
 async function sfFill(env, m, id, wait) {
   const st = m.fixture.status.short, soon = Date.parse(m.fixture.date) - Date.now() < 75 * 60e3; if (!(bdStage(st) >= 2 || soon) || (m.statistics || []).length && (m.events || []).length && sfXI(m)) return m;
   const day = istDay(m.fixture.date), row = JSON.parse((await boardAsk(env, bdName4(day), { op: "row", date: day, id }, 2500)).text || "null"), alt = row && (row.alt || []).find(x => /^s:/.test(x)); if (!alt) return m;
@@ -26527,10 +26550,14 @@ const WORKER_DEF = {
         // Madde 40/45: OddsPapi birincil (İddaa). Anahtar yok, kota dolu ya da maç eşleşmedi ise yalnız maç önü için yedek
         // sağlayıcılar denenir (dino.markets → The Odds API). Hiçbiri yoksa dürüst mesaj; oran uydurulmaz.
         const prematch=!/^(1H|2H|HT|ET|BT|P|LIVE|INT|SUSP|FT|AET|PEN|FINISHED|AWD|WO|CANC|PST|ABD)$/.test(status);
+        // 2 Oca 2027: yalnız SportScore'un kapsadığı lig oran kotalarını (OddsPapi ayda 250, dino ayda 2.300) hiç harcamaz; öbür liglerde de onlar boş dönerse piyasa ortancası gösterilir.
+        const ssId=(q.get("mid")||"").match(/^s:([a-z0-9]{6,24})$/),ssOdds=()=>ssId?sfOddsFor(env,ssId[1]).catch(()=>null):null;
+        if(ssId&&sfOnly(code))return json(await ssOdds()||{source:"international",provider:"SportScore",available:false,sourceConfigured:true,markets:[],message:"Bu maç için oran açıklanmadı."},200,{"Cache-Control":"public, max-age="+(prematch?600:3600)});
         const altFallback=async(base)=>{
-          if(!ALT_ODDS_LEAGUES[code]||!(altKey(env,"dino")||altKey(env,"toa")))return base;
+          if(!ALT_ODDS_LEAGUES[code]||!(altKey(env,"dino")||altKey(env,"toa")))return await ssOdds()||base;
           const alt=await altOddsForMatch(env,code,home,away,date,!prematch).catch(e=>({available:false,tried:[{error:String(e&&e.message||e).slice(0,160)}]}));
           if(alt&&alt.available)return {...alt,sourceConfigured:true,primary:{provider:"OddsPapi",message:base.message||""},officialUrl:"https://www.iddaa.com/program/futbol"};
+          const mine=await ssOdds();if(mine)return mine;
           const tried=alt&&alt.tried||[];const q2=tried.find(t=>t.quota);
           return {...base,fallbackTried:tried,retryAt:base.retryAt||q2&&q2.retryAt||""};
         };
