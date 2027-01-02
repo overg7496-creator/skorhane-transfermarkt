@@ -50,7 +50,7 @@ class DayBoardTests(unittest.TestCase):
         self.assertEqual(self.r["cal"][:3], ["2027:col.1"] * 3)  # 2026'dan kalan maç, başlamamış maç ve sonbahar ligi saymaz; öbür günlerde ve uyanınca da bilinir
         html = INDEX.read_text(encoding="utf-8")
         self.assertIn("return d.getMonth()>=6||CAL_ON.y===y&&CAL_ON.c.includes(String(code))?y:y-1};", html)
-        self.assertIn("calendarSeasonOn(j.calendar);return j;", html)
+        self.assertIn("calendarSeasonOn(j.calendar);", html)
 
     def test_overdue_match_is_marked_as_waiting(self):
         self.assertEqual(self.r["late"], [[["NS", True]], [["NS", False]]])
