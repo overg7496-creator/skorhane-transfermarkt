@@ -64,8 +64,7 @@ class TransfersScreenTests(unittest.TestCase):
 
     def test_search_keeps_the_field_and_back_closes_it(self):
         r = self.r["list"]
-        self.assertEqual((r["focus"], r["search"][1:]), ("search", [LIST + "&q=deneme%2077&sort=p&off=0&n=40", "deneme 77"]))
-        self.assertLess(r["search"][0], 6)  # her harfte istek atılmaz
+        self.assertEqual((r["focus"], r["search"]), ("search", [["deneme 77"], LIST + "&q=deneme%2077&sort=p&off=0&n=40", "deneme 77"]))  # her harfte istek atılmaz
         self.assertEqual((len(r["noHit"]), "Seçimi temizle" in r["noHit"][0], r["closed"]), (1, True, ["", True]))
 
     def test_official_list_is_grouped_by_day(self):
