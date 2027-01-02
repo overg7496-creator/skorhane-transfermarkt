@@ -520,7 +520,7 @@ header{backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate
 <div id="iddaaPicker" class="iddaa-picker" hidden><div class="iddaa-picker-backdrop" data-iddaa-close></div><section class="iddaa-picker-panel"><div id="iddaaPickerBody"></div></section></div>
 
 <div class="sheet" id="sheet" hidden>
-  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="sk-ai-match-open" id="skAiMatchOpen" type="button" title="SkorHane AI" aria-label="SkorHane AI"><span class="sk-ai-mini-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 8 5 3-2 6h-6l-2-6 5-3Zm-5 9-5 3 2 6 6 1 2-6m5-4 5 3-2 6-6 1-2-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span></button></div>
+  <div class="sh-top"><button class="ibtn" id="shBack">←</button><div class="sh-title" id="shTitle"></div><button class="sk-ai-match-open" id="skAiMatchOpen" type="button" title="SkorHane AI" aria-label="SkorHane AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z" fill="currentColor"/><circle cx="19" cy="18.5" r="2.2" fill="currentColor"/></svg></button></div>
   <div id="shBody"></div>
   <footer class="ft">SkorHane</footer>
 </div>
@@ -14354,7 +14354,7 @@ header .logo b{color:var(--pro-brand)!important}
 .sheet{background:var(--pro-bg)!important}
 .sh-top{min-height:54px;padding:8px 12px!important;background:var(--pro-glass)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--pro-line)!important;box-shadow:none!important}
 .sh-title{font-size:16px!important;font-weight:700!important;letter-spacing:-.02em}
-.sk-ai-match-open{border-radius:11px!important;background:var(--pro-surface-2)!important;border:1px solid var(--pro-line)!important;box-shadow:none!important}
+.sk-ai-match-open{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;margin:0 0 0 auto;padding:0;position:relative;border:1px solid var(--pro-line);border-radius:11px;background:var(--pro-surface-2);color:var(--pro-brand);cursor:pointer}.sk-ai-match-open svg{display:block;width:20px;height:20px}.sk-ai-match-open::after{content:"";position:absolute;inset:-4px}
 /* Skor tabelası */
 /* Sekmeler */
 #shBody .match-tabs,#shBody .stabs{position:sticky;top:0;z-index:5;background:var(--pro-glass)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--pro-line)!important;margin:10px 0 0!important;padding:0 6px!important;gap:2px!important}
