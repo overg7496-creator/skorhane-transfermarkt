@@ -105,7 +105,9 @@ class ServerTests(unittest.TestCase):
     def test_list_of_competitions_and_meetings(self):
         m = self.r["more"]
         self.assertEqual([m["ok"], m["shape"], m["credit"]], [True, True, "https://sportscore.com/"])
-        self.assertGreater(m["n"], 50)
+        self.assertEqual(m["n"], self.r["dict"]["fresh"])  # sezon arasındaki lig de aranabilir, maçı olanlar önce gelir
+        self.assertTrue(m["rest"])
+        self.assertGreater(m["crest"], 590)
         self.assertEqual(self.r["h2h"], {"ok": True, "src": "SportScore", "sum": [1, 0, 2], "n": 3})
 
     def test_daily_budget(self):
