@@ -16861,13 +16861,15 @@ async function siteMatches(ctx, day) {
   const groups = new Map();
   for (const m of rows) { const c = m && m.league && m.league.code || ""; if (!c) continue; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(m); }
   const lg = siteLeagues();
-  const order = [...groups.keys()].sort((a, b) => { const ia = SITE_NAV.indexOf(a), ib = SITE_NAV.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); });
+  // Ek ligler (site sayfası olmayan) ağırlık sırasıyla gelir ve sayfa 300 ek satırı aşmaz: cumartesi 1.100 maçın tamamı tek HTML'e yazılmaz, hepsi uygulamadadır.
+  let room = 300; const heavy = c => Number((groups.get(c)[0].league || {}).o) || 0;
+  const order = [...groups.keys()].sort((a, b) => { const ia = SITE_NAV.indexOf(a), ib = SITE_NAV.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || !lg.byCode.has(a) - !lg.byCode.has(b) || (lg.byCode.has(a) ? 0 : heavy(a) - heavy(b)) || a.localeCompare(b); }).filter(c => lg.byCode.has(c) || (room -= groups.get(c).length) >= 0);
   let live = false, liveCount = 0;
   const sections = order.map(code => {
     const L = lg.byCode.get(code);
     const list = groups.get(code).slice().sort((a, b) => String(a.fixture && a.fixture.date).localeCompare(String(b.fixture && b.fixture.date)));
     for (const m of list) if (siteStatus(m).live) { live = true; liveCount++; }
-    const head = L ? `<a href="/lig/${L.slug}">${sx(L.name)}</a> <span class="mut small">${sx(L.country)}</span>` : `<span>${sx(list[0].league && list[0].league.name || code)}</span>`;
+    const head = L ? `<a href="/lig/${L.slug}">${sx(L.name)}</a> <span class="mut small">${sx(L.country)}</span>` : `<span>${sx(list[0].league && list[0].league.name || code)}</span>${list[0].league && list[0].league.country ? ` <span class="mut small">${sx(list[0].league.country)}</span>` : ""}`;
     return `<section class="card" aria-labelledby="lg-${sx(code.replace(/\W/g, "-"))}"><h2 class="lgh" id="lg-${sx(code.replace(/\W/g, "-"))}">${head}</h2><ul class="list">${list.map(m => siteMatchRow(code, m)).join("")}</ul>${siteCredit((list.find(m => m.credit) || {}).credit)}</section>`;
   }).join("");
   const isToday = day === today;

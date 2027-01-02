@@ -1418,8 +1418,8 @@ function lgMoreLoad(){
     lgAll.reset();if(enLeague.m)enLeague.m.clear();LG_EN=null;if(cur&&cur.kind==='search')renderSearch();else if(cur&&cur.kind==='league'&&LG_X.has(cur.code))renderLeague();else if(cur&&cur.kind==='team'&&LG_X.has(cur.code))renderTeam()}).catch(()=>{}).finally(()=>{lgMoreBusy=null});
 }
 let LG_EN=null;const lgEnglish=t=>{if(!LG_EN){LG_EN=new Map();const no=new Set();for(const [c,x] of LG_X){const n=(LG_MORE.get(c)||[])[0];if(!x.en||LG_EN.has(n)){no.add(n);continue}LG_EN.set(n,x.en)}no.forEach(n=>LG_EN.delete(n))}return LG_EN.get(t)};
-const lgAll=(()=>{let L=null;const all=()=>L||(L=[...Object.keys(PX_LG),...LG_MORE.keys()].filter(c=>!LG_DUP.has(c)).map((c,i)=>{const name=pgLeague(c),country=lgLand(c);return {code:c,name,country,i,f:' '+skFold([name,country,c.replace(/[._]/g,' '),LG_ALIAS[c]||'',LG_X.has(c)?LG_X.get(c).en:enLeague(name)||'',enLand(country)||'',(LG_MORE.get(c)||[''])[0]].join(' ')).replace(/[^a-z0-9]+/g,' ').trim().replace(/\b(kupa|lig)s?i\b/g,'$& $1')+' '}}));all.reset=()=>{L=null};return all})();
-const lgFind=(q,n)=>{const w=skFold(q).replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);if(!w.length)return [];let hit=lgAll().filter(r=>w.every(x=>r.f.includes(' '+x)));if(!hit.length){const z=w.join('');hit=z.length>3?lgAll().filter(r=>r.f.replace(/ /g,'').includes(z)):[]}const at=r=>(w.every(x=>r.f.includes(' '+x+' '))?0:1e3)+(w.every(x=>(' '+skFold(r.name).replace(/[^a-z0-9]+/g,' ')+' ').includes(' '+x+' '))?0:500)+r.i;return hit.sort((a,b)=>at(a)-at(b)).slice(0,n||40)};
+const lgAll=(()=>{let L=null;const all=()=>L||(L=[...Object.keys(PX_LG),...LG_MORE.keys()].filter(c=>!LG_DUP.has(c)).map((c,i)=>{const name=pgLeague(c),country=lgLand(c),en=LG_X.has(c)?LG_X.get(c).en:enLeague(name)||'';return {code:c,name,country,en,i,f:' '+skFold([name,country,c.replace(/[._]/g,' '),LG_ALIAS[c]||'',en,enLand(country)||'',(LG_MORE.get(c)||[''])[0]].join(' ')).replace(/[^a-z0-9]+/g,' ').trim().replace(/\b(kupa|lig)s?i\b/g,'$& $1')+' '}}));all.reset=()=>{L=null};return all})();
+const lgFind=(q,n)=>{const w=skFold(q).replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);if(!w.length)return [];let hit=lgAll().filter(r=>w.every(x=>r.f.includes(' '+x)));if(!hit.length){const z=w.join('');hit=z.length>3?lgAll().filter(r=>r.f.replace(/ /g,'').includes(z)):[]}const own=t=>{const f=' '+skFold(t).replace(/[^a-z0-9]+/g,' ')+' ';return w.every(x=>f.includes(' '+x+' '))},at=r=>(w.every(x=>r.f.includes(' '+x+' '))?0:1e3)+(own(r.name)||own(r.en)||own(r.country+' '+(enLand(r.country)||''))?0:500)+r.i;return hit.sort((a,b)=>at(a)-at(b)).slice(0,n||40)};
 const lgT=L=>{
   if(!L)return {name:'',country:''};
   {const uk=uefaKind(L);if(uk)return {name:UEFA_NAMES[uk],country:'Avrupa'};}
@@ -2275,11 +2275,11 @@ const homeNode=html=>{const t=document.createElement('template');t.innerHTML=htm
 // Yenilemede yalnız değişen lig bölümleri yazılır (2 Oca: günde 400–900 maçta her 8 saniyede bütün listeyi yeniden kurmak telefonu yoruyordu).
 function homePatch(D,head,sections,foot){
   const el=D.el,old=new Map(D.L.map(x=>[x.k,x]));let fresh=0,rows=0;for(const s of sections){rows+=s.n;const o=old.get(s.k);if(!o||o.html!==s.html)fresh+=s.n}
-  if(fresh>Math.max(60,rows*.6)||D.L.some(x=>x.node.parentNode!==el))return false;
+  if(fresh>Math.max(60,rows*.6)||old.size!==D.L.length||new Set(sections.map(s=>s.k)).size!==sections.length||D.L.some(x=>x.node.parentNode!==el))return false;
   if(head!==D.head){const first=D.L[0]&&D.L[0].node;while(el.firstChild&&el.firstChild!==first)el.removeChild(el.firstChild);if(head)el.insertAdjacentHTML('afterbegin',head);D.head=head}
   const L=sections.map(s=>{const o=old.get(s.k);if(!o)return {k:s.k,html:s.html,node:homeNode(s.html)};old.delete(s.k);if(o.html!==s.html){const n=homeNode(s.html);o.node.replaceWith(n);o.node=n;o.html=s.html}return o});
   old.forEach(o=>o.node.remove());
-  let next=D.tail;for(let i=L.length-1;i>=0;i--){if(L[i].node.nextSibling!==next)el.insertBefore(L[i].node,next);next=L[i].node}
+  let next=D.tail;for(let i=L.length-1;i>=0;i--){const n=L[i].node;if(n.parentNode!==el||n.nextSibling!==next)el.insertBefore(n,next);next=n}
   if(foot!==D.foot){if(D.tail)D.tail.remove();D.tail=foot?el.appendChild(homeNode(foot)):null;D.foot=foot}
   D.L=L;return true;
 }

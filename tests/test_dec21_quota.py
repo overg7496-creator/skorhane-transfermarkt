@@ -89,7 +89,7 @@ class QuotaManagerTests(unittest.TestCase):
         self.assertIn('cachedPersist(env, "fx-extra:v1:" + date', route)
         self.assertIn("extraDayList(env, date)", route)
         m = self.src[self.src.index('} else if (p === "/match") {'):self.src.index('} else if (p === "/search") {')]
-        self.assertIn("sourceRetired: true }, 410", m)
+        self.assertIn("const sm = (q.get(\"id\") || \"\").match(/^s:([a-z0-9-]+):([a-z0-9]+)$/i);", m)  # 2 Oca: eski "s:<adres>:<kimlik>" bağlantısı da yeni kısa kimlikle açılır
         self.assertNotIn("ssFindByTeams", m)
 
     def test_extra_leagues_fit_subrequest_budget(self):
