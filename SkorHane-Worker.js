@@ -258,7 +258,7 @@ const SUBREQ = { n: 0 };
 // Tüm isolate'lerin günlük toplamı 5 dakikada bir, bütçenin %80'i aşılınca 30 saniyede bir okunur.
 // SportScore, API-Football ve OddsPapi'nin kendi kesin sayaçları da (sağlayıcı başlığı / KV) aynı tabloya bağlanır.
 const QUOTA_PLAN = {
-  sportscore: { label: "SportScore", period: "day", limit: 10000, budget: 8500, use: "Yalnız basketbol (futbol 21 Ara'da ESPN'e taşındı)", counter: "İzleme tablosu (her istek)" },
+  sportscore: { label: "SportScore", period: "day", limit: 10000, budget: 8500, use: "Basketbol + futbolun ek ligleri (günde en çok 6.000'i futbol)", counter: "İzleme tablosu (her istek)" },
   "api-football": { label: "API-Football", period: "day", limit: 100, budget: 92, use: "Yalnız sakatlık ve uzun süreli sakatlık", counter: "Sağlayıcının kalan hak başlığı (KV)", ownGuard: true },
   dino: { label: "dino.markets", period: "month", limit: 2500, budget: 2300, use: "Oran defteri: 65 ligde lig-gün başına bir çağrı (fiyatlı maç başına 1 kredi; ayda ≈1.830)", counter: "KV aylık kredi sayacı + sağlayıcının x-requests-used başlığı" },
   oddspapi: { label: "OddsPapi", period: "month", limit: 250, budget: 240, use: "İddaa maç önü oranları", counter: "KV aylık sayaç + sağlayıcının /v4/account request_count alanı", free: /\/v4\/(account|historical-odds)\b/ },
@@ -5032,10 +5032,10 @@ const SS = "https://sportscore.com/api/";
 // Ekran denetimi (19 Ara): toplam 5 dakikada bir okunduğu için paralel isolate'ler sınırı birlikte aşabiliyordu (19 Ara: 8.966
 // istek, basketbol sınırı 7.500 iken). Sınıra yaklaşınca (%80 üstü) toplam 30 sn'de bir yeniden okunur ve futbol 8.300'de durur
 // (8.500 hedefine ~200 istek pay: 30 sn'lik gecikme + dakikalık izleme yazım gecikmesi).
-// Madde 1.b (21 Ara): SportScore YALNIZ BASKETBOL için kullanılır. Futbol maç listesi, maç ayrıntısı, arama ve canlı dakika
-// zenginleştirmesi ESPN'e taşındı (futbol isteği ağa çıkmadan reddedilir). Basketbol bütçesi 8.300 (hedef ≤ 8.500; 30 sn'lik
-// sayaç gecikmesi + dakikalık izleme yazımı için ~200 istek pay). Merkezî yönetici (QUOTA_PLAN) 8.500'de ikinci kez durdurur.
-const SS_CAP = { basketball: 8300 };
+// 2 Ocak 2027: basketbol + futbolun ek ligleri. Futbol isteği YALNIZ board-ss nesnesinden çıkabilir (SF_GATE anahtarı; günde en çok 6.000),
+// başka her futbol isteği ağa çıkmadan reddedilir. İkisinin toplamı 8.300'de durur (hedef ≤ 8.500; 30 sn'lik sayaç gecikmesi + dakikalık
+// izleme yazımı için ~200 istek pay). Merkezî yönetici (QUOTA_PLAN) 8.500'de ikinci kez durdurur.
+const SS_CAP = { basketball: 8300 }, SF_GATE = Symbol("board-ss");
 const SS_Q = { day: "", base: 0, local: 0, at: 0 };
 async function ssDailyUsed(env) {
   const day = new Date().toISOString().slice(0, 10);
@@ -5054,7 +5054,7 @@ async function ssDailyUsed(env) {
 }
 async function ssGet(env, path, params, once) { // once: hata anında yeniden denenmez (liste merkezi kendi takvimiyle dener)
   const sport = String(params && params.sport || "football");
-  if (sport !== "basketball") throw Object.assign(new Error("SportScore yalnız basketbol için kullanılıyor; futbol isteği gönderilmedi."), { policy: true });
+  if (sport !== "basketball" && once !== SF_GATE) throw Object.assign(new Error("SportScore futbol isteği yalnız liste merkezinden gönderilir; istek gönderilmedi."), { policy: true });
   const used = await ssDailyUsed(env);
   if (used >= SS_CAP.basketball) { const e = new Error("SportScore günlük istek koruması: bugün " + used + " istek kullanıldı (sınır " + SS_CAP.basketball + "). Son kayıtlı veri gösteriliyor; UTC 00:00'da (TSİ 03:00) yenilenir."); e.quota = true; throw e; }
   SS_Q.local++;
@@ -18938,7 +18938,7 @@ function bdPlainRow(x, src, now) {
 }
 // ---------- Birleştirme: aynı maç tek satır, alan alan en iyi kaynak ----------
 // Sıra güvenilirlik ve ayrıntı sırasıdır: ilk kaynak satırın kimliğini, adını ve logosunu verir; durum ve skor aşağıdaki kurallarla seçilir.
-const BD_RANK = ["e", "p", "o", "w"], BD_LABEL = { e: "ESPN", p: "PitchAPI", o: "OpenLigaDB", w: "Wikipedia" };
+const BD_RANK = ["e", "p", "s", "o", "w"], BD_LABEL = { e: "ESPN", p: "PitchAPI", s: "SportScore", o: "OpenLigaDB", w: "Wikipedia" };
 const bdEspnCodes = () => bdEspnCodes.memo || (bdEspnCodes.memo = new Set(Object.values(BD_ESPN).map(c => BD_SAME[c] || c)));
 const bdOpen = s => /^(ET|BT|P)$/.test(s);
 function bdFuse(g, keys, src, now) {
@@ -18971,14 +18971,30 @@ function bdFuse(g, keys, src, now) {
     if (!m.league.round && r.league.round) m.league.round = r.league.round;
   }
   if (g.by.p) m.pitchId = String(g.by.p.r.fixture.id).slice(2);
+  // SportScore satırında yazım Wikipedia/OpenLigaDB'den alınır (Türkçe ve yerel harfler); kaynağın yazımı "raw"da kalır.
+  const neat = keys[0] === "s" && (g.by.w || g.by.o); if (neat) for (const [x, y] of [["home", neat.swap ? "away" : "home"], ["away", neat.swap ? "home" : "away"]]) { const t = m.teams[x], n = neat.r.teams[y].name; if (n && n !== t.name) Object.assign(t, { raw: t.raw || t.name, name: n }); }
   if (credit) m.credit = credit; else delete m.credit;
   return m;
 }
-// src: { e: { rows, at, stale }, p, o, w } — rows komşu günleri de içerir (gece yarısı ve tarih farkı eşleşmeyi bozmasın). prev: son yayımlanan satırlar.
+// SportScore satırları (ortak biçim). Yalnız onun verdiği yarışmalar doğrudan eklenir; başka kaynağı da olan yarışmada satır yalnız aynı yarışmanın
+// maçlarıyla eşleştirilir. PitchAPI'nin 77 liginde eşi bulunmayan satır yalnız oynanmışsa gösterilir (baraj maçı gibi; başlamamışsa eski tarihli kayıttır).
+function bdJoinSs(s, groups, solo, diag, tag, date) {
+  const by = new Map(); diag.counts.s = 0; if (!s) return;
+  for (const x of s.rows) { const r = bdSfRow(x, s.lg || {}), c = x.c; if (istDay(r.fixture.date) === date) diag.counts.s++; if (sfOnly(c)) { solo.push({ s: { c, t: Date.parse(x.t) }, by: { s: { r, swap: false } } }); continue; } (by.get(c) || by.set(c, []).get(c)).push(r); }
+  for (const [c, rows] of by) {
+    const mine = groups.filter(g => g.s.c === c), { hits, rest } = bdJoin(mine, bdUnique(rows)), store = stCodes().includes(c); for (const [i, h] of hits) { mine[i].by.s = h; diag.merged++; }
+    for (const x of rest) {
+      const near = mine.find(g => Math.abs(g.s.t - x.s.t) <= 36 * 36e5 && [g.s.h, g.s.a].some(n => Math.max(bdSim(n, x.s.h), bdSim(n, x.s.a)) >= (Math.abs(g.s.t - x.s.t) <= 3 * 36e5 ? .5 : .88)));
+      if (near || store && bdStage(x.r.fixture.status.short) < 2) { diag.dropped.push("s " + (near ? "çakışan " : "eşsiz ") + tag(x.r)); continue; } const g = { s: x.s, by: { s: { r: x.r, swap: false } } }; groups.push(g);
+    }
+  }
+}
+// src: { e: { rows, at, stale }, p, s, o, w } — rows komşu günleri de içerir (gece yarısı ve tarih farkı eşleşmeyi bozmasın). prev: son yayımlanan satırlar.
 function bdMerge(src, date, now, prev) {
-  const groups = [], diag = { counts: {}, merged: 0, dropped: [] }, espnOk = !!(src.e && src.e.rows.length);
+  const groups = [], solo = [], diag = { counts: {}, merged: 0, dropped: [] }, espnOk = !!(src.e && src.e.rows.length);
   const tag = r => r.league.code + " " + bdRowName(r.teams.home) + "–" + bdRowName(r.teams.away) + " " + String(r.fixture.date).slice(0, 16) + " " + r.fixture.status.short;
   for (const k of BD_RANK) {
+    if (k === "s") { bdJoinSs(src.s, groups, solo, diag, tag, date); continue; }
     const rows = bdUnique(src[k] ? src[k].rows : []), { hits, rest } = bdJoin(groups, rows), fresh = [];
     diag.counts[k] = rows.filter(r => istDay(r.fixture.date) === date).length;
     for (const [i, h] of hits) { groups[i].by[k] = h; diag.merged++; }
@@ -18989,10 +19005,13 @@ function bdMerge(src, date, now, prev) {
       // Bir takım 36 saat içinde aynı ligde iki maç oynamaz: üst sıradaki kaynakta başka maçı varsa bu satır eski/yanlış kayıttır.
       const busy = x.s.c && groups.find(g => g.s.c === x.s.c && Math.abs(g.s.t - x.s.t) <= 36 * 36e5 && [g.s.h, g.s.a].some(n => bdSim(n, x.s.h) >= .88 || bdSim(n, x.s.a) >= .88));
       if (busy) { diag.dropped.push(k + " çakışan " + tag(x.r)); continue; }
+      // Aynı yarışmada, aynı saatlerde eşi bulunmamış bir SportScore maçı varsa bu satır onun farklı yazılmış hâli olabilir: iki kez gösterilmez.
+      if (src.s && groups.some(g => g.by.s && !g.by[k] && g.s.c === x.s.c && Math.abs(g.s.t - x.s.t) <= 3 * 36e5 && !g.taken)) { diag.dropped.push(k + " belirsiz " + tag(x.r)); continue; }
       fresh.push({ s: x.s, by: { [k]: { r: x.r, swap: false } } });
     }
     groups.push(...fresh);
   }
+  groups.push(...solo);
   const pub = new Map(); for (const r of prev || []) { for (const a of r.alt || []) if (!pub.has(a)) pub.set(a, r.fixture.id); pub.set(r.fixture.id, r.fixture.id); }
   const out = [];
   for (const g of groups) {
@@ -19010,7 +19029,9 @@ function bdTtl(rows, now) {
   let ttl = 21600;
   for (const m of rows) {
     const q = bdStage(m.fixture.status.short), d = (Date.parse(m.fixture.date) - now) / 1000;
-    if (q === 2) ttl = Math.min(ttl, d < -5 * 3600 ? 60 : 7);
+    const ss = m.fixture.id[0] === "s"; // SportScore'un canlı akışı dakikada bir yenilenir
+    if (q === 2) ttl = Math.min(ttl, d < -5 * 3600 ? 60 : ss ? 15 : 7);
+    else if (q === 0 && ss) ttl = Math.min(ttl, d > 300 ? Math.max(30, Math.min(600, Math.floor(d) - 300)) : d > -3 * 3600 ? 30 : 600);
     else if (q === 0) ttl = Math.min(ttl, m.fixture.status.short === "TBD" ? 600 : m.credit && d < 300 ? d > -86400 ? 60 : 1800 : d <= 300 ? d > -4 * 3600 ? 10 : 1800 : Math.max(15, Math.min(600, Math.floor(d) - 300)));
   }
   return ttl;
@@ -19024,7 +19045,7 @@ function bdBoard(hub, date, keep) {
   const all = hub.boards || (hub.boards = new Map()); let bd = all.get(date);
   if (!bd) {
     bd = { date, keep, src: {}, pub: null, at: 0, job: null, live: new Map(), logos: null, saved: {}, diag: null }; all.set(date, bd); if (all.size > 4) all.delete(all.keys().next().value);
-    if (keep) for (const [k, name] of [["pub", "pub"], ["logos", "logos"], ...["e0", "e1", "p0", "p1", "s"].map(x => [x, "src:" + x])]) {
+    if (keep) for (const [k, name] of [["pub", "pub"], ["logos", "logos"], ...["e0", "e1", "p0", "p1", "s", "x"].map(x => [x, "src:" + x])]) {
       const c = hubCacheGet(hub, name); if (!c) continue;
       if (k === "pub") { bd.pub = c.body; bd.pubAt = c.updatedAt || 0; applyFinalGuard(bd.pub.map(m => ({ ...m, fixture: { ...m.fixture } }))); } else if (k === "logos") bd.logos = c.body; else bd.src[k] = { ...c.body, job: null };
     }
@@ -19052,7 +19073,9 @@ function bdSources(hub, env, bd) {
   const espn = day => ({ k: "e", load: async () => { const j = await scoreboardFetch("all", day.replace(/-/g, "") + "&limit=1000", { left: 2, pending: 0 }); return (j.events || []).map(e => { try { return bdEspnRow(e); } catch (_) { return null; } }).filter(m => m && Math.abs(Date.parse(m.fixture.date) - Date.parse(date + "T09:00:00Z")) < 48 * 36e5); }, ttl: (rows, now) => quotaTtl("espn", far ? 1800 : bdTtl(mine(rows), now)) });
   const pitch = day => ({ k: "p", load: async () => { const lg = await bdPitchLeagues(hub, env); return pitchUnwrapList(await pitchApiJSON(env, "/v1/date/" + day + "?status=all"), ["matches"]).filter(x => x && x.league && lg[x.league.id]).map(x => bdPitchRow(x, lg[x.league.id], day)); },
     ttl: (rows, now) => { let t = date < today ? 21600 : 600; for (const m of mine(rows)) { const q = bdStage(m.fixture.status.short), d = (Date.parse(m.fixture.date) - now) / 1000; if (q === 2 && d > -5 * 3600 || q === 0 && d <= 120 && d > -4 * 3600) t = Math.min(t, bd.pub && bd.pub.some(r => r.pitchId === m.pitchId && String(r.fixture.id).startsWith("p:")) ? 45 : 75); else if (q === 0 && d > 120) t = Math.min(t, Math.max(30, d - 90)); } return quotaTtl("pitchapi", far ? 3600 : t); } });
-  return { e0: espn(prev), e1: espn(date), p0: pitch(prev), p1: pitch(date),
+  // SportScore'un ek ligleri: liste merkezi (board-ss) dakikada bir hazırlar; değişmediyse yalnız "aynı" yanıtı gelir. Günü açan varsa bildirilir.
+  const more = async () => { const x = bd.src.x, r = await sfAsk(env, { op: "plain", date, ver: x && x.rows ? bd.sfVer || "" : "", ...(Date.now() - (bd.eye || 0) < 90e3 ? { eye: 1 } : {}) }, 6500); bd.sfOpen = r.open; bd.sfNext = r.next; if (r.same && x && x.rows) return x.rows; bd.sfVer = r.ver; const b = JSON.parse(r.text); return [{ lg: b.lg, open: b.open }, ...b.rows]; };
+  return { x: { k: "x", load: more, ttl: (rows, now) => far || date < addDays(today, -1) ? bd.sfOpen ? 300 : 1800 : bd.sfOpen ? 30 : Math.max(8, Math.min(bdTtl(rows.slice(1).map(r => ({ league: {}, fixture: { id: "s", date: r.t, status: { short: r.st } } })), now), bd.sfNext > now ? (bd.sfNext - now) / 1000 : 600)) }, e0: espn(prev), e1: espn(date), p0: pitch(prev), p1: pitch(date),
     s: { k: "s", load: async () => { const a = await boardAsk(env, BD_SRC, { op: "plain", date }, 6000); if (a.cal) bd.cal = a.cal; return JSON.parse(a.text); }, ttl: rows => far ? 3600 : rows.some(x => x.c && !x.sc && !x.st && istDay(x.t) === date && Date.parse(x.t) < Date.now()) ? 90 : 300 } };
 }
 // Takvim yılıyla oynanan ligler: "bu sezon", yılın ilk maçı oynanınca yeni sezona geçer (1 Ocak 2027'de Brezilya, MLS, Norveç… henüz başlamamış 2027
@@ -19068,7 +19091,7 @@ function bdSeasonSeen(hub, env, bd, rows, date) {
 }
 // Logosu kaynakta olmayan takımlar (PitchAPI günlük listesi ve Wikipedia/OpenLigaDB satırları) maç deposundaki takım listesinden tamamlanır.
 async function bdFillLogos(hub, env, bd, rows) {
-  const lv = new Map(rows.filter(m => m.lv).map(m => { const l = m.lv; delete m.lv; return [m, l]; })), need = rows.filter(m => !m.teams.home.logo || !m.teams.away.logo); if (!need.length) return;
+  const lv = new Map(rows.filter(m => m.lv).map(m => { const l = m.lv; delete m.lv; return [m, l]; })), need = rows.filter(m => (!m.teams.home.logo || !m.teams.away.logo) && !sfOnly(m.league.code)); if (!need.length) return;
   const codes = new Set(); for (const m of need) { const c = m.league.code; if (String(m.fixture.id).startsWith("p:")) codes.add(c); else for (const x of [1, 2, 3]) codes.add(c.split(".")[0] + "." + x); }
   const want = [...codes].filter(c => stCodes().includes(c)), have = bd.logos && Date.now() - bd.logos.at < 864e5 && want.every(c => bd.logos.codes.includes(c));
   if (!have && want.length && !(bd.logoTry && Date.now() - bd.logoTry < 300e3)) {
@@ -19116,7 +19139,7 @@ async function bdBuild(hub, env, date, keep) {
   const now = Date.now(); if (bd.pub && !bd.dirty && now - bd.at < 15e3) return bd;
   bd.dirty = false; // birleştirme sürerken biten kaynak yeniden işaretler
   const pick = k => { const a = ["0", "1"].map(i => bd.src[k + i]).filter(x => x && x.rows); return a.length ? { rows: a.flatMap(x => x.rows), at: Math.min(...a.map(x => x.at)), stale: a.some(x => x.fails > 0 && now - x.at > 60e3) } : null; };
-  const plain = bd.src.s && bd.src.s.rows || [], slow = k => ({ rows: plain.filter(x => x.id.startsWith(k + ":")).map(x => bdPlainRow(x, x.cr, now)), at: bd.src.s && bd.src.s.at || 0, stale: false }), src = { o: slow("o"), w: slow("w") };
+  const plain = bd.src.s && bd.src.s.rows || [], slow = k => ({ rows: plain.filter(x => x.id.startsWith(k + ":")).map(x => bdPlainRow(x, x.cr, now)), at: bd.src.s && bd.src.s.at || 0, stale: false }), src = { o: slow("o"), w: slow("w") }, xs = bd.src.x; if (xs && xs.rows) src.s = { rows: xs.rows.slice(1), lg: xs.rows[0].lg, at: xs.at, stale: xs.fails > 0 && now - xs.at > 180e3 };
   for (const k of ["e", "p"]) { const v = pick(k); if (v) src[k] = { ...v, rows: [...new Map(v.rows.map(r => [r.fixture.id, r])).values()] }; }
   if (!src.e && !src.p && bd.pub) return bd; // hiçbir ana kaynak yok: son doğru liste kalır
   const { rows, diag } = bdMerge(src, date, now, bd.pub);
@@ -19131,7 +19154,7 @@ async function bdBuild(hub, env, date, keep) {
 function bdAnswer(bd) {
   const now = Date.now(), rows = bd.pub || [], ttl = bd.incomplete ? 8 : bd.behind ? 5 : Math.max(5, Math.min(600, xiWanted(rows, now).length ? 45 : 600, bdTtl(rows, now))); // kadrosu beklenen maç varken liste en çok 45 sn paylaşılır
   const src = Object.fromEntries(Object.entries(bd.src).map(([k, s]) => [k, { n: s.rows ? s.rows.length : null, at: s.at ? new Date(s.at).toISOString() : null, ...(s.fails ? { fails: s.fails } : {}) }]));
-  return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + OpenLigaDB + Wikipedia", board: 1, date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) }) };
+  return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) }) };
 }
 // ---------- board-src: Wikipedia kupaları ve OpenLigaDB ----------
 const bdCupTitle = (t, y) => t.replace("{S}", y + "–" + String(y + 1).slice(2)).replace(/\{[YB]\}/, String(y));
@@ -19200,7 +19223,7 @@ function bdOddsOp(hub, date, q) {
   return { meta: { due: [...L.values()], have: have.size } };
 }
 async function bdOp(hub, env, name, q) {
-  hub.bdOn = true; if (name === BB_OBJ) return bbOp(hub, env, q); if (name === AR_OBJ) return arOp(hub, env, q); if (name === XI_OBJ) return xiOp(hub, env, q); if (name === RF_OBJ) return rfOp(hub, env, q); if (name === PL_OBJ) return plOp(hub, env, q);
+  hub.bdOn = true; if (name === BB_OBJ) return bbOp(hub, env, q); if (name === SF_OBJ) return sfOp(hub, env, q); if (name === AR_OBJ) return arOp(hub, env, q); if (name === XI_OBJ) return xiOp(hub, env, q); if (name === RF_OBJ) return rfOp(hub, env, q); if (name === PL_OBJ) return plOp(hub, env, q);
   if (name === BD_SRC) {
     const s = bdSlow(hub);
     if (q.op === "step") return { meta: await bdStep(hub) };
@@ -19212,7 +19235,7 @@ async function bdOp(hub, env, name, q) {
   }
   const date = String(q.date || ""), keep = name === BD_PREFIX + date;
   if (/^odds/.test(q.op || "")) return bdOddsOp(hub, name.slice(BD_PREFIX.length), q);
-  const bd0 = bdBoard(hub, date, keep);
+  const bd0 = bdBoard(hub, date, keep); if (q.op === "list") bd0.eye = Date.now();
   if (q.op === "row") return { meta: {}, text: JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null) };
   if (q.op === "code") return { meta: {}, text: JSON.stringify((bd0.pub || []).filter(m => m.league.code === q.code)) }; // yarışma sayfasının canlı skorları (liste kurulmaz, hazır olan okunur)
   if (q.op === "mark") { // kadrosu açıklanan maçlar (kadro merkezinden)
@@ -19249,7 +19272,7 @@ async function boardPump(env, at = Date.now()) {
   // Kadro yoklaması yalnız iki günün listesini bekler; basketbol, arşiv ve yavaş kaynak adımları (en çok 25 sn) onu geciktirmez.
   const lineups = async () => { await Promise.all([ask(BD_PREFIX + today, { op: "touch", date: today }), ask(BD_PREFIX + other, { op: "touch", date: other })]);
     const turn = Math.floor(at / 60e3); if (turn % 20 === 13) { const d = addDays(today, BD_FAR[Math.floor(turn / 20) % BD_FAR.length]); await ask(BD_PREFIX + d, { op: "touch", date: d }); } if (boards.length) try { log.push([XI_OBJ, await xiPump(env, at, boards)]); } catch (e) { monRecord("lineup", 0, false, XI_OBJ, e); log.push([XI_OBJ, "hata " + monSafeText(e && e.message || e, 120)]); } };
-  await Promise.all([lineups(), ask(BB_OBJ, { op: "step" }), ...(at < AR_IDLE.until ? [] : [ask(AR_OBJ, { op: "step" }, 40e3)]), ask(BD_SRC, { op: "step" }), ...(at < RF_IDLE.until ? [] : [ask(RF_OBJ, { op: "step" }, 30e3)]), ...(at < PL_IDLE.until ? [] : [ask(PL_OBJ, { op: "step" }, 50e3)])]);
+  await Promise.all([lineups(), ask(BB_OBJ, { op: "step" }), ask(SF_OBJ, { op: "step" }, 50e3), ...(at < AR_IDLE.until ? [] : [ask(AR_OBJ, { op: "step" }, 40e3)]), ask(BD_SRC, { op: "step" }), ...(at < RF_IDLE.until ? [] : [ask(RF_OBJ, { op: "step" }, 30e3)]), ...(at < PL_IDLE.until ? [] : [ask(PL_OBJ, { op: "step" }, 50e3)])]);
   return log;
 }
 // Wikipedia / OpenLigaDB maçının ayrıntısı: goller, hakem, stat; kaynak ve tarih birlikte döner.
@@ -20217,6 +20240,541 @@ async function bbLegacyList(env, date) {
   return {body,state:ss?String(ss.state||"MISS").replace("STALE","MISS"):"MISS",left:leftS*1000};
 }
 // BBOARD-END
+// SBOARD-BEGIN
+// ---------- 2 Ocak 2027: SportScore futbol listesi (yüzlerce ek lig ve kupa) ----------
+// Neden: ana sayfa günde 19 lig gösteriyordu; ESPN ve PitchAPI'nin bütün listesi zaten buydu. SportScore aynı gün 60–110 ligin maçlarını canlı
+// skor, olay, istatistik ve kadroyla verir; ücretsizdir, "SportScore" adı ve bağlantısı gösterilerek yayımlanmasına izin verir.
+// Günlük liste 200 satırda (saat sırasıyla) kesildiği için kalan yarışmalar tek tek tamamlanır. Bütün futbol istekleri yalnız bu nesneden
+// çıkar: günde en çok SF_DAY_MAX; basketbola her zaman en az 2.300 istek kalır, ikisinin toplamı 8.300'ü geçmez.
+const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 24, SF_DAY_MAX = 6000, SF_IMG = "https://img.thesports.com/football/";
+// "ön ek|ülke|[!]adres=kod[:Türkçe ad];…" — ad yalnız uygulamanın daha önce bilmediği yarışmalarda yazılıdır; "!" = SF_SEED günü sezon arasında olan
+// yarışma (ilk kurulumda yoklanmaz; sonrasını nesne kendisi öğrenir).
+const SF_COMPS_TEXT = `tur|Türkiye|turkish-super-league=1;turkish-first-league=2;turkish-second-league=3;turkish-third-league=4:TFF 3. Lig;turkish-cup=cup;turkish-super-cup=super_cup;turkish-womens-super-league=w.1:Kadınlar Süper Ligi;turkish-womens-second-football-league=w.2:Kadınlar 1. Ligi;turkish-u19-a2-league=u19:U19 Gelişim Ligi
+eng|İngiltere|english-premier-league=1;english-football-league-championship=2;english-football-league-one=3;english-football-league-two=4;english-national-league=5;eng-national-league-north=6.n:National League North;eng-national-league-south=6.s:National League South;fa-cup=fa;english-football-league-cup=league_cup;english-football-league-trophy=trophy;english-northern-premier-league=7.n:Northern Premier League;english-isthmian-premier-league=7.i:Isthmian Premier League;english-southern-league-central-division=7.c:Southern League Central;english-southern-football-league=7.s:Southern League South;english-isthmian-league-one=8.i:Isthmian League 1. Küme;english-southern-division-one=8.s:Southern League 1. Küme;english-northern-league-division-one=9.n:Northern League 1. Küme;english-fa-womens-super-league=w.1;english-fa-womens-super-league-2=w.2:Kadınlar Süper Ligi 2;english-fa-womens-cup=w.fa;fa-womens-league-cup=w.league_cup;english-u21-premier-league=u21.1:Premier League 2 (U21);english-u21-professional-development-league-2=u21.2:Profesyonel Gelişim Ligi (U21);english-u21-league-cup=u21.cup:Premier League Kupası (U21);premier-league-international-cup=u21.int:Premier League Uluslararası Kupası (U21)
+esp|İspanya|spanish-la-liga=1;spanish-segunda-division=2;copa-del-rey=copa_del_rey;spanish-primera-division-rfef=3:Primera Federación;spanish-segunda-division-rfef=4:Segunda Federación;spanish-tercera-division-rfef=5:Tercera Federación;spanish-catalonia-cup=cat.cup:Katalonya Kupası;spanish-primera-division-de-la-liga-de-futbol-femenino=w.1;spanish-segunda-futfem=w.2:Kadınlar 2. Ligi;spanish-primera-federacion=w.3:Kadınlar 3. Ligi;copa-de-la-reina-women=copa_de_la_reina;spanish-u19-league=u19:División de Honor (U19)
+ger|Almanya|bundesliga=1;german-bundesliga-2=2;german-3liga=3;!dfb-pokal=dfb_pokal;!german-regionalliga=4:Regionalliga;german-bundesliga-5=5:Oberliga;german-frauen-bundesliga=w.1;german-womens-bundesliga-ii=w.2:Kadınlar 2. Bundesliga;!ger-jbh=u19:U19 DFB Gençler Ligi;german-junioren-bundesliga-cup=u19.cup:U19 DFB Pokal
+ita|İtalya|italian-serie-a=1;italian-serie-b=2;coppa-italia=coppa_italia;ea-sports-fc-supercup=super_cup;italian-serie-c=3:Serie C;italian-serie-d=4:Serie D;italian-serie-c-pro-cup=3.cup:Serie C Kupası;italian-serie-d-cup=4.cup:Serie D Kupası;italian-womens-serie-a=w.1:Kadınlar Serie A;italian-campionato-primavera-1=u20.1:Primavera 1 (U20);italian-campionato-primavera-2=u20.2:Primavera 2 (U20);!italian-primavera-cup=u20.cup:Primavera Kupası (U20)
+fra|Fransa|french-ligue-1=1;french-ligue-2=2;coupe-de-france=coupe_de_france;french-ligue-3=3:Ligue 3;french-championnat-national-1=4:National;french-division-1-feminine=w.1;french-u19-youth-league=u19:U19 Ulusal Ligi
+por|Portekiz|portuguese-primeria-liga=1;liga-portugal-2=2;portuguese-liga-3=3:Liga 3;portuguese-campeonato-nacional=4:Campeonato de Portugal;portuguese-cup=taca.portugal;portuguese-league-cup=league_cup:Portekiz Lig Kupası;!portugal-campeonato-nacional-feminino=w.1:Kadınlar Ligi;portuguese-womens-segunda-liga=w.2:Kadınlar 2. Ligi;portuguese-u23-league=u23:Liga Revelação (U23);portuguese-champions-nacional-juniores-a-2=u19:U19 Ulusal Ligi
+ned|Hollanda|netherlands-eredivisie=1;netherlands-eerste-divisie=2;netherlands-knvb-cup=cup;netherlands-derde-divisie=4:Derde Divisie;netherlands-u21=u21:U21 Ligi;netherlands-beloften-eredivisie=u21.res:U21 Beloften Ligi;netherlands-youth-eredivisie=u19:U19 Eredivisie
+bel|Belçika|belgian-pro-league=1;belgian-challenger-pro-league=2;belgian-first-amateur-division=3:1. Ulusal Lig;belgian-u21-youth-league=u21:U21 Ligi
+sui|İsviçre|!switzerland-super-league=1;!switzerland-challenge-league=2;!switzerland-divison-1-league=3:Promotion League;!switzerland-divison-2-league=4:1. Lig Classic;!swiss-u19-league=u19:U19 Ligi
+aut|Avusturya|!austrian-bundesliga=1;austrian-2liga=2:2. Lig;!austrian-3liga=3:Regionalliga;austrian-frauen-bundesliga=w.1:Kadınlar Bundesliga;!austrian-frauen-bundesliga-2=w.2:Kadınlar 2. Bundesliga
+sco|İskoçya|scottish-premiership=1;scottish-championship=2;scottish-league-one=3:League One;scottish-league-two=4:League Two;scottish-bells-challenge-cup=challenge;scottish-highland-football-league=5.h:Highland League;scottish-lowland-football-league=5.l:Lowland League;scottish-womens-premier-league=w.1:Kadınlar Premier Ligi
+irl|İrlanda|!ireland-premier-division=1;!ireland-first-division=2:First Division
+nir|K. İrlanda|northern-ireland-premier-league=1;northern-ireland-football-league-championship=2:Championship;northern-ireland-central-premier-league=3:Premier Intermediate League;northern-ireland-cup=cup:K. İrlanda Kupası;northern-ireland-league-cup=league_cup:K. İrlanda Lig Kupası;!northern-ireland-shield-cup=shield:County Antrim Shield;!northern-ireland-womens-super-league=w.1:Kadınlar Premiership;northern-ireland-reserve-league=res:Rezerv Ligi
+wal|Galler|welsh-premier-league=1;welsh-cymru-championship=2:Cymru Championship
+den|Danimarka|!danish-superliga=1;!danish-1st-division=2;!danish-2nd-division=3:2. Division;!danish-division-3-group-a=4:3. Division;danish-cup=cup:Danimarka Kupası;!danish-elitedivisionen=w.1:Kadınlar Ligi;!danish-womens-cup=w.cup:Kadınlar Kupası;!danish-reserves-league=res:Rezerv Ligi;danish-u19-youth-league=u19:U19 Ligi
+swe|İsveç|!sweden-allsvenskan=1;!sweden-superettan=2;!sweden-division-1=3:Ettan;!sweden-division-2=4:2. Lig;!sweden-cup=cup:İsveç Kupası;!sweden-damallsvenskan=w.1:Damallsvenskan (Kadınlar);!sweden-elitettan=w.2:Elitettan (Kadınlar);!sweden-womens-cup=w.cup:Kadınlar Kupası
+nor|Norveç|norwegian-eliteserien=1;!norwegian-1divisjon=2;!norwegian-2divisjon=3:2. Divisjon;!norwegian-3divisjon=4:3. Divisjon;!norwegian-toppserien=w.1:Toppserien (Kadınlar);!norwegian-womens-1divisjon=w.2:Kadınlar 1. Ligi;!norwegian-womens-cup=w.cup:Kadınlar Kupası;!norwegian-junior-u19=u19:U19 Ligi
+fin|Finlandiya|!finnish-veikkausliiga=1;!finnish-ykkosliiga=2:Ykkösliiga;!finnish-ykkonen=3:Ykkönen;!finnish-kolmonen=5:Kolmonen;!finland-suomen-cup=cup:Finlandiya Kupası;finland-liiga-cup=league_cup:Finlandiya Lig Kupası;!finnish-kansallinen-liiga=w.1:Kadınlar Ligi;!finnish-womens-ykkonen=w.2:Kadınlar Ykkönen
+isl|İzlanda|!iceland-besta-deild-karla=1;!iceland-1-deild-karla=2:1. Lig;iceland-division-2=3:2. Lig;!iceland-division-3=4:3. Lig;!icelandic-cup=cup:İzlanda Kupası;iceland-pre-season-cup=league_cup:İzlanda Lig Kupası;!iceland-besta-deild-kvenna=w.1:Kadınlar Ligi;!iceland-womens-football-cup=w.cup:Kadınlar Kupası
+fro|Faroe Adaları|!faroe-islands-premier-league=1:Premier Lig;!faroe-islands-division-1=2:1. Lig;!faroe-islands-cup=cup:Faroe Adaları Kupası
+pol|Polonya|pko-bank-polski-ekstraklasa=1;poland-liga-1=2:1. Liga;poland-liga-2=3:2. Liga;!poland-liga-3=4:3. Liga;polish-cup=cup;!poland-womens-ekstraliga=w.1:Kadınlar Ekstraliga;!poland-women-league=w.2:Kadınlar 1. Ligi;!poland-mloda-ekstraklasa=u19:U19 Ligi
+cze|Çekya|czech-chance-liga=1;!chance-narodni-liga=2:Národní Liga;!czech-third-league=3:3. Lig;!czech-fourth-division=4:4. Lig;!czech-cup=cup;!czech-cambrinus-womens-liga=w.1:Kadınlar Ligi;!czech-womens-cup=w.cup:Kadınlar Kupası;!czech-u19-league=u19:U19 Ligi
+svk|Slovakya|!slovak-2liga=2:2. Lig;!slovak-3liga=3:3. Lig;!slovak-cup=cup:Slovakya Kupası;svk-wd1=w.1:Kadınlar Ligi;!svk-wc=w.cup:Kadınlar Kupası;!slovak-u19-a=u19:U19 Ligi
+svn|Slovenya|!slovenia-1liga=1;!slovenia-2liga=2:2. Lig;!slovenia-3liga=3:3. Lig;!slovenia-cup=cup;!slovenia-womens-league=w.1:Kadınlar Ligi;!slovenia-womens-cup=w.cup:Kadınlar Kupası;!slovenia-u19=u19:U19 Ligi
+cro|Hırvatistan|croatian-football-league=1;!croatian-first-football-league=2:Prva NL;croatian-second-football-league=3:Druga NL;!croatian-third-football-league=4:Treća NL;!croatian-cup=cup:Hırvatistan Kupası;!croatian-womens-first-league=w.1:Kadınlar Ligi;croatian-u19-league=u19:U19 Ligi
+srb|Sırbistan|serbian-mozzart-bet-superliga=1;serbian-mozzart-bet-prva-liga=2:Prva Liga;!mozzart-serbian-cup=cup;!serbian-u19-league=u19:U19 Ligi
+bih|Bosna Hersek|!bosnia-and-herzegovina-premier-league=1;!bosnia-and-herzegovina-cup=cup:Bosna Hersek Kupası;!bih-pl-rs=2.rs:1. Lig (Sırp Cumhuriyeti);!bih-pl-fbih=2.f:1. Lig (Federasyon);!bosnia-and-herzegovina-u19-league=u19:U19 Ligi
+mne|Karadağ|montenegro-first-league=1:1. Lig;montenegro-second-league=2:2. Lig;!montenegro-cup=cup:Karadağ Kupası;!montenegro-u19-league=u19:U19 Ligi
+mkd|K. Makedonya|north-macedonia-first-football-league=1;!north-macedonia-second-football-league=2:İkinci Lig;!north-macedonia-cup=cup;nm-u19=u19:U19 Ligi
+alb|Arnavutluk|albanian-super-league=1;albanian-division-1=2:1. Lig;albanian-cup=cup;albanian-super-cup=super_cup:Arnavutluk Süper Kupa
+kos|Kosova|kosovo-superliga=1:Süper Lig;!kosovo-division-1=2:1. Lig;!kosovo-cup=cup:Kosova Kupası;!kos-u21=u21:U21 Ligi;!kos-u19=u19:U19 Ligi
+bul|Bulgaristan|!bulgarian-first-league=1;!bulgarian-vtora-liga=2:İkinci Lig;bulgarian-cup=cup;!bulgarian-womens-premier-league=w.1:Kadınlar Ligi
+rou|Romanya|romanian-super-liga=1;romanian-liga-ii=2:Liga 2;romanian-liga-iii=3:Liga 3;!romanian-cup=cup;romanian-superliga-feminina=w.1:Kadınlar Süper Ligi;!romania-liga-1-feminin=w.2:Kadınlar 1. Ligi;!romanian-womens-cup=w.cup:Kadınlar Kupası
+hun|Macaristan|hungary-fizz-liga=1;!merkantil-bank-liga=2:NB II;!hungary-nemzeti-bajnoksug-iii=3:NB III;!hungary-womens-division-1-league=w.1:Kadınlar Ligi;hungary-u19-a-league=u19:U19 Ligi
+mda|Moldova|!moldovan-super-liga=1:Süper Lig;!moldovan-liga-1=2:1. Lig;moldova-womens-championship=w.1:Kadınlar Ligi
+ukr|Ukrayna|ukrainian-premier-league=1;ukrainian-first-league=2:Birinci Lig;ukrainian-second-league=3:İkinci Lig;!ukrainian-womens-professional-football-league=w.1:Kadınlar Ligi;ukrainian-youth-team-championship=u21:U21 Ligi;!ukrainian-u19-liga=u19:U19 Ligi
+blr|Belarus|!belarusian-premier-league=1:Premier Lig;!belarusian-first-league=2:1. Lig;!belarusian-cup=cup:Belarus Kupası
+rus|Rusya|!russian-premier-league=1;!russian-first-league=2;!rus-d3a=3.a:2. Lig A;!rus-d3b=3.b:2. Lig B;!russian-cup=cup;!russian-womens-premier-league=w.1:Kadınlar Süper Ligi;!rus-m-league=u19:Gençler Ligi (U19)
+est|Estonya|!estonian-premium-liiga=1;!estonian-esiliiga=2:Esiliiga;!esiliiga-b=3:Esiliiga B;!estonian-cup=cup:Estonya Kupası;!estonian-womens-meistri-liiga=w.1:Kadınlar Ligi
+lva|Letonya|!latvian-higher-league=1;!latvian-1liga=2:1. Lig;!latvian-cup=cup:Letonya Kupası
+ltu|Litvanya|!lithuanian-a-lyga=1;!lithuanian-i-lyga=2:1. Lig;!lithuanian-ii-lyga=3:2. Lig;!lithuanian-womens-a-lyga=w.1:Kadınlar Ligi
+kaz|Kazakistan|!kazakhstan-premier-league=1;!kazakhstan-division-1=2:1. Lig;!kazakhstan-cup=cup:Kazakistan Kupası;!kazakhstan-womens-super-league=w.1:Kadınlar Süper Ligi
+geo|Gürcistan|georgia-erovnuli-liga=1;georgia-erovnuli-liga-2=2:Erovnuli Liga 2;!georgia-erovnuli-liga-3=3:3. Lig;!georgia-cup=cup:Gürcistan Kupası
+arm|Ermenistan|armenian-premier-league=1;armenian-first-league=2:1. Lig;!armenian-cup=cup
+aze|Azerbaycan|azerbaijan-premier-league=1;azerbaijan-first-division=2:1. Lig;!azerbaijan-cup=cup
+cyp|Kıbrıs|cypriot-first-division=1;cypriot-2nd-division=2:2. Lig;cyprus-cup=cup:Kıbrıs Kupası;cyprus-womens-division-1=w.1:Kadınlar Ligi
+gre|Yunanistan|greek-super-league=1;greek-super-league-2=2;greek-gamma-ethniki=3:Gamma Ethniki;greek-cup=cup;greek-womens-super-league=w.1:Kadınlar Ligi;greek-u19=u19:U19 Ligi
+mlt|Malta|malta-premier-league=1;malta-first-division-league=2:Challenge League
+and|Andorra|andorran-primera-divisio=1:Primera Divisió;andorran-cup=cup:Andorra Kupası
+gib|Cebelitarık|gibraltar-premier-division=1:Premier Lig
+lux|Lüksemburg|!luxembourg-national-division=1
+isr|İsrail|israel-premier-league=1;israel-leumit-league=2:Liga Leumit;israel-b-league=3:Liga Alef;israel-c-league=4:Liga Bet;israel-cup=cup:İsrail Devlet Kupası;!israel-ligat-leumit-toto-cup=2.cup:Toto Kupası (Leumit);israel-womens-first-national=w.1:Kadınlar Ligi;israel-youth-league=u19:U19 Premier Ligi;israel-youth-cup=u19.cup:U19 Devlet Kupası
+uefa|Avrupa|!uefa-champions-league=uefa.champions;uefa-europa-league=uefa.europa;uefa-europa-conference-league=uefa.europa.conf;!uefa-nations-league=uefa.nations;!uefa-womens-champions-league=uefa.wchampions;!uefa-el-w=uefa.w.europa;uefa-youth-league=uefa.youth:UEFA Gençlik Ligi (U19);!uefa-european-u21-championship-qualification=uefa.euro_u21_qual;!uefa-european-u19-football-championship=uefa.euro.u19;!uefa-european-u17-football-championship=uefa.euro.u17:U17 Avrupa Şampiyonası;!uefa-european-u19-womens-championship=uefa.weuro.u19:Kadınlar U19 Avrupa Şampiyonası;!uefa-european-u17-womens-championship=uefa.weuro.u17:Kadınlar U17 Avrupa Şampiyonası;!fifa-womens-world-cup-qualificationuefa=fifa.wworldq.uefa;!elite-league-u20=uefa.u20.elite:U20 Elit Ligi
+fifa|Dünya|!fifa-world-cup=fifa.world;international-friendly=fifa.friendly;international-club-friendly=club.friendly;fifa-u17-world-cup=fifa.world.u17;!fifa-u20-womens-world-cup=fifa.wworld.u20:Kadınlar U20 Dünya Kupası;!fifa-u17-womens-world-cup=fifa.wworld.u17;fifa-intercontinental-cup=fifa.intercontinental_cup;!fifa-world-cup-inter-confederation-play-offs=fifa.wcq.ply;!fifa-womens-world-cup-inter-confederation-play-offs=fifa.wwcq.ply;!fifa-series=fifa.friendly;!fifa-w-series=fifa.friendly.w
+conmebol|G. Amerika|!conmebol-copa-libertadores=conmebol.libertadores;!conmebol-copa-sudamericana=conmebol.sudamericana;!conmebol-recopa-sudamericana=conmebol.recopa;!conmebol-copa-libertadores-femenino=conmebol.w.libertadores:Kadınlar Libertadores Kupası;!conmebol-u20-copa-libertadores=conmebol.u20.libertadores:U20 Libertadores Kupası;!cnl-w=conmebol.w.nations:Kadınlar Uluslar Ligi
+concacaf|K. Amerika|!concacaf-champions-cup=concacaf.champions;!concacaf-nations-league=concacaf.nations.league;!concacaf-central-american-cup=concacaf.central.american.cup;!concacaf-caribbean-cup=concacaf.caribbean:Karayipler Kupası;!concacaf-u20-championship=concacaf.u20:U20 CONCACAF Şampiyonası;!leagues-cup=concacaf.leagues.cup;!fifa-womens-world-cup-qualificationconcacaf=fifa.wworldq.concacaf:Kadınlar Dünya Kupası Elemeleri (K. Amerika)
+afc|Asya|afc-champions-league-elite=afc.champions;afc-champions-league-two=afc.cup;!afc-challenge-league=afc.challenge:AFC Challenge Ligi;!afc-womens-champions-league=afc.w.champions:AFC Kadınlar Şampiyonlar Ligi;!afc-u20-asian-cup=afc.u20:U20 Asya Kupası;!afc-u-20-womens-asian-cup=afc.w.u20:Kadınlar U20 Asya Kupası;!afc-womens-asian-cup=afc.w.asian.cup;asean-club-championship-shopee-cup=aff.club:ASEAN Kulüpler Şampiyonası;!asean-championship=aff.championship;!fifa-asean-cup=aff.fifa.cup:FIFA ASEAN Kupası;!aff-womens-championship=aff.w.championship:Kadınlar ASEAN Şampiyonası;!saff-championship=afc.saff.championship;!saff-u19-championship=afc.saff.u19:U19 SAFF Şampiyonası;gcc-champions-league=gcc.champions:Körfez Kulüpler Şampiyonlar Ligi;!waff-arabian-gulf-cup=global.gulf_cup;!oca-asian-games=afc.games:Asya Oyunları;!oca-womens-asian-games=afc.w.games:Kadınlar Asya Oyunları
+caf|Afrika|caf-champions-league=caf.champions;caf-confederation-cup=caf.confed;!caf-africa-cup-of-nations=caf.nations;!caf-womens-african-cup-of-nations=caf.w.nations;!caf-wc=caf.w.champions:CAF Kadınlar Şampiyonlar Ligi;!afrnc-u23=caf.u23:U23 Afrika Uluslar Kupası;!caf-u20-africa-cup-of-nations-qualification=caf.u20_qual:U20 Afrika Uluslar Kupası Elemeleri;!cecafa-football-associ=caf.cecafa:CECAFA Kulüpler Kupası;!cosafa-womens-cup=caf.w.cosafa:Kadınlar COSAFA Kupası
+ofc|Okyanusya|!ofc-pro-league=ofc.pro:OFC Pro Lig;!ofc-champions-league=ofc.champions:OFC Şampiyonlar Ligi;!wc-qualifying=fifa.wworldq.ofc:Kadınlar Dünya Kupası Elemeleri (Okyanusya)
+alg|Cezayir|algerian-ligue-professionnelle-1=1;algerian-ligue-professionnelle-2=2:Ligue 2;algeria-womens-league=w.1:Kadınlar Ligi;alg-u20=u20:U20 Ligi
+ang|Angola|angolan-girabola-league=1:Girabola;!ag-c=cup:Angola Kupası
+arg|Arjantin|!argentina-division-1=1;!arg-primera-nacional=2;!argentine-group-b-tebolidun-league-manchester=3;!argentine-group-c-tebolidun-league-manchester=4:Primera C;!argentina-torneo-a=3.f:Torneo Federal A;!arfc=5:Primera D ve Bölgesel Kupa;!argentine-regional-league=6:Torneo Regional;!copa-argentina=copa;!argentina-supercopa=supercopa;argentine-reserve-league=res:Rezerv Ligi;!argentine-womens-league=w.1:Kadınlar Primera;!argentine-womens-league-b=w.2:Kadınlar Primera B;!argentine-youth-league=u20:U20 Ligi
+aru|Aruba|aruba-division-di-honor=1:Division di Honor
+aus|Avustralya|australia-a-league=1;australia-w-league=w.1;!australia-ffa-cup=cup:Avustralya Kupası;!australia-ffa-cup-qualifying=cup_qual:Avustralya Kupası Elemeleri;aus-champ=2:Avustralya Şampiyonası;!national-premier-leagues-victoria=3.vic:NPL Victoria;!australia-new-south-wales-premier-league=3.nsw:NPL New South Wales;!australia-national-premier-leagues-queensland=3.qld:NPL Queensland;!south-australia-national-premier-leagues=3.sa:NPL Güney Avustralya;!western-australia-national-premier-leagues=3.wa:NPL Batı Avustralya;!australia-northern-new-south-wales-premier-league=3.nn:NPL Kuzey New South Wales;!australia-national-premier-leagues-capital-football-1=3.act:NPL Capital;!australia-tasmania-national-premier-league=3.tas:NPL Tazmanya;!australia-darwin-premier-league=3.nt:Darwin Premier Ligi;!national-premier-leagues-victoria-2=4.vic:Victoria Premier Ligi 1;!national-premier-leagues-victoria-3=5.vic:Victoria Premier Ligi 2;!australian-welsh-league=4.nsw:New South Wales League One;!australia-new-south-wales-league-2=5.nsw:New South Wales League Two;!australia-queensland-state-league-1=4.qld:Queensland Premier Ligi 1;!south-australia-state-league-1=4.sa:Güney Avustralya 1. Ligi;!western-australia-state-league-1=4.wa:Batı Avustralya 1. Ligi;!australia-brisbane-capital-league-1=5.qld:Brisbane Capital League 1;!australia-victorian-womens-premier-league=w.vic:NPL Victoria (Kadınlar);!south-australia-womens-premier-league=w.sa:NPL Güney Avustralya (Kadınlar);!australia-new-south-wales-womens-premier-league=w.nsw:NPL New South Wales (Kadınlar);!australia-new-south-wales-womens-league=w.nsw2:New South Wales League One (Kadınlar);!australia-queensland-state-womens-league=w.qld:NPL Queensland (Kadınlar);!western-australia-womens-league=w.wa:NPL Batı Avustralya (Kadınlar);!australia-tasmania-womens-premier-league=w.tas:Tazmanya Süper Ligi (Kadınlar);!aus-npl-u23=u23:NPL U23 Ligi
+bhr|Bahreyn|bahrain-premier-league=1:Premier Lig;bahrain-division-2=2:2. Lig;bahrain-kings-cup=cup:Kral Kupası;khalid-bin-hamad-cup=league_cup:Halid bin Hamad Kupası
+ban|Bangladeş|bangladesh-premier-league=1:Premier Lig;!bangladesh-champions-league=2:Şampiyona Ligi;bangladesh-federation-cup=cup:Federasyon Kupası
+brb|Barbados|!barbados-premier-league=1:Premier Lig
+ber|Bermuda|!bermuda-premier-league=1:Premier Lig
+bhu|Butan|!bhutan-premier-league=1:Premier Lig
+bol|Bolivya|bolivian-primera-division=1;!bolivian-copa-lfpb=copa;!bolivian-womens-football-league=w.1:Kadınlar Ligi;bln-u19=u19:U19 Ligi
+bot|Botsvana|botswana-premier-league=1:Premier Lig
+bra|Brezilya|!brazilian-serie-a=1;!brazilian-serie-b=2;!brazilian-serie-c=3:Brezilya Serie C;!brazilian-serie-d=4:Brezilya Serie D;brazilian-cup=copa_do_brazil;copinha=u20.copinha:Copinha (São Paulo U20 Kupası);!campeonato-brasileiro-sub-20=u20.1:Brasileirão U20;!brazilian-u20-cup=u20.cup:Brezilya U20 Kupası;bra-cp-u20=u20.cup_qual:Brezilya U20 Kupası Elemeleri;!brazilian-youth-championship=u20.st:U20 Eyalet Ligleri;!brazilian-campeonato-paulista-youth=u20.sp:Campeonato Paulista U20;!brazilian-campeonato-mineiro-u20=u20.mg:Campeonato Mineiro U20;!brazil-w-l=w.1:Brasileirão Kadınlar A1;!brazil-w-l2=w.2:Brasileirão Kadınlar A2;!brazil-w-l3=w.3:Brasileirão Kadınlar A3;brazilian-womens-cup=w.cup:Kadınlar Brezilya Kupası;!brazilian-paulista-womens-league=w.sp:Campeonato Paulista Kadınlar;bp-c-w=w.u20:Brasileirão Kadınlar U20;!brazilian-copa-do-nordeste=ne:Copa do Nordeste;!copa-sul-sudeste=ss:Copa Sul-Sudeste;brazilian-campeonato-paulista-a1=paulista;brazilian-campeonato-paulista-a2=camp.paulista2:Campeonato Paulista A2;brazilian-campeonato-mineiro-division-1=camp.mineiro;!bra-campeonato-mineiro-2=camp.mineiro2:Campeonato Mineiro 2. Kademe;brazilian-campeonato-carioca-a=camp.carioca;!brazilian-campeonato-carioca-2=camp.carioca2:Campeonato Carioca A2;!brazilian-campeonato-carioca-serie-b1=camp.carioca3:Campeonato Carioca B1;brazilian-campeonato-gaucho=camp.gaucho;brazilian-paranaense-league=camp.pr:Campeonato Paranaense;brazilian-campeonato-catarinense-division-1=camp.sc:Campeonato Catarinense;!brazilian-catarinense-division-2=camp.sc2:Campeonato Catarinense 2. Kademe;brazilian-pernambucano-league=camp.pe:Campeonato Pernambucano;brazilian-campeonato-baiano-division=camp.ba:Campeonato Baiano;!brazilian-campeonato-baiano-2=camp.ba2:Campeonato Baiano 2. Kademe;brazilian-campeonato-cearense-division-1=camp.ce:Campeonato Cearense;brazilian-campeonato-goiano=camp.go:Campeonato Goiano;campeonato-paraense=camp.pa:Campeonato Paraense;brazilian-campeonato-potiguar=camp.rn:Campeonato Potiguar;brazilian-campeonato-alagoano=camp.al:Campeonato Alagoano;!brazilian-campeonato-paraibano=camp.pb:Campeonato Paraibano;brazilian-campeonato-amazonense-de-futebol=camp.am:Campeonato Amazonense;brazilian-mato-grossense-division-1=camp.mt:Campeonato Mato-Grossense;brazilian-campeonato-capixaba=camp.es:Campeonato Capixaba;!brazilian-campeonato-rondoniense=camp.ro:Campeonato Rondoniense;!brazil-campeonato-amapaense=camp.ap:Campeonato Amapaense;!brazilian-sao-paulo-cup=sp.cup:Copa Paulista;!copa-rio=rj.cup:Copa Rio;!brazilian-copa-fares-lopes=ce.cup:Taça Fares Lopes
+bru|Brunei|brunei-super-league=1:Süper Lig
+bfa|Burkina Faso|burkina-faso-division-1=1:Fasofoot D1;bfl-2=2:Fasofoot D2
+bdi|Burundi|burundi-premier-league=1:Primus Ligue
+cam|Kamboçya|cambodian-premier-league=1:Premier Lig;cambodian-league-2=2:2. Lig;cambodia-cup=cup:Hun Sen Kupası
+cmr|Kamerun|cameroon-elite-one=1:Elite One;cameroon-elite-two=2:Elite Two;cameroon-womens-league=w.1:Kadınlar Ligi
+can|Kanada|!canadian-premier-league=1;!can-nslw=w.nsl
+chi|Şili|chi-liga-de-primera=1;!chi-liga-de-ascenso=2:Liga de Ascenso;!chi-segunda-division=3:Segunda División;!chilean-tercera=4:Tercera División;!chilean-cup=copa_chi;!copa-de-la-liga=league_cup:Şili Lig Kupası;!chilean-womens-division-1=w.1:Kadınlar Ligi
+chn|Çin|!chinese-football-super-league=1;!chinese-football-league-1=2:China League One;!chinese-football-league-2=3:China League Two;!cfa-member-champions-league=4:CFA Şampiyonlar Ligi;!chinese-fa-cup=cup:Çin Kupası;!cfa-womens-super-league=w.1:Kadınlar Süper Ligi;!cfa-womens-league-one=w.2:Kadınlar 1. Ligi;!chinese-football-assorciation-u-20-league=u20:U20 Ligi
+hkg|Hong Kong|chinese-hong-kong-premier-league=1:Premier Lig;chinese-hong-kong-first-division=2:1. Lig;chinese-hong-kong-second-division=3:2. Lig;chinese-hong-kong-division-3=4:3. Lig;!chinese-hong-kong-fa-cup=cup:Hong Kong FA Cup;chinese-hong-kong-league-cup=league_cup:Hong Kong Lig Kupası;chinese-hong-kong-senior-challenge-shield=shield:Senior Shield;hk-u22l=u22:U22 Ligi
+tpe|Tayvan|chinese-taipei-intercity-league=1:Premier Lig;chinese-taiwan-football-league-division-2=2:2. Lig;chinese-taiwan-mulan-football-league=w.1:Mulan Ligi (Kadınlar)
+mac|Makao|chinese-macao-liga-de-elite=1:Liga de Elite
+col|Kolombiya|categoria-primera-a=1;!colombian-torneo-betplay-dimayor=2:Primera B;colombian-copa-betplay-dimayor=copa;!colombian-liga-betplay-femenina=w.1:Kadınlar Ligi;colombian-u19-league=u19:U19 Ligi
+cgo|Kongo|congo-premier-league=1:Ligue 1
+crc|Kosta Rika|costa-rica-primera-division=1;!costa-rica-2liga=2:Liga de Ascenso;!costa-cup=cup:Kosta Rika Kupası;!supercopa-de-costa-rica=super_cup:Kosta Rika Süper Kupa;costarica-womens-primera-division=w.1:Kadınlar Ligi
+cuw|Curaçao|curacao-liga-mcb-1st-division=1:Promé Divishon
+ecu|Ekvador|!ligapro-serie-a=1;!ecuadorian-campeonato-serie-b=2:Serie B;copa-ecuador=cup:Ekvador Kupası;!ecuadorian-womens-football-league=w.1:Kadınlar Süper Ligi
+egy|Mısır|egyptian-premier-league=1;egyptian-division-2=2:2. Lig;egypt-second-division-b=3:2. Lig B;egyptian-scores-cup=egypt_cup:Mısır Kupası;!egypt-league-cup=league_cup:Mısır Lig Kupası;egyptian-womens-premier-league=w.1:Kadınlar Premier Ligi
+slv|El Salvador|el-salvador-primera-division=1;!el-salvador-segunda-division=2:Segunda División;!el-salvador-cup=cup:El Salvador Kupası;el-salvador-womens-primera-division=w.1:Kadınlar Ligi;el-salvador-reserves-league=res:Rezerv Ligi
+eth|Etiyopya|ethiopia-premier-league=1:Premier Lig;ethiopian-higher-league=2:Higher League;!ethiopia-cup=cup:Etiyopya Kupası;!addis-city-cup=addis:Addis Ababa Kupası;eth-wl=w.1:Kadınlar Premier Ligi;ethiopia-hl-w=w.2:Kadınlar Higher League
+fij|Fiji|!fijian-national-league=1:Premier Lig
+gam|Gambiya|gambia-league-first-division=1:1. Lig;gambia-league-second-division=2:2. Lig
+gha|Gana|ghana-premier-league=1:Premier Lig;ghana-division-1=2:Division One
+gua|Guatemala|guatemala-liga-nacional=1;!guatemala-division-2=2:Primera División;!guatemala-womens-liga-nacional=w.1:Kadınlar Ligi
+hon|Honduras|honduras-primera-division=1;!honduras-ascenso-division=2:Liga de Ascenso;!supercopa-de-honduras=super_cup:Honduras Süper Kupa;hor-l=res:Rezerv Ligi
+ind|Hindistan|indian-super-league=1;indian-league-division-1=2;indian-championship-i-league=3:I-League 2;!indian-i-league-2nd-division=3.b:I-League 3;!indian-durand-cup=durand:Durand Kupası;indian-womens-league=w.1:Kadınlar Ligi;indian-calcutta-football-league=5.wb:Kalküta Premier Ligi;!indian-kerala-premier-league=5.kl:Kerala Premier Ligi;indian-bangalore-super-division=5.ka:Bengaluru Süper Ligi;!india-mumbai-super-division=5.mh:Mumbai Süper Ligi;indian-mumbai-elite-league=5.mh2:Mumbai Elite Ligi;!indian-mizoram-premier-league=5.mz:Mizoram Premier Ligi;manipur-premier-league=5.mn:Manipur Premier Ligi;!indian-shillong-premier-league=5.ml:Shillong Premier Ligi;ind-dsd=5.dl:Delhi Premier Ligi;!indian-goa-professional-league=5.ga:Goa Pro Ligi;!indian-sikkim-s-league=5.sk:Sikkim Premier Ligi;ind-g-pl=5.as:Guwahati Premier Ligi;india-u21-dl=u21:Reliance Gelişim Ligi (U21)
+idn|Endonezya|indonesian-super-league=1;indonesian-championship=2:Liga 2;indonesia-liga-nusantara=3:Liga Nusantara;!indo-d4=4:Liga 4;!idn-lc=league_cup:Endonezya Lig Kupası;!indonesian-president-cup=president:Başkanlık Kupası;indonesian-womens-liga-1=w.1:Kadınlar Ligi;indonesian-u20-super-league=u20:U20 Süper Ligi
+irn|İran|iran-pro-league=1;iran-azadegan-league=2:Azadegan Ligi
+irq|Irak|iraq-stars-league=1;iraq-premier-division=2:Irak 2. Ligi;iraq-fa-cup=cup:Irak Kupası;irq-u21=u21:U21 Ligi
+civ|Fildişi Sahili|ivory-coast-premier-division=1:Ligue 1;icpd-division-1=2:Ligue 2
+jam|Jamaika|jamaica-premier-league=1:Premier Lig
+jpn|Japonya|japanese-j1-league=1;japanese-j2-league=2;japanese-j3-league=3;!j2j3-100-year-vision-league=23:J2/J3 100 Yıl Ligi;japanese-football-league=4:JFL;!japanese-regional-league=5:Bölgesel Ligler;japanese-emperors-cup=cup:İmparator Kupası;!jleague-yamazaki-biscuit-levain-cup=league_cup:J.League Kupası;women-empowerment-league=w.1:WE League (Kadınlar);!japanese-nadeshiko-league-1=w.2:Nadeshiko Ligi 1 (Kadınlar);!japanese-nadeshiko-league-2=w.3:Nadeshiko Ligi 2 (Kadınlar);!japanese-nadeshiko-league-cup=w.league_cup:WE League Kupası (Kadınlar);japanese-womens-empresss-cup=w.cup:İmparatoriçe Kupası (Kadınlar);jleague-u-21=u21:J.League U21
+jor|Ürdün|jordan-premier-league=1:Pro Lig;!jordan-league-division-1=2:1. Lig;jordan-cup=cup:Ürdün Kupası;jordan-womens-league=w.1:Kadınlar Ligi;jorc-u21=u21:U21 Ligi;jor-c-u20=u20:U20 Ligi
+ken|Kenya|kenyan-premier-league=1:Premier Lig;kenyan-national-super-league=2:National Super League;!kenya-cup=cup:Kenya Kupası;kenya-womens-football-league=w.1:Kadınlar Premier Ligi
+kuw|Kuveyt|kuwaiti-premier-league=1:Premier Lig;kuwaiti-first-division-leagus=2:1. Lig;kuwaiti-emir-cup=cup:Emir Kupası;!kuwaiti-crown-prince-cup=league_cup:Veliaht Prens Kupası
+kgz|Kırgızistan|!kyrgyz-premier-league=1:Premier Lig;!kyrgyzstan-cup=cup:Kırgızistan Kupası
+lao|Laos|!laos-premier-league=1:Premier Lig
+lbn|Lübnan|lebanese-premier-league=1:Premier Lig;lebanese-premier-2=2:2. Lig;!lebanese-cup=cup:Lübnan Kupası;lbn-u20=u20:U20 Ligi
+lbr|Liberya|liberia-first-division=1:1. Lig;liberian-second-division=2:2. Lig;liberia-national-womens-league=w.1:Kadınlar Ligi
+mwi|Malavi|malawi-premier-league=1:Süper Lig;mpre-lw=w.1:Kadınlar Premier Ligi
+mys|Malezya|malaysian-super-league=1;malaysia-a1-semi-pro-league=2:A1 Ligi;!malaysian-fa-cup=cup:Malezya FA Cup;!malaysian-cup=league_cup:Malezya Kupası;!malaysian-challenge-cup=challenge:Challenge Kupası;!malaysian-president-cup=u20:Başkanlık Kupası (U20)
+mdv|Maldivler|maldives-premier-league=1:Premier Lig
+mli|Mali|mali-premiere-division=1:Première Division;mal-wl=w.1:Kadınlar Ligi
+mtn|Moritanya|mauritania-ligue-1=1:Ligue 1;!mauritania-ligue-2=2:Ligue 2;!mauritania-cup=cup:Moritanya Kupası
+mex|Meksika|mexico-liga-mx=1;mexico-ascenso-mx=2;mexico-liga-mx-femenil=w.1;mex-liga-premier=3:Liga Premier;!mexico-liga-premier-serie-a=3;!mex-lps-b=3;mexican-tdp-league=4:Liga TDP;mex-u21=u21:U21 Ligi;!mex-u19=u19:U19 Ligi;!copa-promesas-mx=u21.cup:Copa Promesas MX
+mng|Moğolistan|!mongolia-premier-league=1:Premier Lig
+mar|Fas|the-botola-pro=1;morocco-botola-2=2:Botola 2;division-1-feminin=w.1:Kadınlar Ligi
+moz|Mozambik|!mozambique-championship=1:Moçambola;!mocambicano-cup=cup:Mozambik Kupası
+mya|Myanmar|myanmar-professional-league=1:Ulusal Lig;myanmar-league-1=2:Ulusal Lig 2;myanmar-cup=cup:Myanmar Kupası;mml-w=w.1:Kadınlar Ligi;!myanmar-u20-league=u20:U20 Ligi
+nep|Nepal|!nepal-premie-league=1:Ulusal Lig
+nzl|Yeni Zelanda|new-zealand-football-championship=1:National League;!new-zealand-northern-premier-league=2.n:Kuzey Ligi;!new-zealand-central-premier-league=2.c:Merkez Ligi;!new-zealand-south-premier-league=2.s:Güney Ligi;!new-zealand-cup=cup:Chatham Kupası;!new-zealand-womens-premier-division=w.1:National League (Kadınlar)
+nca|Nikaragua|nicaragua-liga-primera=1:Liga Primera;!nicaragua-segunda-division=2:Segunda División
+nig|Nijer|niger-premier-league=1:Süper Lig;!niger-national-league=1;niger-cup=cup:Nijer Kupası
+nga|Nijerya|nigeria-premier-league=1;!nga-pl=2:Nigeria National League;!nigeria-cup=cup:Nijerya Kupası;nigeria-womens-football-league=w.1:Kadınlar Premier Ligi
+omn|Umman|oman-professional-league=1:Profesyonel Lig;oman-tamkeen-league=2:Tamkeen Ligi;oman-sultan-cup=cup:Sultan Kupası;oman-federation-cup=league_cup:Federasyon Kupası
+pan|Panama|!panamanian-liga-de-futbol=1:Liga Panameña;!bra-lp=2:Liga Prom;!bra-wd1=w.1:Kadınlar Ligi
+par|Paraguay|!paraguayan-primera-division=1;!paraguayan-division-intermedia=2:División Intermedia;!par-d3=3:Primera División B;!paraguayan-cup=cup:Paraguay Kupası;!paraguayan-womens-league=w.1:Kadınlar Ligi;!paraguayan-reserve-league=res:Rezerv Ligi
+per|Peru|!peruvian-liga-1=1;peruvian-liga-2=2:Liga 2;peruvian-liga-3=3:Liga 3;!per-liga-femenina=w.1:Kadınlar Ligi
+phi|Filipinler|!philippines-football-league=1:Filipinler Futbol Ligi
+pur|Porto Riko|pur-lpr=1:Liga Puerto Rico
+qat|Katar|qatar-stars-league=1;qatar-league-2=2:2. Lig;qsl-3=3:3. Lig;qatar-amir-cup=cup:Emir Kupası;qatar-crown-prince-cup=prince:Katar Kupası;qatari-stars-cup=league_cup:Yıldızlar Kupası;qatar-uae-super-cup=super_cup:Katar-BAE Süper Kupa;!qat-u20-l=u20:U20 Ligi
+rwa|Ruanda|rwandan-national-league=1:Premier Lig;!rwandan-cup=cup:Barış Kupası;!rwandan-womens-league=w.1:Kadınlar Ligi
+skn|Saint Kitts ve Nevis|!saint-kitts-nevis-premier-league=1:Premier Lig
+smr|San Marino|san-marino-cup=cup:Coppa Titano
+ksa|S. Arabistan|saudi-professional-league=1;saudi-arabia-division-1=2;saudi-arabia-division-2=3:Suudi 2. Ligi;saudi-arabia-kings-cup=kings.cup;saudi-arabia-super-cup=super_cup:Suudi Süper Kupa;ksa-wl=wpl;sar-l=u21:Elite Ligi (U21)
+sen|Senegal|senegal-premier-league=1:Ligue 1;senegal-ligue-1=2:Ligue 2;senegal-premier-league-cup=league_cup:Senegal Lig Kupası
+sey|Seyşeller|syc-pr=1:Premier Lig
+sle|Sierra Leone|sierra-leone-premier-league=1:Premier Lig
+sgp|Singapur|!singapore-premier-league=1;singapore-national-football-league=2:Ulusal Futbol Ligi;singapore-reserves-league=res:Premier Ligi 2
+sol|Solomon Adaları|!solomon-islands-telekom-s-league=1:S-League
+rsa|G. Afrika|south-africa-premier-soccer-league=1;motsepe-foundation-championship=2:Motsepe Vakfı Şampiyonası;sand2=3:SAFA 2. Lig;!south-africa-league-cup=league_cup:Carling Knockout;south-africa-womens-league=w.1:Kadınlar Ligi;!south-africa-reserve-league=res:DStv Diski Ligi (Rezerv)
+kor|G. Kore|korean-k-league-1=1;!korean-k-league-2=2;!korean-k-league-3=3:K3 Ligi;!korean-k-league-4=4:K4 Ligi;!k3k4-championship=34:K3/K4 Şampiyonası;!korean-cup=cup:Kore Kupası;!korean-wk-league=w.1:WK Ligi (Kadınlar)
+sri|Sri Lanka|!sri-lanka-champions-league=1:Şampiyonlar Ligi
+sur|Surinam|suriname-major-league=1:Major League
+syr|Suriye|syrian-premier-league=1:Premier Lig;!syrian-1st-division=2:1. Lig
+tan|Tanzanya|tanzanian-premier-league=1:Premier Lig;tanzania-d1=2:Championship;zanzibar-premier-league=zan.1:Zanzibar Premier Ligi
+tha|Tayland|thai-league-1=1;thai-league-2=2:Tayland Ligi 2;!thai-league-3=3:Tayland Ligi 3;thai-league-3-cup=3.cup:Tayland Ligi 3 Kupası;thai-fa-cup=cup:Tayland FA Cup;thai-league-cup=league_cup:Tayland Lig Kupası;thai-womens-super-league=w.1:Kadınlar Ligi;tha-u21=u21:U21 Ligi
+tri|Trinidad ve Tobago|trinidad-and-tobago-pro-league=1:Premier Futbol Ligi
+tun|Tunus|tunisian-professional-league-1=1;tunisian-professional-league-2=2:Ligue 2;!tunisian-cup=cup:Tunus Kupası
+uga|Uganda|uganda-premier-league=1:Premier Lig;!uganda-division-2=2:Big League;!uganda-cup=cup:Uganda Kupası;uganda-women-super-league=w.1:Kadınlar Süper Ligi
+uae|BAE|united-arab-emirates-adnoc-pro-league=1;united-arab-emirates-division-1-group-a=2:1. Lig;united-arab-emirates-division-2-group-a=3:2. Lig;!united-arab-emirates-president-cup=cup:Başkanlık Kupası;united-arab-emirates-adib-cup=league_cup:BAE Lig Kupası;united-arab-emirates-u21=u21:U21 Ligi;uae-u23=u23:U23 Ligi
+usa|ABD|united-states-major-league-soccer=1;!mls-next-pro=mls_next_pro;!usl-championship=usl.1;!usl-league-one=usl.one;!usl-league-two=usl.l2:USL League Two;national-premier-soccer-league=npsl:NPSL;!united-states-open-cup=open;!usl-cup=usl.l1.cup;!united-states-womens-national-soccer-league=nwsl;!united-states-womens-premier-league=w.usl.1;!united-states-womens-challenge-cup=nwsl.cup;!usl-wlw=w.usl.2:USL W League
+uru|Uruguay|!uruguay-primera-division=1;!uruguay-segunda-league=2;!uruguay-amateur-league=3:Primera Amateur;!uruguay-cup=cup:Uruguay Kupası;!uruguay-reserve-league=res:Rezerv Ligi
+uzb|Özbekistan|uzbekistan-super-league=1:Süper Lig;!uzbekistan-pro-league=2:Pro Lig;uzbekistan-cup=cup:Özbekistan Kupası;!uzbekistan-womens-league=w.1:Kadınlar Ligi
+ven|Venezuela|!venezuela-primera-division=1;!venezuela-segunda-division=2:Segunda División;!venezuela-cup=cup:Venezuela Kupası
+vie|Vietnam|vietnam-national-champion-league=1;vietnam-national-first-class-league=2:V.League 2;!vietnam-national-second-class-league=3:2. Lig;vietnam-national-cup=cup:Vietnam Kupası;!womens-national-league=w.1:Kadınlar Ligi;!vietnam-womens-national-cup=w.cup:Kadınlar Kupası;vietnam-u19-championship=u19:U19 Ligi;!vietnam-u21-championship=u21:U21 Ligi
+zam|Zambiya|zambia-super-league=1:Süper Lig;zd1=2:Ulusal 1. Lig;zam-wl=w.1:Kadınlar Süper Ligi
+zim|Zimbabve|!zimbabwe-premier-soccer-league=1:Premier Lig`;
+const SF_ROOT = /^(uefa|fifa|conmebol|concacaf|afc|aff|caf|ofc|club|global|gcc)\./, SF_COMPS = new Map(), SF_SLUGS = new Map(), SF_NEW = [], SF_IDLE = new Set(), SF_SEED = "2027-01-02";
+for (const line of SF_COMPS_TEXT.split("\n")) {
+  const [pre, land, list] = line.split("|");
+  for (const item of list.split(";")) {
+    const i = item.indexOf("="), idle = item[0] === "!", slug = item.slice(idle ? 1 : 0, i), rest = item.slice(i + 1), j = rest.indexOf(":"), suf = j < 0 ? rest : rest.slice(0, j), name = j < 0 ? "" : rest.slice(j + 1), code = SF_ROOT.test(suf) ? suf : pre + "." + suf;
+    if (idle) SF_IDLE.add(slug); SF_COMPS.set(slug, code); (SF_SLUGS.get(code) || SF_SLUGS.set(code, []).get(code)).push(slug);
+    if (name && !META[code]) { META[code] = [code, null, name, land, "ss"]; SF_NEW.push(code); }
+  }
+}
+META["fifa.friendly_youth"] = ["fifa.friendly_youth", null, "Genç Milli Hazırlık Maçları", "Dünya", "ss"]; SF_NEW.push("fifa.friendly_youth"); SF_SLUGS.set("fifa.friendly_youth", ["international-friendly"]);
+const sfOnly = code => !!META[code] && META[code][4] === "ss";
+// Yarışmanın sırası: istek hakkı azken önce önemli yarışmalar sorulur (ülke önemi + düzey; kadın ve genç ligleri sonra).
+const SF_LANDS = "tur eng esp ger ita fra uefa fifa por ned bel sco sui aut gre den swe nor pol cze cro srb rus ukr rou bul hun svk svn isr cyp aze geo arm kaz bih mkd alb kos mne bra arg conmebol usa mex col chi uru par per ecu bol ven ksa egy qat uae irn irq kor jpn aus chn ind mar alg tun nga rsa caf afc concacaf fin isl irl nir wal est lva ltu blr mda lux mlt fro".split(" ");
+function sfRank(code) {
+  const p = code.split("."), l = SF_LANDS.indexOf(p[0]), tier = Number(p[1]) || (/^(w|res|u\d\d)$/.test(p[1]) ? 6 : 2.5);
+  return (l < 0 ? 90 : l) + tier * 14 + (/\.w\b|\.u\d\d|\.res\b|youth|weuro|wworld/.test(code) ? 40 : 0);
+}
+// ---------- Takım adları ----------
+const SF_TR_TOK = new Map("agri:Ağrı,akehirspor:Akşehirspor,ayvalikgucu:Ayvalıkgücü,balikesirspor:Balıkesirspor,cankaya:Çankaya,cankayaspor:Çankayaspor,corluspor:Çorluspor,corum:Çorum,duzcespor:Düzcespor,eskisehirspor:Eskişehirspor,golcukspor:Gölcükspor,inegol:İnegöl,inegolspor:İnegölspor,genclik:Gençlik,genclikspor:Gençlikspor,inkilap:İnkılap,inkilapspor:İnkılapspor,kahramanmaras:Kahramanmaraş,kahramanmarasspor:Kahramanmaraşspor,karabuk:Karabük,karsiyaka:Karşıyaka,karsikaya:Karşıyaka,kutahyaspor:Kütahyaspor,mazidagi:Mazıdağı,nigde:Niğde,talasgucu:Talasgücü,turk:Türk,kirikkale:Kırıkkale,usakspor:Uşakspor,yesil:Yeşil,yesilyurt:Yeşilyurt,kirsehir:Kırşehir,kucukcekmece:Küçükçekmece,adaletgucu:Adaletgücü,universitesi:Üniversitesi,bingol:Bingöl,ishakli:İshaklı,gureller:Güreller,kulubu:Kulübü,aliaga:Aliağa,alibeykoy:Alibeyköy,ankaragucu:Ankaragücü,arnavutkoy:Arnavutköy,genclerbirligi:Gençlerbirliği,baglarbasispor:Bağlarbaşıspor,bandirmaspor:Bandırmaspor,besiktas:Beşiktaş,beyoglu:Beyoğlu,carsi:Çarşı,yildirimspor:Yıldırımspor,buyukcekmece:Büyükçekmece,buyukcekmecegucu:Büyükçekmecegücü,buyuksehir:Büyükşehir,caykur:Çaykur,darica:Darıca,eyupspor:Eyüpspor,karagumruk:Karagümrük,fenerbahce:Fenerbahçe,goztepe:Göztepe,guzeltepe:Güzeltepe,inonu:İnönü,iskenderunspor:İskenderunspor,istanbulspor:İstanbulspor,istanbul:İstanbul,izmirspor:İzmirspor,karamursel:Karamürsel,karamurselspor:Karamürselspor,kasimpasa:Kasımpaşa,keciorengucu:Keçiörengücü,cilekspor:Çilekspor,sebat:Sebat,soke:Söke,tacspor:Taçspor,umraniyespor:Ümraniyespor,altinordu:Altınordu,ankarademirspor:Ankara Demirspor,elazigspor:Elazığspor,kirklarelispor:Kırklarelispor,muglaspor:Muğlaspor,musspor:Muşspor,sariyer:Sarıyer,hekimoglu:Hekimoğlu,bakirkoy:Bakırköy,cekmekoy:Çekmeköy,bilgidoga:BilgiDoğa,hakkarigucu:Hakkarigücü,muratpasa:Muratpaşa,unye:Ünye,gucu:Gücü,yuksekova:Yüksekova,gunesspor:Güneşspor,kadin:Kadın,basaksehir:Başakşehir,polatli:Polatlı,diyarbakir:Diyarbakır,sanliurfaspor:Şanlıurfaspor,igdir:Iğdır,izmir:İzmir,tekirdag:Tekirdağ,canakkale:Çanakkale,corluspor:Çorluspor,bagcilar:Bağcılar,uskudar:Üsküdar,sisli:Şişli,karakopru:Karaköprü".split(",").map(x => x.split(":")));
+const SF_TR_FIX = { "12-bingol-bld": "12 Bingölspor", "1926-polatli-belediye": "1926 Polatlı Belediyespor", "altay-spor-kulubu": "Altay", "bulancak": "Bulancakspor", "denizli-iy-gureller": "Denizli İdmanyurdu", "etimesgut-belediye-spor": "Etimesgut Belediyespor", "galata": "Galata SK", "gaziemir-spor-kulubu": "Gaziemirspor", "inegol-kafkas-genclik": "İnegöl Kafkas", "karabuk-idman": "Karabük İdman Yurdu", "karakopru-belediyesi-spor-kulubu": "Karaköprü Belediyespor", "kdz-ereglispor": "Karadeniz Ereğlispor", "kilis-bldspor": "Kilis Belediyespor", "kirsehir-koyhizmetleri": "Kırşehir Köy Hizmetleri", "kucukcekmece": "Küçükçekmece Sinopspor", "mazidagi-fosfatspo": "Mazıdağı Fosfatspor", "suvermez": "Suvermez Kapadokyaspor", "tokat-bld-plevnespor": "Tokat Belediye Plevnespor", "yeni-mersin-idmanyurdu": "Yeni Mersin İdman Yurdu", "yozgat-bld-bozokspor": "Yozgat Belediye Bozokspor", "zonguldak": "Zonguldakspor", "hekimoglu-trabzon": "1461 Trabzon", "gmg-kastamonuspor": "Kastamonuspor", "menemen-belediye-spor": "Menemen FK", "erbaaspor-s": "Erbaaspor", "atakas-hatayspor": "Hatayspor", "arnavutkoy-bgs": "Arnavutköy Belediyespor", "kahramanmaras-bld": "Kahramanmaraş İstiklalspor", "ankara-bb-fomget-gs": "ABB Fomget", "1207-antalya-muratpasa-women": "1207 Antalyaspor", "besiktas-jk": "Beşiktaş", "genclerbirligi-sk": "Gençlerbirliği", "gaziantep-futbol-kulubu": "Gaziantep FK", "istanbul-basaksehir-fk": "Başakşehir", "manisa-futbol-kulubu": "Manisa FK", "ankara-keciorengucu": "Keçiörengücü", "karagumruk": "Fatih Karagümrük", "erokspor": "Esenler Erokspor", "belediye-vanspor": "Van Spor", "fenerbahce-sk-women": "Fenerbahçe", "galatasaray-sk-women": "Galatasaray", "besiktas-jk-u19": "Beşiktaş U19", "gazisehir-gaziantep-fk-u19": "Gaziantep FK U19", "altay-spor-kulubuu19": "Altay U19", "emar-anadolu-sk-u19": "Emar Anadolu SK U19" };
+const SF_TR_CLUB = /^(besiktas|fenerbahce|galatasaray|goztepe|istanbul-basaksehir|genclerbirligi|kasimpasa|eyupspor|alg-spor|ankara-bb-fomget|hakkarigucu|fatih-karagumruk)(-|$)/;
+const SF_W = /\s*\(\s*w\s*\)|\s*\bwomen'?s?\b|(?<=[a-zçğışöü])women\b|\s+W$/i, SF_YOUNG = /\bU-?\s?(\d\d)\b/i;
+const sfFold = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+// Ham ad → ekrandaki ad. Kadınlar liginde "Women/(W)" eki, yedekler liginde "Reserves" eki yazılmaz (lig adı zaten söyler); karışık listede "(K)" yazılır.
+function sfTeamName(raw, slug, code) {
+  let s = String(raw || "").replace(/\s+/g, " ").trim(); const wl = BD_WOMEN.test(code), w = SF_W.test(s), age = (/\.(u\d\d)\b/.exec(code) || [])[1];
+  if (w) s = s.replace(SF_W, " ").replace(/\s+/g, " ").trim();
+  if (/\.res\b/.test(code)) s = s.replace(/\s*\(?\bReserves?\b\)?$/i, "").trim(); else s = s.replace(/\s*\(?\bReserves?\b\)?$/i, " (Rezerv)");
+  s = s.replace(/\s*\(?\bYouth\b\)?$/i, age ? " " + age.toUpperCase() : " (Genç)").replace(/([a-zçğışöü])(U\d\d)\b/g, "$1 $2").replace(/\bU-?\s?(\d\d)\b/g, "U$1");
+  if (code.startsWith("tur.") || SF_TR_CLUB.test(slug) || !code && (SF_TR_FIX[slug] || /spor\b|\bbelediye|\bkulubu\b/i.test(sfFold(s)))) s = SF_TR_FIX[slug] || s.split(" ").map(t => SF_TR_TOK.get(sfFold(t)) || t).join(" ");
+  return s + (w && !wl ? " (K)" : "");
+}
+// ---------- Kaynak satırı ----------
+// Ortak satır: { u: maç kimliği, t: ISO saat, z: yarışma adresi, c: kod, h/a: [ham ad, adres, logo], st, el: dakika, p: ilerleme (0 başlamadı … 9 bitti), s: [ev, dep] | null, pn: penaltılar, cv: ayrıntı akışı var }
+const sfNum = v => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+const sfHash = u => (/\/football\/\w+\/([0-9a-f]{16,64}\.\w{3,4})$/.exec(String(u || "")) || [])[1] || "";
+function sfCode(slug, h, a) {
+  const code = SF_COMPS.get(slug); if (code !== "fifa.friendly") return code || "";
+  const w = SF_W.test(h) || SF_W.test(a), y = (SF_YOUNG.exec(h) || SF_YOUNG.exec(a) || [])[1]; // milli hazırlık maçları: kadın, U21 ve genç takımlar ayrı başlıkta
+  return y ? (y === "21" && !w ? "fifa.friendly_u21" : "fifa.friendly_youth") : w ? "fifa.friendly.w" : code;
+}
+function sfState(m) {
+  const st = String(m.status || "").toLowerCase(), x = String(m.status_text || "").toLowerCase(), h = sfNum(m.home_score), a = sfNum(m.away_score), s = h == null || a == null ? null : [h, a], ph = sfNum(m.home_shootout_score), pa = sfNum(m.away_shootout_score), pn = ph != null && pa != null && ph + pa > 0 ? [ph, pa] : null;
+  if (/cancel/.test(st)) return { st: "CANC", p: 0, s: null };
+  if (/postpon|delay/.test(st)) return { st: "PST", p: 0, s: null };
+  if (/abandon|interrupt|suspend/.test(st)) return { st: "ABD", p: 1, s };
+  if (/finish|ended/.test(st)) return s ? { st: pn ? "PEN" : /extra|aet|overtime/.test(x) ? "AET" : "FT", p: 9, s, ...(pn ? { pn } : {}) } : { st: "NS", p: 0, s: null }; // skoru bilinmeyen biten maç "sonuç bekleniyor" kalır, 0 yazılmaz
+  if (/live|in_?play/.test(st)) {
+    const el = parseInt(m.live_minute, 10), e = Number.isFinite(el) && el > 0 && el < 131 ? el : null;
+    if (/pen/.test(x)) return { st: "P", p: 7, s, ...(pn ? { pn } : {}) };
+    if (/over|extra/.test(x)) return { st: "ET", p: 6, s, el: e };
+    if (/half.?time|^ht$/.test(x) || /^ht$/i.test(String(m.live_minute || ""))) return { st: "HT", p: 3, s };
+    return /2nd|second/.test(x) ? { st: "2H", p: 4, s, el: e } : { st: "1H", p: 2, s, el: e };
+  }
+  return { st: /determined/.test(x) ? "TBD" : "NS", p: 0, s: null };
+}
+function sfRow(m) {
+  const t = Date.parse(m && m.time), h = String(m && m.home || "").trim(), a = String(m && m.away || "").trim(), id = ssIdOf(m && m.url), z = String(m && m.competition_slug || ""); if (!h || !a || !id || !Number.isFinite(t)) return null;
+  return { u: id.id, t: new Date(t).toISOString(), z, c: sfCode(z, h, a), h: [h, m.home_slug || "", sfHash(m.home_logo)], a: [a, m.away_slug || "", sfHash(m.away_logo)], ...sfState(m), ...(m.coverage_mlive ? { cv: 1 } : {}) };
+}
+// ---------- Nesne: board-ss ----------
+function sfBook(hub) {
+  if (hub.sf) return hub.sf;
+  hubExec(hub, "CREATE TABLE IF NOT EXISTS sr(c TEXT NOT NULL,u TEXT NOT NULL,t TEXT NOT NULL,j TEXT NOT NULL,PRIMARY KEY(c,u)) WITHOUT ROWID"); // yarışma defteri: her maç bir satır
+  hubExec(hub, "CREATE TABLE IF NOT EXISTS sd(k TEXT PRIMARY KEY,at INTEGER NOT NULL,nxt INTEGER NOT NULL,j TEXT NOT NULL) WITHOUT ROWID"); // maç ayrıntısı, puan durumu, kadro…
+  const get = k => { const c = hubCacheGet(hub, "sf:" + k); return c ? c.body : null; };
+  return (hub.sf = { get, comps: get("comps") || {}, live: get("live") || { at: 0, n: 0, rows: {} }, use: get("use") || { d: "", n: 0 }, days: new Map(), want: new Map(), jobs: new Map(), dirty: new Map(), book: new Map(), busy: 0, pause: Number((get("pause") || {}).until) || 0, err: "", ver: Date.now() });
+}
+function sfDay(S, d) {
+  let x = S.days.get(d); if (x) S.days.delete(d); else x = { d, m: S.get("m:" + d) || { rows: null, n: 0, cut: "", at: 0, next: 0, fails: 0 }, c: S.get("c:" + d) || { z: {}, by: {} } };
+  S.days.set(d, x); if (S.days.size > 24) for (const k of S.days.keys()) { if (S.days.size <= 24) break; if (!["m:", "c:"].some(p => S.dirty.has(p + k))) S.days.delete(k); }
+  return x;
+}
+const sfMark = (S, k, v) => { S.dirty.set(k, v); if (k !== "use" && k !== "comps") S.ver++; };
+function sfFlush(hub, S) {
+  for (const [k, v] of S.dirty) hubCachePutText(hub, "sf:" + k, JSON.stringify(v), BB_KEEP_S); S.dirty.clear();
+  for (const r of S.book.values()) hubExec(hub, "INSERT INTO sr(c,u,t,j) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET t=excluded.t,j=excluded.j WHERE sr.j<>excluded.j", r.c, r.u, r.t, JSON.stringify(r)); S.book.clear();
+}
+function sfLearn(S, m, r) {
+  const o = S.comps[r.z], day = r.t.slice(0, 10), logo = sfHash(m.competition_logo) || o && o.l || ""; if (!r.z || o && o.l === logo && day <= addDays(o.s, 2)) return;
+  S.comps[r.z] = { n: String(m.competition || o && o.n || "").slice(0, 80), c: String(m.country || o && o.c || ""), l: logo, s: !o || day > o.s ? day : o.s, ...(o && o.lv ? { lv: o.lv } : {}) }; sfMark(S, "comps", S.comps);
+}
+const sfRoom = (S, share) => { const d = bbUtc(); if (S.use.d !== d) S.use = { d, n: 0 }; return S.pause <= Date.now() && quotaMode("sportscore") !== "blocked" && quotaUsed("sportscore") < SS_CAP.basketball && S.use.n < SF_DAY_MAX * share; };
+async function sfFetch(env, S, path, params) {
+  if (!sfRoom(S, 1)) throw Object.assign(new Error("SportScore futbol payı doldu (bugün " + S.use.n + " istek)"), { quota: true });
+  S.use.n++; sfMark(S, "use", S.use); return ssGet(env, "v1/" + path, { sport: "football", ...params }, SF_GATE);
+}
+function sfFail(S, src, e, now) {
+  src.fails = (src.fails || 0) + 1; src.err = S.err = monSafeText(e && e.message || e, 140); src.next = now + (e && e.quota ? 10 * 60e3 : Math.min(30 * 60e3, 20e3 * 2 ** Math.min(7, src.fails)));
+  if (/HTTP 429/.test(src.err)) { S.pause = now + 3 * 60e3; sfMark(S, "pause", { until: S.pause }); }
+}
+async function sfList(env, S, params) {
+  const j = await sfFetch(env, S, "fixtures/", { ...params, limit: SF_CUT }), raw = j && j.matches; if (!Array.isArray(raw)) throw new Error("SportScore yanıtı beklenen biçimde değil");
+  const rows = []; for (const m of raw) { const r = sfRow(m); if (!r) continue; sfLearn(S, m, r); if (r.c) { rows.push(r); S.book.set(r.c + r.u, r); } }
+  return { rows, n: raw.length, cut: raw.length >= SF_CUT ? new Date(Date.parse(raw[raw.length - 1].time)).toISOString() : "" };
+}
+// Son 15 dakikada bugünün listesini açan oldu mu? Oldu ise canlı akış dakikada bir, olmadıysa 5 dakikada bir sorulur (istek tasarrufu).
+const sfEye = (S, now) => [...S.want].some(([d, t]) => now - t < 15 * 60e3 && Math.abs(bbGap(d, bdIst(now))) <= 1);
+// Akıştan 88. dakikadan sonra çıkan maç bitmiştir (beraberlikle biten kupa maçı uzatmaya gidebilir, o sayılmaz).
+const sfOver = o => !!(o && o.gone && o.st === "2H" && o.el >= 88 && o.s && !(SF_CUPPY.test(o.c) && o.s[0] === o.s[1]));
+// Bir listenin sonraki soruluş zamanı. Günün ana listesi tek istektir, maçı biten varken sık sorulur. Tek yarışma sorgusu (slug) yalnız ana listenin
+// kapsamadığı maçlar içindir: canlı akışta izlenen yarışma, maçları topluca bittikten sonra bir kez; akışta hiç görünmeyen maç başlayınca ve bitince sorulur.
+function sfRowsNext(S, x, rows, now, slug) {
+  const start = Date.parse(x.d + "T00:04:00Z"), soon = sfEye(S, now) ? 4 * 60e3 : 12 * 60e3, lv = !!slug && ((S.comps[slug] || {}).lv || "") >= addDays(x.d, -30), M = 60e3; let next = !slug && now < start ? start : SF_NEVER, last = 0, batch = false;
+  const open = rows.filter(r => r.p < 9 && r.st !== "CANC" && r.st !== "PST" && !(slug && x.m.cut && r.t < x.m.cut)).map(r => [r, Date.parse(r.t), Date.parse(r.t) + 112 * M]); for (const [, , end] of open) last = Math.max(last, end);
+  for (const [r, ko, end] of open) {
+    const late = now - end, o = S.live.rows[r.u], rest = late < 36e5 ? now + (slug ? 25 * M : soon) : late < 6 * 36e5 ? now + (slug ? 120 : 25) * M : late < 36 * 36e5 ? now + (slug ? 12 : 6) * 36e5 : late < 5 * 864e5 ? now + (slug ? 2 : 1) * 864e5 : SF_NEVER;
+    if (o && !o.gone && now - o.at < 6 * M && !sfStuck(r, now)) next = Math.min(next, Math.max(end, now) + 14 * M);
+    else if (slug && sfOver(o)) batch = true; else if (o && o.gone && late < 0) next = Math.min(next, now + 12 * M);
+    else if (slug && lv && late < 0) next = Math.min(next, now < ko + 15 * M ? ko + 15 * M : now + 50 * M);
+    else next = Math.min(next, late < 0 ? end : rest);
+  }
+  if (batch) next = Math.min(next, Math.max(now + 20 * M, Math.min(last + 10 * M, now + 4 * 36e5)));
+  if (slug && !lv) for (const [, , end] of open) if (end > next && end - next < 35 * M) next = end; // yakın saatli maçlar tek istekte
+  return next;
+}
+async function sfMainJob(env, S, d) {
+  const x = sfDay(S, d), m = x.m, now = Date.now();
+  try {
+    const r = await sfList(env, S, { date: d }); if (!r.n && m.n > 8) throw new Error("boş yanıt (önceki " + m.n + ")"); // boş yanıt doğru veriyi ezmez
+    const gap = bbGap(d, bbUtc(now)), cap = gap > 7 ? 24 * 36e5 : gap > 1 ? 8 * 36e5 : gap === 1 ? 2 * 36e5 : gap === 0 ? 30 * 60e3 : SF_NEVER;
+    Object.assign(m, r, { at: now, fails: 0, err: "" }); m.next = Math.min(now + cap, sfRowsNext(S, x, r.rows, now)); S.err = "";
+  } catch (e) { sfFail(S, m, e, now); }
+  sfMark(S, "m:" + d, m);
+}
+async function sfCompJob(env, S, d, slug) {
+  const x = sfDay(S, d), now = Date.now(), o = x.c.by[slug];
+  try {
+    const r = await sfList(env, S, { date: d, competition: slug }); x.c.z[slug] = now; S.err = "";
+    if (!r.rows.length && o && o.rows.length && !o.gone) { o.gone = 1; o.next = now + 15 * 60e3; } // satırlar ilk boş yanıtta silinmez, bir kez daha sorulur
+    else if (r.rows.length) x.c.by[slug] = { rows: r.rows, at: now, next: sfRowsNext(S, x, r.rows, now, slug), fails: 0 }; else if (o) { if (o.rows.some(q => q.p >= 9)) o.next = SF_NEVER; else delete x.c.by[slug]; }
+  } catch (e) { if (o) sfFail(S, o, e, now); else { const s = {}; sfFail(S, s, e, now); } }
+  sfMark(S, "c:" + d, x.c);
+}
+// Maç canlı akıştan çıkınca (ya da yalnız akışta görülünce) kaynağı 50 sn sonra yeniden sorulur.
+function sfTouch(S, r, now) {
+  const x = sfDay(S, r.t.slice(0, 10)), by = x.c.by[r.z];
+  if (x.m.rows && x.m.rows.some(q => q.u === r.u)) { x.m.next = Math.min(x.m.next, now + 50e3); return; }
+  if (by) by.next = Math.min(by.next, now + 50e3); else x.c.by[r.z] = { rows: [r], at: 0, next: now + 50e3, fails: 0 }; sfMark(S, "c:" + x.d, x.c);
+}
+// Kaynakta "canlı" durumunda takılı kalan maç (başlangıçtan 4,5 saat sonra) canlı sayılmaz: sonuç gelene kadar "sonuç bekleniyor" kalır.
+const sfStuck = (r, now) => r.p >= 1 && r.p < 8 && now - Date.parse(r.t) > 4.5 * 36e5;
+const sfSum = r => r.s ? r.s[0] + r.s[1] : -1;
+async function sfLiveJob(env, S) {
+  const now = Date.now(), L = S.live;
+  try {
+    const j = await sfFetch(env, S, "football/live/", {}); if (!j || !Array.isArray(j.matches)) throw new Error("canlı yanıt beklenen biçimde değil");
+    const seen = new Set();
+    for (const m of j.matches) {
+      const r = sfRow(m); if (!r || sfStuck(r, now)) continue; sfLearn(S, m, r); const day = r.t.slice(0, 10), cp = S.comps[r.z]; if (cp && !(cp.lv >= addDays(day, -3))) { cp.lv = day; sfMark(S, "comps", S.comps); } if (!r.c) continue; const o = L.rows[r.u]; seen.add(r.u);
+      // Sağlayıcının ara önbelleği bazen dakikalar öncesinin kopyasını verir: geri giden skor 3 dakika boyunca kabul edilmez (iptal edilen gol sonra düşer).
+      const back = o && (r.p < o.p || r.p === o.p && sfSum(r) < sfSum(o)); if (back && now - o.ch < 3 * 60e3) { o.at = now; delete o.gone; continue; }
+      L.rows[r.u] = { ...r, at: now, ch: !o || back || r.p !== o.p || sfSum(r) !== sfSum(o) ? now : o.ch };
+      if (!o) { const x = sfDay(S, r.t.slice(0, 10)); if (!(x.m.rows || []).some(q => q.u === r.u) && !((x.c.by[r.z] || {}).rows || []).some(q => q.u === r.u)) sfTouch(S, r, now); }
+    }
+    for (const [k, o] of Object.entries(L.rows)) { if (!seen.has(k) && !o.gone) { o.gone = now; if (!sfOver(o)) sfTouch(S, o, now); else { const x = sfDay(S, o.t.slice(0, 10)), b = x.c.by[o.z]; if (b && b.rows.some(q => q.u === o.u)) b.next = Math.max(b.next, now + 20 * 60e3); } } if (now - o.at > 6 * 36e5) delete L.rows[k]; }
+    L.at = now; L.n = seen.size; L.fails = 0; delete L.err; S.err = "";
+  } catch (e) { L.at = now; L.fails = (L.fails || 0) + 1; L.err = S.err = monSafeText(e && e.message || e, 140); }
+  sfMark(S, "live", L);
+}
+function sfLiveDue(S, now, every) {
+  if (now - S.live.at < every || S.live.fails > 3 && now - S.live.at < 5 * 60e3) return false; if (S.live.n || now - S.live.at > 10 * 60e3) return true;
+  for (const d of [bbUtc(now - 3 * 36e5), bbUtc(now)]) { const x = sfDay(S, d); for (const list of [x.m.rows || [], ...Object.values(x.c.by).map(b => b.rows)]) if (list.some(r => r.p < 9 && !/^(CANC|PST)$/.test(r.st) && Date.parse(r.t) - now < 60e3 && now - Date.parse(r.t) < 2.5 * 36e5)) return true; }
+  return false;
+}
+// Kesik günde sorulacak yarışmalar, önem sırasıyla. Son 12 günde maçı görülmeyen yarışma yalnız cumartesi listesinde yoklanır; program
+// sonradan açıklanabildiği için maçı görülmeyen yarışma maçtan bir gün önce bir kez daha sorulur. Listede olmayan yarışma başlarsa canlı akış yakalar.
+function sfSweepList(S, d, now) {
+  const x = sfDay(S, d); if (!x.m.cut) return []; const start = Date.parse(d), sat = new Date(start).getUTCDay() === 6, z = x.c.z, from = addDays(d, -12), fresh = d <= addDays(SF_SEED, 21), out = [];
+  for (const [slug, code] of SF_COMPS) { const o = S.comps[slug], on = o ? o.s >= from : fresh && !SF_IDLE.has(slug), at = z[slug] || 0; if (at ? on && !x.c.by[slug] && now > start - 20 * 36e5 && at < start - 30 * 36e5 : on || sat) out.push([sfRank(code) + (on ? 0 : 200), slug]); }
+  return out.sort((a, b) => a[0] - b[0]).map(p => p[1]);
+}
+function sfDue(env, S, days, now, ss) {
+  const out = []; if (!sfRoom(S, 1)) return out;
+  for (const d of days) if (ss.n > 0 && sfDay(S, d).m.next <= now && !S.jobs.has("m" + d)) { ss.n--; out.push(() => bbJob(S, "m" + d, () => sfMainJob(env, S, d))); }
+  for (const d of days) for (const [k, b] of Object.entries(sfDay(S, d).c.by).filter(([, b]) => b.next <= now).sort((a, b) => sfRank(SF_COMPS.get(a[0]) || "") - sfRank(SF_COMPS.get(b[0]) || ""))) if (ss.n > 0 && !S.jobs.has("c" + d + k)) { ss.n--; out.push(() => bbJob(S, "c" + d + k, () => sfCompJob(env, S, d, k))); }
+  return out;
+}
+function sfSweep(env, S, days, now, ss) {
+  const out = [], today = bbUtc(now);
+  for (const d of days) { const gap = bbGap(d, today); if (ss.n <= 0) break; if (!sfRoom(S, gap === 0 || gap === 1 ? .5 : gap === -1 || gap === 2 || gap === 3 ? .32 : .22)) continue; for (const k of sfSweepList(S, d, now)) { if (ss.n <= 0) break; if (S.jobs.has("c" + d + k)) continue; ss.n--; out.push(() => bbJob(S, "c" + d + k, () => sfCompJob(env, S, d, k))); } }
+  return out;
+}
+// Dakikalık adım: canlı skor, vadesi gelen günler ve sonuçlar, kalan haklarla kesik günlerin tamamlanması (en çok 24 istek).
+async function sfStep(hub, env) {
+  const S = sfBook(hub), now = Date.now(), today = bbUtc(now); if (S.busy && now - S.busy < 55e3) return { busy: true }; S.busy = now;
+  try {
+    const ss = { n: SF_STEP_MAX }, at = n => addDays(today, n), wish = [...S.want].filter(([, t]) => now - t < 20 * 60e3).flatMap(([d]) => [d, addDays(d, -1)]), near = [0, 1, -1, 2, 3, 4, 5, 6, 7].map(at), days = [...new Set([...near.slice(0, 3), ...wish, ...near, at(-2), at(-3), at(-4)])];
+    if (sfRoom(S, 1) && sfLiveDue(S, now, sfEye(S, now) ? 50e3 : 290e3)) { ss.n--; await bbJob(S, "live", () => sfLiveJob(env, S)); }
+    await bbPool(sfDue(env, S, days, now, ss), 5); const fill = sfSweep(env, S, days, Date.now(), ss); await bbPool(fill, 5);
+    // Boş kalan hakla son dört haftanın eski günleri: yarışma sayfalarının fikstürü dolar.
+    const more = fill.length > 12 ? 0 : await sfFillStep(hub, env, S, ss);
+    if (!fill.length && !more && ss.n > 0 && sfRoom(S, .4)) { const old = Array.from({ length: 24 }, (_, i) => at(-5 - i)).find(d => sfDay(S, d).m.next <= now); if (old) await bbJob(S, "m" + old, () => sfMainJob(env, S, old)); }
+    sfFlush(hub, S); return { live: S.live.n, sent: SF_STEP_MAX - ss.n, used: S.use.n, left: Object.fromEntries(near.slice(0, 4).map(d => [d, sfSweepList(S, d, Date.now()).length])), ...(S.err ? { err: S.err } : {}) };
+  } finally { S.busy = 0; }
+}
+// ---------- Günün satırları (board-<gün> nesneleri okur) ----------
+const SF_CUPPY = /cup|copa|kupa|pokal|shield|trophy|trofeo|taca|coupe|play|\.fa$|friendly|champions|libertadores|nations|euro|world|trofeu|president|prince/;
+function sfRows(S, date, now) {
+  const by = new Map(), put = (r, at) => { if (istDay(r.t) !== date) return; const o = by.get(r.u), n = { ...r, at, ...(r.st !== "ABD" && sfStuck(r, now) ? { st: "NS", p: 0, s: null, el: null } : {}) }; if (!o || n.p > o.p || n.p === o.p && n.at >= o.at) by.set(r.u, n); };
+  for (const d of [addDays(date, -1), date]) { const x = sfDay(S, d); for (const r of x.m.rows || []) put(r, x.m.at); for (const b of Object.values(x.c.by)) for (const r of b.rows) put(r, b.at); }
+  for (const r of Object.values(S.live.rows)) { const o = { ...r }; // 90. dakikadan sonra akıştan çıkan maç bitmiştir; listeyle doğrulanana kadar son skoru "bitti" yazılır
+    if (sfOver(o) && now - o.gone > 45e3) Object.assign(o, { st: "FT", p: 8.5 }); delete o.gone; delete o.ch; put(o, r.at); }
+  const pair = new Map(); // aynı iki takımın aynı yarışmada aynı gün ikinci kaydı: ilerlemiş olan kalır
+  for (const r of by.values()) {
+    if (r.c === "club.friendly" && (!r.cv || SF_YOUNG.test(r.h[0] + " | " + r.a[0]) || /youth|reserves?\b/i.test(r.h[0] + r.a[0]))) continue;
+    const k = r.c + "|" + [r.h[1] || r.h[0], r.a[1] || r.a[0]].sort().join("|"), o = pair.get(k); if (!o || r.p > o.p || r.p === o.p && r.at > o.at) pair.set(k, r);
+  }
+  return [...pair.values()];
+}
+async function sfPlain(hub, env, q) {
+  const S = sfBook(hub), now = Date.now(), date = q.date, days = [date, addDays(date, -1)]; if (q.eye) { S.want.set(date, now); if (S.want.size > 40) S.want.delete(S.want.keys().next().value); }
+  const jobs = [], ss = { n: 6 }; if (q.eye && sfRoom(S, 1) && Math.abs(bbGap(date, bdIst(now))) <= 1 && sfLiveDue(S, now, 50e3)) { ss.n--; jobs.push(() => bbJob(S, "live", () => sfLiveJob(env, S))); }
+  if (days.some(d => sfDay(S, d).m.rows == null)) jobs.push(...sfDue(env, S, days, now, ss));
+  if (jobs.length) { const run = bbPool(jobs, 4).finally(() => sfFlush(hub, S)); hub.ctx.waitUntil(run); let t; await Promise.race([run, new Promise(r => { t = setTimeout(r, 4500); })]); clearTimeout(t); }
+  if (days.every(d => sfDay(S, d).m.rows == null)) throw new Error(S.err || "SportScore listesi henüz yok");
+  const open = [...new Set(days.flatMap(d => sfSweepList(S, d, Date.now()).filter(k => !sfDay(S, d).c.z[k])))].map(k => SF_COMPS.get(k)), meta = { ver: S.ver + ":" + date, open: open.length };
+  if (q.ver === meta.ver) return { meta: { ...meta, same: 1 } };
+  const rows = sfRows(S, date, Date.now()), lg = {}; if (S.live.n) meta.next = S.live.at + 52e3; for (const r of rows) if (!lg[r.z]) lg[r.z] = (S.comps[r.z] || {}).l || "";
+  return { meta, text: JSON.stringify({ rows, lg, open }) };
+}
+// board-<gün> tarafı: ortak satırdan liste satırı.
+function bdSfRow(x, lg) {
+  const meta = bdMeta(x.c), side = v => { const name = sfTeamName(v[0], v[1], x.c); return { id: v[1] ? "s:" + v[1] : "", name, logo: v[2] ? SF_IMG + "team/" + v[2] : "", ...(name !== v[0] ? { raw: v[0] } : {}) }; }, base = x.st === "1H" && x.el > 45 ? 45 : x.st === "2H" && x.el > 90 ? 90 : 0;
+  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: lg[x.z] ? SF_IMG + "competition/" + lg[x.z] : "" },
+    teams: { home: side(x.h), away: side(x.a) }, goals: { home: x.s ? x.s[0] : null, away: x.s ? x.s[1] : null }, ...(x.pn ? { score: { penalty: { home: x.pn[0], away: x.pn[1] } } } : {}) };
+}
+// ---------- Belgeler: maç ayrıntısı, puan durumu, gol krallığı, takım, ikili geçmiş, oyuncu ----------
+// Her belge uygulamanın biçimine çevrilip nesnenin SQLite'ında saklanır; aynı belge herkese tek istekten verilir.
+const sfPic = (v, kind) => { const h = sfHash(v); return h ? SF_IMG + kind + "/" + h : ""; };
+const SF_CREDIT = { n: "SportScore", url: "https://sportscore.com/" };
+const sfAge = v => { const n = Number(v); return n >= 14 && n <= 45 ? n : null; }; // kaynakta 46+ yaşlar yanlış kişi eşleşmesidir
+const SF_STAT = { Corners: "Korner", Attacks: "Atak", "Dangerous Attacks": "Tehlikeli Atak", Fouls: "Faul", Offsides: "Ofsayt" };
+function sfLineup(L, i, t) {
+  const k = i ? "away" : "home", one = p => ({ player: { name: String(p.name || "").trim(), number: p.number == null ? null : p.number, pos: /^[GDMF]$/.test(p.position || "") ? p.position : "", ...(p.captain ? { captain: true } : {}), ...(Number(p.rating) > 0 ? { rating: Number(p.rating) } : {}), ...(p.slug ? { ss: p.slug } : {}), ...(sfPic(p.logo, "player") ? { photo: sfPic(p.logo, "player") } : {}) } }), list = v => (Array.isArray(v) ? v : []).filter(p => p && p.name).map(one);
+  const xi = list(L[k + "_xi"]), subs = list(L[k + "_subs"]), form = String(L[k + "_formation"] || ""); if (!xi.length && !subs.length) return null;
+  return { team: { id: t.id, name: t.name, logo: t.logo }, formation: /^\d(-\d){2,4}$/.test(form) ? form : "", confirmed: L.confirmed !== false, startXI: xi, substitutes: subs, coach: { name: String(L[k + "_coach"] || "") } };
+}
+function sfMatchBody(S, j) {
+  const M = j && j.match || j || {}, r = sfRow(M); if (!r) return null; const m = bdSfRow(r, { [r.z]: sfHash(M.competition_logo) }); if (!r.c) Object.assign(m.league, { id: "", code: "", name: String(M.competition || ""), country: siteCountry(M.country) });
+  const sides = ["home", "away"], ht = [sfNum(M.home_ht_score), sfNum(M.away_ht_score)], events = [];
+  m.league.round = bdRoundTR(String(M.round || "").replace(/^round (\d+)$/i, /cup|kupa|play/i.test(m.league.name) ? "Round $1" : "Matchday $1").replace(/^league$/i, ""));
+  for (const x of Array.isArray(M.incidents) ? M.incidents : []) { const e = ssIncident(x); if (!e) continue; const k = x.side === "away" ? "away" : "home", t = m.teams[k]; events.push({ ...e, team: { id: t.id, name: t.name }, side: k, ...(e.detail === "Own Goal" ? { is_own_goal: true } : {}), ...(x.slug ? { ss: x.slug } : {}) }); }
+  events.sort((a, b) => (a.time.elapsed || 0) - (b.time.elapsed || 0));
+  const L = M.lineups || {}, lineups = [0, 1].map(i => sfLineup(L, i, m.teams[sides[i]])).filter(Boolean), rows = (Array.isArray(M.stats) ? M.stats : []).filter(x => x && x.label && (x.home != null || x.away != null));
+  const statistics = rows.length ? [0, 1].map(i => ({ team: { id: m.teams[sides[i]].id, name: m.teams[sides[i]].name }, statistics: rows.map(x => ({ type: SF_STAT[x.label] || statNameTR(STAT_TR[x.label] || x.label), value: (v => v == null ? null : x.suffix === "%" ? v + "%" : v)(i ? x.away : x.home) })) })) : [];
+  if (ht[0] != null && ht[1] != null && r.p >= 3) m.score = { ...(m.score || {}), halftime: { home: ht[0], away: ht[1] } };
+  if (M.venue) m.fixture.venue = { name: String(M.venue), city: String(M.venue_city || ""), country: m.league.country };
+  const W = M.weather; if (W && W.temp_c != null) m.weather = { temp: Number(W.temp_c), wind: sfNum(W.wind_kmh), rain: sfNum(W.precip_pct), code: sfNum(W.code) };
+  return Object.assign(m, { events, lineups, statistics, referee: String(M.referee || ""), credit: SF_CREDIT, ...(lineups.length ? { lineupsSource: "SportScore" } : {}), ...(statistics.length ? { statisticsSource: "SportScore" } : {}) });
+}
+const SF_PROMO = [[/relegation play|play-?\s?out/i, "Düşme play-off"], [/relegation|degrade|demotion/i, "Küme düşme"], [/champions league elite/i, "AFC Şampiyonlar Ligi Elit"], [/champions league qual/i, "Şampiyonlar Ligi elemeleri"], [/champions league/i, "Şampiyonlar Ligi"], [/europa league qual/i, "Avrupa Ligi elemeleri"], [/europa league/i, "Avrupa Ligi"], [/conference league qual/i, "Konferans Ligi elemeleri"], [/conference/i, "Konferans Ligi"], [/libertadores/i, "Copa Libertadores"], [/sudamericana/i, "Copa Sudamericana"], [/title play|championship (?:round|group|play)|champion(?:ship)? play/i, "Şampiyonluk play-off"], [/promotion play|upgrade play/i, "Yükselme play-off"], [/play-?\s?offs?/i, "Play-off"], [/promotion|upgrade/i, "Yükselme"], [/next (?:round|stage)|qualified|advance/i, "Üst tur"], [/^champion/i, "Şampiyon"]];
+const sfPromo = v => { const s = String(v || "").trim(); if (!s) return ""; const hit = SF_PROMO.find(p => p[0].test(s)); return hit ? hit[1] : ""; };
+function sfTableBody(S, j, slug) {
+  const code = SF_COMPS.get(slug) || "", seen = new Set(), tables = [];
+  for (const g of Array.isArray(j && j.tables) ? j.tables : []) {
+    const rows = (g.rows || []).filter(r => r && r.team).map(r => { const name = sfTeamName(r.team, r.team_slug || "", code); return { team: { id: r.team_slug ? "s:" + r.team_slug : "", name, logo: sfPic(r.team_logo, "team"), ...(name !== r.team ? { raw: r.team } : {}) }, rank: sfNum(r.pos), played: sfNum(r.p), win: sfNum(r.w), draw: sfNum(r.d), lose: sfNum(r.l), goalsFor: sfNum(r.gf), goalsAgainst: sfNum(r.ga), diff: sfNum(r.gd), points: sfNum(r.pts), desc: sfPromo(r.promo_name), ...(r.form ? { fm: String(r.form).slice(0, 6) } : {}) }; });
+    const key = rows.map(r => r.team.id + r.points + "." + r.played).join(); if (!rows.length || seen.has(key)) continue; seen.add(key); // aynı tablo iki kez gelebiliyor
+    tables.push({ name: sfGroup(g.group), rows });
+  }
+  const s = j && j.season_stats || null;
+  return { tables, ...(s && s.matches ? { stats: { matches: s.matches, home: s.home_win, draw: s.draw, away: s.away_win, gpm: s.goals_per_match } } : {}) };
+}
+function sfGroup(v) {
+  const s = String(v || "").trim(); if (!s) return ""; const m = /^(?:group\s+)?([A-Z]\d?|\d{1,2})$/i.exec(s); if (m) return /^\d+$/.test(m[1]) ? m[1] + ". Grup" : m[1].toUpperCase() + " Grubu"; const area = { east: "Doğu", west: "Batı", north: "Kuzey", south: "Güney", eastern: "Doğu", western: "Batı", northern: "Kuzey", southern: "Güney", central: "Merkez" };
+  const a = /^(?:group\s+)?(east|west|north|south|central)(?:ern)?(?:\s+(?:group|division|conference|region))?$/i.exec(s); if (a) return area[a[1].toLowerCase()] + " Grubu"; return /championship|title/i.test(s) ? "Şampiyonluk Grubu" : /relegation/i.test(s) ? "Düşme Grubu" : /promotion/i.test(s) ? "Yükselme Grubu" : bdRoundTR(s);
+}
+function sfScorerBody(S, j, slug) {
+  const code = SF_COMPS.get(slug) || "";
+  return { rows: (Array.isArray(j && j.scorers) ? j.scorers : []).filter(r => r && r.player).map(r => ({ rank: sfNum(r.rank), name: r.player, ss: r.player_slug || "", photo: sfPic(r.player_logo, "player"), team: sfTeamName(r.team, r.team_slug || "", code), teamId: r.team_slug ? "s:" + r.team_slug : "", teamLogo: sfPic(r.team_logo, "team"), goals: sfNum(r.goals), assists: sfNum(r.assists), apps: sfNum(r.matches), minutes: sfNum(r.minutes) })) };
+}
+function sfMatches(S, list) { // takım, oyuncu ve ikili geçmiş yanıtlarındaki maçlar deftere de yazılır: yarışma fikstürleri böyle tamamlanır
+  const out = []; for (const m of Array.isArray(list) ? list : []) { const r = sfRow(m); if (!r) continue; sfLearn(S, m, r); if (r.c) S.book.set(r.c + r.u, r); out.push(r.c ? r : { ...r, n: String(m.competition || "") }); } return out;
+}
+function sfTeamBody(S, j) {
+  const T = j && j.team || {}; if (!T.name) return null; const ms = sfMatches(S, j.matches), codes = {}; for (const r of ms) if (r.c && !/friendly/.test(r.c)) codes[r.c] = (codes[r.c] || 0) + 1; const code = (Object.entries(codes).sort((a, b) => b[1] - a[1] || sfRank(a[0]) - sfRank(b[0]))[0] || [""])[0];
+  return { name: sfTeamName(T.name, T.slug || "", code), raw: T.name, slug: T.slug || "", logo: sfPic(T.logo, "team"), country: siteCountry(T.country), code, codes, squad: (Array.isArray(j.squad) ? j.squad : []).filter(p => p && p.name).map(p => [p.slug || "", p.name, p.position_code || "", sfHash(p.logo), siteCountry(p.country), sfAge(p.age), Number(p.height_cm) >= 150 && Number(p.height_cm) <= 215 ? Number(p.height_cm) : null]), matches: ms };
+}
+function sfH2hBody(S, j) { const s = j && j.summary || {}; return { one: j && j.team1 || "", two: j && j.team2 || "", sum: [sfNum(s.team1_wins) || 0, sfNum(s.draws) || 0, sfNum(s.team2_wins) || 0], matches: sfMatches(S, j && j.matches) }; }
+const SF_MOVE = [[/loan (?:end|return)|end of loan|return/i, "Kiralık dönüşü"], [/loan/i, "Kiralık"], [/free/i, "Bedelsiz"], [/retire/i, "Futbolu bıraktı"], [/draft/i, "Draft"], [/released|contract (?:end|expir)|without/i, "Sözleşme bitti"], [/transfer|sign|permanent|bought|buy/i, "Transfer"]];
+function sfPlayerBody(S, j) {
+  const P = j && j.player || {}; if (!P.name) return null; const side = (n, s, l) => ({ name: sfTeamName(n, s || "", ""), id: s ? "s:" + s : "", logo: sfPic(l, "team") }), T = P.team || {};
+  const moves = (Array.isArray(P.transfers) ? P.transfers : []).filter(t => t && (t.from || t.to)).map(t => ({ date: String(t.date || "").slice(0, 10), from: side(t.from || "", t.from_slug, t.from_logo), to: side(t.to || "", t.to_slug, t.to_logo), type: (SF_MOVE.find(p => p[0].test(t.type || "")) || [0, ""])[1], fee: Number(t.fee) > 0 ? [Number(t.fee), String(t.fee_currency || "")] : null })).sort((a, b) => a.date < b.date ? 1 : -1);
+  return { name: P.name, slug: P.slug || "", photo: sfPic(P.logo, "player"), pos: /^[GDMF]$/.test(P.position || "") ? P.position : "", country: siteCountry(P.country), born: /^(19|20)\d\d-\d\d-\d\d$/.test(P.birthday || "") ? P.birthday : "", height: Number(P.height_cm) >= 150 && Number(P.height_cm) <= 215 ? Number(P.height_cm) : null, weight: Number(P.weight_kg) >= 45 && Number(P.weight_kg) <= 120 ? Number(P.weight_kg) : null, foot: { left: "Sol", right: "Sağ", both: "İki ayak" }[String(P.foot || "").toLowerCase()] || "", team: T.name ? side(T.name, T.slug, T.logo) : null, moves, matches: sfMatches(S, j.matches) };
+}
+function sfCupBody(S, j, slug) {
+  const code = SF_COMPS.get(slug) || "", side = (x, k) => x[k] ? { name: sfTeamName(x[k], x[k + "_slug"] || "", code), id: x[k + "_slug"] ? "s:" + x[k + "_slug"] : "", logo: sfPic(x[k + "_logo"], "team") } : null;
+  return { rounds: (Array.isArray(j && j.rounds) ? j.rounds : []).map(r => ({ name: bdRoundTR(r.name), ties: (r.matchups || []).map(x => ({ h: side(x, "home"), a: side(x, "away"), s: sfNum(x.home_score) == null ? null : [sfNum(x.home_score), sfNum(x.away_score)], w: x.winner === "home" ? 0 : x.winner === "away" ? 1 : null })).filter(x => x.h || x.a) })).filter(r => r.ties.length) };
+}
+const SF_H = 36e5, sfSlugOf = a => SF_COMPS.has(a) ? a : "";
+// Belge türü → istek yolu, sorgu, çeviri ve geçerlilik (ms; null yanıt = kaynakta yok).
+const SF_DOCS = {
+  match: { path: "match/", q: a => ({ id: a }), to: sfMatchBody, ttl: (b, now) => { if (!b) return 6 * SF_H; const s = b.fixture.status.short, q = bdStage(s), ko = Date.parse(b.fixture.date), late = now - ko; if (q === 2) return 45e3; if (q === 3) return late > 30 * SF_H ? 400 * 24 * SF_H : late > 4 * SF_H ? 12 * SF_H : 8 * 60e3; if (q < 0) return 6 * SF_H; return late > 0 ? (late < 3 * SF_H ? 60e3 : 2 * SF_H) : late > -1.5 * SF_H ? 4 * 60e3 : 5 * SF_H; } },
+  table: { path: "standings/", q: a => ({ competition: a }), to: sfTableBody, ttl: b => b && b.tables.length ? 3 * SF_H : 18 * SF_H },
+  goals: { path: "topscorers/", q: a => ({ competition: a }), to: sfScorerBody, ttl: () => 12 * SF_H },
+  assists: { path: "topscorers/", q: a => ({ competition: a, stat: "assists" }), to: sfScorerBody, ttl: () => 12 * SF_H },
+  team: { path: "team/", q: a => ({ slug: a }), to: sfTeamBody, ttl: b => b ? 30 * SF_H : 72 * SF_H },
+  h2h: { path: "h2h/", q: a => ({ team1: a.split("~")[0], team2: a.split("~")[1] }), to: sfH2hBody, ttl: () => 7 * 24 * SF_H },
+  player: { path: "player/", q: a => ({ player: a }), to: sfPlayerBody, ttl: b => b ? 7 * 24 * SF_H : 20 * 24 * SF_H },
+  cup: { path: "bracket/", q: a => ({ competition: a }), to: sfCupBody, ttl: () => 12 * SF_H },
+};
+function sfHave(hub, S, k) {
+  const M = S.docs || (S.docs = new Map()); let d = M.get(k); if (d) { M.delete(k); M.set(k, d); return d; }
+  const r = hubExec(hub, "SELECT at,nxt,j FROM sd WHERE k=?", k)[0]; d = r ? { at: r.at, nxt: r.nxt, body: JSON.parse(r.j), put: r.at } : { at: 0, nxt: 0, body: undefined, put: 0 }; M.set(k, d); if (M.size > 300) M.delete(M.keys().next().value); return d;
+}
+// Belge: geçerliyse hemen; bayatsa eskisi hemen verilir ve arkada yenilenir (canlı maçta yenisi en çok 2,5 sn beklenir); hiç yoksa beklenir.
+async function sfDoc(hub, env, kind, key, wait = 9000) {
+  const S = sfBook(hub), def = SF_DOCS[kind], k = kind + "|" + key, now = Date.now(), d = sfHave(hub, S, k); if (!def) throw new Error("belge türü yok"); if (d.nxt > now) return d;
+  const run = bbJob(S, "d" + k, async () => {
+    try {
+      let j = null; try { j = await sfFetch(env, S, def.path, def.q(key)); } catch (e) { if (!/HTTP 404/.test(e && e.message || "")) throw e; }
+      const body = j ? def.to(S, j, key) : null, at = Date.now(), empty = kind === "match" && d.body && body && !body.events.length && !body.lineups.length && (d.body.events.length || d.body.lineups.length); // boş yanıt doğru ayrıntıyı ezmez
+      if (empty) Object.assign(body, { events: d.body.events, lineups: d.body.lineups, statistics: body.statistics.length ? body.statistics : d.body.statistics });
+      if (!body && d.body && kind !== "player") { d.nxt = at + 6 * SF_H; return; }
+      Object.assign(d, { body, at, nxt: at + def.ttl(body, at) * (kind === "match" && quotaSaving("sportscore") ? 4 : 1), err: "", fails: 0 });
+      if (d.nxt - at > 10 * 60e3 || at - d.put > 5 * 60e3) { d.put = at; hubExec(hub, "INSERT INTO sd(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, at, Math.round(d.nxt), JSON.stringify(body)); }
+    } catch (e) { d.fails = (d.fails || 0) + 1; d.err = monSafeText(e && e.message || e, 140); d.nxt = Date.now() + (e && e.quota ? 10 * 60e3 : Math.min(10 * 60e3, 8e3 * 2 ** Math.min(6, d.fails))); if (/HTTP 429/.test(d.err)) { S.pause = Date.now() + 3 * 60e3; sfMark(S, "pause", { until: S.pause }); } }
+    finally { sfFlush(hub, S); }
+  });
+  hub.ctx.waitUntil(run); const live = kind === "match" && d.body && bdLiveS(d.body.fixture.status.short);
+  if (d.body === undefined || live) { let t; await Promise.race([run, new Promise(r => { t = setTimeout(r, live ? 2500 : wait); })]); clearTimeout(t); }
+  return d;
+}
+// ---------- Yarışma defteri: fikstür, form ve iç/dış saha ----------
+// Takım yanıtı 23 maç verir (yaklaşık 15 geçmiş + 8 gelecek): bir ligin bütün takımları okununca sezonun fikstürü tamamlanır.
+// Açılan yarışma öne alınır; kalan hakla her dakika en çok 3 takım okunur, yarışma 6 günde bir tazelenir.
+const SF_FILL_DAY = 1500;
+function sfSeasonFrom(S, code, now = Date.now()) { // sezonun başladığı gün: takvim yılı ya da 1 Temmuz; defterdeki en uzun aradan okunur
+  const y = new Date(now).getUTCFullYear(), fall = (new Date(now).getUTCMonth() >= 6 ? y : y - 1) + "-07-01"; return BD_CAL_RE.test(code) ? y + "-01-01" : fall;
+}
+function sfLedger(hub, S, code, from) {
+  const rows = new Map(hubExec(hub, "SELECT u,j FROM sr WHERE c=? AND t>=?", code, from).map(r => [r.u, JSON.parse(r.j)])); for (const r of S.book.values()) if (r.c === code && r.t >= from) rows.set(r.u, r);
+  for (const d of [bbUtc(), addDays(bbUtc(), -1)]) for (const r of sfRows(S, d, Date.now())) if (r.c === code) rows.set(r.u, r); // canlı skor ve yeni sonuçlar
+  return [...rows.values()].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
+}
+async function sfFillStep(hub, env, S, ss) {
+  const now = Date.now(), day = bbUtc(now), F = S.fill || (S.fill = S.get("fill") || { d: "", n: 0, q: [], at: {} }); if (F.d !== day) { F.d = day; F.n = 0; }
+  if (ss.n <= 0 || F.n >= SF_FILL_DAY || !sfRoom(S, .7)) return 0; let n = 0;
+  if (!F.q.length) { // sırada bekleyen yoksa: maçı olan yarışmalardan en önemlisi (hiç okunmamış ya da 6 günden eski)
+    const from = addDays(day, -12), next = [...SF_COMPS].filter(([slug, code]) => (S.comps[slug] || {}).s >= from && !(F.at[slug] > now - 6 * 864e5) && sfOnly(code) && !/friendly/.test(code)).sort((a, b) => sfRank(a[1]) - sfRank(b[1]))[0]; if (!next) return 0; F.q.push([next[0], null]); sfMark(S, "fill", F);
+  }
+  const job = F.q[0]; if (!job[1]) {
+    const d = await sfDoc(hub, env, "table", job[0]); ss.n--; F.n++; n++; const teams = d.body ? [...new Set(d.body.tables.flatMap(t => t.rows.map(r => r.team.id.slice(2))))].filter(Boolean) : [], code = SF_COMPS.get(job[0]);
+    job[1] = (teams.length ? teams : [...new Set(sfLedger(hub, S, code, addDays(day, -25)).flatMap(r => [r.h[1], r.a[1]]))].filter(Boolean)).slice(0, 120);
+  }
+  const some = job[1].splice(0, Math.min(3, ss.n)); await Promise.all(some.map(t => { ss.n--; F.n++; n++; return sfDoc(hub, env, "team", t); })); if (!job[1].length) { F.at[job[0]] = now; F.q.shift(); } sfMark(S, "fill", F); return n;
+}
+function sfWant(S, slug) { const F = S.fill || (S.fill = S.get("fill") || { d: "", n: 0, q: [], at: {} }); if (F.at[slug] > Date.now() - 3 * 864e5) return; const i = F.q.findIndex(x => x[0] === slug); if (i === 0) return; const x = i > 0 ? F.q.splice(i, 1)[0] : [slug, null]; F.q.splice(Math.min(1, F.q.length), 0, x); if (F.q.length > 40) F.q.length = 40; sfMark(S, "fill", F); }
+async function sfOp(hub, env, q) {
+  const S = sfBook(hub);
+  if (q.op === "step") return { meta: await sfStep(hub, env) };
+  if (q.op === "plain") return sfPlain(hub, env, q);
+  if (q.op === "doc") { const d = await sfDoc(hub, env, q.k, String(q.a || ""), Math.min(9000, Number(q.wait) || 9000)); if (d.body === undefined) throw new Error(d.err || "SportScore yanıtı henüz gelmedi"); return { meta: { at: d.at, left: Math.max(0, d.nxt - Date.now()), ...(d.err ? { old: 1 } : {}) }, text: JSON.stringify(d.body) }; }
+  if (q.op === "code") { // yarışma sayfası: defterdeki maçlar + puan durumu + kupa ağacı
+    const code = String(q.code || ""), slugs = SF_SLUGS.get(code) || [], from = String(q.from || sfSeasonFrom(S, code)); for (const s of slugs) sfWant(S, s);
+    const docs = await Promise.all((q.docs || []).flatMap(k => slugs.slice(0, 2).map(s => sfDoc(hub, env, k, s, 6000).then(d => [k, d.body || null, d.at], () => [k, null, 0])))), rows = sfLedger(hub, S, code, from); if (S.dirty.size) sfFlush(hub, S);
+    return { meta: { n: rows.length }, text: JSON.stringify({ rows, docs, logo: slugs.map(s => (S.comps[s] || {}).l).find(Boolean) || "" }) };
+  }
+  const near = [-1, 0, 1, 2].map(n => addDays(bbUtc(), n)), known = Object.entries(S.comps);
+  return { meta: { now: new Date().toISOString(), used: S.use, cap: SF_DAY_MAX, comps: known.length, unknown: known.filter(([k]) => !SF_COMPS.has(k)).map(([k, v]) => [k, v.n, v.c, v.s]).slice(0, 400), live: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > Date.now() ? new Date(S.pause).toISOString() : "", err: S.err, fill: S.fill ? { today: S.fill.n, queue: S.fill.q.map(x => [x[0], x[1] ? x[1].length : null]).slice(0, 12), done: Object.keys(S.fill.at).length } : null,
+    book: (hubExec(hub, "SELECT COUNT(*) AS n FROM sr")[0] || {}).n, docs: Object.fromEntries(hubExec(hub, "SELECT substr(k,1,instr(k,'|')-1) AS t,COUNT(*) AS n FROM sd GROUP BY 1").map(r => [r.t, r.n])), days: Object.fromEntries(near.map(d => { const x = sfDay(S, d); return [d, { rows: x.m.n, cut: x.m.cut, at: new Date(x.m.at || 0).toISOString(), comps: Object.keys(x.c.by).length, asked: Object.keys(x.c.z).length, left: sfSweepList(S, d, Date.now()).length, shown: sfRows(S, d, Date.now()).length, err: x.m.err || "" }]; })) } };
+}
+// ---------- Çağıran taraf ----------
+async function sfAsk(env, q, ms = 9500) { return boardAsk(env, SF_OBJ, q, ms); }
+async function sfDocAsk(env, k, a, ms = 9500) { const r = await sfAsk(env, { op: "doc", k, a, wait: ms - 800 }, ms); return { body: JSON.parse(r.text || "null"), at: r.at, left: Math.max(5e3, Math.min(r.left || 0, 6 * 36e5)), old: !!r.old }; }
+// SBOARD-END
 // ARCHIVE-BEGIN
 // ---------- Madde 10 (22 Ara): eski sezon arşivi ----------
 // Kök nedenler (canlı ölçüm): (1) ESPN, Süper Lig 2010/11 gibi bazı eski sezonlarda bütün takımları 0 puanla veriyor, uygulama bunu tablo
