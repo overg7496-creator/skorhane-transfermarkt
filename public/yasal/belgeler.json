@@ -321,9 +321,9 @@
   { "t": [ [ "Veri", "Süre" ],
    [ "Hesap, profil ve sözleşme kaydı", "Hesabınızı silene kadar" ],
    [ "Oturum kayıtları (IP adresi, tarayıcı bilgisi)", "Oturumu kapatana ya da hesabınızı silene kadar" ],
-   [ "SkorHane AI sohbetleri, değerlendirmeleri ve tercihleri", "Siz silene kadar; 180 gün kullanılmayanlar günlük temizlikte silinir" ],
-   [ "IP adresi özeti ve istek sayacı", "En çok 3 gün" ],
-   [ "Oyun odaları", "Oda kapatılınca; oynanan odalar son hareketten en geç 31 gün sonra" ],
+   [ "SkorHane AI sohbetleri, değerlendirmeleri ve tercihleri", "Siz silene kadar" ],
+   [ "IP adresi özeti ve istek sayacı", "İstek sınırını uygulamak ve kötüye kullanımı önlemek için gerekli olduğu sürece" ],
+   [ "Oyun odaları", "Oda kapatılınca; oynanan odalar hesabınızı silene kadar" ],
    [ "Cloudflare sunucu günlükleri", "En çok 7 gün" ],
    [ "Supabase teknik günlükleri", "1 gün" ],
    [ "E-posta yazışmaları", "Talebiniz sonuçlanana ve yasal itiraz süreleri dolana kadar" ] ] },
@@ -395,9 +395,9 @@
   { "t": [ [ "Data", "Period" ],
    [ "Account, profile and agreement record", "Until you delete your account" ],
    [ "Session records (IP address, browser information)", "Until you close the session or delete your account" ],
-   [ "SkorHane AI conversations, ratings and preferences", "Until you delete them; those unused for 180 days are removed in the daily clean-up" ],
-   [ "IP address hash and request counter", "At most 3 days" ],
-   [ "Game rooms", "When the room is closed; played rooms at the latest 31 days after the last move" ],
+   [ "SkorHane AI conversations, ratings and preferences", "Until you delete them" ],
+   [ "IP address hash and request counter", "As long as needed to apply the request limit and prevent abuse" ],
+   [ "Game rooms", "When the room is closed; played rooms until you delete your account" ],
    [ "Cloudflare server logs", "At most 7 days" ],
    [ "Supabase technical logs", "1 day" ],
    [ "E-mail correspondence", "Until your request is concluded and the legal objection periods have ended" ] ] },
@@ -431,7 +431,7 @@
   "Bu işlem geri alınamaz. Aynı e-posta adresiyle sonradan yeni bir hesap açabilirsiniz." ] },
  { "b": "SkorHane AI sohbetleri", "i": [
   "Sohbetler hesabınıza değil, cihazınızdaki rastgele ziyaretçi numarasına bağlıdır. Hesabınızı uygulamadan silerken bu cihazdaki sohbetler de silinir.",
-  "Yalnız sohbetleri silmek için hesap gerekmez: Ayarlar › Hesap ve verilerim › **Yapay zekâ sohbetlerimi sil**. 180 gün kullanılmayan sohbetler kendiliğinden silinir." ] },
+  "Yalnız sohbetleri silmek için hesap gerekmez: Ayarlar › Hesap ve verilerim › **Yapay zekâ sohbetlerimi sil**." ] },
  { "b": "Neler, ne kadar kalır?", "i": [
   [ "Sunucu günlükleri: Cloudflare’da en çok 7 gün, Supabase’de 1 gün.",
     "IP adresi özeti ve istek sayacı: en çok 3 gün.",
@@ -463,7 +463,7 @@
   "This cannot be undone. You can open a new account with the same e-mail address later." ] },
  { "b": "SkorHane AI conversations", "i": [
   "Conversations are linked to the random visitor number on your device, not to your account. When you delete your account in the app, the conversations of this device are deleted too.",
-  "You do not need an account to delete only the conversations: Settings › Account and my data › **Delete my AI conversations**. Conversations unused for 180 days are deleted automatically." ] },
+  "You do not need an account to delete only the conversations: Settings › Account and my data › **Delete my AI conversations**." ] },
  { "b": "What remains, and for how long?", "i": [
   [ "Server logs: at most 7 days at Cloudflare and 1 day at Supabase.",
     "IP address hash and request counter: at most 3 days.",

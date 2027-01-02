@@ -95,9 +95,9 @@ class LegalTextTests(unittest.TestCase):
         sql = next((ROOT / "supabase/migrations").glob("*veri_saklama_sureleri.sql")).read_text(encoding="utf-8")
         days = {t: {int(x) for x in re.findall(rf"from {t} where \w+ < now\(\) - interval '(\d+) days'", sql)} for t in ("sk_ai_conversations", "sk_ai_preferences", "sk_ai_rate_limits", "sk_game_rooms")}
         self.assertEqual(days, {"sk_ai_conversations": {180}, "sk_ai_preferences": {180}, "sk_ai_rate_limits": {2}, "sk_game_rooms": {30}})
-        p = text("gizlilik", "tr")
+        p, done = text("gizlilik", "tr") + text("silme", "tr"), "UYGULANMADI" not in sql
         for part in ("180 gün kullanılmayanlar günlük temizlikte silinir", "En çok 3 gün", "son hareketten en geç 31 gün"):
-            self.assertIn(part, p)
+            (self.assertIn if done else self.assertNotIn)(part, p)  # iş devreye alınmadan metin kendiliğinden silme sözü vermez
         self.assertNotRegex(re.sub(r"--.*", "", sql), r"(?i)\b(drop|truncate|alter)\b")
 
     def test_menu_names_in_the_texts_exist_in_the_app(self):

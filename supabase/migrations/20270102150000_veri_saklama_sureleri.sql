@@ -1,5 +1,10 @@
 -- Gizlilik Politikası'ndaki saklama süreleri (2 Ocak 2027). Günde bir kez, 04:17 UTC (Türkiye 07:17).
 -- UYARI: cron.schedule'dan sonra ilk çalışma ESKİ SATIRLARI KALICI OLARAK SİLER; uygulamadan önce aşağıdaki "önizleme" sorgusu çalıştırılıp onay alınmalıdır.
+-- DURUM: UYGULANMADI (onay bekliyor). Uygulanınca public/yasal/belgeler.json içindeki süreler şöyle yazılır:
+--   Siz silene kadar → Siz silene kadar; 180 gün kullanılmayanlar günlük temizlikte silinir
+--   İstek sınırını uygulamak ve kötüye kullanımı önlemek için gerekli olduğu sürece → En çok 3 gün
+--   Oda kapatılınca; oynanan odalar hesabınızı silene kadar → Oda kapatılınca; oynanan odalar son hareketten en geç 31 gün sonra
+--   (cümle eklenir) → 180 gün kullanılmayan sohbetler kendiliğinden silinir.
 -- Yalnız kişiye bağlı geçici kayıtlar temizlenir; maç, lig ve oyuncu verisine dokunulmaz.
 --
 -- Önizleme (salt okunur):

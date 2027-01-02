@@ -16575,7 +16575,7 @@ function withCachePolicy(response, request) {
 // aynen geçerlidir. Sayfalar Workers Caching ile kenarda paylaşılır; kenardan verilen sayfa Worker'ı hiç çalıştırmaz.
 // Canlı maç içeren sayfalar en çok 15 sn paylaşılır ve "son güncelleme" saatiyle gösterilir; bayat (STALE) veriyle üretilen
 // sayfa "güncelleniyor" diye işaretlenir ve paylaşılmaz.
-const SITE_RE = /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|sitemap\.xml|robots\.txt)(\/|$)/;
+const SITE_RE = /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|kvkk|gizlilik|kullanici-sozlesmesi|hesap-silme|sitemap\.xml|robots\.txt)(\/|$)/;
 const SITE_INTERNAL = new WeakMap();
 const SITE_TOP = { "tur.1": "super-lig", "tur.2": "1-lig", "tur.cup": "turkiye-kupasi", "eng.1": "premier-lig", "esp.1": "la-liga", "ger.1": "bundesliga",
   "ita.1": "serie-a", "fra.1": "ligue-1", "uefa.champions": "sampiyonlar-ligi", "uefa.europa": "avrupa-ligi", "uefa.europa.conf": "konferans-ligi",
@@ -16732,7 +16732,7 @@ h1{font-size:24px;line-height:1.25;margin:4px 0 12px}.mut{color:var(--mut)}.smal
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--accbg);color:#fff;text-decoration:none;font-weight:700}
 .links{display:flex;flex-wrap:wrap;gap:8px}.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);text-decoration:none}
 .offline{display:none;background:var(--warn);color:#111;padding:10px 14px;text-align:center;font-weight:700}[data-offline] .offline{display:block}
-footer{max-width:1320px;margin:0 auto;padding:16px 12px 40px;color:var(--mut);font-size:14px}footer a{color:var(--mut)}
+footer{max-width:1320px;margin:0 auto;padding:16px 12px 40px;color:var(--mut);font-size:14px}footer a{color:var(--mut)}.lgl a{display:inline-block;padding:10px 0}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--tx);max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:rgba(0,0,0,.5)}kbd{border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--card2);font:inherit;font-size:14px}
 .row[data-sel],.tbl tr[data-sel]{outline:3px solid var(--acc);outline-offset:-3px}
 @media(prefers-reduced-motion:no-preference){.row,.side a{transition:background .15s}}`;
@@ -16760,23 +16760,24 @@ function siteLayout(ctx, o) {
   const crumbs = o.crumbs && o.crumbs.length ? `<nav class="crumb" aria-label="Konum">${o.crumbs.map(([n, h]) => h ? `<a href="${h}">${sx(n)}</a>` : `<span aria-current="page">${sx(n)}</span>`).join(" › ")}</nav>` : "";
   const staleNote = ctx.stale ? `<p class="note" role="status">Bu sayfadaki verilerin bir kısmı önbellekten gösteriliyor; güncelleniyor.</p>` : "";
   const updated = o.live ? `<p class="small mut" id="guncel">Son güncelleme: ${sx(SITE_CLOCK.format(new Date()))} (TSİ) · canlı veriler 30 sn'de bir yenilenir</p>` : "";
-  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${o.lang || "tr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${sx(title)}</title><meta name="description" content="${sx(o.desc)}"><link rel="canonical" href="${sx(canon)}">
 ${o.noindex ? '<meta name="robots" content="noindex,follow">' : '<meta name="robots" content="index,follow,max-image-preview:large">'}
 <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="${o.ogType || "website"}"><meta property="og:site_name" content="SkorHane"><meta property="og:locale" content="tr_TR"><meta property="og:title" content="${sx(o.title)}"><meta property="og:description" content="${sx(o.desc)}"><meta property="og:url" content="${sx(canon)}"><meta property="og:image" content="${sx(ctx.origin)}/icons/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script>try{var t=localStorage.getItem('canliskor.theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(_){document.documentElement.dataset.theme='dark'}</script>
-<style>${SITE_CSS}</style>${ld}</head><body${o.live ? " data-live" : ""}>
+<style>${SITE_CSS}${o.css || ""}</style>${ld}${o.head || ""}</head><body${o.live ? " data-live" : ""}>
 <a class="skip" href="#icerik">İçeriğe geç</a><div class="offline" role="status">Çevrimdışısın: bu sayfa en son kaydedilen sürüm; skorlar ve dakikalar güncel olmayabilir.</div>
 <header class="top"><div class="bar"><a class="brand" href="/maclar" aria-label="SkorHane – bugünün maçları">${SITE_ICON}<span>SkorHane</span></a>
 <form class="q" role="search" action="/ara" method="get"><label for="q" class="sr">Oyuncu, takım veya lig ara</label><input id="q" name="q" type="search" placeholder="Oyuncu, takım, lig ara" value="${sx(o.q || "")}" autocomplete="off" enterkeyhint="search" maxlength="60"></form>
 <button type="button" class="ic" id="tema" aria-label="Açık ya da koyu temaya geç"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button><a class="app" href="${sx(o.appLink || "/")}">Uygulamada aç</a></div>
 <nav class="tabs" aria-label="Ana menü">${tab("/maclar", "Maçlar", sec === "maclar")}${tab("/ligler", "Ligler", sec === "ligler")}${tab("/merkez", "Futbol Merkezi", sec === "merkez")}</nav></header>
-<div class="grid"><nav class="side" aria-label="Popüler ligler"><h2>Popüler ligler</h2><ul>${nav}</ul><p><a href="/ligler">Tüm ligler</a></p></nav>
+<div class="grid">${o.side || `<nav class="side" aria-label="Popüler ligler"><h2>Popüler ligler</h2><ul>${nav}</ul><p><a href="/ligler">Tüm ligler</a></p></nav>`}
 <main id="icerik" tabindex="-1">${crumbs}${staleNote}<div id="canli">${updated ? (o.main.includes("</h1>") ? o.main.replace("</h1>", "</h1>" + updated) : updated + o.main) : o.main}</div></main><aside class="aside" aria-label="Ek bilgiler">${o.aside || ""}</aside></div>
 <footer><p>Veri kaynakları: ${sx(o.sources || "PitchAPI, ESPN, Transfermarkt, Wikidata")}. Saatler Türkiye saatiyle (TSİ) verilir. Kaynakta olmayan bilgi gösterilmez; "—" bilinmeyen değerdir.</p>
-<p><a href="/maclar">Maçlar</a> · <a href="/ligler">Ligler</a> · <a href="/merkez">Futbol Merkezi</a> · <a href="/">Uygulama</a> · <button type="button" class="ic" onclick="document.getElementById('kisayol').showModal()">Klavye kısayolları (?)</button></p></footer>
+<p><a href="/maclar">Maçlar</a> · <a href="/ligler">Ligler</a> · <a href="/merkez">Futbol Merkezi</a> · <a href="/">Uygulama</a> · <button type="button" class="ic" onclick="document.getElementById('kisayol').showModal()">Klavye kısayolları (?)</button></p>
+<p class="lgl"><a href="/kvkk">KVKK Aydınlatma Metni</a> · <a href="/gizlilik">Gizlilik Politikası</a> · <a href="/kullanici-sozlesmesi">Kullanıcı Sözleşmesi</a> · <a href="/hesap-silme">Hesap ve Veri Silme</a> · <a href="mailto:info@skorhane.com">info@skorhane.com</a></p></footer>
 <dialog id="kisayol" aria-labelledby="kisayol-b"><h2 id="kisayol-b">Klavye kısayolları</h2><dl class="kv"><dt><kbd>/</kbd></dt><dd>Aramaya git</dd><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>Listede sonraki / önceki satır</dd><dt><kbd>Enter</kbd></dt><dd>Seçili satırı aç</dd><dt><kbd>t</kbd></dt><dd>Açık / koyu tema</dd><dt><kbd>g</kbd> <kbd>m</kbd></dt><dd>Maçlar</dd><dt><kbd>g</kbd> <kbd>l</kbd></dt><dd>Ligler</dd><dt><kbd>g</kbd> <kbd>h</kbd></dt><dd>Futbol Merkezi</dd><dt><kbd>?</kbd></dt><dd>Bu pencere</dd></dl><p><button type="button" class="ic" id="kapat">Kapat</button></p></dialog>
 <script>${SITE_JS}</script></body></html>`;
 }
@@ -17187,6 +17188,70 @@ function siteOffline(ctx) {
   return siteHtml(ctx, { title: "Çevrimdışı", desc: "İnternet bağlantısı yok.", path: "/cevrimdisi", noindex: true, cap: 86400,
     main: `<h1>Çevrimdışısın</h1><p>İnternet bağlantısı yok ve bu sayfanın kaydedilmiş bir sürümü bulunmuyor. Bağlantı gelince yeniden dene.</p><p><a class="btn" href="/maclar">Yeniden dene</a></p>` });
 }
+// LEGAL-BEGIN
+// ---------- Yasal belgeler (2 Oca 2027): /kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme (İngilizcesi ?dil=en) ----------
+// Metinler burada yazmaz: tek kaynak public/yasal/belgeler.json'dur; uygulama aynı dosyayı gösterir (test iki ekranın metnini karşılaştırır).
+const LEGAL_PATHS = { kvkk: "kvkk", gizlilik: "gizlilik", "kullanici-sozlesmesi": "sozlesme", "hesap-silme": "silme" };
+const LEGAL_WHO = ["unvan", "ad", "adres", "telefon", "eposta", "kep", "mersis", "verbis", "temsilci"];
+const LEGAL_CSS = `
+.hk h1{margin:0;font-size:26px}.hk .lead{margin:8px 0 0;color:var(--mut)}.hk .links{align-items:center;margin-top:12px}.hk .badge{padding:5px 12px}.hk .card>:last-child{margin-bottom:0}
+.hk section{scroll-margin-top:120px}.hk section h2{display:flex;gap:10px;margin:0 0 10px;font-size:19px;line-height:1.35}.hk section h2 i{flex:none;min-width:1.5em;color:var(--acc);font-style:normal;font-variant-numeric:tabular-nums}
+.hk section p,.hk section ul,.hk section ol{margin:0 0 12px;max-width:72ch}.hk li{margin:0 0 7px}.hk li::marker{color:var(--acc);font-weight:700}.hk .note{max-width:none}
+.hk .kv{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--card2)}.hk,.hk-i{overflow-wrap:anywhere}
+.hk table{width:100%;margin:0 0 14px;border-collapse:collapse;font-size:15px;text-align:left}.hk th,.hk td{padding:10px 12px;border:1px solid var(--line);vertical-align:top}.hk th{background:var(--card2);color:var(--mut);font-size:14px}
+.hk-i ol{margin:0;padding:0;list-style:none}.hk-i li a{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--tx);text-decoration:none}.hk-i li+li{border-top:1px solid var(--line)}.hk-i li a span{min-width:1.5em;color:var(--mut);font-variant-numeric:tabular-nums}
+.hk-i summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding-right:6px;font-weight:700;list-style:none;cursor:pointer}.hk-i summary::-webkit-details-marker{display:none}.hk-i summary::after{content:"";width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(135deg)}.hk-i[open] summary::after{transform:rotate(-45deg)}main .hk-i{padding:4px 14px}.aside .hk-i{display:none}
+@media(min-width:1200px){.side{position:sticky;top:116px;align-self:start}}
+@media(min-width:768px){main .hk-i{display:none}.aside .hk-i{display:block;position:sticky;top:116px;max-height:calc(100vh - 132px);overflow-y:auto}}
+@media(max-width:640px){.hk table,.hk tbody,.hk tr,.hk td{display:block}.hk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.hk tr{margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.hk td{padding:0;border:0}.hk td+td{margin-top:7px}.hk td+td::before{content:attr(data-l);display:block;color:var(--mut);font-size:13px;font-weight:600}}`;
+// İngilizce sayfada site çerçevesinin yazıları
+const LEGAL_EN = [["İçeriğe geç", "Skip to content"], ["Çevrimdışısın: bu sayfa en son kaydedilen sürüm; skorlar ve dakikalar güncel olmayabilir.", "You are offline: this is the last saved version of the page."], ["SkorHane – bugünün maçları", "SkorHane – today’s matches"],
+  ["Oyuncu, takım veya lig ara", "Search for a player, team or league"], ["Oyuncu, takım, lig ara", "Search player, team, league"], ["Açık ya da koyu temaya geç", "Switch between light and dark theme"], [">Uygulamada aç<", ">Open in the app<"], ["\"Ana menü\"", "\"Main menu\""],
+  [">Maçlar<", ">Matches<"], [">Ligler<", ">Leagues<"], [">Futbol Merkezi<", ">Football Hub<"], [">Uygulama<", ">App<"], ["\"Konum\"", "\"Breadcrumb\""], ["\"Ek bilgiler\"", "\"More information\""], ["Klavye kısayolları", "Keyboard shortcuts"], ["Aramaya git", "Go to search"], ["Listede sonraki / önceki satır", "Next / previous row in the list"],
+  ["Seçili satırı aç", "Open the selected row"], ["Açık / koyu tema", "Light / dark theme"], ["Bu pencere", "This window"], [">Kapat<", ">Close<"], ["KVKK Aydınlatma Metni", "KVKK Privacy Notice"], ["Gizlilik Politikası", "Privacy Policy"], ["Kullanıcı Sözleşmesi", "User Agreement"], ["Hesap ve Veri Silme", "Account and Data Deletion"],
+  [/Veri kaynakları: [^<]*/, "Data sources: PitchAPI, ESPN, Transfermarkt, Wikidata. Information not in the source is not shown."], ["content=\"tr_TR\"", "content=\"en_GB\""]];
+let legalDocs = null;
+async function legalLoad(ctx) {
+  if (legalDocs) return legalDocs;
+  const r = await ctx.env.ASSETS.fetch(new Request(ctx.origin + "/yasal/belgeler.json"));
+  if (!r.ok) throw new Error("yasal metinler okunamadı: " + r.status);
+  const j = await r.json(); if (!j || !j.belgeler || !j.kimlik) throw new Error("yasal metinler eksik");
+  return legalDocs = j;
+}
+const legalHref = (J, id, en) => "/" + J.belgeler[id].yol + (en ? "?dil=en" : "");
+const legalMail = J => `<a href="mailto:${sx(J.kimlik.eposta)}">${sx(J.kimlik.eposta)}</a>`;
+function legalText(J, s, en) {
+  return sx(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\{eposta\}/g, () => legalMail(J)).replace(/\{ad\}/g, () => sx(J.kimlik.ad))
+    .replace(/\[([^\]]+)\]\((?:belge:(\w+)|(https:[^)\s]+))\)/g, (m, a, id, u) => id ? `<a href="${legalHref(J, id, en)}">${a}</a>` : `<a href="${u}" rel="noopener">${a}</a>`);
+}
+function legalBlock(J, x, en) {
+  const t = s => legalText(J, s, en), l = en ? "en" : "tr";
+  if (typeof x === "string") return `<p>${t(x)}</p>`;
+  if (Array.isArray(x)) return `<ul>${x.map(i => `<li>${t(i)}</li>`).join("")}</ul>`;
+  if (x.o) return `<ol>${x.o.map(i => `<li>${t(i)}</li>`).join("")}</ol>`;
+  if (x.n) return `<p class="note">${t(x.n)}</p>`;
+  if (x.t) return `<table><thead><tr>${x.t[0].map(h => `<th scope="col">${t(h)}</th>`).join("")}</tr></thead><tbody>${x.t.slice(1).map(r => `<tr>${r.map((c, i) => `<td data-l="${sx(x.t[0][i])}">${t(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  if (x.kimlik) return `<dl class="kv">${LEGAL_WHO.filter(k => J.kimlik[k]).map(k => `<dt>${sx(J.etiket[l][k])}</dt><dd>${k === "eposta" ? legalMail(J) : sx(J.kimlik[k])}</dd>`).join("")}</dl>`;
+  return x.aktarim && J.kimlik.aktarim[l] ? `<p>${t(J.kimlik.aktarim[l])}</p>` : "";
+}
+async function siteLegal(ctx, id, en) {
+  let J; try { J = await legalLoad(ctx); } catch (e) { console.error("[SkorHane site] legal", String(e && e.message || e).slice(0, 200)); return siteUnavailable(ctx, "Metin şu anda açılamadı", "Biraz sonra yeniden dene. Soruların için: info@skorhane.com"); }
+  const d = J.belgeler[id], l = en ? "en" : "tr", x = d[l], L = J.etiket[l], all = Object.keys(J.belgeler), path = legalHref(J, id, en);
+  const date = new Date(d.tarih + "T12:00:00Z").toLocaleDateString(en ? "en-GB" : "tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const toc = `<ol>${x.bolum.map((s, i) => `<li><a href="#b${i + 1}"><span>${i + 1}</span>${sx(s.b)}</a></li>`).join("")}</ol>`;
+  const ask = id === "silme" ? `<p class="links"><a class="btn" href="mailto:${sx(J.kimlik.eposta)}?subject=${encodeURIComponent(en ? "Account deletion" : "Hesap silme")}&amp;body=${encodeURIComponent(en ? "Please delete my SkorHane account and data." : "SkorHane hesabımın ve verilerimin silinmesini istiyorum.")}" style="color:#fff;background:var(--accbg)">${en ? "Request deletion by e-mail" : "E-postayla silme iste"}</a></p>` : "";
+  const main = `<article class="hk"><div class="card"><h1>${sx(x.ad)}</h1><p class="lead">${legalText(J, x.oz, en)}</p><p class="links"><span class="badge">${L.surum} ${sx(d.surum)}</span><span class="badge">${L.tarih}: ${sx(date)}</span><a href="${legalHref(J, id, !en)}" hreflang="${en ? "tr" : "en"}" lang="${en ? "tr" : "en"}">${en ? "Türkçe" : "English"}</a></p>${ask}</div>
+<details class="card hk-i"><summary>${L.icindekiler}</summary>${toc}</details>
+${x.bolum.map((s, i) => `<section class="card" id="b${i + 1}"><h2><i aria-hidden="true">${i + 1}</i>${sx(s.b)}</h2>${s.i.map(b => legalBlock(J, b, en)).join("")}</section>`).join("\n")}
+<nav class="card" aria-label="${L.diger}"><h2>${L.diger}</h2><p class="links">${all.filter(k => k !== id).map(k => `<a href="${legalHref(J, k, en)}">${sx(J.belgeler[k][l].ad)}</a>`).join("")}</p></nav></article>`;
+  const o = { lang: l, title: x.ad, desc: x.oz, path, css: LEGAL_CSS, main, crumbs: [["SkorHane", "/maclar"], [x.ad, null]], aside: `<nav class="card hk-i" aria-label="${L.icindekiler}"><h2>${L.icindekiler}</h2>${toc}</nav>`,
+    head: ["tr", "en"].map(k => `<link rel="alternate" hreflang="${k}" href="${sx(ctx.origin + legalHref(J, id, k === "en"))}">`).join(""),
+    side: `<nav class="side" aria-label="${en ? "Legal documents" : "Yasal belgeler"}"><h2>${en ? "Legal documents" : "Yasal belgeler"}</h2><ul>${all.map(k => `<li><a href="${legalHref(J, k, en)}"${k === id ? ' aria-current="page"' : ""}>${sx(J.belgeler[k][l].ad)}</a></li>`).join("")}</ul></nav>` };
+  let html = siteLayout(ctx, o);
+  if (en) { for (const [a, b] of LEGAL_EN) html = a instanceof RegExp ? html.replace(a, () => b) : html.split(a).join(b); html = html.replace(/href="\/(kvkk|gizlilik|kullanici-sozlesmesi|hesap-silme)"/g, 'href="/$1?dil=en"').replace(`href="/${d.yol}?dil=en" hreflang="tr"`, `href="/${d.yol}" hreflang="tr"`); }
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Language": l, "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" } });
+}
+// LEGAL-END
 async function siteSitemap(ctx) {
   const lg = siteLeagues(), today = siteTrDate(Date.now()), urls = [];
   const add = (p, freq, pri) => urls.push(`<url><loc>${sx(ctx.origin + p)}</loc><changefreq>${freq}</changefreq><priority>${pri}</priority></url>`);
@@ -17194,6 +17259,7 @@ async function siteSitemap(ctx) {
   for (const d of [-1, 1]) add("/maclar/" + siteTrDate(Date.now() + d * 86400e3), "hourly", "0.6");
   add("/ligler", "weekly", "0.7"); add("/merkez", "weekly", "0.5"); add("/merkez/fifa", "monthly", "0.5"); add("/merkez/uefa", "weekly", "0.5");
   for (const l of lg.byCode.values()) add("/lig/" + l.slug, "daily", SITE_NAV.includes(l.code) ? "0.9" : "0.4");
+  for (const p of Object.keys(LEGAL_PATHS)) add("/" + p, "yearly", "0.3");
   // Sitemap yanıtı dış API/lig verilerine bağlı değildir: Google her istekte hızlı, kararlı XML alır.
   // Takım ve maç sayfaları lig ve maç listelerindeki normal bağlantılardan keşfedilir.
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...new Set(urls)].join("")}</urlset>`;
@@ -17206,6 +17272,7 @@ async function siteRoute(request, env, exec, url) {
   const ctx = { env, exec, origin: url.origin, path: url.pathname.replace(/\/+$/, "") || "/", ttls: [], stale: false, noStoreSeen: false };
   const parts = ctx.path.split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (_) { return x; } });
   try {
+    if (LEGAL_PATHS[parts[0]]) return parts.length === 1 ? await siteLegal(ctx, LEGAL_PATHS[parts[0]], url.searchParams.get("dil") === "en") : siteNotFound(ctx);
     switch (parts[0]) {
       case "maclar": return parts.length <= 2 ? await siteMatches(ctx, parts[1] || "") : siteNotFound(ctx);
       case "mac": return parts.length === 4 ? await siteMatch(ctx, parts[1], parts[2], parts[3]) : siteNotFound(ctx);
@@ -17257,7 +17324,7 @@ const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bC
 const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_PUMP = "pump-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
 const HUB_RUNNERS = 24, HUB_WAIT_MS = 4000;
 // Merkezin kendi kayıtlarını okuyan yollar işçiye verilmez.
-const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status", "/coach", "/team-screen", "/awards", "/records", "/hub-home", "/find-book", "/game-book", "/ask", "/bb-standings", "/bb-games", "/bb-season"]); // liste yolu tek iç çağrıdır; işçi harcamaz
+const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status", "/coach", "/team-screen", "/awards", "/records", "/hub-home", "/find-book", "/game-book", "/eleven", "/eleven-faces", "/ask", "/bb-standings", "/bb-games", "/bb-season"]); // liste yolu tek iç çağrıdır; işçi harcamaz
 const HUB_PLACE = { [HUB_MAIN]: "eeur", [HUB_JOBS]: "weur" }; // Türkiye'ye ve veritabanına yakın bölgeler
 const HUB_DB_MIN_TTL = 3600;             // bundan kısa ömürlü kalıcı kayıt yalnız merkezde tutulur
 const HUB_KEEP_STALE_MS = 7 * 86400e3;   // süresi dolan kayıt 7 gün "son doğru kopya" olarak saklanır
@@ -23959,7 +24026,7 @@ async function plCoachRead(hub, a, t0, lang0, k) {
 }
 async function plOp(hub, env, q) {
   if (q.op === "past") return { meta: {}, text: JSON.stringify(q.act === "next" ? ipNext(hub) : q.act === "put" ? ipPut(hub, q) : q.act === "who" ? ipWho(hub, q) : ipStat(hub)) };
-  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
+  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "pool") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(elPool(hub, q)) }; } if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
   return { meta: {}, text: JSON.stringify(q.op === "find" ? sxFind(hub, q) : q.op === "spot" ? akSpot(hub, q) : q.op === "status" ? plStatus(hub, q) : q.op === "squads" ? plSquads(hub, q) : q.op === "photos" ? { ...plPhotos(hub, q.pids || []), ...(q.men ? plMenPhotos(hub, q.men) : {}) } : q.op === "article" ? await plArticle(hub, q) : q.op === "coach" ? await plCoach(hub, q) : q.op === "club" ? await tmClub(hub, q) : q.op === "caps" ? tmCaps(hub, q) : await plCard(hub, q)) };
 }
 // ---------- Arşivden arma ve transfer ayrıntısı (yalnız eldeki kayıtlar; dış istek yok) ----------
@@ -24563,6 +24630,49 @@ const gmBook = env => cachedPersist(env, "game-book:v" + GM_V, async () => {
 });
 // GAME-END
 // FIND-END
+// ELEVEN-BEGIN
+// 11 Oluştur (2 Oca 2027). /eleven: oyuncu seçme penceresinin listeleri ve paylaşılan takımın oyuncuları; yalnız günlük arama dizini okunur, dış istek yoktur.
+// Satırlar dizinde bilinirlik sırasındadır. Yanıt sıkıştırılmıştır: c = kulüpler [ad, lig kodu, kimlik, arma], p = oyuncular [kimlik, ad, mevki, doğum, uyruk, fotoğraf, kulüp sırası, Transfermarkt, madde].
+// Kota: ekranın açılışı 0 istek; seçme penceresi 1 (cihazda bir gün saklanır), hazır kadro 1 (/team-screen), rastgele 11, teknik direktör listesi ve paylaşılan bağlantı 1’er istek;
+// paylaşma görseli 1 istek ve fotoğraf sunucusuna en çok 20 alt istek (yüzler bellekte kalır, aynı görsel ikinci kez istenmez; "image-cdn" bütçesi dolarsa standart figür çizilir).
+const EL_POS = { CF: 1, ST: 1, SS: 1, FW: 1 }, EL_MIX = [["GK", 14], ["CB,DF", 24], ["LB,LWB", 12], ["RB,RWB", 12], ["DM,CM,MF", 26], ["AM", 12], ["LW,LM", 14], ["RW,RM", 14], ["CF,ST,SS,FW", 18]];
+const elPosSet = v => { const s = new Set(String(v || "").split(",").filter(Boolean)); if (s.has("ST")) for (const k of Object.keys(EL_POS)) s.add(k); return s; };
+function elPool(hub, q) {
+  const X = sxLoad(hub); if (!X) return { available: false };
+  if (q.kind === "coach") return { available: true, at: X.at, k: X.c.slice().sort((a, b) => b[5] - a[5]).slice(0, 60).map(x => [x[1], x[2], x[3], x[4], ((X.F[x[2]] || [])[1]) || ""]) };
+  const C = [], seat = new Map(), crest = t => t[4] === "E" && t[2] ? "E" + t[2] : t[4] && t[4] !== "E" ? (/^\d+$/.test(t[4]) ? "E" : "T") + t[4] : "";
+  const clubAt = c => { if (c[0] === "w" || !X.C[Number(c)]) return -1; if (!seat.has(c)) { const t = X.C[Number(c)]; seat.set(c, C.length); C.push([t[0], t[1], t[2] || t[3] || "", crest(t)]); } return seat.get(c); };
+  const row = x => { const ph = x[7], art = x[8]; return [x[2], x[1], x[4], x[5], x[6], !ph ? "" : /^w:/.test(ph) ? sxFace(ph) : /^[0-9a-f]{40,64}$/.test(ph) ? "P" + ph : sxFace(ph), clubAt(x[3]), x[9] || "", /^tr:/.test(art) ? "" : art || ""]; };
+  const done = (p, more) => ({ available: true, at: X.at, c: C, p, ...(more ? { more: true } : {}) });
+  if (q.ids) { const want = new Set(q.ids), out = []; for (const l of X.P) { const a = l.indexOf("\t", l.indexOf("\t") + 1) + 1, id = l.slice(a, l.indexOf("\t", a)); if (want.has(id)) { want.delete(id); const x = l.split("\t"); out.push(q.face ? [id, x[7]] : row(x)); if (!want.size) break; } } return done(out); }
+  let clubs = null; if (q.code) { clubs = new Set(); X.C.forEach((t, i) => { if (t[1] === q.code && (!q.team || t[2] === q.team || t[3] === q.team || t[0] === q.team)) clubs.add(String(i)); }); if (!clubs.size) return done([]); }
+  const tag = q.land ? "\t" + q.land + "\t" : ""; // satırı bölmeden eler
+  const fits = (x, pos) => (!clubs || clubs.has(x[3])) && (!pos || pos.has(x[4])) && (!q.land || x[6] === q.land);
+  if (q.mix) { const left = EL_MIX.map(([k, n]) => [new Set(k.split(",")), n]), out = []; let need = left.length; for (const l of X.P) { if (tag && !l.includes(tag)) continue; const x = l.split("\t"); if (!fits(x)) continue; const g = left.find(([s, n]) => n && s.has(x[4])); if (!g) continue; out.push(row(x)); if (!--g[1] && !--need) break; } return done(out); }
+  const pos = q.pos ? elPosSet(q.pos) : null, out = []; for (const l of X.P) { if (tag && !l.includes(tag)) continue; const x = l.split("\t"); if (!fits(x, pos)) continue; if (out.length >= q.n) return done(out, true); out.push(row(x)); } return done(out);
+}
+// İstemciden gelen değerler tek biçime indirilir: aynı liste tek önbellek kaydıdır. Liste günde bir kurulan dizinden geldiği için altı saat saklanır.
+async function elRoute(env, q) {
+  const s = (k, re) => { const v = String(q.get(k) || "").trim(); return re.test(v) ? v : ""; }, a = { op: "pool" }, ids = [...new Set(String(q.get("ids") || "").split(",").map(x => x.replace(/^p_/, "")).filter(x => /^[A-Za-z0-9]{2,20}$/.test(x)))].sort().slice(0, 24);
+  if (q.get("kind") === "coach") a.kind = "coach"; else if (ids.length) a.ids = ids;
+  else { const pos = s("pos", /^[A-Z]{2,3}(,[A-Z]{2,3}){0,3}$/), code = s("code", /^[a-z]{2,10}(\.[a-z0-9_]{1,24}){1,3}$/), team = s("team", /^[^<>"\\]{1,60}$/), land = s("land", /^[\p{L} .'’()-]{2,40}$/u); if (pos) a.pos = pos; if (code) a.code = code; if (team && code) a.team = team; if (land) a.land = land; if (q.get("mix") === "1") a.mix = 1; else a.n = q.get("n") === "120" ? 120 : 60; }
+  return await cached("eleven:v1:" + JSON.stringify(a), async () => { const body = JSON.parse((await boardAsk(env, PL_OBJ, a, 8e3)).text); return { body, ttl: body.available ? (a.ids ? 3600 : 6 * 3600) : 30 }; });
+}
+// Paylaşılan görselin yüzleri. Fotoğraf sunucusu tarayıcı tuvaline izin vermediği için dizindeki en çok 20 oyuncunun küçük fotoğrafı (≈8 KB) tek yanıtta verilir:
+// ilk satır [[kimlik, uzunluk]…], ardından baytlar. Yalnız dizindeki oyuncunun kimliği kabul edilir; adres ya da başka içerik istenemez.
+const EL_FACE = new Map();
+async function elFaces(env, q) {
+  const ids = [...new Set(String(q.get("ids") || "").split(",").map(x => x.replace(/^p_/, "")).filter(x => /^[A-Za-z0-9]{2,20}$/.test(x)))].sort().slice(0, 20); let list = [];
+  if (ids.length && quotaMode("do-request") === "normal" && quotaMode("image-cdn") === "normal") list = (await cached("eleven:face:v1:" + ids.join(","), async () => { const b = JSON.parse((await boardAsk(env, PL_OBJ, { op: "pool", ids, face: 1 }, 8e3)).text); return { body: { p: (b.p || []).filter(x => /^[0-9a-f]{40,64}$/.test(x[1])) }, ttl: b.available ? 3600 : 30 }; })).body.p;
+  const got = await Promise.all(list.map(async ([id, key]) => {
+    const old = EL_FACE.get(key); if (old) return [id, old]; const limit = skTimeout(6e3);
+    try { const r = await fetch(stImg(key), { signal: limit }), b = r.ok && /^image\//.test(r.headers.get("content-type") || "") ? new Uint8Array(await r.arrayBuffer()) : null; if (!r.ok && r.body) try { await r.body.cancel(); } catch (_) {} if (!b || !b.length || b.length > 15e4) return [id, null]; EL_FACE.set(key, b); if (EL_FACE.size > 240) EL_FACE.delete(EL_FACE.keys().next().value); return [id, b]; }
+    catch (_) { return [id, null]; } finally { skTimeoutEnd(limit); }
+  }));
+  const headLine = new TextEncoder().encode(JSON.stringify(got.map(([id, b]) => [id, b ? b.length : 0])) + "\n"), out = new Uint8Array(got.reduce((n, [, b]) => n + (b ? b.length : 0), headLine.length)); out.set(headLine); let at = headLine.length; for (const [, b] of got) if (b) { out.set(b, at); at += b.length; }
+  return new Response(out, { status: 200, headers: { ...CORS, "Content-Type": "application/octet-stream", "Cache-Control": got.length && got.every(x => x[1]) ? "public, max-age=21600" : "no-store" } });
+}
+// ELEVEN-END
 // ASK-BEGIN
 // ---------- SkorHane AI'nin veri katmanı (2 Oca 2027) ----------
 // Kök neden: yapay zekâ servisi her soruda iki kez dil modeline gidiyor, açık sayfayı ve basketbolu tanımıyor, sayıyı modelin yazmasına bırakıyordu. Ücretsiz modellerin günlük hakkı da (ör. Groq: model başına
@@ -25559,6 +25669,9 @@ const WORKER_DEF = {
       } else if (p === "/records") {
         const key=(q.get("key")||"").trim().slice(0,20);
         res=await hubPageRoute(env,"records:"+key);
+      } else if (p === "/eleven") { // 11 Oluştur: oyuncu listeleri (yalnız kendi dizinimiz)
+        res=await elRoute(env,q).catch(()=>({state:"ERROR",body:{available:false},left:20000}));
+      } else if (p === "/eleven-faces") { return await elFaces(env,q); // paylaşılan görselin yüzleri
       } else if (p === "/find-book") { // arama ekranının takım listesi: istemci günde bir kez indirir, yazarken beklemeden arar
         res=await sxBook(env).catch(()=>({state:"ERROR",body:{available:false},left:20000}));
       } else if (p === "/ask") { // SkorHane AI: soruyu kendi verimizden yanıtlar; yorum isteyen soruda dil modeline verilecek dökümü hazırlar
