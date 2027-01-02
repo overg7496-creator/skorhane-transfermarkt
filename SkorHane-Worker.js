@@ -22862,8 +22862,8 @@ async function plStep(hub, env) {
 // Güncel kadrolarda olmayan oyuncu (başka lig, eski kadro, emekli): ilk açılışta aranır ve saklanır (bulunan 45 gün, bulunamayan 5 gün). Doğum tarihi yoksa oyuncunun o yıl oynadığı kulüp de tutmalıdır.
 async function plSeek(hub, q) {
   const name = String(q.name || "").trim().slice(0, 80), born = /^\d{4}-\d\d-\d\d$/.test(q.born || "") ? q.born : "", team = String(q.team || "").trim().slice(0, 80), y = Number(q.year) || 0, tk = plTok(name), art = String(q.wiki || "").trim().slice(0, 120), lang = q.lang === "tr" ? "tr" : "en"; if (!art && (tk.join("").length < 3 || !born && !team)) return null;
-  const db = plDb(hub), k = art ? "m|" + lang + ":" + art : (born || y || "") + "|" + arKey(name) + "|" + (born ? "" : arKey(team)), row = db("SELECT nxt,j FROM px WHERE k=?", k)[0], old = row ? stParse(row.j, null) : null; if (row && (row.nxt > Date.now() || !q.seek)) return old; if (!q.seek || quotaSaving(art ? "wikipedia" : "wikidata") || arPause(hub) > Date.now()) return old;
-  if (art) return plMan(hub, { name, born, art, lang, k, tk });
+  const db = plDb(hub), k = art ? "m|" + lang + ":" + art : (born || y || "") + "|" + arKey(name) + "|" + (born ? "" : arKey(team)), row = db("SELECT nxt,j FROM px WHERE k=?", k)[0], same = r => art ? plManSame(r, { name, born, tk, art }) : r, old = same(row ? stParse(row.j, null) : null); if (row && (row.nxt > Date.now() || !q.seek)) return old; if (!q.seek || quotaSaving(art ? "wikipedia" : "wikidata") || arPause(hub) > Date.now()) return old;
+  if (art) return same(await plMan(hub, { name, born, art, lang, k }));
   const now = Date.now(), T = [q.code || "", team, "", ""], p = { tk, born: born ? [born] : [], x: ["yok"] }; let c = [];
   if (born) { const l = (await plByDay([born])).map(r => [Math.max(...[...r[5], r[2], r[3]].filter(Boolean).map(n => plLike(tk, n)), 0), r]).filter(z => z[0] > 1).sort((a, b) => b[0] - a[0]), o = plOne(l); if (o) c = [{ how: "d", q: o[1][0], t: o[1][2], tr: o[1][3], im: o[1][4], s: o[0] }]; else if (l.length) p.x = ["belirsiz", l.map(z => z[1][0]).slice(0, 3).join(" ")]; }
   else c = (await plByName([name])).slice(0, 8).map(r => ({ how: "n", q: r[1], b: r[2], t: r[3], tr: r[4], im: r[5], s: 3 }));
@@ -22876,10 +22876,11 @@ async function plSeek(hub, q) {
   db("INSERT INTO px(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, now, now + (w ? 45 : 5) * 864e5, JSON.stringify(r)); return r;
 }
 // Maddesi bilinen kişi (arama, ödül ve rekor listeleri): futbolu bırakmış ya da izlenen liglerin dışında oynayan oyuncunun kaydı kendi maddesinin futbolcu kutusundan okunur. Kutusu olmayan, adı hiç benzemeyen ya da doğum tarihi tutmayan madde alınmaz.
-async function plMan(hub, { name, born, art, lang, k, tk }) {
-  const db = plDb(hub), now = Date.now(), g = (await plLeads(hub, [art], lang)).get(art), box = g && plBox(g.text), none = !g ? "madde yok" : !box || !box.c.length && !box.n.length && !box.y.length ? "kutu" : name && Math.max(plLike(tk, g.title), plLike(tk, box.fn)) < 1 ? "ad" : born && box.b && plDays(born, box.b) > 1 ? "doğum" : "";
+const plManSame = (r, { name, born, tk, art }) => { if (!r || !r.w) return r; const no = name && Math.max(plLike(tk, r.w.t || r.w.tr || r.n), plLike(tk, r.w.fn || "")) < 1 ? "ad" : born && r.b && plDays(born, r.b) > 1 ? "doğum" : ""; return no ? { n: name, b: born, x: [no, art] } : born && !r.b ? { ...r, b: born, bs: "t" } : r; }; // kayıt maddeye aittir; soran kişiyle aynı mı diye her okumada bakılır
+async function plMan(hub, { name, born, art, lang, k }) {
+  const db = plDb(hub), now = Date.now(), g = (await plLeads(hub, [art], lang)).get(art), box = g && plBox(g.text), none = !g ? "madde yok" : !box || !box.c.length && !box.n.length && !box.y.length ? "kutu" : "";
   let w = null; if (!none) { w = { ...plPack(box), ...(lang === "en" ? { t: g.title } : { tr: g.title }), q: g.q || "", v: "m", r: g.ts }; const f = w.q && !quotaSaving("wikidata") ? (await plFacts([w.q]).catch(() => new Map())).get(w.q) : null; if (f) { if (f.f) w.f = f.f; if (f.h && !w.h) w.h = f.h; if (f.im && !w.im) w.im = f.im; if (f.tr && !w.tr) w.tr = f.tr; } }
-  const r = plPack({ n: w ? g.title.replace(/\s*\([^)]*\)$/, "") : name || art, b: w && w.b || born, bs: w && w.b ? "w" : "", h: w && w.h, hs: w && w.h ? "w" : "", na: w && !(w.n || []).length ? plNations(g.text)[0] : "", w, x: w ? null : [none, art] }); if (w) { r.w = { ...w }; delete r.w.b; }
+  const r = plPack({ n: w ? g.title.replace(/\s*\([^)]*\)$/, "") : name || art, b: w ? w.b : born, bs: w && w.b ? "w" : "", h: w && w.h, hs: w && w.h ? "w" : "", na: w && !(w.n || []).length ? plNations(g.text)[0] : "", w, x: w ? null : [none, art] }); if (w) { r.w = { ...w }; delete r.w.b; }
   db("INSERT INTO px(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, now, now + (!w ? 5 : w.cc || (w.c || []).some(x => x[1] === 0) ? 7 : 60) * 864e5, JSON.stringify(r)); return r;
 }
 // Kariyerdeki kulüp bugün takip edilen bir kulüpse kimliği ve ligi: satıra dokununca kulüp açılır
