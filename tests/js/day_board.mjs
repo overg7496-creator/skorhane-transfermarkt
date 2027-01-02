@@ -1,6 +1,7 @@
 // Madde 1 (22 Ara): günün maç listesi merkezi. Worker'ın gerçek kodu, 20 ve 22 Aralık 2026'da kaydedilen gerçek ESPN, PitchAPI, Wikipedia
 // (Türkiye Kupası sayfası) ve OpenLigaDB yanıtlarıyla sahte Durable Object'ler üzerinde uçtan uca çalıştırılır. Ağ yok, saat elle ilerletilir.
 import { DatabaseSync } from "node:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +37,7 @@ const espnNow = e => {
 };
 let W, T;
 globalThis.fetch = async url => {
-  const u = new URL(String(url && url.url || url)); net.calls.push(u.hostname + u.pathname + u.search);
+  const u = new URL(String(url && url.url || url)); net.calls.push(u.hostname + u.pathname + u.search); const own = scope.getStore(); if (own) own[1]++;
   if (net.slow) await new Promise(r => setTimeout(r, net.slow));
   for (const d of net.down) if (u.hostname.includes(d)) return reply({ error: "x" }, 503);
   if (/espn\.com$/.test(u.hostname) && u.pathname.endsWith("/all/scoreboard")) return reply({ events: (fx.espn[u.searchParams.get("dates")] || []).map(espnNow) });
@@ -55,13 +56,14 @@ globalThis.fetch = async url => {
 const mod = await import(pathToFileURL(tmp).href); W = mod.default; T = mod.__t;
 
 // ---- sahte Durable Object'ler ----
-const stores = {}, objects = {}, tasks = [], perCall = []; let objectDown = null;
+// Alt istek sınırı nesne çağrısı başınadır: aynı dakikada paralel çalışan öbür nesnelerin istekleri bu çağrıya yazılmaz.
+const scope = new AsyncLocalStorage(), stores = {}, objects = {}, tasks = [], perCall = []; let objectDown = null;
 const store = () => { const db = new DatabaseSync(":memory:"); return { sql: { databaseSize: 4096, exec(q, ...b) { const st = db.prepare(q), read = /^\s*(select|with)/i.test(q), rows = read ? st.all(...b).map(r => ({ ...r })) : []; let w = 0; if (!read) w = Number(st.run(...b).changes); return { toArray: () => rows, rowsRead: rows.length, rowsWritten: w }; } } }; };
 const base = { SUPABASE_URL: "https://db.example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "k", PLAYER_PROFILE_SUPABASE_URL: "https://db.example.supabase.co", PLAYER_PROFILE_SUPABASE_KEY: "k", PITCH_API_KEY: "pk" };
 const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => {
   if (objectDown && objectDown.test(id)) throw new Error("nesne yok");
   stores[id] ||= store(); objects[id] ||= new mod.SkHub({ storage: stores[id], waitUntil: p => tasks.push(p) }, { ...base, SK_HUB: ns });
-  const before = net.calls.length, res = await objects[id].fetch(r instanceof Request ? r : new Request(r, init)); perCall.push([id, net.calls.length - before]); return res;
+  const own = [id, 0]; perCall.push(own); return scope.run(own, () => objects[id].fetch(r instanceof Request ? r : new Request(r, init)));
 } }) };
 const env = { ...base, SK_HUB: ns }, ctx = { waitUntil: p => tasks.push(p) };
 const get = async p => { const r = await W.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j, t, cc: r.headers.get("cache-control") || "" }; };

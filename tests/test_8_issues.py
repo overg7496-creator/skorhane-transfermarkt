@@ -1112,6 +1112,6 @@ class BasketballDec19Tests(unittest.TestCase):
 
     def test_worker_source(self):
         src = WORKER.read_text(encoding="utf-8")
-        self.assertIn('const SS_CAP = { basketball: 8300 };', src)  # 21 Ara: SportScore yalnız basketbol (hedef ≤ 8.500)
+        self.assertIn('const SS_CAP = { basketball: 8300 }, SF_GATE = Symbol("board-ss");', src)  # günde en çok 8.300 (hedef ≤ 8.500); 2 Oca: futbol yalnız liste merkezinden (SF_GATE) ve aynı toplamın içinde
         self.assertIn('ssGet(env,"v1/fixtures/",{sport:"basketball",date,limit:300})', src)
         self.assertIn('monRecord("sportscore"', src)
