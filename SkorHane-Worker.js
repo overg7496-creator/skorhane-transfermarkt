@@ -21081,9 +21081,15 @@ function tfDecode(buf, type, lang) {
 const TF_ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", sbquo: "‚", bdquo: "„", laquo: "«", raquo: "»", hellip: "…", ndash: "–", mdash: "—", euro: "€", pound: "£", middot: "·", bull: "•", szlig: "ß", oslash: "ø", Oslash: "Ø", aelig: "æ", AElig: "Æ", inodot: "ı", imath: "ı", Idot: "İ", deg: "°", ordm: "º", ordf: "ª" };
 const TF_MARK = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", ring: "\u030a", caron: "\u030c", breve: "\u0306" };
 const tfEnt = s => s.replace(/&(#x[\da-f]{1,6}|#\d{1,7}|[a-z][\da-z]{1,9});/gi, (m, e) => { if (e[0] === "#") { const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 31 && n < 0x110000 && !(n > 0xd7ff && n < 0xe000) ? n > 127 && n < 160 ? TF_C1[n - 128] : String.fromCodePoint(n) : " "; } if (TF_ENT[e]) return TF_ENT[e]; const k = /^([a-z])([a-z]{3,5})$/i.exec(e); return k && TF_MARK[k[2].toLowerCase()] ? (k[1] + TF_MARK[k[2].toLowerCase()]).normalize("NFC") : TF_ENT[e.toLowerCase()] || " "; });
+// Etiketleri tek geçişte ayıklar (kapanmamış etiketlerde süre metnin boyuyla doğru orantılı kalır); paragraf sonu cümle sonu sayılır
+const TF_VOID = /^(?:script|style|figure|figcaption|table)$/;
+function tfBare(s) {
+  let out = "", i = 0; for (;;) { const a = s.indexOf("<", i); if (a < 0) return out + s.slice(i); out += s.slice(i, a); const m = /^(\/?)([a-z][a-z\d]{0,12}|[!?])/i.exec(s.slice(a + 1, a + 15)), b = m ? s.indexOf(">", a) : -1; if (!m) { out += "<"; i = a + 1; continue; } if (b < 0) return out + s.slice(a); const n = m[2].toLowerCase(); i = b + 1;
+    if (!m[1] && TF_VOID.test(n)) { let e = s.indexOf("</" + n, i); if (e < 0) e = s.indexOf("</" + m[2], i); const f = e < 0 ? -1 : s.indexOf(">", e); if (f > 0) i = f + 1; out += " "; } else out += n === "br" || m[1] && /^(?:p|div|li|h\d)$/.test(n) ? ". " : " "; }
+}
 function tfText(raw, max) {
-  let s = String(raw || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")); s = tfEnt(s);
-  s = s.replace(/<(script|style|figure|figcaption|table)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<(?:br|\/p|\/div|\/li|\/h\d)\b[^>]*>/gi, ". ").replace(/<[^>]{0,2000}>/g, " "); s = tfEnt(s).replace(/<[^>]{0,2000}>/g, " ");
+  let s = String(raw || "").slice(0, Math.max(6000, max * 30)).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")); s = tfEnt(s);
+  s = tfBare(s); s = tfEnt(s); if (s.includes("<")) s = tfBare(s);
   return s.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, "").replace(/\s+/g, " ").replace(/(?:\s*\.){2,}/g, m => /\.\.\./.test(m) ? "…" : ".").trim().normalize("NFC").slice(0, max);
 }
 const tfTag = (x, ...names) => { for (const n of names) { const m = new RegExp("<(?:\\w+:)?" + n + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?" + n + "\\s*>", "i").exec(x); if (m && m[1].trim()) return m[1]; } return ""; };
@@ -21098,8 +21104,8 @@ function tfDate(raw, now, ofs = 0) {
 }
 // Dönen öge: { t: başlık, s: özet, u: bağlantı, d: saat (0: yazmıyor), g: kimlik, c: konu etiketleri, a: yazar }
 function tfFeed(text, now, ofs, max = 110) {
-  const out = [], re = /<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1\s*>/gi; let m; if (!/<(?:rss|feed|rdf:RDF|channel)\b/i.test(text.slice(0, 4000))) return null;
-  while (out.length < max && (m = re.exec(text))) { const x = m[2], t = tfText(tfTag(x, "title"), 300); if (t.length < 8) continue; const body = tfTag(x, "description", "summary") || tfTag(x, "encoded", "content"), cat = [...x.matchAll(/<(?:\w+:)?category\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?category\s*>)/gi)].slice(0, 12).map(c => tfText(c[2] || (/term="([^"]*)"/i.exec(c[1]) || [])[1] || "", 60)).filter(Boolean);
+  const out = [], kind = /<item[\s>]/.test(text) ? "item" : "entry"; let at = 0; if (!/<(?:rss|feed|rdf:RDF|channel)\b/i.test(text.slice(0, 4000))) return null;
+  while (out.length < max) { const a = text.indexOf("<" + kind, at); if (a < 0) break; if (!/[\s>]/.test(text[a + kind.length + 1] || "")) { at = a + 5; continue; } const o = text.indexOf(">", a), b = o < 0 ? -1 : text.indexOf("</" + kind, o); if (b < 0) break; at = b + 5; const x = text.slice(o + 1, Math.min(b, o + 12e4)), t = tfText(tfTag(x, "title"), 300); if (t.length < 8) continue; const body = tfTag(x, "description", "summary") || tfTag(x, "encoded", "content"), cat = [...x.matchAll(/<(?:\w+:)?category\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?category\s*>)/gi)].slice(0, 12).map(c => tfText(c[2] || (/term="([^"]*)"/i.exec(c[1]) || [])[1] || "", 60)).filter(Boolean);
     let u = tfText(tfTag(x, "link"), 500); if (!/^https?:/i.test(u)) { const l = [...x.matchAll(/<(?:\w+:)?link\b([^>]*)>/gi)].map(z => z[1]), a = l.find(z => /rel=["']alternate/i.test(z)) || l.find(z => !/rel=/i.test(z)) || ""; u = tfEnt((/href=["']([^"']+)["']/i.exec(a) || [])[1] || ""); } const g = tfText(tfTag(x, "guid", "id"), 300); if (!/^https?:\/\//i.test(u)) u = /^https?:\/\//i.test(g) ? g : ""; if (!u) continue;
     out.push({ t, s: tfText(body, 1400), u: u.replace(/^http:\/\/(?=www\.)/i, "https://").replace(/\s/g, "%20"), d: tfDate(tfTag(x, "pubDate", "published", "date", "updated"), now, ofs), g: g || u, c: cat, a: tfText(tfTag(x, "creator", "author"), 80) }); }
   return out;

@@ -90,6 +90,9 @@ class TransferServerTests(unittest.TestCase):
         self.assertEqual([b["ok"], b["kept"], b["secret"]], [0, True, False])
         self.assertLessEqual(b["tries"], 5)  # 150 dakikada 15 yerine: aralık her hatada iki katına çıkar
 
+    def test_malformed_and_hostile_feeds(self):
+        self.assertEqual(self.r["feed"], [None, [], True, [["A kalın haber", "https://a.test/1"]]])
+
     def test_filters(self):
         f = self.r["filter"]
         for k in ("sorted", "st", "newest", "page", "q", "facetsFree", "ty", "big", "resmi"):
