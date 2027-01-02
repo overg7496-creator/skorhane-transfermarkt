@@ -12032,7 +12032,7 @@ async function loadCoachCard(my,again){
 }
 async function loadPlayerScreen(my,again){
   if(!my||my.kind!=='player'||my.scrBusy)return;if(my.it.role==='coach')return loadCoachCard(my);
-  const it=my.it,pid=pxPid(my),tm=playerCacheTmId(playerTmValue(it)),name=String(it.name||'').trim(),q=new URLSearchParams();if(pid)q.set('pid',pid);else{const born=pxBorn(my),team=String(it.team||it.teamName||'').trim();if(tm)q.set('tm',tm);if(name)q.set('name',name);if(team)q.set('team',team);if(born)q.set('born',born)}
+  const it=my.it,pid=pxPid(my),tm=playerCacheTmId(playerTmValue(it)),name=String(it.name||'').trim(),q=new URLSearchParams();if(pid)q.set('pid',pid);else{const born=pxBorn(my),team=String(it.team||it.teamName||'').trim();if(tm)q.set('tm',tm);if(name)q.set('name',name);if(team&&!/\bfootballer\b|\(born /i.test(team))q.set('team',team);if(born)q.set('born',born);if(it.wiki)q.set('wiki',it.wiki)}
   my.scrBusy=true;let r=null;try{r=await api('/player-screen?'+q.toString()+(again?'&n='+again:''),20000)}catch(_){}
   my.scrBusy=false;if(cur!==my&&!my.scrLoading)return;const old=my.scr;
   if(r&&typeof r==='object'&&!r.error)my.scr=old?{...r,card:r.card||old.card,seasons:r.seasons||old.seasons,peer:r.peer||old.peer}:r;my.scrLoading=false;
