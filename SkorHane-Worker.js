@@ -17194,13 +17194,14 @@ function siteOffline(ctx) {
 const LEGAL_PATHS = { kvkk: "kvkk", gizlilik: "gizlilik", "kullanici-sozlesmesi": "sozlesme", "hesap-silme": "silme" };
 const LEGAL_WHO = ["unvan", "ad", "adres", "telefon", "eposta", "kep", "mersis", "verbis", "temsilci"];
 const LEGAL_CSS = `
-.hk h1{margin:0;font-size:26px}.hk .lead{margin:8px 0 0;color:var(--mut)}.hk .links{margin-top:12px}.hk .badge{padding:5px 12px}
+.hk h1{margin:0;font-size:26px}.hk .lead{margin:8px 0 0;color:var(--mut)}.hk .links{align-items:center;margin-top:12px}.hk .badge{padding:5px 12px}.hk .card>:last-child{margin-bottom:0}
 .hk section{scroll-margin-top:120px}.hk section h2{display:flex;gap:10px;margin:0 0 10px;font-size:19px;line-height:1.35}.hk section h2 i{flex:none;min-width:1.5em;color:var(--acc);font-style:normal;font-variant-numeric:tabular-nums}
 .hk section p,.hk section ul,.hk section ol{margin:0 0 12px;max-width:72ch}.hk li{margin:0 0 7px}.hk li::marker{color:var(--acc);font-weight:700}.hk .note{max-width:none}
 .hk .kv{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--card2)}.hk,.hk-i{overflow-wrap:anywhere}
 .hk table{width:100%;margin:0 0 14px;border-collapse:collapse;font-size:15px;text-align:left}.hk th,.hk td{padding:10px 12px;border:1px solid var(--line);vertical-align:top}.hk th{background:var(--card2);color:var(--mut);font-size:14px}
 .hk-i ol{margin:0;padding:0;list-style:none}.hk-i li a{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--tx);text-decoration:none}.hk-i li+li{border-top:1px solid var(--line)}.hk-i li a span{min-width:1.5em;color:var(--mut);font-variant-numeric:tabular-nums}
-.hk-i summary{display:flex;align-items:center;min-height:44px;font-weight:700;cursor:pointer}.aside .hk-i{display:none}
+.hk-i summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding-right:6px;font-weight:700;list-style:none;cursor:pointer}.hk-i summary::-webkit-details-marker{display:none}.hk-i summary::after{content:"";width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(135deg)}.hk-i[open] summary::after{transform:rotate(-45deg)}main .hk-i{padding:4px 14px}.aside .hk-i{display:none}
+@media(min-width:1200px){.side{position:sticky;top:116px;align-self:start}}
 @media(min-width:768px){main .hk-i{display:none}.aside .hk-i{display:block;position:sticky;top:116px;max-height:calc(100vh - 132px);overflow-y:auto}}
 @media(max-width:640px){.hk table,.hk tbody,.hk tr,.hk td{display:block}.hk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.hk tr{margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}.hk td{padding:0;border:0}.hk td+td{margin-top:7px}.hk td+td::before{content:attr(data-l);display:block;color:var(--mut);font-size:13px;font-weight:600}}`;
 // İngilizce sayfada site çerçevesinin yazıları
