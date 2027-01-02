@@ -21620,7 +21620,11 @@ function tfDb(hub) { if (!hub.tfOn) { hub.tfOn = true; hubExec(hub, "CREATE TABL
 const tfGet = (hub, k, d) => stParse((tfDb(hub)("SELECT j FROM tf WHERE k=?", k)[0] || {}).j, d), tfPut = (hub, k, v) => tfDb(hub)("INSERT INTO tf(k,j) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET j=excluded.j WHERE j<>excluded.j", k, typeof v === "string" ? v : JSON.stringify(v));
 // Durum: f = akış başına [sonraki an, ETag, Last-Modified, son başarı, ardışık hata, öge, hata, toplam haber], b = listenin kurulduğu an, m = kadro denetimi, o = resmî listeler
 function tfBook1(hub) { if (!hub.tf) { const S = tfGet(hub, "s", {}); hub.tf = { S: S.v === TF_V ? S : { v: TF_V, f: S.f && S.v ? S.f : {}, b: 0, m: 0, o: 0, n: {} }, D: null }; } return hub.tf; }
-const tfAll = (hub, T) => T.D || (T.D = new Map(tfDb(hub)("SELECT j FROM tf WHERE k>='c:' AND k<'c;'").map(r => stParse(r.j, null)).filter(c => c && c.i && c.p && c.t).map(c => [c.i, c]))), tfHash = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 20).toString(36); };
+// Defter 64 kutuda durur: binlerce kayıt her uyanışta 64 satırla okunur, değişen kayıt yalnız kutusunu yazdırır. Liste metni satır sınırına (2 MB) takılmasın diye parçalanır.
+const TF_BOX = 64, TF_CUT1 = 5e5, TF_TOP = [1200, 400], tfBox = i => { let a = 2166136261; for (let k = 0; k < i.length; k++) a = Math.imul(a ^ i.charCodeAt(k), 16777619); return (a >>> 0) % TF_BOX; };
+function tfSave(hub, D, ids) { const box = new Map([...ids].map(i => [tfBox(i), []])); if (!box.size) return; for (const c of D.values()) { const L = box.get(tfBox(c.i)); if (L) L.push(c); } for (const [b, L] of box) if (L.length) tfPut(hub, "c:" + b, L); else tfDb(hub)("DELETE FROM tf WHERE k=?", "c:" + b); }
+const tfListIn = (hub, T) => T.list || (T.list = Array.from({ length: T.S.ln || 0 }, (_, i) => (tfDb(hub)("SELECT j FROM tf WHERE k=?", "l:" + i)[0] || {}).j || "").join("")), tfListOut = (hub, T, text) => { T.list = text; T.S.ln = Math.ceil(text.length / TF_CUT1); for (let i = 0; i < T.S.ln; i++) tfPut(hub, "l:" + i, text.slice(i * TF_CUT1, (i + 1) * TF_CUT1)); };
+const tfAll = (hub, T) => T.D || (T.D = new Map(tfDb(hub)("SELECT j FROM tf WHERE k>='c:' AND k<'c;'").flatMap(r => stParse(r.j, null) || []).filter(c => c && c.i && c.p && c.t).map(c => [c.i, c]))), tfHash = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 20).toString(36); };
 const TF_FOLD = (s, n) => String(s == null ? "" : s).slice(0, n);
 // Ucuz ön eleme: transfer sözcüğü geçmeyen, kadın futbolu ya da başka spor haberleri oyuncu nesnesine hiç gönderilmez.
 function tfMaybe(it, s) { if (/\/(?:basketbol|voleybol|tenis|basket|nba|euroleague|formula-?1)\//.test(it.u)) return false; const f = sxFold(it.t + " " + (it.s || "").slice(0, 480) + " " + (it.c || []).join(" ")); return !!TF_GATE[s.l] && TF_GATE[s.l].test(f) && !TF_SPORT.test(f) && !TF_WOMEN.test(f); }
@@ -21643,9 +21647,11 @@ async function tfStep(hub, env) {
   const next = Math.min(...on.map(at), S.b + 36e5); return { ...out, next: next <= now + 5e3 ? 0 : next, n: T.S.c || 0 };
 }
 // Liste yeniden kurulur; yalnız değişen kayıtlar ve değişen liste yazılır.
+// Liste çok uzarsa yarısı en olası, yarısı en yeni söylentilerden kalır
+const tfTop = (L, n) => { if (L.length <= n) return L; const keep = new Set([...L.slice(0, n / 2), ...[...L].sort((a, b) => a.last < b.last ? 1 : -1).slice(0, n / 2)]); return L.filter(x => keep.has(x)); };
 function tfPublish(hub, T, now, dirty) {
-  const db = tfDb(hub), D = tfAll(hub, T), V = tfBuild(D, now); for (const i of V.dead) { db("DELETE FROM tf WHERE k=?", "c:" + i); D.delete(i); dirty.delete(i); } for (const i of new Set([...dirty, ...V.dirty])) { const c = D.get(i); if (c) tfPut(hub, "c:" + i, c); }
-  T.S.b = now; T.S.c = D.size; tfPut(hub, "l", T.list = JSON.stringify({ at: tfIso(now), r: V.r, o: V.o, src: new Set(tfSources(hub.env || {}).map(s => s.n)).size, w: [...D.values()].some(c => c.ok === "Wikipedia") ? 1 : 0 }));
+  const D = tfAll(hub, T), V = tfBuild(D, now); for (const i of V.dead) D.delete(i); tfSave(hub, D, new Set([...dirty, ...V.dirty, ...V.dead]));
+  T.S.b = now; T.S.c = D.size; tfListOut(hub, T, JSON.stringify({ at: tfIso(now), r: tfTop(V.r, TF_TOP[0]), o: V.o.slice(0, TF_TOP[1]), src: new Set(tfSources(hub.env || {}).map(s => s.n)).size, w: [...D.values()].some(c => c.ok === "Wikipedia") ? 1 : 0 }));
 }
 // Seyrek işler: 8 saatte bir kadro denetimi (oyuncunun kulübü değişti mi?) ve 6 saatte bir resmî dönem listeleri
 async function tfSlow(hub, env, T, now, dirty) {
@@ -21654,7 +21660,7 @@ async function tfSlow(hub, env, T, now, dirty) {
 }
 async function tfOp(hub, env, q) {
   hub.env = env; if (q.op === "step") return { meta: await tfStep(hub, env) }; const T = tfBook1(hub), now = Date.now();
-  if (q.op === "list") { const text = T.list || (T.list = (tfDb(hub)("SELECT j FROM tf WHERE k='l'")[0] || {}).j || ""); return { meta: text ? {} : { wait: 1 }, text }; }
+  if (q.op === "list") { const text = tfListIn(hub, T); return { meta: text ? {} : { wait: 1 }, text }; }
   if (q.op === "one") { const d = tfDetail(tfAll(hub, T), String(q.id || ""), now); return { meta: d ? {} : T.S.b ? { gone: 1 } : { wait: 1 }, text: d ? JSON.stringify(d) : "" }; }
   const on = tfSources(env), D = tfAll(hub, T); return { meta: { now: tfIso(now), list: T.S.b ? tfIso(T.S.b) : "", claims: D.size, news: [...D.values()].reduce((a, c) => a + c.n.length, 0), official: [...D.values()].filter(c => tfOfficial(c)).length, squads: T.S.m ? tfIso(T.S.m) : "", lists: T.S.o ? tfIso(T.S.o) : "", feeds: on.map(s => { const F = T.S.f[s.id] || []; return { id: s.id, name: s.n, every: s.m, last: F[3] ? tfIso(F[3]) : "", next: F[0] ? tfIso(F[0]) : "", items: F[5] || 0, facts: F[7] || 0, fails: F[4] || 0, err: F[6] || "" }; }), closed: TF_SRC.filter(s => !on.includes(s)).map(s => s.id) } };
 }

@@ -111,6 +111,14 @@ class TransferServerTests(unittest.TestCase):
     def test_minute_pump_wakes_the_object_only_when_due(self):
         self.assertEqual(self.r["pump"], [True, True, True, 0])
 
+    def test_thousands_of_rumours_fit_the_storage(self):
+        rows, newest, parts, small, boxes = self.r["many"]
+        self.assertTrue(600 <= rows <= 1200, rows)
+        self.assertTrue(newest)  # en yeni söylenti listede kalır
+        self.assertGreaterEqual(parts, 2)
+        self.assertTrue(small)  # hiçbir satır 2 MB sınırına yaklaşmaz
+        self.assertLessEqual(boxes, 64 + 30)
+
     def test_silent_rumours_are_dropped(self):
         self.assertEqual(self.r["old"]["rumours"], 0)
 
