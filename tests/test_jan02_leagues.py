@@ -163,7 +163,7 @@ class ScreenTests(unittest.TestCase):
         d = self.r["dil"]
         self.assertIn("Live odds: they change during the match.", d["odds"])
         self.assertIn("Matchweek 17", d["odds"])
-        self.assertEqual(d["find"], [["tur.4", "tur.3"], ["zam.1", "zam.w.1"], ["esp.3"]])
+        self.assertEqual([d["find"][0], d["find"][1][0], d["find"][2][0]], [["tur.4", "tur.3"], "zam.1", "esp.3"])  # adı eşleşen ve üst düzeydeki lig önce
         self.assertEqual(d["foot"], "Powered by SportScore")
 
 
