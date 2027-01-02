@@ -76,9 +76,8 @@ class RedesignRegressionTests(unittest.TestCase):
         self.s = HTML.read_text(encoding="utf-8")
 
     def test_scouting_keeps_all_filter_hooks(self):
-        for hook in ('data-scout-query', 'data-scout-metric-chip', 'data-scout-filter="season"', 'data-scout-filter="ageMin"',
-                     'data-scout-filter="ageMax"', 'data-scout-filter="minMarketValue"', 'data-scout-filter="maxMarketValue"',
-                     'data-scout-position', 'data-scout-position-clear', 'data-scout-refresh', 'data-scout-show-more', 'class="scx-row'):
+        for hook in ('data-scout-query', 'data-scout-metric-chip', 'data-scout-season="', 'data-scout-age="', 'data-scout-rng="', 'data-scout-worth="', 'data-scout-list="', 'data-scx-open="',
+                     'data-scout-position="', 'data-scout-position-clear', 'data-scout-refresh', 'data-scout-show-more', 'class="scx-row'):
             self.assertIn(hook, self.s)
 
     def test_ai_keeps_controls_and_adds_prefill(self):

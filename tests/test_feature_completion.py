@@ -61,13 +61,12 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         # Madde 7 (22 Ara): süzme ve sıralama maç deposunda yapılır; bütün süzgeçler tek adrestedir.
         for part in ("p.set('pos'", "p.set('ageMin'", "p.set('ageMax'", "p.set('mvMin'", "p.set('mvMax'", "p.set('q'"):
             self.assertIn(part, HTML)
-        self.assertIn('data-scout-filter="position"', HTML)
-        self.assertIn('data-scout-filter="ageMin"', HTML)
-        self.assertIn('data-scout-filter="ageMax"', HTML)
-        self.assertIn('data-scout-filter="maxMarketValue"', HTML)
+        # 2 Oca: mevki sahada, yaş ve değer iki tutamaçlı kaydırıcıda ve hızlı seçimlerde ayarlanır.
+        for hook in ('data-scout-position="', 'data-scout-rng="', 'data-scout-age="', 'data-scout-worth="'):
+            self.assertIn(hook, HTML)
         self.assertIn("row.tmId||''", HTML)
         self.assertIn("playerLink.dataset.playerTmId||''", HTML)
-        self.assertIn("else if(key==='maxMarketValue'){cur.maxMarketValue=value;", HTML)
+        self.assertIn("cur[low?'minMarketValue':'maxMarketValue']=SCOUT_VALUES[v]", HTML)
 
     def test_unclassified_provider_cards_are_not_defaulted_to_yellow(self):
         self.assertIn('detail=/RED/.test(card)?"Red Card":/YELLOW/.test(card)?"Yellow Card":"Card"', WORKER)
@@ -149,7 +148,7 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
             self.assertIn(metric, HTML)
         for metric in ("xg", "xa", "shotsOnTarget", "dribbles", "interceptions", "clearances", "recoveries", "aerials", "saves"):
             self.assertIn(metric+":", WORKER)
-        self.assertIn('data-scout-filter="minMarketValue"', HTML)
+        self.assertIn("p.set('mvMin',view.minMarketValue)", HTML)
         self.assertIn("if(value==null||!Number.isFinite(value)||value<=0)return null;", WORKER)
         self.assertIn("pitchExpectedMissingAnalytics(error)", WORKER)
 

@@ -104,7 +104,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(r["rows"], [240, 240, {"eng.1": 60, "esp.1": 60, "ger.1": 60, "tur.1": 60}, False])
         self.assertIn("Aramanla eşleşen oyuncu yok", r["empty_filter"])
         self.assertEqual(r["single_ger"], [60, "ger.1"])
-        self.assertIn("Premier Lig (İngiltere): 60", r["split"])
+        self.assertIn("Premier Lig (İngiltere) 60", r["split"])
 
     def test_ai_opens_clean_and_keeps_history(self):
         r = node_json("ai_fresh.js", HTML)

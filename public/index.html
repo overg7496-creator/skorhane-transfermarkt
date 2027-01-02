@@ -2339,6 +2339,7 @@ function skCloseTopLayer(){
   try{if(drawerOpen){closeDrawer();return true}}catch(_){}
   if(sheetOpen){
     if(mxBack())return true;
+    if(cur&&cur.kind==='scout'&&cur.panel){scoutPanel('');return true}
     if(cur&&cur.prev){goPrev();return true}
     hideSheet();return true;
   }
@@ -7618,6 +7619,17 @@ const enAgo=t=>t.replace(/^(\d+) dk önce$/,'$1 min ago').replace(/^(\d+) sa ön
 UI_EN_LONG.push([/^\d+ (?:dk|sa|gün) önce$/,m=>enAgo(m[0])],[/^(\d+) hesap(?: · (.+) güncellendi)?$/,m=>m[1]+(m[1]==='1'?' account':' accounts')+(m[2]?' · updated '+(/önce$/.test(m[2])?enAgo(m[2]):m[2]):'')]);
 // Oyunlar: sayı ve ad içeren cümleler (kalıp çevrilir, özel adlar olduğu gibi kalır)
 UI_EN_RE.unshift([/^Bütçe (.+)$/,'Budget $1'],[/^Güç (\d+)$/,'Strength $1'],[/^Kadro gücü (\d+)$/,'Strength $1'],[/^Soru (\d+\/\d+)$/,'Question $1'],[/^Tur (\d+\/\d+)$/,'Round $1'],[/^Maç (\d+\/\d+)$/,'Match $1'],[/^Oyuncu (\d+\/\d+)$/,'Player $1'],[/^Kaleci (\d+\/\d+)$/,'Goalkeeper $1'],[/^Defans (\d+\/\d+)$/,'Defender $1'],[/^Orta saha (\d+\/\d+)$/,'Midfielder $1'],[/^Forvet (\d+\/\d+)$/,'Forward $1'],[/^(\d+\/11) oyuncu$/,'$1 players'],[/^(\d+)\. atış$/,'Kick $1'],[/^(\d+) galibiyet · (\d+) oyun$/,'$1 wins · $2 games'],[/^(\d+) oyun · (\d+) galibiyet$/,'$1 games · $2 wins'],[/^Bütçen (\d+) M€; daha yüksek teklif veremezsin\.$/,'Your budget is $1 M€; you cannot bid more.']);
+// Keşif Merkezi
+Object.assign(UI_EN,{'Hazır listeler':'Ready lists','5 büyük lig ve Süper Lig’in güncel sezonundan. Ligi sonra değiştirebilirsin.':'From the current season of the top 5 leagues and the Süper Lig. You can change the league afterwards.','Genç yetenekler':'Young talents','21 yaş ve altı, maç puanına göre':'Aged 21 or under, by match rating','Gol kralları':'Top scorers','Bu sezonun en golcüleri':'Most goals this season','Asist ustaları':'Top assists','En çok asist yapanlar':'Most assists this season','Uygun fiyatlı yıldızlar':'Affordable stars','Puanı yüksek, değeri en çok €10 mn':'High rating, value up to €10M','Savunma duvarı':'Defensive walls','Stoperler, 90 dakikada kapma ve pas arası':'Centre-backs, tackles and interceptions per 90','Çalım ustaları':'Dribblers','Kanatlar, 90 dakikada başarılı dripling':'Wingers, successful dribbles per 90','Oyun kurucular':'Playmakers','Orta saha, 90 dakikada kilit pas':'Midfielders, key passes per 90','Kale bekçileri':'Shot stoppers','Kaleciler, kurtarış yüzdesine göre':'Goalkeepers by save percentage',
+  '5 büyük lig + Süper Lig':'Top 5 leagues + Süper Lig','5 büyük lig':'Top 5 leagues','Tüm ligler':'All leagues','Tüm liglerde ara':'Search all leagues','Lig veya ülke ara':'Search league or country','Eşleşen lig bulunamadı.':'No matching league found.','Süzgeçler':'Filters','İstatistik grubu':'Statistic group','Sıralama ölçüsü':'Ranking metric','Gösterim':'Display','Süzgeçleri temizle':'Clear filters','Bütün yaşlar':'All ages','Sınır yok':'No limit','En düşük yaş':'Youngest age','En yüksek yaş':'Oldest age','En düşük değer':'Lowest value','En yüksek değer':'Highest value','Piyasa değeri, kimliği doğrulanmış oyuncularda bilinir.':'Market value is known for players with a verified identity.','Liste yenileniyor':'Updating list','Güncel':'Current','90 dakikada':'Per 90 min','Fizik':'Physical','Ön libero':'Defensive midfielder','On numara':'Attacking midfielder','İkinci forvet':'Second striker','Sol kanat bek':'Left wing-back','Sağ kanat bek':'Right wing-back','Sol orta saha':'Left midfielder','Sağ orta saha':'Right midfielder',
+  'Oynanan maç':'Matches played','Gol + asist':'Goals + assists','Penaltısız xG':'Non-penalty xG','İsabetli şut xG':'xG on target','Şut isabeti':'Shot accuracy','Gole çevirme':'Conversion rate','Penaltı golü':'Penalty goals','Kaçan büyük fırsat':'Big chances missed','Ceza sahasında buluşma':'Touches in the box','Kilit pas':'Key passes','Yaratılan büyük fırsat':'Big chances created','İsabetli pas':'Accurate passes','Pas isabeti':'Pass accuracy','Hücum bölgesine pas':'Passes into final third','İleri taşıyan pas':'Progressive passes','Şut hazırlama':'Shot-creating actions','İsabetli uzun top':'Accurate long balls','İsabetli orta':'Accurate crosses','Topla buluşma':'Touches','Başarılı dripling':'Successful dribbles','Dripling başarısı':'Dribble success','Topu ileri taşıma':'Progressive carries','Kazanılan faul':'Fouls won','Top kaptırma':'Dispossessed','Top kapma':'Tackles','Pas arası':'Interceptions','Kapma + pas arası':'Tackles + interceptions','Uzaklaştırma':'Clearances','Top kazanma':'Recoveries','İkili mücadele':'Duels won','İkili mücadele başarısı':'Duel success','Hava topu':'Aerials won','Hava topu başarısı':'Aerial success','Çalım yeme':'Dribbled past','Gole yol açan hata':'Errors leading to goal','Kurtarış yüzdesi':'Save percentage','Gol yemeden maç':'Clean sheets','Engellenen gol':'Goals prevented','Yenen gol':'Goals conceded','Yapılan faul':'Fouls','En yüksek hız':'Top speed','Koşu mesafesi':'Distance covered','Sprint':'Sprints',
+  'Bağlantı gelince kendiliğinden yeniden denenir.':'It retries by itself once you are back online.','Bu sezonun maçları henüz oynanmadı':'This season has not started yet','İlk maçlar bitince oyuncular burada listelenir.':'Players are listed here after the first matches.','Oyuncular hazırlanıyor':'Preparing players','Bu ligin verileri tamamlanınca liste kendiliğinden açılır.':'The list opens by itself once the data of this league is complete.','Aramanla eşleşen oyuncu yok':'No player matches your search','Bu süzgeçlere uyan oyuncu yok':'No player fits these filters','Yaş ve piyasa değeri yalnız kimliği doğrulanmış oyuncularda bilinir.':'Age and market value are known only for players with a verified identity.','Bu ölçü seçili liglerde yayımlanmıyor':'This statistic is not published for the selected leagues','Başka bir istatistik ya da lig seç.':'Choose another statistic or league.','Lig verileri tamamlanıyor':'Completing league data','Liste kendiliğinden güncellenir; beklemene gerek yok.':'The list updates by itself; no need to wait.','Oyuncular yüklenemedi':'Players could not be loaded','Oyuncu verilerine şu anda ulaşılamadı.':'Player data could not be reached right now.'});
+UI_EN_RE.unshift([/^(\d+) oyuncu daha göster$/,'Show $1 more players'],[/^([\d.]+) oyuncuyu göster$/,'Show $1 players'],[/^([\d.]+) oyuncu · ([\d.]+) maç$/,'$1 players · $2 matches'],[/^(\d+) yaş ve altı$/,'Aged $1 or under'],[/^(\d+) yaş ve üstü$/,'Aged $1 or over'],[/^(\d+)–(\d+) yaş$/,'Aged $1–$2'],[/^(\d+) yaş$/,'aged $1'],[/^%(\d+) hazır$/,'$1% ready'],[/^(\d+) \/ (\d+) lig hazır$/,'$1 / $2 leagues ready'],[/^(\d+) lig$/,'$1 leagues']);
+// Para: "€2,5 mn" → "€2.5M", "€700 bin" → "€700K" (bütün ekranlar)
+const enMoney=t=>t.replace(/€([\d.,]+) (mn|bin|mr)(?![a-zçğıöşü])/g,(m,n,u)=>'€'+n.replace(',','.')+({mn:'M',bin:'K',mr:'B'})[u]);
+UI_EN_LONG.push([/^(?:En çok |En az )?€[\d.,]+ (?:mn|bin|mr)$/,m=>enMoney(m[0]).replace(/^En çok /,'Up to ').replace(/^En az /,'From ')],[/^€[\d.,]+ (?:mn|bin|mr) – €[\d.,]+ (?:mn|bin|mr)$/,m=>enMoney(m[0])],[/^“(.+)” için başka bir yazım dene ya da tüm ligleri seç\.$/,m=>'Try another spelling of “'+m[1]+'” or choose all leagues.'],
+  [/^(.+) verileri tamamlanıyor$/,m=>'Completing data: '+(enText(m[1])||m[1])],[/^için (\S+) sezonunun oyuncu verisi kaynakta yok\.$/,m=>'has no player data in the source for the '+m[1]+' season.'],[/^liginde bazı maçların oyuncu istatistiği yayımlanmadı; toplamlar bu maçları içermez\.$/,()=>'has matches without published player statistics; totals exclude them.'],
+  [/^(Kaynağın resmî maç puanı yoksa .*?)?(En çok oynayan oyuncunun süresinin .*?)?Yaş ve piyasa değeri, kimliği doğrulanmış oyuncularda gösterilir\. Kaynak: (.+)\.$/,m=>(m[1]?'The SkorHane rating is used when the source has no official one; players with at least 30% of the matches are listed. ':'')+(m[2]?'Players with at least 30% of the most used player’s minutes are listed. ':'')+'Age and market value are shown for players with a verified identity. Source: '+m[3]+'.']);
 UI_EN_LONG.push([/^Şut: (.+) · Kaleci: (.+)$/,m=>'Shot: '+enText(m[1]).toLowerCase()+' · Keeper: '+enText(m[2]).toLowerCase()],[/^(.+) hangi kulüpte oynuyor\?$/,m=>'Which club does '+m[1]+' play for?'],[/^(.+) hangi ülkenin futbolcusu\?$/,m=>'Which country is '+m[1]+' from?'],[/^(.+) hangi kulübün stadı\?$/,m=>'Which club plays at '+m[1]+'?'],[/^(.+) için (\d+) yedek \(güç 60\) kadroya eklendi\.$/,m=>m[2]+(m[2]==='1'?' substitute':' substitutes')+' (strength 60) added for '+(m[1]==='Sen'?'your squad':enText(m[1]))+'.'],
   [/^(.+) sezonunda (\S+) şampiyonu hangi takımdı\?$/,m=>'Who were champions of '+(enLand(m[2])||m[2])+' in '+m[1]+'?'],[/^(.+) sezonunda Şampiyonlar Ligi'ni hangi takım kazandı\?$/,m=>'Which team won the Champions League in '+m[1]+'?'],[/^(.+) sezonunda Avrupa Ligi'ni hangi takım kazandı\?$/,m=>'Which team won the Europa League in '+m[1]+'?'],[/^(.+) Dünya Kupası'nı hangi ülke kazandı\?$/,m=>'Which country won the '+m[1]+' World Cup?'],[/^(.+) Avrupa Şampiyonası'nı hangi ülke kazandı\?$/,m=>'Which country won the '+m[1]+' European Championship?'],[/^(.+) Copa América'yı hangi ülke kazandı\?$/,m=>'Which country won the '+m[1]+' Copa América?'],[/^(.+) Şampiyonlar Ligi finalini (.+) kazandı\. Rakibi kimdi\?$/,m=>enText(m[2])+' won the '+m[1]+' Champions League final. Who did they beat?'],
   [/^(.+) Ballon d'Or ödülünü kim kazandı\?$/,m=>'Who won the '+m[1]+' Ballon d\'Or?'],[/^(.+) sezonunda Avrupa Altın Ayakkabı ödülünü kim kazandı\?$/,m=>'Who won the European Golden Shoe in '+m[1]+'?'],[/^(.+) Golden Boy ödülünü kim kazandı\?$/,m=>'Who won the '+m[1]+' Golden Boy award?'],[/^(.+) Yaşin Kupası \(yılın kalecisi\) kime verildi\?$/,m=>'Who received the '+m[1]+' Yashin Trophy for best goalkeeper?'],[/^(.+) Dünya Kupası'nın en iyi oyuncusu kim seçildi\?$/,m=>'Who was named best player of the '+m[1]+' World Cup?'],[/^(.+) Puskás Ödülü'nü \(yılın golü\) kim kazandı\?$/,m=>'Who won the '+m[1]+' Puskás Award for goal of the year?'],
@@ -7669,7 +7681,7 @@ function translateAttrs(el){
 }
 function applyLanguage(lang){skStore.set('canliskor.language',lang==='en'?'en':'tr');document.documentElement.lang=lang==='en'?'en':'tr';translateTree();if(drawerOpen)renderDrawer();pgRefresh()}
 function applyTheme(theme){const value=theme==='light'?'light':'dark';skStore.set('canliskor.theme',value);document.body.classList.toggle('light',value==='light');}
-function openDrawer(){drawerOpen=true;setTimeout(()=>{try{drawerOpen&&window.SKDISCOVER&&SKDISCOVER.warm()}catch(_){}},400);$('#drawerBackdrop').hidden=false;document.body.classList.add('drawer-open');requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));renderDrawer();if(!FAVS&&!favsLoading){favsLoading=true;api('/favs').then(j=>{FAVS=normalizeFavs(j);renderDrawer()}).catch(()=>{}).finally(()=>{favsLoading=false})}loadLeagueLogos()}
+function openDrawer(){drawerOpen=true;setTimeout(()=>{try{drawerOpen&&window.SKDISCOVER&&SKDISCOVER.warm();drawerOpen&&setTimeout(scoutWarm,500)}catch(_){}},400);$('#drawerBackdrop').hidden=false;document.body.classList.add('drawer-open');requestAnimationFrame(()=>$('#drawerBackdrop').classList.add('open'));renderDrawer();if(!FAVS&&!favsLoading){favsLoading=true;api('/favs').then(j=>{FAVS=normalizeFavs(j);renderDrawer()}).catch(()=>{}).finally(()=>{favsLoading=false})}loadLeagueLogos()}
 window.__skRefreshDrawer=()=>{if(typeof drawerOpen!=='undefined'&&drawerOpen)renderDrawer();pgRefresh('profile')};
 function closeDrawer(){const back=$('#drawerBackdrop');if(!drawerOpen)return;drawerOpen=false;back.classList.remove('open');back.querySelector('#drawerPanel').style.transform='';document.body.classList.remove('drawer-open');setTimeout(()=>{if(!drawerOpen)back.hidden=true},260)}
 /* Yan menü: sıra, ad ve açıklamalar aynı; bütün simgeler tek çizgi ailesinden, amblem ve fotoğraflar aynı hizada. */
@@ -9112,71 +9124,86 @@ function scoutNoticeHTML(view){
   return out.map(x=>'<div class="scx-note warn">'+x+'</div>').join('');
 }
 function scoutRowHTML(view,row,index,top,multi){
-  const all=scoutLeagueRows(view),league=all.find(l=>l.code===row.code),pos=scoutPositionLabel(row.pos),m=SCOUT_METRIC[view.metric]||{},per90=view.per==='p90'&&m.type===0;
-  const tags=[row.age!=null?'<em>'+esc(row.age)+' yaş</em>':'',view.metric!=='appearances'&&row.apps?'<em>'+Number(row.apps)+' maç</em>':'',row.marketValue>0?'<em class="v">'+esc(scoutMarketValueLabel(row.marketValue))+'</em>':''].join('');
-  const pct=Math.max(3,Math.min(100,Math.round((Number(row.value)||0)/top*100))),rank=Number(row.rank)||index+1;
-  return '<button type="button" class="scx-row'+(rank<=3&&!view.query?' top'+rank:'')+'" data-player-profile="'+esc(row.name)+'" data-player-team="'+esc(row.team||'')+'" data-player-pos="'+esc(row.pos||'')+'" data-player-tm-id="'+esc(row.tmId||'')+'" data-pitch-id="'+esc(row.id||'')+'" data-pitch-code="'+esc(row.code)+'" data-pitch-year="'+esc(view.season)+'">'
-    +'<span class="scx-rk">'+rank+'</span><span class="scx-ph">'+avatar(row.photo,row.name)+'</span>'
-    +'<span class="scx-mid"><b>'+esc(trPlayerName(row.name))+'</b><small>'+(row.teamLogo?avatarT(row.teamLogo,row.team):'')+'<span>'+esc(trTeam(row.team||''))+(multi&&league?' · '+esc(lgDisplayName(league,all)):'')+'</span></small>'+(pos?'<small>'+esc(pos)+'</small>':'')+'<span class="scx-tags">'+tags+'</span></span>'
-    +'<span class="scx-val"><strong>'+esc(scoutValueText(view,row.value))+'</strong><small>'+esc(per90?m.unit+' / 90 dk':m.unit||'')+'</small></span>'
-    +'<span class="scx-bar" aria-hidden="true"><i style="width:'+pct+'%"></i></span></button>';
+  const all=scoutLeagueRows(view),league=all.find(l=>l.code===row.code),pos=scoutPositionLabel(row.pos),m=SCOUT_METRIC[view.metric]||{},per90=view.per==='p90'&&m.type===0,rank=Number(row.rank)||index+1,first=rank===1&&!String(view.query||'').trim();
+  const pct=Math.max(3,Math.min(100,Math.round((Number(row.value)||0)/top*100))),value=esc(scoutValueText(view,row.value)),flag=row.country?countryFlagUrl(row.country):'';
+  const facts=[row.age!=null?esc(row.age)+' yaş':'',row.marketValue>0?esc(scoutMarketValueLabel(row.marketValue)):''].filter(Boolean),under=view.metric==='appearances'||!row.apps?(per90?'90 dakikada':m.unit||''):Number(row.apps)+' maç';
+  return '<button type="button" class="scx-row'+(first?' first':'')+'" data-player-profile="'+esc(row.name)+'" data-player-team="'+esc(row.team||'')+'" data-player-pos="'+esc(row.pos||'')+'" data-player-tm-id="'+esc(row.tmId||'')+'" data-pitch-id="'+esc(row.id||'')+'" data-pitch-code="'+esc(row.code)+'" data-pitch-year="'+esc(view.season)+'">'
+    +'<span class="scx-rk">'+rank+'</span><span class="scx-ph">'+avatar(row.photo,row.name)+(row.teamLogo?'<i>'+'<img src="'+esc(dsSmall(row.teamLogo))+'" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()">'+'</i>':'')+'</span>'
+    +'<span class="scx-mid"><b translate="no">'+esc(trPlayerName(row.name))+'</b><small>'+(flag?'<img class="fl" src="'+esc(flag)+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">':'')+'<span>'+esc(trTeam(row.team||''))+'</span>'+(multi&&league?'<span class="lg2">'+esc(lgDisplayName(league,all))+'</span>':'')+'</small><small class="q">'+(pos?'<span>'+esc(pos)+'</span>':'')+facts.map(x=>'<span>'+x+'</span>').join('')+'</small>'+(view.metric==='rating'?'':'<span class="scx-bar" aria-hidden="true"><i style="width:'+pct+'%"></i></span>')+'</span>'
+    +'<span class="scx-val">'+(view.metric==='rating'?'<strong class="rating '+pxRC(row.value)+'">'+value+'</strong>':'<strong>'+value+'</strong>')+'<small>'+esc(under)+'</small></span></button>';
+}
+// Hazır listeler: tek dokunuşla sık aranan oyuncu tipleri. Yalnız süzgeçleri ayarlar; liste yine gerçek maç verisinden gelir.
+const SCOUT_LISTS=[['genc','star','Genç yetenekler','21 yaş ve altı, maç puanına göre',{metric:'rating',ageMax:21}],['gol','ball','Gol kralları','Bu sezonun en golcüleri',{metric:'goals'}],['asist','swap','Asist ustaları','En çok asist yapanlar',{metric:'assists'}],
+  ['firsat','tag','Uygun fiyatlı yıldızlar','Puanı yüksek, değeri en çok €10 mn',{metric:'rating',maxMarketValue:'10000000'}],['stoper','shield','Savunma duvarı','Stoperler, 90 dakikada kapma ve pas arası',{metric:'tacklesInterceptions',per:'p90',positions:['CB']}],['calim','pulse','Çalım ustaları','Kanatlar, 90 dakikada başarılı dripling',{metric:'dribbles',per:'p90',positions:['LW','RW']}],
+  ['kurucu','eye','Oyun kurucular','Orta saha, 90 dakikada kilit pas',{metric:'keypasses',per:'p90',positions:['DM','CM','AM']}],['kaleci','glove','Kale bekçileri','Kaleciler, kurtarış yüzdesine göre',{metric:'savePct',positions:['GK']}]];
+const SCOUT_TOP=['tur.1',...SCOUT_BIG5];
+const SCOUT_BASE={metric:'rating',per:'total',positions:[],ageMin:16,ageMax:40,minMarketValue:'all',maxMarketValue:'all',query:''};
+const SCOUT_VALUES=['all','100000','500000','1000000','5000000','10000000','25000000','50000000','100000000','all'];
+// Saha üzerinde mevki seçimi: hücum üstte, kaleci altta.
+const SCOUT_PITCH=[['LW','CF','RW'],['','SS',''],['LM','AM','RM'],['','CM',''],['LWB','DM','RWB'],['LB','CB','RB'],['','GK','']];
+const SCOUT_IC={ball:'<circle cx="12" cy="12" r="8.500"/><path d="m12 8.200 3.600 2.600-1.400 4.200H9.800l-1.400-4.200zM12 8.200V3.600M15.600 10.800l4.300-1.300M14.200 15l2.600 3.700M9.800 15l-2.600 3.700M8.400 10.800 4.100 9.500"/>',tag:'<path d="M4 12.500V5.500A1.500 1.500 0 0 1 5.500 4h7l7.500 7.500a1.500 1.500 0 0 1 0 2.100l-6.400 6.400a1.500 1.500 0 0 1-2.100 0z"/><circle cx="8.600" cy="8.600" r="1.300"/>',shield:'<path d="M12 3.500 5 6v5.500c0 4.500 3 7.500 7 9 4-1.500 7-4.500 7-9V6z"/>',eye:'<path d="M3 12s3.300-6 9-6 9 6 9 6-3.300 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.600"/>',glove:'<path d="M8 20.500h8.500v-6l1.800-3.300c.7-1.300-1-2.400-1.900-1.200l-1 1.400V5.700c0-1.500-2-1.500-2 0v3.800-5c0-1.500-2.100-1.500-2.100 0v5-3.800c0-1.500-2-1.500-2 0v4.800L8 12.600z"/>',sliders:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',star:'<path d="m12 4 2.500 5.100 5.600.8-4 4 .9 5.600-5-2.700-5 2.700.9-5.600-4-4 5.600-.8z"/>'};
+const scoutIcon=k=>SCOUT_IC[k]?'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+SCOUT_IC[k]+'</svg>':pgI(k);
+const scoutValueAt=(v,low)=>{const i=low?SCOUT_VALUES.indexOf(String(v)):SCOUT_VALUES.lastIndexOf(String(v));return i<0?(low?0:9):i};
+function scoutAgeText(view){const a=Number(view.ageMin)||16,b=Number(view.ageMax)||40;return a<=16&&b>=40?'':a<=16?b+' yaş ve altı':b>=40?a+' yaş ve üstü':a===b?a+' yaş':a+'–'+b+' yaş'}
+function scoutWorthText(view){const a=view.minMarketValue,b=view.maxMarketValue,t=v=>scoutMarketValueLabel(Number(v));return a==='all'&&b==='all'?'':a==='all'?'En çok '+t(b):b==='all'?'En az '+t(a):t(a)+' – '+t(b)}
+function scoutRange(key,min,max,a,b,names){const p=v=>(v-min)/(max-min)*100;return '<div class="scx-rng" style="--a:'+p(a)+'%;--b:'+p(b)+'%"><i></i><input type="range" min="'+min+'" max="'+max+'" step="1" value="'+a+'" data-scout-rng="'+key+'0" aria-label="'+names[0]+'"><input type="range" min="'+min+'" max="'+max+'" step="1" value="'+b+'" data-scout-rng="'+key+'1" aria-label="'+names[1]+'"></div>'}
+// Süzgeç panelleri: ekranın altından açılır, arkadaki liste seçim yapıldıkça güncellenir.
+function scoutPanelHTML(view,leagues,nameOf){
+  const k=view.panel;if(!k)return '';
+  const sel=view.leagueSel||[],pos=view.positions||[],num=n=>Number(n||0).toLocaleString('tr-TR'),same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x)),chip=(attr,label,on)=>'<button type="button" class="'+(on?'on':'')+'" '+attr+' aria-pressed="'+!!on+'">'+label+'</button>';
+  let title='',body='',reset='';
+  if(k==='list'){title='Hazır listeler';body='<p class="scx-none">5 büyük lig ve Süper Lig’in güncel sezonundan. Ligi sonra değiştirebilirsin.</p><div class="scx-pre">'+SCOUT_LISTS.map(l=>'<button type="button" data-scout-list="'+l[0]+'"><i>'+scoutIcon(l[1])+'</i><span><b>'+l[2]+'</b><small>'+l[3]+'</small></span></button>').join('')+'</div>'}
+  else if(k==='lg'){title='Ligler';reset=sel.length?'lg':'';const q=scoutNormText(view.leagueQuery),hit=leagues.filter(l=>!q||scoutNormText([l.name,l.country,l.code,lgDisplayName(l,leagues),trC(l.country||'')].join(' ')).includes(q)),shown=q?hit:hit.filter(l=>sel.includes(l.code)).concat(hit.filter(l=>!sel.includes(l.code)));
+    body='<div class="pg-chips">'+chip('data-scout-preset="all"','Tüm ligler',!sel.length)+chip('data-scout-preset="tur"','Süper Lig',same(sel,['tur.1']))+chip('data-scout-preset="big5"','5 büyük lig',same(sel,SCOUT_BIG5))+chip('data-scout-preset="top"','5 büyük lig + Süper Lig',same(sel,SCOUT_TOP))+'</div><label class="scx-search">'+pgI('find')+'<input type="search" data-scout-league-query placeholder="Lig veya ülke ara" aria-label="Lig veya ülke ara" value="'+esc(view.leagueQuery||'')+'" autocomplete="off"></label>'
+      +'<div class="sc-lglist">'+(shown.map(l=>{const on=sel.includes(l.code);return '<button type="button" class="sc-lg'+(on?' on':'')+'" data-scout-lg="'+esc(l.code)+'" aria-pressed="'+on+'">'+skLogo({...l,logo:''},l.name)+'<span><b>'+esc(l.name)+'</b><small>'+esc(l.country||'')+'</small></span><i>'+(on?pgI('check'):'')+'</i></button>'}).join('')||'<p class="scx-none">Eşleşen lig bulunamadı.</p>')+'</div>'}
+  else if(k==='season'){title='Sezon';const now=currentTeamSeason();body='<div class="scx-years">'+Array.from({length:Math.max(1,now-2021+1)},(_,i)=>now-i).map(y=>chip('data-scout-season="'+y+'"',scoutSeasonText(y)+(y===now?'<small>Güncel</small>':''),y===Number(view.season))).join('')+'</div>'}
+  else if(k==='pos'){title='Mevki';reset=pos.length?'pos':'';body='<div class="pg-chips">'+chip('data-scout-position-clear','Tümü',!pos.length)+SCOUT_POSITIONS.map(g=>chip('data-scout-posgroup="'+g[0]+'"',g[0],g[1].every(x=>pos.includes(x[0])))).join('')+'</div><div class="scx-pitch"><svg viewBox="0 0 100 130" preserveAspectRatio="none" aria-hidden="true"><path d="M1 1h98v128H1zM1 65h98M28 1v14h44V1M28 129v-14h44v14M40 1v5h20V1M40 129v-5h20v5" vector-effect="non-scaling-stroke"/><ellipse cx="50" cy="65" rx="13" ry="10" vector-effect="non-scaling-stroke"/></svg><div>'+SCOUT_PITCH.map(r=>r.map(c=>c?'<button type="button" class="'+(pos.includes(c)?'on':'')+'" data-scout-position="'+c+'" aria-pressed="'+pos.includes(c)+'">'+SCOUT_POS_LABEL[c]+'</button>':'<span></span>').join('')).join('')+'</div></div>'}
+  else if(k==='age'){title='Yaş';const a=Number(view.ageMin)||16,b=Number(view.ageMax)||40;reset=scoutAgeText(view)?'age':'';body='<p class="scx-now">'+(scoutAgeText(view)||'Bütün yaşlar')+'</p>'+scoutRange('age',16,40,a,b,['En düşük yaş','En yüksek yaş'])+'<div class="pg-chips">'+[['16-18','18 yaş ve altı'],['16-21','21 yaş ve altı'],['22-28','22–28 yaş'],['30-40','30 yaş ve üstü']].map(x=>chip('data-scout-age="'+x[0]+'"',x[1],x[0]===a+'-'+b)).join('')+'</div>'}
+  else if(k==='value'){title='Piyasa değeri';const a=scoutValueAt(view.minMarketValue,1),b=scoutValueAt(view.maxMarketValue);reset=scoutWorthText(view)?'value':'';body='<p class="scx-now">'+(scoutWorthText(view)||'Sınır yok')+'</p>'+scoutRange('val',0,9,a,b,['En düşük değer','En yüksek değer'])+'<div class="pg-chips">'+[['all-5000000','En çok €5 mn'],['5000000-25000000','€5 mn – €25 mn'],['50000000-all','En az €50 mn']].map(x=>chip('data-scout-worth="'+x[0]+'"',x[1],x[0]===view.minMarketValue+'-'+view.maxMarketValue)).join('')+'</div><p class="scx-none">Piyasa değeri, kimliği doğrulanmış oyuncularda bilinir.</p>'}
+  return '<div class="scx-sh" data-scx-close><section role="dialog" aria-modal="true" tabindex="-1" aria-label="'+title+'" data-panel="'+k+'"><div class="scx-shh"><b>'+title+'</b>'+(reset?'<button type="button" class="pg-link" data-scx-reset="'+reset+'">Temizle</button>':'')+'<button type="button" class="x" data-scx-close aria-label="Kapat">'+pgI('x')+'</button></div><div class="scx-shb">'+body+'</div>'
+    +(k==='list'||k==='season'?'':'<div class="scx-shf"><button type="button" class="pg-btn" data-scx-close>'+(view.loading?'Liste yenileniyor':view.error?'Kapat':num(view.total)+' oyuncuyu göster')+'</button></div>')+'</section></div>';
 }
 function renderScouting(){
   if(!cur||cur.kind!=='scout')return;
-  const view=cur,leagues=scoutLeagueRows(view),sel=Array.isArray(view.leagueSel)?view.leagueSel:[],metric=SCOUT_METRIC[view.metric]||SCOUT_METRIC.rating;
+  const view=cur,leagues=scoutLeagueRows(view),sel=Array.isArray(view.leagueSel)?view.leagueSel:[],metric=SCOUT_METRIC[view.metric]||SCOUT_METRIC.rating,positions=Array.isArray(view.positions)?view.positions:[],query=String(view.query||'').trim();
   $('#shTitle').textContent='Oyuncu Keşif Merkezi';
-  // Görev 11: Türkçe/aksanlı yazım farkı ("super lig" → "Süper Lig") ve ülke adıyla arama.
-  const leagueQuery=scoutNormText(view.leagueQuery);
-  const visibleLeagues=leagues.filter(item=>!leagueQuery||scoutNormText([item.name,item.country,item.code,lgDisplayName(item,leagues),trC(item.country||'')].join(' ')).includes(leagueQuery));
-  const years=Array.from({length:Math.max(1,currentTeamSeason()-2021+1)},(_,i)=>currentTeamSeason()-i),positions=Array.isArray(view.positions)?view.positions:[];
-  const minAge=Number(view.ageMin??16),maxAge=Number(view.ageMax??40),minValue=String(view.minMarketValue??'all'),maxValue=String(view.maxMarketValue??'all');
-  const metaOn=minAge>16||maxAge<40||minValue!=='all'||maxValue!=='all',filtered=metaOn||positions.length>0,query=String(view.query||'').trim();
-  const logoOf=item=>{const c=leagueSearchLogoSources(item);return c&&c[0]||''},nameOf=code=>{const l=leagues.find(x=>x.code===code);return l?lgDisplayName(l,leagues):code};
-  const same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x)),preset=(key,label,on)=>'<button type="button" class="scx-chip'+(on?' on':'')+'" data-scout-preset="'+key+'" aria-pressed="'+on+'">'+label+'</button>';
-  const picker='<div class="sc-lgbox"><div class="scx-quick">'+preset('all','Tüm ligler',!sel.length)+preset('tur','Süper Lig',same(sel,['tur.1']))+preset('big5','5 büyük lig',same(sel,SCOUT_BIG5))+'</div>'
-    +(sel.length?'<div class="sc-lgchosen">'+sel.map(c=>'<button type="button" data-scout-lg="'+esc(c)+'" aria-label="'+esc(nameOf(c))+' ligini çıkar">'+esc(nameOf(c))+' ✕</button>').join('')+'</div>':'')
-    +'<label class="data-lab-search"><span>⌕</span><input type="search" data-scout-league-query placeholder="Lig veya ülke ara" value="'+esc(view.leagueQuery||'')+'"></label>'
-    +'<div class="sc-lglist">'+(visibleLeagues.map(item=>{const on=sel.includes(item.code);return '<button type="button" class="sc-lg '+(on?'on':'')+'" data-scout-lg="'+esc(item.code)+'" aria-pressed="'+on+'">'+avatarT(logoOf(item),item.name)+'<span><b>'+esc(lgDisplayName(item,leagues))+'</b><small>'+esc(item.country||'')+'</small></span><i>'+(on?'✓':'')+'</i></button>'}).join('')||'<div class="empty">Eşleşen lig bulunamadı.</div>')+'</div></div>';
-  const cover=view.coverage||null,multi=sel.length!==1,rows=view.rows||[],top=rows.reduce((m,r)=>Math.max(m,Number(r.value)||0),0)||1;
-  const singleState=!multi&&view.leagueState&&view.leagueState.get(sel[0]);
-  const empty=view.error?'<b>'+esc(view.error)+'</b><small>Bağlantı gelince kendiliğinden yeniden denenir.</small><button type="button" class="scx-go" data-scout-refresh>Yeniden dene</button>'
-    :singleState&&singleState.state==='empty'?'<b>Bu sezonun maçları henüz oynanmadı</b><small>İlk maçlar bitince oyuncular burada listelenir.</small>'
-    :scoutBusy(cover)&&!view.pool?'<b>Oyuncular hazırlanıyor</b><small>Bu ligin verileri tamamlanınca liste kendiliğinden açılır.</small>'
-    :query?'<b>Aramanla eşleşen oyuncu yok</b><small>“'+esc(query)+'” için başka bir yazım dene ya da tüm ligleri seç.</small>'
-    :filtered?'<b>Bu süzgeçlere uyan oyuncu yok</b><small>Yaş ve piyasa değeri yalnız kimliği doğrulanmış oyuncularda bilinir.</small><button type="button" class="scx-go" data-scout-clear>Süzgeçleri temizle</button>'
-    :'<b>Bu ölçü seçili liglerde yayımlanmıyor</b><small>Başka bir istatistik ya da lig seç.</small>';
-  const skeleton='<div class="scx-sk" aria-label="Yükleniyor">'+'<span></span>'.repeat(6)+'</div>';
-  const ageOptions=(from,to,chosen)=>Array.from({length:to-from+1},(_,i)=>from+i).map(age=>'<option value="'+age+'" '+(age===chosen?'selected':'')+'>'+age+'</option>').join('');
-  const values=[['100000','€100 bin'],['500000','€500 bin'],['1000000','€1 mn'],['5000000','€5 mn'],['10000000','€10 mn'],['25000000','€25 mn'],['50000000','€50 mn'],['100000000','€100 mn']],valueOptions=(chosen,none)=>[['all',none],...values].map(v=>'<option value="'+v[0]+'" '+(v[0]===chosen?'selected':'')+'>'+v[1]+'</option>').join('');
-  const group=SCOUT_GROUPS.find(g=>g[0]===view.group)||SCOUT_GROUPS[0],num=n=>Number(n||0).toLocaleString('tr-TR');
+  const nameOf=code=>{const l=leagues.find(x=>x.code===code);return l?lgDisplayName(l,leagues):code},num=n=>Number(n||0).toLocaleString('tr-TR'),age=scoutAgeText(view),worth=scoutWorthText(view),filtered=!!(age||worth||positions.length),big5=sel.length===SCOUT_BIG5.length&&SCOUT_BIG5.every(x=>sel.includes(x)),top6=sel.length===SCOUT_TOP.length&&SCOUT_TOP.every(x=>sel.includes(x));
+  const cover=view.coverage||null,multi=sel.length!==1,rows=view.rows||[],top=rows.reduce((m,r)=>Math.max(m,Number(r.value)||0),0)||1,single=!multi&&view.leagueState&&view.leagueState.get(sel[0]),one=sel.length===1&&leagues.find(l=>l.code===sel[0]);
+  const empty=view.error?dsEmpty(esc(view.error),'Bağlantı gelince kendiliğinden yeniden denenir.','<button type="button" class="pg-btn sm" data-scout-refresh>Yeniden dene</button>')
+    :single&&single.state==='empty'?dsEmpty('Bu sezonun maçları henüz oynanmadı','İlk maçlar bitince oyuncular burada listelenir.')
+    :scoutBusy(cover)&&!view.pool?dsEmpty('Oyuncular hazırlanıyor','Bu ligin verileri tamamlanınca liste kendiliğinden açılır.')
+    :query?dsEmpty('Aramanla eşleşen oyuncu yok','“'+esc(query)+'” için başka bir yazım dene ya da tüm ligleri seç.',sel.length?'<button type="button" class="pg-btn sm ghost" data-scout-preset="all">Tüm liglerde ara</button>':'')
+    :filtered?dsEmpty('Bu süzgeçlere uyan oyuncu yok','Yaş ve piyasa değeri yalnız kimliği doğrulanmış oyuncularda bilinir.','<button type="button" class="pg-btn sm" data-scout-clear>Süzgeçleri temizle</button>')
+    :dsEmpty('Bu ölçü seçili liglerde yayımlanmıyor','Başka bir istatistik ya da lig seç.');
+  const group=SCOUT_GROUPS.find(g=>g[0]===view.group)||SCOUT_GROUPS[0],p90=view.per==='p90'&&metric.type===0;
+  const f=(k,label,on,ico)=>'<button type="button" class="scx-f'+(on?' on':'')+'" data-scx-open="'+k+'" aria-haspopup="dialog">'+(ico||'')+'<span>'+label+'</span></button>';
   // Görev 11 kök neden: DOM yerinde güncellenir; arama kutusu aynı öğe kalır, telefonda klavye kapanmaz.
-  skPatchHTML($('#shBody'),'<div class="scx">'
-    +'<header class="scx-hero"><span class="scx-kick">Keşif Merkezi</span><h2>Bir sonraki yıldızı bul</h2><p>77 ligin gerçek maç istatistikleri tek listede.</p>'
-      +'<div class="scx-stats"><span><b>'+(sel.length||77)+'</b><small>lig</small></span><span><b>'+(cover?num(cover.stored):'–')+'</b><small>maç</small></span><span><b>'+(cover?num(view.total):'–')+'</b><small>oyuncu</small></span></div></header>'
-    +'<label class="scx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" data-scout-query placeholder="Oyuncu ara" aria-label="Oyuncu ara" value="'+esc(view.query||'')+'" autocomplete="off"></label>'
-    +'<section class="scx-panel">'
-      +'<div class="scx-row2"><label class="scx-sel"><span>Sezon</span><select data-scout-filter="season">'+years.map(year=>'<option value="'+year+'" '+(year===Number(view.season)?'selected':'')+'>'+scoutSeasonText(year)+'</option>').join('')+'</select></label>'
-        +'<div class="scx-sel"><span>Gösterim</span><div class="scx-seg" role="group" aria-label="Gösterim"><button type="button" data-scout-per="total" class="'+(view.per!=='p90'||metric.type!==0?'on':'')+'" aria-pressed="'+(view.per!=='p90'||metric.type!==0)+'">'+(metric.type===1?'Ortalama':'Toplam')+'</button><button type="button" data-scout-per="p90" class="'+(view.per==='p90'&&metric.type===0?'on':'')+'" aria-pressed="'+(view.per==='p90'&&metric.type===0)+'"'+(metric.type===0?'':' disabled')+'>90 dk başına</button></div></div></div>'
-      +'<details class="scx-dd" data-scx-dd="lg"'+(view.ddlg?' open':'')+'><summary><span>Ligler</span><em>'+(!sel.length?'Tüm ligler':sel.length===1?esc(nameOf(sel[0])):same(sel,SCOUT_BIG5)?'5 büyük lig':sel.length+' lig')+'</em></summary>'+picker+'</details>'
-      +'<details class="scx-dd" data-scx-dd="pos"'+(view.ddpos?' open':'')+'><summary><span>Mevki</span><em>'+(positions.length?positions.map(c=>esc(SCOUT_POS_LABEL[c]||c)).slice(0,2).join(', ')+(positions.length>2?' +'+(positions.length-2):''):'Tüm mevkiler')+'</em></summary><div class="scx-pos" data-scout-filter="position"><div class="scx-poshead"><small>Birden fazla seçebilirsin</small><button type="button" class="scx-clear'+(!positions.length?' on':'')+'" data-scout-position-clear aria-pressed="'+(!positions.length)+'">Tümü</button></div>'
-        +SCOUT_POSITIONS.map(g=>'<div class="scx-pg"><small>'+g[0]+'</small><div>'+g[1].map(([code,label])=>'<button type="button" class="scx-pc'+(positions.includes(code)?' on':'')+'" data-scout-position="'+code+'" aria-pressed="'+positions.includes(code)+'">'+label+'</button>').join('')+'</div></div>').join('')+'</div></details>'
-      +'<details class="scx-dd" data-scx-dd="meta"'+(view.ddmeta?' open':'')+'><summary><span>Yaş ve piyasa değeri</span><em>'+(metaOn?[minAge>16||maxAge<40?minAge+'–'+maxAge+' yaş':'',minValue!=='all'||maxValue!=='all'?'değer sınırlı':''].filter(Boolean).join(', '):'Sınır yok')+'</em></summary><div class="scx-grid">'
-        +'<label class="scx-sel"><span>En düşük yaş</span><select data-scout-filter="ageMin">'+ageOptions(16,35,minAge)+'</select></label>'
-        +'<label class="scx-sel"><span>En yüksek yaş</span><select data-scout-filter="ageMax">'+ageOptions(18,40,maxAge)+'</select></label>'
-        +'<label class="scx-sel"><span>En düşük değer</span><select data-scout-filter="minMarketValue">'+valueOptions(minValue,'Alt sınır yok')+'</select></label>'
-        +'<label class="scx-sel"><span>En yüksek değer</span><select data-scout-filter="maxMarketValue">'+valueOptions(maxValue,'Üst sınır yok')+'</select></label>'
-      +'</div></details>'
-    +'</section>'
-    +'<div class="scx-cats" role="group" aria-label="İstatistik grubu">'+SCOUT_GROUPS.map(g=>'<button type="button" class="'+(g===group?'on':'')+'" data-scout-group="'+g[0]+'" aria-pressed="'+(g===group)+'">'+g[1]+'</button>').join('')+'</div>'
-    +'<div class="scx-metrics" role="group" aria-label="Sıralama ölçüsü">'+group[2].map(item=>'<button type="button" class="scx-chip'+(item[0]===view.metric?' on':'')+'" data-scout-metric-chip="'+item[0]+'" aria-pressed="'+(item[0]===view.metric)+'">'+item[1]+'</button>').join('')+'</div>'
-    +scoutNoticeHTML(view)
-    +'<section class="scx-res"><div class="scx-reshead"><div><b>'+esc(metric.label)+'</b><small>'+scoutSeasonText(view.season)+(cover?' · '+num(view.total)+' oyuncu':'')+(query?' · “'+esc(query)+'”':'')+'</small></div>'+(view.loading&&rows.length?'<span class="scx-live">Yenileniyor</span>':'')+'</div>'
-      +(sel.length>1&&view.leagueState?'<div class="scx-note scx-lgsplit">'+sel.map(c=>esc(nameOf(c))+': <b>'+num((view.leagueState.get(c)||{}).players)+'</b>').join(' · ')+' oyuncu</div>':'')
-      +'<div class="scx-list'+(view.stale?' wait':'')+'">'+(rows.length?rows.map((row,i)=>scoutRowHTML(view,row,i,top,multi)).join(''):view.loading?skeleton:'<div class="scx-empty">'+empty+'</div>')+'</div>'
-      +(rows.length&&rows.length<view.total?'<button type="button" class="scx-more" data-scout-show-more'+(view.moreLoading?' disabled':'')+'>'+(view.moreLoading?'Yükleniyor…':Math.min(SCOUT_PAGE,view.total-rows.length)+' oyuncu daha göster')+'</button>':'')
-    +'</section>'
-    +(rows.length?'<p class="scx-foot">'+(view.metric==='rating'?'Kaynağın resmî maç puanı yoksa SkorHane puanı kullanılır; en az maçların %30’unda oynayanlar listelenir. ':metric.type===1&&view.metric!=='topSpeed'||view.per==='p90'&&metric.type===0?'En çok oynayan oyuncunun süresinin en az %30’u kadar oynayanlar listelenir. ':'')+'Yaş ve piyasa değeri kimliği doğrulanmış oyuncularda gösterilir. Kaynak: PitchAPI, Transfermarkt.</p>':'')
-    +'</div>');
+  skPatchHTML($('#shBody'),'<div class="ds pg scx" data-pg="scout">'
+    +'<label class="scx-search">'+pgI('find')+'<input type="search" data-scout-query placeholder="Oyuncu ara" aria-label="Oyuncu ara" value="'+esc(view.query||'')+'" autocomplete="off"></label>'
+    +'<div class="scx-fs" role="group" aria-label="Süzgeçler">'+f('list','Hazır listeler',false,scoutIcon('star'))+f('lg',!sel.length?'Tüm ligler':one?esc(nameOf(sel[0])):big5?'5 büyük lig':top6?'5 büyük lig + Süper Lig':sel.length+' lig',!one,one?skLogo({...one,logo:''},one.name):'')+f('season',scoutSeasonText(view.season),Number(view.season)!==currentTeamSeason())
+      +f('pos',positions.length?esc(SCOUT_POS_LABEL[positions[0]]||positions[0])+(positions.length>1?' +'+(positions.length-1):''):'Mevki',positions.length)+f('age',age||'Yaş',!!age)+f('value',worth||'Piyasa değeri',!!worth)+(filtered?'<button type="button" class="scx-f clr" data-scout-clear>Temizle</button>':'')+'</div>'
+    +'<div class="scx-top" data-sw><div class="stabs scx-tabs" role="tablist" aria-label="İstatistik grubu">'+SCOUT_GROUPS.map(g=>'<div role="tab" tabindex="0" class="'+(g===group?'on':'')+'" data-scout-group="'+g[0]+'" aria-selected="'+(g===group)+'">'+g[1]+'</div>').join('')+'</div>'
+      +'<div class="pg-chips scx-metrics" role="group" aria-label="Sıralama ölçüsü">'+group[2].map(m=>'<button type="button" class="'+(m[0]===view.metric?'on':'')+'" data-scout-metric-chip="'+m[0]+'" aria-pressed="'+(m[0]===view.metric)+'">'+m[1]+'</button>').join('')+'</div></div>'
+    +'<div class="scx-body">'+scoutNoticeHTML(view)
+      +'<div class="scx-rh"><div><b>'+esc(metric.label)+'</b><small>'+(view.loading&&rows.length?'Yenileniyor':cover?num(view.total)+' oyuncu'+(cover.stored?' · '+num(cover.stored)+' maç':''):scoutSeasonText(view.season)+' sezonu')+'</small></div>'
+        +(metric.type===0?'<div class="ds-seg" role="group" aria-label="Gösterim"><button type="button" data-scout-per="total" class="'+(p90?'':'on')+'" aria-pressed="'+!p90+'">Toplam</button><button type="button" data-scout-per="p90" class="'+(p90?'on':'')+'" aria-pressed="'+p90+'">90 dakikada</button></div>':'')+'</div>'
+      +(sel.length>1&&!top6&&view.leagueState?'<p class="scx-lgsplit">'+sel.map(c=>'<span>'+esc(nameOf(c))+'</span> <b>'+num((view.leagueState.get(c)||{}).players)+'</b>').join(' · ')+'</p>':'')
+      +'<div class="scx-list'+(view.stale?' wait':'')+'">'+(rows.length?rows.map((row,i)=>scoutRowHTML(view,row,i,top,multi)).join(''):view.loading?'<div class="scx-sk" role="status" aria-label="Yükleniyor">'+'<span></span>'.repeat(7)+'</div>':empty)+'</div>'
+      +(rows.length&&rows.length<view.total?'<button type="button" class="pg-btn ghost scx-more" data-scout-show-more'+(view.moreLoading?' disabled':'')+'>'+(view.moreLoading?'Yükleniyor…':Math.min(SCOUT_PAGE,view.total-rows.length)+' oyuncu daha göster')+'</button>':'')
+      +(rows.length?'<p class="ds-src">'+(view.metric==='rating'?'Kaynağın resmî maç puanı yoksa SkorHane puanı kullanılır; en az maçların %30’unda oynayanlar listelenir. ':metric.type===1&&view.metric!=='topSpeed'||p90?'En çok oynayan oyuncunun süresinin en az %30’u kadar oynayanlar listelenir. ':'')+'Yaş ve piyasa değeri, kimliği doğrulanmış oyuncularda gösterilir. Kaynak: PitchAPI, Transfermarkt.</p>':'')
+    +'</div>'+scoutPanelHTML(view,leagues,nameOf)+'</div>');
+  const on=!!view.panel;document.body.classList.toggle('scx-open',on);
+}
+function scoutPanel(k){
+  if(!cur||cur.kind!=='scout')return false;const was=cur.panel||'';if(was===k)return false;cur.panel=k;cur.leagueQuery='';renderScouting();
+  try{const t=document.querySelector(k?'.scx-sh>section':'[data-scx-open="'+was+'"]');if(t)t.focus({preventScroll:true})}catch(_){}
+  return true;
+}
+// Menü açılınca varsayılan liste arkada hazırlanır: ekran ilk açılışta da beklemeden dolar. Cihazda saklı liste varsa istek atılmaz.
+let SCOUT_WARM=0;
+async function scoutWarm(){
+  if(SCOUT_WARM||cur&&cur.kind==='scout')return;SCOUT_WARM=1;
+  try{const path=scoutPath({leagueSel:['tur.1'],season:currentTeamSeason(),...SCOUT_BASE},0);if(await scoutSnapshotGet(path))return;const d=await api(path,20000);if(d&&Array.isArray(d.rows)&&d.coverage&&!scoutBusy(d.coverage))scoutSnapshotPut(path,d)}catch(_){SCOUT_WARM=0}
 }
 
 /* LS-BEGIN ---------- Madde 9 (23 Ara): lig İstatistikler ve En İyi Oyuncular ----------
@@ -12131,7 +12158,7 @@ let scoutApplyTimer=null,scoutLeagueSearchTimer=null;
 function scoutChanged(view,ms){
   if(!view||view!==cur||view.kind!=='scout')return;
   clearTimeout(scoutApplyTimer);view.loading=true;view.error='';view.stale=(view.rows||[]).length>0;
-  const list=document.querySelector('.sc-lglist'),at=list?list.scrollTop:0;renderScouting();const again=document.querySelector('.sc-lglist');if(again)again.scrollTop=at;
+  renderScouting();
   scoutApplyTimer=setTimeout(()=>{if(cur===view)loadScouting(view)},ms==null?350:ms);
 }
 document.addEventListener('input',e=>{
@@ -12144,18 +12171,14 @@ document.addEventListener('input',e=>{
     return;
   }
   if(e.target.matches('[data-scout-query]')&&cur&&cur.kind==='scout'){cur.query=e.target.value||'';scoutChanged(cur,450)}
+  if(e.target.matches('[data-scout-rng]')&&cur&&cur.kind==='scout'){
+    // İki tutamaç birbirini geçemez; ekran her harekette, sorgu bırakınca güncellenir.
+    const k=e.target.dataset.scoutRng,low=k.endsWith('0'),age=k.startsWith('age');let v=Number(e.target.value);const a=age?Number(cur.ageMin):scoutValueAt(cur.minMarketValue,1),b=age?Number(cur.ageMax):scoutValueAt(cur.maxMarketValue);
+    v=low?Math.min(v,b-(age?0:1)):Math.max(v,a+(age?0:1));if(Number(e.target.value)!==v)e.target.value=v;
+    if(age)cur[low?'ageMin':'ageMax']=v;else cur[low?'minMarketValue':'maxMarketValue']=SCOUT_VALUES[v];scoutChanged(cur,450);
+  }
 });
 document.addEventListener('change',e=>{
-  const scoutFilter=e.target.closest('[data-scout-filter]');
-  if(scoutFilter&&cur&&cur.kind==='scout'){
-    const key=scoutFilter.dataset.scoutFilter,value=scoutFilter.value;
-    if(key==='season'){cur.season=Number(value);cur.leagueState=null;cur.coverage=null;scoutChanged(cur,0);return;}
-    if(key==='ageMin'){cur.ageMin=Number(value);if(cur.ageMin>Number(cur.ageMax||40))cur.ageMax=cur.ageMin;}
-    else if(key==='ageMax'){cur.ageMax=Number(value);if(cur.ageMax<Number(cur.ageMin||16))cur.ageMin=cur.ageMax;}
-    else if(key==='minMarketValue'){cur.minMarketValue=value;if(value!=='all'&&cur.maxMarketValue!=='all'&&Number(cur.maxMarketValue)<Number(value))cur.maxMarketValue='all';}
-    else if(key==='maxMarketValue'){cur.maxMarketValue=value;if(value!=='all'&&cur.minMarketValue!=='all'&&Number(cur.minMarketValue)>Number(value))cur.minMarketValue='all';}
-    scoutChanged(cur,0);return;
-  }
   if(e.target.matches('[data-heat-player]')&&cur&&cur.kind==='match'){cur.heatPlayerId=e.target.value||'';renderMatch();return}
   const sel=e.target.closest('#teamSeason');
   if(sel&&cur&&cur.kind==='team'){changeTeamSeason(Number(sel.value));return}
@@ -12340,9 +12363,17 @@ document.addEventListener('click',e=>{
   if(cur&&cur.kind==='scout'){
     const chip=e.target.closest('[data-scout-metric-chip]');
     if(chip){if(cur.metric!==chip.dataset.scoutMetricChip){cur.metric=chip.dataset.scoutMetricChip;cur.group=(SCOUT_METRIC[cur.metric]||{}).group||cur.group;cur.rows=[];scoutChanged(cur,0)}return}
-    const tab=e.target.closest('[data-scout-group]');if(tab){cur.group=tab.dataset.scoutGroup;renderScouting();const line=document.querySelector('.scx-metrics');if(line)line.scrollLeft=0;return}
+    const tab=e.target.closest('[data-scout-group]');if(tab){const g=SCOUT_GROUPS.find(x=>x[0]===tab.dataset.scoutGroup);if(g&&g[0]!==cur.group){cur.group=g[0];cur.metric=g[2][0][0];cur.rows=[];scoutChanged(cur,0);const line=document.querySelector('.scx-metrics');if(line)line.scrollLeft=0}return}
+    const open=e.target.closest('[data-scx-open]');if(open){scoutPanel(open.dataset.scxOpen);return}
+    const shut=e.target.closest('[data-scx-close]');if(shut&&(shut.tagName==='BUTTON'||e.target===shut)){scoutPanel('');return}
+    const ready=e.target.closest('[data-scout-list]');if(ready){const l=SCOUT_LISTS.find(x=>x[0]===ready.dataset.scoutList);if(l){Object.assign(cur,SCOUT_BASE,{positions:[],leagueSel:SCOUT_TOP.slice(),season:currentTeamSeason(),rows:[],leagueState:null,coverage:null},l[4],{panel:''});cur.group=(SCOUT_METRIC[cur.metric]||{}).group||'genel';scoutChanged(cur,0);try{$('#sheet').scrollTop=0}catch(_){}}return}
+    const year=e.target.closest('[data-scout-season]');if(year){const y=Number(year.dataset.scoutSeason);cur.panel='';if(y!==Number(cur.season)){Object.assign(cur,{season:y,leagueState:null,coverage:null,rows:[]});scoutChanged(cur,0)}else renderScouting();return}
+    const pg=e.target.closest('[data-scout-posgroup]');if(pg){const codes=SCOUT_POSITIONS.find(g=>g[0]===pg.dataset.scoutPosgroup)[1].map(x=>x[0]),had=cur.positions||[];cur.positions=codes.every(c=>had.includes(c))?had.filter(c=>!codes.includes(c)):[...new Set([...had,...codes])];scoutChanged(cur);return}
+    const ages=e.target.closest('[data-scout-age]');if(ages){const [a,b]=ages.dataset.scoutAge.split('-').map(Number),same=a===Number(cur.ageMin)&&b===Number(cur.ageMax);cur.ageMin=same?16:a;cur.ageMax=same?40:b;scoutChanged(cur,0);return}
+    const worth=e.target.closest('[data-scout-worth]');if(worth){const [a,b]=worth.dataset.scoutWorth.split('-'),same=a===cur.minMarketValue&&b===cur.maxMarketValue;cur.minMarketValue=same?'all':a;cur.maxMarketValue=same?'all':b;scoutChanged(cur,0);return}
+    const reset=e.target.closest('[data-scx-reset]');if(reset){const k=reset.dataset.scxReset;if(k==='lg')cur.leagueSel=[];else if(k==='pos')cur.positions=[];else if(k==='age')Object.assign(cur,{ageMin:16,ageMax:40});else Object.assign(cur,{minMarketValue:'all',maxMarketValue:'all'});scoutChanged(cur,0);return}
     const per=e.target.closest('[data-scout-per]');if(per){if(cur.per!==per.dataset.scoutPer){cur.per=per.dataset.scoutPer;cur.rows=[];scoutChanged(cur,0)}return}
-    const quick=e.target.closest('[data-scout-preset]');if(quick){const k=quick.dataset.scoutPreset;cur.leagueSel=k==='all'?[]:k==='big5'?SCOUT_BIG5.slice():['tur.1'];cur.leagueQuery='';scoutChanged(cur,0);return}
+    const quick=e.target.closest('[data-scout-preset]');if(quick){const k=quick.dataset.scoutPreset;cur.leagueSel=k==='all'?[]:k==='big5'?SCOUT_BIG5.slice():k==='top'?SCOUT_TOP.slice():['tur.1'];cur.leagueQuery='';scoutChanged(cur,0);return}
     if(e.target.closest('[data-scout-show-more]')){loadScouting(cur,{more:true});renderScouting();return}
     if(e.target.closest('[data-scout-refresh]')){cur.fails=0;loadScouting(cur);return}
     if(e.target.closest('[data-scout-clear]')){Object.assign(cur,{ageMin:16,ageMax:40,positions:[],minMarketValue:'all',maxMarketValue:'all'});scoutChanged(cur,0);return}
@@ -14548,6 +14579,7 @@ body.light #skGames .sg-b.main{color:#fff;background:#0b8a48}
 #skGames .sg-big{font-size:25px;font-weight:780;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}#skGames .sg-big i{font-style:normal;color:var(--pro-muted-2);margin:0 5px;font-weight:500}
 #skGames .sg-pips{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:4px}#skGames .sg-pips>div{display:flex;gap:4px;min-width:0}#skGames .sg-pips>.r{flex-direction:row-reverse}
 #skGames .sg-pips i{flex:1;max-width:18px;height:5px;border-radius:3px;background:var(--pro-surface-3)}#skGames .sg-pips i.y{background:var(--ds-win,var(--pro-brand))}#skGames .sg-pips i.n{background:var(--ds-loss,var(--pro-live));opacity:.75}#skGames .sg-pips i.now{background:var(--pro-muted)}#skGames .sg-pips i.e{background:var(--ds-draw,var(--pro-muted-2))}
+#skGames .sg-foot{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:2px}#skGames .sg-foot small{display:block;font-size:12px;color:var(--pro-text-2,var(--pro-text));margin-bottom:4px;font-variant-numeric:tabular-nums}#skGames .sg-foot .r{text-align:right}#skGames .sg-foot span{display:flex;height:4px;border-radius:2px;background:var(--pro-surface-3);overflow:hidden}#skGames .sg-foot .r span{justify-content:flex-end}#skGames .sg-foot i{height:100%;border-radius:2px;background:var(--pro-muted);transition:width .3s}#skGames .sg-foot>div:first-child i{background:var(--pro-brand)}
 #skGames .sg-track{display:flex;align-items:center;gap:10px;padding:0 4px}#skGames .sg-track small{font-size:12px;color:var(--pro-muted);white-space:nowrap;font-variant-numeric:tabular-nums}#skGames .sg-track span{flex:1;height:4px;border-radius:2px;background:var(--pro-surface-3);overflow:hidden}#skGames .sg-track i{display:block;height:100%;border-radius:2px;background:var(--pro-brand);transition:width .3s}
 /* oyuncu tanıtımı */
 #skGames .sg-star{background:var(--pro-surface);border:1px solid var(--pro-line);border-radius:16px;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0 14px;padding:16px 16px 0}
@@ -14694,8 +14726,9 @@ const unit=(k,v)=>'<div><small>'+k+'</small><b>'+v+'</b></div>';
 const star=p=>'<div class="sg-star">'+face(p[0],'big')+'<div class="sg-star-t"><h2 translate="no">'+esc(p[0])+'</h2><p>'+where(p[0])+land(p[0])+'</p></div><div class="sg-3">'+unit('Mevki',POSN[p[1]])+unit('Güç',p[2])+unit('Değer',fmt(p[3]))+'</div></div>';
 // Üst skor çubuğu: kullanıcı hep solda. mid = ortadaki yazı, sub = ad altındaki yazı, dots = tur sonuçları.
 function board(S,me,N,o){o=o||{};const ord=[me,1-me],H=S.h||[],side=(t,k)=>'<div class="sg-s'+(k?' r':'')+(o.turn===t?' on':'')+'"><span class="sg-f who'+(k?'':' me')+'"><i translate="no">'+(G&&G.mode==='ai'&&t===1?IC.bot:esc(ini(N[t])))+'</i></span><div><b>'+(G&&G.mode==='ai'?(t===0?(N[0]==='Sen'?'Sen':'<span translate="no">'+esc(N[0])+'</span>'):'Yapay zekâ'):'<span translate="no">'+esc(N[t])+'</span>')+'</b>'+(o.sub?'<small>'+o.sub(t)+'</small>':'')+'</div></div>';
+ const foot=o.foot?'<div class="sg-foot">'+ord.map((t,k)=>{const f=o.foot(t);return '<div'+(k?' class="r"':'')+'><small>'+f[0]+'</small><span><i style="width:'+Math.round(Math.max(0,Math.min(1,f[1]))*100)+'%"></i></span></div>'}).join('')+'</div>':'';
  const pips=o.pips?'<div class="sg-pips">'+ord.map((t,k)=>'<div'+(k?' class="r"':'')+'>'+o.pips(t,H).map(x=>'<i class="'+x+'"></i>').join('')+'</div>').join('')+'</div>':'';
- return '<div class="sg-vs">'+side(ord[0],0)+'<div class="sg-mid">'+(o.mid!=null?o.mid:'<b class="sg-big" translate="no">'+S.sc[ord[0]]+'<i>–</i>'+S.sc[ord[1]]+'</b>')+(o.cap?'<small>'+o.cap+'</small>':'')+'</div>'+side(ord[1],1)+pips+'</div>'}
+ return '<div class="sg-vs">'+side(ord[0],0)+'<div class="sg-mid">'+(o.mid!=null?o.mid:'<b class="sg-big" translate="no">'+S.sc[ord[0]]+'<i>–</i>'+S.sc[ord[1]]+'</b>')+(o.cap?'<small>'+o.cap+'</small>':'')+'</div>'+side(ord[1],1)+pips+foot+'</div>'}
 const track=(i,n,t)=>'<div class="sg-track" role="progressbar" aria-valuemin="0" aria-valuemax="'+n+'" aria-valuenow="'+(i+1)+'"><small>'+t+' '+Math.min(n,i+1)+'/'+n+'</small><span><i style="width:'+Math.round(Math.min(n,i+1)/n*100)+'%"></i></span></div>';
 const roundPips=(n,S,tie)=>(t,H)=>Array.from({length:n},(_,k)=>H[k]?(H[k][t]>0?'y':tie&&!(H[k][1-t]>0)?'e':'n'):k===S.i&&S.phase==='pick'?'now':'');
 // Yapay zekâ seçimini yaparken yalnız önceki turlardaki seçimlerini bilir; bu turdakine bakmaz.
@@ -14746,7 +14779,7 @@ const G_AUCTION={id:'auction',title:'Açık Artırma',desc:'Sırayla teklif ver,
  bot(S){if(S.phase!=='bid'||S.turn!==1)return null;const lot=S.lots[S.i],r=rng(S.seed+S.i*31+S.bid),st=step(S),full=S.sq[1].length>=5?.35:1,max=Math.min(S.bud[1],Math.round(lot[3]*([.5,.7,.85][LV]+r()*[.4,.5,.4][LV])*full));
   if(S.bid+st[0]<=max)return{t:'raise',v:max-S.bid>st[2]*1.6?st[1]:st[0]};return{t:'pass'}},
  view(S,me,N){if(S.phase==='match')return matchView(S,me,N);const lot=S.lots[S.i],mine=S.turn===me,st=step(S),lg=/^(.*) → ([01])$/.exec(S.log||''),un=/^(.*) satılmadı$/.exec(S.log||'');
-  return board(S,me,N,{mid:'<small>Son teklif</small><b class="sg-big" translate="no">'+(S.bid?fmt(S.bid):'–')+'</b>',cap:S.lead>=0?(S.lead===me?'Senin':'Rakibin'):'Henüz yok',sub:t=>'Bütçe '+fmt(S.bud[t]),turn:S.turn})
+  return board(S,me,N,{mid:'<small>Son teklif</small><b class="sg-big" translate="no">'+(S.bid?fmt(S.bid):'–')+'</b>',cap:S.lead>=0?(S.lead===me?'Senin':'Rakibin'):'Henüz yok',foot:t=>['Bütçe '+fmt(S.bud[t]),S.bud[t]/budget(S.lots,.45)],turn:S.turn})
   +track(S.i,S.lots.length,'Oyuncu')+(lg||un?'<p class="sg-log" role="status"><b translate="no">'+esc((lg||un)[1])+'</b> '+(un?'satılmadı':lg[2]==me?'senin kadronda':'rakibin kadrosunda')+'</p>':'')+star(lot)
   +(mine?'<div class="sg-act n3">'+st.map(v=>act({t:'raise',v},'+'+v+' M€','',S.bid+v>S.bud[me]?' disabled':'')).join('')+'</div><div class="sg-act">'+act({t:'pass'},S.lead>=0?'Pas geç, rakip alsın':'Pas geç','ghost')+'</div>'+(S.bid+st[0]>S.bud[me]?'<p class="sg-err">Bütçen bu oyuncuya yetmiyor; pas geçebilirsin.</p>':''):wait(G&&G.mode==='ai'?'Yapay zekâ düşünüyor':'Rakibin sırası'))+squads(S,N,me)}};
 const G_SEALED={id:'sealed',title:'Transfer Kapışması',desc:'Gizli teklifler aynı anda açılır, yüksek veren alır.',
@@ -14757,7 +14790,7 @@ const G_SEALED={id:'sealed',title:'Transfer Kapışması',desc:'Gizli teklifler 
   return S},
  bot(S){if(S.phase==='bid'&&S.pk[1]==null){const lot=S.lots[S.i],r=rng(S.seed+S.i*7);return{t:'bid',v:Math.min(S.bud[1],Math.round(lot[3]*([.3,.45,.6][LV]+r()*[.5,.6,.55][LV])))}}return null},
  view(S,me,N){if(S.phase==='match')return matchView(S,me,N);const lot=S.lots[S.i],L=S.last,max=S.bud[me],def=Math.min(max,Math.round(lot[3]*.8));
-  return board(S,me,N,{mid:L?'<b class="sg-big" translate="no">'+L.b[me]+'<i>–</i>'+L.b[1-me]+'</b>':'<b class="sg-big" translate="no">?<i>–</i>?</b>',cap:L?'Teklifler (M€)':'Gizli teklif',sub:t=>'Bütçe '+fmt(S.bud[t])})+track(S.i,S.lots.length,'Oyuncu')+star(lot)
+  return board(S,me,N,{mid:L?'<b class="sg-big" translate="no">'+L.b[me]+'<i>–</i>'+L.b[1-me]+'</b>':'<b class="sg-big" translate="no">?<i>–</i>?</b>',cap:L?'Teklifler (M€)':'Gizli teklif',foot:t=>['Bütçe '+fmt(S.bud[t]),S.bud[t]/budget(S.lots,.5)]})+track(S.i,S.lots.length,'Oyuncu')+star(lot)
   +(S.phase==='bid'?(S.pk[me]==null?'<div class="sg-bidbox"><label for="sgBid">Teklifin (M€)</label><div><button type="button" class="sg-b" data-g="less" aria-label="Azalt">–</button><input id="sgBid" type="number" min="0" max="'+max+'" value="'+def+'" inputmode="numeric" aria-label="Gizli teklif (M€)"><button type="button" class="sg-b" data-g="more" aria-label="Artır">+</button></div><p class="sg-err" id="sgBidErr" role="alert"></p></div><div class="sg-act"><button type="button" class="sg-b main" data-bid="1">Gizli teklif ver</button></div>':wait('Teklifin gizlendi, rakip bekleniyor'))
    :said(L.w<0?'Kimse almadı':L.w===me?'Oyuncu senin!':'Rakip daha yüksek verdi',L.w<0?'İki teklif de sıfırdı.':L.b[0]===L.b[1]?'Teklifler eşitti, kura çekildi.':'',L.w===me?'good':L.w<0?'':'bad')+nextBtn(S))+squads(S,N,me)}};
 
@@ -14848,7 +14881,7 @@ const G_DRAFT={id:'draft',title:'Kadro Draftı',desc:'Kaleciden forvete sırayla
  act(S,me,a){if(S.phase==='lineup'){if(a.t==='go'){simMatch(S)}return S}if(S.phase!=='pick'||a.t!=='take')return S;const first=S.slot%2,picker=S.step===0?first:1-first;if(picker!==me)return S;const pl=S.cand[a.k];if(!pl)return S;S.sq[me].push(pl);S.used.push(pl[0]);S.cand.splice(a.k,1);
   if(S.step===0)S.step=1;else{S.step=0;S.slot++;if(S.slot>=DRAFT_POS.length){S.phase='lineup';S.cand=[]}else S.cand=draftCands(S)}return S},
  bot(S){if(S.phase!=='pick')return null;const first=S.slot%2,picker=S.step===0?first:1-first;if(picker!==1)return null;const r=rng(S.seed+S.slot*17+S.step);const av=S.cand.map((p,k)=>[k,p[2]+r()*[12,5,1][LV]]).sort((x,y)=>y[1]-x[1]);return{t:'take',k:av[Math.min(av.length-1,r()<[.5,.25,0][LV]?1:0)][0]}},
- view(S,me,N){if(S.phase==='match')return matchView(S,me,N);const avg=t=>S.sq[t].length?Math.round(S.sq[t].reduce((a,p)=>a+p[2],0)/S.sq[t].length):0,top=board(S,me,N,{mid:'<b class="sg-big" translate="no">'+(avg(me)||'–')+'<i>–</i>'+(avg(1-me)||'–')+'</b>',cap:'Ortalama güç',sub:t=>S.sq[t].length+'/11 oyuncu',turn:S.phase==='pick'?(S.step===0?S.slot%2:1-S.slot%2):-1});
+ view(S,me,N){if(S.phase==='match')return matchView(S,me,N);const avg=t=>S.sq[t].length?Math.round(S.sq[t].reduce((a,p)=>a+p[2],0)/S.sq[t].length):0,top=board(S,me,N,{mid:'<b class="sg-big" translate="no">'+(avg(me)||'–')+'<i>–</i>'+(avg(1-me)||'–')+'</b>',cap:'Ortalama güç',foot:t=>[S.sq[t].length+'/11 oyuncu',S.sq[t].length/11],turn:S.phase==='pick'?(S.step===0?S.slot%2:1-S.slot%2):-1});
   if(S.phase==='lineup')return top+'<h3 class="sg-ask">Kadrolar hazır, 4-3-3 sahada</h3><div class="sg-act">'+act({t:'go'},'Maça başla','main')+'</div>'+draftPitch(S,N,me);
   const first=S.slot%2,picker=S.step===0?first:1-first,mine=picker===me;
   return top+track(S.slot,11,POSN[DRAFT_POS[S.slot]])+(mine?'<div class="sg-cands">'+S.cand.map((p,k)=>'<button type="button" class="sg-pl" data-ga=\'{"t":"take","k":'+k+'}\'>'+face(p[0],'mid')+'<span><b translate="no">'+esc(p[0])+'</b><small>'+(where(p[0])||land(p[0]))+'</small></span><strong><small>Güç</small>'+p[2]+'</strong></button>').join('')+'</div>':'<div class="sg-cands off">'+S.cand.map(p=>'<div class="sg-pl">'+face(p[0],'mid')+'<span><b translate="no">'+esc(p[0])+'</b><small>'+(where(p[0])||land(p[0]))+'</small></span><strong><small>Güç</small>'+p[2]+'</strong></div>').join('')+'</div>'+wait('Rakip seçiyor'))+draftPitch(S,N,me)}};
@@ -14990,9 +15023,6 @@ function back(){if(root&&root.querySelector('.sg-sheet')){help();return}if(VIEW=
 window.SKGAMES={open,close,back,warm:needBook};
 })();
 </script>
-<style id="skorhane-scout-ui-20261211">
-@keyframes scbar{0%{margin-left:-40%}100%{margin-left:100%}}
-</style>
 <style id="skorhane-profile-ui-20261211">
 .stabs{display:flex;gap:8px;overflow-x:auto;border-bottom:0!important;padding:10px 2px;scrollbar-width:none}
 .stabs::-webkit-scrollbar{display:none}
@@ -15053,16 +15083,6 @@ document.addEventListener('touchstart',warm,{passive:true,capture:true});
 
 /* sakatlık sekmesi */
 </style>
-<style id="skorhane-scout-picker-20261212">
-.sc-lgbox{margin-bottom:12px}
-.sc-lgchosen{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.sc-lgchosen button{padding:5px 10px;border-radius:99px;border:1px solid rgba(34,197,94,.5);background:rgba(34,197,94,.14);color:inherit;font-size:12px}
-.sc-lglist{max-height:260px;overflow:auto;display:grid;gap:6px;margin:8px 0;padding-right:2px}
-.sc-lg{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:inherit;text-align:left}
-.sc-lg.on{border-color:#22c55e;background:rgba(34,197,94,.14)}.sc-lg.off{opacity:.55}
-.sc-lg .avw,.sc-lg img,.sc-lg .avatar{width:28px!important;height:28px!important;flex:0 0 28px!important;object-fit:contain}
-.sc-lg span{flex:1;min-width:0}.sc-lg b{display:block;font-size:13px}.sc-lg small{color:#8da0b3;font-size:11px}.sc-lg i{font-style:normal;color:#22c55e;font-weight:800}
-</style>
-<style id="skorhane-fix-20261212">.sc-lg{justify-content:flex-start!important;text-align:left!important}.sc-lg span{text-align:left}</style>
 <style id="skorhane-picker-20261212">
 </style>
 <script id="sk-discover-js">
@@ -15469,101 +15489,6 @@ html body #sheet.sheet{background:var(--pro-bg)!important;background-image:none!
 .ft{color:var(--pro-muted-2)!important;font-size:11px!important}
 ::selection{background:rgba(31,193,107,.35)}
 </style>
-<style id="sk-scout-x">
-/* ===== Oyuncu Keşif Merkezi – yeni arayüz ===== */
-.scx{display:flex;flex-direction:column;gap:12px;padding:12px 12px 24px}
-.scx-hero{position:relative;overflow:hidden;border-radius:18px;padding:16px;background:radial-gradient(120% 140% at 100% 0%,rgba(31,193,107,.2),transparent 55%),var(--pro-surface);border:1px solid var(--pro-line-2)}
-.scx-kick{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--pro-brand)}
-.scx-hero h2{margin:4px 0 2px;font-size:21px;line-height:1.2;font-weight:800;color:var(--pro-strong);letter-spacing:-.01em}
-.scx-hero p{margin:0;color:var(--pro-text-2);font-size:13px;line-height:1.45}
-.scx-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
-.scx-stats span{background:var(--pro-surface-2);border:1px solid var(--pro-line);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;min-width:0}
-.scx-stats b{font-size:18px;font-weight:800;color:var(--pro-strong);font-variant-numeric:tabular-nums;white-space:nowrap}
-.scx-stats small{font-size:11.5px;color:var(--pro-muted);margin-top:1px}
-.scx-search{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:0 14px;height:48px;border-radius:14px;background:var(--pro-surface);border:1px solid var(--pro-line-2);color:var(--pro-muted);box-shadow:0 8px 18px rgba(0,0,0,.14)}
-.scx-search svg{width:18px;height:18px;flex:none}
-.scx-search input{flex:1;min-width:0;height:100%;border:0!important;background:transparent!important;color:var(--pro-text)!important;font-size:16px;outline:0;padding:0!important;margin:0!important;box-shadow:none!important}
-.scx-search:focus-within{border-color:var(--pro-brand)}
-.scx-cats{display:flex;gap:2px;margin:0 -12px;padding:0 6px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--pro-line)}.scx-cats::-webkit-scrollbar{display:none}
-.scx-cats button{flex:none;height:44px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--pro-muted);font-size:14px;font-weight:700;white-space:nowrap}
-.scx-cats button.on{color:var(--pro-strong);border-bottom-color:var(--pro-brand)}
-.scx-metrics,.scx-quick{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.scx-metrics{margin:0 -12px;padding:2px 12px}.scx-metrics::-webkit-scrollbar,.scx-quick::-webkit-scrollbar{display:none}
-.scx-chip{flex:none;height:40px;padding:0 15px;border-radius:99px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text-2);font-size:13.5px;font-weight:650;white-space:nowrap}
-.scx-chip.on{background:var(--pro-brand);border-color:var(--pro-brand);color:#04140b}
-.scx-panel{border-radius:16px;background:var(--pro-surface);border:1px solid var(--pro-line);padding:12px;display:flex;flex-direction:column;gap:8px}
-.scx-row2{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);gap:10px;align-items:end;margin-bottom:4px}
-.scx-sel{display:flex;flex-direction:column;gap:5px;min-width:0}
-.scx-sel>span{font-size:12px;font-weight:650;color:var(--pro-muted)}
-.scx-sel select{height:44px;border-radius:11px;border:1px solid var(--pro-line-2);background:var(--pro-surface-2);color:var(--pro-text);padding:0 10px;font-size:15px;width:100%;min-width:0}
-.scx-seg{display:grid;grid-template-columns:1fr 1.15fr;height:44px;border-radius:11px;padding:3px;background:var(--pro-surface-2);border:1px solid var(--pro-line-2)}
-.scx-seg button{border:0;border-radius:8px;background:none;color:var(--pro-text-2);font-size:13px;font-weight:700;padding:0 4px;white-space:nowrap}
-.scx-seg button.on{background:var(--pro-brand-soft);color:var(--pro-brand)}.scx-seg button[disabled]{opacity:.4}
-.scx-go{min-height:44px;padding:0 18px;margin-top:6px;border-radius:12px;border:0;background:var(--pro-brand-soft);color:var(--pro-brand);font-weight:800;font-size:14px}
-.scx-dd{border-top:1px solid var(--pro-line)}
-.scx-dd>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;min-height:44px;padding:0 2px;font-size:14px;font-weight:700;color:var(--pro-text)}
-.scx-dd>summary::-webkit-details-marker{display:none}
-.scx-dd>summary span{flex:none}
-.scx-dd>summary em{font-style:normal;font-size:13px;font-weight:600;color:var(--pro-muted);display:flex;align-items:center;gap:8px;min-width:0;text-align:right}
-.scx-dd>summary em:after{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
-.scx-dd[open]>summary em:after{transform:rotate(-135deg) translateY(-1px)}
-.scx-dd .sc-lgbox{margin:4px 0 6px;display:flex;flex-direction:column;gap:10px}
-.scx .data-lab-search{height:46px;margin:0;padding:0 12px;border-radius:12px;background:var(--pro-surface-2);border-color:var(--pro-line-2);color:var(--pro-muted)}.scx .data-lab-search input{height:100%;padding:0;font-size:16px;color:var(--pro-text)}
-.scx .sc-lgchosen{margin:0}.scx .sc-lgchosen button{min-height:36px;padding:0 12px;font-size:13px}
-.scx .sc-lglist{margin:0;max-height:300px}.scx .sc-lg{min-height:52px;background:var(--pro-surface-2);border-color:var(--pro-line)}.scx .sc-lg.on{border-color:var(--pro-brand);background:var(--pro-brand-soft)}
-.scx .sc-lg b{font-size:14px;color:var(--pro-text)}.scx .sc-lg small{font-size:12px;color:var(--pro-muted)}.scx .sc-lg i{color:var(--pro-brand)}.scx .sc-lg>.avt{flex:0 0 28px!important}
-.scx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 0 6px}
-.scx-pos{padding:2px 0 6px;display:flex;flex-direction:column;gap:12px}
-.scx-poshead{display:flex;justify-content:space-between;align-items:center}.scx-poshead small{font-size:12px;color:var(--pro-muted)}
-.scx-clear{height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--pro-line-2);background:transparent;color:var(--pro-text-2);font-size:13px;font-weight:700}
-.scx-clear.on{background:var(--pro-brand-soft);border-color:transparent;color:var(--pro-brand)}
-.scx-pg>small{display:block;font-size:12px;font-weight:650;color:var(--pro-muted);margin-bottom:6px}
-.scx-pg>div{display:flex;flex-wrap:wrap;gap:8px}
-.scx-pc{height:40px;padding:0 13px;border-radius:11px;border:1px solid var(--pro-line-2);background:var(--pro-surface-2);color:var(--pro-text-2);font-size:13px;font-weight:600}
-.scx-pc.on{background:var(--pro-brand-soft);border-color:var(--pro-brand);color:var(--pro-brand)}
-.scx-res{display:flex;flex-direction:column;gap:8px}
-.scx-reshead{display:flex;justify-content:space-between;align-items:flex-end;padding:2px}
-.scx-reshead b{display:block;font-size:17px;font-weight:800;color:var(--pro-strong)}
-.scx-reshead small{font-size:12.5px;color:var(--pro-muted)}
-.scx-live{font-size:12px;font-weight:700;color:var(--pro-brand);display:flex;align-items:center;gap:6px}.scx-live:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:scxPulse 1.2s ease-in-out infinite}
-@keyframes scxPulse{50%{opacity:.25}}
-.scx-list{display:flex;flex-direction:column;gap:8px;transition:opacity .15s}.scx-list.wait{opacity:.5;pointer-events:none}
-.scx-row{position:relative;display:grid;grid-template-columns:24px 48px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:11px 12px 15px;border-radius:14px;border:1px solid var(--pro-line);background:var(--pro-surface);color:inherit;text-align:left;overflow:hidden}
-.scx-row:active{transform:scale(.99)}
-.scx-rk{font-size:13px;font-weight:800;color:var(--pro-muted);text-align:center;font-variant-numeric:tabular-nums}
-.scx-row.top1 .scx-rk{color:var(--pro-yellow)}.scx-row.top2 .scx-rk{color:var(--pro-text-2)}.scx-row.top3 .scx-rk{color:#c98a52}
-.scx-ph{position:relative;width:48px;height:48px}
-.scx-ph .avw{width:48px;height:48px}.scx-ph .avw img{width:100%;height:100%;border-radius:50%;object-fit:cover}
-/* Fotoğrafı olmayan oyuncunun baş harfleri koyu temada beyaz daire üstünde okunmuyordu (bütün ekranlar) */
-#shBody .avw.photo-placeholder{background:var(--pro-surface-3)!important}#shBody .avw.photo-placeholder .avw-ini{color:var(--pro-text-2)}
-.scx-mid{min-width:0;display:flex;flex-direction:column;gap:3px}
-.scx-mid b{font-size:15px;font-weight:750;color:var(--pro-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.scx-mid>small{display:flex;align-items:center;gap:6px;min-width:0;font-size:12.5px;color:var(--pro-text-2)}
-.scx-mid>small>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#shBody .scx-mid>small .avt,#shBody .scx-mid>small .avt img{width:16px!important;height:16px!important;flex:none;object-fit:contain;background:transparent!important;border:0;box-shadow:none;border-radius:0}
-.scx-tags{display:flex;flex-wrap:wrap;gap:4px}
-.scx-tags em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--pro-text-2);background:var(--pro-surface-2);border-radius:6px;padding:2px 7px;white-space:nowrap}
-.scx-tags em.v{color:var(--pro-brand);background:var(--pro-brand-soft)}
-.scx-val{display:flex;flex-direction:column;align-items:flex-end;min-width:52px}
-.scx-val strong{font-size:19px;font-weight:800;color:var(--pro-strong);font-variant-numeric:tabular-nums;line-height:1.15}
-.scx-val small{font-size:11px;color:var(--pro-muted);font-weight:600;text-align:right}
-.scx-bar{position:absolute;left:12px;right:12px;bottom:6px;height:3px;border-radius:99px;background:var(--pro-surface-3);overflow:hidden}
-.scx-bar i{display:block;height:100%;border-radius:99px;background:var(--pro-brand);opacity:.75}
-.scx-more{height:48px;border-radius:12px;border:1px solid var(--pro-line-2);background:var(--pro-surface);color:var(--pro-text);font-weight:700;font-size:14px}.scx-more[disabled]{opacity:.6}
-.scx-empty{padding:28px 18px;text-align:center;border-radius:14px;background:var(--pro-surface);border:1px dashed var(--pro-line-2);display:flex;flex-direction:column;align-items:center;gap:6px}
-.scx-empty b{font-size:15px;color:var(--pro-text)}.scx-empty small{font-size:13px;line-height:1.45;color:var(--pro-muted)}
-.scx-sk{display:flex;flex-direction:column;gap:8px}.scx-sk span{height:82px;border-radius:14px;background:linear-gradient(100deg,var(--pro-surface) 30%,var(--pro-surface-2) 50%,var(--pro-surface) 70%);background-size:220% 100%;animation:scxSk 1.3s linear infinite}
-@keyframes scxSk{from{background-position:120% 0}to{background-position:-100% 0}}
-.scx-fill{border-radius:14px;padding:12px 14px;background:var(--pro-brand-soft);border:1px solid var(--pro-line)}
-.scx-fill>div{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.scx-fill b{font-size:14px;color:var(--pro-strong)}.scx-fill small{font-size:12.5px;color:var(--pro-text-2);white-space:nowrap}
-.scx-fill>i{display:block;height:4px;border-radius:99px;margin:9px 0 7px;background:var(--pro-surface-3);overflow:hidden}.scx-fill u{display:block;height:100%;border-radius:99px;background:var(--pro-brand);transition:width .4s ease}
-.scx-fill p{margin:0;font-size:12.5px;color:var(--pro-text-2)}
-.scx-note{font-size:12.5px;line-height:1.5;color:var(--pro-text-2);padding:10px 12px;border-radius:12px;background:var(--pro-surface);border:1px solid var(--pro-line)}
-.scx-note.warn{border-color:rgba(246,195,67,.35)}
-.scx-foot{margin:4px 2px 0;font-size:12px;line-height:1.5;color:var(--pro-muted)}
-@media(max-width:374px){.scx-row{grid-template-columns:20px 42px minmax(0,1fr) auto;gap:8px;padding-left:10px;padding-right:10px}.scx-ph,.scx-ph .avw{width:42px;height:42px}}
-@media(min-width:720px){.scx-hero h2{font-size:26px}}
-@media(prefers-reduced-motion:reduce){.scx-sk span,.scx-live:before{animation:none}}
-</style>
 <style id="sk-league-stats">
 /* ===== Madde 9: lig İstatistikler, En İyi Oyuncular ve tam liste ===== */
 #shBody .ls{display:flex;flex-direction:column;gap:12px;padding:12px 12px 24px}
@@ -15726,9 +15651,6 @@ html body #sheet.sheet{background:var(--pro-bg)!important;background-image:none!
 @media(max-width:374px){#shBody .rf-tiles{gap:6px}#shBody .rf-l{grid-template-columns:minmax(0,1fr) 32px 44px 50px 40px}#shBody .rf-who>em{max-width:62px;text-align:right}}
 @media(prefers-reduced-motion:reduce){#shBody .rf-ghost>div{animation:none}}
 </style>
-<script>
-document.addEventListener('click',function(e){var s=e.target.closest&&e.target.closest('.scx-dd>summary');if(!s||typeof cur==='undefined'||!cur||cur.kind!=='scout')return;var d=s.parentNode,k=d.getAttribute('data-scx-dd');setTimeout(function(){if(cur&&cur.kind==='scout')cur['dd'+k]=d.open},0)},true);
-</script>
 <style id="sk-ai-x">
 /* ===== SkorHane AI – yeni arayüz ===== */
 #skAiOverlay .sk-ai-panel{background:var(--pro-bg);border-color:var(--pro-line)}
@@ -17345,6 +17267,106 @@ body:not(.light) img[src*="/soccer/500/20062.png"]:not(.ds-crest img,.ls-lead im
 @keyframes dsspin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){#shBody .ds-spin{animation-duration:2.4s}}
 @media (min-width:720px){#shBody .sx-top{margin-inline:0;padding-inline:0}#shBody .sx-top .pg-chips{margin-inline:0;padding-inline:0}}
+/* Fotoğrafı olmayan oyuncunun baş harfleri koyu temada beyaz daire üstünde okunmuyordu (bütün ekranlar) */
+#shBody .avw.photo-placeholder{background:var(--pro-surface-3)!important}#shBody .avw.photo-placeholder .avw-ini{color:var(--pro-text-2)}
+/* ---------- Oyuncu Keşif Merkezi (2 Oca 2027) ---------- */
+#shBody .scx{gap:0}
+#shBody .scx-search{position:relative;display:block;margin:0}
+#shBody .scx-search svg{position:absolute;left:14px;top:50%;width:19px;height:19px;margin-top:-9.5px;color:var(--pro-muted);pointer-events:none}
+#shBody .scx .scx-search input{width:100%;min-height:46px;margin:0;padding:0 14px 0 42px;border:1px solid var(--pro-line);border-radius:var(--ds-r2);background:var(--pro-surface);color:var(--pro-text);font-size:16px;font-weight:500;outline:0;-webkit-appearance:none;appearance:none}
+#shBody .scx .scx-search input:focus{border-color:var(--pro-brand)}
+#shBody .scx-search input::placeholder{color:var(--pro-muted);opacity:1}
+#shBody .scx-fs{display:flex;gap:8px;margin:10px calc(-1*var(--ds-3)) 0;padding:0 var(--ds-3);overflow-x:auto;scrollbar-width:none}
+#shBody .scx-fs::-webkit-scrollbar,#shBody .scx-metrics::-webkit-scrollbar{display:none}
+#shBody .scx-f{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;margin:0;padding:0 14px;border:0;border-radius:var(--ds-r2);background:var(--pro-surface);box-shadow:inset 0 0 0 1px var(--pro-line);color:var(--pro-text-2);font:inherit;font-size:var(--ds-f3);font-weight:600;white-space:nowrap}
+#shBody .scx-f:after{content:"";width:7px;height:7px;margin:-3px 1px 0 2px;border-right:1.7px solid currentColor;border-bottom:1.7px solid currentColor;opacity:.6;transform:rotate(45deg)}
+#shBody .scx-f:first-child:after,#shBody .scx-f.clr:after{display:none}
+#shBody .scx-f svg{width:18px;height:18px;color:var(--pro-yellow)}
+#shBody .scx-f.on{background:var(--pro-brand-soft);box-shadow:inset 0 0 0 1px var(--pro-brand);color:var(--pro-text)}
+#shBody .scx-f.clr{background:none;box-shadow:none;color:var(--pro-brand)}
+#shBody .scx-f:active{background:var(--pro-surface-2)}
+#shBody .scx-f .sk-lgw{width:24px;height:24px;border-radius:7px}
+#shBody .scx-top{position:sticky;z-index:6;top:54px;margin:8px calc(-1*var(--ds-3)) 0;padding-bottom:8px;background:var(--pro-bg);border-bottom:1px solid var(--pro-line)}
+#shBody .scx-top .stabs.scx-tabs{position:relative;top:0;display:flex;gap:0!important;margin:0!important;padding:0 6px!important;overflow-x:auto;border-bottom:0!important;background:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;scrollbar-width:none}
+#shBody .scx-metrics{margin:6px 0 0;padding:0 var(--ds-3);overflow-x:auto;scrollbar-width:none}
+#shBody .scx-body{padding-top:var(--ds-3)}
+#shBody .scx-rh{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;padding:0 2px 8px}
+#shBody .scx-rh>div:first-child{min-width:0}
+#shBody .scx-rh b{display:block;color:var(--pro-strong);font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+#shBody .scx-rh small{display:block;margin-top:1px;color:var(--pro-muted);font-size:var(--ds-f2);font-variant-numeric:tabular-nums}
+#shBody .scx-rh .ds-seg{flex:none}#shBody .scx-rh .ds-seg button{padding:0 11px;font-size:12.5px}
+#shBody .scx-lgsplit{margin:0 2px 10px;color:var(--pro-muted);font-size:var(--ds-f2);line-height:1.5}#shBody .scx-lgsplit b{color:var(--pro-text-2);font-weight:600;font-variant-numeric:tabular-nums}
+#shBody .scx-list{overflow:hidden;border:1px solid var(--pro-line);border-radius:var(--ds-r3);background:var(--pro-surface);transition:opacity .15s}
+#shBody .scx-list.wait{opacity:.5}
+#shBody .scx-row{display:grid;grid-template-columns:26px 46px minmax(0,1fr) auto;align-items:center;gap:0 10px;width:100%;margin:0;padding:11px 12px 11px 8px;border:0;border-radius:0;background:none;color:var(--pro-text);font:inherit;text-align:left;content-visibility:auto;contain-intrinsic-size:auto 76px}
+#shBody .scx-row+.scx-row{border-top:1px solid var(--pro-line)}
+#shBody .scx-row:active{background:var(--pro-surface-2)}
+#shBody .scx-rk{color:var(--pro-muted);font-size:13px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+#shBody .scx-ph{position:relative;display:block;width:46px;height:46px}
+#shBody .scx-ph>:first-child{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 12%;font-size:15px}
+#shBody .scx-ph>i{position:absolute;right:-5px;bottom:-3px;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--pro-surface)}
+#shBody .scx-ph>i img{width:15px;height:15px;object-fit:contain}
+#shBody .scx-mid{min-width:0;display:block}
+#shBody .scx-mid>b{display:block;overflow:hidden;color:var(--pro-strong);font-size:15px;font-weight:650;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+#shBody .scx-mid>small{display:flex;align-items:center;gap:5px;min-width:0;margin-top:1px;color:var(--pro-text-2);font-size:12.5px;line-height:1.35}
+#shBody .scx-mid>small span{overflow:hidden;min-width:0;text-overflow:ellipsis;white-space:nowrap}
+#shBody .scx-mid>small .fl{flex:none;width:16px;height:11px;border-radius:2px;object-fit:cover}
+#shBody .scx-mid .lg2{flex:0 1 auto;color:var(--pro-muted)}#shBody .scx-mid .lg2:before,#shBody .scx-mid .q span+span:before{content:"·";margin-right:5px;color:var(--pro-muted-2)}
+#shBody .scx-mid>.q{color:var(--pro-muted);gap:4px}#shBody .scx-mid .q span+span:before{margin-right:4px}#shBody .scx-mid>.q span{flex:none}#shBody .scx-mid>.q span:first-child{flex:0 1 auto}
+#shBody .scx-bar{display:block;height:3px;margin-top:7px;overflow:hidden;border-radius:2px;background:var(--pro-surface-3)}
+#shBody .scx-bar i{display:block;height:100%;border-radius:2px;background:var(--pro-muted-2)}
+#shBody .scx-val{min-width:52px;text-align:right}
+#shBody .scx-val strong{display:block;color:var(--pro-strong);font-size:18px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+#shBody .scx-val strong.rating{display:inline-block;min-width:46px;padding:4px 7px;border-radius:9px;font-size:15px;text-align:center}
+#shBody .scx-val small{display:block;margin-top:2px;color:var(--pro-muted);font-size:11.5px}
+#shBody .scx-row.first{grid-template-columns:26px 64px minmax(0,1fr) auto;padding-top:15px;padding-bottom:15px;background:linear-gradient(100deg,var(--pro-brand-soft),transparent 72%);contain-intrinsic-size:auto 96px}
+#shBody .scx-row.first .scx-ph{width:64px;height:64px}#shBody .scx-row.first .scx-ph>i{width:25px;height:25px}#shBody .scx-row.first .scx-ph>i img{width:18px;height:18px}
+#shBody .scx-row.first .scx-rk{color:var(--pro-brand);font-size:15px;font-weight:750}#shBody .scx-row.first .scx-mid>b{font-size:17px;font-weight:720}#shBody .scx-row.first .scx-bar i{background:var(--pro-brand)}
+#shBody .scx-row.first .scx-val strong:not(.rating){font-size:26px}#shBody .scx-row.first .scx-val strong.rating{font-size:18px;padding:5px 9px}
+#shBody .scx-row:focus-visible,#shBody .scx-f:focus-visible{outline:2px solid var(--pro-brand);outline-offset:-2px}
+#shBody .scx-sk span{display:block;height:76px;background:linear-gradient(90deg,transparent,var(--pro-surface-2),transparent) no-repeat,radial-gradient(circle 23px at 65px 38px,var(--pro-surface-3) 98%,transparent) no-repeat,linear-gradient(var(--pro-surface-3),var(--pro-surface-3)) 102px 24px/42% 11px no-repeat,linear-gradient(var(--pro-surface-3),var(--pro-surface-3)) 102px 43px/28% 9px no-repeat;background-size:60% 100%,auto,42% 11px,28% 9px;animation:scxsk 1.2s linear infinite}
+#shBody .scx-sk span+span{border-top:1px solid var(--pro-line)}
+@keyframes scxsk{from{background-position:-80% 0,0 0,102px 24px,102px 43px}to{background-position:220% 0,0 0,102px 24px,102px 43px}}
+#shBody .scx-more{margin-top:10px}#shBody .scx .ds-src{margin-top:12px}
+#shBody .scx-fill{margin:0 0 12px;padding:12px 14px;border:1px solid var(--pro-line);border-radius:var(--ds-r2);background:var(--pro-surface)}
+#shBody .scx-fill>div{display:flex;justify-content:space-between;gap:10px}#shBody .scx-fill b{font-size:var(--ds-f3);font-weight:650}#shBody .scx-fill small{flex:none;color:var(--pro-muted);font-size:var(--ds-f2)}
+#shBody .scx-fill>i{display:block;height:4px;margin:9px 0 8px;overflow:hidden;border-radius:2px;background:var(--pro-surface-3)}#shBody .scx-fill u{display:block;height:100%;border-radius:2px;background:var(--pro-brand);transition:width .4s}#shBody .scx-fill p{margin:0;color:var(--pro-muted);font-size:var(--ds-f2)}
+#shBody .scx-note{margin:0 0 10px;padding:10px 14px;border-radius:var(--ds-r2);background:var(--pro-surface);color:var(--pro-text-2);font-size:var(--ds-f2);line-height:1.5}#shBody .scx-note b{font-weight:650}
+/* süzgeç paneli */
+body.scx-open #sheet{overflow:hidden}
+#shBody .scx-sh{position:fixed;z-index:60;inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);animation:scxf .18s}
+#shBody .scx-sh>section{outline:0;display:flex;flex-direction:column;width:100%;max-width:640px;max-height:min(86vh,720px);margin:0;padding:0;border:0;border-radius:20px 20px 0 0;background:var(--pro-bg);animation:scxu .24s cubic-bezier(.2,.8,.3,1)}
+@keyframes scxf{from{opacity:0}}@keyframes scxu{from{transform:translateY(48px);opacity:0}}
+#shBody .scx-shh{flex:none;display:flex;align-items:center;gap:4px;min-height:56px;padding:6px 6px 0 18px}#shBody .scx-shh b{flex:1;font-size:18px;font-weight:720}
+#shBody .scx-shh .x{display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:12px;background:none;color:var(--pro-muted)}#shBody .scx-shh .x svg{width:22px;height:22px}
+#shBody .scx-shb{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px var(--ds-3) 12px;display:flex;flex-direction:column;gap:10px}
+#shBody .scx-shb>*{flex:none}
+#shBody .scx-shf{flex:none;padding:10px var(--ds-3) calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--pro-line)}
+#shBody .scx-sh .scx-search input{background:var(--pro-surface)}
+#shBody .scx-pre{display:grid;gap:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+#shBody .scx-pre button{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;margin:0;padding:9px 14px 9px 10px;border:1px solid var(--pro-line);border-radius:var(--ds-r2);background:var(--pro-surface);color:var(--pro-text);font:inherit;text-align:left}#shBody .scx-pre button:active{background:var(--pro-surface-2)}
+#shBody .scx-pre i{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--pro-brand-soft);color:var(--pro-brand)}#shBody .scx-pre i svg{width:23px;height:23px}
+#shBody .scx-pre b{display:block;font-size:15px;font-weight:650}#shBody .scx-pre small{display:block;margin-top:1px;color:var(--pro-muted);font-size:12.5px;line-height:1.35}
+#shBody .sc-lglist{display:block;overflow:hidden;border:1px solid var(--pro-line);border-radius:var(--ds-r2);background:var(--pro-surface)}
+#shBody .sc-lg{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;margin:0;padding:6px 12px;border:0;border-radius:0;background:none;color:var(--pro-text);font:inherit;text-align:left;content-visibility:auto;contain-intrinsic-size:auto 54px}#shBody .sc-lg+.sc-lg{border-top:1px solid var(--pro-line)}#shBody .sc-lg.on{background:var(--pro-brand-soft)}
+#shBody .sc-lg>span:nth-child(2){flex:1;min-width:0}#shBody .sc-lg b{display:block;overflow:hidden;font-size:14.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}#shBody .sc-lg small{display:block;color:var(--pro-muted);font-size:12px}
+#shBody .sc-lg>i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--pro-muted-2)}#shBody .sc-lg.on>i{background:var(--pro-brand);box-shadow:none;color:#04160c}#shBody .sc-lg>i svg{width:15px;height:15px;stroke-width:2.6}
+#shBody .scx-years{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}#shBody .scx-years button{min-height:54px;margin:0;border:1px solid var(--pro-line);border-radius:var(--ds-r2);background:var(--pro-surface);color:var(--pro-text);font:inherit;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}#shBody .scx-years button.on{border-color:var(--pro-brand);background:var(--pro-brand-soft)}#shBody .scx-years small{display:block;color:var(--pro-muted);font-size:11.5px;font-weight:500}
+#shBody .scx-pitch{position:relative;overflow:hidden;border-radius:var(--ds-r3);background:linear-gradient(180deg,#1f7f46,#17663a);padding:16px 10px}#shBody .scx-pitch>svg{position:absolute;inset:7px;width:calc(100% - 14px);height:calc(100% - 14px);fill:none;stroke:rgba(255,255,255,.3);stroke-width:1.5}
+#shBody .scx-pitch>div{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#shBody .scx-pitch button{min-height:44px;margin:0;padding:4px 5px;border:1px solid rgba(255,255,255,.35);border-radius:11px;background:rgba(6,36,19,.62);color:#fff;font:inherit;font-size:12.5px;font-weight:600;line-height:1.2}#shBody .scx-pitch button.on{border-color:#fff;background:#fff;color:#0b3d20}
+#shBody .scx-now{margin:8px 0 0;color:var(--pro-strong);font-size:24px;font-weight:750;letter-spacing:-.02em;text-align:center;font-variant-numeric:tabular-nums}
+#shBody .scx-none{margin:4px 2px;color:var(--pro-muted);font-size:var(--ds-f2);line-height:1.45}#shBody .sc-lglist .scx-none{padding:16px 12px;text-align:center}
+#shBody .scx-rng{position:relative;height:48px;margin:2px 6px 8px}
+#shBody .scx-rng>i{position:absolute;left:12px;right:12px;top:21px;height:6px;border-radius:3px;background:var(--pro-surface-3)}#shBody .scx-rng>i:after{content:"";position:absolute;top:0;bottom:0;left:var(--a);right:calc(100% - var(--b));border-radius:3px;background:var(--pro-brand)}
+#shBody .scx .scx-rng input{position:absolute;inset:0;width:100%;height:48px;min-height:0;margin:0;padding:0;border:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+#shBody .scx-rng input::-webkit-slider-runnable-track{height:48px;background:none}#shBody .scx-rng input::-moz-range-track{height:48px;background:none}
+#shBody .scx-rng input::-webkit-slider-thumb{width:28px;height:28px;margin-top:10px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.2);pointer-events:auto;-webkit-appearance:none;appearance:none;cursor:grab}#shBody .scx-rng input::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.45);pointer-events:auto;cursor:grab}
+#shBody .scx-rng input:focus-visible::-webkit-slider-thumb{outline:2px solid var(--pro-brand);outline-offset:2px}
+#shBody .scx-sh .pg-chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible;gap:7px}#shBody .scx-sh .pg-chips button{padding:0 12px;font-size:13px}#shBody .scx-sh>[data-panel=pos] .pg-chips button{flex:1 1 auto;padding:0 6px}
+@media(min-width:720px){#shBody .scx-sh{align-items:center}#shBody .scx-sh>section{max-width:480px;border-radius:20px}}
+@media(min-width:720px){#shBody .scx-fs{flex-wrap:wrap}}
+@media(max-width:374px){#shBody .scx-row.first .scx-mid>.q{gap:3px;font-size:12px}#shBody .scx-row.first .q span+span:before{margin-right:3px}#shBody .scx-row{grid-template-columns:22px 42px minmax(0,1fr) auto;gap:0 9px}#shBody .scx-row .scx-ph{width:42px;height:42px}#shBody .scx-row.first{grid-template-columns:22px 56px minmax(0,1fr) auto}#shBody .scx-row.first .scx-ph{width:56px;height:56px}}
+@media(prefers-reduced-motion:reduce){#shBody .scx *{animation:none!important;transition:none!important}}
 </style>
 <script id="sk-health-js">
 // Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).

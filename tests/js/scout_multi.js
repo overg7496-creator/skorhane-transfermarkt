@@ -14,7 +14,7 @@ await pg.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:')||u.
 await pg.goto('file://'+file);await pg.waitForTimeout(500);
 const out={};
 await pg.evaluate(()=>openScouting());await pg.waitForTimeout(500);
-await pg.evaluate(()=>{const a=document.getElementById("skAuth");if(a)a.remove();cur.ddlg=true;renderScouting()});
+await pg.evaluate(()=>{const a=document.getElementById("skAuth");if(a)a.remove();scoutPanel('lg')});
 for(const code of ["eng.1","esp.1","ger.1"])await pg.evaluate(c=>document.querySelector(`.sc-lglist [data-scout-lg="${c}"]`).click(),code);
 await pg.waitForFunction(()=>cur&&cur.kind==='scout'&&!cur.loading&&cur.total===240,null,{timeout:15000}).catch(()=>{});
 out.selected=await pg.evaluate(()=>cur.leagueSel.slice().sort().join(','));
@@ -23,13 +23,15 @@ out.split=await pg.evaluate(()=>{const e=document.querySelector('.scx-lgsplit');
 out.byLeague=await pg.evaluate(()=>Object.fromEntries([...cur.leagueState.values()].map(l=>[l.code,l.players])));
 out.calls=calls.slice();
 // Bütün sayfalar açılınca her ligin bütün oyuncuları listededir, tekrar yoktur.
+await pg.evaluate(()=>scoutPanel(''));
 for(let i=0;i<4;i++){await pg.click('[data-scout-show-more]');await pg.waitForFunction(()=>!cur.moreLoading,null,{timeout:8000});}
 out.rows=await pg.evaluate(()=>{const c={};for(const r of cur.rows)c[r.code]=(c[r.code]||0)+1;return [cur.rows.length,new Set(cur.rows.map(r=>r.id)).size,c,!!document.querySelector('[data-scout-show-more]')]});
 // Tek lig seçimi
+await pg.evaluate(()=>scoutPanel(''));
 await pg.evaluate(()=>{cur.leagueSel=['ger.1'];loadScouting(cur)});
 await pg.waitForFunction(()=>!cur.loading&&cur.total===60,null,{timeout:15000}).catch(()=>{});
 out.single_ger=await pg.evaluate(()=>[cur.total,[...new Set(cur.rows.map(r=>r.code))].join(',')]);
 // Boş sonuç: arama
 await pg.fill('[data-scout-query]','zzzz');await pg.waitForFunction(()=>!cur.loading&&cur.total===0,null,{timeout:8000}).catch(()=>{});
-out.empty_filter=await pg.evaluate(()=>document.querySelector('.scx-empty')?document.querySelector('.scx-empty').textContent.slice(0,60):'');
+out.empty_filter=await pg.evaluate(()=>document.querySelector('.scx-list .ds-empty')?document.querySelector('.scx-list .ds-empty').textContent.slice(0,60):'');
 console.log(JSON.stringify(out));await b.close();})();
