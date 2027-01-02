@@ -13416,6 +13416,9 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 <!-- ===== SK-LEGAL BAŞLANGIÇ (2 Oca 2027): yasal belgeler, kayıt onayı, hesap ve veriler ===== -->
 <style id="sk-legal">
 /* Tek katman: Ayarlar'dan, giriş ekranından ve SkorHane AI'dan aynı ekran açılır. Giriş ekranının da üstündedir; orada yazılanlar korunur. */
+/* Açık temada ana renkler yazı için soluk kalır (3,4:1); bu katmanın yazı ve düğme renkleri en az 4,5:1 olur. */
+:is(#hkLayer,#hkNote,#hkAi){--hk-a:var(--pro-brand);--hk-m:var(--pro-muted);--hk-r:var(--pro-live)}
+body.light :is(#hkLayer,#hkNote,#hkAi){--hk-a:#0a7a3f;--hk-m:#59616f;--hk-r:#c4242c}
 #hkLayer{position:fixed;inset:0;z-index:2147483630;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--pro-bg);color:var(--pro-text);font-size:15px;line-height:1.6;overflow-wrap:anywhere;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #hkLayer button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #hkLayer :is(button,a,summary,input):focus-visible{outline:2px solid var(--pro-brand);outline-offset:-2px}
@@ -13434,18 +13437,18 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkLayer .hk-meta span{padding:4px 10px;border-radius:99px;background:var(--pro-surface-2);color:var(--pro-text-2);font-size:12.5px;font-weight:600;line-height:1.5}
 #hkLayer .hk-toc summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;font-size:14.5px;font-weight:700;list-style:none;cursor:pointer}
 #hkLayer .hk-toc summary::-webkit-details-marker{display:none}
-#hkLayer .hk-toc summary svg{width:20px;height:20px;color:var(--pro-brand)}
-#hkLayer .hk-toc summary small{margin-left:auto;color:var(--pro-muted);font-size:12.5px;font-weight:500}
+#hkLayer .hk-toc summary svg{width:20px;height:20px;color:var(--hk-a)}
+#hkLayer .hk-toc summary small{margin-left:auto;color:var(--hk-m);font-size:12.5px;font-weight:500}
 #hkLayer .hk-toc summary::after,#hkLayer .hk-go::after{content:"";flex:none;width:7px;height:7px;border:solid var(--pro-muted-2);border-width:1.8px 1.8px 0 0;transform:rotate(135deg);transition:transform .16s}
 #hkLayer .hk-toc[open] summary::after{transform:rotate(-45deg)}
 #hkLayer .hk-go{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin:0;padding:8px 16px;border:0;border-top:1px solid var(--pro-line);background:none;color:var(--pro-text);font-size:14px;font-weight:550;line-height:1.35;text-align:left;text-decoration:none;box-sizing:border-box}
 #hkLayer .hk-go::after{margin-left:auto;transform:rotate(45deg)}
 #hkLayer .hk-go:active{background:var(--pro-surface-2)}
-#hkLayer .hk-go i{flex:none;width:22px;color:var(--pro-muted);font-size:13px;font-style:normal;font-variant-numeric:tabular-nums}
+#hkLayer .hk-go i{flex:none;width:22px;color:var(--hk-m);font-size:13px;font-style:normal;font-variant-numeric:tabular-nums}
 #hkLayer .hk-go:first-child{border-top:0}
 #hkLayer .hk-s{outline:0;padding:16px 16px 6px;scroll-margin-top:calc(62px + env(safe-area-inset-top))}
 #hkLayer .hk-s h2{display:flex;gap:10px;margin:0 0 10px;color:var(--pro-strong);font-size:17px;font-weight:750;line-height:1.35;letter-spacing:-.015em}
-#hkLayer .hk-s h2 i{flex:none;display:grid;place-items:center;min-width:24px;height:24px;border-radius:8px;background:var(--pro-brand-soft);color:var(--pro-brand);font-size:12.5px;font-style:normal;font-weight:750;font-variant-numeric:tabular-nums}
+#hkLayer .hk-s h2 i{flex:none;display:grid;place-items:center;min-width:24px;height:24px;border-radius:8px;background:var(--pro-brand-soft);color:var(--hk-a);font-size:12.5px;font-style:normal;font-weight:750;font-variant-numeric:tabular-nums}
 #hkLayer .hk-s p{margin:0 0 12px;color:var(--pro-text-2)}
 #hkLayer .hk-s :is(p,li,td) b{color:var(--pro-text);font-weight:680}
 #hkLayer .hk-s :is(ul,ol){margin:0 0 12px;padding:0;list-style:none}
@@ -13454,10 +13457,10 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkLayer .hk-s ol{counter-reset:hk}
 #hkLayer .hk-s ol li{counter-increment:hk;padding-left:34px}
 #hkLayer .hk-s ol li::before{content:counter(hk);position:absolute;left:0;top:.05em;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--pro-surface-3);color:var(--pro-text);font-size:12.5px;font-weight:700}
-#hkLayer .hk-in a:not(.hk-go,.hk-b){color:var(--pro-brand);font-weight:620;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+#hkLayer .hk-in a:not(.hk-go,.hk-b){color:var(--hk-a);font-weight:620;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 #hkLayer .hk-nt{padding:12px 14px;border-radius:12px;background:var(--pro-brand-soft);color:var(--pro-text)!important;font-size:14px;line-height:1.5}
 #hkLayer .hk-id{display:grid;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--pro-surface-2)}
-#hkLayer .hk-id dt{color:var(--pro-muted);font-size:12.5px;line-height:1.35}
+#hkLayer .hk-id dt{color:var(--hk-m);font-size:12.5px;line-height:1.35}
 #hkLayer .hk-id dd{margin:1px 0 0;color:var(--pro-text);font-size:14.5px;font-weight:620;line-height:1.45}
 /* Tablo: telefonda satır satır kart, geniş ekranda gerçek tablo */
 #hkLayer .hk-tb{display:block;width:100%;margin:0 0 14px;border:1px solid var(--pro-line);border-radius:12px;border-spacing:0;background:var(--pro-surface-2);font-size:14px;line-height:1.5;text-align:left;box-sizing:border-box}
@@ -13469,26 +13472,26 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkLayer .hk-tb td:first-child:not(:has(b)){color:var(--pro-text);font-weight:640}
 #hkLayer .hk-tb td b{color:var(--pro-strong)}
 #hkLayer .hk-tb td+td{margin-top:7px}
-#hkLayer .hk-tb td+td::before{content:attr(data-l);display:block;color:var(--pro-muted);font-size:12px;font-weight:600;line-height:1.4}
+#hkLayer .hk-tb td+td::before{content:attr(data-l);display:block;color:var(--hk-m);font-size:12px;font-weight:600;line-height:1.4}
 @media(min-width:640px){
   #hkLayer .hk-tb{display:table;border-collapse:separate;overflow:hidden}
   #hkLayer .hk-tb thead{position:static;display:table-header-group;width:auto;height:auto;clip-path:none;white-space:normal}
   #hkLayer .hk-tb tbody{display:table-row-group}#hkLayer .hk-tb tr{display:table-row}
   #hkLayer .hk-tb :is(th,td){display:table-cell;margin:0!important;padding:10px 12px;border-top:1px solid var(--pro-line);vertical-align:top}
-  #hkLayer .hk-tb th{border-top:0;color:var(--pro-muted);font-size:12.5px;font-weight:650}
+  #hkLayer .hk-tb th{border-top:0;color:var(--hk-m);font-size:12.5px;font-weight:650}
   #hkLayer .hk-tb td+td::before{content:none}
 }
-#hkLayer .hk-h{margin:6px 4px -4px;color:var(--pro-muted);font-size:13px;font-weight:650}
+#hkLayer .hk-h{margin:6px 4px -4px;color:var(--hk-m);font-size:13px;font-weight:650}
 /* Hesap ve verilerim */
 #hkLayer .hk-a h2{margin:0;color:var(--pro-strong);font-size:16px;font-weight:740;line-height:1.3;letter-spacing:-.01em}
 #hkLayer .hk-a p{margin:6px 0 0;color:var(--pro-text-2);font-size:14px;line-height:1.5}
-#hkLayer .hk-a p.ok{color:var(--pro-brand);font-weight:620}#hkLayer .hk-a p.no{color:var(--pro-live);font-weight:620}
+#hkLayer .hk-a p.ok{color:var(--hk-a);font-weight:620}#hkLayer .hk-a p.no{color:var(--hk-r);font-weight:620}
 #hkLayer .hk-bs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #hkLayer .hk-b{flex:1 1 130px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:0;padding:8px 14px;border:0;border-radius:12px;background:var(--pro-surface-2);color:var(--pro-text);font-size:14.5px;font-weight:680;line-height:1.25;text-align:center;text-decoration:none;box-sizing:border-box}
 #hkLayer .hk-b:active{filter:brightness(.92)}
 #hkLayer .hk-b:disabled{opacity:.5;cursor:default}
-#hkLayer .hk-b.go{background:var(--pro-brand);color:#04160c}body.light #hkLayer .hk-b.go{color:#fff}
-#hkLayer .hk-b.bad{color:var(--pro-live)}
+#hkLayer .hk-b.go{background:var(--hk-a);color:#04160c}body.light #hkLayer .hk-b.go{color:#fff}
+#hkLayer .hk-b.bad{color:var(--hk-r)}
 #hkLayer .hk-b.del{background:#d92f3c;color:#fff}
 #hkLayer .hk-ck{display:flex;align-items:flex-start;gap:12px;margin-top:10px;padding:10px 0;color:var(--pro-text);font-size:14px;line-height:1.45;cursor:pointer}
 #hkLayer .hk-ck input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--pro-brand)}
@@ -13509,7 +13512,7 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkNote p{margin:4px 0 0;color:var(--pro-text-2);font-size:13px;line-height:1.45}
 .hk-two{display:flex;gap:8px;margin-top:10px}
 :is(#hkNote,#hkAi) .hk-two button{flex:1;min-height:44px;margin:0;padding:0 12px;border:0;border-radius:12px;background:var(--pro-surface-3);color:var(--pro-text);font:inherit;font-size:14px;font-weight:680;cursor:pointer}
-:is(#hkNote,#hkAi) .hk-two button+button{background:var(--pro-brand);color:#04160c}body.light :is(#hkNote,#hkAi) .hk-two button+button{color:#fff}
+:is(#hkNote,#hkAi) .hk-two button+button{background:var(--hk-a);color:#04160c}body.light :is(#hkNote,#hkAi) .hk-two button+button{color:#fff}
 #hkAi{margin:0 0 8px;padding:12px 14px;border:1px solid var(--pro-line-2);border-radius:16px;background:var(--pro-surface);color:var(--pro-text-2);font-size:13px;line-height:1.45}
 #hkAi b{color:var(--pro-text);font-weight:680}
 .hk-18{display:flex;align-items:center;gap:8px;margin:0;padding:0 4px;color:var(--pro-muted);font-size:12.5px;line-height:1.4}
