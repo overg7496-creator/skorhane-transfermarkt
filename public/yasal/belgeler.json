@@ -177,6 +177,7 @@
    [ "Google", "Google ile giriş (yalnız siz seçerseniz), bazı yapay zekâ yanıtlarının üretilmesi (Gemini), yazı tipleri ve YouTube oynatıcısı", "ABD ve dünya genelindeki sunucuları" ],
    [ "Groq, Z.ai ve OpenRouter", "Yapay zekâ yanıtlarının üretilmesi: sorunuz, sohbetin son iletileri, açık sayfanın adı, ilgili maç verisi ve eklediğiniz görsel", "ABD; Z.ai için Singapur" ],
    [ "Görsel ve ses barındıran siteler (ör. ESPN, PitchAPI, Transfermarkt, Wikimedia)", "Amblem, fotoğraf ve ses dosyalarının cihazınıza doğrudan yüklenmesi: IP adresi ve tarayıcı bilgisi", "Sitenin sunucularının bulunduğu ülke" ],
+   [ "E-posta hizmeti sağlayıcımız", "{eposta} adresine yazdığınız iletilerin alınması, saklanması ve yanıtlanması", "Sağlayıcının sunucularının bulunduğu ülke" ],
    [ "Yetkili kamu kurumları ve mahkemeler", "Yalnız kanunun zorunlu kıldığı hâllerde, istenen veriyle sınırlı olarak", "Türkiye" ] ] },
   "Bunların dışında kimseye kişisel veri aktarmıyoruz. Yapay zekâ hizmetlerinin içeriği nasıl kullanabileceği [Gizlilik Politikası](belge:gizlilik) içinde tek tek yazar." ] },
  { "b": "Yurt dışına aktarım", "i": [
@@ -233,6 +234,7 @@
    [ "Google", "Google sign-in (only if you choose it), generating some AI answers (Gemini), fonts and the YouTube player", "USA and its servers worldwide" ],
    [ "Groq, Z.ai and OpenRouter", "Generating AI answers: your question, the latest messages of the conversation, the name of the open page, related match data and an image you attach", "USA; Singapore for Z.ai" ],
    [ "Sites hosting images and sounds (e.g. ESPN, PitchAPI, Transfermarkt, Wikimedia)", "Loading crests, photos and sound files directly to your device: IP address and browser information", "Country where the site’s servers are located" ],
+   [ "Our e-mail service provider", "Receiving, storing and answering the messages you send to {eposta}", "The country where the provider’s servers are located" ],
    [ "Competent public authorities and courts", "Only where the law requires it and limited to the data requested", "Türkiye" ] ] },
   "We transfer personal data to no one else. How each AI service may use the content is described in the [Privacy Policy](belge:gizlilik)." ] },
  { "b": "Transfer abroad", "i": [

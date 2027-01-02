@@ -124,6 +124,12 @@ class LegalTextTests(unittest.TestCase):
         self.assertNotIn("Set-Cookie", SITE)
         self.assertNotIn("document.cookie", HTML)  # Gizlilik Politikası: SkorHane çerez yerleştirmez
 
+    def test_contact_address_is_the_same_everywhere(self):
+        """Adres değişirse belgeler.json, uygulama, web sitesi ve hesap işlevi birlikte değişmelidir."""
+        fn = (ROOT / "supabase/functions/skorhane-account/index.ts").read_text(encoding="utf-8")
+        for name, src in (("uygulama", HTML), ("site", SITE), ("işlev", fn)):
+            self.assertEqual(set(re.findall(r"info@[\w.-]+\w", src)), {DATA["kimlik"]["eposta"]}, name)
+
     def test_hooks_are_in_place(self):
         for hook in ("data:{full_name:name,...(window.SKLEGAL?{legal:window.SKLEGAL.stamp('signup')}:{})}", "window.SKLEGAL.aiSent()", "SKLEGAL.adult()", "SKLEGAL.card()", "SKLEGAL.link()"):
             self.assertEqual(HTML.count(hook), 1, hook)
