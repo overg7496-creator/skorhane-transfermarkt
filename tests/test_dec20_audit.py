@@ -175,7 +175,7 @@ class AppShellHeaderTests(unittest.TestCase):
     def test_touch_targets_cover_aud4_leftovers(self):
         html = HTML.read_text(encoding="utf-8")
         i = html.index('id="sk-touch-targets"'); css = html[i:html.index("</style>", i)]
-        for sel in ("#shBody .search-type-btn{height:44px!important", ".sk-ai-send{min-width:44px", ".scx-pc", ".match-iddaa-tab"):
+        for sel in ("#shBody .search-type-btn{height:44px!important", ".sk-ai-send{min-width:44px", ".match-iddaa-tab"):
             self.assertIn(sel, css)
 
 

@@ -53,7 +53,7 @@ class HomePolishTests(unittest.TestCase):
     def test_english_home_has_no_turkish_words(self):
         r = self.r["ingilizce"]
         for key in ("all", "fav", "search"):
-            text = re.sub(r"Süper Lig|Türkiye|Fenerbahçe|Mönchengladbach|SkorHane AIFutbolun akıllı analiz asistanı", "", r[key])
+            text = re.sub(r"Süper Lig|Türkiye|Fenerbahçe|Mönchengladbach", "", r[key])
             self.assertEqual(re.findall(r"\w*[çğışöüÇĞİŞÖÜ]\w*|\b(?:maç|lig|yok|ve|ara|biten|takip)\b", text), [], key)
             self.assertIn("SkorHane", r[key])  # marka adı çevrilmez
         self.assertIn("FA Cup", r["all"])
