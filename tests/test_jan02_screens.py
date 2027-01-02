@@ -132,10 +132,10 @@ class GameBookTests(unittest.TestCase):
         const B=gmPick(G,rich,C);console.log(JSON.stringify({pos:["GK","RB","LCB","DM","AM","RW/LW","ST","",null].map(gmPos),power:[[200,25],[1,33],[10,35],[10,25]].map(a=>gmPower(...a)),n:B.p.length,top:B.p[0],dup:B.p.filter(x=>x[0]==="Oyuncu 0").length,none:B.p.some(x=>x[0]==="Uyruksuz"),sorted:B.p.every((x,i)=>!i||B.p[i-1][3]>=x[3]),club:B.p.every(x=>B.c[x[5]]),k:B.k.length,c:B.c}));"""
         r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30, check=True).stdout)
         self.assertEqual(r["pos"], ["GK", "DF", "DF", "MF", "MF", "FW", "FW", "", ""])
-        self.assertEqual((r["power"][0], r["power"][1]), (94, 64))
+        self.assertEqual((r["power"][0], r["power"][1]), (93, 64))
         self.assertGreater(r["power"][2], r["power"][3])  # aynı değerdeki ileri yaştaki oyuncu daha güçlü sayılır
         self.assertEqual((r["dup"], r["none"], r["sorted"], r["club"], r["k"]), (1, False, True, True, 2))
-        self.assertEqual(r["top"][:5], ["Oyuncu 0", "GK", 94, 200, "Türkiye"])
+        self.assertEqual(r["top"][:5], ["Oyuncu 0", "GK", 93, 200, "Türkiye"])
         self.assertEqual(r["c"], [["Galatasaray", "tur.1", "aa", "432"], ["Real Madrid", "esp.1", "bb", "86"]])
 
 

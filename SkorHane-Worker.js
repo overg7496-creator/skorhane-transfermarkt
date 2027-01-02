@@ -18256,6 +18256,10 @@ async function stMeta(hub, env) {
     try { const text = await profileDbRpc(env, "sk_pitch_scout_meta", {}); if (typeof text === "string" && text.length > 100) { hubCachePut(hub, "st:meta:v1", text, 86400); hit = { body: text }; } } catch (e) { if (!hit) throw e; }
   }
   const map = new Map(); for (const line of String(hit && hit.body || "").split("\n")) { const c = line.split("|"); if (c.length >= 5) map.set(c[0], c); }
+  // 2 Oca 2027: yaş ve uyruk yalnız aktarılmış ≈6.700 oyuncuda vardı; öbürlerininki oyuncu merkezinin kayıtlarından (77 lig) tamamlanır, günde bir okunur.
+  let own = hubCacheGet(hub, "st:ages:v1");
+  if (!own || own.remainingMs <= 0) try { const text = (await boardAsk(env, PL_OBJ, { op: "ages" }, 12e3)).text; if (text && text.length > 100) { hubCachePut(hub, "st:ages:v1", text, 86400); own = { body: text }; } } catch (_) {}
+  for (const line of String(own && own.body || "").split("\n")) { const [id, born, land] = line.split("|"); if (!id || !land && !born) continue; const c = map.get("p_" + id); if (!c) map.set("p_" + id, ["p_" + id, "", born, "", "", land || ""]); else { if (!c[2]) c[2] = born; if (!c[5]) c[5] = land || ""; } }
   hub.st.meta = map; hub.st.metaAt = Date.now();
   return map;
 }
@@ -22855,7 +22859,7 @@ async function plStep(hub, env) {
     if (Date.now() - now < 25e3 && quotaMode("pitchapi") === "normal") { const land = T.filter(([, t]) => t[4] > now && t[5] <= now && t[7]).sort((a, b) => (order.get(a[1][0]) ?? 999) - (order.get(b[1][0]) ?? 999))[0]; if (land) try { out.land = await plLands(hub, env, P, land[0], now, out.wiki ? PL_ASK : 44); } catch (e) { land[1][5] = now + 30 * 60e3; out.landError = monSafeText(e && e.message || e, 140); } }
     if (!due.length && !out.land) try { const n = await tmFactStep(hub, now); if (n) { out.facts = n; plSavePlan(hub); return { ...out, next: 0 }; } } catch (e) { hub.tmNext = now + 10 * 60e3; out.factError = monSafeText(e && e.message || e, 140); }
     if (!due.length && !out.land) try { const n = await sxStep(hub, env, Date.now()); if (n) { out.find = n; plSavePlan(hub); return { ...out, next: 0 }; } } catch (e) { hub.sxNext = now + 15 * 60e3; out.findError = monSafeText(e && e.message || e, 140); }
-    plSavePlan(hub); const next = Math.min(hub.sxNext || 0, Math.max(Math.min(P.at, hub.tmNext || 0, ...T.map(([, x]) => x[4])), arPause(hub)), ...T.map(([, x]) => x[7] ? x[5] : 9e15)); return { ...out, next: next <= Date.now() ? 0 : next };
+    plSavePlan(hub); const next = Math.min(due.length || out.land ? 9e15 : hub.sxNext || 0, Math.max(Math.min(P.at, hub.tmNext || 0, ...T.map(([, x]) => x[4])), arPause(hub)), ...T.map(([, x]) => x[7] ? x[5] : 9e15)); return { ...out, next: next <= Date.now() ? 0 : next };
   } finally { hub.plBusy = 0; }
 }
 // ---------- Sorgular ----------
@@ -23112,7 +23116,7 @@ async function plCoachRead(hub, a, t0, lang0, k) {
 }
 async function plOp(hub, env, q) {
   if (q.op === "past") return { meta: {}, text: JSON.stringify(q.act === "next" ? ipNext(hub) : q.act === "put" ? ipPut(hub, q) : q.act === "who" ? ipWho(hub, q) : ipStat(hub)) };
-  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
+  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
   return { meta: {}, text: JSON.stringify(q.op === "find" ? sxFind(hub, q) : q.op === "spot" ? akSpot(hub, q) : q.op === "status" ? plStatus(hub, q) : q.op === "squads" ? plSquads(hub, q) : q.op === "photos" ? { ...plPhotos(hub, q.pids || []), ...(q.men ? plMenPhotos(hub, q.men) : {}) } : q.op === "article" ? await plArticle(hub, q) : q.op === "coach" ? await plCoach(hub, q) : q.op === "club" ? await tmClub(hub, q) : q.op === "caps" ? tmCaps(hub, q) : await plCard(hub, q)) };
 }
 // ---------- Arşivden arma ve transfer ayrıntısı (yalnız eldeki kayıtlar; dış istek yok) ----------
@@ -23633,8 +23637,8 @@ function sxClubs(hub, arc, lists) {
 const sxCaps = r => { let n = 0; for (const x of r.w && r.w.n || []) if (!/u-?\d\d|under|olymp|olimpik|\bB$/i.test(x[2] || "")) n += Number(x[4]) || 0; return n; };
 // Günlük kurulum: her oyuncu tek satırdır: anahtar, ad, kimlik, kulüp sırası, mevki, doğum, uyruk, fotoğraf, madde, aktarılmış kimlik, puan (sekmeyle ayrılır).
 async function sxBuild(hub, env, now) {
-  const db = sxDb(hub), t0 = Date.now(), lists = sxGet(hub, "e", {}), faces = sxGet(hub, "f", {}), refs = sxGet(hub, "r", []), T = plPlan(hub).T, year = [...stActiveYears()].sort((a, b) => b - a)[0];
-  const [arc, worth, rf, fifa] = await Promise.all([boardAsk(env, AR_OBJ, { op: "clubs" }, 20e3).then(r => JSON.parse(r.text)).catch(() => []), storeCall(env, year, { op: "worths" }, 12e3).catch(() => ({})), boardAsk(env, RF_OBJ, { op: "names" }, 8000).then(r => JSON.parse(r.text)).catch(() => []), persistGet(env, "rankings:v7:fifa").then(k => k && k.body && k.body.rows || []).catch(() => [])]);
+  const db = sxDb(hub), t0 = Date.now(), lists = sxGet(hub, "e", {}), faces = sxGet(hub, "f", {}), refs = sxGet(hub, "r", []), T = plPlan(hub).T, year = seasonStartYear();
+  const [arc, worth, rf, fifa] = await Promise.all([boardAsk(env, AR_OBJ, { op: "clubs" }, 20e3).then(r => JSON.parse(r.text)).then(l => Array.isArray(l) ? l : []).catch(() => []), storeCall(env, year, { op: "worths" }, 12e3).catch(() => ({})), boardAsk(env, RF_OBJ, { op: "names" }, 8000).then(r => JSON.parse(r.text)).then(l => Array.isArray(l) ? l : []).catch(() => []), persistGet(env, "rankings:v7:fifa").then(k => k && k.body && k.body.rows || []).catch(() => [])]);
   const C = sxClubs(hub, arc, lists), at = new Map(C.map((x, i) => [x.t, i]).filter(x => x[0])), L = [], G = [], power = new Map(), rich = new Map(); let from = "";
   for (;;) { const rows = db("SELECT team,j FROM pw WHERE team>? ORDER BY team LIMIT 40", from); if (!rows.length) break; from = rows[rows.length - 1].team; for (const { team, j } of rows) {
     const t = T[team]; if (!t) continue; let sum = 0; const world = t[0] === PL_WORLD, i = at.has(team) ? at.get(team) : -1; for (const [pid, r] of Object.entries(stParse(j, {}))) {
@@ -23661,6 +23665,8 @@ async function sxStep(hub, env, now) {
 }
 // Sorgu: nesne uyanınca dizin belleğe bir kez okunur (≈6 satır), sonraki aramalar bellekten sürer.
 function sxLoad(hub) { if (hub.sx) return hub.sx; const db = sxDb(hub), S = sxGet(hub, "s", {}); if (!S.at) return null; const P = db("SELECT j FROM sx WHERE k>='p' AND k<'q' ORDER BY k").flatMap(r => r.j.split("\n")); return hub.sx = { at: S.at, P, K: new Map(), C: sxGet(hub, "k", []), F: sxGet(hub, "f", {}), c: sxGet(hub, "c", []).map(x => [sxKey(x[0], x[1].replace(/^tr:/, "").replace(/\s*\([^)]*\)$/, "")), ...x]), h: sxGet(hub, "h", []).map(x => [sxKey(x[0]), ...x]), t: null }; }
+// Keşif Merkezi'nin yaş ve uyruk süzgeci: "kimlik|doğum|uyruk" satırları (ayrı yazılmaz, oyuncu satırlarından çıkarılır).
+const sxAges = hub => sxDb(hub)("SELECT j FROM sx WHERE k>='p' AND k<'q' ORDER BY k").flatMap(r => r.j.split("\n")).map(l => { const x = l.split("\t"); return x[5] || x[6] ? x[2] + "|" + x[5] + "|" + x[6] : ""; }).filter(Boolean).join("\n");
 const sxCrest = x => x[4] === "E" && x[2] ? arLogo(x[2]) : x[4] && x[4] !== "E" ? arLogo(x[4]) : "", sxFace = v => !v ? "" : /^w:/.test(v) ? wdImage(v.slice(2), 120) : stImg(v), sxArt = v => /^tr:/.test(v) ? { wikiTr: v.slice(3) } : v ? { wiki: v } : {};
 // Sonuç satırının uygulamaya giden biçimi: aramada ve ilk açılış raflarında aynıdır.
 const SX_SEE = {

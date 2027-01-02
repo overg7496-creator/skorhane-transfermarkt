@@ -60,6 +60,12 @@ class SearchIndexTests(unittest.TestCase):
         self.assertEqual(self.r["meler"]["photo"], "https://commons.wikimedia.org/wiki/Special:FilePath/Meler.jpg?width=120")
         self.assertEqual(self.r["smith"], {"name": "Jack Smith", "country": "İngiltere", "matches": 9})  # adaşı olan Avustralyalı hakemin fotoğrafı ona verilmez
 
+    def test_scouting_gets_age_and_nationality_from_the_player_centre(self):
+        # Aktarılmamış oyuncularda yaş ve uyruk yoktu; Keşif Merkezi'nin süzgeci artık 77 ligde çalışır.
+        a = self.r["ages"]
+        self.assertEqual(a["lines"], ["1|1998-12-29|Nijerya", "2|2007-01-01|Türkiye", "3|2005-02-25|Türkiye"])
+        self.assertEqual((a["osimhen"], a["known"], a["again"]), (["p_1", "", "1998-12-29", "", "", "Nijerya"], a["all"], True))
+
     def test_routes(self):
         r = self.r
         self.assertEqual(r["api"], {"player": ["Arda Guler", "Arda Ünyay", "Arda Altun"], "team": [], "coach": [], "referee": []})
