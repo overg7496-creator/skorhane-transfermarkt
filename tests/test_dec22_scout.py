@@ -43,6 +43,24 @@ class ScoutScreenTests(unittest.TestCase):
                           ("leagues", "ned.1%2Ctur.1"), ("query", "q=osi"), ("season", "season=2023")):
             self.assertEqual(self.r[key][0], 1, key)
             self.assertIn(part, self.r[key][1], key)
+        self.assertEqual(self.r["metric"][2], "9010 maç")               # değerin altında oynadığı maç sayısı
+        self.assertEqual(self.r["pos"][2], "120 oyuncuyu göster")
+        self.assertTrue(self.r["season"][2])                            # sezon seçilince panel kapanır
+
+    def test_age_slider_and_back_button(self):
+        # Beş hareket tek istek; alt sınır üst sınırı geçemez (38 istendi, 21'de kaldı).
+        self.assertEqual(self.r["age"][0], 1)
+        self.assertIn("ageMin=21&ageMax=21", self.r["age"][1])
+        self.assertEqual(self.r["age"][2], [21, 21, "21", "21 yaş"])
+        self.assertEqual(self.r["back"], [True, False, "scout", True])  # geri tuşu önce paneli kapatır
+
+    def test_ready_list_sets_every_filter_at_once(self):
+        self.assertEqual(self.r["list"][0], 1)
+        q = self.r["list"][1]
+        for part in ("metric=tacklesInterceptions", "per=p90", "pos=CB", "tur.1"):
+            self.assertIn(part, q)
+        self.assertNotIn("ageMax", q)                                   # önceki yaş süzgeci kalmaz
+        self.assertEqual(self.r["list"][2], ["Kapma + pas arası", False, "5 büyük lig + Süper Lig", "Stoper", "Savunma"])
 
     def test_fill_message_disappears_when_ready(self):
         self.assertIn("verileri tamamlanıyor", self.r["fillText"])

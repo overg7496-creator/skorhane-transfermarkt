@@ -28,9 +28,9 @@ const row = (id, home, away, short, elapsed, gh, ga, kick) => ({ goals: { home: 
       const resp = part === '0' ? [row('p:live1', 'Galatasaray', 'Fenerbahçe', '2H', 70, 2, 1, kick), row('p:ns1', 'Beşiktaş', 'Trabzonspor', 'NS', null, null, null, later)] : [];
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ parts: 1, partSize: 40, response: resp }) });
     }
-    if (/workers\.dev\/search\?/.test(u) && /type=all/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sections: { player: [], team: [], league: [],
+    if (/workers\.dev\/search\?own=1/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ at: 1, more: {}, top: { coach: 50, referee: 20 }, player: [], team: null,
       coach: [{ name: 'Okan Buruk', wiki: 'Okan Buruk', team: 'Turkish football manager (born 1973)', logo: '' }],
-      referee: [{ id: 'Q321572', qid: 'Q321572', name: 'Cüneyt Çakır', country: 'Türkiye', born: '1976', photo: '', type: 'referee' }] }, items: [], count: 2, partial: false }) });
+      referee: [{ id: 'Q321572', qid: 'Q321572', name: 'Cüneyt Çakır', country: 'Türkiye', born: '1976', photo: '' }] }) });
     if (/workers\.dev/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     return r.fulfill({ status: 204, body: '' });
   });
@@ -53,7 +53,7 @@ const row = (id, home, away, short, elapsed, gh, ga, kick) => ({ goals: { home: 
   await page.evaluate(() => { if (typeof openSearch === 'function') openSearch(); else document.querySelector('[data-open-search],#searchBtn,.search-btn').click(); });
   await page.waitForTimeout(500);
   await page.fill('#psq', 'okan buruk'); await page.waitForTimeout(1200);
-  out.search = await page.$eval('#shBody', e => [...e.querySelectorAll('.ps2-sec')].map(s => s.querySelector('.ps2-sec-head b').innerText + ': ' + [...s.querySelectorAll('.ps2-row')].map(r => r.innerText.replace(/\s+/g, ' ').trim()).join(' / ')));
+  out.search = await page.$eval('#shBody', e => [...e.querySelectorAll('#psr .pg-row')].map(r => r.innerText.replace(/\s+/g, ' ').trim()));
   out.errs = [...new Set(errs)];
   await ctx.close(); await browser.close(); srv.close();
   console.log(JSON.stringify(out));

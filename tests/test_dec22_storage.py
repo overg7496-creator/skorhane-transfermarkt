@@ -15,7 +15,7 @@ class StorageGuardTests(unittest.TestCase):
         self.assertEqual(self.r["rawError"], "QuotaExceededError")  # senaryo gerçekten dolu depoyla başlıyor
         self.assertEqual(self.r["aiErrors"], [])
         self.assertTrue(self.r["aiReply"])
-        self.assertEqual(self.r["thread"], {"id": "c2", "scopeKey": "main"})
+        self.assertEqual({k: self.r["thread"][k] for k in ("id", "scopeKey", "title")}, {"id": "c2", "scopeKey": "main", "title": "Uzun analiz yap"})
         self.assertEqual(self.r["session"], "tok")
         self.assertIn("chat", self.r["calls"])
         self.assertFalse(self.r["imageStored"])

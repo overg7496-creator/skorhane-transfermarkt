@@ -341,13 +341,6 @@ class LeaderboardAccuracyPatchTests(unittest.TestCase):
         self.assertIn("['por.1','Liga Portugal'],['ned.1','Eredivisie'],['bel.1','Belçika Pro Lig'],['ksa.1','Suudi Pro Lig']", self.html)
         self.assertIn("'bel.1':999", self.html)
 
-    def test_search_examples_have_images_and_typed_search_hides_showcase_and_dedupes(self):
-        self.assertIn("async function loadSearchShowcaseEntities(view)", self.html)
-        self.assertIn("searchShowcaseEntityCard(type,name)", self.html)
-        self.assertIn("const showcase=cur.q?'':searchQuickPicksHTML(T)+searchFavoriteShelfHTML()", self.html)
-        self.assertIn("dedupeSearchItems(findPlayers(fast),type)", self.html)
-        self.assertIn("dedupeSearchItems(mergeSearchPhotos(findPlayers(full),my.fastItems||[]),type)", self.html)
-
     def test_standings_logos_have_verified_api_football_fallback_and_lineup_sizes_are_equal(self):
         self.assertIn("standings-team-af:v2:", self.worker)
         self.assertIn('"amed sk":"amed sportif"', self.worker)

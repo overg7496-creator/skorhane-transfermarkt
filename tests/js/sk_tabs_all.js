@@ -19,7 +19,7 @@ const {chromium}=require('playwright');
       league:()=>{showSheet();cur={kind:'league',name:'Süper Lig',code:'tur.1',tab:'ozet',season:2026,seasons:[],data:{name:'Süper Lig',country:'Turkey',season:'2026/27',fixtures:[],tables:[]},pitchFixturesLoaded:true,leagueHistoryLoaded:true,tmLeagueAchievementsLoaded:true,pitchStandingsLoaded:true};renderLeague();return '#shBody .league-main-tabs';},
       hubRecords:()=>{const fake=()=>({available:true,asOf:'2026-12-01',url:'',rows:Array.from({length:30},(_,i)=>({rank:i+1,player:'Oyuncu '+(i+1),extra:'Forward',country:'Portekiz',total:900-i,span:'2001–present'}))});window.loadHubData=v=>{if(v&&v.page==='records'&&!v.data){v.recKey=v.recKey||'goals';v.data=fake();renderHub();}};hideSheet();openHub('records');return '#shBody .sw-bar';},
       hubUefa:()=>{window.loadHubData=()=>{};hideSheet();openHub('uefa');cur.data={available:true,asOf:'2026-12-01',associations:Array.from({length:30},(_,i)=>({rank:i+1,name:'Turkey',total:50-i,seasons:[{season:'2026–27',value:5}]})),clubs:Array.from({length:30},(_,i)=>({rank:i+1,name:'Galatasaray',country:'Turkey',total:80-i,seasons:[{season:'2026–27',value:5}]}))};renderHub();return '#shBody .sw-bar';},
-      search:()=>{hideSheet();openSearch();return '#pst .search-type-grid';},
+      search:()=>{hideSheet();openSearch();return '#pst';},
     };
     // Geçiş animasyonu eklendi mi? Yavaş makinede 40 ms sonra animasyon bitmiş olabilir; bu yüzden eklenme anı izlenir.
     const watchGhost=()=>{let seen=false;const o=new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)if(n.classList&&n.classList.contains('sk-tab-ghost'))seen=true;});o.observe(document.body,{childList:true,subtree:true});return async()=>{for(let k=0;k<40&&!seen;k++){seen=!!document.querySelector('.sk-tab-ghost');if(!seen)await wait(25)}o.disconnect();return seen;};};
@@ -38,7 +38,7 @@ const {chromium}=require('playwright');
         r.ink=!!ink&&Math.abs(parseFloat((ink.style.transform.match(/-?[\d.]+/)||[0])[0])-on.offsetLeft)<2;
         r.activeVisible=on.offsetLeft+on.offsetWidth<=bar.scrollLeft+bar.clientWidth+2&&on.offsetLeft>=bar.scrollLeft-2;
         // 2) parmakla sola kaydırma → sonraki sekme
-        const target=()=>{let n=document.querySelector(sel).nextElementSibling;while(n&&(n.classList.contains('sk-tab-ghost')||!n.getBoundingClientRect().height))n=n.nextElementSibling;return n||document.querySelector(sel).parentElement;};
+        const target=()=>{if(sel==='#pst')return document.querySelector('#psr .ds-hd')||document.querySelector('#psr');let n=document.querySelector(sel).nextElementSibling;while(n&&(n.classList.contains('sk-tab-ghost')||!n.getBoundingClientRect().height))n=n.nextElementSibling;return n||document.querySelector(sel).parentElement;};
         const touch=(el,type,x,y)=>{const t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type==='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))};
         const swipe=(x0,x1,y0,y1,el)=>{el=el||target();touch(el,'touchstart',x0,y0);const n=10;for(let k=1;k<=n;k++)touch(el,'touchmove',x0+(x1-x0)*k/n,y0+(y1-y0)*k/n);touch(el,'touchend',x1,y1);};
         const W=innerWidth,Y=Math.min(innerHeight-60,(target().getBoundingClientRect().top+10)|0);r.y=Y;

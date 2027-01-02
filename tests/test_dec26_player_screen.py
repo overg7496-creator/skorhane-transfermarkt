@@ -104,7 +104,7 @@ class PlayerScreenTests(unittest.TestCase):
                 with self.subTest(name, tab=tab):
                     self.assertEqual([m.group(0) for m in TR_UI.finditer(text)], [])
                     self.assertEqual([t for t in x["labels"] if TR_UI.search(t)], [])
-        for tab, texts in {"ozet": ["Guinea-Bissau · Striker", "Height 1.86 m", "Market value €22m", "Nationality Guinea-Bissau, Portugal"], "maclar": ["26 Oct W Çaykur Rizespor Trabzonspor 3 4 9.0 90 min 2 goals", "1 goal 1 assist"],
+        for tab, texts in {"ozet": ["Guinea-Bissau · Striker", "Height 1.86 m", "Market value €22M", "Nationality Guinea-Bissau, Portugal"], "maclar": ["26 Oct W Çaykur Rizespor Trabzonspor 3 4 9.0 90 min 2 goals", "1 goal 1 assist"],
                            "analiz": ["Per 90 Percentile", "75.9%"], "piyasa": ["+€200k"], "basarilar": ["3 trophies UEFA Youth League", "Danish Superliga Goal of the Month"], "sakatliklar": ["7 Injuries 298 Days 36 Matches missed"]}.items():
             for t in texts:
                 with self.subTest(tab=tab, text=t):

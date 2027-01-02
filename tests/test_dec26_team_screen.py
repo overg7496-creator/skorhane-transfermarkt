@@ -160,7 +160,7 @@ class TeamScreenTests(unittest.TestCase):
     def test_cost_and_slow_sources(self):
         c = self.r["cost"]
         self.assertEqual(c["wiki"], ["Galatasaray S.K. (football)"])
-        self.assertLessEqual(len(c["calls"]), 12)
+        self.assertLessEqual(len(c["calls"]), 13)  # biri günde bir kez okunan yaş ve uyruk listesidir (Keşif Merkezi)
         self.assertEqual((self.r["again"]["wiki"], self.r["again"]["same"]), (0, True))  # kulüp maddesi 14 gün yeniden okunmaz
         self.assertEqual(self.r["hit"], {"calls": 0, "same": True})
         s = self.r["slow"]

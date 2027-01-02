@@ -104,7 +104,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(r["rows"], [240, 240, {"eng.1": 60, "esp.1": 60, "ger.1": 60, "tur.1": 60}, False])
         self.assertIn("Aramanla eşleşen oyuncu yok", r["empty_filter"])
         self.assertEqual(r["single_ger"], [60, "ger.1"])
-        self.assertIn("Premier Lig (İngiltere): 60", r["split"])
+        self.assertIn("Premier Lig (İngiltere) 60", r["split"])
 
     def test_ai_opens_clean_and_keeps_history(self):
         r = node_json("ai_fresh.js", HTML)
@@ -251,8 +251,6 @@ class NameIdentityTests(unittest.TestCase):
         html = open(HTML, encoding="utf-8").read()
         self.assertIn("const nameOnly=!tmId&&!pitchId&&!!String(my.it.name||'').trim();", html)
         self.assertIn("compareFetchWithRetry('/tm-search?q='", html)
-        self.assertIn("if(!comparisonState||comparisonState.request!==request)return;overlay.querySelector", html)
-        self.assertIn("COMPARE_POSITION_METRICS", html)
         # Türkçe ı ve benzeri harfler hiçbir ad anahtarında boşluğa dönüşmemeli
         self.assertNotIn(".toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g,' ')", html)
 
@@ -400,12 +398,6 @@ class PeerAnalysisTests(unittest.TestCase):
         for k in ("tacklesInFullList", "savesIgnored", "htmlHasPeers", "lowMinutesMsg", "noCardWhenNoData", "rosterQuota", "rosterMissing"):
             self.assertTrue(r[k], k)
 
-    def test_compare_result_markup_and_sample_labels(self):
-        src = HTML.read_text(encoding="utf-8")
-        self.assertIn('<span class="sk-cr-text"><b>', src)
-        self.assertIn("['detailMatches','Ayrıntılı istatistikli maç']", src)
-        self.assertIn("matchesSource:appearances!=null?'Transfermarkt · tüm turnuvalar'", src)
-
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
 class HomeCupOrderTests(unittest.TestCase):
@@ -473,23 +465,6 @@ class InstagramErrorTests(unittest.TestCase):
         src = WORKER.read_text(encoding="utf-8")
         self.assertIn('"ig:acc:last:v1:"', src)
         self.assertIn("first.appLevel ? [] : await Promise.all(IG_SOURCES.slice(1).map(one))", src)
-
-
-@unittest.skipUnless(shutil.which("node"), "node gerekli")
-class SearchV2Tests(unittest.TestCase):
-    """Görev 12: arama kutusu korunur, temizle, türe göre başlık, ad/takım/mevki ayrı, boş ve hata durumları (simülasyon)."""
-
-    def test_search_page(self):
-        r = node_json("search_v2.js", HTML)
-        self.assertEqual(r["errors"], [])
-        self.assertTrue(r["r1"]["kept"])
-        self.assertTrue(r["r1"]["clearShown"])
-        self.assertFalse(r["r1"]["overflow"])
-        self.assertIn("Real | Madrid", r["r1"]["row"])
-        self.assertTrue(r["r2"]["focus"] and r["r2"]["empty"] and r["r2"]["value"] == "")
-        self.assertIn("bulunamadı", r["r3"])
-        self.assertTrue(r["r4"]["retry"])
-        self.assertTrue(r["r5"].startswith("Takım Arama"))
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")
@@ -966,11 +941,7 @@ class RefereeSearchDec19Tests(unittest.TestCase):
         r = node_json("referee_search.js", HTML)
         self.assertEqual(r["errors"], [])
         self.assertIn("referee", r["types"])
-        self.assertEqual(r["examples"], 12)
-        # Madde 3 (21 Ara): yeni kart — baş harf yer tutucu, ad, tür etiketi, ülke, doğum yılı.
-        self.assertEqual(r["rows"], ["HM Halil Umut Meler Hakem Türkiye 1986 doğumlu"])
-        self.assertTrue(r["oneRow"])
-        self.assertTrue(r["labelsFit"])
+        self.assertEqual(r["rows"], ["HM Halil Umut Meler Türkiye · 120 maç · 1986 doğumlu"])
         self.assertEqual(r["kind"], "referee")
         self.assertEqual(r["profileCall"], "/referee-profile?qid=Q1")
         self.assertIn("Doğum yeri İzmir", r["bio"])

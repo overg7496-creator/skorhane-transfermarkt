@@ -3,7 +3,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skpl-')), file = path.join(dir, 'w.mjs');
-fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8') + '\nexport const __t = { stCodes, boardAsk, PL_OBJ, AR_OBJ, PL_KEEP, MEM, quotaCount, playerMatchMerge, arLk, pitchFillRoleMap, atNation, plSameClub, plClubKeys };\n');
+// Arama dizininin günlük adımı burada kapalıdır (find_book.mjs ayrıca sınar); açık kalsa bu testin istek ve yazma sayıları karışırdı.
+fs.writeFileSync(file, fs.readFileSync(process.argv[2], 'utf8').replace('async function sxStep(hub, env, now) {', '$& hub.sxNext = 9e15; return 0;') + '\nexport const __t = { stCodes, boardAsk, PL_OBJ, AR_OBJ, PL_KEEP, MEM, quotaCount, playerMatchMerge, arLk, pitchFillRoleMap, atNation, plSameClub, plClubKeys };\n');
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const J = (b, s = 200, h = {}) => new Response(typeof b === 'string' ? b : JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json', ...h } });
 const RealDate = Date, T0 = RealDate.parse('2026-12-25T10:00:00Z'), started = RealDate.now(); let shift = 0;

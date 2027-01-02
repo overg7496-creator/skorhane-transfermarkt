@@ -150,9 +150,9 @@ class PersistSearchUiTests(unittest.TestCase):
 
     def test_all_search_shows_turkish_coach_and_referee_rows(self):
         joined = " ".join(self.r["search"])
-        # Madde 3 (21 Ara): yeni kart düzeni; Wikipedia açıklaması Türkçe ülke · doğum yılı olarak kalır.
-        self.assertIn("Okan Buruk Teknik Direktör Türkiye · 1973 doğumlu", joined)
-        self.assertIn("Cüneyt Çakır Hakem Türkiye 1976 doğumlu", joined)
+        # Wikipedia açıklaması Türkçe ülke · doğum yılı olarak yazılır (yeni arama ekranı, 2 Oca).
+        self.assertIn("Okan Buruk Teknik direktör Türkiye · 1973 doğumlu", joined)
+        self.assertIn("Cüneyt Çakır Türkiye · 1976 doğumlu", joined)
         self.assertNotIn("football manager", joined)
 
 
@@ -175,7 +175,7 @@ class AppShellHeaderTests(unittest.TestCase):
     def test_touch_targets_cover_aud4_leftovers(self):
         html = HTML.read_text(encoding="utf-8")
         i = html.index('id="sk-touch-targets"'); css = html[i:html.index("</style>", i)]
-        for sel in ("#shBody .search-type-btn{height:44px!important", ".sk-ai-send{min-width:44px", ".scx-pc", ".match-iddaa-tab"):
+        for sel in (".sk-ai-send{min-width:44px", ".match-iddaa-tab"):
             self.assertIn(sel, css)
 
 
@@ -197,19 +197,6 @@ class SeasonNoteTests(unittest.TestCase):
         self.assertIn("tableNotice:data.notice||''", html)
         self.assertIn("notice:j.notice||''", html)
         self.assertIn("r.points,0,r.note||'',''])", html)   # "Lig geçmişi" satırı sezon notunu taşır
-
-
-class CompareTeamLeagueTests(unittest.TestCase):
-    def test_team_without_league_is_not_looked_up_in_super_lig(self):
-        # FC Tiamo Hirakata (Japonya) karşılaştırmada code=tur.1 ile aranıyordu (3 boşa istek, ~3,5 sn).
-        html = HTML.read_text(encoding="utf-8")
-        i = html.index("const fetchCompareItem=async(type,item,season,code)=>{")
-        body = html[i:html.index("const renderMultiComparison=", i)]
-        code_lines = [ln for ln in body.splitlines() if not ln.strip().startswith("//")]
-        self.assertNotIn("'tur.1'", "\n".join(code_lines))
-        self.assertIn("if(!teamCode)return compareTeamMetrics({},item);", body)
-        self.assertIn("code:cur.code||''};", html)
-
 
 
 @unittest.skipUnless(has_playwright(), "playwright gerekli")

@@ -8,7 +8,7 @@ const {chromium}=require('playwright');
   await pg.goto('file://'+process.argv[2]);await pg.waitForTimeout(800);
   await pg.evaluate(()=>{const a=document.getElementById('skAuth');if(a)a.remove();openScouting();});
   await pg.waitForTimeout(600);
-  await pg.evaluate(()=>{cur.ddlg=true;renderScouting();});
+  await pg.evaluate(()=>{scoutPanel('lg');});
   const out={errors};
   // Lig arama
   await pg.evaluate(()=>{const i=document.querySelector('[data-scout-league-query]');i.__mark='orig';i.focus();});
@@ -20,6 +20,7 @@ const {chromium}=require('playwright');
   out.leagueValue=await pg.evaluate(()=>document.querySelector('[data-scout-league-query]').value);
   out.leagueList=await pg.evaluate(()=>[...document.querySelectorAll('.sc-lglist .sc-lg b')].map(x=>x.textContent).slice(0,5));
   // Oyuncu arama
+  await pg.evaluate(()=>scoutPanel(''));
   await pg.evaluate(()=>{const i=document.querySelector('[data-scout-query]');i.__mark='orig';i.focus();});
   let s2=true,f2=true;
   for(const ch of 'osimhen'){await pg.keyboard.type(ch);await pg.waitForTimeout(160);
