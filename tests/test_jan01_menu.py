@@ -9,6 +9,7 @@ from test_dec26_player_screen import PAGE, ROOT, has_playwright, run
 HTML = (ROOT / "public/index.html").read_text(encoding="utf-8")
 WORKER = (ROOT / "SkorHane-Worker.js").read_text(encoding="utf-8")
 SIZES = ("360dark", "320light", "430light", "820")
+MENU = len(re.findall(r"^  \['", HTML.split("const DW_MENU=[")[1].split("\n];")[0], re.M))  # menüdeki satır sayısı
 
 
 @unittest.skipUnless(has_playwright(), "playwright gerekli")
@@ -21,10 +22,10 @@ class MenuPagesTests(unittest.TestCase):
         self.assertEqual(self.r["err"], [])
 
     def test_drawer_rows_are_aligned_and_informative(self):
-        """11 menü satırı aynı sırada; bütün satırların metni aynı hizada; emoji yok; takımda lig, ligde ülke, oyuncuda kulüp yazar."""
+        """Menü satırları aynı sırada; bütün satırların metni aynı hizada; emoji yok; takımda lig, ligde ülke, oyuncuda kulüp yazar."""
         for name in ("360dark", "320light", "430genis", "820"):
             d = self.r["drawer"][name]
-            self.assertEqual((d["rows"], d["lefts"], d["svg"], d["emoji"], d["head"]), ([11, 7, 10, 10], 1, 11, False, 56), name)
+            self.assertEqual((d["rows"], d["lefts"], d["svg"], d["emoji"], d["head"]), ([MENU, 7, 10, 10], 1, MENU, False, 56), name)
             self.assertGreaterEqual(d["minH"], 44)
             self.assertEqual(d["x"], [44, 44, True])
             self.assertEqual(d["bad"], [], name)
