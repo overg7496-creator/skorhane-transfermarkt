@@ -21175,7 +21175,7 @@ const TF_SAY = {
     [2, "hazirlikteklif|offensive|passe a l (?:offensive|attaque|action)|se positionne|positionne|interet\\w*|interess\\w*|a une preference|donne sa priorite|veut|veulent|vise\\w*|cible\\w*|piste|convoit\\w*|plait|pretendant\\w*|courtis\\w*|souhait\\w*|aimerait|voulait|dans le viseur|lorgne\\w*|songe\\w*|pense a|envisage\\w*|reve|priorite|course|lutte|rumeur\\w*|cote|cherche|reclame|tente|en pince"],
     [1, "suit|suivent|suivi|surveille\\w*|observe\\w*|scrute\\w*|radar\\w*|coche|sur les tablettes|garde un oeil"]],
     n: "dement\\w*|pas d accord|aucun accord|desaccord|aucun(?:e)? (?:offre|contact|discussion|interet|negociation)|ne (?:se relancera|viendra|rejoindra|quittera|sera) pas|abandon\\w*|renonc\\w*|ecart\\w*|tombe a l eau|capot\\w*|refroidi\\w*|trop cher|laisse tomber|plus (?:une|la) priorite|faux|exclu\\w*",
-    r: "ne veut pas|refus\\w*|repouss\\w*|rejet\\w*|dit non|intransferable|pas (?:a vendre|vendeur)|ferme la porte|recale\\w*|dit stop",
+    r: "ne veut pas|refus\\w*(?! de (?:tirer|parler|commenter|s enflammer|repondre))|repouss\\w*|rejet\\w*|dit non|intransferable|pas (?:a vendre|vendeur)|ferme la porte|recale\\w*|dit stop",
     k: "prolong\\w*|rest(?:e|er|era)|renouvel\\w*|nouveau contrat",
     l: "pret|prete|en pret|preter", o: "option d achat|obligation d achat|avec option|option", p: "transfert (?:sec|definitif)|definitif|vente seche", f: "libre|gratuit\\w*|sans club|sans indemnite|en fin de contrat", w: "echange(?! avec)", y: "tout proche|proche (?:de|d|du)|se rapproche|derniere ligne droite|en passe de", h: "(?:prepar\\w*|pret a|va|envisage) (?:\\w+ ){0,3}(?:offre|proposition)" },
   de: { s: [

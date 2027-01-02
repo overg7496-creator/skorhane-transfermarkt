@@ -108,6 +108,9 @@ class TransferServerTests(unittest.TestCase):
         self.assertLess(d["write"], 2500)
         self.assertEqual([self.r["blocked"]["asked"], self.r["blocked"]["mode"]], [0, "blocked"])
 
+    def test_minute_pump_wakes_the_object_only_when_due(self):
+        self.assertEqual(self.r["pump"], [True, True, True, 0])
+
     def test_silent_rumours_are_dropped(self):
         self.assertEqual(self.r["old"]["rumours"], 0)
 
