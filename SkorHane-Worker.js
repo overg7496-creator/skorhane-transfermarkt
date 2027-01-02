@@ -23917,7 +23917,7 @@ async function plCoachRead(hub, a, t0, lang0, k) {
 }
 async function plOp(hub, env, q) {
   if (q.op === "past") return { meta: {}, text: JSON.stringify(q.act === "next" ? ipNext(hub) : q.act === "put" ? ipPut(hub, q) : q.act === "who" ? ipWho(hub, q) : ipStat(hub)) };
-  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "pool") return { meta: {}, text: JSON.stringify(elPool(hub, q)) }; if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
+  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "pool") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(elPool(hub, q)) }; } if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
   return { meta: {}, text: JSON.stringify(q.op === "find" ? sxFind(hub, q) : q.op === "spot" ? akSpot(hub, q) : q.op === "status" ? plStatus(hub, q) : q.op === "squads" ? plSquads(hub, q) : q.op === "photos" ? { ...plPhotos(hub, q.pids || []), ...(q.men ? plMenPhotos(hub, q.men) : {}) } : q.op === "article" ? await plArticle(hub, q) : q.op === "coach" ? await plCoach(hub, q) : q.op === "club" ? await tmClub(hub, q) : q.op === "caps" ? tmCaps(hub, q) : await plCard(hub, q)) };
 }
 // ---------- Arşivden arma ve transfer ayrıntısı (yalnız eldeki kayıtlar; dış istek yok) ----------
@@ -24551,7 +24551,7 @@ async function elRoute(env, q) {
 const EL_FACE = new Map();
 async function elFaces(env, q) {
   const ids = [...new Set(String(q.get("ids") || "").split(",").map(x => x.replace(/^p_/, "")).filter(x => /^[A-Za-z0-9]{2,20}$/.test(x)))].sort().slice(0, 20); let list = [];
-  if (ids.length && quotaMode("workers") === "normal") list = (await cached("eleven:face:v1:" + ids.join(","), async () => { const b = JSON.parse((await boardAsk(env, PL_OBJ, { op: "pool", ids, face: 1 }, 8e3)).text); return { body: { p: (b.p || []).filter(x => /^[0-9a-f]{40,64}$/.test(x[1])) }, ttl: b.available ? 3600 : 30 }; })).body.p;
+  if (ids.length && quotaMode("do-request") === "normal" && quotaMode("image-cdn") === "normal") list = (await cached("eleven:face:v1:" + ids.join(","), async () => { const b = JSON.parse((await boardAsk(env, PL_OBJ, { op: "pool", ids, face: 1 }, 8e3)).text); return { body: { p: (b.p || []).filter(x => /^[0-9a-f]{40,64}$/.test(x[1])) }, ttl: b.available ? 3600 : 30 }; })).body.p;
   const got = await Promise.all(list.map(async ([id, key]) => {
     const old = EL_FACE.get(key); if (old) return [id, old]; const limit = skTimeout(6e3);
     try { const r = await fetch(stImg(key), { signal: limit }), b = r.ok && /^image\//.test(r.headers.get("content-type") || "") ? new Uint8Array(await r.arrayBuffer()) : null; if (!r.ok && r.body) try { await r.body.cancel(); } catch (_) {} if (!b || !b.length || b.length > 15e4) return [id, null]; EL_FACE.set(key, b); if (EL_FACE.size > 240) EL_FACE.delete(EL_FACE.keys().next().value); return [id, b]; }
