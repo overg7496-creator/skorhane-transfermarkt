@@ -64,8 +64,8 @@ class LeagueScreenTests(unittest.TestCase):
                 self.assertEqual(r[key], self.r[key], (r["w"], key))
 
     def test_opening_a_league_costs_five_requests(self):
-        # beş istek ekranı çizer; altıncısı eksik fotoğrafların tek toplu sorgusudur ve ekran çizildikten sonra gider
-        self.assertEqual(self.r["first"], ["/league", "/league-history", "/league-stats", "/pitch-fixtures", "/pitch-team-standings", "/player-photos"])
+        # beş istek ekranı çizer (/find-book lig ekranının değil, aramanın günde bir kez arka planda indirdiği dizindir); altıncısı eksik fotoğrafların tek toplu sorgusudur ve ekran çizildikten sonra gider
+        self.assertEqual([x for x in self.r["first"] if x != "/find-book"], ["/league", "/league-history", "/league-stats", "/pitch-fixtures", "/pitch-team-standings", "/player-photos"])
 
     def test_overview_opens_with_the_current_week(self):
         self.assertEqual(self.r["head"], ["Süper Lig", "Türkiye · 1. düzey lig", "2026/27"])

@@ -150,7 +150,7 @@ class RefereeScreenTests(unittest.TestCase):
 
     def test_search_rows_say_how_many_matches_are_recorded(self):
         for r in self.sizes:
-            self.assertEqual(r["rows"], ["HM Halil Umut Meler Hakem Türkiye 1986 doğumlu · 1.034 maç kaydı", "YA Yiğit Arslan Hakem Türkiye 41 maç kaydı"])
+            self.assertEqual(r["rows"], ["HM Halil Umut Meler Türkiye · 1.034 maç · 1986 doğumlu", "YA Yiğit Arslan Türkiye · 41 maç"])
             self.assertEqual(r["bySearch"], [f"/referee-profile?name=Yiğit Arslan&country=Türkiye&year={date.today().year}", "/referee-stats?name=Yiğit Arslan&country=Türkiye"])
 
     def test_unknown_ambiguous_missing_and_failed_states(self):

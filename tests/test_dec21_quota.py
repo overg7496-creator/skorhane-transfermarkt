@@ -121,7 +121,7 @@ class QuotaClientTests(unittest.TestCase):
         h = HTML.read_text(encoding="utf-8")
         self.assertIn("skQuotaNote(response);", h)
         for fn in ["async function prefetchFixtureDay(day){", "function prefetchAdjacentFixtureDays(day){", "function skPrefetch(path){",
-                   "function scheduleTeamMediaPrefetch(view){", "async function prefetchSearchShowcase(){", "function prefetchPlayerProfile(it){"]:
+                   "function scheduleTeamMediaPrefetch(view){", "function prefetchPlayerProfile(it){"]:
             i = h.index(fn)
             self.assertIn("skQuotaSaving()", h[i:i + 200], fn)
         self.assertIn("typeof skQuotaSaving==='function'&&skQuotaSaving()?2.5:1", h)

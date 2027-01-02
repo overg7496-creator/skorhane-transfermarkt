@@ -7606,6 +7606,7 @@ UI_EN_LONG.push([/^(.+) bu sezon nasıl oynuyor\?$/,m=>'How is '+m[1]+' playing 
 Object.assign(UI_EN,{'Bugün ve yarın izlemeye değer maçlar hangileri, neden?':'Which matches today and tomorrow are worth watching, and why?','Bu maç için kısa bir analiz raporu hazırla: genel bakış, öne çıkan istatistikler, kilit oyuncular ve sonuç.':'Write a short analysis of this match: overview, key statistics, key players and conclusion.','Süper Lig’de bu sezonu anlatan kısa bir rapor hazırla.':'Write a short report on this season in the Süper Lig.'});
 UI_EN_LONG.push([/^(.+) karşılaştırmasını yorumla: bu sezon kim hangi alanda önde\?$/,m=>'Compare '+m[1].split(' ile ').join(' and ')+': who is ahead in what this season?'],[/^(.+) için bu sezonu anlatan kısa bir rapor hazırla\.$/,m=>'Write a short report on the season of '+m[1]+'.'],[/^(Karşılaştırma|Taktik): (.+)$/,m=>(m[1]==='Taktik'?'Tactics: ':'Comparison: ')+m[2]],
   [/^(?:Takip ettiğim takımlar: (.+?)\. )?(?:Takip ettiğim oyuncular: (.+?)\. )?Bu takım ve oyuncuların son durumu ne, sıradaki hangi maçları izlemeliyim\?$/,m=>(m[1]?'Teams I follow: '+m[1]+'. ':'')+(m[2]?'Players I follow: '+m[2]+'. ':'')+'How are they doing, and which of their next matches should I watch?'],[/^(?:(.+) için )?(\S+) dizilişini değerlendir\. Hücumda ve savunmada güçlü ve zayıf yönleri neler\?(?: İlk 11: (.+))?$/,m=>'Assess the '+m[2]+' formation'+(m[1]?' for '+m[1]:'')+'. What are its strengths and weaknesses in attack and defence?'+(m[3]?' Starting XI: '+m[3]:'')]);
+UI_EN_RE.unshift([/^(\d{4}) doğumlu$/,'born $1']);
 // Örnek ya da devam sorusuna dokununca sohbete giden metin: ekranda ne yazıyorsa o
 window.enAsk=t=>currentLang()==='en'?enText(t)||t:t;
 // Keşif Merkezi
@@ -7626,7 +7627,7 @@ UI_EN_LONG.push([/^Gol · (.+)$/,m=>'Goal · '+m[1].split(' · ').map(enText).jo
 [/^(.+) sahasında$/,m=>'At '+m[1]],[/^Wikipedia’daki tablo \((\d+) maç\) yukarıdaki (\d+) karşılaşmadan eski olduğu için gösterilmiyor\.$/,m=>'The Wikipedia table ('+m[1]+' matches) is older than the '+m[2]+' meetings above, so it is not shown.'],[/^(Henüz açıklanmadı|Kaynakta yok): (.+)\.$/,m=>(m[1][0]==='H'?'Not announced yet: ':'Not available from the source: ')+m[2].replace('stadyum','stadium').replace('hakem','referee')+'.'],[/^(.+) \((\d+) maç\)$/,m=>m[1]+' ('+m[2]+' matches)']);
 function enText(value){
   const v=String(value),raw=v.trim(),t=raw.replace(/\u00a0/g,' ');if(!t)return value;let x=UI_EN[t];
-  if(x===undefined&&t.length<60&&/\d/.test(t)){const m=UI_EN_RE.find(r=>r[0].test(t));x=m?t.replace(m[0],m[1]).replace(/(\d),(\d{1,2})(?!\d)/g,'$1.$2'):EN_DATE.test(t)?EN_MON(t):undefined}
+  if(x===undefined&&t.length<60&&/\d/.test(t)){const dot=t.includes(' · '),m=UI_EN_RE.find(r=>r[0].test(t)&&(!dot||/^\^.*\$$/.test(r[0].source)));x=m?t.replace(m[0],m[1]).replace(/(\d),(\d{1,2})(?!\d)/g,'$1.$2').replace(/(\d)\.(\d{3})(?!\d)/g,'$1,$2'):EN_DATE.test(t)?EN_MON(t):undefined}
   if(x===undefined||x===t)for(const [r,f] of UI_EN_LONG){const m=r.exec(t),y=m&&f(m);if(y){x=y;break}}
   if(x===undefined&&t.length<40&&/\d/.test(t))x=enNum(t);
   if(x===undefined)x=enLand(t);
@@ -9615,7 +9616,7 @@ const sxPlace=x=>{const l=x.code?pgLeague(x.code):'',c=x.code?lgLand(x.code):x.c
 const SX_SEE={
   player:x=>({own:1,name:trPlayerName(x.name),pic:sxFaceHTML(sxPhoto(x),x,1),sub:sxFlag(x.nation||x.nationality)+sxFit(searchTeamText(x.team),PX_POS[pxPos(x.pos)],sxAge(x.born)),end:x.teamLogo?dsCrest(x.teamLogo,x.team):'',tile:searchTeamText(x.team),two:'<span>'+sxFlag(x.nation||x.nationality)+sxLine(searchTeamText(x.team)||'Kulüpsüz')+'</span><span>'+sxLine(PX_POS[pxPos(x.pos)],/ doğumlu$/.test(searchTeamText(x.team))?'':sxAge(x.born))+'</span>'}),
   coach:x=>({own:1,name:trPlayerName(x.name),pic:sxFaceHTML(sxPhoto(x),x),sub:sxLine(searchTeamText(x.team),x.code&&x.code!=='fifa.world'?pgLeague(x.code):'')||'Teknik direktör',tile:searchTeamText(x.team)}),
-  referee:x=>({own:1,name:x.name,pic:sxFaceHTML(sxPhoto(x),x),sub:sxFlag(x.country)+(sxLine(x.country?trC(x.country):'',x.matches>0?x.matches+' maç':'',sxAge(x.born))||'Hakem'),tile:x.country?trC(x.country):''}),
+  referee:x=>({own:1,name:x.name,pic:sxFaceHTML(sxPhoto(x),x),sub:sxFlag(x.country)+(sxLine(x.country?trC(x.country):'',x.matches>0?Number(x.matches).toLocaleString('tr-TR')+' maç':'',sxAge(x.born))||'Hakem'),tile:x.country?trC(x.country):''}),
   basketball:x=>({own:1,name:x.name,pic:sxFaceHTML(sxPhoto(x),x),sub:sxLine(x.team,x.country?trC(x.country):'',sxAge(x.born))||'Basketbolcu',tile:x.team||''}),
   team:x=>x.nation?{name:x.name,pic:'<span class="sx-c">'+hubFlag(x.name,'big')+'</span>',sub:sxLine('Millî takım',x.rank?'FIFA sıralamasında '+x.rank+'.':''),tile:x.rank?'FIFA '+x.rank+'.':''}:{own:1,name:trTeam(x.name),pic:'<span class="sx-c">'+dsCrest([x.logo,x.photo].filter(Boolean),x.name)+'</span>',sub:sxPlace(x)||'Takım',tile:x.code?pgLeague(x.code):''},
   league:x=>({name:x.name,pic:skLogo({code:x.code,logo:x.logo},x.name),sub:sxLine(x.country?trC(x.country):lgLand(x.code)),tile:x.country?trC(x.country):lgLand(x.code)||''}),

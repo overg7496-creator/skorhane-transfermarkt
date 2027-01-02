@@ -13,6 +13,7 @@ const {chromium}=require('playwright');const fs=require('fs'),zlib=require('zlib
     let t=performance.now();const fast=dedupe(clone());const fastMs=performance.now()-t;
     const once=dedupe(fast.map(m=>JSON.parse(JSON.stringify(m))));t=performance.now();dedupe(fast);const secondMs=performance.now()-t;
     // Eski (belleksiz) karşılaştırma: 19 Aralık öncesi gövde, ham normalleştirme ile.
+    const teamTokens=k=>String(k||'').split(' ').filter(Boolean);
     const refSame=(a,b)=>{const x=teamAliasKeyRaw(a),y=teamAliasKeyRaw(b);if(!x||!y)return false;if(x===y)return true;const reserve=/\b(women|u\d{2}|ii|iii|b|castilla|reserves?|youth|academy|jong|primavera|amateur)\b/;if(reserve.test(x)!==reserve.test(y))return false;if(Math.min(x.length,y.length)>=6&&(x.includes(y)||y.includes(x)))return true;const ta=teamTokens(x),tb=teamTokens(y);if(ta.length!==tb.length||ta.length<1)return false;return ta.every(t=>tokenPartner(t,tb))&&tb.every(t=>tokenPartner(t,ta));};
     const refShare=(a,b)=>{const ta=teamTokens(teamAliasKeyRaw(a)),tb=teamTokens(teamAliasKeyRaw(b));return ta.some(t=>t.length>=4&&tokenPartner(t,tb))};
     const keepSame=sameTeamName,keepShare=shareTeamToken;sameTeamName=refSame;shareTeamToken=refShare;

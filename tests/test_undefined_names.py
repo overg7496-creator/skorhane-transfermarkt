@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / "public" / "index.html"
-ALLOWED = {"SKAUTH", "__skScheduleCloud"}  # window.* ile korunan global adlar
+ALLOWED = {"SKAUTH", "__skScheduleCloud", "SKDISCOVER", "enAsk"}  # window.* ile korunan global adlar
 
 
 def _tsc():

@@ -44,9 +44,10 @@ class PlayerMatchFilterTests(unittest.TestCase):
 
     def test_handler_is_on_click_not_change(self):
         html = HTML.read_text(encoding="utf-8")
-        change_start = html.index("document.addEventListener('change',e=>{\n  const scoutFilter")
-        change_end = html.index("\n});", change_start)
-        self.assertNotIn("data-player-match-competition", html[change_start:change_end])
+        parts = html.split("document.addEventListener('change',e=>{")[1:]
+        self.assertTrue(parts)
+        for part in parts:
+            self.assertNotIn("data-player-match-competition", part[:part.index("\n});")] if "\n});" in part[:4000] else part[:400])
         self.assertIn("const playerCompetition=e.target.closest('[data-player-match-competition]');", html)
 
 
