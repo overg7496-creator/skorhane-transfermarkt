@@ -13423,7 +13423,8 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkLayer .hk-ib{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:12px;background:none}
 #hkLayer .hk-ib:active{background:var(--pro-surface-2)}
 #hkLayer svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#hkLayer .hk-tt{flex:1;min-width:0;overflow:hidden;font-size:16px;font-weight:700;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
+#hkLayer .hk-tt{flex:1;min-width:0;overflow:hidden;font-size:16px;font-weight:700;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap;transition:opacity .16s linear}
+#hkLayer.hk-at .hk-tt{opacity:0}
 #hkLayer .hk-in{display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto;padding:12px 12px calc(36px + env(safe-area-inset-bottom));box-sizing:border-box}
 #hkLayer .hk-c{min-width:0;border:1px solid var(--pro-line);border-radius:16px;background:var(--pro-surface);overflow:hidden}
 #hkLayer .hk-c.pad{padding:16px}
@@ -13442,7 +13443,7 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkLayer .hk-go:active{background:var(--pro-surface-2)}
 #hkLayer .hk-go i{flex:none;width:22px;color:var(--pro-muted);font-size:13px;font-style:normal;font-variant-numeric:tabular-nums}
 #hkLayer .hk-go:first-child{border-top:0}
-#hkLayer .hk-s{padding:16px 16px 6px;scroll-margin-top:calc(62px + env(safe-area-inset-top))}
+#hkLayer .hk-s{outline:0;padding:16px 16px 6px;scroll-margin-top:calc(62px + env(safe-area-inset-top))}
 #hkLayer .hk-s h2{display:flex;gap:10px;margin:0 0 10px;color:var(--pro-strong);font-size:17px;font-weight:750;line-height:1.35;letter-spacing:-.015em}
 #hkLayer .hk-s h2 i{flex:none;display:grid;place-items:center;min-width:24px;height:24px;border-radius:8px;background:var(--pro-brand-soft);color:var(--pro-brand);font-size:12.5px;font-style:normal;font-weight:750;font-variant-numeric:tabular-nums}
 #hkLayer .hk-s p{margin:0 0 12px;color:var(--pro-text-2)}
@@ -13465,8 +13466,8 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkLayer .hk-tb tr{padding:12px 14px}
 #hkLayer .hk-tb tbody tr+tr{border-top:1px solid var(--pro-line-2)}
 #hkLayer .hk-tb td{padding:0;color:var(--pro-text-2)}
-#hkLayer .hk-tb td:first-child{color:var(--pro-text);font-weight:620}
-#hkLayer .hk-tb td:first-child:has(b){font-weight:450}
+#hkLayer .hk-tb td:first-child:not(:has(b)){color:var(--pro-text);font-weight:640}
+#hkLayer .hk-tb td b{color:var(--pro-strong)}
 #hkLayer .hk-tb td+td{margin-top:7px}
 #hkLayer .hk-tb td+td::before{content:attr(data-l);display:block;color:var(--pro-muted);font-size:12px;font-weight:600;line-height:1.4}
 @media(min-width:640px){
@@ -13499,7 +13500,7 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #skAuth .hk-ok label{flex:1;margin:0;padding:11px 0;color:#e3efe7;font-size:13.5px;font-weight:550;line-height:1.45;cursor:pointer}
 #skAuth .hk-ok.err label{color:#ffb3b5}#skAuth .hk-ok.err input{outline:2px solid #ff8c90;outline-offset:2px}
 #skAuth .hk-kv{margin:0;color:#a9c6b4;font-size:12.5px;line-height:1.5}
-#skAuth .hk-ft{max-width:350px;margin:10px auto 0;color:#a9c6b4;font-size:12.5px;line-height:1.55;text-align:center}
+#skAuth .hk-ft{margin:12px 0 0;color:#a9c6b4;font-size:12.5px;line-height:1.55;text-align:center}
 #skAuth a[data-hk-open]{padding:6px 0;color:#8fe9ad;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 /* Bir kez gösterilen bilgi: ana ekranın düzenini değiştirmez, açılan ekranların altında kalır */
 #hkNote{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;max-width:460px;margin:0 auto;padding:14px;border:1px solid var(--pro-line-2);border-radius:16px;background:var(--pro-surface-2);box-shadow:0 16px 44px rgba(0,0,0,.34);animation:hkU .24s var(--ds-ease)}
@@ -13507,8 +13508,8 @@ $('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMar
 #hkNote b{display:block;color:var(--pro-strong);font-size:14.5px;font-weight:720;line-height:1.35}
 #hkNote p{margin:4px 0 0;color:var(--pro-text-2);font-size:13px;line-height:1.45}
 .hk-two{display:flex;gap:8px;margin-top:10px}
-.hk-two button{flex:1;min-height:44px;margin:0;padding:0 12px;border:0;border-radius:12px;background:var(--pro-surface-3);color:var(--pro-text);font:inherit;font-size:14px;font-weight:680;cursor:pointer}
-.hk-two button+button{background:var(--pro-brand);color:#04160c}body.light .hk-two button+button{color:#fff}
+:is(#hkNote,#hkAi) .hk-two button{flex:1;min-height:44px;margin:0;padding:0 12px;border:0;border-radius:12px;background:var(--pro-surface-3);color:var(--pro-text);font:inherit;font-size:14px;font-weight:680;cursor:pointer}
+:is(#hkNote,#hkAi) .hk-two button+button{background:var(--pro-brand);color:#04160c}body.light :is(#hkNote,#hkAi) .hk-two button+button{color:#fff}
 #hkAi{margin:0 0 8px;padding:12px 14px;border:1px solid var(--pro-line-2);border-radius:16px;background:var(--pro-surface);color:var(--pro-text-2);font-size:13px;line-height:1.45}
 #hkAi b{color:var(--pro-text);font-weight:680}
 .hk-18{display:flex;align-items:center;gap:8px;margin:0;padding:0 4px;color:var(--pro-muted);font-size:12.5px;line-height:1.4}
@@ -13567,9 +13568,9 @@ const top=()=>stack[stack.length-1],isOpen=()=>!!el&&!el.hidden;
 function build(){
   el=document.createElement('div');el.id='hkLayer';el.hidden=true;el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','hkTitle');el.setAttribute('translate','no');
   el.innerHTML='<div class="hk-top"><button type="button" class="hk-ib" id="hkBack" data-hk="back">'+svg('<path d="M15 5l-7 7 7 7M8.5 12H20"/>')+'</button><b class="hk-tt" id="hkTitle"></b><button type="button" class="hk-ib" id="hkList" data-hk="toc" hidden>'+svg(LIST)+'</button></div><div class="hk-in" id="hkIn"></div>';
-  document.body.appendChild(el);el.addEventListener('click',click);el.addEventListener('change',e=>{if(e.target.id==='hkSure'){acc.ok=e.target.checked;const b=by('hkDel');if(b)b.disabled=!acc.ok}if(e.target.id==='hkWipe')acc.wipe=e.target.checked});
+  document.body.appendChild(el);el.addEventListener('click',click);el.addEventListener('scroll',bar,{passive:true});el.addEventListener('change',e=>{if(e.target.id==='hkSure'){acc.ok=e.target.checked;const b=by('hkDel');if(b)b.disabled=!acc.ok}if(e.target.id==='hkWipe')acc.wipe=e.target.checked});
 }
-const put=html=>{by('hkIn').innerHTML=html};
+const bar=()=>{const h=el.querySelector('.hk-lead h1');el.classList.toggle('hk-at',!!h&&el.scrollTop<h.offsetTop+h.offsetHeight-56)},put=html=>{by('hkIn').innerHTML=html;bar()};
 async function draw(){
   const my=top();if(!my)return;
   el.hidden=false;el.lang=T('tr','en');by('hkTitle').textContent=name(my.id);by('hkBack').setAttribute('aria-label',T('Geri','Back'));by('hkList').setAttribute('aria-label',T('İçindekiler','Contents'));by('hkList').hidden=my.id==='hesap'||!docs;
@@ -13579,7 +13580,7 @@ async function draw(){
     try{await load()}catch(_){if(top()===my&&isOpen())put('<div class="hk-c pad hk-a"><h2>'+T('Metin şu an yüklenemedi','The text could not be loaded')+'</h2><p>'+T('Bağlantını denetleyip yeniden dene. Soruların için: ','Check your connection and try again. For questions: ')+mail+'</p><div class="hk-bs"><button type="button" class="hk-b go" data-hk="retry">'+T('Yeniden dene','Try again')+'</button></div></div>');return}
     if(top()!==my||!isOpen())return;by('hkList').hidden=false;
   }
-  put(docHTML(my.id));el.scrollTop=my.y||0;
+  put(docHTML(my.id));el.scrollTop=my.y||0;bar();
 }
 function open(id){
   if(id!=='hesap'&&!HK_D[id])return;if(!el)build();
@@ -13684,7 +13685,7 @@ let mode='login';
 function auth(m){
   mode=m||mode;const root=by('skAuth'),sub=by('skSubmit');if(!root||!sub)return;
   let box=by('hkOk'),foot=by('hkFoot');const was=!!(by('hkTerms')&&by('hkTerms').checked);
-  if(!box){box=document.createElement('div');box.id='hkOk';box.setAttribute('translate','no');sub.before(box);foot=document.createElement('p');foot.id='hkFoot';foot.className='hk-ft';foot.setAttribute('translate','no');by('skGuest').after(foot)}
+  if(!box){box=document.createElement('div');box.id='hkOk';box.setAttribute('translate','no');sub.before(box);foot=document.createElement('p');foot.id='hkFoot';foot.className='hk-ft';foot.setAttribute('translate','no');by('skGoogle').after(foot)}
   const term=T('Kullanıcı Sözleşmesi’ni','User Agreement');
   box.hidden=mode!=='signup';
   box.innerHTML='<div class="hk-ok"><input type="checkbox" id="hkTerms" required'+(was?' checked':'')+'><label for="hkTerms">'+T(link('sozlesme',term)+' okudum ve kabul ediyorum.','I have read and accept the '+link('sozlesme',term)+'.')+'</label></div><p class="hk-kv">'+T('Kişisel verilerinin nasıl işlendiği '+link('kvkk')+' ve '+link('gizlilik')+' içinde açıklanır.','How your personal data is processed is explained in the '+link('kvkk')+' and the '+link('gizlilik')+'.')+'</p>';
@@ -13721,7 +13722,7 @@ function ai(){
   const w=document.querySelector('#skAiOverlay .sk-ai-composer-wrap');let b=by('hkAi');if(!w)return;
   if(read().ai){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='hkAi';b.setAttribute('role','note');b.setAttribute('translate','no');b.addEventListener('click',e=>{const t=e.target.closest('button');if(t)t.dataset.k==='ok'?aiSeen():open('gizlilik')});w.prepend(b)}
-  b.innerHTML=T('Soruların ve eklediğin görseller, yanıt için yurt dışındaki yapay zekâ hizmetlerine iletilebilir. <b>Kişisel bilgi yazma.</b> SkorHane AI 18 yaş ve üzeri içindir; soru göndererek bunu onaylarsın.','Your questions and attached images may be sent to AI services abroad to prepare an answer. <b>Do not enter personal information.</b> SkorHane AI is for users aged 18 or over; by sending a question you confirm this.')+'<div class="hk-two"><button type="button" data-k="read">'+T('Ayrıntılar','Details')+'</button><button type="button" data-k="ok">'+T('Anladım','Got it')+'</button></div>';
+  b.innerHTML=T('Soruların ve görsellerin yurt dışındaki yapay zekâ hizmetlerine iletilebilir; <b>kişisel bilgi yazma.</b> Bu bölüm 18 yaş ve üzeri içindir, soru göndererek bunu onaylarsın.','Your questions and images may be sent to AI services abroad; <b>do not enter personal information.</b> This section is for users aged 18 or over; you confirm this by sending a question.')+'<div class="hk-two"><button type="button" data-k="read">'+T('Ayrıntılar','Details')+'</button><button type="button" data-k="ok">'+T('Anladım','Got it')+'</button></div>';
 }
 const aiSeen=()=>{if(!read().ai){save({ai:{v:HK_D.gizlilik[3],at:new Date().toISOString()}});ai()}};
 
