@@ -5,7 +5,7 @@ import fs from "node:fs"; import os from "node:os"; import path from "node:path"
 export async function world(workerFile, fixtureFile) {
 const fx = JSON.parse(zlib.gunzipSync(fs.readFileSync(fixtureFile))), { docs, ids, days } = fx;
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "extra-")), "w.mjs");
-fs.writeFileSync(tmp, fs.readFileSync(workerFile, "utf8") + "\nexport const __t = { MEM, META, SF_COMPS, SF_SLUGS, SF_NEW, SF_OBJ, SF_STEP_MAX, SF_DAY_MAX, SF_MIN_MAX, SF_MIN_BG, SF_CAL_RE, BD_CAL_RE, stCodes, cupKind, sfOnly, sfCal, sfRow, sfState, sfTeamName, sfPerson, sfRank, sfBook, sfFit, sfTableBody, sfScorerBody, sfOdds, bdSfRow, bdMerge, boardAsk, ssGet, quotaTotals, QUOTA_PLAN, sxListCodes };\n");
+fs.writeFileSync(tmp, fs.readFileSync(workerFile, "utf8") + "\nexport const __t = { MEM, META, SF_COMPS, SF_SLUGS, SF_NEW, SF_OBJ, SF_STEP_MAX, SF_DAY_MAX, SF_MIN_MAX, SF_MIN_BG, sfSpare, SF_CAL_RE, BD_CAL_RE, stCodes, cupKind, sfOnly, sfCal, sfRow, sfState, sfTeamName, sfPerson, sfRank, sfBook, sfFit, sfTableBody, sfScorerBody, sfOdds, bdSfRow, bdMerge, boardAsk, ssGet, quotaTotals, QUOTA_PLAN, sxListCodes };\n");
 const RealDate = Date; let off = 0; globalThis.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(RealDate.now() + off); } static now() { return RealDate.now() + off; } };
 const setNow = iso => { off = RealDate.parse(iso) - RealDate.now(); }, tick = ms => { off += ms; };
 const net = { calls: [], down: false, extra: null }, scope = new AsyncLocalStorage();
@@ -36,7 +36,7 @@ const base = { SUPABASE_URL: "https://db.example.supabase.co", SUPABASE_SERVICE_
 const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => { stores[id] ||= store(); objects[id] ||= new mod.SkHub({ storage: stores[id], waitUntil: p => tasks.push(p) }, { ...base, SK_HUB: ns }); const own = [id, 0]; perCall.push(own); return scope.run(own, () => objects[id].fetch(r instanceof Request ? r : new Request(r, init))); } }) };
 const env = { ...base, SK_HUB: ns }, ctx = { waitUntil: p => tasks.push(p) };
 const settle = async () => { for (let i = 0; i < tasks.length; i++) await Promise.resolve(tasks[i]).catch(() => {}); tasks.length = 0; };
-const get = async p => { const r = await mod.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); await settle(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j, cc: r.headers.get("cache-control") || "" }; };
+const pics = { n: 0, big: [] }; const get = async p => { const r = await mod.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); await settle(); for (const u of t.match(/https:\/\/img\.thesports\.com\/football\/[^"]+/g) || []) { pics.n++; if (!/\?x-oss-process=image\/resize,w_192\/format,webp$/.test(u)) pics.big.push(p.slice(0, 50) + " " + u); } let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j, cc: r.headers.get("cache-control") || "" }; };
 const ask = async (name, q) => { const r = await T.boardAsk({ ...env, __hub: null }, name, q, 25e3); await settle(); return r; };
-return { net, T, env, get, ask, settle, tick, setNow, stores, objects, tasks, perCall, docs, ids, days, mod, RealDate };
+return { net, T, env, get, pics, ask, settle, tick, setNow, stores, objects, tasks, perCall, docs, ids, days, mod, RealDate };
 }

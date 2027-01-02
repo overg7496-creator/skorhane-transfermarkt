@@ -1,6 +1,6 @@
 // Ek ligler (2 Oca 2027): sunucu tarafı uçtan uca. Çıktı: tek satır JSON (test_jan02_leagues.py denetler).
 import { world } from "./extra_world.mjs";
-const { net, T, env, get, ask, tick, setNow, objects, perCall, docs, ids, days } = await world(process.argv[2], process.argv[3]);
+const { net, T, env, get, pics, ask, tick, setNow, objects, perCall, docs, ids, days } = await world(process.argv[2], process.argv[3]);
 const step = () => ask(T.SF_OBJ, { op: "step" }).catch(() => null), ssCalls = from => net.calls.slice(from).filter(c => c[1] === "sportscore.com").length, out = {};
 
 // 1) Sözlük: kod, ad ve ülke bütünlüğü
@@ -50,4 +50,5 @@ const match = async i => (await get("/match?id=s:" + i + "&date=2027-01-02")).j;
 { const l = (await get("/more-leagues")).j; out.more = { ok: l.available, n: l.rows.length, shape: l.rows.every(r => r.length === 5 && r[1] && T.sfOnly(r[0])), crest: l.rows.filter(r => /^[0-9a-f]{32}\.(png|jpg)$/.test(r[4])).length, rest: l.rows.findIndex(r => r[0] === "cze.2") > l.rows.findIndex(r => r[0] === "tur.4") && l.rows.some(r => r[0] === "tur.4"), credit: l.credit.url }; const h = (await get("/match-h2h?home=Fatsa+Belediyespor&away=Pazarspor&code=tur.4&hid=s:fatsa-belediyespor&aid=s:pazarspor")).j; out.h2h = { ok: h.available, src: h.source, sum: [h.h2h.home_wins, h.h2h.draws, h.h2h.away_wins], n: h.h2h.recent_matches.length }; }
 // 10) Günlük bütçe
 { const s = (await get("/sportscore-status")).j; out.status = { keys: Object.keys(s).sort(), cap: [T.SF_STEP_MAX, T.SF_DAY_MAX, T.SF_MIN_BG, T.SF_MIN_MAX] }; const S = T.sfBook(objects[T.SF_OBJ].hub); S.use.n = T.SF_DAY_MAX + 1; const n = net.calls.length; for (let i = 0; i < 3; i++) { tick(60e3); await step(); } out.capped = ssCalls(n); }
+out.pics = { n: pics.n, big: pics.big.slice(0, 5) };
 console.log(JSON.stringify(out)); process.exit(0);
