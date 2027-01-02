@@ -5,7 +5,7 @@ import fs from "node:fs"; import os from "node:os"; import path from "node:path"
 export async function world(workerFile, fixtureFile) {
 const fx = JSON.parse(zlib.gunzipSync(fs.readFileSync(fixtureFile))), { docs, ids, days } = fx;
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "extra-")), "w.mjs");
-fs.writeFileSync(tmp, fs.readFileSync(workerFile, "utf8") + "\nexport const __t = { MEM, META, SF_COMPS, SF_SLUGS, SF_NEW, SF_OBJ, SF_STEP_MAX, SF_DAY_MAX, SF_MIN_MAX, SF_MIN_BG, SF_CAL_RE, BD_CAL_RE, stCodes, cupKind, sfOnly, sfCal, sfRow, sfState, sfTeamName, sfPerson, sfRank, sfBook, sfFit, sfTableBody, sfScorerBody, sfOdds, bdSfRow, bdMerge, boardAsk, ssGet, quotaTotals, QUOTA_PLAN, sxListCodes };\n");
+fs.writeFileSync(tmp, fs.readFileSync(workerFile, "utf8") + "\nexport const __t = { MEM, META, SF_COMPS, SF_SLUGS, SF_NEW, SF_OBJ, SF_STEP_MAX, SF_DAY_MAX, SF_MIN_MAX, SF_MIN_BG, sfSpare, SF_CAL_RE, BD_CAL_RE, stCodes, cupKind, sfOnly, sfCal, sfRow, sfState, sfTeamName, sfPerson, sfRank, sfBook, sfFit, sfTableBody, sfScorerBody, sfOdds, bdSfRow, bdMerge, boardAsk, ssGet, quotaTotals, QUOTA_PLAN, sxListCodes };\n");
 const RealDate = Date; let off = 0; globalThis.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(RealDate.now() + off); } static now() { return RealDate.now() + off; } };
 const setNow = iso => { off = RealDate.parse(iso) - RealDate.now(); }, tick = ms => { off += ms; };
 const net = { calls: [], down: false, extra: null }, scope = new AsyncLocalStorage();

@@ -5066,7 +5066,7 @@ async function ssGet(env, path, params, once) { // once: hata anında yeniden de
   monRecord("sportscore", Date.now() - t0, r.ok || r.status === 404, path + (sport !== "football" ? ":" + sport : ""), r.ok ? null : new Error("SportScore HTTP " + r.status));
   if (!r.ok) {
     if (!once && (r.status >= 500 || r.status === 429)) { await sleep(700); SS_Q.local++; const r2 = await fetch(SS + path + "?" + new URLSearchParams(params), { headers: env.SPORTSCORE_KEY ? { "X-Api-Key": env.SPORTSCORE_KEY } : {}, signal: skTimeout(9000) }); monRecord("sportscore", 0, r2.ok, path, r2.ok ? null : new Error("SportScore HTTP " + r2.status)); if (r2.ok) return r2.json(); throw new Error("SportScore HTTP " + r2.status); }
-    throw new Error("SportScore HTTP " + r.status);
+    throw Object.assign(new Error("SportScore HTTP " + r.status), { retry: Number(r.headers.get("Retry-After")) || 0 });
   }
   return r.json();
 }
@@ -20272,7 +20272,7 @@ async function bbLegacyList(env, date) {
 // skor, olay, istatistik ve kadroyla verir; ücretsizdir, "SportScore" adı ve bağlantısı gösterilerek yayımlanmasına izin verir.
 // Günlük liste 200 satırda (saat sırasıyla) kesildiği için kalan yarışmalar tek tek tamamlanır. Bütün futbol istekleri yalnız bu nesneden
 // çıkar: günde en çok SF_DAY_MAX; basketbola her zaman en az 2.300 istek kalır, ikisinin toplamı 8.300'ü geçmez.
-const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 24, SF_DAY_MAX = 6000, SF_MIN_MAX = 120, SF_MIN_BG = 50, SF_IMG = "https://img.thesports.com/football/";
+const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 20, SF_DAY_MAX = 6000, SF_MIN_MAX = 50, SF_MIN_BG = 30, SF_IMG = "https://img.thesports.com/football/";
 // "ön ek|ülke|[!]adres=kod[:Türkçe ad];…" — ad yalnız uygulamanın daha önce bilmediği yarışmalarda yazılıdır; "!" = SF_SEED günü sezon arasında olan
 // yarışma (ilk kurulumda yoklanmaz; sonrasını nesne kendisi öğrenir).
 const SF_COMPS_TEXT = `tur|Türkiye|turkish-super-league=1;turkish-first-league=2;turkish-second-league=3;turkish-third-league=4:TFF 3. Lig;turkish-cup=cup;turkish-super-cup=super_cup;turkish-womens-super-league=w.1:Kadınlar Süper Ligi;turkish-womens-second-football-league=w.2:Kadınlar 1. Ligi;turkish-u19-a2-league=u19:U19 Gelişim Ligi
@@ -20512,7 +20512,7 @@ function sfDay(S, d) {
   S.days.set(d, x); if (S.days.size > 24) for (const k of S.days.keys()) { if (S.days.size <= 24) break; if (!["m:", "c:"].some(p => S.dirty.has(p + k))) S.days.delete(k); }
   return x;
 }
-const sfMark = (S, k, v) => { S.dirty.set(k, v); if (k !== "use" && k !== "comps") S.ver++; };
+const sfMark = (S, k, v) => { S.dirty.set(k, v); if (!["use", "comps", "fill", "ahead", "pause"].includes(k)) S.ver++; };
 function sfFlush(hub, S) {
   for (const [k, v] of S.dirty) hubCachePutText(hub, "sf:" + k, JSON.stringify(v), BB_KEEP_S); S.dirty.clear();
   for (const r of S.book.values()) hubExec(hub, "INSERT INTO sr(c,u,t,j) VALUES(?,?,?,?) ON CONFLICT(c,u) DO UPDATE SET t=excluded.t,j=excluded.j WHERE sr.j<>excluded.j", r.c, r.u, r.t, JSON.stringify(r)); S.book.clear();
@@ -20524,13 +20524,28 @@ function sfLearn(S, m, r) {
 const sfRoom = (S, share) => { const d = bbUtc(); if (S.use.d !== d) S.use = { d, n: 0 }; return S.pause <= Date.now() && quotaMode("sportscore") !== "blocked" && quotaUsed("sportscore") < SS_CAP.basketball && S.use.n < SF_DAY_MAX * share; };
 // bg: arka plan işi (liste taraması, fikstür doldurma); kullanıcının açtığı maça her dakika yer kalır.
 async function sfFetch(env, S, path, params, bg = true) {
+  if (S.pause > Date.now()) throw Object.assign(new Error("SportScore kısa süre dinleniyor"), { busy: S.pause });
   if (!sfRoom(S, 1)) throw Object.assign(new Error("SportScore futbol payı doldu (bugün " + S.use.n + " istek)"), { quota: true });
-  const min = Math.floor(Date.now() / 60e3); if (!S.min || S.min[0] !== min) S.min = [min, 0]; if (S.min[1] >= (bg ? SF_MIN_BG : SF_MIN_MAX)) throw new Error("SportScore dakikalık sınırı doldu"); S.min[1]++;
-  S.use.n++; sfMark(S, "use", S.use); return ssGet(env, "v1/" + path, { sport: "football", ...params }, SF_GATE);
+  await sfSlot(S, bg); S.use.n++; sfMark(S, "use", S.use); return ssGet(env, "v1/" + path, { sport: "football", ...params }, SF_GATE);
+}
+// Kaynak anahtarsız erişimde dakikada yaklaşık 60 isteği geçince 429 veriyor (2 Ocak 2027 ölçümü: 70. istekte). Kayan 60 saniyede en çok 50 istek gider;
+// arka plan işleri 30'da durur, kullanıcının açtığı sayfa kısa süre sıra bekler. Sıra bulamayan istek hata sayılmaz, boşalan ana ertelenir (busy).
+async function sfSlot(S, bg) {
+  const W = S.win || (S.win = []), cap = bg ? SF_MIN_BG : SF_MIN_MAX, end = Date.now() + (bg ? 0 : 5e3);
+  for (;;) {
+    const now = Date.now(); while (W.length && W[0] <= now - 60e3) W.shift(); if (W.length < cap) { W.push(now); return; }
+    const free = W[W.length - cap] + 60e3; if (free > end) throw Object.assign(new Error("SportScore dakikalık sınırı doldu"), { busy: free }); await sleep(Math.max(60, free - now));
+  }
+}
+// 429: kaynağın istediği kadar, söylemiyorsa 30 saniyeden başlayıp yinelendikçe 3 dakikaya uzayan ara
+function sfSlow(S, e) {
+  if (!/HTTP 429/.test(e && e.message || "")) return; const now = Date.now(); if (S.pause > now) return; S.slow = now - (S.slowAt || 0) < 15 * 60e3 ? Math.min(4, (S.slow || 0) + 1) : 1; S.slowAt = now;
+  S.pause = now + (e.retry > 0 ? Math.min(600, e.retry) * 1e3 : [0, 30e3, 60e3, 120e3, 180e3][S.slow]); sfMark(S, "pause", { until: S.pause });
 }
 function sfFail(S, src, e, now) {
+  if (e && e.busy) { src.next = Math.max(now + 3e3, e.busy); return; }
   src.fails = (src.fails || 0) + 1; src.err = S.err = monSafeText(e && e.message || e, 140); src.next = now + (e && e.quota ? 10 * 60e3 : Math.min(30 * 60e3, 20e3 * 2 ** Math.min(7, src.fails)));
-  if (/HTTP 429/.test(src.err)) { S.pause = now + 3 * 60e3; sfMark(S, "pause", { until: S.pause }); }
+  sfSlow(S, e);
 }
 async function sfList(env, S, params) {
   const j = await sfFetch(env, S, "fixtures/", { ...params, limit: SF_CUT }), raw = j && j.matches; if (!Array.isArray(raw)) throw new Error("SportScore yanıtı beklenen biçimde değil");
@@ -20624,13 +20639,14 @@ function sfSweep(env, S, days, now, ss) {
   for (const d of days) { const gap = bbGap(d, today); if (ss.n <= 0) break; if (!sfRoom(S, gap === 0 || gap === 1 ? .5 : gap === -1 || gap === 2 || gap === 3 ? .32 : .22)) continue; for (const k of sfSweepList(S, d, now)) { if (ss.n <= 0) break; if (S.jobs.has("c" + d + k)) continue; ss.n--; out.push(() => bbJob(S, "c" + d + k, () => sfCompJob(env, S, d, k))); } }
   return out;
 }
-// Dakikalık adım: canlı skor, vadesi gelen günler ve sonuçlar, kalan haklarla kesik günlerin tamamlanması (en çok 24 istek).
+// Dakikalık adım: canlı skor, vadesi gelen günler ve sonuçlar, kalan haklarla kesik günlerin tamamlanması (en çok 20 istek).
 async function sfStep(hub, env) {
   const S = sfBook(hub), now = Date.now(), today = bbUtc(now); if (S.busy && now - S.busy < 55e3) return { busy: true }; S.busy = now;
   try {
     const ss = { n: SF_STEP_MAX }, at = n => addDays(today, n), wish = [...S.want].filter(([, t]) => now - t < 20 * 60e3).flatMap(([d]) => [d, addDays(d, -1)]), near = [0, 1, -1, 2, 3, 4, 5, 6, 7].map(at), days = [...new Set([...near.slice(0, 3), ...wish, ...near, at(-2), at(-3), at(-4)])];
     if (sfRoom(S, 1) && sfLiveDue(S, now, sfEye(S, now) ? 50e3 : 290e3)) { ss.n--; await bbJob(S, "live", () => sfLiveJob(env, S)); }
-    await bbPool(sfDue(env, S, days, now, ss), 5); const fill = sfSweep(env, S, days, Date.now(), ss); await bbPool(fill, 5);
+    await bbPool(sfDue(env, S, days, now, ss), 5); const keep = ss.n > 9 ? 7 : 0; ss.n -= keep; const fill = sfSweep(env, S, days.slice(0, 3 + wish.length), Date.now(), ss); await bbPool(fill, 5); ss.n += keep;
+    await sfAhead(hub, env, S, ss); const far = sfSweep(env, S, days, Date.now(), ss); await bbPool(far, 5); fill.push(...far); // listedeki maçların sekmeleri, uzak günlerin listesinden önce gelir
     // Boş kalan hakla son dört haftanın eski günleri: yarışma sayfalarının fikstürü dolar.
     const more = fill.length > 12 ? 0 : await sfFillStep(hub, env, S, ss);
     if (!fill.length && !more && ss.n > 0 && sfRoom(S, .4)) { const old = Array.from({ length: 24 }, (_, i) => at(-5 - i)).find(d => sfDay(S, d).m.next <= now); if (old) await bbJob(S, "m" + old, () => sfMainJob(env, S, old)); }
@@ -20794,9 +20810,9 @@ async function sfDoc(hub, env, kind, key, wait = 9000, bg = false) {
       if (empty) Object.assign(body, { events: d.body.events, lineups: d.body.lineups, statistics: body.statistics.length ? body.statistics : d.body.statistics });
       if (kind === "match" && body && body.od && body.od.live && d.body && d.body.od && !d.body.od.live) body.od = d.body.od; // maç önü oran biliniyorsa o kalır
       if (!body && d.body && kind !== "player") { d.nxt = at + 6 * SF_H; return; }
-      Object.assign(d, { body, at, nxt: at + def.ttl(body, at) * (kind === "match" && quotaSaving("sportscore") ? 4 : 1), err: "", fails: 0 });
+      Object.assign(d, { body, at, nxt: at + def.ttl(body, at) * (kind === "match" && quotaSaving("sportscore") ? 4 : kind === "match" && (S.win || []).length > 36 ? 2 : 1), err: "", fails: 0 });
       if (d.nxt - at > 10 * 60e3 || at - d.put > 5 * 60e3) { d.put = at; hubExec(hub, "INSERT INTO sd(k,at,nxt,j) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at,nxt=excluded.nxt,j=excluded.j", k, at, Math.round(d.nxt), JSON.stringify(body)); }
-    } catch (e) { d.fails = (d.fails || 0) + 1; d.err = monSafeText(e && e.message || e, 140); d.nxt = Date.now() + (e && e.quota ? 10 * 60e3 : Math.min(10 * 60e3, 8e3 * 2 ** Math.min(6, d.fails))); if (/HTTP 429/.test(d.err)) { S.pause = Date.now() + 3 * 60e3; sfMark(S, "pause", { until: S.pause }); } }
+    } catch (e) { if (e && e.busy) { d.nxt = Math.max(Date.now() + 2e3, Math.min(e.busy, Date.now() + 20e3)); return; } d.fails = (d.fails || 0) + 1; d.err = monSafeText(e && e.message || e, 140); d.nxt = Date.now() + (e && e.quota ? 10 * 60e3 : Math.min(10 * 60e3, 8e3 * 2 ** Math.min(6, d.fails))); sfSlow(S, e); }
     finally { sfFlush(hub, S); }
   });
   hub.ctx.waitUntil(run); const live = kind === "match" && d.body && bdLiveS(d.body.fixture.status.short);
@@ -20815,9 +20831,33 @@ function sfLedger(hub, S, code, from) {
   for (const d of [bbUtc(), addDays(bbUtc(), -1)]) for (const r of sfRows(S, d, Date.now())) if (r.c === code) rows.set(r.u, r); // canlı skor ve yeni sonuçlar
   return [...rows.values()].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
 }
+// ---------- Önden hazırlık ----------
+// Listede görünen maçın sekmeleri kullanıcı açmadan okunur: biten maçın son ayrıntısı, liginin tablosu, başlayacak maçın oranı ve kadrosu, ikili rekabet, takımların kadroları.
+// Maç başına yapılanlar tek sayıda tutulur (1 ön ayrıntı, 2 son ayrıntı, 4 rekabet, 8 takımlar). sfSpare: canlı skorun günün kalanındaki payı ve kullanıcı için ayrılan 600 istek çıkınca artan hak.
+const sfSpare = (S, now) => SF_DAY_MAX - S.use.n - (1440 - Math.floor(now % 864e5 / 60e3)) * 2.5 - 600;
+function sfAheadList(hub, S, A, now) {
+  const today = bdIst(now), days = [today, addDays(today, 1), addDays(today, -1)], out = [], tables = new Set(); for (const d of Object.keys(A.b)) if (!days.includes(d)) delete A.b[d];
+  for (const d of days) { const B = A.b[d] || (A.b[d] = {}); for (const r of sfRows(S, d, now)) {
+    if (!r.c || !["s", "t", "w", "o"].includes(cupKind(r.c))) continue; const b = B[r.u] || 0, h = (Date.parse(r.t) - now) / 36e5, over = r.p >= 9, k = sfRank(r.c) / 1e4, add = (o, kind, key, bit) => out.push([o + (d === today || !o ? 0 : 6) + k + Math.abs(h) / 1e6, kind, key, d, r.u, bit]); if (h > 30 || h < -30 || /^(PST|CANC|TBD|ABD)$/.test(r.st)) continue;
+    if (over) { if (!(b & 2)) add(0, "match", r.u, 2); } else if (!(b & 1)) add(h < 3 ? 1 : 3, "match", r.u, 1);
+    if (!tables.has(r.z)) { tables.add(r.z); if (r.z && sfHave(hub, S, "table|" + r.z).nxt <= now) add(2, "table", r.z, 0); }
+    if (r.h[1] && r.a[1] && !(b & 4)) add(4, "h2h", [r.h[1], r.a[1]].sort().join("~"), 4); if (!over && !(b & 8)) for (const t of [r.h[1], r.a[1]]) if (t) add(5, "team", t, 8);
+  } }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+async function sfAhead(hub, env, S, ss) {
+  const now = Date.now(), A = S.ahead || (S.ahead = { b: {}, ...(S.get("ahead") || {}), at: 0, q: [] }); if (ss.n <= 0 || !sfRoom(S, .8) || sfSpare(S, now) <= 0) return 0;
+  if (!A.q.length || now - A.at > 20 * 60e3) { if (now - A.at < 3 * 60e3) return 0; A.at = now; A.q = sfAheadList(hub, S, A, now); } let n = 0, look = 0; const jobs = [];
+  while (A.q.length && ss.n > 0 && look++ < 60) {
+    const [, kind, key, day, u, bit] = A.q.shift(), d = sfHave(hub, S, kind + "|" + key), B = A.b[day] || (A.b[day] = {}), mark = () => { if (bit) { B[u] = (B[u] || 0) | bit; A.w = 1; } }, old = bit === 2 && d.body && !bdDone(d.body.fixture.status.short);
+    if (d.body !== undefined && !old && (bit || d.nxt > now)) { mark(); continue; } if (old) d.nxt = 0; ss.n--; n++; // okunmuş belge istek harcamaz
+    jobs.push(() => sfDoc(hub, env, kind, key, 9000, true).then(x => { if (x.body !== undefined && (bit !== 2 || !x.body || bdDone(x.body.fixture.status.short))) mark(); }, () => {}));
+  }
+  await bbPool(jobs, 5); if (A.w) { A.w = 0; sfMark(S, "ahead", { b: A.b }); } return n;
+}
 async function sfFillStep(hub, env, S, ss) {
   const now = Date.now(), day = bbUtc(now), F = S.fill || (S.fill = S.get("fill") || { d: "", n: 0, q: [], at: {} }); if (F.d !== day) { F.d = day; F.n = 0; }
-  if (ss.n <= 0 || F.n >= SF_FILL_DAY || !sfRoom(S, .7)) return 0; let n = 0;
+  if (ss.n <= 0 || F.n >= SF_FILL_DAY || !sfRoom(S, .7) || sfSpare(S, now) <= 0) return 0; let n = 0;
   if (!F.q.length) { // sırada bekleyen yoksa: maçı olan yarışmalardan en önemlisi (hiç okunmamış ya da 6 günden eski)
     const from = addDays(day, -12), next = [...SF_COMPS].filter(([slug, code]) => (S.comps[slug] || {}).s >= from && !(F.at[slug] > now - 6 * 864e5) && sfOnly(code) && !/friendly/.test(code)).sort((a, b) => sfRank(a[1]) - sfRank(b[1]))[0]; if (!next) return 0; F.q.push([next[0], null]); sfMark(S, "fill", F);
   }
@@ -20855,7 +20895,7 @@ async function sfOp(hub, env, q) {
   }
   if (q.op === "comps") return { meta: {}, text: JSON.stringify(Object.entries(S.comps).filter(([k]) => SF_COMPS.has(k)).map(([k, v]) => [SF_COMPS.get(k), v.l || "", v.s || "", k])) };
   const near = [-1, 0, 1, 2].map(n => addDays(bbUtc(), n)), known = Object.entries(S.comps);
-  return { meta: { now: new Date().toISOString(), used: S.use, cap: SF_DAY_MAX, comps: known.length, unknown: known.filter(([k]) => !SF_COMPS.has(k)).map(([k, v]) => [k, v.n, v.c, v.s]).slice(0, 400), feed: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > Date.now() ? new Date(S.pause).toISOString() : "", err: S.err, fill: S.fill ? { today: S.fill.n, queue: S.fill.q.map(x => [x[0], x[1] ? x[1].length : null]).slice(0, 12), done: Object.keys(S.fill.at).length } : null,
+  return { meta: { now: new Date().toISOString(), used: S.use, cap: SF_DAY_MAX, comps: known.length, unknown: known.filter(([k]) => !SF_COMPS.has(k)).map(([k, v]) => [k, v.n, v.c, v.s]).slice(0, 400), feed: { n: S.live.n, at: new Date(S.live.at || 0).toISOString(), err: S.live.err || "" }, pauseUntil: S.pause > Date.now() ? new Date(S.pause).toISOString() : "", err: S.err, lastSlow: S.slowAt ? new Date(S.slowAt).toISOString() : "", minute: (S.win || []).filter(t => t > Date.now() - 60e3).length, spare: Math.round(sfSpare(S, Date.now())), ahead: S.ahead ? { queue: S.ahead.q.length, done: Object.fromEntries(Object.entries(S.ahead.b).map(([d, x]) => [d, [1, 2, 4, 8].map(b => Object.values(x).filter(v => v & b).length)])) } : null, fill: S.fill ? { today: S.fill.n, queue: S.fill.q.map(x => [x[0], x[1] ? x[1].length : null]).slice(0, 12), done: Object.keys(S.fill.at).length } : null,
     book: (hubExec(hub, "SELECT COUNT(*) AS n FROM sr")[0] || {}).n, docs: Object.fromEntries(hubExec(hub, "SELECT substr(k,1,instr(k,'|')-1) AS t,COUNT(*) AS n FROM sd GROUP BY 1").map(r => [r.t, r.n])), days: Object.fromEntries(near.map(d => { const x = sfDay(S, d); return [d, { rows: x.m.n, cut: x.m.cut, at: new Date(x.m.at || 0).toISOString(), comps: Object.keys(x.c.by).length, asked: Object.keys(x.c.z).length, left: sfSweepList(S, d, Date.now()).length, shown: sfRows(S, d, Date.now()).length, err: x.m.err || "" }]; })) } };
 }
 // ---------- Çağıran taraf ----------

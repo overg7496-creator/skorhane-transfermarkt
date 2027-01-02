@@ -51,7 +51,7 @@ class ServerTests(unittest.TestCase):
 
     def test_day_list_fills_step_by_step(self):
         d = self.r["day"]
-        self.assertLessEqual(d["steps"], 24)  # dakikada en çok 24 istek
+        self.assertLessEqual(d["steps"], 20)  # dakikada en çok 20 istek
         self.assertLessEqual(d["sub"], 45)  # bir çağrıda en çok 50 alt istek (ücretsiz plan)
         self.assertGreaterEqual(d["rows"], 100)
         self.assertGreaterEqual(d["leagues"], 30)
@@ -111,8 +111,34 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.r["h2h"], {"ok": True, "src": "SportScore", "sum": [1, 0, 2], "n": 3})
 
     def test_daily_budget(self):
-        self.assertEqual(self.r["status"]["cap"], [24, 6000, 50, 120])  # futbol 6.000 + basketbol 8.300 tavanının toplamı ssGet'te 8.500 ile sınırlı
+        self.assertEqual(self.r["status"]["cap"], [20, 6000, 30, 50])  # futbol 6.000 + basketbol 8.300 tavanının toplamı ssGet'te 8.500 ile sınırlı
         self.assertEqual(self.r["capped"], 0)  # günlük pay dolunca istek çıkmaz
+
+
+class SpeedTests(unittest.TestCase):
+    """Kaynak dakikada yaklaşık 60 istekten sonra 429 veriyor: bizden hiçbir dakikada o kadar istek çıkmaz ve maçların sekmeleri önceden hazırlanır."""
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run("extra_speed.mjs", str(WORKER), str(DATA))
+
+    def test_tabs_are_prepared_before_anyone_opens_the_match(self):
+        a = self.r["ahead"]
+        self.assertGreater(a["rows"], 150)
+        self.assertGreater(a["done"][0], a["rows"] * .9)  # 45 dakikada günün neredeyse bütün maçlarının ayrıntısı okunmuş
+        self.assertEqual([a["refused"], a["spare"]], [0, True])
+
+    def test_forty_matches_opened_at_once_never_hit_the_limit(self):
+        b = self.r["burst"]
+        self.assertEqual([b["left"], b["refused"]], [0, 0])
+        self.assertLessEqual(max(b["peak"], self.r["ahead"]["peak"]), 50)
+        self.assertGreater(b["first"], 30)
+
+    def test_a_refusal_pauses_only_as_long_as_the_source_asks(self):
+        self.assertEqual(self.r["slow"], {"pause": 20, "refused": 1})
+        self.assertEqual([self.r["before"], self.r["after"]["pause"], self.r["after"]["text"]], ["", "", "null"])
+
+    def test_live_scores_keep_their_share_of_the_day(self):
+        self.assertEqual(self.r["reserve"], [True, True, True])
 
 
 @unittest.skipUnless(has_playwright(), "Playwright gerekli")
