@@ -76,8 +76,8 @@ class TransfersScreenTests(unittest.TestCase):
 
     def test_paging_refresh_and_hidden_page(self):
         r = self.r["live"]
-        self.assertEqual((r["hidden"], r["pages"], r["unique"]), (1, ["off=0&n=40", "off=40&n=40", "off=80&n=40"], 95))
-        self.assertEqual(r["refresh"], [LIST + "&sort=p&off=0&n=120", True, True, "60"])  # okunan satır yerinde kalır, satır ögeleri yeniden kurulmaz
+        self.assertEqual((r["hidden"], r["pages"], r["unique"]), (1, ["off=0&n=40", "off=40&n=40", "off=80&n=40", "off=120&n=40"], 130))
+        self.assertEqual(r["refresh"], [LIST + "&sort=p&off=0&n=100", True, True, "60", 131])  # okunan satır yerinde kalır, satır ögeleri yeniden kurulmaz, alttaki satırlar düşmez
         self.assertEqual((r["again"], r["silent"], r["closed"]), (True, 0, 0))  # gizliyken ve kapalıyken istek yok
         self.assertIn("Yüzdeler tahmindir", r["note"])
 

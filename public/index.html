@@ -16854,13 +16854,13 @@ function view(m){const e=MEM.get(qs(m));if(e)return {...e,rows:e.ids.map(i=>POOL
 async function load(m,kind){
   const k=qs(m),old=MEM.get(k),had=old?old.ids:[];
   if(kind==='more'&&(!old||m.more||m.moreErr||had.length>=old.total))return;
-  const off=kind==='more'?had.length:0,n=off?PAGE:Math.min(120,Math.max(1,Math.ceil(had.length/PAGE))*PAGE);
+  const off=kind==='more'?had.length:0,n=off?PAGE:Math.min(100,Math.max(1,Math.ceil(had.length/PAGE))*PAGE);
   if(off)m.more=1;else{m.busy=k;m.err='';m.moreErr=0}if(kind!=='quiet')paint(m);
   let j=null;try{j=await api(k+'&off='+off+'&n='+n,20000)}catch(_){}
   if(off)m.more=0;else if(m.busy===k)m.busy='';
   const ok=j&&j.available===true&&Array.isArray(j.rows);
   if(ok){
-    const ids=keep(j.rows),seen=new Set(off?had:ids),tail=(off?ids:ids.length>=n?had.slice(n):[]).filter(x=>!seen.has(x)),total=Number(j.total)||0,all=off?[...had,...tail]:[...ids,...tail];
+    const ids=keep(j.rows),seen=new Set(off?had:ids),total=Number(j.total)||0,rank=x=>{const r=POOL.get(x)||{};return m.sort==='new'||m.tab==='resmi'?Date.parse(r.last)||0:r.p==null?-1:r.p},low=ids.length?rank(ids[ids.length-1]):0,tail=(off?ids:j.rows.length<total?had.filter(x=>rank(x)<=low):[]).filter(x=>!seen.has(x)),all=off?[...had,...tail]:[...ids,...tail].slice(0,Math.max(total,ids.length));
     MEM.set(k,{ids:all,total:off&&!tail.length?all.length:total,at:j.at,sources:j.sources,credit:j.credit,got:Date.now()});m.wait=0;
     if(j.facets)FAC[m.tab]=j.facets;if(!off&&plain(m)&&j.facets)save(m.tab,j);
     if(MEM.size>40)MEM.delete(MEM.keys().next().value);
