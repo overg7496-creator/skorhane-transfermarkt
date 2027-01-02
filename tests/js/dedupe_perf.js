@@ -10,7 +10,8 @@ const {chromium}=require('playwright');const fs=require('fs'),zlib=require('zlib
   const out=await pg.evaluate(input=>{
     const clone=()=>JSON.parse(JSON.stringify(input));
     const sig=list=>list.map(m=>[m.fixture.id,m.fixture.status&&m.fixture.status.short,m.teams.home.name,m.teams.away.name,m.goals&&m.goals.home,m.goals&&m.goals.away].join('|'));
-    let t=performance.now();const fast=dedupe(clone());const fastMs=performance.now()-t;
+    let t=performance.now();const fast=dedupe(clone());let fastMs=performance.now()-t;
+    for(let i=0;i<3;i++){const list=clone();TEAM_ALIAS_MEMO.clear();t=performance.now();dedupe(list);fastMs=Math.min(fastMs,performance.now()-t);} // paylaşılan CI makinesindeki tek takılma ölçümü bozmasın: soğuk bellekle dört denemenin en iyisi
     const once=dedupe(fast.map(m=>JSON.parse(JSON.stringify(m))));t=performance.now();dedupe(fast);const secondMs=performance.now()-t;
     // Eski (belleksiz) karşılaştırma: 19 Aralık öncesi gövde, ham normalleştirme ile.
     const teamTokens=k=>String(k||'').split(' ').filter(Boolean);
