@@ -300,6 +300,13 @@ async function crawl(page, base, label) {
   }
   await page.evaluate(() => { try { closeDrawer(); } catch (_) {} }).catch(() => {});
   await page.waitForTimeout(400); // çekmece kapanma animasyonu (290 ms) bitmeden yeniden açılırsa tıklama boşa düşer
+  // Transferler (2 Oca 2027): söylentiler, lig ve takım seçimi, ayrıntı, resmî transferler
+  await step('transfers', 'söylentiler', '#shBody', drawerItem('transfers'), { quietMax: 15000 });
+  await step('transfers', 'lig ve takım', '#shBody .tf-lay', click('#shBody .tf-f[data-k="scope"]')); await page.keyboard.press('Escape').catch(() => {});
+  if (await page.$('#shBody .tf-c')) { await step('transfers', 'ayrıntı', '#shBody', click('#shBody .tf-c'), { quietMax: 15000 }); await page.locator('#shBack').click().catch(() => {}); await page.waitForTimeout(350); }
+  await step('transfers', 'resmî', '#shBody', click('#shBody .tf-tabs [data-v="resmi"]'), { quietMax: 15000 });
+  await closeAll();
+  await page.waitForTimeout(350);
   for (const [action, scope] of [['scouting', '#shBody'], ['discover', '#skDisc'], ['games', '#skGames'], ['skai', '#skAiOverlay']]) {
     await step(action === 'skai' ? 'ai' : action, 'açılış', scope, drawerItem(action), { quietMax: 15000 });
     for (let i = 0; i < 4; i++) { await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(120); }

@@ -16748,6 +16748,61 @@ body.light .sk-ai-tactic-pitch{background:#1f7a4b}
 @media(max-width:340px){.ai-tools{grid-template-columns:1fr}.sk-ai-messages,.sk-ai-module-body{padding-left:12px;padding-right:12px}}
 @media(prefers-reduced-motion:reduce){.ai-wait i,.ai-wait span,.ai-sk,.sk-ai-row.new>*,.ai-sh>div{animation:none}.ai-wait span{color:var(--pro-text-2);background:none}}
 </style>
+<script id="sk-health-js">
+// Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
+// Sunucu tarafında ADMIN_TOKEN tanımlı değilse veya anahtar yanlışsa uç 404 döner; veri gösterilmez.
+let skHealthState={loading:false,data:null,error:''};
+function skHealthToken(){try{return localStorage.getItem('sk_admin_token')||''}catch(_){return ''}}
+function skHealthHTML(){
+  const st=skHealthState,d=st.data,tok=skHealthToken();
+  const kv=(k,v,cls)=>'<div class="skh-kv"><span>'+esc(k)+'</span><b class="'+(cls||'')+'">'+v+'</b></div>';
+  const fmt=t=>t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+  let h='<div class="skh">';
+  h+='<div class="skh-row"><input id="skhToken" type="password" autocomplete="off" placeholder="Yönetici anahtarı" value="'+esc(tok)+'"><button type="button" data-skh="load">Göster</button></div>';
+  if(st.loading)h+='<small>Yükleniyor…</small>';
+  if(st.error)h+='<div class="skh-card skh-bad">'+esc(st.error)+'</div>';
+  if(d){
+    const provs=(d.summary&&d.summary.providers)||[];
+    h+='<div class="skh-card"><h4>Bağlantılar (son 24 saat)</h4>'+kv('Worker','çalışıyor · '+esc(fmt(d.generatedAt)),'skh-ok')+kv('Supabase',d.supabase&&d.supabase.ok?'bağlı · '+d.supabase.ms+' ms':'HATA '+esc(d.supabase&&d.supabase.error||''),d.supabase&&d.supabase.ok?'skh-ok':'skh-bad');
+    if(!provs.length)h+='<small>Henüz kayıt yok (sayaçlar dakikada bir yazılır).</small>';
+    provs.forEach(p=>{const total=Number(p.ok)+Number(p.fail),rate=total?Math.round(Number(p.fail)/total*1000)/10:0,cls=rate>=20?'skh-bad':rate>=5?'skh-warn':'skh-ok';
+      h+=kv(p.provider,total+' istek · %'+rate+' hata · ort. '+(p.avg_ms==null?'—':p.avg_ms+' ms')+' · en uzun '+p.max_ms+' ms',cls)+(Number(p.fail)?'<small>Son hata: '+esc(fmt(p.last_fail))+' · '+esc(p.last_scope||'')+' · '+esc(p.last_error||'')+'</small><br>':'')+'<small>Son başarılı: '+esc(fmt(p.last_ok))+'</small>'});
+    h+='</div>';
+    const live=d.summary&&d.summary.live||{};
+    h+='<div class="skh-card"><h4>Canlı maçlar</h4>'+kv('İzlenen (son 10 dk)',live.tracked??'—')+kv('Güncellenmeyen',live.stale??'—',live.stale?'skh-warn':'skh-ok')+kv('Son canlı veri',esc(fmt(live.last_seen)));
+    (live.stale_list||[]).forEach(x=>{h+='<small>• '+esc(x.label||x.id)+' ('+esc(x.status)+' '+esc(x.elapsed??'')+"' "+esc(x.score||'')+') — '+esc(x.minutes_without_change)+' dk değişmedi</small><br>'});
+    h+='</div>';
+    const inc=(d.summary&&d.summary.incidents)||[];
+    h+='<div class="skh-card"><h4>Kesintiler (son 24 saat)</h4>'+(inc.length?inc.slice(0,12).map(x=>'<small>• '+esc(x.provider)+' · '+esc(fmt(x.started_at))+' · '+esc(x.minutes)+' dk · '+esc(x.failures)+' hata · '+(x.resolved?'<span class="skh-ok">düzeldi</span>':'<span class="skh-bad">devam ediyor</span>')+'<br>'+esc(x.scope||'')+' '+esc(x.error||'')+'</small>').join('<br>'):'<small>Kesinti kaydı yok.</small>')+'</div>';
+    const c=d.dataChecks||{};
+    h+='<div class="skh-card"><h4>Veri tutarlılığı (PitchAPI deposu)</h4>'+(c.error?'<small class="skh-bad">'+esc(c.error)+'</small>':
+      kv('Kontrol edilen maç',c.matches??'—')+kv('Oyuncu golleri skoru aşan (çift sayım)',c.player_goals_exceed_score??'—',c.player_goals_exceed_score?'skh-bad':'skh-ok')+kv('Yanlış takıma bağlı oyuncu satırı',c.lines_wrong_team??'—',c.lines_wrong_team?'skh-bad':'skh-ok')+kv('Aralık dışı puan (0–10)',c.rating_out_of_range??'—',c.rating_out_of_range?'skh-bad':'skh-ok')+kv('Negatif istatistik',c.negative_stats??'—',c.negative_stats?'skh-bad':'skh-ok')+kv('Tekrar eden maç',c.duplicate_matches??'—',c.duplicate_matches?'skh-bad':'skh-ok')+kv('Tekrar eden oyuncu satırı',c.duplicate_player_lines??'—',c.duplicate_player_lines?'skh-bad':'skh-ok')+kv('Skoru eksik maç',c.score_missing??'—',c.score_missing?'skh-warn':'skh-ok')+kv('Oyuncu golleri skordan az (kendi kalesine gol vb.)',c.player_goals_below_score??'—')+kv('Oynadığı hâlde dakikası boş satır',c.played_minutes_missing??'—',c.played_minutes_missing?'skh-warn':'skh-ok')+'<small>Kontrol: '+esc(fmt(c.checked_at))+'</small>')+'</div>';
+    const cov=d.coverage||{};
+    h+='<div class="skh-card"><h4>Lig kapsamı</h4>'+kv('Depoda maçı olan lig',cov.storedLeagues??'—')+kv('Otomatik işlenen lig (cron)',cov.cronLeagues??'—')+kv('Cron listesinde olup depoda maçı olmayan',(cov.cronLeaguesNotStored||[]).length,(cov.cronLeaguesNotStored||[]).length?'skh-warn':'skh-ok')+((cov.cronLeaguesNotStored||[]).length?'<small>'+esc(cov.cronLeaguesNotStored.join(', '))+'</small>':'')+kv('14 günden uzun süredir yeni maç gelmeyen',(cov.storedButQuiet14d||[]).length,(cov.storedButQuiet14d||[]).length?'skh-warn':'skh-ok')+((cov.storedButQuiet14d||[]).length?'<small>'+esc(cov.storedButQuiet14d.join(', '))+'</small>':'');
+    const lg=(cov.leagues||[]),withRating=lg.filter(x=>Number(x.rating_share)>=.5).length;h+=kv('Oyuncu puanı yayınlanan lig (depoda ≥%50)',withRating+' / '+lg.length)+'</div>';
+    const cs=d.cronState||{};h+='<div class="skh-card"><h4>Arka plan işleme</h4>'+kv('İşlenen lig',cs.leagueCount??'—')+kv('Son işlenen',cs.last?esc(cs.last.code)+' · '+esc(fmt(cs.last.at)):'—')+(cs.lastError?'<small class="skh-warn">Son hata: '+esc(cs.lastError)+'</small>':'')+'</div>';
+    const L=cs.leagues||{},codes=Object.keys(L).sort();
+    if(codes.length){const bad=codes.filter(c=>L[c].error),checked=codes.length;
+      h+='<div class="skh-card"><h4>77 lig kapsam raporu</h4>'+kv('Kontrol edilen lig',checked+' / '+(cs.leagueCount||77))+kv('Hatalı lig',bad.length,bad.length?'skh-warn':'skh-ok')+codes.map(c=>{const x=L[c];return '<small class="'+(x.error?'skh-warn':'')+'">• '+esc(c)+' · '+(x.season?esc(x.season)+' · ':'')+(x.completed!=null?esc(x.stored??'?')+'/'+esc(x.completed)+' maç depoda':'')+(x.error?' · HATA: '+esc(x.error):'')+' · '+esc(fmt(x.at))+'</small>'}).join('<br>')+'</div>'}
+    const q=d.pitchQuota||{};h+='<div class="skh-card"><h4>PitchAPI kota</h4>'+(q.headers?Object.entries(q.headers).map(([k,v])=>kv(k,esc(v))).join(''):'<small>'+esc(q.note||'Bilgi yok')+'</small>')+'</div>';
+  }
+  return h+'</div>';
+}
+async function skHealthLoad(force){
+  const input=document.getElementById('skhToken');let tok=input?input.value.trim():skHealthToken();
+  if(!tok){skHealthState={loading:false,data:null,error:''};pgRefresh('syshealth');return}
+  try{skStore.set('sk_admin_token',tok)}catch(_){}
+  skHealthState={loading:true,data:skHealthState.data,error:''};pgRefresh('syshealth');
+  try{
+    const r=await fetch(WORKER_URL+'/admin/health',{headers:{'x-admin-token':tok},cache:'no-store',signal:AbortSignal.timeout(20000)});
+    if(r.status===404){skHealthState={loading:false,data:null,error:'Anahtar geçersiz veya sunucuda yönetici anahtarı (ADMIN_TOKEN) tanımlı değil.'}}
+    else if(!r.ok){skHealthState={loading:false,data:null,error:'Sunucu yanıtı: HTTP '+r.status}}
+    else skHealthState={loading:false,data:await r.json(),error:''};
+  }catch(e){skHealthState={loading:false,data:null,error:'Sunucuya ulaşılamadı.'}}
+  pgRefresh('syshealth');
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-skh="load"]');if(b)skHealthLoad(true)});
+</script>
 <script id="sk-transfer-js">
 /* TRANSFERS-BEGIN */
 // Transferler (2 Oca 2027): söylentiler ve resmî transferler. Aşama, ihtimal ve olgu cümlesi kendi ucumuzdan (/transfers, /transfer) hazır gelir;
@@ -16909,7 +16964,7 @@ function closeLay(){const m=cur;if(!m||!m.lay||!root)return false;const l=m.lay,
 // ---------- Ayrıntı ----------
 function openOne(id){const m={kind:'transfer',prev:cur,id};m.draw=()=>drawOne(m);cur=m;$('#sheet').scrollTop=0;drawOne(m)}
 function drawOne(m){
-  if(cur!==m)return;shell('transfer','<div class="tf-dt"></div>',L('Transfer','Transfer'));
+  if(cur!==m)return;shell('transfer','<div class="tf-dt"></div>',L('Transfer','Transfer details'));
   paintOne(m);if(fresh(m))pulse();else loadOne(m);
 }
 async function loadOne(m){
@@ -17009,61 +17064,6 @@ function back(){if(!live())return false;if(closeLay())return true;if(cur.kind===
 window.SKTRANSFER={open,openOne,back,isOpen:live};
 })();
 /* TRANSFERS-END */
-</script>
-<script id="sk-health-js">
-// Yönetici sistem sağlığı ekranı. Anahtar yalnız bu cihazda saklanır ve istek başlığında gönderilir (URL'de değil).
-// Sunucu tarafında ADMIN_TOKEN tanımlı değilse veya anahtar yanlışsa uç 404 döner; veri gösterilmez.
-let skHealthState={loading:false,data:null,error:''};
-function skHealthToken(){try{return localStorage.getItem('sk_admin_token')||''}catch(_){return ''}}
-function skHealthHTML(){
-  const st=skHealthState,d=st.data,tok=skHealthToken();
-  const kv=(k,v,cls)=>'<div class="skh-kv"><span>'+esc(k)+'</span><b class="'+(cls||'')+'">'+v+'</b></div>';
-  const fmt=t=>t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-  let h='<div class="skh">';
-  h+='<div class="skh-row"><input id="skhToken" type="password" autocomplete="off" placeholder="Yönetici anahtarı" value="'+esc(tok)+'"><button type="button" data-skh="load">Göster</button></div>';
-  if(st.loading)h+='<small>Yükleniyor…</small>';
-  if(st.error)h+='<div class="skh-card skh-bad">'+esc(st.error)+'</div>';
-  if(d){
-    const provs=(d.summary&&d.summary.providers)||[];
-    h+='<div class="skh-card"><h4>Bağlantılar (son 24 saat)</h4>'+kv('Worker','çalışıyor · '+esc(fmt(d.generatedAt)),'skh-ok')+kv('Supabase',d.supabase&&d.supabase.ok?'bağlı · '+d.supabase.ms+' ms':'HATA '+esc(d.supabase&&d.supabase.error||''),d.supabase&&d.supabase.ok?'skh-ok':'skh-bad');
-    if(!provs.length)h+='<small>Henüz kayıt yok (sayaçlar dakikada bir yazılır).</small>';
-    provs.forEach(p=>{const total=Number(p.ok)+Number(p.fail),rate=total?Math.round(Number(p.fail)/total*1000)/10:0,cls=rate>=20?'skh-bad':rate>=5?'skh-warn':'skh-ok';
-      h+=kv(p.provider,total+' istek · %'+rate+' hata · ort. '+(p.avg_ms==null?'—':p.avg_ms+' ms')+' · en uzun '+p.max_ms+' ms',cls)+(Number(p.fail)?'<small>Son hata: '+esc(fmt(p.last_fail))+' · '+esc(p.last_scope||'')+' · '+esc(p.last_error||'')+'</small><br>':'')+'<small>Son başarılı: '+esc(fmt(p.last_ok))+'</small>'});
-    h+='</div>';
-    const live=d.summary&&d.summary.live||{};
-    h+='<div class="skh-card"><h4>Canlı maçlar</h4>'+kv('İzlenen (son 10 dk)',live.tracked??'—')+kv('Güncellenmeyen',live.stale??'—',live.stale?'skh-warn':'skh-ok')+kv('Son canlı veri',esc(fmt(live.last_seen)));
-    (live.stale_list||[]).forEach(x=>{h+='<small>• '+esc(x.label||x.id)+' ('+esc(x.status)+' '+esc(x.elapsed??'')+"' "+esc(x.score||'')+') — '+esc(x.minutes_without_change)+' dk değişmedi</small><br>'});
-    h+='</div>';
-    const inc=(d.summary&&d.summary.incidents)||[];
-    h+='<div class="skh-card"><h4>Kesintiler (son 24 saat)</h4>'+(inc.length?inc.slice(0,12).map(x=>'<small>• '+esc(x.provider)+' · '+esc(fmt(x.started_at))+' · '+esc(x.minutes)+' dk · '+esc(x.failures)+' hata · '+(x.resolved?'<span class="skh-ok">düzeldi</span>':'<span class="skh-bad">devam ediyor</span>')+'<br>'+esc(x.scope||'')+' '+esc(x.error||'')+'</small>').join('<br>'):'<small>Kesinti kaydı yok.</small>')+'</div>';
-    const c=d.dataChecks||{};
-    h+='<div class="skh-card"><h4>Veri tutarlılığı (PitchAPI deposu)</h4>'+(c.error?'<small class="skh-bad">'+esc(c.error)+'</small>':
-      kv('Kontrol edilen maç',c.matches??'—')+kv('Oyuncu golleri skoru aşan (çift sayım)',c.player_goals_exceed_score??'—',c.player_goals_exceed_score?'skh-bad':'skh-ok')+kv('Yanlış takıma bağlı oyuncu satırı',c.lines_wrong_team??'—',c.lines_wrong_team?'skh-bad':'skh-ok')+kv('Aralık dışı puan (0–10)',c.rating_out_of_range??'—',c.rating_out_of_range?'skh-bad':'skh-ok')+kv('Negatif istatistik',c.negative_stats??'—',c.negative_stats?'skh-bad':'skh-ok')+kv('Tekrar eden maç',c.duplicate_matches??'—',c.duplicate_matches?'skh-bad':'skh-ok')+kv('Tekrar eden oyuncu satırı',c.duplicate_player_lines??'—',c.duplicate_player_lines?'skh-bad':'skh-ok')+kv('Skoru eksik maç',c.score_missing??'—',c.score_missing?'skh-warn':'skh-ok')+kv('Oyuncu golleri skordan az (kendi kalesine gol vb.)',c.player_goals_below_score??'—')+kv('Oynadığı hâlde dakikası boş satır',c.played_minutes_missing??'—',c.played_minutes_missing?'skh-warn':'skh-ok')+'<small>Kontrol: '+esc(fmt(c.checked_at))+'</small>')+'</div>';
-    const cov=d.coverage||{};
-    h+='<div class="skh-card"><h4>Lig kapsamı</h4>'+kv('Depoda maçı olan lig',cov.storedLeagues??'—')+kv('Otomatik işlenen lig (cron)',cov.cronLeagues??'—')+kv('Cron listesinde olup depoda maçı olmayan',(cov.cronLeaguesNotStored||[]).length,(cov.cronLeaguesNotStored||[]).length?'skh-warn':'skh-ok')+((cov.cronLeaguesNotStored||[]).length?'<small>'+esc(cov.cronLeaguesNotStored.join(', '))+'</small>':'')+kv('14 günden uzun süredir yeni maç gelmeyen',(cov.storedButQuiet14d||[]).length,(cov.storedButQuiet14d||[]).length?'skh-warn':'skh-ok')+((cov.storedButQuiet14d||[]).length?'<small>'+esc(cov.storedButQuiet14d.join(', '))+'</small>':'');
-    const lg=(cov.leagues||[]),withRating=lg.filter(x=>Number(x.rating_share)>=.5).length;h+=kv('Oyuncu puanı yayınlanan lig (depoda ≥%50)',withRating+' / '+lg.length)+'</div>';
-    const cs=d.cronState||{};h+='<div class="skh-card"><h4>Arka plan işleme</h4>'+kv('İşlenen lig',cs.leagueCount??'—')+kv('Son işlenen',cs.last?esc(cs.last.code)+' · '+esc(fmt(cs.last.at)):'—')+(cs.lastError?'<small class="skh-warn">Son hata: '+esc(cs.lastError)+'</small>':'')+'</div>';
-    const L=cs.leagues||{},codes=Object.keys(L).sort();
-    if(codes.length){const bad=codes.filter(c=>L[c].error),checked=codes.length;
-      h+='<div class="skh-card"><h4>77 lig kapsam raporu</h4>'+kv('Kontrol edilen lig',checked+' / '+(cs.leagueCount||77))+kv('Hatalı lig',bad.length,bad.length?'skh-warn':'skh-ok')+codes.map(c=>{const x=L[c];return '<small class="'+(x.error?'skh-warn':'')+'">• '+esc(c)+' · '+(x.season?esc(x.season)+' · ':'')+(x.completed!=null?esc(x.stored??'?')+'/'+esc(x.completed)+' maç depoda':'')+(x.error?' · HATA: '+esc(x.error):'')+' · '+esc(fmt(x.at))+'</small>'}).join('<br>')+'</div>'}
-    const q=d.pitchQuota||{};h+='<div class="skh-card"><h4>PitchAPI kota</h4>'+(q.headers?Object.entries(q.headers).map(([k,v])=>kv(k,esc(v))).join(''):'<small>'+esc(q.note||'Bilgi yok')+'</small>')+'</div>';
-  }
-  return h+'</div>';
-}
-async function skHealthLoad(force){
-  const input=document.getElementById('skhToken');let tok=input?input.value.trim():skHealthToken();
-  if(!tok){skHealthState={loading:false,data:null,error:''};pgRefresh('syshealth');return}
-  try{skStore.set('sk_admin_token',tok)}catch(_){}
-  skHealthState={loading:true,data:skHealthState.data,error:''};pgRefresh('syshealth');
-  try{
-    const r=await fetch(WORKER_URL+'/admin/health',{headers:{'x-admin-token':tok},cache:'no-store',signal:AbortSignal.timeout(20000)});
-    if(r.status===404){skHealthState={loading:false,data:null,error:'Anahtar geçersiz veya sunucuda yönetici anahtarı (ADMIN_TOKEN) tanımlı değil.'}}
-    else if(!r.ok){skHealthState={loading:false,data:null,error:'Sunucu yanıtı: HTTP '+r.status}}
-    else skHealthState={loading:false,data:await r.json(),error:''};
-  }catch(e){skHealthState={loading:false,data:null,error:'Sunucuya ulaşılamadı.'}}
-  pgRefresh('syshealth');
-}
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-skh="load"]');if(b)skHealthLoad(true)});
 </script>
 <script id="sk-shell-update">
 // Uygulama paketinde yeni sürüm denetimi (sk-boot'un devamı): açılıştan sonra boşta /version sorulur; yayın değiştiyse sayfa

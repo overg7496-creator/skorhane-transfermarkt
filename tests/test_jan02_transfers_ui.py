@@ -37,7 +37,7 @@ class TransfersScreenTests(unittest.TestCase):
 
     def test_no_script_errors(self):
         self.assertEqual({k: v for k, v in self.r.items() if k.startswith(("hata_", "fatal"))}, {})
-        self.assertEqual([self.r[k]["errs"] for k in ("list", "live", "detail", "states", "looks")], [[]] * 5)
+        self.assertEqual([self.r[k]["errs"] for k in ("list", "live", "detail", "states", "looks", "touch")], [[]] * 6)
 
     def test_menu_row_opens_the_list(self):
         r = self.r["list"]
@@ -133,6 +133,12 @@ class TransfersScreenTests(unittest.TestCase):
     def test_keyboard_and_back_button(self):
         r = self.r["states"]
         self.assertEqual((r["trap"], r["esc"], r["back"], r["home"]), (True, [True, "scope", True], [True, "transfers"], False))
+
+    def test_touch_swipe_and_live_detail(self):
+        r = self.r["touch"]
+        self.assertEqual((r["rail"], r["swipe"], r["swipeBack"], r["tap"]), ("soylenti", True, True, True))  # logo şeridi kayarken sekme değişmez
+        self.assertEqual((r["updated"], r["still"]), (True, True))  # yüzde yerinde değişir, sayfa kaymaz
+        self.assertIn("%97", r["list"])
 
     def test_english(self):
         r = self.r["looks"]
