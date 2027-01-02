@@ -16596,6 +16596,7 @@ body.light .sk-ai-tactic-pitch{background:#1f7a4b}
 <style id="sk-eleven">
 /* ---------- 11 Oluştur (2 Oca 2027) ---------- */
 #shBody .el{--el-gold:#f6c343;position:relative;padding:10px 8px 26px;color:var(--pro-text);-webkit-tap-highlight-color:transparent}
+#shBody .el{--el-out:var(--ds-loss,#ff6b73)}body.light #shBody .el{--pro-muted:#5d6673;--el-out:#c11f2b}
 #shBody .el button,#shBody .el input{font:inherit;letter-spacing:inherit}
 #shBody .el button{margin:0;padding:0;border:0;border-radius:0;background:none;color:inherit;text-align:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}
 #shBody .el-i{display:block;width:22px;height:22px;flex:none}
@@ -16710,7 +16711,7 @@ body.light #shBody .el-grass{background:repeating-linear-gradient(180deg,rgba(25
 #shBody .el-zones{position:absolute;inset:0;z-index:2;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}#shBody .el-zones[hidden],#shBody .el-zones [hidden]{display:none}#shBody .el.drag .el-d{visibility:hidden}
 #shBody .el-zones span{display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px dashed var(--pro-muted-2);border-radius:14px;background:var(--pro-surface);color:var(--pro-text);font-size:13.5px;font-weight:650}
 #shBody .el-zones span.hot{border-style:solid;border-color:var(--pro-brand);background:var(--pro-brand-soft)}
-#shBody .el-zones .out{color:var(--ds-loss,#ff6b73)}#shBody .el-zones .out.hot{border-color:currentColor;background:rgba(255,61,74,.14)}
+#shBody .el-zones .out{color:var(--el-out)}#shBody .el-zones .out.hot{border-color:currentColor;background:rgba(255,61,74,.14)}
 /* bildirim */
 #shBody .el-snack{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;align-items:center;gap:6px;width:max-content;max-width:min(520px,calc(100vw - 24px));min-height:48px;padding:5px 6px 5px 16px;border-radius:15px;background:#eef1f6;color:#0b1220;box-shadow:0 14px 34px rgba(0,0,0,.42);font-size:13.5px;font-weight:600;line-height:1.35;transform:translateX(-50%);animation:elsn .24s cubic-bezier(.2,.8,.3,1)}
 body.light #shBody .el-snack{background:#111827;color:#fff}
@@ -16760,7 +16761,7 @@ body.light #shBody .el-seg{background:#e4e8ee}body.light #shBody .el .el-seg but
 #shBody .el .el-acts button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:80px;padding:10px 4px;border-radius:16px;background:var(--pro-surface);color:var(--pro-text);font-size:12.5px;font-weight:620;line-height:1.2;text-align:center}
 #shBody .el .el-acts button:active{background:var(--pro-surface-2)}
 #shBody .el .el-acts button.on{background:rgba(246,195,67,.16)}#shBody .el-acts svg{color:var(--pro-brand)}#shBody .el-acts button.on svg{color:var(--el-gold)}body.light #shBody .el-acts button.on svg{color:#8a6100}
-#shBody .el .el-acts button.out,#shBody .el-acts button.out svg{color:var(--ds-loss,#ff6b73)}
+#shBody .el .el-acts button.out,#shBody .el-acts button.out svg{color:var(--el-out)}
 /* oyuncu seçici */
 #shBody .el-find{flex:none;padding:4px 14px 8px}
 #shBody .el-sb{position:relative;display:flex;align-items:center}
@@ -17074,8 +17075,14 @@ const top=()=>U.st[U.st.length-1]||null;
 function openLay(k,more){if(!U.st.length)U.from=(document.activeElement&&document.activeElement.dataset||{}).k||'';const l={k,y:0,...more};U.st.push(l);hideSnack();paintLay(U.st.length===1);return l}
 function closeLay(all){const l=U.st.pop();if(all)U.st=[];if(l&&l.end)l.end();paintLay();if(!U.st.length&&U.from){const n=[...root.querySelectorAll('.el-n')].find(x=>x.dataset.k===U.from);if(n)n.focus({preventScroll:true});U.from=''}}
 const head=(t,sub)=>'<div class="el-lh'+(U.st.length>1?' bk':'')+'">'+(U.st.length>1?'<button type="button" class="el-ib" data-el="close" aria-label="'+L('Geri','Back')+'">'+IC.back+'</button>':'')+'<h2>'+t+(sub?'<small>'+sub+'</small>':'')+'</h2>'+(U.st.length>1?'':'<button type="button" class="el-ib" data-el="close" aria-label="'+L('Kapat','Close')+'">'+IC.x+'</button>')+'</div>';
+// Pencere açıkken sayfa kaymaz; ekran başka bir sayfaya (profil, bildirim) geçerse kilit kendiliğinden kalkar.
+let OB=null;
+function lock(on){
+  document.body.classList.toggle('scx-open',on);if(!on){if(OB)OB.disconnect();OB=null;return}
+  if(!OB){OB=new MutationObserver(()=>{if(live())return;OB.disconnect();OB=null;if(!cur||cur.kind!=='scout')document.body.classList.remove('scx-open')});OB.observe($('#shBody'),{childList:true})}
+}
 function paintLay(anim){
-  if(!live())return;const l=top();let b=q$(':scope>.el-lay');document.body.classList.toggle('scx-open',!!l||!!U.full);
+  if(!live())return;const l=top();let b=q$(':scope>.el-lay');lock(!!l||!!U.full);
   if(!l){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.className='el-lay'+(anim?' in':'');b.dataset.el='shade';root.appendChild(b)}
   const d=LAY[l.k];if(b._l!==l){b._l=l;b.innerHTML='<section role="dialog" aria-modal="true" tabindex="-1" class="'+(d.cls||'')+'" aria-label="'+esc(d.name(l))+'">'+d.html(l)+'</section>';if(d.fill)d.fill(l);const s=b.querySelector('.el-lb');if(s){s.scrollTop=l.y;s.addEventListener('scroll',()=>{l.y=s.scrollTop},{passive:true})}b.firstElementChild.focus({preventScroll:true})}
@@ -17281,7 +17288,7 @@ async function faces(list){
   const need=list.filter(p=>p&&p.i&&/^P/.test(p.h||'')&&!FACE.has(p.i)).map(p=>p.i);if(!need.length)return;
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),15000);
   try{const r=await fetch(WORKER_URL+'/eleven-faces?ids='+need.sort().join(','),{signal:ctl.signal});if(!r.ok)return;const b=new Uint8Array(await r.arrayBuffer()),e=b.indexOf(10);let at=e+1;
-    for(const [i,n] of JSON.parse(new TextDecoder().decode(b.subarray(0,e)))){if(n){const part=b.slice(at,at+n);at+=n;try{FACE.set('p_'+i,await picOf(new Blob([part],{type:'image/webp'})))}catch(_){}}}
+    for(const [i,n] of JSON.parse(new TextDecoder().decode(b.subarray(0,e)))){if(n){const part=b.slice(at,at+n);at+=n;try{FACE.set('p_'+i,await picOf(new Blob([part],{type:'image/webp'})))}catch(_){}}else FACE.set('p_'+i,null)}
   }catch(_){}finally{clearTimeout(t)}
 }
 const picOf=b=>typeof createImageBitmap==='function'?createImageBitmap(b):new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(b);i.onload=()=>ok(i);i.onerror=no;i.src=u});
