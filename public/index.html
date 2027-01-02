@@ -2338,6 +2338,7 @@ function skEnsureGuard(){try{if(!(history.state&&history.state.g)){pushGuard()}}
 try{history.replaceState({e:1},'');pushGuard()}catch(_){}
 // Katmanları üstten alta doğru kapatır. Bir şey kapattıysa true döner.
 function skCloseTopLayer(){
+  try{if(window.SKLEGAL&&window.SKLEGAL.back())return true}catch(_){}
   try{const sh=document.querySelector('.ai-sh');if(sh){sh.remove();return true}const mod=document.querySelector('.sk-ai-module-overlay');if(mod){mod.remove();return true}}catch(_){}
   try{if(window.SKAUTH&&window.SKAUTH.isAuthOpen&&window.SKAUTH.isAuthOpen()){window.SKAUTH.closeAuthModal();return true}}catch(_){}
   try{const ai=document.getElementById('skAiOverlay');if(ai&&!ai.hidden){const c=document.getElementById('skAiClose');if(c)c.click();else ai.hidden=true;return true}}catch(_){}
@@ -5000,7 +5001,7 @@ function iddaaHTML(m,view){
   const abroad=d.source==='international',at=Date.parse(d.updatedAt||'');
   return wrap((tabs.length>2?'<div class="match-iddaa-tabs" role="group" aria-label="Oran türü">'+tabs.map(([k,l])=>'<button type="button" class="match-iddaa-tab'+(sel===k?' on active':'')+'" data-match-iddaa-tab="'+k+'" aria-pressed="'+(sel===k)+'">'+l+'</button>').join('')+'</div>':'')
     +list.map(g=>odCard(m,g,!!shut[g.key],new Set(g.rows?g.rows.flatMap(x=>[x.lo,x.hi].filter(o=>o&&mine.has(x.id+'|'+o.id)).map(o=>String(o.id))):g.O.filter(o=>mine.has(g.id+'|'+o.id)).map(o=>String(o.id))))).join('')
-    +'<p class="ds-src match-iddaa-source">'+(abroad?(d.live?'Canlı oranlar: maç sürdükçe değişir. ':'')+'Bunlar İddaa oranı değildir: uluslararası piyasadan alınan oranlardır. İddaa bülteninde farklı olabilir. Kaynak: '+esc(d.provider||'uluslararası oran servisi')+'.':'Kaynak: İddaa ('+esc(d.provider||'OddsPapi')+').')+(at?' Güncelleme: '+esc(LG_DM.format(new Date(at))+' '+TR_HM_FMT.format(new Date(at)))+'.':'')+' Oranlar bilgi amaçlıdır ve değişebilir.</p>');
+    +'<p class="ds-src match-iddaa-source">'+(abroad?(d.live?'Canlı oranlar: maç sürdükçe değişir. ':'')+'Bunlar İddaa oranı değildir: uluslararası piyasadan alınan oranlardır. İddaa bülteninde farklı olabilir. Kaynak: '+esc(d.provider||'uluslararası oran servisi')+'.':'Kaynak: İddaa ('+esc(d.provider||'OddsPapi')+').')+(at?' Güncelleme: '+esc(LG_DM.format(new Date(at))+' '+TR_HM_FMT.format(new Date(at)))+'.':'')+' Oranlar bilgi amaçlıdır ve değişebilir.</p>'+(window.SKLEGAL?window.SKLEGAL.adult():''));
 }
 async function loadIddaaOdds(view,force=false){
   const m=view&&(view.data||view.base);if(!m||view.iddaaLoading||(!force&&view.iddaaLoaded))return;
@@ -7845,6 +7846,7 @@ function pgSettings(my){
     +dsCard('Uygulama','',pgRow('down','Güncellemeler',my.ver||'Yeni sürüm kendiliğinden iner','<em>'+esc(sha?sha.slice(0,7):'')+'</em>'+PG_GO,my.ready?'data-page-reload':'data-page-update')
       +pgRow('trash','Önbelleği temizle','Favorilerin ve ayarların silinmez','<em>'+pgSize(skStore.size()*2)+'</em>','data-page-cache')
       +pgRow('book','Veri kaynakları','Kullanılan kaynaklar ve lisanslar',PG_GO,'data-page-open="sources"')+pgRow('pulse','Sistem durumu','Yalnız yönetici anahtarıyla açılır',PG_GO,'data-page-open="syshealth"'))
+    +(window.SKLEGAL?window.SKLEGAL.card():'')
     +'<p class="ds-note">Tema, dil ve ses seçimi bu cihazda saklanır.</p>';
 }
 async function pgUpdate(my){
@@ -12792,7 +12794,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
   };
   const grow=()=>{inputEl.style.height='auto';inputEl.style.height=Math.min(inputEl.scrollHeight,140)+'px';ready()};
   const send=async(forced,opts={})=>{
-    if(busy)return;const text=String(forced||inputEl.value||'').trim(),image=opts.image||pendingImage;if(!text&&!image)return;const message=(text||'Bu görseli analiz et.').slice(0,2000);
+    if(busy)return;const text=String(forced||inputEl.value||'').trim(),image=opts.image||pendingImage;if(!text&&!image)return;const message=(text||'Bu görseli analiz et.').slice(0,2000);if(window.SKLEGAL)window.SKLEGAL.aiSent();
     inputEl.value='';grow();messagesEl.querySelectorAll('.sk-ai-error').forEach(x=>x.remove());
     if(!opts.again)renderMessage('user',message,{image:image&&image.name});typing(message);clearAttachment();setBusy(true);stop=new AbortController();const me=stop;
     try{
@@ -12839,6 +12841,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
     open,close,api:async(a,d)=>{await ensureSession();return api(a,d)},send:(text,opts)=>send(text,opts),page,
     last:()=>{const r=[...messagesEl.querySelectorAll('.sk-ai-row.assistant')].pop(),u=[...messagesEl.querySelectorAll('.sk-ai-row.user')].pop();return r&&r.skText?{text:textOf(r.skText),html:r.querySelector('.sk-ai-bubble').innerHTML,question:u?u.querySelector('.sk-ai-bubble').textContent.trim():''}:null},
     textOf,ui:{esc,ico,IC,MARK,face,glyph,day,when,ago,toast},
+    forget:()=>{if(stop)stop.abort();token='';session=null;conversationId='';stay=false;skStore.del(TOKEN_KEY);skStore.del(THREAD_KEY)},
     loadConversation:async(id,scope)=>{conversationId=String(id||'');scopeKey=String(scope||'main');skStore.set(THREAD_KEY,JSON.stringify({id:conversationId,scopeKey,at:Date.now()}));here=null;show();subtitle();await loadMessages()}
   };
 })();
@@ -13109,7 +13112,7 @@ linear-gradient(180deg,#0b1911 0%,#09140e 34%,#080f0b 72%,#070c09 100%)!importan
     <svg class="sk-ball" viewBox="0 0 24 24" style="opacity:.9"><circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#cfe4d6"/><path d="m12 6.5 3.6 2.6-1.4 4.2H9.8L8.4 9.1zM12 6.5V3M15.6 9.1l3.3-1.1M14.2 13.3l2 3.1M9.8 13.3l-2 3.1M8.4 9.1 5.1 8" fill="#1d2b22" stroke="#1d2b22" stroke-width="1" stroke-linejoin="round"/></svg>
   </div>
   <div class="sk-wrap">
-    <div class="sk-brand">Skor<b>Hane</b></div>
+    <div class="sk-brand" translate="no">Skor<b>Hane</b></div>
     <div class="sk-sub">Canlı skorlar, istatistikler ve favorilerin tek yerde</div>
     <div class="sk-card">
       <div class="sk-tabs"><button type="button" data-skmode="login" class="on">Giriş yap</button><button type="button" data-skmode="signup">Kayıt ol</button></div>
@@ -13142,7 +13145,7 @@ const trErr=m=>{const t=String(m||'');for(const [re,msg] of TR_ERR)if(re.test(t)
 async function call(path,{method='GET',body,token}={}){
   const r=await fetch(URL_BASE+path,{method,headers:{'apikey':KEY,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
   const text=await r.text();let j=null;try{j=text?JSON.parse(text):null}catch(_){}
-  if(!r.ok)throw new Error((j&&(j.msg||j.error_description||j.message||j.error))||('HTTP '+r.status));
+  if(!r.ok)throw Object.assign(new Error((j&&(j.msg||j.error_description||j.message||j.error))||('HTTP '+r.status)),{status:r.status});
   return j;
 }
 function setSession(s){
@@ -13154,7 +13157,7 @@ async function freshToken(){
   if(!session)return null;
   if(session.expires_at-60>Date.now()/1000)return session.access_token;
   try{const j=await call('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token}});setSession(j);return session&&session.access_token}
-  catch(_){setSession(null);return null}
+  catch(e){if(e&&e.status>=400&&e.status<500&&e.status!==429)setSession(null);return null}
 }
 const user=()=>session&&session.user||null;
 const meta=()=>(user()&&user().user_metadata)||{};
@@ -13164,23 +13167,26 @@ function clearMsg(){const el=$('#skMsg');el.className='sk-msg';el.textContent=''
 function setMode(m){
   mode=m;document.querySelectorAll('#skAuth [data-skmode]').forEach(b=>b.classList.toggle('on',b.dataset.skmode===m));
   $('#skNameWrap').hidden=m!=='signup';$('#skSubmit').textContent=m==='signup'?'Hesap oluştur':'Giriş yap';
-  $('#skPass').autocomplete=m==='signup'?'new-password':'current-password';$('#skForgot').style.display=m==='signup'?'none':'';clearMsg();
+  $('#skPass').autocomplete=m==='signup'?'new-password':'current-password';$('#skForgot').style.display=m==='signup'?'none':'';clearMsg();if(window.SKLEGAL)window.SKLEGAL.auth(m);
 }
 function openAuth(){$('#skAuth').classList.add('show');document.body.style.overflow='hidden'}
 function closeAuth(){$('#skAuth').classList.remove('show');document.body.style.overflow=''}
-function afterLogin(){closeAuth();try{localStorage.removeItem(GUEST_KEY)}catch(_){}pullCloud();if(window.__skRefreshDrawer)window.__skRefreshDrawer()}
+// Sözleşme ve aydınlatma sürümü: kayıtta, Google ile girişte ve misafir girişinde işlenir; eski hesaba ana ekranda bir kez haber verilir.
+const hkMark=via=>{if(!window.SKLEGAL)window.__hkVia=via;else if(via)window.SKLEGAL.mark(via);else window.SKLEGAL.check()};
+function afterLogin(via){closeAuth();hkMark(via);try{localStorage.removeItem(GUEST_KEY)}catch(_){}pullCloud();if(window.__skRefreshDrawer)window.__skRefreshDrawer()}
 async function submit(e){
   e.preventDefault();if(busy)return;clearMsg();
   const email=$('#skEmail').value.trim(),password=$('#skPass').value,name=$('#skName').value.trim();
   if(!/^\S+@\S+\.\S+$/.test(email))return showMsg('Geçerli bir e-posta adresi gir.');
   if(password.length<6)return showMsg('Şifre en az 6 karakter olmalı.');
   if(mode==='signup'&&name.length<2)return showMsg('Ad ve soyadını yaz.');
+  const hk=mode==='signup'&&window.SKLEGAL?window.SKLEGAL.need():'';if(hk)return showMsg(hk);
   busy=true;$('#skSubmit').disabled=true;
   try{
     if(mode==='signup'){
-      const j=await call('/auth/v1/signup',{method:'POST',body:{email,password,data:{full_name:name}}});
-      if(j&&j.access_token){setSession(j);afterLogin();}
-      else showMsg('Hesabın oluşturuldu. E-postana gelen doğrulama bağlantısına tıkladıktan sonra giriş yapabilirsin.',true);
+      const j=await call('/auth/v1/signup',{method:'POST',body:{email,password,data:{full_name:name,...(window.SKLEGAL?{legal:window.SKLEGAL.stamp('signup')}:{})}}});
+      if(j&&j.access_token){setSession(j);afterLogin('signup');}
+      else hkMark('signup'),showMsg('Hesabın oluşturuldu. E-postana gelen doğrulama bağlantısına tıkladıktan sonra giriş yapabilirsin.',true);
     }else{
       const j=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
       setSession(j);afterLogin();
@@ -13199,7 +13205,7 @@ let gsiReady=false,gsiLoading=null;
 function loadGsi(){if(window.google&&google.accounts&&google.accounts.id)return Promise.resolve(true);if(gsiLoading)return gsiLoading;
   gsiLoading=new Promise(res=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=()=>res(true);sc.onerror=()=>res(false);document.head.appendChild(sc);setTimeout(()=>res(false),4000)});return gsiLoading}
 async function onGoogleCred(resp){
-  try{const j=await call('/auth/v1/token?grant_type=id_token',{method:'POST',body:{provider:'google',id_token:resp.credential}});if(j&&j.access_token){setSession(j);afterLogin();return}}catch(e){}
+  try{const j=await call('/auth/v1/token?grant_type=id_token',{method:'POST',body:{provider:'google',id_token:resp.credential}});if(j&&j.access_token){setSession(j);afterLogin('google');return}}catch(e){}
   googleRedirect();
 }
 async function google(){
@@ -13218,8 +13224,8 @@ async function consumeOAuthHash(){
   const token=p.get('access_token');if(!token)return false;
   try{const u=await call('/auth/v1/user',{token});setSession({access_token:token,refresh_token:p.get('refresh_token'),expires_in:Number(p.get('expires_in'))||3600,user:u});return true}catch(_){return false}
 }
-async function signOut(){
-  const t=session&&session.access_token;try{if(t)await call('/auth/v1/logout',{method:'POST',token:t})}catch(_){}
+async function signOut(gone){
+  const t=!gone&&session&&session.access_token;try{if(t)await call('/auth/v1/logout',{method:'POST',token:t})}catch(_){}
   setSession(null);write(GUEST_KEY,0);openAuth();setMode('login');
 }
 /* ---- kullanım süresi ve favori istatistikleri ---- */
@@ -13327,6 +13333,7 @@ window.SKAUTH={
       +dsCard('Favori ligler','Ekle',favLeagues.length?favLeagues.map(k=>{const n=String(k).split('|').pop(),r=skFavRow(k);return fav(skLogo(r,n),n,r&&r.country?trC(r.country):String(k).split('|')[0],r?'data-sk="openLeague" data-code="'+esc(r.code)+'" data-name="'+esc(n)+'"':'disabled','data-sk="rmLeague" data-key="'+esc(k)+'"')}).join(''):dsEmpty('Henüz favori ligin yok','Favori liglerin ana sayfada en üstte listelenir.'),'data-sk="addLeague"')
       +dsCard('Kullanım','Toplam '+esc(fmtDur(usage.seconds)),'<div class="pf-use" role="img" aria-label="Son 7 gün '+esc(fmtDur(week))+'">'+days.map((x,i)=>'<div class="'+(i===6?'on':'')+'"><em>'+(x.s>=60?Math.round(x.s/60):'')+'</em><i style="height:'+Math.max(x.s?4:2,Math.round(x.s/max*64))+'px"></i><small>'+esc(x.n)+'</small></div>').join('')+'</div><p class="ds-note">Son 7 gün: '+esc(fmtDur(week))+' · sütunlar dakika</p>')
       +(tl||tt?dsCard('Alışkanlıkların','',(tl?pgRow('star',esc(String(tl[0]).split('|').pop()),'En çok favorilediğin lig','<em>'+tl[1]+' kez</em>'):'')+(tt?pgRow('shirt',esc(trTeam(tt[0])),'Maçlarını en çok yıldızladığın takım','<em>'+tt[1]+' maç</em>'):'')):'')
+      +(window.SKLEGAL?window.SKLEGAL.link():'')
       +(loggedIn?'<button type="button" class="pg-btn ghost bad" data-sk="logout">'+pgI('out')+'Çıkış yap</button>':'');
   },
   bind(root){
@@ -13369,6 +13376,7 @@ window.SKAUTH={
       }
     }));
   },
+  account:()=>user(),req:async(path,o)=>call(path,{...o,token:await freshToken()}),keep:u=>{if(session&&u&&u.id){session.user=u;write(SESSION_KEY,session)}},signOut,
   isLoggedIn:()=>!!user(),token:()=>freshToken(),me:()=>user()?{id:user().id,name:displayName()}:null,openLogin:()=>{try{openAuth();setMode('login')}catch(_){}},isAuthOpen:()=>{const el=document.getElementById('skAuth');return !!el&&el.classList.contains('show')},closeAuthModal:()=>{try{closeAuth()}catch(_){}}
 };
 /* ---- bulut eşitleme (kullanıcı meta verisi) ---- */
@@ -13399,17 +13407,349 @@ window.__skScheduleCloud=scheduleCloud;
 /* ---- başlangıç ---- */
 document.querySelectorAll('#skAuth [data-skmode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.skmode)));
 $('#skForm').addEventListener('submit',submit);$('#skForgot').addEventListener('click',forgot);$('#skGoogle').addEventListener('click',google);
-$('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth()});
+$('#skGuest').addEventListener('click',()=>{write(GUEST_KEY,1);closeAuth();hkMark('guest')});
 (async()=>{
   const fromOAuth=await consumeOAuthHash();
   if(session&&session.access_token){
     closeAuth();
     freshToken().then(t=>{if(t)call('/auth/v1/user',{token:t}).then(u=>{session.user=u;write(SESSION_KEY,session);pullCloud()}).catch(()=>{})});
-    if(fromOAuth)pullCloud();
+    if(fromOAuth){pullCloud();hkMark('google')}
   }else if(!read(GUEST_KEY,0))openAuth();
 })();
 })();
 </script>
+<!-- ===== SK-LEGAL BAŞLANGIÇ (2 Oca 2027): yasal belgeler, kayıt onayı, hesap ve veriler ===== -->
+<style id="sk-legal">
+/* Tek katman: Ayarlar'dan, giriş ekranından ve SkorHane AI'dan aynı ekran açılır. Giriş ekranının da üstündedir; orada yazılanlar korunur. */
+/* Açık temada ana renkler yazı için soluk kalır (3,4:1); bu katmanın yazı ve düğme renkleri en az 4,5:1 olur. */
+:is(#hkLayer,#hkNote,#hkAi){--hk-a:var(--pro-brand);--hk-m:var(--pro-muted);--hk-r:var(--pro-live)}
+body.light :is(#hkLayer,#hkNote,#hkAi){--hk-a:#0a7a3f;--hk-m:#59616f;--hk-r:#c4242c}
+#hkLayer{position:fixed;inset:0;z-index:2147483630;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--pro-bg);color:var(--pro-text);font-size:15px;line-height:1.6;overflow-wrap:anywhere;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#hkLayer button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#hkLayer :is(button,a,summary,input):focus-visible{outline:2px solid var(--pro-brand);outline-offset:-2px}
+#hkLayer .hk-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;min-height:54px;padding:env(safe-area-inset-top) 6px 0;background:var(--pro-glass);border-bottom:1px solid var(--pro-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#hkLayer .hk-ib{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:12px;background:none}
+#hkLayer .hk-ib:active{background:var(--pro-surface-2)}
+#hkLayer svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#hkLayer .hk-tt{flex:1;min-width:0;overflow:hidden;font-size:16px;font-weight:700;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap;transition:opacity .16s linear}
+#hkLayer.hk-at .hk-tt{opacity:0}
+#hkLayer .hk-in{display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto;padding:12px 12px calc(36px + env(safe-area-inset-bottom));box-sizing:border-box}
+#hkLayer .hk-c{min-width:0;border:1px solid var(--pro-line);border-radius:16px;background:var(--pro-surface);overflow:hidden}
+#hkLayer .hk-c.pad{padding:16px}
+#hkLayer .hk-lead h1{margin:0;color:var(--pro-strong);font-size:22px;font-weight:780;line-height:1.25;letter-spacing:-.02em}
+#hkLayer .hk-lead p{margin:8px 0 0;color:var(--pro-text-2);font-size:14.5px;line-height:1.55}
+#hkLayer .hk-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#hkLayer .hk-meta span{padding:4px 10px;border-radius:99px;background:var(--pro-surface-2);color:var(--pro-text-2);font-size:12.5px;font-weight:600;line-height:1.5}
+#hkLayer .hk-toc summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;font-size:14.5px;font-weight:700;list-style:none;cursor:pointer}
+#hkLayer .hk-toc summary::-webkit-details-marker{display:none}
+#hkLayer .hk-toc summary svg{width:20px;height:20px;color:var(--hk-a)}
+#hkLayer .hk-toc summary small{margin-left:auto;color:var(--hk-m);font-size:12.5px;font-weight:500}
+#hkLayer .hk-toc summary::after,#hkLayer .hk-go::after{content:"";flex:none;width:7px;height:7px;border:solid var(--pro-muted-2);border-width:1.8px 1.8px 0 0;transform:rotate(135deg);transition:transform .16s}
+#hkLayer .hk-toc[open] summary::after{transform:rotate(-45deg)}
+#hkLayer .hk-go{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin:0;padding:8px 16px;border:0;border-top:1px solid var(--pro-line);background:none;color:var(--pro-text);font-size:14px;font-weight:550;line-height:1.35;text-align:left;text-decoration:none;box-sizing:border-box}
+#hkLayer .hk-go::after{margin-left:auto;transform:rotate(45deg)}
+#hkLayer .hk-go:active{background:var(--pro-surface-2)}
+#hkLayer .hk-go i{flex:none;width:22px;color:var(--hk-m);font-size:13px;font-style:normal;font-variant-numeric:tabular-nums}
+#hkLayer .hk-go:first-child{border-top:0}
+#hkLayer .hk-s{outline:0;padding:16px 16px 6px;scroll-margin-top:calc(62px + env(safe-area-inset-top))}
+#hkLayer .hk-s h2{display:flex;gap:10px;margin:0 0 10px;color:var(--pro-strong);font-size:17px;font-weight:750;line-height:1.35;letter-spacing:-.015em}
+#hkLayer .hk-s h2 i{flex:none;display:grid;place-items:center;min-width:24px;height:24px;border-radius:8px;background:var(--pro-brand-soft);color:var(--hk-a);font-size:12.5px;font-style:normal;font-weight:750;font-variant-numeric:tabular-nums}
+#hkLayer .hk-s p{margin:0 0 12px;color:var(--pro-text-2)}
+#hkLayer .hk-s :is(p,li,td) b{color:var(--pro-text);font-weight:680}
+#hkLayer .hk-s :is(ul,ol){margin:0 0 12px;padding:0;list-style:none}
+#hkLayer .hk-s li{position:relative;margin:0 0 9px;padding-left:20px;color:var(--pro-text-2)}
+#hkLayer .hk-s ul li::before{content:"";position:absolute;left:5px;top:.68em;width:6px;height:6px;border-radius:50%;background:var(--pro-brand)}
+#hkLayer .hk-s ol{counter-reset:hk}
+#hkLayer .hk-s ol li{counter-increment:hk;padding-left:34px}
+#hkLayer .hk-s ol li::before{content:counter(hk);position:absolute;left:0;top:.05em;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--pro-surface-3);color:var(--pro-text);font-size:12.5px;font-weight:700}
+#hkLayer .hk-in a:not(.hk-go,.hk-b){color:var(--hk-a);font-weight:620;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+#hkLayer .hk-nt{padding:12px 14px;border-radius:12px;background:var(--pro-brand-soft);color:var(--pro-text)!important;font-size:14px;line-height:1.5}
+#hkLayer .hk-id{display:grid;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--pro-surface-2)}
+#hkLayer .hk-id dt{color:var(--hk-m);font-size:12.5px;line-height:1.35}
+#hkLayer .hk-id dd{margin:1px 0 0;color:var(--pro-text);font-size:14.5px;font-weight:620;line-height:1.45}
+/* Tablo: telefonda satır satır kart, geniş ekranda gerçek tablo */
+#hkLayer .hk-tb{display:block;width:100%;margin:0 0 14px;border:1px solid var(--pro-line);border-radius:12px;border-spacing:0;background:var(--pro-surface-2);font-size:14px;line-height:1.5;text-align:left;box-sizing:border-box}
+#hkLayer .hk-tb thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#hkLayer .hk-tb :is(tbody,tr,td){display:block}
+#hkLayer .hk-tb tr{padding:12px 14px}
+#hkLayer .hk-tb tbody tr+tr{border-top:1px solid var(--pro-line-2)}
+#hkLayer .hk-tb td{padding:0;color:var(--pro-text-2)}
+#hkLayer .hk-tb td:first-child:not(:has(b)){color:var(--pro-text);font-weight:640}
+#hkLayer .hk-tb td b{color:var(--pro-strong)}
+#hkLayer .hk-tb td+td{margin-top:7px}
+#hkLayer .hk-tb td+td::before{content:attr(data-l);display:block;color:var(--hk-m);font-size:12px;font-weight:600;line-height:1.4}
+@media(min-width:640px){
+  #hkLayer .hk-tb{display:table;border-collapse:separate;overflow:hidden}
+  #hkLayer .hk-tb thead{position:static;display:table-header-group;width:auto;height:auto;clip-path:none;white-space:normal}
+  #hkLayer .hk-tb tbody{display:table-row-group}#hkLayer .hk-tb tr{display:table-row}
+  #hkLayer .hk-tb :is(th,td){display:table-cell;margin:0!important;padding:10px 12px;border-top:1px solid var(--pro-line);vertical-align:top}
+  #hkLayer .hk-tb th{border-top:0;color:var(--hk-m);font-size:12.5px;font-weight:650}
+  #hkLayer .hk-tb td+td::before{content:none}
+}
+#hkLayer .hk-h{margin:6px 4px -4px;color:var(--hk-m);font-size:13px;font-weight:650}
+/* Hesap ve verilerim */
+#hkLayer .hk-a h2{margin:0;color:var(--pro-strong);font-size:16px;font-weight:740;line-height:1.3;letter-spacing:-.01em}
+#hkLayer .hk-a p{margin:6px 0 0;color:var(--pro-text-2);font-size:14px;line-height:1.5}
+#hkLayer .hk-a p.ok{color:var(--hk-a);font-weight:620}#hkLayer .hk-a p.no{color:var(--hk-r);font-weight:620}
+#hkLayer .hk-bs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#hkLayer .hk-b{flex:1 1 130px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:0;padding:8px 14px;border:0;border-radius:12px;background:var(--pro-surface-2);color:var(--pro-text);font-size:14.5px;font-weight:680;line-height:1.25;text-align:center;text-decoration:none;box-sizing:border-box}
+#hkLayer .hk-b:active{filter:brightness(.92)}
+#hkLayer .hk-b:disabled{opacity:.5;cursor:default}
+#hkLayer .hk-b.go{background:var(--hk-a);color:#04160c}body.light #hkLayer .hk-b.go{color:#fff}
+#hkLayer .hk-b.bad{color:var(--hk-r)}
+#hkLayer .hk-b.del{background:#d92f3c;color:#fff}
+#hkLayer .hk-ck{display:flex;align-items:flex-start;gap:12px;margin-top:10px;padding:10px 0;color:var(--pro-text);font-size:14px;line-height:1.45;cursor:pointer}
+#hkLayer .hk-ck input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--pro-brand)}
+#hkLayer .hk-sk{height:14px;margin:0 0 12px;border-radius:7px;background:var(--pro-surface-3);animation:hkP 1.2s ease-in-out infinite alternate}
+@keyframes hkP{from{opacity:.45}to{opacity:1}}
+/* Giriş ekranı: bu ekran açık temada da koyudur, renkleri kendi dilindedir */
+#skAuth .hk-ok{display:flex;align-items:flex-start;gap:12px;margin:14px 0 0}
+#skAuth .hk-ok input{flex:none;width:24px;height:24px;margin:10px 0;padding:0;border-radius:6px;background:none;box-shadow:none;accent-color:#2bc15f;cursor:pointer}
+#skAuth .hk-ok label{flex:1;margin:0;padding:11px 0;color:#e3efe7;font-size:13.5px;font-weight:550;line-height:1.45;cursor:pointer}
+#skAuth .hk-ok.err label{color:#ffb3b5}#skAuth .hk-ok.err input{outline:2px solid #ff8c90;outline-offset:2px}
+#skAuth .hk-kv{margin:0;color:#a9c6b4;font-size:12.5px;line-height:1.5}
+#skAuth .hk-ft{margin:12px 0 0;color:#a9c6b4;font-size:12.5px;line-height:1.55;text-align:center}
+#skAuth a[data-hk-open]{padding:6px 0;color:#8fe9ad;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+/* Bir kez gösterilen bilgi: ana ekranın düzenini değiştirmez, açılan ekranların altında kalır */
+#hkNote{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;max-width:460px;margin:0 auto;padding:14px;border:1px solid var(--pro-line-2);border-radius:16px;background:var(--pro-surface-2);box-shadow:0 16px 44px rgba(0,0,0,.34);animation:hkU .24s var(--ds-ease)}
+@keyframes hkU{from{opacity:0;transform:translateY(14px)}}
+#hkNote b{display:block;color:var(--pro-strong);font-size:14.5px;font-weight:720;line-height:1.35}
+#hkNote p{margin:4px 0 0;color:var(--pro-text-2);font-size:13px;line-height:1.45}
+.hk-two{display:flex;gap:8px;margin-top:10px}
+:is(#hkNote,#hkAi) .hk-two button{flex:1;min-height:44px;margin:0;padding:0 12px;border:0;border-radius:12px;background:var(--pro-surface-3);color:var(--pro-text);font:inherit;font-size:14px;font-weight:680;cursor:pointer}
+:is(#hkNote,#hkAi) .hk-two button+button{background:var(--hk-a);color:#04160c}body.light :is(#hkNote,#hkAi) .hk-two button+button{color:#fff}
+#hkAi{margin:0 0 8px;padding:12px 14px;border:1px solid var(--pro-line-2);border-radius:16px;background:var(--pro-surface);color:var(--pro-text-2);font-size:13px;line-height:1.45}
+#hkAi b{color:var(--pro-text);font-weight:680}
+.hk-18{display:flex;align-items:center;gap:8px;margin:0;padding:0 4px;color:var(--pro-muted);font-size:12.5px;line-height:1.4}
+.hk-18 b{flex:none;padding:2px 7px;border:1.5px solid currentColor;border-radius:99px;font-size:12px;font-weight:750}
+@media(prefers-reduced-motion:reduce){#hkNote,#hkLayer .hk-sk{animation:none}}
+</style>
+<script id="sk-legal-js">
+/* Metinler burada DEĞİLDİR: tek kaynak yasal/belgeler.json. Uygulama onu belge açılınca indirir, web sitesi sayfalarını aynı dosyadan
+   üretir. Metin değişince JSON'daki sürüm ile HK_D'deki sürüm birlikte değişir (test denetler); kullanıcıya bir kez haber verilir. */
+(()=>{
+'use strict';
+const HK_D={ // adres, Türkçe ad, İngilizce ad, sürüm
+  sozlesme:['kullanici-sozlesmesi','Kullanıcı Sözleşmesi','User Agreement','1.0'],
+  kvkk:['kvkk','KVKK Aydınlatma Metni','KVKK Privacy Notice','1.0'],
+  gizlilik:['gizlilik','Gizlilik Politikası','Privacy Policy','1.0'],
+  silme:['hesap-silme','Hesap ve Veri Silme','Account and Data Deletion','1.0']};
+const KEY='skorhane.legal.v1',FN='/functions/v1/skorhane-account',MAIL='info@skorhane.com',BASE=location.origin===WORKER_URL?'':WORKER_URL;
+const en=()=>currentLang()==='en',T=(tr,e)=>en()?e:tr,by=id=>document.getElementById(id),name=id=>id==='hesap'?T('Hesap ve verilerim','Account and my data'):T(HK_D[id][1],HK_D[id][2]);
+const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svg=p=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>',LIST='<path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/>';
+Object.assign(PG_ICO,{hkShield:'<path d="M12 3.500 5 6v5.500c0 4.300 2.900 7.500 7 9 4.100-1.500 7-4.700 7-9V6z"/><path d="m9 11.800 2.200 2.200 3.900-4.200"/>',hkLock:'<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500M12 14.500v2"/>',hkDoc:'<path d="M7 3.500h7l4.500 4.500v12.500H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z"/><path d="M14 3.500V8h4.500M8.500 12.500h7M8.500 16h5"/>',hkUser:'<circle cx="10" cy="8" r="3.800"/><path d="M3.500 20c.4-4 3-6.200 6.500-6.200M14 17.300l2.300 2.300 4.200-4.800"/>'});
+
+/* ---- Cihazdaki kayıt: görülen sürümler, yapay zekâ bilgisi ---- */
+const read=()=>{try{return JSON.parse(skStore.get(KEY)||'{}')||{}}catch(_){return {}}},save=o=>skStore.set(KEY,JSON.stringify({...read(),...o}));
+const stamp=via=>({terms:HK_D.sozlesme[3],kvkk:HK_D.kvkk[3],privacy:HK_D.gizlilik[3],at:new Date().toISOString(),via});
+const fresh=v=>!!v&&v.terms===HK_D.sozlesme[3]&&v.kvkk===HK_D.kvkk[3]&&v.privacy===HK_D.gizlilik[3];
+const A=()=>window.SKAUTH||{},me=()=>A().account?A().account():null,req=(path,o)=>A().req(path,o),fn=(action,more)=>req(FN,{method:'POST',body:{action,session_token:skStore.get('skorhane.ai.session.v1')||'',...more}});
+
+/* ---- Belgeler ---- */
+let docs=null,wait=null;
+const load=()=>docs?Promise.resolve(docs):wait||(wait=(async()=>{
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch(BASE+'/yasal/belgeler.json?v='+Object.values(HK_D).map(x=>x[3]).join('-'),{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!j.belgeler||!j.kimlik)throw new Error('eksik');return docs=j}
+  finally{clearTimeout(t);wait=null}
+})());
+const href=id=>WORKER_URL+'/'+HK_D[id][0]+(en()?'?dil=en':''),link=(id,text)=>'<a href="'+href(id)+'" data-hk-open="'+id+'">'+(text||name(id))+'</a>',mail='<a href="mailto:'+MAIL+'">'+MAIL+'</a>';
+const inl=s=>E(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\{eposta\}/g,()=>'<a href="mailto:'+E(docs.kimlik.eposta)+'">'+E(docs.kimlik.eposta)+'</a>').replace(/\{ad\}/g,()=>E(docs.kimlik.ad))
+  .replace(/\[([^\]]+)\]\((?:belge:(\w+)|(https:[^)\s]+))\)/g,(m,a,id,u)=>id?link(id,a):'<a href="'+u+'" target="_blank" rel="noopener noreferrer">'+a+'</a>');
+const KIM=['unvan','ad','adres','telefon','eposta','kep','mersis','verbis','temsilci'];
+const block=x=>typeof x==='string'?'<p>'+inl(x)+'</p>':Array.isArray(x)?'<ul>'+x.map(i=>'<li>'+inl(i)+'</li>').join('')+'</ul>':x.o?'<ol>'+x.o.map(i=>'<li>'+inl(i)+'</li>').join('')+'</ol>':x.n?'<p class="hk-nt">'+inl(x.n)+'</p>'
+  :x.t?'<table class="hk-tb" role="table"><thead role="rowgroup"><tr role="row">'+x.t[0].map(h=>'<th role="columnheader">'+inl(h)+'</th>').join('')+'</tr></thead><tbody role="rowgroup">'+x.t.slice(1).map(r=>'<tr role="row">'+r.map((c,i)=>'<td role="cell" data-l="'+E(x.t[0][i])+'">'+inl(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+  :x.kimlik?'<dl class="hk-id">'+KIM.filter(k=>docs.kimlik[k]).map(k=>'<div><dt>'+E(docs.etiket[T('tr','en')][k])+'</dt><dd>'+(k==='eposta'?inl('{eposta}'):E(docs.kimlik[k]))+'</dd></div>').join('')+'</dl>'
+  :x.aktarim&&docs.kimlik.aktarim[T('tr','en')]?'<p>'+inl(docs.kimlik.aktarim[T('tr','en')])+'</p>':'';
+const day=d=>{const x=new Date(d+'T12:00');return isNaN(x)?d:x.toLocaleDateString(T('tr-TR','en-GB'),{day:'numeric',month:'long',year:'numeric'})};
+function docHTML(id){
+  const d=docs.belgeler[id],x=d[T('tr','en')],L=docs.etiket[T('tr','en')];
+  return '<div class="hk-c pad hk-lead"><h1>'+E(x.ad)+'</h1><p>'+inl(x.oz)+'</p><div class="hk-meta"><span>'+L.surum+' '+E(d.surum)+'</span><span>'+L.tarih+': '+E(day(d.tarih))+'</span></div></div>'
+    +'<details class="hk-c hk-toc" id="hkToc"><summary>'+svg(LIST)+L.icindekiler+'<small>'+x.bolum.length+T(' başlık',' sections')+'</small></summary>'+x.bolum.map((s,i)=>'<button type="button" class="hk-go" data-hk-to="'+(i+1)+'"><i>'+(i+1)+'</i>'+E(s.b)+'</button>').join('')+'</details>'
+    +x.bolum.map((s,i)=>'<section class="hk-c hk-s" id="hkS'+(i+1)+'"><h2><i aria-hidden="true">'+(i+1)+'</i>'+E(s.b)+'</h2>'+s.i.map(block).join('')+'</section>').join('')
+    +'<p class="hk-h">'+L.diger+'</p><div class="hk-c">'+Object.keys(HK_D).filter(k=>k!==id).map(k=>'<a class="hk-go" href="'+href(k)+'" data-hk-open="'+k+'">'+name(k)+'</a>').join('')+'</div>';
+}
+
+/* ---- Katman ---- */
+let el=null,stack=[],from=null;
+const top=()=>stack[stack.length-1],isOpen=()=>!!el&&!el.hidden;
+function build(){
+  el=document.createElement('div');el.id='hkLayer';el.hidden=true;el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','hkTitle');el.setAttribute('translate','no');
+  el.innerHTML='<div class="hk-top"><button type="button" class="hk-ib" id="hkBack" data-hk="back">'+svg('<path d="M15 5l-7 7 7 7M8.5 12H20"/>')+'</button><b class="hk-tt" id="hkTitle"></b><button type="button" class="hk-ib" id="hkList" data-hk="toc" hidden>'+svg(LIST)+'</button></div><div class="hk-in" id="hkIn"></div>';
+  document.body.appendChild(el);el.addEventListener('click',click);el.addEventListener('scroll',bar,{passive:true});el.addEventListener('change',e=>{if(e.target.id==='hkSure'){acc.ok=e.target.checked;const b=by('hkDel');if(b)b.disabled=!acc.ok}if(e.target.id==='hkWipe')acc.wipe=e.target.checked});
+}
+const bar=()=>{const h=el.querySelector('.hk-lead h1');el.classList.toggle('hk-at',!!h&&el.scrollTop<h.offsetTop+h.offsetHeight-56)},put=html=>{by('hkIn').innerHTML=html;bar()};
+async function draw(){
+  const my=top();if(!my)return;
+  el.hidden=false;el.lang=T('tr','en');by('hkTitle').textContent=name(my.id);by('hkBack').setAttribute('aria-label',T('Geri','Back'));by('hkList').setAttribute('aria-label',T('İçindekiler','Contents'));by('hkList').hidden=my.id==='hesap'||!docs;
+  if(my.id==='hesap'){paint();el.scrollTop=my.y||0;return}
+  if(!docs){
+    put('<div class="hk-c pad" aria-busy="true" aria-label="'+T('Yükleniyor','Loading')+'">'+[70,100,94,100,82,60].map(w=>'<div class="hk-sk" style="width:'+w+'%"></div>').join('')+'</div>');
+    try{await load()}catch(_){if(top()===my&&isOpen())put('<div class="hk-c pad hk-a"><h2>'+T('Metin şu an yüklenemedi','The text could not be loaded')+'</h2><p>'+T('Bağlantını denetleyip yeniden dene. Soruların için: ','Check your connection and try again. For questions: ')+mail+'</p><div class="hk-bs"><button type="button" class="hk-b go" data-hk="retry">'+T('Yeniden dene','Try again')+'</button></div></div>');return}
+    if(top()!==my||!isOpen())return;by('hkList').hidden=false;
+  }
+  put(docHTML(my.id));el.scrollTop=my.y||0;bar();
+}
+function open(id){
+  if(id!=='hesap'&&!HK_D[id])return;if(!el)build();
+  if(isOpen()&&top()&&top().id===id)return;
+  if(isOpen()&&top())top().y=el.scrollTop;else{stack=[];from=document.activeElement}
+  stack.push({id,y:0});if(stack.length>12)stack.shift();
+  if(id==='hesap')acc={fn:acc.fn};
+  draw();try{by('hkBack').focus({preventScroll:true});skEnsureGuard()}catch(_){}
+  if(id==='hesap')ask();
+}
+function close(){stack=[];if(el){el.hidden=true;put('')}try{if(from&&from.isConnected)from.focus({preventScroll:true})}catch(_){}from=null}
+// Geri tuşu ve sol üstteki ok: önce açık onay kutusu, sonra önceki belge, en son katman kapanır.
+function back(){
+  if(!isOpen())return false;
+  if(acc.gone){leave();return true}
+  if(top()&&top().id==='hesap'&&acc.sure){acc.sure='';paint();return true}
+  stack.pop();if(stack.length)draw();else close();return true;
+}
+function click(e){
+  const t=e.target.closest('[data-hk],[data-hk-to]');if(!t)return;
+  if(t.dataset.hkTo){const s=by('hkS'+t.dataset.hkTo);if(s){const d=by('hkToc');if(d)d.open=false;s.scrollIntoView({block:'start'});s.tabIndex=-1;s.focus({preventScroll:true})}return}
+  const k=t.dataset.hk;
+  if(k==='back')return void back();
+  if(k==='retry')return void draw();
+  if(k==='toc'){const d=by('hkToc');if(d){d.open=true;el.scrollTop=Math.max(0,d.offsetTop-66)}return}
+  act(k);
+}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-hk-open]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();open(a.dataset.hkOpen)});
+// Esc yalnız bu katmanı kapatır (altındaki SkorHane AI ya da giriş ekranı açık kalır).
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen()){e.preventDefault();e.stopImmediatePropagation();back()}},true);
+
+/* ---- Hesap ve verilerim ---- Silme ve tam döküm sunucudaki skorhane-account işleviyle yapılır. İşlev yanıt vermezse düğme gösterilmez, e-posta yolu gösterilir. */
+let acc={};
+const SECRET=/^(skorhane\.auth\.v1|skorhane\.ai\.session\.v1|sk_admin_token)$/,CACHED=/^(skapi:|sk_tm:|sk_mst|sk_pps:|sk:|sk_final_matches|leagueLogos$)|[-_]cache|searchShowcase/;
+const keys=()=>{const l=[];try{for(let i=0;i<localStorage.length;i++)l.push(localStorage.key(i))}catch(_){}return l};
+const visitor=()=>{try{return JSON.parse(atob(String(skStore.get('skorhane.ai.session.v1')||'').split('.')[0].replace(/-/g,'+').replace(/_/g,'/'))).sub||''}catch(_){return ''}};
+const copyText=async t=>{try{await navigator.clipboard.writeText(t);return}catch(_){}const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';el.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)throw new Error('kopya')};
+const mailTo=(subject,body)=>'mailto:'+MAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+async function ask(){
+  const my=acc;if(my.fn)return;my.fn=null;paint();
+  let ok=false;try{const j=await Promise.race([fn('status'),new Promise((_,no)=>setTimeout(()=>no(new Error('süre')),6000))]);ok=!!(j&&j.ok)}catch(_){}
+  if(acc===my){acc.fn=ok;paint()}
+}
+function paint(){
+  if(!isOpen()||!top()||top().id!=='hesap')return;
+  const u=me(),on=acc.fn===true,off=acc.fn===false,b=(k,t,c,d)=>'<button type="button" class="hk-b'+(c?' '+c:'')+'" data-hk="'+k+'"'+(d||acc.busy?' disabled':'')+'>'+t+'</button>',say=k=>acc.say&&acc.say[0]===k?'<p class="'+(acc.say[1]?'ok':'no')+'" role="status">'+E(acc.say[2])+'</p>':'';
+  const card=(h,p,more)=>'<section class="hk-c pad hk-a"><h2>'+h+'</h2><p>'+p+'</p>'+more+'</section>',bs=(...x)=>'<div class="hk-bs">'+x.join('')+'</div>',post=(subject,body)=>'<a class="hk-b" href="'+E(mailTo(subject,body))+'">'+T('E-posta yaz','Write an e-mail')+'</a>'+b('copyMail',T('Adresi kopyala','Copy the address'));
+  const sure=(k,text,go,extra)=>'<p>'+text+'</p>'+(extra||'')+bs(b('no',T('Vazgeç','Cancel')),b(k,acc.busy===k?T('Siliniyor…','Deleting…'):go,'del'));
+  if(acc.gone)return put('<section class="hk-c pad hk-a"><h2>'+acc.gone[0]+'</h2><p>'+acc.gone[1]+'</p>'+bs(b('leave',T('Tamam','OK'),'go'))+'</section>');
+  put((u?card(E((u.user_metadata||{}).full_name||T('Hesabın','Your account')),E(u.email||''),''):card(T('Hesap açık değil','Not signed in'),T('Favorilerin, ayarların ve geçmişin yalnız bu cihazda duruyor.','Your favourites, settings and history are stored on this device only.'),bs(b('login',T('Giriş yap','Sign in')))))
+    +card(T('Verilerimi indir','Download my data'),(u?T('Hesabındaki ve bu cihazdaki veriler tek dosyada.','The data in your account and on this device in one file.'):T('Bu cihazdaki kayıtların tek dosyada.','The records on this device in one file.'))+' '+T('Şifre ve oturum anahtarları dosyaya yazılmaz.','Passwords and session keys are not included.')+(off?' '+T('Yapay zekâ sohbetleri şu an eklenemiyor.','AI conversations cannot be added at the moment.'):''),
+      bs(b('file',acc.busy==='file'?T('Hazırlanıyor…','Preparing…'):T('Dosyayı indir','Download the file'),'go'),b('copy',T('Metni kopyala','Copy as text')))+say('file'))
+    +card(T('Yapay zekâ sohbetlerimi sil','Delete my AI conversations'),T('Bu cihazdan açtığın bütün SkorHane AI sohbetleri, değerlendirmelerin ve tercihlerin sunucudan silinir.','All SkorHane AI conversations opened on this device, your ratings and preferences are deleted from the server.'),
+      (acc.sure==='ai'?sure('aiDo',T('Sohbetler geri getirilemez. Silinsin mi?','Conversations cannot be restored. Delete them?'),T('Sohbetleri sil','Delete conversations')):!visitor()?'<p>'+T('Bu cihazda kayıtlı sohbet yok.','There is no conversation on this device.')+'</p>':on?bs(b('ai',T('Sohbetlerimi sil','Delete my conversations'),'bad')):off?'<p>'+T('Silme hizmetine şu an ulaşılamıyor. E-postayla da isteyebilirsin: ','The deletion service cannot be reached right now. You can also ask by e-mail: ')+mail+'</p>'+bs(post(T('Yapay zekâ sohbetlerini silme','Delete AI conversations'),T('SkorHane AI sohbetlerimin silinmesini istiyorum.\nZiyaretçi numaram: ','Please delete my SkorHane AI conversations.\nMy visitor number: ')+visitor())):'<div class="hk-sk" style="width:60%;margin-top:14px"></div>')+say('ai'))
+    +card(T('Bu cihazdaki verileri sil','Delete data on this device'),T('Favoriler, ayarlar, son aramalar, bildirim geçmişi, oyun sonuçları ve önbellek bu cihazdan silinir.','Favourites, settings, recent searches, notification history, game results and the cache are deleted from this device.')+(u?' '+T('Oturumun kapanır; hesabın silinmez.','You are signed out; your account is not deleted.'):'')+(on&&visitor()?' '+T('SkorHane AI sohbetlerin de sunucudan silinir.','Your SkorHane AI conversations are also deleted from the server.'):''),
+      (acc.sure==='dev'?sure('devDo',T('Bu kayıtlar geri getirilemez. Silinsin mi?','These records cannot be restored. Delete them?'),T('Cihazdaki verileri sil','Delete device data')):bs(b('dev',T('Bu cihazdakileri sil','Delete from this device'),'bad')))+say('dev'))
+    +card(T('Hesabımı sil','Delete my account'),T('E-postan, adın, profilin, hesabına eşitlenen favoriler, oturum kayıtların ve oyun odaların kalıcı olarak silinir. ','Your e-mail, name, profile, synchronised favourites, session records and game rooms are permanently deleted. ')+link('silme',T('Neler silinir, ne kalır?','What is deleted, what remains?')),
+      !u?'<p>'+T('Hesabını buradan silmek için giriş yap. Giriş yapamıyorsan hesabının e-posta adresinden yaz: ','Sign in to delete your account here. If you cannot sign in, write from the e-mail address of your account: ')+mail+'</p>'+bs(post(T('Hesap silme','Account deletion'),T('SkorHane hesabımın ve verilerimin silinmesini istiyorum.','Please delete my SkorHane account and data.')))
+      :acc.sure==='del'?'<label class="hk-ck"><input type="checkbox" id="hkSure"'+(acc.ok?' checked':'')+'><span>'+T('Hesabımın ve verilerimin geri getirilemeyeceğini biliyorum.','I understand that my account and data cannot be restored.')+'</span></label><label class="hk-ck" style="margin-top:0"><input type="checkbox" id="hkWipe"'+(acc.wipe===false?'':' checked')+'><span>'+T('Bu cihazdaki favori, ayar ve geçmişi de sil.','Also delete favourites, settings and history on this device.')+'</span></label>'+bs(b('no',T('Vazgeç','Cancel')),'<button type="button" class="hk-b del" id="hkDel" data-hk="delDo"'+(acc.ok&&!acc.busy?'':' disabled')+'>'+(acc.busy==='delDo'?T('Siliniyor…','Deleting…'):T('Hesabımı kalıcı olarak sil','Delete my account permanently'))+'</button>')+say('del')
+      :on?bs(b('del',T('Hesabımı sil','Delete my account'),'bad'))+say('del'):off?'<p>'+T('Silme hizmetine şu an ulaşılamıyor. Hesabının e-posta adresinden yazman yeterli, en geç 30 gün içinde sileriz: ','The deletion service cannot be reached right now. Just write from the e-mail address of your account and we will delete it within 30 days: ')+mail+'</p>'+bs(post(T('Hesap silme','Account deletion'),T('SkorHane hesabımın ve verilerimin silinmesini istiyorum.\nHesabımın e-postası: ','Please delete my SkorHane account and data.\nE-mail of my account: ')+(u.email||'')),b('again',T('Yeniden dene','Try again'))):'<div class="hk-sk" style="width:60%;margin-top:14px"></div>')
+    +'<p class="hk-h">'+T('Belgeler','Documents')+'</p><div class="hk-c">'+Object.keys(HK_D).map(k=>'<a class="hk-go" href="'+href(k)+'" data-hk-open="'+k+'">'+name(k)+'</a>').join('')+'</div>');
+}
+const ERR=e=>/oturum/i.test(e&&e.message||'')?T('Oturumun sona ermiş. Yeniden giriş yapıp dene.','Your session has ended. Sign in again and retry.'):T('İşlem tamamlanamadı. Bağlantını denetleyip yeniden dene.','The action could not be completed. Check your connection and try again.');
+async function collect(){
+  const u=me(),out={hizmet:'SkorHane',hazirlandi:new Date().toISOString(),hesap:null,sunucu:null,yapayZekaZiyaretciNumarasi:visitor()||null,cihaz:{}};
+  if(u){const a=await req('/auth/v1/user');if(!a||!a.id)throw new Error('oturum');out.hesap=a}
+  if(acc.fn)out.sunucu=(await fn('export')).data||null;
+  for(const k of keys().filter(k=>!SECRET.test(k)&&!CACHED.test(k)).sort()){const v=skStore.get(k);try{out.cihaz[k]=JSON.parse(v)}catch(_){out.cihaz[k]=v}}
+  return JSON.stringify(out,null,2);
+}
+const emptyDb=n=>new Promise(ok=>{try{const q=indexedDB.open(n);q.onerror=q.onblocked=()=>ok();q.onupgradeneeded=()=>q.transaction.abort();q.onsuccess=()=>{const d=q.result,s=[...d.objectStoreNames];if(!s.length){d.close();return ok()}const t=d.transaction(s,'readwrite');s.forEach(x=>t.objectStore(x).clear());t.oncomplete=t.onerror=t.onabort=()=>{d.close();ok()}}}catch(_){ok()}});
+// Uygulamanın kendi kopyası (sk:shell, skShell) kişisel veri değildir ve kalır; yoksa paketteki eski sürüme dönülürdü.
+const wipe=()=>{for(const k of keys())if(!/^sk:shell/.test(k))skStore.del(k)};
+async function wipeAll(){wipe();await Promise.race([Promise.all([emptyDb(SCOUT_SNAPSHOT_DB),emptyDb(PLAYER_PROFILE_DB_NAME),(async()=>{try{for(const k of await caches.keys())if(/^sh-site/.test(k))await caches.delete(k)}catch(_){}})()]),new Promise(r=>setTimeout(r,3000))])}
+function leave(){if(acc.wiped)wipe();try{location.reload()}catch(_){}}
+const forgetAi=()=>{try{window.SkorHaneAIClient.forget()}catch(_){skStore.del('skorhane.ai.session.v1')}};
+async function act(k){
+  if(acc.busy)return;const my=acc,say=(c,ok,t)=>{my.say=[c,ok,t]},quiet=()=>{my.say=null};
+  if(k==='login'){close();try{A().openLogin()}catch(_){}return}
+  if(k==='again')return void ask();
+  if(k==='leave')return leave();
+  if(k==='no'){my.sure='';my.ok=false;return paint()}
+  if(k==='ai'||k==='dev'||k==='del'){my.sure=k;my.ok=false;quiet();return paint()}
+  if(k==='copyMail'){const b=el.querySelector('[data-hk="copyMail"]');try{await copyText(MAIL);if(b)b.textContent=T('Kopyalandı','Copied')}catch(_){if(b)b.textContent=MAIL}return}
+  const run=async(c,job)=>{my.busy=k;quiet();paint();try{await job()}catch(e){say(c,false,ERR(e))}my.busy='';if(acc===my)paint()};
+  if(k==='file'||k==='copy')return run('file',async()=>{
+    const text=await collect();
+    if(k==='copy'){await copyText(text);return say('file',true,T('Verilerin panoya kopyalandı.','Your data has been copied.'))}
+    const a=document.createElement('a'),u=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.href=u;a.download='skorhane-verilerim-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+    say('file',true,T('Dosya hazırlandı. İndirme başlamadıysa “Metni kopyala” düğmesini kullan.','The file is ready. If the download did not start, use “Copy as text”.'));
+  });
+  if(k==='aiDo')return run('ai',async()=>{const j=await fn('ai-delete',{confirm:true});if(!j||!j.deleted)throw new Error('silinmedi');forgetAi();my.sure='';say('ai',true,T('Sohbetlerin silindi.','Your conversations have been deleted.'))});
+  if(k==='devDo')return run('dev',async()=>{if(acc.fn&&visitor())await fn('ai-delete',{confirm:true}).catch(()=>{});forgetAi();if(me())await A().signOut();await wipeAll();my.wiped=true;my.gone=[T('Bu cihazdaki veriler silindi','Data on this device deleted'),T('Uygulama yeniden açılacak.','The app will restart.')]});
+  if(k==='delDo'){
+    if(!by('hkSure')||!by('hkSure').checked)return;my.ok=true;my.wipe=by('hkWipe').checked;
+    return run('del',async()=>{const j=await fn('delete',{confirm:true});if(!j||!j.deleted)throw new Error('silinmedi');forgetAi();await A().signOut(true);if(my.wipe){await wipeAll();my.wiped=true}my.gone=[T('Hesabın silindi','Your account has been deleted'),T('Hesabın ve sunucudaki verilerin kalıcı olarak silindi.','Your account and your data on the server have been permanently deleted.')]});
+  }
+}
+
+/* ---- Giriş ekranı: kayıtta işaretsiz zorunlu onay kutusu; aydınlatma bilgidir, onay istemez ---- */
+let mode='login';
+function auth(m){
+  mode=m||mode;const root=by('skAuth'),sub=by('skSubmit');if(!root||!sub)return;
+  let box=by('hkOk'),foot=by('hkFoot');const was=!!(by('hkTerms')&&by('hkTerms').checked);
+  if(!box){box=document.createElement('div');box.id='hkOk';box.setAttribute('translate','no');sub.before(box);foot=document.createElement('p');foot.id='hkFoot';foot.className='hk-ft';foot.setAttribute('translate','no');by('skGoogle').after(foot)}
+  const term=T('Kullanıcı Sözleşmesi’ni','User Agreement');
+  box.hidden=mode!=='signup';
+  box.innerHTML='<div class="hk-ok"><input type="checkbox" id="hkTerms" required'+(was?' checked':'')+'><label for="hkTerms">'+T(link('sozlesme',term)+' okudum ve kabul ediyorum.','I have read and accept the '+link('sozlesme',term)+'.')+'</label></div><p class="hk-kv">'+T('Kişisel verilerinin nasıl işlendiği '+link('kvkk')+' ve '+link('gizlilik')+' içinde açıklanır.','How your personal data is processed is explained in the '+link('kvkk')+' and the '+link('gizlilik')+'.')+'</p>';
+  foot.innerHTML=T('Google ile ya da hesap açmadan devam edersen '+link('sozlesme',term)+' kabul etmiş olursun. Bilgi: '+link('kvkk')+' · '+link('gizlilik'),'By continuing with Google or without an account you accept the '+link('sozlesme',term)+'. Information: '+link('kvkk')+' · '+link('gizlilik'));
+  by('hkTerms').addEventListener('change',e=>{if(e.target.checked)box.firstChild.classList.remove('err')});
+}
+function need(){const c=by('hkTerms');if(!c||c.checked)return '';c.parentNode.classList.add('err');try{c.focus({preventScroll:true});c.scrollIntoView({block:'center'})}catch(_){}return 'Hesap oluşturmak için Kullanıcı Sözleşmesi kutusunu işaretle.'}
+// Sürüm ve zaman hesabın üst verisine yazılır (yeni tablo ya da sütun yok); hesap yoksa yalnız cihazda durur.
+let writing=false;
+async function mark(via){
+  const s=stamp(via);save({seen:s});hideNote();const u=me();if(!u||writing||fresh((u.user_metadata||{}).legal))return;
+  writing=true;try{A().keep(await req('/auth/v1/user',{method:'PUT',body:{data:{legal:s}}}))}catch(_){}writing=false;
+}
+
+/* ---- Bir kez haber: yalnız bu metinleri henüz görmemiş, dönen kullanıcıya ---- */
+let note=null,timer=0;
+const hideNote=()=>{if(note){note.remove();note=null}};
+function drawNote(){
+  if(!note){note=document.createElement('div');note.id='hkNote';note.setAttribute('role','region');note.setAttribute('translate','no');note.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k==='ok')mark('notice');else open('sozlesme')});document.body.appendChild(note)}
+  const old=!!read().seen;note.setAttribute('aria-label',T('Yasal metinler','Legal texts'));
+  note.innerHTML='<b>'+(old?T('Yasal metinlerimiz güncellendi','Our legal texts have been updated'):T('Kullanıcı Sözleşmesi ve gizlilik metinleri','User Agreement and privacy texts'))+'</b><p>'+T('Kullanmaya devam ettiğinde yeni sözleşme geçerlidir. Hepsini Ayarlar’da bulabilirsin.','The new agreement applies as you continue to use the app. You can find all texts in Settings.')+'</p><div class="hk-two"><button type="button" data-k="read">'+T('Oku','Read')+'</button><button type="button" data-k="ok">'+T('Tamam','OK')+'</button></div>';
+}
+function check(ms){
+  clearTimeout(timer);timer=setTimeout(()=>{
+    const u=me(),seen=read().seen;if(u&&fresh((u.user_metadata||{}).legal))return hideNote();
+    if(fresh(seen)){if(u)mark(seen.via);return}
+    if(!u&&skStore.get('skorhane.guest.v1')!=='1')return; // giriş ekranı açık: bilgi orada yazıyor
+    drawNote();
+  },ms||1500);
+}
+
+/* ---- SkorHane AI: ilk sorudan önce tek satırlık bilgi ---- */
+function ai(){
+  const w=document.querySelector('#skAiOverlay .sk-ai-composer-wrap');let b=by('hkAi');if(!w)return;
+  if(read().ai){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='hkAi';b.setAttribute('role','note');b.setAttribute('translate','no');b.addEventListener('click',e=>{const t=e.target.closest('button');if(t)t.dataset.k==='ok'?aiSeen():open('gizlilik')});w.prepend(b)}
+  b.innerHTML=T('Soruların ve görsellerin yurt dışındaki yapay zekâ hizmetlerine iletilebilir; <b>kişisel bilgi yazma.</b> Bu bölüm 18 yaş ve üzeri içindir, soru göndererek bunu onaylarsın.','Your questions and images may be sent to AI services abroad; <b>do not enter personal information.</b> This section is for users aged 18 or over; you confirm this by sending a question.')+'<div class="hk-two"><button type="button" data-k="read">'+T('Ayrıntılar','Details')+'</button><button type="button" data-k="ok">'+T('Anladım','Got it')+'</button></div>';
+}
+const aiSeen=()=>{if(!read().ai){save({ai:{v:HK_D.gizlilik[3],at:new Date().toISOString()}});ai()}};
+
+const row=(id,ico,sub)=>pgRow(ico,name(id),sub,PG_GO,'data-hk-open="'+id+'"');
+window.SKLEGAL={open,back,close,isOpen,auth,need,stamp,mark,check,aiSent:aiSeen,load,versions:()=>Object.fromEntries(Object.entries(HK_D).map(([k,v])=>[k,v[3]])),
+  card:()=>dsCard(T('Yasal ve gizlilik','Legal and privacy'),'',row('kvkk','hkShield',T('Hangi verin neden işleniyor, hakların neler','What data is processed and why, and your rights'))+row('gizlilik','hkLock',T('Cihazında saklananlar ve üçüncü taraflar','What is stored on your device and third parties'))+row('sozlesme','hkDoc',T('Kullanım koşulları','Terms of use'))+row('hesap','hkUser',T('Verilerini indir, sohbetlerini ya da hesabını sil','Download your data, delete conversations or your account'))),
+  link:()=>'<div class="ds-card">'+row('hesap','hkUser',T('Verilerini indir ya da sil','Download or delete your data'))+'</div>',
+  adult:()=>'<p class="hk-18" translate="no"><b>18+</b><span>'+T('Oranlar bahis tavsiyesi değildir; 18 yaş ve üzeri içindir.','Odds are not betting advice and are for users aged 18 or over.')+'</span></p>'};
+// Giriş ekranının İngilizcede Türkçe kalan yazıları
+Object.assign(UI_EN,{'Giriş yap veya kayıt ol':'Sign in or sign up','Canlı skorlar, istatistikler ve favorilerin tek yerde':'Live scores, statistics and your favourites in one place','Kayıt ol':'Sign up','Ad Soyad':'Full name','Adın ve soyadın':'Your first and last name','ornek@gmail.com':'name@example.com','Şifre':'Password','Şifremi unuttum':'Forgot your password?','Hesap oluştur':'Create account','Hesap oluşturmak için Kullanıcı Sözleşmesi kutusunu işaretle.':'Tick the User Agreement box to create an account.','veya':'or','Google ile devam et':'Continue with Google','Hesap oluşturmadan devam et':'Continue without an account',"Daha sonra menüdeki Profil'den giriş yapabilirsin":'You can sign in later from Profile in the menu'});
+if(en())translateTree(by('skAuth'));
+auth((document.querySelector('#skAuth [data-skmode].on')||{dataset:{}}).dataset.skmode||'login');ai();
+if(window.__hkVia)mark(window.__hkVia);
+// Dil değişince açık duran parçalar yeniden yazılır.
+new MutationObserver(()=>{auth();ai();if(note)drawNote();if(isOpen())draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+check(7000);
+})();
+</script>
+<!-- ===== SK-LEGAL BİTİŞ ===== -->
 
 <style id="skorhane-compact-match-lists-20261211">
 /* Takım profili Maçlar: ekrana 12-13 maç */

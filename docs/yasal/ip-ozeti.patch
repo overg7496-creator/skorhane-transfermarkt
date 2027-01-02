@@ -1,0 +1,51 @@
+diff --git a/supabase/functions/skorhane-ai-plus/index.ts b/supabase/functions/skorhane-ai-plus/index.ts
+index 6ba9781..7258eb7 100644
+--- a/supabase/functions/skorhane-ai-plus/index.ts
++++ b/supabase/functions/skorhane-ai-plus/index.ts
+@@ -119,6 +119,23 @@ async function toEnglish(text: string) {
+   turned.set(text, r.text); return r.text;
+ }
+ 
++// ---- Yeni oturum ----
++// IP adresi saklanmaz: yalnız saatlik sınır için, sunucu anahtarıyla karılmış ve geri çevrilemeyen özeti (HMAC) sayaç adı olur.
++// Oturum burada açılır; önceki servise iletilince o servis kullanıcının değil bu işlevin IP adresini görüyor, sınır da herkese ortak oluyordu.
++async function openSession(req: Request, body: Record<string, unknown>) {
++  const old = String(req.headers.get("x-skorhane-ai-session") || body.session_token || ""), now = Math.floor(Date.now() / 1000), exp = now + 180 * 86400;
++  if (await visitorOf(req, body)) { const had = JSON.parse(new TextDecoder().decode(b64d(old.split(".")[0]))).exp; if (had - now > 14 * 86400) return json({ session_token: old, expires_at: had }); }
++  const url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
++  const key = await crypto.subtle.importKey("raw", enc.encode(cfg().key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), sign = async (t: string) => url(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(t))));
++  const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0] || "").trim();
++  if (ip) {
++    const l = await rest("rpc/sk_ai_consume_rate_limit", "POST", { p_bucket_key: "session-ip:" + await sign("ip:" + ip), p_limit: 30, p_window_seconds: 3600 }), row = Array.isArray(l) ? l[0] : l;
++    if (row && row.allowed === false) return json({ error: "Bu ağdan çok fazla yeni oturum açıldı. Bir süre sonra tekrar dene." }, 429);
++  }
++  const part = url(enc.encode(JSON.stringify({ iss: "skorhane-ai", sub: crypto.randomUUID(), exp })));
++  return json({ session_token: part + "." + await sign(part), expires_at: exp });
++}
++
+ // ---- Sohbet ----
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const NEXT: Record<string, string[]> = { football: ["Bugün öne çıkan maçlar hangileri?", "Süper Lig’de puan durumu nasıl?"], basketball: ["Bugün hangi basketbol maçları var?", "Basketbol Süper Ligi puan durumu nasıl?"] };
+@@ -177,6 +194,7 @@ Deno.serve(async (req: Request) => {
+   let body: Record<string, unknown> = {};
+   try { body = JSON.parse(raw); } catch { return forward(req, raw); }
+   // Oturum, tercihler, geçmiş, geri bildirim ve görselli sorular önceki serviste
++  if (body.action === "session") { try { return await openSession(req, body); } catch (e) { console.error("oturum", String(e).slice(0, 200)); return forward(req, raw); } }
+   if (String(body.action || "chat") !== "chat" || Array.isArray(body.images) && body.images.length) return forward(req, raw);
+   const visitor = await visitorOf(req, body); if (!visitor) return forward(req, raw);
+   try { return await handleChat(req, raw, body, visitor); } catch (e) { console.error("sohbet", String(e).slice(0, 300)); return forward(req, raw); }
+diff --git a/supabase/functions/skorhane-ai/index.ts b/supabase/functions/skorhane-ai/index.ts
+index 7f20c6e..98c0f23 100644
+--- a/supabase/functions/skorhane-ai/index.ts
++++ b/supabase/functions/skorhane-ai/index.ts
+@@ -493,8 +493,9 @@ function getClientIp(req: Request) {
+   return (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") ||
+     (req.headers.get("x-forwarded-for") || "").split(",")[0] || "").trim().slice(0, 100);
+ }
++// Tuzsuz SHA-256 bütün IPv4 adresleri denenerek geri bulunabilir; sunucu anahtarıyla karılan özet bulunamaz.
+ async function hashIp(value: string) {
+-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
++  const digest = await crypto.subtle.sign("HMAC", await hmacKey(), encoder.encode("ip:" + value));
+   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+ }
+ 
