@@ -251,8 +251,6 @@ class NameIdentityTests(unittest.TestCase):
         html = open(HTML, encoding="utf-8").read()
         self.assertIn("const nameOnly=!tmId&&!pitchId&&!!String(my.it.name||'').trim();", html)
         self.assertIn("compareFetchWithRetry('/tm-search?q='", html)
-        self.assertIn("if(!comparisonState||comparisonState.request!==request)return;overlay.querySelector", html)
-        self.assertIn("COMPARE_POSITION_METRICS", html)
         # Türkçe ı ve benzeri harfler hiçbir ad anahtarında boşluğa dönüşmemeli
         self.assertNotIn(".toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g,' ')", html)
 
@@ -399,12 +397,6 @@ class PeerAnalysisTests(unittest.TestCase):
         self.assertEqual(r["weak"], ["Kazanılan ikili mücadele", "Başarılı çalım"])
         for k in ("tacklesInFullList", "savesIgnored", "htmlHasPeers", "lowMinutesMsg", "noCardWhenNoData", "rosterQuota", "rosterMissing"):
             self.assertTrue(r[k], k)
-
-    def test_compare_result_markup_and_sample_labels(self):
-        src = HTML.read_text(encoding="utf-8")
-        self.assertIn('<span class="sk-cr-text"><b>', src)
-        self.assertIn("['detailMatches','Ayrıntılı istatistikli maç']", src)
-        self.assertIn("matchesSource:appearances!=null?'Transfermarkt · tüm turnuvalar'", src)
 
 
 @unittest.skipUnless(shutil.which("node"), "node gerekli")

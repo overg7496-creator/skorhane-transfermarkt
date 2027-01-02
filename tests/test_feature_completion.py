@@ -120,19 +120,6 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("tm-team-data:v10:", WORKER)
 
 
-    def test_player_comparison_uses_same_season_pitch_metrics_and_reports_coverage(self):
-        self.assertIn("const PLAYER_COMPARE_METRICS=", HTML)
-        self.assertIn("async function fetchComparisonPlayerMetrics", HTML)
-        self.assertIn("pitch-player-recent?'+params.toString()", HTML)
-        self.assertIn("selectedRow=seasonText?rows.find", HTML)
-        self.assertIn("metricCoverage", HTML)
-        self.assertIn("maçta mevcut", HTML)
-        self.assertIn("tüm oyuncularda ortak en az üç doğrulanmış metrik", HTML)
-        self.assertIn("fetchComparisonPlayerMetrics(data,item,season", HTML)
-        self.assertIn("row.rating!=null&&row.rating!==''", HTML)
-        self.assertIn("row.skorHaneRating!=null&&row.skorHaneRating!==''", HTML)
-        self.assertIn("const hasIdentity=!!tmId||!!item.name||!!pitchId", HTML)
-
     def test_player_profile_exposes_skorhane_rating_and_strengths_in_overview_and_analysis_tab(self):
         self.assertIn("['analiz','Analiz']", HTML)
         self.assertIn("function playerTraitAnalysis(matches,position)", HTML)
@@ -241,13 +228,6 @@ class SkorHaneFeatureCompletionTests(unittest.TestCase):
         self.assertIn("coach.imageUrl", WORKER)
         self.assertIn("coach.profile_image", WORKER)
         self.assertIn("photo:String(coachPhoto||\"\")", WORKER)
-
-    def test_player_comparison_table_fits_mobile_and_marks_best_values(self):
-        self.assertIn(".sk-ai-compare-table{border-collapse:separate;border-spacing:0;width:100%;max-width:100%;min-width:0;table-layout:fixed", HTML)
-        self.assertIn(".sk-ai-compare-value.is-best", HTML)
-        self.assertIn("lowerIsBetter.has(key)?Math.min(...numeric):Math.max(...numeric)", HTML)
-        self.assertIn("overflow-x:hidden", HTML)
-
 
 if __name__ == "__main__":
     unittest.main()

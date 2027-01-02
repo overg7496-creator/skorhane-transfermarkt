@@ -81,7 +81,7 @@ class RedesignRegressionTests(unittest.TestCase):
             self.assertIn(hook, self.s)
 
     def test_ai_keeps_controls_and_adds_prefill(self):
-        for hook in ('id="skAiAnswerLength"', 'data-sk-ai-prefill', 'data-skx-len', 'skx-welcome', 'skx-src', 'id="skAiNew"', 'id="skAiSend"'):
+        for hook in ('id="skAiAnswerLength"', 'data-sk-ai-followup', 'data-ai-sport', 'sk-ai-sources', 'id="skAiNew"', 'id="skAiSend"'):
             self.assertIn(hook, self.s)
 
     def test_player_screen_keeps_every_section(self):

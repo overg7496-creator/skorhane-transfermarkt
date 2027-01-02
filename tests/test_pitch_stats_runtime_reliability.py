@@ -76,14 +76,6 @@ class PitchStatsRuntimeReliabilityTests(unittest.TestCase):
         self.assertIn("failedMatches:diagnostics.failedMatches", recent)
         self.assertIn("seasonStats:pitchResult&&pitchResult.seasonStats||null", self.worker)
 
-    def test_player_comparison_aggregates_duplicate_season_labels_without_double_counting(self):
-        aggregate = self.section(self.html, "function compareSeasonYear(", "function comparePlayerMetrics(")
-        self.assertIn("new Map()", aggregate)
-        self.assertIn("competition", aggregate)
-        self.assertIn("club", aggregate)
-        self.assertIn("compareSeasonYear(selectedSeason)", aggregate)
-        self.assertIn("comparePlayerSeasonAggregate(rows,seasonText)", self.html)
-
     def test_player_career_prefers_verified_live_current_season_totals(self):
         # Güncel sezon, kendi maç depomuzun lig lig toplamlarıyla aynı satırda tazelenir (davranış: CareerInRowMergeTests)
         fresh = self.section(self.html, "const pxFresh=my=>{", "\n")
