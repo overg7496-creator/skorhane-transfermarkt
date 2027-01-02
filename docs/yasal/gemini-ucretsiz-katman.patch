@@ -1,0 +1,114 @@
+diff --git a/supabase/functions/skorhane-ai-plus/index.ts b/supabase/functions/skorhane-ai-plus/index.ts
+index 6ba9781..498d98b 100644
+--- a/supabase/functions/skorhane-ai-plus/index.ts
++++ b/supabase/functions/skorhane-ai-plus/index.ts
+@@ -92,11 +92,16 @@ Kurallar:
+ 2) Bu sezonun skorlarını, sıralamalarını, kadrolarını, sakatlıklarını ve transferlerini bilmiyorsun: sorulursa "Bu bilgiyi kayıtlarımızda bulamadım" de ve kullanıcıdan takımın, oyuncunun ya da ligin tam adını iste.
+ 3) Uydurma isim, sayı ve tarih yazma. Futbol ve basketbol dışındaki konularda nazikçe bu iki spora dön.
+ 4) Başlık, tablo ve emoji kullanma.`;
++// Gemini'nin ücretsiz katmanı Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'deki kullanıcılara sunulamaz (ai.google.dev/gemini-api/terms).
++// Bu ülkelerde sıradan çıkar; ülke bilinmiyorsa davranış değişmez. SK_GEMINI=off ortam değeri Gemini'yi herkes için kapatır.
++const NO_GEMINI = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO CH GB".split(" ");
++const country = (req: Request) => String(req.headers.get("cf-ipcountry") || "").trim().toUpperCase().slice(0, 2);
++const geminiOk = (req: Request) => env("SK_GEMINI").toLowerCase() !== "off" && !NO_GEMINI.includes(country(req));
+ const nap = new Map<string, number>();
+-async function llm(system: string, messages: { role: string; content: string }[], max = 700): Promise<{ text: string; provider: string; model: string } | null> {
++async function llm(system: string, messages: { role: string; content: string }[], max = 700, gemini = true): Promise<{ text: string; provider: string; model: string } | null> {
+   const oa = (provider: string, url: string, key: string, model: string, extra: Record<string, unknown> = {}) => ({ provider, model, key, run: () => fetch(url, { method: "POST", signal: AbortSignal.timeout(15000), headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...messages], temperature: .25, max_tokens: max, ...extra }) }), read: (j: any) => j?.choices?.[0]?.message?.content });
+   const gm = (model: string, key: string) => ({ provider: "gemini", model, key, run: () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(15000), headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })), generationConfig: { temperature: .25, maxOutputTokens: max } }) }), read: (j: any) => j?.candidates?.[0]?.content?.parts?.map((x: any) => x.text || "").join("") });
+-  const groq = env("GROQ_API_KEY"), gem = env("GEMINI_API_KEY"), G = "https://api.groq.com/openai/v1/chat/completions", low = { reasoning_effort: "low" };
++  const groq = env("GROQ_API_KEY"), gem = gemini ? env("GEMINI_API_KEY") : "", G = "https://api.groq.com/openai/v1/chat/completions", low = { reasoning_effort: "low" };
+   const chain = [oa("groq", G, groq, "openai/gpt-oss-120b", { ...low, max_tokens: max + 500 }), oa("groq", G, groq, "openai/gpt-oss-20b", { ...low, max_tokens: max + 500 }), gm("gemini-3.8-flash", gem), gm("gemini-3.5-flash-lite", gem), oa("groq", G, groq, "qwen/qwen3.8-27b"), oa("zai", "https://api.z.ai/api/paas/v4/chat/completions", env("ZAI_API_KEY"), "glm-4.7-flash"), oa("openrouter", "https://openrouter.ai/api/v1/chat/completions", env("OPENROUTER_API_KEY"), "openrouter/free")].filter((x) => x.key);
+   const end = Date.now() + 34000;
+   for (const c of chain) {
+@@ -111,9 +116,9 @@ async function llm(system: string, messages: { role: string; content: string }[]
+   return null;
+ }
+ const turned = new Map<string, string>(); // İngilizceye çevrilmiş son yanıtlar
+-async function toEnglish(text: string) {
++async function toEnglish(text: string, gemini = true) {
+   const had = turned.get(text); if (had) return had;
+-  const r = await llm("Translate the user's Turkish football or basketball answer into natural, concise English. Keep every number, name, date and all Markdown marks exactly. Use 24-hour times and mention that times are Türkiye time when a time appears. Output only the translation.", [{ role: "user", content: text }], 900);
++  const r = await llm("Translate the user's Turkish football or basketball answer into natural, concise English. Keep every number, name, date and all Markdown marks exactly. Use 24-hour times and mention that times are Türkiye time when a time appears. Output only the translation.", [{ role: "user", content: text }], 900, gemini);
+   if (!r) return "";
+   if (turned.size > 200) turned.clear();
+   turned.set(text, r.text); return r.text;
+@@ -145,10 +150,10 @@ async function handleChat(req: Request, raw: string, body: Record<string, unknow
+   let reply = facts, from = { provider: "skorhane", model: "veri" }, confidence = "high", fallback = false;
+   if (!a.final || !facts) {
+     const talk = old.slice(-4).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content).slice(0, 500) })), day = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+-    const r = await llm((facts ? YORUM : GENEL) + `\nBugün ${day}. Yanıt ${size === "short" ? "en çok 2" : size === "long" ? "en çok 9" : "en çok 5"} cümle olsun.${en ? " Write the answer in English." : ""}`, [...talk, { role: "user", content: (facts ? "VERİ:\n" + facts.slice(0, 5200) + "\n\n" : "") + (page ? "AÇIK SAYFA: " + String(page.name || "") + "\n" : "") + "SORU: " + message.slice(0, 700) }]);
++    const r = await llm((facts ? YORUM : GENEL) + `\nBugün ${day}. Yanıt ${size === "short" ? "en çok 2" : size === "long" ? "en çok 9" : "en çok 5"} cümle olsun.${en ? " Write the answer in English." : ""}`, [...talk, { role: "user", content: (facts ? "VERİ:\n" + facts.slice(0, 5200) + "\n\n" : "") + (page ? "AÇIK SAYFA: " + String(page.name || "") + "\n" : "") + "SORU: " + message.slice(0, 700) }], 700, geminiOk(req));
+     if (r) { reply = r.text; from = { provider: r.provider, model: r.model }; confidence = facts ? "medium" : "low"; }
+     else { fallback = true; confidence = facts ? "high" : "low"; if (!facts) reply = a.wait ? "Veri hazırlanıyor; birkaç dakika sonra yeniden sorar mısın?" : "Bu soru yorum gerektiriyor ve yorum hizmetinin bugünkü ücretsiz kullanım hakkı dolmuş görünüyor. Takım, oyuncu, lig ve maç verilerini ise her zaman sorabilirsin."; }
+-  } else if (en) { const t = await toEnglish(facts); if (t) reply = t; else fallback = true; }
++  } else if (en) { const t = await toEnglish(facts, geminiOk(req)); if (t) reply = t; else fallback = true; }
+   else if (size === "short" && !/^\|/m.test(facts)) reply = facts.split("\n\n")[0];
+ 
+   const followups = (Array.isArray(a.followups) && a.followups.length ? a.followups : NEXT[sport]).slice(0, 4), cards = (Array.isArray(a.cards) ? a.cards : []).slice(0, 4), sources = Array.isArray(a.sources) ? a.sources.slice(0, 6) : [], at = new Date();
+@@ -164,7 +169,7 @@ async function handleChat(req: Request, raw: string, body: Record<string, unknow
+ async function forward(req: Request, raw: string) {
+   const r = await fetch(ORIGIN_FN + (req.method === "GET" ? new URL(req.url).search : ""), {
+     method: req.method,
+-    headers: { "Content-Type": "application/json", "x-skorhane-ai-session": req.headers.get("x-skorhane-ai-session") || "", apikey: req.headers.get("apikey") || "", Authorization: req.headers.get("authorization") || "" },
++    headers: { "Content-Type": "application/json", "x-skorhane-ai-session": req.headers.get("x-skorhane-ai-session") || "", apikey: req.headers.get("apikey") || "", Authorization: req.headers.get("authorization") || "", "x-skorhane-country": country(req) },
+     body: req.method === "GET" ? undefined : raw,
+   });
+   return new Response(await r.text(), { status: r.status, headers: { ...cors, "Content-Type": r.headers.get("Content-Type") || "application/json" } });
+diff --git a/supabase/functions/skorhane-ai/index.ts b/supabase/functions/skorhane-ai/index.ts
+index 7f20c6e..05b589e 100644
+--- a/supabase/functions/skorhane-ai/index.ts
++++ b/supabase/functions/skorhane-ai/index.ts
+@@ -939,9 +939,12 @@ type ProviderResult = {
+ };
+ type ProviderFailure = Error & { status?: number; code?: string };
+ 
+-function configuredProviders() {
++// Gemini'nin ücretsiz katmanı AEA, Birleşik Krallık ve İsviçre'deki kullanıcılara sunulamaz; SK_GEMINI=off herkes için kapatır (ayrıntı: skorhane-ai-plus).
++const NO_GEMINI = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO CH GB".split(" ");
++const countryOf = (req: Request) => String(req.headers.get("x-skorhane-country") ?? req.headers.get("cf-ipcountry") ?? "").trim().toUpperCase().slice(0, 2);
++function configuredProviders(country = "") {
+   return {
+-    gemini: Boolean((Deno.env.get("GEMINI_API_KEY") || "").trim()),
++    gemini: Boolean((Deno.env.get("GEMINI_API_KEY") || "").trim()) && (Deno.env.get("SK_GEMINI") || "").trim().toLowerCase() !== "off" && !NO_GEMINI.includes(country),
+     cloudflare: Boolean(
+       (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "").trim() &&
+       (Deno.env.get("CLOUDFLARE_API_TOKEN") || "").trim()
+@@ -2251,8 +2254,9 @@ async function generateWithFreeProviders(
+   lastContent: Array<Record<string, unknown>>,
+   outputLimit: number,
+   hasIndependentFootballData = false,
++  country = "",
+ ) {
+-  const configured = configuredProviders();
++  const configured = configuredProviders(country);
+   console.info("SkorHane AI provider availability", { taskType, configured });
+   // Gemini is the only provider with Google Search grounding. If it is unavailable,
+   // try configured free providers with an explicit no-live-search constraint rather than
+@@ -2420,7 +2424,7 @@ function buildCachedContextFallback(value: unknown): string | null {
+   return lines.join("\n").slice(0, 3600);
+ }
+ 
+-async function handleChat(visitorId: string, body: Record<string, unknown>) {
++async function handleChat(visitorId: string, body: Record<string, unknown>, country = "") {
+   const message = safeText(body.message, MAX_MESSAGE_CHARS);
+   if (!message) return json({ ok: false, schema_version: 1, error: "Mesaj boş olamaz.", code: "EMPTY_MESSAGE" }, 400);
+ 
+@@ -2559,7 +2563,7 @@ async function handleChat(visitorId: string, body: Record<string, unknown>) {
+         task_type: taskType,
+       };
+     } else {
+-      providerResult = await generateWithFreeProviders(preferredProvider, taskType, history, lastContent, outputLimit, independentFootballDataAvailable);
++      providerResult = await generateWithFreeProviders(preferredProvider, taskType, history, lastContent, outputLimit, independentFootballDataAvailable, country);
+     }
+   } catch (error) {
+     const failure = error as ProviderFailure;
+@@ -2858,7 +2862,7 @@ Deno.serve(async (req: Request) => {
+       return json({ ok: true, feedback: Array.isArray(rows) ? rows[0] || null : null });
+     }
+ 
+-    if (action === "chat") return await handleChat(visitorId, body);
++    if (action === "chat") return await handleChat(visitorId, body, countryOf(req));
+ 
+     return json({ error: "Bilinmeyen AI işlemi." }, 400);
+   } catch (error) {

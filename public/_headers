@@ -23,3 +23,8 @@
 
 /favicon.ico
   Cache-Control: public, max-age=604800
+
+# Yasal metinlerin tek kaynağı (KVKK, gizlilik, sözleşme, hesap silme): APK'daki sayfa da buradan okur.
+/yasal/*
+  Cache-Control: public, max-age=3600
+  Access-Control-Allow-Origin: *
