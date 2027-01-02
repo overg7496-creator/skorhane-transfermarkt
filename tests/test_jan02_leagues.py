@@ -16,6 +16,11 @@ class ServerTests(unittest.TestCase):
     def setUpClass(cls):
         cls.r = run("extra_leagues.mjs", str(WORKER), str(DATA))
 
+    def test_crests_are_served_small(self):
+        """Kaynaktaki armalardan biri 12.756 × 12.756 piksel: çözülünce telefonu kilitliyordu. Her yanıtta küçültülmüş sürüm yazılır."""
+        self.assertGreater(self.r["pics"]["n"], 1000)
+        self.assertEqual(self.r["pics"]["big"], [])
+
     def test_every_competition_has_a_turkish_name_and_its_own_code(self):
         d = self.r["dict"]
         self.assertGreaterEqual(d["slugs"], 800)

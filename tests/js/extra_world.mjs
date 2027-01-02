@@ -36,7 +36,7 @@ const base = { SUPABASE_URL: "https://db.example.supabase.co", SUPABASE_SERVICE_
 const ns = { idFromName: n => n, get: id => ({ fetch: async (r, init) => { stores[id] ||= store(); objects[id] ||= new mod.SkHub({ storage: stores[id], waitUntil: p => tasks.push(p) }, { ...base, SK_HUB: ns }); const own = [id, 0]; perCall.push(own); return scope.run(own, () => objects[id].fetch(r instanceof Request ? r : new Request(r, init))); } }) };
 const env = { ...base, SK_HUB: ns }, ctx = { waitUntil: p => tasks.push(p) };
 const settle = async () => { for (let i = 0; i < tasks.length; i++) await Promise.resolve(tasks[i]).catch(() => {}); tasks.length = 0; };
-const get = async p => { const r = await mod.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); await settle(); let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j, cc: r.headers.get("cache-control") || "" }; };
+const pics = { n: 0, big: [] }; const get = async p => { const r = await mod.default.fetch(new Request("https://skor.example" + p), env, ctx), t = await r.text(); await settle(); for (const u of t.match(/https:\/\/img\.thesports\.com\/football\/[^"]+/g) || []) { pics.n++; if (!/\?x-oss-process=image\/resize,w_192\/format,webp$/.test(u)) pics.big.push(p.slice(0, 50) + " " + u); } let j = null; try { j = JSON.parse(t); } catch (_) {} return { status: r.status, j, cc: r.headers.get("cache-control") || "" }; };
 const ask = async (name, q) => { const r = await T.boardAsk({ ...env, __hub: null }, name, q, 25e3); await settle(); return r; };
-return { net, T, env, get, ask, settle, tick, setNow, stores, objects, tasks, perCall, docs, ids, days, mod, RealDate };
+return { net, T, env, get, pics, ask, settle, tick, setNow, stores, objects, tasks, perCall, docs, ids, days, mod, RealDate };
 }

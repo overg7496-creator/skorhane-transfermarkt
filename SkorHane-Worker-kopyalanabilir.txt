@@ -19179,7 +19179,7 @@ function bdNow(bd) {
 function bdAnswer(bd) {
   const now = Date.now(), rows = bd.pub || [], ttl = bdAnswerTtl(bd, rows, now);
   const src = Object.fromEntries(Object.entries(bd.src).map(([k, s]) => [k, { n: s.rows ? s.rows.length : null, at: s.at ? new Date(s.at).toISOString() : null, ...(s.fails ? { fails: s.fails } : {}) }]));
-  return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, v: bd.ver || "", date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) }) };
+  return { meta: { ttl }, text: sfThin(JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, v: bd.ver || "", date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) })) };
 }
 // ---------- board-src: Wikipedia kupaları ve OpenLigaDB ----------
 const bdCupTitle = (t, y) => t.replace("{S}", y + "–" + String(y + 1).slice(2)).replace(/\{[YB]\}/, String(y));
@@ -19261,7 +19261,7 @@ async function bdOp(hub, env, name, q) {
   const date = String(q.date || ""), keep = name === BD_PREFIX + date;
   if (/^odds/.test(q.op || "")) return bdOddsOp(hub, name.slice(BD_PREFIX.length), q);
   const bd0 = bdBoard(hub, date, keep); if (q.op === "list" || q.op === "now") bd0.eye = Date.now();
-  if (q.op === "row") return { meta: {}, text: JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null) };
+  if (q.op === "row") return { meta: {}, text: sfThin(JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null)) };
   if (q.op === "code") return { meta: {}, text: JSON.stringify((bd0.pub || []).filter(m => m.league.code === q.code)) }; // yarışma sayfasının canlı skorları (liste kurulmaz, hazır olan okunur)
   if (q.op === "mark") { // kadrosu açıklanan maçlar (kadro merkezinden)
     const ids = new Set(Array.isArray(q.ids) ? q.ids : []), hit = (bd0.pub || []).filter(m => !m.xi && xiIds(m).some(id => ids.has(id))); for (const m of hit) m.xi = 1;
@@ -20272,7 +20272,7 @@ async function bbLegacyList(env, date) {
 // skor, olay, istatistik ve kadroyla verir; ücretsizdir, "SportScore" adı ve bağlantısı gösterilerek yayımlanmasına izin verir.
 // Günlük liste 200 satırda (saat sırasıyla) kesildiği için kalan yarışmalar tek tek tamamlanır. Bütün futbol istekleri yalnız bu nesneden
 // çıkar: günde en çok SF_DAY_MAX; basketbola her zaman en az 2.300 istek kalır, ikisinin toplamı 8.300'ü geçmez.
-const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 20, SF_DAY_MAX = 6000, SF_MIN_MAX = 50, SF_MIN_BG = 30, SF_IMG = "https://img.thesports.com/football/";
+const SF_OBJ = BD_PREFIX + "ss", SF_CUT = 200, SF_NEVER = 41024448e5, SF_STEP_MAX = 20, SF_DAY_MAX = 6000, SF_MIN_MAX = 50, SF_MIN_BG = 30, SF_IMG = "https://img.thesports.com/football/", SF_IMG_Q = "?x-oss-process=image/resize,w_192/format,webp";
 // "ön ek|ülke|[!]adres=kod[:Türkçe ad];…" — ad yalnız uygulamanın daha önce bilmediği yarışmalarda yazılıdır; "!" = SF_SEED günü sezon arasında olan
 // yarışma (ilk kurulumda yoklanmaz; sonrasını nesne kendisi öğrenir).
 const SF_COMPS_TEXT = `tur|Türkiye|turkish-super-league=1;turkish-first-league=2;turkish-second-league=3;turkish-third-league=4:TFF 3. Lig;turkish-cup=cup;turkish-super-cup=super_cup;turkish-womens-super-league=w.1:Kadınlar Süper Ligi;turkish-womens-second-football-league=w.2:Kadınlar 1. Ligi;turkish-u19-a2-league=u19:U19 Gelişim Ligi
@@ -20474,7 +20474,9 @@ function sfTeamName(raw, slug, code) {
 // ---------- Kaynak satırı ----------
 // Ortak satır: { u: maç kimliği, t: ISO saat, z: yarışma adresi, c: kod, h/a: [ham ad, adres, logo], st, el: dakika, p: ilerleme (0 başlamadı … 9 bitti), s: [ev, dep] | null, pn: penaltılar, cv: ayrıntı akışı var }
 const sfNum = v => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
-const sfHash = u => (/\/football\/\w+\/([0-9a-f]{16,64}\.\w{3,4})$/.exec(String(u || "")) || [])[1] || "";
+const sfHash = u => (/\/football\/\w+\/([0-9a-f]{16,64}\.\w{3,4})(?:\?|$)/.exec(String(u || "")) || [])[1] || "";
+// Kaynaktaki armaların bir bölümü çok büyüktür (12.756 × 12.756 piksel olanı var: telefonda yarım GB bellek ve saniyelik takılma). Aynı sunucu küçültülmüş sürümü de verir (ortalama 78 KB yerine 7 KB).
+const sfUrl = (kind, h) => h ? SF_IMG + kind + "/" + h + SF_IMG_Q : "", sfThin = t => String(t).replace(/(https:\/\/img\.thesports\.com\/football\/\w+\/[0-9a-f]{16,64}\.\w{3,4})(?![?\w])/g, "$1" + SF_IMG_Q);
 function sfCode(slug, h, a) {
   const code = SF_COMPS.get(slug); if (code !== "fifa.friendly") return code || "";
   const w = SF_W.test(h) || SF_W.test(a), y = (SF_YOUNG.exec(h) || SF_YOUNG.exec(a) || [])[1]; // milli hazırlık maçları: kadın, U21 ve genç takımlar ayrı başlıkta
@@ -20697,13 +20699,13 @@ function sfOrder(code) {
   SF_ORDER.set(code, n); return n;
 }
 function bdSfRow(x, lg) {
-  const meta = bdMeta(x.c), side = v => { const name = sfTeamName(v[0], v[1], x.c); return { id: v[1] ? "s:" + v[1] : "", name, logo: v[2] ? SF_IMG + "team/" + v[2] : "", ...(name !== v[0] ? { raw: v[0] } : {}) }; }, base = x.st === "1H" && x.el > 45 ? 45 : x.st === "2H" && x.el > 90 ? 90 : 0;
-  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: lg[x.z] ? SF_IMG + "competition/" + lg[x.z] : "", ...(sfOnly(x.c) ? { o: sfOrder(x.c) } : {}) },
+  const meta = bdMeta(x.c), side = v => { const name = sfTeamName(v[0], v[1], x.c); return { id: v[1] ? "s:" + v[1] : "", name, logo: sfUrl("team", v[2]), ...(name !== v[0] ? { raw: v[0] } : {}) }; }, base = x.st === "1H" && x.el > 45 ? 45 : x.st === "2H" && x.el > 90 ? 90 : 0;
+  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: sfUrl("competition", lg[x.z]), ...(sfOnly(x.c) ? { o: sfOrder(x.c) } : {}) },
     teams: { home: side(x.h), away: side(x.a) }, goals: { home: x.s ? x.s[0] : null, away: x.s ? x.s[1] : null }, ...(x.pn ? { score: { penalty: { home: x.pn[0], away: x.pn[1] } } } : {}) };
 }
 // ---------- Belgeler: maç ayrıntısı, puan durumu, gol krallığı, takım, ikili geçmiş, oyuncu ----------
 // Her belge uygulamanın biçimine çevrilip nesnenin SQLite'ında saklanır; aynı belge herkese tek istekten verilir.
-const sfPic = (v, kind) => { const h = sfHash(v); return h ? SF_IMG + kind + "/" + h : ""; };
+const sfPic = (v, kind) => sfUrl(kind, sfHash(v));
 const SF_CREDIT = { n: "SportScore", url: "https://sportscore.com/" };
 const sfAge = v => { const n = Number(v); return n >= 14 && n <= 45 ? n : null; }; // kaynakta 46+ yaşlar yanlış kişi eşleşmesidir
 const SF_STAT = { Corners: "Korner", Attacks: "Atak", "Dangerous Attacks": "Tehlikeli Atak", Fouls: "Faul", Offsides: "Ofsayt" };
@@ -20798,7 +20800,7 @@ const SF_DOCS = {
 };
 function sfHave(hub, S, k) {
   const M = S.docs || (S.docs = new Map()); let d = M.get(k); if (d) { M.delete(k); M.set(k, d); return d; }
-  const r = hubExec(hub, "SELECT at,nxt,j FROM sd WHERE k=?", k)[0]; d = r ? { at: r.at, nxt: r.nxt, body: JSON.parse(r.j), put: r.at } : { at: 0, nxt: 0, body: undefined, put: 0 }; M.set(k, d); if (M.size > 300) M.delete(M.keys().next().value); return d;
+  const r = hubExec(hub, "SELECT at,nxt,j FROM sd WHERE k=?", k)[0]; d = r ? { at: r.at, nxt: r.nxt, body: JSON.parse(sfThin(r.j)), put: r.at } : { at: 0, nxt: 0, body: undefined, put: 0 }; M.set(k, d); if (M.size > 300) M.delete(M.keys().next().value); return d;
 }
 // Belge: geçerliyse hemen; bayatsa eskisi hemen verilir ve arkada yenilenir (canlı maçta yenisi en çok 2,5 sn beklenir); hiç yoksa beklenir.
 async function sfDoc(hub, env, kind, key, wait = 9000, bg = false) {
@@ -20945,7 +20947,7 @@ function sfLeaders(b, k) { let rank = 0, last = null; return sfLead(b, k).map((r
 function sfStats(b, code, year) {
   const games = b.rows.filter(r => r.p >= 8 && r.s && r.h[1] && r.a[1]), out = { code, year, state: "ready", season: sfLabel(code, year), done: games.length, stored: 0, none: 0, missing: 0, detailed: 0, at: Date.now(), T: [], P: [], M: {}, K: [], R: [], S: null, src: "SportScore", source: "SportScore", credit: SF_TEXT }, TI = new Map();
   const team = (id, name, logo) => { let i = TI.get(id); if (i == null) { TI.set(id, i = out.T.length); out.T.push([id, name || "", logo || ""]); } return i; }, PI = new Map();
-  for (const g of games) for (const t of [g.h, g.a]) team("s:" + t[1], sfTeamName(t[0], t[1], code), t[2] ? SF_IMG + "team/" + t[2] : "");
+  for (const g of games) for (const t of [g.h, g.a]) team("s:" + t[1], sfTeamName(t[0], t[1], code), sfUrl("team", t[2]));
   for (const k of ["goals", "assists"]) { const rows = sfLead(b, k).map(r => { const id = r.ss || r.name; let i = PI.get(id); if (i == null) { PI.set(id, i = out.P.length); out.P.push(["", r.name, r.teamId ? team(r.teamId, r.team, r.teamLogo) : -1, r.photo, "", r.apps || 0, r.minutes || 0, 0, 0, r.ss]); } return [i, r[k]]; }); if (rows.length) out.M[k] = [rows.length, rows]; }
   const res = lsResults(games.map(g => ["s:" + g.h[1], "s:" + g.a[1], g.s[0], g.s[1], g.t, "s:" + g.u])); out.K = [...new Set([...res.rows.values()].flatMap(r => Object.keys(r).filter(k => r[k] != null)))]; out.R = [...res.rows].map(([id, r]) => [team(id), ...out.K.map(k => r[k] ?? null)]);
   if (res.sum) { const at = g => g && [g[5], team(g[0]), team(g[1]), g[2], g[3], g[4]]; out.S = { ...res.sum, big: at(res.sum.big), wild: at(res.sum.wild) }; } return out;
@@ -20972,7 +20974,7 @@ async function sfRoute(env, p, q) {
   const wait = !tables && b.miss.includes("table") ? { pending: true, wait: 4, tableMessage: "Puan durumu hazırlanıyor.", message: "Puan durumu hazırlanıyor." } : null; // kaynak henüz yanıt vermedi: "yok" denmez, ekran yeniden sorar
   if (p !== "/league") return out({ ...base, ...table, season: p === "/standings" ? year : label, ...wait }, wait ? 4 : live ? 60 : 300);
   const goals = sfLeaders(b, "goals"), assists = sfLeaders(b, "assists");
-  return out({ code, name: meta[2], country: meta[3], season: label, seasonYear: year, seasons: [year], logo: lgCrest(code) || (b.logo ? SF_IMG + "competition/" + b.logo : ""), tables: table.tables, tableType: table.tableType, tableMessage: table.message, standingsSource: "SportScore", credit: SF_TEXT, fixtures: lite ? [] : fixtures(), ...(lite ? { fixturesSkipped: true } : {}), goals, assists, ...(b.left ? { pending: b.left, wait: 4 } : {}), ...wait, footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } }, b.left || wait ? 4 : live ? 45 : 300);
+  return out({ code, name: meta[2], country: meta[3], season: label, seasonYear: year, seasons: [year], logo: lgCrest(code) || sfUrl("competition", b.logo), tables: table.tables, tableType: table.tableType, tableMessage: table.message, standingsSource: "SportScore", credit: SF_TEXT, fixtures: lite ? [] : fixtures(), ...(lite ? { fixturesSkipped: true } : {}), goals, assists, ...(b.left ? { pending: b.left, wait: 4 } : {}), ...wait, footballDataUsed: false, errors: { tables: "", fixtures: "", goals: "", assists: "" } }, b.left || wait ? 4 : live ? 45 : 300);
 }
 // Arama ve lig ekranı için ek yarışmaların adları: [kod, ad, ülke, İngilizce ad, logo] — yalnız kaynakta maçı görülenler
 async function sfLeagues(env) {
@@ -20990,7 +20992,7 @@ async function sfMatch(env, id, fast, day) {
   if (!m.lineups.some(l => l.startXI.length)) { const ids = [m.teams.home.id, m.teams.away.id].map(x => String(x).slice(2)).filter(Boolean); m.squads = (await Promise.all(ids.map(t => sfDocAsk(env, "team", t, fast ? 1500 : 6000).then(r => r.body && r.body.squad.length ? { team: "s:" + t, players: r.body.squad.map(sfMan) } : null, () => null)))).filter(Boolean); if (!m.squads.length) delete m.squads; }
   return { body: { match: m }, ttl: bdLiveS(st) ? Math.max(8, Math.min(45, Math.round(d.left / 1000))) : bdDone(st) ? Math.max(60, Math.min(21600, Math.round(d.left / 1000))) : Math.max(20, Math.min(600, Math.round(d.left / 1000))) };
 }
-const sfMan = p => ({ name: p[1], ss: p[0], pos: p[2], photo: p[3] ? SF_IMG + "player/" + p[3] : "", country: p[4] || "", age: p[5], height: p[6] });
+const sfMan = p => ({ name: p[1], ss: p[0], pos: p[2], photo: sfUrl("player", p[3]), country: p[4] || "", age: p[5], height: p[6] });
 const sfScoreRow = (x, name) => ({ time_utc: x.t, home: { id: x.h[1], name: name(x.h, x.c) }, away: { id: x.a[1], name: name(x.a, x.c) }, score_home: x.s[0], score_away: x.s[1], finished: true, league: (META[x.c] || [])[2] || x.n || "", id: "s:" + x.u });
 async function sfH2h(env, hid, aid) {
   const h = hid.slice(2), a = aid.slice(2), one = h < a, d = (await sfDocAsk(env, "h2h", one ? h + "~" + a : a + "~" + h, 8500)).body, list = (d && d.matches || []).filter(x => x.p >= 8 && x.s).sort((x, y) => x.t < y.t ? 1 : -1); if (!list.length) return { available: false, source: "SportScore", h2h: null, message: "İki takımın kayıtlı önceki maçı bulunamadı." };
@@ -21019,7 +21021,7 @@ async function sfTeamScreen(env, a) {
     if (t) { const k = Math.max(0, Math.min(me - 2, t.rows.length - 5)), y = t.rows[me]; out.kind = "league"; out.table = { name: t.name || meta[2], size: t.rows.length, rank: y.rank, me: me - k, row: [y.played, y.win, y.draw, y.lose, y.goalsFor, y.goalsAgainst, y.points, y.adjust || 0], rows: t.rows.slice(k, k + 5).map(z => [z.rank, z.team.id, z.team.name, z.team.logo || "", z.played, z.diff, z.points, z.desc || ""]), off: "SportScore" }; const S = sfSeason(led, r, y.team.id); if (S) { out.S = S; out.at = Date.now(); } } return out;
   }));
   const own = [...games.values()].sort((x, y) => x.t < y.t ? -1 : 1).map(x => { const m = sfFixture(x, x.c, now); if (!x.c) Object.assign(m.league, { code: "", name: x.n || "" }); return m; }), meta = META[code] || ["", null, "", ""];
-  return { found: true, year: now, now, team: { id: "s:" + slug, espn: "", name: d.name, raw: d.raw, logo: d.logo, code, league: meta[2], country: d.country || meta[3], article: "" }, info: {}, coach: [], comps, top: top.sort((x, y) => x[1] - y[1]).slice(0, 6), matches: own, squad: d.squad.map(p => ["", p[1], null, p[2], { G: 11, D: 31, M: 65, F: 100 }[p[2]] || 0, p[3] ? SF_IMG + "player/" + p[3] : "", "", p[4] || "", p[6], "", 0, "", 0, 0, "", "", p[0], p[5]]), squadAt: new Date().toISOString(), pk: [], sources: ["SportScore"], credit: SF_TEXT, fetchedAt: new Date().toISOString() };
+  return { found: true, year: now, now, team: { id: "s:" + slug, espn: "", name: d.name, raw: d.raw, logo: d.logo, code, league: meta[2], country: d.country || meta[3], article: "" }, info: {}, coach: [], comps, top: top.sort((x, y) => x[1] - y[1]).slice(0, 6), matches: own, squad: d.squad.map(p => ["", p[1], null, p[2], { G: 11, D: 31, M: 65, F: 100 }[p[2]] || 0, sfUrl("player", p[3]), "", p[4] || "", p[6], "", 0, "", 0, 0, "", "", p[0], p[5]]), squadAt: new Date().toISOString(), pk: [], sources: ["SportScore"], credit: SF_TEXT, fetchedAt: new Date().toISOString() };
 }
 // ---------- Başka kaynaktan gelen maç ve yarışmaların boş bölümleri ----------
 // ESPN, Wikipedia ya da OpenLigaDB maçında istatistik, olay ya da ilk 11 yoksa, günün listesinde eşleşen SportScore kaydından (alt) yalnız eksik bölüm alınır.
