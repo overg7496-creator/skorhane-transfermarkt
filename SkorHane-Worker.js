@@ -17257,7 +17257,7 @@ const SITE_WORDS=[[/\bUEFA Champions League\b/gi,'UEFA Şampiyonlar Ligi'],[/\bC
 const HUB_MAIN = "hub-v1", HUB_JOBS = "jobs-v1", HUB_PUMP = "pump-v1", HUB_RUN = "run-v1-", HUB_HOST = "hub.internal";
 const HUB_RUNNERS = 24, HUB_WAIT_MS = 4000;
 // Merkezin kendi kayıtlarını okuyan yollar işçiye verilmez.
-const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status", "/coach", "/team-screen", "/awards", "/records", "/hub-home", "/find-book", "/game-book", "/ask", "/bb-standings", "/bb-games", "/bb-season"]); // liste yolu tek iç çağrıdır; işçi harcamaz
+const HUB_SELF_PATHS = new Set(["/quota-status", "/fixtures", "/board-status", "/basketball", "/basketball-status", "/season-archive", "/season-list", "/archive-status", "/team-season", "/match-xi", "/player-card", "/player-screen", "/player-seasons", "/player-article", "/player-status", "/coach", "/team-screen", "/awards", "/records", "/hub-home", "/find-book", "/game-book", "/eleven", "/eleven-faces", "/ask", "/bb-standings", "/bb-games", "/bb-season"]); // liste yolu tek iç çağrıdır; işçi harcamaz
 const HUB_PLACE = { [HUB_MAIN]: "eeur", [HUB_JOBS]: "weur" }; // Türkiye'ye ve veritabanına yakın bölgeler
 const HUB_DB_MIN_TTL = 3600;             // bundan kısa ömürlü kalıcı kayıt yalnız merkezde tutulur
 const HUB_KEEP_STALE_MS = 7 * 86400e3;   // süresi dolan kayıt 7 gün "son doğru kopya" olarak saklanır
@@ -23959,7 +23959,7 @@ async function plCoachRead(hub, a, t0, lang0, k) {
 }
 async function plOp(hub, env, q) {
   if (q.op === "past") return { meta: {}, text: JSON.stringify(q.act === "next" ? ipNext(hub) : q.act === "put" ? ipPut(hub, q) : q.act === "who" ? ipWho(hub, q) : ipStat(hub)) };
-  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
+  if (q.op === "step") return { meta: await plStep(hub, env) }; if (q.op === "findbook") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(sxShelf(hub)) }; } if (q.op === "ages") return { meta: {}, text: sxAges(hub) }; if (q.op === "pool") { if (!sxLoad(hub)) await sxBuild(hub, env, Date.now()); return { meta: {}, text: JSON.stringify(elPool(hub, q)) }; } if (q.op === "gamebook") return { meta: {}, text: JSON.stringify(sxGet(hub, "g", null)) };
   return { meta: {}, text: JSON.stringify(q.op === "find" ? sxFind(hub, q) : q.op === "spot" ? akSpot(hub, q) : q.op === "status" ? plStatus(hub, q) : q.op === "squads" ? plSquads(hub, q) : q.op === "photos" ? { ...plPhotos(hub, q.pids || []), ...(q.men ? plMenPhotos(hub, q.men) : {}) } : q.op === "article" ? await plArticle(hub, q) : q.op === "coach" ? await plCoach(hub, q) : q.op === "club" ? await tmClub(hub, q) : q.op === "caps" ? tmCaps(hub, q) : await plCard(hub, q)) };
 }
 // ---------- Arşivden arma ve transfer ayrıntısı (yalnız eldeki kayıtlar; dış istek yok) ----------
@@ -24563,6 +24563,49 @@ const gmBook = env => cachedPersist(env, "game-book:v" + GM_V, async () => {
 });
 // GAME-END
 // FIND-END
+// ELEVEN-BEGIN
+// 11 Oluştur (2 Oca 2027). /eleven: oyuncu seçme penceresinin listeleri ve paylaşılan takımın oyuncuları; yalnız günlük arama dizini okunur, dış istek yoktur.
+// Satırlar dizinde bilinirlik sırasındadır. Yanıt sıkıştırılmıştır: c = kulüpler [ad, lig kodu, kimlik, arma], p = oyuncular [kimlik, ad, mevki, doğum, uyruk, fotoğraf, kulüp sırası, Transfermarkt, madde].
+// Kota: ekranın açılışı 0 istek; seçme penceresi 1 (cihazda bir gün saklanır), hazır kadro 1 (/team-screen), rastgele 11, teknik direktör listesi ve paylaşılan bağlantı 1’er istek;
+// paylaşma görseli 1 istek ve fotoğraf sunucusuna en çok 20 alt istek (yüzler bellekte kalır, aynı görsel ikinci kez istenmez; "image-cdn" bütçesi dolarsa standart figür çizilir).
+const EL_POS = { CF: 1, ST: 1, SS: 1, FW: 1 }, EL_MIX = [["GK", 14], ["CB,DF", 24], ["LB,LWB", 12], ["RB,RWB", 12], ["DM,CM,MF", 26], ["AM", 12], ["LW,LM", 14], ["RW,RM", 14], ["CF,ST,SS,FW", 18]];
+const elPosSet = v => { const s = new Set(String(v || "").split(",").filter(Boolean)); if (s.has("ST")) for (const k of Object.keys(EL_POS)) s.add(k); return s; };
+function elPool(hub, q) {
+  const X = sxLoad(hub); if (!X) return { available: false };
+  if (q.kind === "coach") return { available: true, at: X.at, k: X.c.slice().sort((a, b) => b[5] - a[5]).slice(0, 60).map(x => [x[1], x[2], x[3], x[4], ((X.F[x[2]] || [])[1]) || ""]) };
+  const C = [], seat = new Map(), crest = t => t[4] === "E" && t[2] ? "E" + t[2] : t[4] && t[4] !== "E" ? (/^\d+$/.test(t[4]) ? "E" : "T") + t[4] : "";
+  const clubAt = c => { if (c[0] === "w" || !X.C[Number(c)]) return -1; if (!seat.has(c)) { const t = X.C[Number(c)]; seat.set(c, C.length); C.push([t[0], t[1], t[2] || t[3] || "", crest(t)]); } return seat.get(c); };
+  const row = x => { const ph = x[7], art = x[8]; return [x[2], x[1], x[4], x[5], x[6], !ph ? "" : /^w:/.test(ph) ? sxFace(ph) : /^[0-9a-f]{40,64}$/.test(ph) ? "P" + ph : sxFace(ph), clubAt(x[3]), x[9] || "", /^tr:/.test(art) ? "" : art || ""]; };
+  const done = (p, more) => ({ available: true, at: X.at, c: C, p, ...(more ? { more: true } : {}) });
+  if (q.ids) { const want = new Set(q.ids), out = []; for (const l of X.P) { const a = l.indexOf("\t", l.indexOf("\t") + 1) + 1, id = l.slice(a, l.indexOf("\t", a)); if (want.has(id)) { want.delete(id); const x = l.split("\t"); out.push(q.face ? [id, x[7]] : row(x)); if (!want.size) break; } } return done(out); }
+  let clubs = null; if (q.code) { clubs = new Set(); X.C.forEach((t, i) => { if (t[1] === q.code && (!q.team || t[2] === q.team || t[3] === q.team || t[0] === q.team)) clubs.add(String(i)); }); if (!clubs.size) return done([]); }
+  const tag = q.land ? "\t" + q.land + "\t" : ""; // satırı bölmeden eler
+  const fits = (x, pos) => (!clubs || clubs.has(x[3])) && (!pos || pos.has(x[4])) && (!q.land || x[6] === q.land);
+  if (q.mix) { const left = EL_MIX.map(([k, n]) => [new Set(k.split(",")), n]), out = []; let need = left.length; for (const l of X.P) { if (tag && !l.includes(tag)) continue; const x = l.split("\t"); if (!fits(x)) continue; const g = left.find(([s, n]) => n && s.has(x[4])); if (!g) continue; out.push(row(x)); if (!--g[1] && !--need) break; } return done(out); }
+  const pos = q.pos ? elPosSet(q.pos) : null, out = []; for (const l of X.P) { if (tag && !l.includes(tag)) continue; const x = l.split("\t"); if (!fits(x, pos)) continue; if (out.length >= q.n) return done(out, true); out.push(row(x)); } return done(out);
+}
+// İstemciden gelen değerler tek biçime indirilir: aynı liste tek önbellek kaydıdır. Liste günde bir kurulan dizinden geldiği için altı saat saklanır.
+async function elRoute(env, q) {
+  const s = (k, re) => { const v = String(q.get(k) || "").trim(); return re.test(v) ? v : ""; }, a = { op: "pool" }, ids = [...new Set(String(q.get("ids") || "").split(",").map(x => x.replace(/^p_/, "")).filter(x => /^[A-Za-z0-9]{2,20}$/.test(x)))].sort().slice(0, 24);
+  if (q.get("kind") === "coach") a.kind = "coach"; else if (ids.length) a.ids = ids;
+  else { const pos = s("pos", /^[A-Z]{2,3}(,[A-Z]{2,3}){0,3}$/), code = s("code", /^[a-z]{2,10}(\.[a-z0-9_]{1,24}){1,3}$/), team = s("team", /^[^<>"\\]{1,60}$/), land = s("land", /^[\p{L} .'’()-]{2,40}$/u); if (pos) a.pos = pos; if (code) a.code = code; if (team && code) a.team = team; if (land) a.land = land; if (q.get("mix") === "1") a.mix = 1; else a.n = q.get("n") === "120" ? 120 : 60; }
+  return await cached("eleven:v1:" + JSON.stringify(a), async () => { const body = JSON.parse((await boardAsk(env, PL_OBJ, a, 8e3)).text); return { body, ttl: body.available ? (a.ids ? 3600 : 6 * 3600) : 30 }; });
+}
+// Paylaşılan görselin yüzleri. Fotoğraf sunucusu tarayıcı tuvaline izin vermediği için dizindeki en çok 20 oyuncunun küçük fotoğrafı (≈8 KB) tek yanıtta verilir:
+// ilk satır [[kimlik, uzunluk]…], ardından baytlar. Yalnız dizindeki oyuncunun kimliği kabul edilir; adres ya da başka içerik istenemez.
+const EL_FACE = new Map();
+async function elFaces(env, q) {
+  const ids = [...new Set(String(q.get("ids") || "").split(",").map(x => x.replace(/^p_/, "")).filter(x => /^[A-Za-z0-9]{2,20}$/.test(x)))].sort().slice(0, 20); let list = [];
+  if (ids.length && quotaMode("do-request") === "normal" && quotaMode("image-cdn") === "normal") list = (await cached("eleven:face:v1:" + ids.join(","), async () => { const b = JSON.parse((await boardAsk(env, PL_OBJ, { op: "pool", ids, face: 1 }, 8e3)).text); return { body: { p: (b.p || []).filter(x => /^[0-9a-f]{40,64}$/.test(x[1])) }, ttl: b.available ? 3600 : 30 }; })).body.p;
+  const got = await Promise.all(list.map(async ([id, key]) => {
+    const old = EL_FACE.get(key); if (old) return [id, old]; const limit = skTimeout(6e3);
+    try { const r = await fetch(stImg(key), { signal: limit }), b = r.ok && /^image\//.test(r.headers.get("content-type") || "") ? new Uint8Array(await r.arrayBuffer()) : null; if (!r.ok && r.body) try { await r.body.cancel(); } catch (_) {} if (!b || !b.length || b.length > 15e4) return [id, null]; EL_FACE.set(key, b); if (EL_FACE.size > 240) EL_FACE.delete(EL_FACE.keys().next().value); return [id, b]; }
+    catch (_) { return [id, null]; } finally { skTimeoutEnd(limit); }
+  }));
+  const headLine = new TextEncoder().encode(JSON.stringify(got.map(([id, b]) => [id, b ? b.length : 0])) + "\n"), out = new Uint8Array(got.reduce((n, [, b]) => n + (b ? b.length : 0), headLine.length)); out.set(headLine); let at = headLine.length; for (const [, b] of got) if (b) { out.set(b, at); at += b.length; }
+  return new Response(out, { status: 200, headers: { ...CORS, "Content-Type": "application/octet-stream", "Cache-Control": got.length && got.every(x => x[1]) ? "public, max-age=21600" : "no-store" } });
+}
+// ELEVEN-END
 // ASK-BEGIN
 // ---------- SkorHane AI'nin veri katmanı (2 Oca 2027) ----------
 // Kök neden: yapay zekâ servisi her soruda iki kez dil modeline gidiyor, açık sayfayı ve basketbolu tanımıyor, sayıyı modelin yazmasına bırakıyordu. Ücretsiz modellerin günlük hakkı da (ör. Groq: model başına
@@ -25559,6 +25602,9 @@ const WORKER_DEF = {
       } else if (p === "/records") {
         const key=(q.get("key")||"").trim().slice(0,20);
         res=await hubPageRoute(env,"records:"+key);
+      } else if (p === "/eleven") { // 11 Oluştur: oyuncu listeleri (yalnız kendi dizinimiz)
+        res=await elRoute(env,q).catch(()=>({state:"ERROR",body:{available:false},left:20000}));
+      } else if (p === "/eleven-faces") { return await elFaces(env,q); // paylaşılan görselin yüzleri
       } else if (p === "/find-book") { // arama ekranının takım listesi: istemci günde bir kez indirir, yazarken beklemeden arar
         res=await sxBook(env).catch(()=>({state:"ERROR",body:{available:false},left:20000}));
       } else if (p === "/ask") { // SkorHane AI: soruyu kendi verimizden yanıtlar; yorum isteyen soruda dil modeline verilecek dökümü hazırlar

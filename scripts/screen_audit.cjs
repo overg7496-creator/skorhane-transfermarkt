@@ -307,6 +307,11 @@ async function crawl(page, base, label) {
     await closeAll();
   }
 
+  // 11 Oluştur (2 Oca 2027): saha, oyuncu seçme, hazır kadro, takımlar
+  await step('eleven', 'saha', '#shBody', drawerItem('xi'), { quietMax: 15000 });
+  for (const [n, s] of [['oyuncu seç', '.el-n[data-loc="x10"]'], ['hazır kadro', '.el-dock [data-el="ready"]'], ['diziliş', '.el-dock [data-el="form"]'], ['forma', '.el-dock [data-el="kit"]'], ['takımlarım', '.el-top [data-el="teams"]']]) { await step('eleven', n, '#shBody .el-lay', click(s), { quietMax: 15000 }); await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(250); }
+  await closeAll();
+
   // 9) BASKETBOL
   await step('basketball', 'liste', '#list', click('#sportSwitch [data-sport="basketball"]'));
   // Eski seçici ([data-bbm]) hiçbir satıra uymuyordu; maç ve takım adımları hiç çalışmıyordu (22 Ara).
