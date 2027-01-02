@@ -19147,14 +19147,29 @@ async function bdBuild(hub, env, date, keep) {
   for (const m of rows) { if (!m.league.logo) m.league.logo = lgCrest(m.league.code); if (seen.size && xiIds(m).some(id => seen.has(id))) m.xi = 1; }
   await Promise.all([bdLiveDetail(env, bd, rows), bdFillLogos(hub, env, bd, rows)]);
   applyFinalGuard(rows); if (Math.abs(now - Date.parse(date + "T09:00:00Z")) < 36 * 36e5) liveTrackFixtures(rows); bdSeasonSeen(hub, env, bd, rows, date); for (const m of rows) delete m.sy;
-  const force = !bd.pub || rows.length !== bd.pub.length; bd.pub = rows; bd.at = now; bd.diag = diag; bd.incomplete = !src.e || !src.p && !!pitchApiKey(env);
+  const force = !bd.pub || rows.length !== bd.pub.length; bd.pub = rows; bd.at = now; bdTrack(bd, rows, now); bd.diag = diag; bd.incomplete = !src.e || !src.p && !!pitchApiKey(env);
   bdSave(hub, bd, "pub", rows, force);
   return bd;
 }
+// Yoğun günde liste 400-900 satırdır; açık duran uygulama her yenilemede tamamını indirmesin diye kısa yanıt (part=now) vardır: canlı, az önce
+// başlayan ve son 15 dakikada değişen satırların skoru. "v" listenin değişmeyen bölümünün kimliğidir; farklıysa uygulama tam listeyi alır.
+const bdFixed = m => m.fixture.id + "|" + m.fixture.date + "|" + m.league.code + "|" + m.league.name + "|" + (m.league.round || "") + "|" + m.teams.home.name + "|" + m.teams.home.logo + "|" + m.teams.away.name + "|" + m.teams.away.logo + "|" + (m.pitchId || "") + "|" + (m.alt || []).join(",");
+const bdMoving = m => { const s = m.fixture.status, p = m.score && m.score.penalty; return s.short + "|" + m.goals.home + "|" + m.goals.away + "|" + (p ? p.home + "-" + p.away : "") + "|" + (m.teams.home.listRedCards || 0) + (m.teams.away.listRedCards || 0) + (m.xi || 0); };
+function bdTrack(bd, rows, now) {
+  let h = rows.length; for (const m of rows) { const t = bdFixed(m); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; } bd.ver = (h >>> 0).toString(36);
+  const old = bd.moved, map = new Map(); for (const m of rows) { const id = m.fixture.id, v = bdMoving(m), o = old && old.get(id); map.set(id, o && o[0] === v ? o : [v, old ? now : 0]); } bd.moved = map; if (!bd.movedFrom) bd.movedFrom = now;
+}
+const bdAnswerTtl = (bd, rows, now) => bd.incomplete ? 8 : bd.behind ? 5 : Math.max(5, Math.min(600, xiWanted(rows, now).length ? 45 : 600, bdTtl(rows, now))); // kadrosu beklenen maç varken liste en çok 45 sn paylaşılır
+function bdNow(bd) {
+  const now = Date.now(), rows = bd.pub || [], fresh = now - (bd.movedFrom || now) < 15 * 60e3; if (!bd.ver) bdTrack(bd, rows, now);
+  const pick = m => { const s = m.fixture.status.short, k = Date.parse(m.fixture.date), o = bd.moved.get(m.fixture.id); return bdLiveS(s) || o && o[1] > now - 15 * 60e3 || k < now + 60e3 && (bdStage(s) === 0 ? k > now - 6 * 36e5 : fresh && k > now - 4 * 36e5); };
+  const list = rows.filter(pick).map(m => ({ id: m.fixture.id, s: m.fixture.status, g: [m.goals.home, m.goals.away], ...(m.score ? { p: m.score } : {}), ...(m.teams.home.listRedCards || m.teams.away.listRedCards ? { r: [m.teams.home.listRedCards || 0, m.teams.away.listRedCards || 0] } : {}), ...(m.xi ? { xi: 1 } : {}) }));
+  return { meta: { ttl: Math.min(60, bdAnswerTtl(bd, rows, now)) }, text: JSON.stringify({ date: bd.date, v: bd.ver, n: rows.length, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), rows: list }) };
+}
 function bdAnswer(bd) {
-  const now = Date.now(), rows = bd.pub || [], ttl = bd.incomplete ? 8 : bd.behind ? 5 : Math.max(5, Math.min(600, xiWanted(rows, now).length ? 45 : 600, bdTtl(rows, now))); // kadrosu beklenen maç varken liste en çok 45 sn paylaşılır
+  const now = Date.now(), rows = bd.pub || [], ttl = bdAnswerTtl(bd, rows, now);
   const src = Object.fromEntries(Object.entries(bd.src).map(([k, s]) => [k, { n: s.rows ? s.rows.length : null, at: s.at ? new Date(s.at).toISOString() : null, ...(s.fails ? { fails: s.fails } : {}) }]));
-  return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) }) };
+  return { meta: { ttl }, text: JSON.stringify({ source: "ESPN + PitchAPI + SportScore + OpenLigaDB + Wikipedia", board: 1, v: bd.ver || "", date: bd.date, response: rows, incomplete: !!bd.incomplete, updatedAt: new Date(bd.at || now).toISOString(), sources: src, ...(bd.cal ? { calendar: bd.cal } : {}) }) };
 }
 // ---------- board-src: Wikipedia kupaları ve OpenLigaDB ----------
 const bdCupTitle = (t, y) => t.replace("{S}", y + "–" + String(y + 1).slice(2)).replace(/\{[YB]\}/, String(y));
@@ -19235,7 +19250,7 @@ async function bdOp(hub, env, name, q) {
   }
   const date = String(q.date || ""), keep = name === BD_PREFIX + date;
   if (/^odds/.test(q.op || "")) return bdOddsOp(hub, name.slice(BD_PREFIX.length), q);
-  const bd0 = bdBoard(hub, date, keep); if (q.op === "list") bd0.eye = Date.now();
+  const bd0 = bdBoard(hub, date, keep); if (q.op === "list" || q.op === "now") bd0.eye = Date.now();
   if (q.op === "row") return { meta: {}, text: JSON.stringify((bd0.pub || []).find(m => m.fixture.id === q.id || (m.alt || []).includes(q.id)) || null) };
   if (q.op === "code") return { meta: {}, text: JSON.stringify((bd0.pub || []).filter(m => m.league.code === q.code)) }; // yarışma sayfasının canlı skorları (liste kurulmaz, hazır olan okunur)
   if (q.op === "mark") { // kadrosu açıklanan maçlar (kadro merkezinden)
@@ -19247,7 +19262,7 @@ async function bdOp(hub, env, name, q) {
   if (q.op === "touch") return { meta: { n: bd.pub.length, live: bd.pub.filter(m => bdLiveS(m.fixture.status.short)).length, open: bd.pub.filter(m => bdStage(m.fixture.status.short) === 0 && !m.credit).length, date, xi: xiWanted(bd.pub, Date.now()) } };
   if (q.op === "status") { const by = {}; for (const m of bd.pub) { const x = by[m.league.code || m.league.name] || (by[m.league.code || m.league.name] = { name: m.league.name, country: m.league.country, n: 0, live: 0 }); x.n++; if (bdLiveS(m.fixture.status.short)) x.live++; }
     return { meta: { date, matches: bd.pub.length, leagues: Object.keys(by).length, live: bd.pub.filter(m => bdLiveS(m.fixture.status.short)).length, bySource: bd.pub.reduce((o, m) => { const k = BD_LABEL[String(m.fixture.id)[0]]; o[k] = (o[k] || 0) + 1; return o; }, {}), sources: Object.fromEntries(Object.entries(bd.src).map(([k, s]) => [k, { rows: s.rows ? s.rows.length : null, at: s.at ? new Date(s.at).toISOString() : null, next: s.next ? new Date(s.next).toISOString() : null, fails: s.fails, err: s.err || "" }])), diag: bd.diag, byLeague: by } }; }
-  return bdAnswer(bd);
+  return q.op === "now" ? bdNow(bd) : bdAnswer(bd);
 }
 // ---------- Çağıran taraf ----------
 async function boardAsk(env, name, q, timeoutMs = 12e3) {
@@ -19301,6 +19316,7 @@ async function boardList(env, date) {
   try { return await job; } catch (e) { const t = Date.now() + 20e3; if (e && e.inside) { if (BD_GUARD.days.size > 60) BD_GUARD.days.clear(); BD_GUARD.days.set(date, t); } else BD_GUARD.until = t; BD_GUARD.error = monSafeText(e && e.message || e, 160); return old(); }
 }
 async function boardFixtures(env, date, part, size, credit) {
+  if (part === "now") { const a = await boardAsk(env, bdName4(date), { op: "now", date }, 8000).catch(() => null); return a && a.text ? new Response(a.text, { status: 200, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=" + Math.max(4, Math.min(60, Math.round(a.ttl || 5))) } }) : json({ error: "Kısa liste şu anda hazır değil.", full: true }, 503); }
   const all = part === "all", extra = part === "s", n = Number(part), len = size === FIXTURE_SMALL_PART ? FIXTURE_SMALL_PART : PART_SIZE, parts = Math.ceil(LEAGUES.length / len);
   if (!all && !extra && !(Number.isInteger(n) && n >= 0 && n < parts)) return json({ source: "ESPN", parts, partSize: len, response: [] });
   const hit = await boardList(env, date); if (!hit) return null;
@@ -20633,9 +20649,17 @@ async function sfPlain(hub, env, q) {
   return { meta, text: JSON.stringify({ rows, lg, open }) };
 }
 // board-<gün> tarafı: ortak satırdan liste satırı.
+// Ana sayfa sırası (uygulamadaki homeLeagueOrder ölçeği): ülke önceliği + kademe. Üst düzey ligler ülkesinin yanında, alt kademe, kadın, genç ve rezerv ligleri altta durur.
+const SF_TIER = ["tur", "eng", "esp", "ger", "ita", "fra", "ksa", "por", "ned", "bel", "bra", "arg", "usa", "sco", "gre", "aut", "sui", "den", "cro", "srb", "cze", "pol", "rou", "mex", "jpn", "kor", "rus", "ukr", "col", "uru", "chi", "qat", "uae", "egy", "mar", "swe", "nor"];
+const SF_ORDER = new Map();
+function sfOrder(code) {
+  let n = SF_ORDER.get(code); if (n != null) return n; const p = code.split("."), l = SF_TIER.indexOf(p[0]), t = l < 0 ? 60 : l, lvl = Number(p[1]) || 0, minor = /\.w\b|\.u\d\d|\.res\b|youth|reserve|weuro|wworld/.test(code);
+  if (p[0] === "tur") n = lvl ? 101 + lvl : minor ? 112 : 108; else n = (lvl === 1 || lvl === 2 ? 99 + t * 2 + lvl : (lvl === 3 ? 176 : lvl === 4 ? 196 : lvl >= 5 ? 214 + lvl * 4 : 204) + t / 10) + (minor ? 80 : 0);
+  SF_ORDER.set(code, n); return n;
+}
 function bdSfRow(x, lg) {
   const meta = bdMeta(x.c), side = v => { const name = sfTeamName(v[0], v[1], x.c); return { id: v[1] ? "s:" + v[1] : "", name, logo: v[2] ? SF_IMG + "team/" + v[2] : "", ...(name !== v[0] ? { raw: v[0] } : {}) }; }, base = x.st === "1H" && x.el > 45 ? 45 : x.st === "2H" && x.el > 90 ? 90 : 0;
-  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: lg[x.z] ? SF_IMG + "competition/" + lg[x.z] : "" },
+  return { fixture: { id: "s:" + x.u, date: x.t, status: { short: x.st, elapsed: x.el == null ? null : x.el, ...(base ? { base, extra: x.el - base } : {}) } }, league: { id: "e:" + x.c, code: x.c, name: meta[2], country: meta[3], round: "", logo: lg[x.z] ? SF_IMG + "competition/" + lg[x.z] : "", ...(sfOnly(x.c) ? { o: sfOrder(x.c) } : {}) },
     teams: { home: side(x.h), away: side(x.a) }, goals: { home: x.s ? x.s[0] : null, away: x.s ? x.s[1] : null }, ...(x.pn ? { score: { penalty: { home: x.pn[0], away: x.pn[1] } } } : {}) };
 }
 // ---------- Belgeler: maç ayrıntısı, puan durumu, gol krallığı, takım, ikili geçmiş, oyuncu ----------
