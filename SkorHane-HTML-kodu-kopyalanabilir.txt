@@ -13609,7 +13609,7 @@ function back(){
 }
 function click(e){
   const t=e.target.closest('[data-hk],[data-hk-to]');if(!t)return;
-  if(t.dataset.hkTo){const s=by('hkS'+t.dataset.hkTo);if(s){const d=by('hkToc');if(d)d.open=false;const git=()=>{if(s.isConnected)s.scrollIntoView({block:'start',behavior:'auto'})};git();s.tabIndex=-1;s.focus({preventScroll:true});requestAnimationFrame(()=>requestAnimationFrame(git))}return}
+  if(t.dataset.hkTo){const s=by('hkS'+t.dataset.hkTo);if(s){const d=by('hkToc');if(d)d.open=false;const git=()=>{if(s.isConnected)el.scrollTop+=s.getBoundingClientRect().top-el.querySelector('.hk-top').getBoundingClientRect().bottom-8};git();/* scroll-margin eski tarayıcılarda yalnız en yakın kaydırma kutusuna uygulanıyor, başlık üst çubuğun altında kalıyordu */s.tabIndex=-1;s.focus({preventScroll:true});requestAnimationFrame(()=>requestAnimationFrame(git))}return}
   const k=t.dataset.hk;
   if(k==='back')return void back();
   if(k==='retry')return void draw();
