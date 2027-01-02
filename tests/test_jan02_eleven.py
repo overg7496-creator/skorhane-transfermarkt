@@ -172,7 +172,7 @@ class ElevenScreenTests(unittest.TestCase):
 
     def test_english(self):
         for name, text in self.r["english"]:
-            self.assertNotRegex(re.sub("Süper Lig|Türkiye", "", text), r"[çğışöüÇĞİŞÖÜ]", name)  # ikisi özel ad
+            self.assertNotRegex(re.sub(r"Süper Lig|Türkiye|(?:Arda|Mert|Luka|Bruno|Kaan|Jude) \w+", "", text), r"[çğışöüÇĞİŞÖÜ]", name)  # özel adlar ve oyuncular dışında
             self.assertNotRegex(text, r"\b(Oyuncu|Yedek|Forma|Takım|Kapat|Geri|Sahada|Ekle|Ara)\b", name)
         self.assertGreater(len(self.r["english"]), 30)
 
