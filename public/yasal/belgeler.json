@@ -1,0 +1,483 @@
+{
+"aciklama": "Yasal metinlerin TEK kaynağı: uygulama bu dosyayı istek üzerine indirir, web sitesi (/kvkk, /gizlilik, /kullanici-sozlesmesi, /hesap-silme) aynı dosyadan üretilir; başka yerde kopyası yoktur. Blok türleri: metin = paragraf; [..] = liste; {o:[..]} = sıralı adımlar; {t:[başlık satırı, satırlar..]} = tablo; {n:..} = not; {kimlik:1} = aşağıdaki veri sorumlusu bilgileri; {aktarim:1} = yurt dışına aktarımın dayanağı (boşsa hiç görünmez). Yazı içinde **kalın**, [yazı](belge:kimlik ya da https adresi), {eposta} ve {ad} kullanılabilir. Metin değişince surum ve tarih güncellenir; index.html içindeki HK_D listesi (yol, ad, sürüm) aynı olmalıdır (test denetler).",
+
+"kimlik": {
+  "aciklama": "VERİ SORUMLUSU. Boş alanlar hiçbir yerde gösterilmez, yerine tahmin yazılmaz. Kullanıcı bildirince yalnız burası doldurulur: unvan (şirket unvanı ya da gerçek kişinin adı soyadı), adres, telefon, kep, mersis, verbis, temsilci.",
+  "ad": "SkorHane", "eposta": "info@skorhane.com",
+  "unvan": "", "adres": "", "telefon": "", "kep": "", "mersis": "", "verbis": "", "temsilci": "",
+  "aktarim": { "tr": "", "en": "" }
+},
+
+"etiket": {
+  "tr": { "ad": "Hizmetin adı", "unvan": "Veri sorumlusu", "adres": "Adres", "telefon": "Telefon", "eposta": "E-posta", "kep": "KEP adresi", "mersis": "MERSİS numarası", "verbis": "VERBİS kaydı", "temsilci": "Veri sorumlusu temsilcisi", "surum": "Sürüm", "tarih": "Yürürlük tarihi", "icindekiler": "İçindekiler", "diger": "Diğer belgeler" },
+  "en": { "ad": "Service name", "unvan": "Data controller", "adres": "Address", "telefon": "Phone", "eposta": "E-mail", "kep": "Registered e-mail (KEP)", "mersis": "MERSIS number", "verbis": "VERBIS registration", "temsilci": "Representative of the controller", "surum": "Version", "tarih": "Effective date", "icindekiler": "Contents", "diger": "Other documents" }
+},
+
+"belgeler": {
+
+"sozlesme": { "yol": "kullanici-sozlesmesi", "surum": "1.0", "tarih": "2027-01-02",
+"tr": { "ad": "Kullanıcı Sözleşmesi", "oz": "SkorHane uygulamasını ve web sitesini kullanma koşulları. Hesap açarken bu sözleşmeyi onaylarsınız; hesapsız kullanımda da aynı koşullar geçerlidir.", "bolum": [
+ { "b": "Taraflar ve konu", "i": [
+  "Bu sözleşme, SkorHane uygulamasını ve web sitesini (“Hizmet”) sunan kişi (“SkorHane”) ile Hizmet’i kullanan kişi (“siz”) arasında yapılır. Hizmet’in kullanım koşullarını ve tarafların hak ve yükümlülüklerini düzenler.",
+  { "kimlik": 1 } ] },
+ { "b": "Hizmet nedir?", "i": [
+  "SkorHane futbol ve basketbol için bir **bilgi hizmetidir**: canlı skorlar, fikstür, puan durumu, istatistikler, takım ve oyuncu sayfaları, resmî kanalların videoları, SkorHane AI ve küçük oyunlar sunar.",
+  "Hizmet ücretsizdir; uygulama içinde satış, abonelik ya da ödeme yoktur.",
+  "Skor, istatistik ve takım sayfaları hesap açmadan kullanılabilir. Hesap; profilinizi ve favorilerinizi başka cihazlarda da görmek ve arkadaşlarınızla çevrim içi oynamak içindir." ] },
+ { "b": "Üyelik", "i": [
+  [ "Hesap, e-posta adresi ve şifreyle ya da Google hesabıyla açılır. Verdiğiniz bilgilerin doğru ve size ait olması gerekir.",
+    "Şifrenizi kimseyle paylaşmayın. Hesabınızın izniniz dışında kullanıldığını düşünürseniz şifrenizi değiştirin ve {eposta} adresine yazın.",
+    "Kullanıcı adı ve profil fotoğrafı başkasını taklit edemez; hakaret, nefret söylemi, müstehcenlik ya da reklam içeremez." ] ] },
+ { "b": "Yaş koşulu", "i": [
+  "18 yaşından küçükseniz Hizmet’i ve hesabı ancak velinizin ya da yasal temsilcinizin izniyle kullanabilirsiniz.",
+  "**SkorHane AI ile bahis oranlarının bulunduğu bölümler yalnız 18 yaşını doldurmuş kullanıcılar içindir.**" ] },
+ { "b": "SkorHane bahis hizmeti değildir", "i": [
+  [ "SkorHane bahis oynatmaz, bahis kuponu almaz, para yatırma ya da çekme işlemi yapmaz, ödül dağıtmaz.",
+    "Gösterilen oranlar yalnız bilgi amaçlıdır; üçüncü taraflardan alınır, gecikebilir ya da yasal bahis kuruluşunun oranından farklı olabilir. Oranlar, tahminler ve simülasyonlar bahis tavsiyesi değildir.",
+    "Uygulamada iddaa’nın resmî bülten sayfası gibi dış sitelere bağlantı bulunabilir. Bu sitelerdeki işlemler yalnız siz ve o site arasındadır.",
+    "Türkiye’de bahis yalnız yetkili kuruluşlar üzerinden ve 18 yaşını doldurmuş kişilerce oynanabilir; izinsiz bahis 7258 sayılı Kanun’a göre yaptırıma tabidir." ] ] },
+ { "b": "Verilerin doğruluğu", "i": [
+  "Skorlar, kadrolar, istatistikler, piyasa değerleri, transfer bilgileri ve haberler üçüncü taraf kaynaklardan gelir. Gecikebilir, eksik ya da hatalı olabilir ve sonradan değişebilir.",
+  "Resmî sonuçlar için ilgili federasyonun, ligin ya da kulübün duyuruları geçerlidir. SkorHane puanı, gol beklentisi ve simülasyon sonuçları kendi hesaplamamızdır.",
+  "Kullandığımız kaynaklar uygulamada Ayarlar › Veri kaynakları sayfasında listelenir. Gördüğünüz hataları {eposta} adresine bildirebilirsiniz." ] },
+ { "b": "SkorHane AI", "i": [
+  [ "Yanıtlar yapay zekâ ile otomatik üretilebilir; yanlış, eksik ya da güncelliğini yitirmiş olabilir. Önemli bilgiyi başka kaynaktan doğrulayın.",
+    "Yanıtlar bahis, yatırım, hukuk ya da sağlık tavsiyesi değildir.",
+    "Sorularınız ve eklediğiniz görseller yanıt için yurt dışındaki yapay zekâ hizmetlerine iletilebilir. Kişisel bilgi, şifre, başkalarının özel bilgileri ya da yayma hakkınız olmayan içerik göndermeyin. Ayrıntılar: [Gizlilik Politikası](belge:gizlilik).",
+    "Hukuka aykırı, nefret içeren, müstehcen ya da birini hedef alan içerik üretmek için kullanılamaz. Sakıncalı bir yanıtı, altındaki beğenmeme düğmesiyle ya da e-postayla bildirebilirsiniz." ] ] },
+ { "b": "Kullanım kuralları", "i": [
+  "Hizmet’i kullanırken şunları yapamazsınız:",
+  [ "Verileri izinsiz olarak toplu çekmek, kopyalamak, satmak ya da başka bir hizmette yayımlamak,",
+    "Hizmet’i aşırı yükleyecek istekler göndermek, robot ya da otomatik yazılım kullanmak, istek sınırlarını aşmaya çalışmak,",
+    "Güvenlik önlemlerini aşmak, başkasının hesabına girmek, kötü amaçlı yazılım yaymak,",
+    "Çok oyunculu oyunlarda hile yapmak ya da diğer oyuncuları rahatsız etmek,",
+    "Hizmet’i hukuka aykırı bir amaçla kullanmak ya da başkalarının haklarını ihlal etmek." ],
+  "Yasanın izin verdiği kişisel kullanım, alıntı ve kaynak koda ilişkin zorunlu haklar saklıdır." ] },
+ { "b": "Fikrî haklar ve markalar", "i": [
+  "Uygulamanın tasarımı, yazılımı ve SkorHane’ye ait metinler SkorHane’ye aittir. Size yalnız kişisel ve ticari olmayan kullanım hakkı verilir.",
+  "Lig, federasyon, kulüp, yayıncı ve oyuncu adları ile amblem, logo ve fotoğraflar kendi sahiplerine aittir; yalnız tanıtma ve bilgi amacıyla gösterilir. **SkorHane bu kuruluşların resmî uygulaması değildir; aralarında ortaklık ya da onay ilişkisi bulunduğu anlamı çıkarılamaz.**",
+  "Wikipedia metinleri CC BY-SA, Wikimedia Commons görselleri kendi sayfalarında yazan lisanslarla kullanılır.",
+  "Hak sahibiyseniz ve bir içeriğin kaldırılmasını istiyorsanız içeriğin yerini ve hakkınızı gösteren bilgiyi {eposta} adresine gönderin; başvurunuzu inceler, haklı bulduğumuz içeriği kaldırırız." ] },
+ { "b": "Sizin içeriğiniz", "i": [
+  "Kullanıcı adınız, profil fotoğrafınız, oyun odasındaki adınız ve SkorHane AI’ya yazdıklarınız size aittir; bunlardan siz sorumlusunuz. Bize yalnız Hizmet’i sunmak için gereken ölçüde işleme izni verirsiniz. Hesabı ya da içeriği sildiğinizde bu izin sona erer." ] },
+ { "b": "Üçüncü taraf hizmetler", "i": [
+  "Videolar YouTube’un kendi oynatıcısında açılır ve [YouTube Hizmet Şartları](https://www.youtube.com/t/terms) ile [Google Gizlilik Politikası](https://policies.google.com/privacy)’na tabidir. Google ile giriş Google’ın koşullarına tabidir.",
+  "Dış bağlantıların içeriğinden ve kurallarından ilgili site sorumludur." ] },
+ { "b": "Hizmetin sürekliliği", "i": [
+  "Hizmet “olduğu gibi” sunulur. Kesintisiz ya da hatasız çalışacağını, belirli bir ligin, maçın ya da özelliğin her zaman bulunacağını garanti etmeyiz. Bakım, kaynakların değişmesi ya da yasal zorunluluk nedeniyle özellikleri değiştirebilir, durdurabilir ya da kaldırabiliriz." ] },
+ { "b": "Sorumluluk", "i": [
+  "Ücretsiz bir bilgi hizmeti olarak; üçüncü taraf verilerindeki hata ve gecikmelerden, bu bilgilere dayanarak verdiğiniz kararlardan (bahis ve yatırım kararları dâhil), internet bağlantınızdan ya da dış sitelerden doğan zararlardan, kanunun izin verdiği ölçüde sorumlu değiliz.",
+  "Kasıt ve ağır kusurdan doğan sorumluluğumuz ile kanunun sınırlanmasına izin vermediği diğer sorumluluklar ve tüketici haklarınız saklıdır." ] },
+ { "b": "Sözleşmenin sona ermesi", "i": [
+  [ "Kullanmayı dilediğiniz zaman bırakabilir, hesabınızı silebilirsiniz: [Hesap ve veri silme](belge:silme).",
+    "Bu kurallara aykırı kullanımda hesabınızı geçici olarak durdurabilir ya da kapatabiliriz. Acil bir güvenlik ya da hukuk sorunu yoksa önce hesabınızdaki e-posta adresine nedenini bildirir ve açıklama yapmanız için makul süre tanırız.",
+    "Karara {eposta} adresinden itiraz edebilirsiniz." ] ] },
+ { "b": "Değişiklikler", "i": [
+  "Sözleşmeyi, Hizmet ya da mevzuat değiştiğinde güncelleyebiliriz. Yeni sürüm yürürlük tarihiyle birlikte yayımlanır; önemli değişiklikler uygulamada ayrıca bildirilir. Yeni koşulları kabul etmiyorsanız kullanmayı bırakabilir ve hesabınızı silebilirsiniz." ] },
+ { "b": "Kişisel veriler", "i": [
+  "Kişisel verilerinizin nasıl işlendiği [KVKK Aydınlatma Metni](belge:kvkk) ve [Gizlilik Politikası](belge:gizlilik) içinde açıklanır. Bu sözleşmeyi onaylamanız, kişisel verileriniz için verilmiş bir açık rıza değildir." ] },
+ { "b": "Uygulanacak hukuk ve uyuşmazlık", "i": [
+  "Bu sözleşmeye Türkiye Cumhuriyeti hukuku uygulanır. Uyuşmazlıklarda Türkiye Cumhuriyeti mahkemeleri ve icra daireleri yetkilidir. Tüketiciyseniz tüketici hakem heyetlerine ve tüketici mahkemelerine başvurma hakkınız ile yaşadığınız ülkenin size tanıdığı emredici haklar saklıdır." ] },
+ { "b": "Yürürlük ve iletişim", "i": [
+  "Sözleşme; kayıt ekranındaki kutuyu işaretlediğinizde, Google ile giriş yaptığınızda ya da hesap açmadan devam ettiğinizde yürürlüğe girer. Metnin Türkçesi ile çevirisi arasında fark olursa Türkçesi esas alınır.",
+  "Her türlü soru ve bildirim için: {eposta}" ] } ] },
+"en": { "ad": "User Agreement", "oz": "The terms for using the SkorHane app and website. You accept this agreement when you create an account; the same terms apply when you use SkorHane without one.", "bolum": [
+ { "b": "Parties and subject", "i": [
+  "This agreement is made between the provider of the SkorHane app and website (the “Service”), referred to as “SkorHane”, and the person using the Service (“you”). It sets out the terms of use and the rights and duties of both sides.",
+  { "kimlik": 1 } ] },
+ { "b": "What is the Service?", "i": [
+  "SkorHane is an **information service** for football and basketball. It offers live scores, fixtures, standings, statistics, team and player pages, videos from official channels, SkorHane AI and small games.",
+  "The Service is free of charge. There are no sales, subscriptions or payments in the app.",
+  "Scores, statistics and team pages can be used without an account. An account lets you see your profile and favourites on other devices and play online with friends." ] },
+ { "b": "Membership", "i": [
+  [ "You open an account with an e-mail address and password or with a Google account. The details you give must be correct and your own.",
+    "Do not share your password. If you think your account is being used without your permission, change the password and write to {eposta}.",
+    "Usernames and profile photos must not impersonate others or contain insults, hate speech, obscenity or advertising." ] ] },
+ { "b": "Age requirement", "i": [
+  "If you are under 18, you may use the Service and an account only with the permission of your parent or legal guardian.",
+  "**SkorHane AI and the sections showing betting odds are only for users aged 18 or over.**" ] },
+ { "b": "SkorHane is not a betting service", "i": [
+  [ "SkorHane does not offer betting, accept bets, process deposits or withdrawals, or award prizes.",
+    "Odds are shown for information only. They come from third parties, may be delayed and may differ from those of a licensed betting operator. Odds, predictions and simulations are not betting advice.",
+    "The app may link to external sites such as the official iddaa programme page. Anything you do on those sites is between you and that site.",
+    "In Türkiye, betting is only allowed through authorised operators and for people aged 18 or over; unauthorised betting is subject to penalties under Law No. 7258." ] ] },
+ { "b": "Accuracy of data", "i": [
+  "Scores, line-ups, statistics, market values, transfer information and news come from third-party sources. They may be late, incomplete or wrong and may change later.",
+  "For official results, the announcements of the relevant federation, league or club apply. The SkorHane rating, expected goals and simulation results are our own calculations.",
+  "The sources we use are listed in the app under Settings › Data sources. You can report errors to {eposta}." ] },
+ { "b": "SkorHane AI", "i": [
+  [ "Answers may be generated automatically by artificial intelligence and may be wrong, incomplete or out of date. Check important information elsewhere.",
+    "Answers are not betting, investment, legal or medical advice.",
+    "Your questions and any images you attach may be sent to AI services abroad to prepare an answer. Do not send personal information, passwords, other people’s private information or content you have no right to share. Details: [Privacy Policy](belge:gizlilik).",
+    "It must not be used to create content that is unlawful, hateful, obscene or aimed at a person. You can report an inappropriate answer with the dislike button below it or by e-mail." ] ] },
+ { "b": "Rules of use", "i": [
+  "When using the Service you must not:",
+  [ "collect, copy, sell or republish the data in bulk without permission,",
+    "send requests that overload the Service, use bots or automated software, or try to get around request limits,",
+    "bypass security measures, enter someone else’s account or spread malware,",
+    "cheat in multiplayer games or harass other players,",
+    "use the Service for an unlawful purpose or violate the rights of others." ],
+  "Personal use and quotation allowed by law, and mandatory rights concerning source code, remain reserved." ] },
+ { "b": "Intellectual property and trademarks", "i": [
+  "The design and software of the app and the texts written by SkorHane belong to SkorHane. You receive only a right to personal, non-commercial use.",
+  "The names of leagues, federations, clubs, broadcasters and players, as well as crests, logos and photos, belong to their owners and are shown only for identification and information. **SkorHane is not an official app of these organisations, and no partnership or endorsement is implied.**",
+  "Wikipedia texts are used under CC BY-SA and Wikimedia Commons images under the licences stated on their own pages.",
+  "If you are a rights holder and want content removed, send its location and information showing your right to {eposta}. We will review your request and remove content where it is justified." ] },
+ { "b": "Your content", "i": [
+  "Your username, profile photo, name in game rooms and what you write to SkorHane AI belong to you, and you are responsible for them. You allow us to process them only as far as needed to provide the Service. This permission ends when you delete the account or the content." ] },
+ { "b": "Third-party services", "i": [
+  "Videos open in YouTube’s own player and are subject to the [YouTube Terms of Service](https://www.youtube.com/t/terms) and the [Google Privacy Policy](https://policies.google.com/privacy). Signing in with Google is subject to Google’s terms.",
+  "The site concerned is responsible for the content and rules of external links." ] },
+ { "b": "Availability", "i": [
+  "The Service is provided “as is”. We do not guarantee that it will work without interruption or error, or that a particular league, match or feature will always be available. We may change, suspend or remove features because of maintenance, changes at our sources or legal requirements." ] },
+ { "b": "Liability", "i": [
+  "As a free information service, and as far as the law allows, we are not liable for errors or delays in third-party data, for decisions you make based on this information (including betting and investment decisions), for your internet connection or for external sites.",
+  "Our liability for intent and gross negligence, other liability that cannot be limited by law and your consumer rights remain unaffected." ] },
+ { "b": "End of the agreement", "i": [
+  [ "You can stop using the Service at any time and delete your account: [Account and data deletion](belge:silme).",
+    "If you break these rules, we may suspend or close your account. Unless there is an urgent security or legal problem, we first tell you the reason at the e-mail address of your account and give you reasonable time to respond.",
+    "You can object to the decision by writing to {eposta}." ] ] },
+ { "b": "Changes", "i": [
+  "We may update this agreement when the Service or the law changes. The new version is published with its effective date, and important changes are also announced in the app. If you do not accept the new terms, you can stop using the Service and delete your account." ] },
+ { "b": "Personal data", "i": [
+  "How your personal data is processed is explained in the [KVKK Privacy Notice](belge:kvkk) and the [Privacy Policy](belge:gizlilik). Accepting this agreement is not explicit consent to the processing of your personal data." ] },
+ { "b": "Applicable law and disputes", "i": [
+  "This agreement is governed by the law of the Republic of Türkiye, and the courts and enforcement offices of Türkiye have jurisdiction. If you are a consumer, your right to apply to consumer arbitration committees and consumer courts and the mandatory rights of the country you live in remain unaffected." ] },
+ { "b": "Entry into force and contact", "i": [
+  "The agreement takes effect when you tick the box on the registration screen, sign in with Google or continue without an account. If the Turkish text and a translation differ, the Turkish text prevails.",
+  "For any question or notice: {eposta}" ] } ] } },
+
+"kvkk": { "yol": "kvkk", "surum": "1.0", "tarih": "2027-01-02",
+"tr": { "ad": "KVKK Aydınlatma Metni", "oz": "Kişisel verilerinizin hangi amaçla ve hangi hukuki sebeple işlendiğini, kimlere aktarıldığını ve haklarınızı açıklar. Bilgilendirme metnidir; onay vermeniz istenmez.", "bolum": [
+ { "b": "Veri sorumlusu", "i": [
+  "6698 sayılı Kişisel Verilerin Korunması Kanunu (“Kanun”) uyarınca kişisel verileriniz, SkorHane uygulamasını ve web sitesini sunan veri sorumlusu tarafından aşağıda açıklanan kapsamda işlenir.",
+  { "kimlik": 1 },
+  "Bu metin Kanun’un 10. maddesine ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ’e göre hazırlanmıştır." ] },
+ { "b": "İşlenen veriler, amaçlar ve hukuki sebepler", "i": [
+  "Skor ve istatistik sayfalarını hesap açmadan kullanabilirsiniz. Aşağıdaki verilerden yalnız kullandığınız bölümle ilgili olanlar işlenir.",
+  { "t": [ [ "Veri", "Amaç", "Hukuki sebep" ],
+   [ "**Hesap bilgileri:** e-posta adresi, ad soyad, şifrenizin özeti (şifrenin kendisi saklanmaz), hesap numarası, kayıt ve son giriş zamanı. Google ile girişte Google hesabınızdaki ad, e-posta, hesap numarası ve profil fotoğrafının adresi", "Hesabınızı açmak, girişinizi doğrulamak, doğrulama ve şifre yenileme e-postası göndermek", "Sözleşmenin kurulması ve ifası (m. 5/2-c)" ],
+   [ "**Profil:** kullanıcı adı, tuttuğunuz takım ve profil fotoğrafı (üçü de isteğe bağlı); favori lig ve oyuncular, favori sayıları, toplam kullanım süresi", "Profilinizi ve favorilerinizi giriş yaptığınız her cihazda aynı göstermek", "Sözleşmenin ifası (m. 5/2-c)" ],
+   [ "**Oturum kayıtları:** IP adresi, tarayıcı ve cihaz bilgisi, oturumun açılma ve yenilenme zamanı", "Oturumunuzu açık tutmak, hesabınıza izinsiz girişi önlemek", "Sözleşmenin ifası (m. 5/2-c) ve meşru menfaat (m. 5/2-f)" ],
+   [ "**Sözleşme kaydı:** onayladığınız Kullanıcı Sözleşmesi’nin ve size sunulan bu metnin sürümü ile zamanı", "Sözleşmenin kurulduğunu ve aydınlatmanın yapıldığını göstermek", "Bir hakkın tesisi, kullanılması veya korunması (m. 5/2-e)" ],
+   [ "**SkorHane AI:** sorularınız, verilen yanıtlar, sohbet başlıkları, yanıt değerlendirmeleriniz ve tercihleriniz, rastgele üretilen ziyaretçi numarası. Eklediğiniz görsel yanıt için işlenir; saklanan yalnız dosyanın adı ve türüdür", "Sorunuzu yanıtlamak, sohbet geçmişinizi size göstermek", "Sözleşmenin ifası (m. 5/2-c)" ],
+   [ "**İstek sınırı:** IP adresinizden üretilen özet değer ve istek sayısı", "Aynı ağdan aşırı kullanımı önlemek", "Meşru menfaat (m. 5/2-f)" ],
+   [ "**Çok oyunculu oyunlar:** görünen adınız, hesap numaranız, oda kodu ve oyun durumu", "İki oyuncuyu aynı odada buluşturmak", "Sözleşmenin ifası (m. 5/2-c)" ],
+   [ "**Sunucu günlükleri:** IP adresi, tarayıcı bilgisi, isteğin zamanı ve adresi (arama sözcükleri ve yapay zekâ soruları adresin parçası olabilir)", "Hataları bulmak, saldırıları önlemek", "Meşru menfaat (m. 5/2-f)" ],
+   [ "**Yazışmalar:** e-posta adresiniz, adınız ve iletiniz", "Başvurunuzu ve sorunuzu yanıtlamak", "Hukuki yükümlülük (m. 5/2-ç) ve meşru menfaat (m. 5/2-f)" ] ] },
+  "Sağlık, din, siyasi görüş gibi **özel nitelikli kişisel verilerinizi istemiyoruz**; bunları profilinize ya da SkorHane AI’ya yazmayın.",
+  "Reklam göstermiyor, reklam amaçlı profil çıkarmıyor ve verilerinizi satmıyoruz." ] },
+ { "b": "Toplama yöntemi", "i": [
+  "Kişisel verileriniz; kayıt ve profil ekranlarına yazdıklarınız, uygulamadaki seçimleriniz, Google ile giriş ve uygulamanın sunuculara yaptığı istekler aracılığıyla, elektronik ortamda ve **tamamen otomatik yollarla** toplanır. Bize yazarsanız iletinizdeki bilgiler e-posta yoluyla elde edilir." ] },
+ { "b": "Aktarım yapılan alıcılar", "i": [
+  "Uygulama aşağıdaki hizmet sağlayıcılarla çalışır. Her birine yalnız yanında yazan amaç için gereken veriler gider.",
+  { "t": [ [ "Alıcı", "Amaç ve veri", "Ülke" ],
+   [ "Supabase", "Hesap, veritabanı ve sunucu işlevlerinin barındırılması: hesap, profil, oturum, oyun ve yapay zekâ kayıtları", "Almanya (Frankfurt)" ],
+   [ "Cloudflare", "Uygulamanın ve web sitesinin yayımlanması, güvenlik, sunucu günlükleri ve bazı yapay zekâ yanıtlarının üretilmesi", "ABD ve dünya genelindeki sunucuları" ],
+   [ "Google", "Google ile giriş (yalnız siz seçerseniz), bazı yapay zekâ yanıtlarının üretilmesi (Gemini), yazı tipleri ve YouTube oynatıcısı", "ABD ve dünya genelindeki sunucuları" ],
+   [ "Groq, Z.ai ve OpenRouter", "Yapay zekâ yanıtlarının üretilmesi: sorunuz, sohbetin son iletileri, açık sayfanın adı, ilgili maç verisi ve eklediğiniz görsel", "ABD; Z.ai için Singapur" ],
+   [ "Görsel ve ses barındıran siteler (ör. ESPN, PitchAPI, Transfermarkt, Wikimedia)", "Amblem, fotoğraf ve ses dosyalarının cihazınıza doğrudan yüklenmesi: IP adresi ve tarayıcı bilgisi", "Sitenin sunucularının bulunduğu ülke" ],
+   [ "E-posta hizmeti sağlayıcımız", "{eposta} adresine yazdığınız iletilerin alınması, saklanması ve yanıtlanması", "Sağlayıcının sunucularının bulunduğu ülke" ],
+   [ "Yetkili kamu kurumları ve mahkemeler", "Yalnız kanunun zorunlu kıldığı hâllerde, istenen veriyle sınırlı olarak", "Türkiye" ] ] },
+  "Bunların dışında kimseye kişisel veri aktarmıyoruz. Yapay zekâ hizmetlerinin içeriği nasıl kullanabileceği [Gizlilik Politikası](belge:gizlilik) içinde tek tek yazar." ] },
+ { "b": "Yurt dışına aktarım", "i": [
+  "Tablodaki sunucular ve hizmet sağlayıcılar yurt dışındadır. Bu nedenle uygulamayı kullandığınızda yukarıdaki veriler yurt dışına aktarılır; bu aktarım Kanun’un 9. maddesine tabidir.",
+  { "aktarim": 1 },
+  "Hesap açmadan kullanmak aktarılan veriyi azaltır: hesap, profil ve oturum kaydı oluşmaz." ] },
+ { "b": "Saklama süreleri", "i": [
+  "Veriler, işleme amacı ortadan kalkınca silinir. Her veri türünün süresi [Gizlilik Politikası](belge:gizlilik) içindeki “Saklama süreleri” tablosunda yazar." ] },
+ { "b": "Haklarınız", "i": [
+  "Kanun’un 11. maddesine göre bize başvurarak:",
+  [ "Kişisel verinizin işlenip işlenmediğini öğrenebilir,",
+    "İşlenmişse buna ilişkin bilgi isteyebilir,",
+    "İşleme amacını ve verinin amacına uygun kullanılıp kullanılmadığını öğrenebilir,",
+    "Yurt içinde ya da yurt dışında aktarıldığı üçüncü kişileri bilebilir,",
+    "Eksik ya da yanlış işlenen verinin düzeltilmesini isteyebilir,",
+    "Kanun’un 7. maddesindeki koşullarla silinmesini ya da yok edilmesini isteyebilir,",
+    "Düzeltme ve silme işleminin, verinin aktarıldığı kişilere bildirilmesini isteyebilir,",
+    "Verinin yalnız otomatik sistemlerle analiz edilmesi yüzünden aleyhinize çıkan bir sonuca itiraz edebilir,",
+    "Kanuna aykırı işleme nedeniyle uğradığınız zararın giderilmesini isteyebilirsiniz." ] ] },
+ { "b": "Başvuru", "i": [
+  "Başvurunuzu hesabınızda kayıtlı e-posta adresinden {eposta} adresine gönderebilirsiniz. Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ’de sayılan diğer yollar (yazılı başvuru, kayıtlı elektronik posta, güvenli elektronik imza ve mobil imza) da açıktır.",
+  "Tebliğ’e göre başvuruda adınız ve soyadınız, T.C. kimlik numaranız (yabancılar için uyruk ve pasaport ya da varsa kimlik numarası), tebligata esas adresiniz, varsa bildirime esas e-posta adresiniz ve telefon numaranız ile talebinizin konusu bulunmalıdır.",
+  "Başvurunuz en kısa sürede ve en geç 30 gün içinde ücretsiz sonuçlandırılır; işlem ayrıca bir maliyet gerektirirse yalnız Kurul’un belirlediği tarifedeki ücret istenebilir.",
+  "Başvurunuz reddedilirse, yanıtı yetersiz bulursanız ya da süresinde yanıt almazsanız; yanıtı öğrendiğiniz tarihten itibaren 30 gün ve her hâlde başvuru tarihinden itibaren 60 gün içinde Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsiniz.",
+  "Hesabınızı silmek ya da verilerinizin kopyasını almak için başvuru yazmanız gerekmez: [Hesap ve veri silme](belge:silme)." ] },
+ { "b": "Değişiklikler", "i": [
+  "Verileri işleme şeklimiz değişirse bu metni değişiklikten önce güncelleriz. Sürüm ve yürürlük tarihi metnin başında yazar; önemli değişiklikler uygulamada ayrıca bildirilir." ] } ] },
+"en": { "ad": "KVKK Privacy Notice", "oz": "Explains why and on which legal ground your personal data is processed, who receives it and what your rights are. It is for information only; you are not asked to consent.", "bolum": [
+ { "b": "Data controller", "i": [
+  "Under the Turkish Personal Data Protection Law No. 6698 (“KVKK” or “the Law”), your personal data is processed by the data controller that provides the SkorHane app and website, to the extent described below.",
+  { "kimlik": 1 },
+  "This notice has been prepared under Article 10 of the Law and the Communiqué on the Procedures and Principles for the Obligation to Inform." ] },
+ { "b": "Data, purposes and legal grounds", "i": [
+  "You can use the score and statistics pages without an account. Only the data belonging to the parts you use is processed.",
+  { "t": [ [ "Data", "Purpose", "Legal ground" ],
+   [ "**Account details:** e-mail address, full name, hash of your password (the password itself is not stored), account number, registration and last sign-in time. With Google sign-in, the name, e-mail, account number and profile photo address of your Google account", "Opening your account, verifying your sign-in, sending verification and password reset e-mails", "Conclusion and performance of a contract (Art. 5/2-c)" ],
+   [ "**Profile:** username, favourite team and profile photo (all three optional); favourite leagues and players, favourite counts, total time of use", "Showing the same profile and favourites on every device you sign in on", "Performance of a contract (Art. 5/2-c)" ],
+   [ "**Session records:** IP address, browser and device information, time the session was opened and refreshed", "Keeping you signed in and preventing unauthorised access to your account", "Performance of a contract (Art. 5/2-c) and legitimate interest (Art. 5/2-f)" ],
+   [ "**Agreement record:** version and time of the User Agreement you accepted and of this notice shown to you", "Showing that the agreement was concluded and that you were informed", "Establishment, exercise or protection of a right (Art. 5/2-e)" ],
+   [ "**SkorHane AI:** your questions, the answers, conversation titles, your ratings and preferences, a randomly generated visitor number. An image you attach is processed for the answer; only the file’s name and type are stored", "Answering your question and showing you your conversation history", "Performance of a contract (Art. 5/2-c)" ],
+   [ "**Request limit:** a hash derived from your IP address and the number of requests", "Preventing excessive use from the same network", "Legitimate interest (Art. 5/2-f)" ],
+   [ "**Multiplayer games:** your display name, account number, room code and state of the game", "Bringing two players together in the same room", "Performance of a contract (Art. 5/2-c)" ],
+   [ "**Server logs:** IP address, browser information, time and address of the request (search words and AI questions may be part of the address)", "Finding errors and preventing attacks", "Legitimate interest (Art. 5/2-f)" ],
+   [ "**Correspondence:** your e-mail address, name and message", "Answering your application or question", "Legal obligation (Art. 5/2-ç) and legitimate interest (Art. 5/2-f)" ] ] },
+  "**We do not ask for special categories of personal data** such as health, religion or political opinion; please do not write them in your profile or to SkorHane AI.",
+  "We show no advertising, build no advertising profiles and do not sell your data." ] },
+ { "b": "How data is collected", "i": [
+  "Your personal data is collected electronically and by **fully automated means**: through what you enter on the registration and profile screens, the choices you make in the app, Google sign-in and the requests the app sends to our servers. If you write to us, the information in your message is obtained by e-mail." ] },
+ { "b": "Recipients", "i": [
+  "The app works with the service providers below. Each receives only the data needed for the purpose stated next to it.",
+  { "t": [ [ "Recipient", "Purpose and data", "Country" ],
+   [ "Supabase", "Hosting of accounts, database and server functions: account, profile, session, game and AI records", "Germany (Frankfurt)" ],
+   [ "Cloudflare", "Publishing the app and website, security, server logs and generating some AI answers", "USA and its servers worldwide" ],
+   [ "Google", "Google sign-in (only if you choose it), generating some AI answers (Gemini), fonts and the YouTube player", "USA and its servers worldwide" ],
+   [ "Groq, Z.ai and OpenRouter", "Generating AI answers: your question, the latest messages of the conversation, the name of the open page, related match data and an image you attach", "USA; Singapore for Z.ai" ],
+   [ "Sites hosting images and sounds (e.g. ESPN, PitchAPI, Transfermarkt, Wikimedia)", "Loading crests, photos and sound files directly to your device: IP address and browser information", "Country where the site’s servers are located" ],
+   [ "Our e-mail service provider", "Receiving, storing and answering the messages you send to {eposta}", "The country where the provider’s servers are located" ],
+   [ "Competent public authorities and courts", "Only where the law requires it and limited to the data requested", "Türkiye" ] ] },
+  "We transfer personal data to no one else. How each AI service may use the content is described in the [Privacy Policy](belge:gizlilik)." ] },
+ { "b": "Transfer abroad", "i": [
+  "The servers and service providers in the table are located outside Türkiye. When you use the app, the data above is therefore transferred abroad; this transfer is subject to Article 9 of the Law.",
+  { "aktarim": 1 },
+  "Using the app without an account reduces the data transferred: no account, profile or session record is created." ] },
+ { "b": "Retention", "i": [
+  "Data is deleted when the purpose of processing no longer exists. The period for each type of data is listed in the “Retention periods” table of the [Privacy Policy](belge:gizlilik)." ] },
+ { "b": "Your rights", "i": [
+  "Under Article 11 of the Law you can apply to us to:",
+  [ "learn whether your personal data is processed,",
+    "request information if it has been processed,",
+    "learn the purpose of processing and whether the data is used accordingly,",
+    "know the third parties in Türkiye or abroad to whom it has been transferred,",
+    "request correction of incomplete or incorrect data,",
+    "request erasure or destruction under the conditions of Article 7 of the Law,",
+    "request that the recipients be notified of corrections and erasure,",
+    "object to a result against you that arises from analysis solely by automated systems,",
+    "claim compensation for damage caused by unlawful processing." ] ] },
+ { "b": "How to apply", "i": [
+  "You can send your application to {eposta} from the e-mail address registered in your account. The other ways listed in the Communiqué on Applications to the Data Controller (written application, registered electronic mail, secure electronic signature and mobile signature) are also open.",
+  "According to the Communiqué, the application must contain your name and surname, Turkish ID number (for foreigners: nationality and passport number or ID number, if any), your address for service, your e-mail address and phone number for notification, if any, and the subject of your request.",
+  "Your application is concluded free of charge as soon as possible and within 30 days at the latest. If the process requires an additional cost, only the fee in the tariff set by the Board may be charged.",
+  "If your application is rejected, if you find the answer insufficient or if you receive no answer in time, you can lodge a complaint with the Personal Data Protection Board within 30 days of learning the answer and in any case within 60 days of the application.",
+  "You do not need to write an application to delete your account or get a copy of your data: [Account and data deletion](belge:silme)." ] },
+ { "b": "Changes", "i": [
+  "If the way we process data changes, we update this notice before the change. The version and effective date are shown at the top; important changes are also announced in the app." ] } ] } },
+
+"gizlilik": { "yol": "gizlilik", "surum": "1.0", "tarih": "2027-01-02",
+"tr": { "ad": "Gizlilik Politikası", "oz": "SkorHane uygulamasının ve web sitesinin hangi verileri kullandığını, cihazınızda neyi sakladığını ve verilerinizi nasıl yönetebileceğinizi anlatır.", "bolum": [
+ { "b": "Kısaca", "i": [
+  [ "Maçları, ligleri, takımları ve oyuncuları **hesap açmadan** görebilirsiniz.",
+    "Reklam yoktur. Reklam, izleme ya da kullanım ölçümü yapan üçüncü taraf kodu kullanmıyoruz; konum, kamera ve rehber izni istemiyoruz.",
+    "Hesap açarsanız hesap bilgileriniz ve favorileriniz Almanya’daki (Frankfurt) sunucularda saklanır.",
+    "SkorHane AI’ya yazdıklarınız yanıt için yurt dışındaki yapay zekâ hizmetlerine iletilebilir; bu bölüme kişisel bilgi yazmayın.",
+    "Verilerinizi indirebilir, yapay zekâ sohbetlerinizi ve hesabınızı silebilirsiniz: [Hesap ve veri silme](belge:silme)." ],
+  "Hukuki sebepler, aktarım yapılan alıcılar ve haklarınız [KVKK Aydınlatma Metni](belge:kvkk) içinde yazar." ] },
+ { "b": "Biz kimiz?", "i": [ { "kimlik": 1 } ] },
+ { "b": "Hesap açmadan kullanırken", "i": [
+  "Favorileriniz, ayarlarınız, kullanım süreniz ve misafir profiliniz yalnız cihazınızda durur; hesabınız olmadığı için sunucuya kaydedilmez.",
+  "Maç verisi istendiğinde sunucularımız, her web hizmeti gibi IP adresinizi, tarayıcı bilginizi ve istenen adresi görür. Arama kutusuna yazdığınız sözcükler de bu isteğin parçasıdır." ] },
+ { "b": "Hesap açtığınızda", "i": [
+  [ "**Hesap:** e-posta adresiniz, adınız ve şifrenizin özeti. Google ile girişte Google hesabınızdaki ad, e-posta, hesap numarası ve fotoğraf adresi.",
+    "**Profil (isteğe bağlı):** kullanıcı adı, tuttuğunuz takım ve cihazınızda 96 × 96 piksele küçültülen profil fotoğrafı.",
+    "**Eşitlenenler:** favori lig ve oyuncularınız, favori sayıları ve toplam kullanım süreniz.",
+    "**Oturum:** IP adresi, tarayıcı ve cihaz bilgisi, oturumun açılma ve yenilenme zamanı.",
+    "**Çevrim içi oyun:** oda kodu, oyun durumu ve görünen adınız. Odadaki adınızı giriş yapmış diğer oyuncular görebilir." ],
+  "Yıldızladığınız maçlar, favori takımlar, son aramalar, bildirim geçmişi ve oyun sonuçları hesabınıza gönderilmez; cihazınızda kalır." ] },
+ { "b": "SkorHane AI", "i": [
+  "SkorHane AI hesabınıza bağlı değildir. Cihazınıza rastgele bir ziyaretçi numarası verilir (180 gün geçerlidir); sohbetleriniz, değerlendirmeleriniz ve tercihleriniz bu numarayla saklanır.",
+  "Skor, puan durumu ve istatistik sorularının çoğu doğrudan kendi verimizle yanıtlanır. Yorum, genel bilgi, çeviri ve görsel sorularında sorunuz, sohbetin son iletileri, açık sayfanın adı, ilgili maç verisi ve eklediğiniz görsel aşağıdaki hizmetlerden birine gönderilir:",
+  { "t": [ [ "Hizmet", "Kendi koşullarına göre içerik", "Ayrıntı" ],
+   [ "Google Gemini (ücretsiz katman)", "Ürünleri geliştirmek için kullanılabilir; görevli kişilerce okunabilir", "[Gemini API koşulları](https://ai.google.dev/gemini-api/terms)" ],
+   [ "Groq", "Varsayılan olarak saklanmaz; arıza ya da kötüye kullanım incelemesinde en çok 30 gün tutulabilir", "[Groq veri kuralları](https://console.groq.com/docs/your-data)" ],
+   [ "Z.ai", "Hizmeti vermek, güvenlik ve kötüye kullanımı önlemek için işlenir; güvenlik ve geri bildirim dışında model eğitiminde kullanılmaz", "[Z.ai gizlilik politikası](https://docs.z.ai/legal-agreement/privacy-policy)" ],
+   [ "OpenRouter", "Seçilen modelin sağlayıcısına iletilir; bazı sağlayıcılar içeriği model eğitiminde kullanabilir", "[OpenRouter gizlilik politikası](https://openrouter.ai/privacy)" ],
+   [ "Cloudflare Workers AI", "Yanıt verildikten sonra saklanmaz, model eğitiminde kullanılmaz", "[Workers AI veri kullanımı](https://developers.cloudflare.com/workers-ai/platform/data-usage/)" ] ] },
+  { "n": "Ad, telefon, adres, sağlık bilgisi ve şifre gibi kişisel bilgileri ya da başkalarının fotoğraflarını SkorHane AI’ya göndermeyin. Bu bölüm 18 yaşını doldurmuş kullanıcılar içindir." },
+  "Yanıtlar otomatik üretilir ve hatalı olabilir. Sakıncalı bir yanıtı, altındaki beğenmeme düğmesiyle ya da {eposta} adresine yazarak bildirebilirsiniz." ] },
+ { "b": "Cihazınızda saklananlar ve çerezler", "i": [
+  "SkorHane **çerez yerleştirmez**. Hizmetin çalışması için tarayıcınızın ya da uygulamanın yerel deposunda aşağıdaki kayıtlar tutulur. Bunlar istediğiniz özelliği sunmak için gereklidir; reklam ya da izleme için kullanılmaz.",
+  { "t": [ [ "Kayıt", "Ne işe yarar?", "Ne kadar kalır?" ],
+   [ "Oturum anahtarı ve hesap özeti", "Her açılışta yeniden giriş yapmamanız", "Çıkış yapana ya da hesabı silene kadar" ],
+   [ "Tema, dil, ses ve bildirim seçimleri; gördüğünüz yasal metnin sürümü", "Seçimlerinizi hatırlamak", "Siz silene kadar" ],
+   [ "Yıldızlı maçlar, favori lig, takım ve oyuncular; misafir profili", "Ana sayfayı ve profilinizi düzenlemek", "Siz silene kadar" ],
+   [ "Kullanım süresi ve favori sayıları", "Profil sayfasında size göstermek", "Günlük döküm son 60 gün; toplamlar siz silene kadar" ],
+   [ "Son aramalar, bildirim geçmişi, oyun sonuçları ve oran seçimleri", "İlgili ekranı doldurmak", "Siz silene kadar" ],
+   [ "SkorHane AI ziyaretçi anahtarı, son sohbetin numarası ve taktik tahtası", "Sohbete kaldığınız yerden devam etmek", "Anahtar 180 gün; diğerleri siz silene kadar" ],
+   [ "Maç ve lig önbelleği, uygulamanın ve son açılan site sayfalarının kopyası", "Hızlı açılış ve çevrimdışı kullanım", "Yenisi gelene ya da siz önbelleği temizleyene kadar" ] ] },
+  "Yalnız önbelleği silmek için Ayarlar › Önbelleği temizle satırını kullanın. Cihazdaki bütün kişisel kayıtlarınızı silmek için Ayarlar › Hesap ve verilerim sayfasını açın. Uygulamanın kendi kopyası dâhil her şeyi silmek için cihazınızın ayarlarından uygulama (tarayıcıda site) verilerini temizleyin.",
+  "YouTube oynatıcısı ve Google ile giriş ekranı Google’a aittir ve kendi çerezlerini kullanabilir." ] },
+ { "b": "Doğrudan yüklenen üçüncü taraf içerikler", "i": [
+  "Aşağıdaki içerikler sahibinin sunucusundan doğrudan cihazınıza yüklenir. O sunucu bu sırada IP adresinizi ve tarayıcı bilginizi görür.",
+  [ "**Amblem, fotoğraf ve bayraklar:** ESPN, PitchAPI, API-Football, Transfermarkt, TheSports, TheSportsDB, Wikimedia Commons, flagcdn.com, Instagram (Keşfet paylaşımları) ve iddaa (logo).",
+    "**Yazı tipi:** Google Fonts.",
+    "**Gol sesi:** sfxmint.com; yalnız ses açıkken gol sesi çalındığında.",
+    "**Videolar:** YouTube’un gizliliği artırılmış oynatıcısı (youtube-nocookie.com); yalnız videoya dokunduğunuzda. [YouTube Hizmet Şartları](https://www.youtube.com/t/terms) ve [Google Gizlilik Politikası](https://policies.google.com/privacy) geçerlidir.",
+    "**Google ile giriş:** Google’ın giriş yazılımı; yalnız “Google ile devam et” düğmesine dokunduğunuzda." ],
+  "Uygulamadaki dış bağlantılar başka sitelere gider; o sitelerin kendi kuralları geçerlidir." ] },
+ { "b": "Bildirimler ve izinler", "i": [
+  "Bildirimler yalnız siz açarsanız ve uygulama açıkken cihazınızda oluşturulur; bir bildirim sunucusuna kayıt yapılmaz.",
+  "Profil fotoğrafı ve yapay zekâ görseli için yalnız sizin seçtiğiniz dosya okunur." ] },
+ { "b": "Saklama süreleri", "i": [
+  { "t": [ [ "Veri", "Süre" ],
+   [ "Hesap, profil ve sözleşme kaydı", "Hesabınızı silene kadar" ],
+   [ "Oturum kayıtları (IP adresi, tarayıcı bilgisi)", "Oturumu kapatana ya da hesabınızı silene kadar" ],
+   [ "SkorHane AI sohbetleri, değerlendirmeleri ve tercihleri", "Siz silene kadar" ],
+   [ "IP adresi özeti ve istek sayacı", "İstek sınırını uygulamak ve kötüye kullanımı önlemek için gerekli olduğu sürece" ],
+   [ "Oyun odaları", "Oda kapatılınca; oynanan odalar hesabınızı silene kadar" ],
+   [ "Cloudflare sunucu günlükleri", "En çok 7 gün" ],
+   [ "Supabase teknik günlükleri", "1 gün" ],
+   [ "E-posta yazışmaları", "Talebiniz sonuçlanana ve yasal itiraz süreleri dolana kadar" ] ] },
+  "Kanunun daha uzun süre saklamayı zorunlu kıldığı ya da bir uyuşmazlıkta kanıt olması gereken veriler, yalnız bu amaçla ve gerektiği sürece tutulur." ] },
+ { "b": "Güvenlik", "i": [
+  "Uygulama ile sunucular arasındaki bağlantı şifrelidir (HTTPS). Şifreniz geri okunamayan bir özet olarak saklanır. Yapay zekâ sohbetlerine yalnız o cihazın imzalı ziyaretçi anahtarıyla erişilir; yönetici anahtarları uygulamanın içinde bulunmaz.",
+  "Hiçbir sistem tamamen güvenli değildir. Verileriniz kanuna aykırı yollarla başkalarının eline geçerse Kanun’un 12. maddesi gereği sizi ve Kurul’u en kısa sürede bilgilendiririz." ] },
+ { "b": "18 yaşından küçükler", "i": [
+  "SkorHane çocuklara yönelik bir hizmet değildir. 18 yaşından küçükseniz hesabı ancak velinizin ya da yasal temsilcinizin izniyle açabilirsiniz; SkorHane AI ve oran bölümleri 18 yaşını doldurmuş kullanıcılar içindir.",
+  "Çocuğunuza ait bir hesabın silinmesini {eposta} adresine yazarak isteyebilirsiniz." ] },
+ { "b": "Haklarınız ve iletişim", "i": [
+  "Verilerinize erişme, düzeltme, silme ve itiraz hakkınızı kullanmak ya da soru sormak için {eposta} adresine yazın. Başvuru yöntemi, süreler ve şikâyet hakkı [KVKK Aydınlatma Metni](belge:kvkk) içinde açıklanır. Yaşadığınız ülkenin hukukundan doğan haklarınız saklıdır." ] },
+ { "b": "Değişiklikler", "i": [
+  "Bu politika değişirse yeni sürüm yürürlük tarihiyle birlikte burada yayımlanır; önemli değişiklikler uygulamada ayrıca bildirilir." ] } ] },
+"en": { "ad": "Privacy Policy", "oz": "Explains which data the SkorHane app and website use, what is stored on your device and how you can manage your data.", "bolum": [
+ { "b": "In short", "i": [
+  [ "You can see matches, leagues, teams and players **without an account**.",
+    "There is no advertising. We use no third-party code for advertising, tracking or usage analytics and ask for no location, camera or contacts permission.",
+    "If you create an account, your account details and favourites are stored on servers in Germany (Frankfurt).",
+    "What you write to SkorHane AI may be sent to AI services abroad for an answer; do not write personal information there.",
+    "You can download your data and delete your AI conversations and your account: [Account and data deletion](belge:silme)." ],
+  "Legal grounds, recipients and your rights are described in the [KVKK Privacy Notice](belge:kvkk)." ] },
+ { "b": "Who are we?", "i": [ { "kimlik": 1 } ] },
+ { "b": "Using SkorHane without an account", "i": [
+  "Your favourites, settings, time of use and guest profile stay on your device only; as you have no account, they are not saved on the server.",
+  "When match data is requested, our servers see your IP address, browser information and the address requested, like every web service. The words you type in the search box are part of this request." ] },
+ { "b": "When you create an account", "i": [
+  [ "**Account:** your e-mail address, name and the hash of your password. With Google sign-in, the name, e-mail, account number and photo address of your Google account.",
+    "**Profile (optional):** username, favourite team and a profile photo that is reduced to 96 × 96 pixels on your device.",
+    "**Synchronised:** your favourite leagues and players, favourite counts and total time of use.",
+    "**Session:** IP address, browser and device information, time the session was opened and refreshed.",
+    "**Online games:** room code, state of the game and your display name. Other signed-in players can see your name in the room." ],
+  "Starred matches, favourite teams, recent searches, notification history and game results are not sent to your account; they stay on your device." ] },
+ { "b": "SkorHane AI", "i": [
+  "SkorHane AI is not linked to your account. Your device receives a random visitor number (valid for 180 days); your conversations, ratings and preferences are stored under this number.",
+  "Most questions about scores, standings and statistics are answered directly from our own data. For commentary, general knowledge, translation and image questions, your question, the latest messages of the conversation, the name of the open page, related match data and an image you attach are sent to one of these services:",
+  { "t": [ [ "Service", "Content under its own terms", "Details" ],
+   [ "Google Gemini (free tier)", "May be used to improve products and may be read by human reviewers", "[Gemini API terms](https://ai.google.dev/gemini-api/terms)" ],
+   [ "Groq", "Not retained by default; may be kept for up to 30 days to investigate faults or abuse", "[Groq data rules](https://console.groq.com/docs/your-data)" ],
+   [ "Z.ai", "Processed to provide the service and for security and abuse prevention; not used for model training except for safety and feedback", "[Z.ai privacy policy](https://docs.z.ai/legal-agreement/privacy-policy)" ],
+   [ "OpenRouter", "Passed on to the provider of the selected model; some providers may use content for model training", "[OpenRouter privacy policy](https://openrouter.ai/privacy)" ],
+   [ "Cloudflare Workers AI", "Not retained after the answer and not used for model training", "[Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/)" ] ] },
+  { "n": "Do not send personal information such as names, phone numbers, addresses, health information or passwords, or photos of other people, to SkorHane AI. This section is for users aged 18 or over." },
+  "Answers are generated automatically and may be wrong. You can report an inappropriate answer with the dislike button below it or by writing to {eposta}." ] },
+ { "b": "What is stored on your device, and cookies", "i": [
+  "SkorHane **sets no cookies**. To make the service work, the records below are kept in the local storage of your browser or the app. They are needed for the features you use and are not used for advertising or tracking.",
+  { "t": [ [ "Record", "What is it for?", "How long does it stay?" ],
+   [ "Session key and account summary", "So that you do not have to sign in every time", "Until you sign out or delete the account" ],
+   [ "Theme, language, sound and notification choices; version of the legal texts you have seen", "Remembering your choices", "Until you delete them" ],
+   [ "Starred matches, favourite leagues, teams and players; guest profile", "Arranging the home page and your profile", "Until you delete them" ],
+   [ "Time of use and favourite counts", "Showing them to you on the profile page", "Daily breakdown for the last 60 days; totals until you delete them" ],
+   [ "Recent searches, notification history, game results and odds selections", "Filling the screen concerned", "Until you delete them" ],
+   [ "SkorHane AI visitor key, number of the last conversation and tactics board", "Continuing the conversation where you left off", "Key for 180 days; the others until you delete them" ],
+   [ "Cache of matches and leagues, copy of the app and of recently opened site pages", "Fast start and offline use", "Until a newer copy arrives or you clear the cache" ] ] },
+  "To delete only the cache, use Settings › Clear cache. To delete all your personal records on the device, open Settings › Account and my data. To remove everything, including the app’s own copy, clear the data of the app (or of the site in your browser) in your device settings.",
+  "The YouTube player and the Google sign-in screen belong to Google and may use their own cookies." ] },
+ { "b": "Third-party content loaded directly", "i": [
+  "The content below is loaded to your device directly from its owner’s server. That server sees your IP address and browser information.",
+  [ "**Crests, photos and flags:** ESPN, PitchAPI, API-Football, Transfermarkt, TheSports, TheSportsDB, Wikimedia Commons, flagcdn.com, Instagram (Discover posts) and iddaa (logo).",
+    "**Font:** Google Fonts.",
+    "**Goal sound:** sfxmint.com; only when the goal sound is played with sound switched on.",
+    "**Videos:** YouTube’s privacy-enhanced player (youtube-nocookie.com); only when you tap a video. The [YouTube Terms of Service](https://www.youtube.com/t/terms) and [Google Privacy Policy](https://policies.google.com/privacy) apply.",
+    "**Google sign-in:** Google’s sign-in software; only when you tap “Continue with Google”." ],
+  "External links in the app lead to other sites, whose own rules apply." ] },
+ { "b": "Notifications and permissions", "i": [
+  "Notifications are created on your device only if you turn them on and while the app is open; nothing is registered with a push server.",
+  "For the profile photo and AI images, only the file you choose is read." ] },
+ { "b": "Retention periods", "i": [
+  { "t": [ [ "Data", "Period" ],
+   [ "Account, profile and agreement record", "Until you delete your account" ],
+   [ "Session records (IP address, browser information)", "Until you close the session or delete your account" ],
+   [ "SkorHane AI conversations, ratings and preferences", "Until you delete them" ],
+   [ "IP address hash and request counter", "As long as needed to apply the request limit and prevent abuse" ],
+   [ "Game rooms", "When the room is closed; played rooms until you delete your account" ],
+   [ "Cloudflare server logs", "At most 7 days" ],
+   [ "Supabase technical logs", "1 day" ],
+   [ "E-mail correspondence", "Until your request is concluded and the legal objection periods have ended" ] ] },
+  "Data that the law requires us to keep longer, or that is needed as evidence in a dispute, is kept only for that purpose and as long as necessary." ] },
+ { "b": "Security", "i": [
+  "The connection between the app and the servers is encrypted (HTTPS). Your password is stored as a hash that cannot be read back. AI conversations can only be accessed with the signed visitor key of that device; administrator keys are not contained in the app.",
+  "No system is completely secure. If your data is obtained by others unlawfully, we will inform you and the Board as soon as possible under Article 12 of the Law." ] },
+ { "b": "Users under 18", "i": [
+  "SkorHane is not a service aimed at children. If you are under 18, you may open an account only with the permission of your parent or legal guardian; SkorHane AI and the odds sections are for users aged 18 or over.",
+  "You can ask for the deletion of your child’s account by writing to {eposta}." ] },
+ { "b": "Your rights and contact", "i": [
+  "To access, correct or delete your data, to object or to ask a question, write to {eposta}. How to apply, the time limits and your right to complain are explained in the [KVKK Privacy Notice](belge:kvkk). Rights under the law of the country you live in remain unaffected." ] },
+ { "b": "Changes", "i": [
+  "If this policy changes, the new version is published here with its effective date; important changes are also announced in the app." ] } ] } },
+
+"silme": { "yol": "hesap-silme", "surum": "1.0", "tarih": "2027-01-02",
+"tr": { "ad": "Hesap ve Veri Silme", "oz": "SkorHane hesabınızı ve verilerinizi nasıl sileceğinizi, neyin silindiğini ve neyin ne kadar kaldığını anlatır. Uygulamayı yeniden yüklemeniz gerekmez.", "bolum": [
+ { "b": "Uygulamadan silme", "i": [
+  { "o": [ "SkorHane uygulamasını açın ve giriş yapın.",
+    "Menü › Ayarlar › **Hesap ve verilerim** sayfasını açın.",
+    "**Hesabımı sil** düğmesine dokunun, açıklamayı okuyun ve onaylayın. Hesabınız hemen ve kalıcı olarak silinir." ] },
+  "Düğme o sırada görünmüyorsa aynı sayfadaki e-posta yolunu kullanın." ] },
+ { "b": "E-postayla silme", "i": [
+  "Uygulamayı kaldırdıysanız ya da giriş yapamıyorsanız, **hesabınızda kayıtlı e-posta adresinden** {eposta} adresine “Hesap silme” konusuyla yazmanız yeterlidir. Hesabın size ait olduğunu bu adresten doğrularız; şifrenizi yazmayın.",
+  "Talebinizi en kısa sürede ve en geç 30 gün içinde yerine getirir, sonucu aynı adrese bildiririz." ] },
+ { "b": "Neler silinir?", "i": [
+  [ "E-posta adresiniz, adınız, şifre özetiniz ve Google bağlantınız,",
+    "Kullanıcı adınız, takımınız, profil fotoğrafınız, favorileriniz ve kullanım süreniz,",
+    "Oturum kayıtlarınız (IP adresi ve tarayıcı bilgisi) ve sözleşme kaydınız,",
+    "Sizin açtığınız ya da katıldığınız oyun odaları." ],
+  "Bu işlem geri alınamaz. Aynı e-posta adresiyle sonradan yeni bir hesap açabilirsiniz." ] },
+ { "b": "SkorHane AI sohbetleri", "i": [
+  "Sohbetler hesabınıza değil, cihazınızdaki rastgele ziyaretçi numarasına bağlıdır. Hesabınızı uygulamadan silerken bu cihazdaki sohbetler de silinir.",
+  "Yalnız sohbetleri silmek için hesap gerekmez: Ayarlar › Hesap ve verilerim › **Yapay zekâ sohbetlerimi sil**." ] },
+ { "b": "Neler, ne kadar kalır?", "i": [
+  [ "Sunucu günlükleri: Cloudflare’da en çok 7 gün, Supabase’de 1 gün.",
+    "IP adresi özeti ve istek sayacı: en çok 3 gün.",
+    "Silme talebinize ilişkin yazışma: talep sonuçlanana ve yasal itiraz süreleri dolana kadar.",
+    "Yapay zekâ hizmetlerine daha önce iletilen sorular: bu hizmetlerin kendi sürelerine tabidir ve adınızla ya da hesabınızla iletilmez. Ayrıntılar: [Gizlilik Politikası](belge:gizlilik)." ],
+  "Cihazınızdaki ayar ve favoriler hesap silinirken isterseniz birlikte silinir; uygulamayı kaldırmak da bunları siler." ] },
+ { "b": "Verilerinizin kopyası", "i": [
+  "Ayarlar › Hesap ve verilerim › **Verilerimi indir** ile hesabınızdaki ve cihazınızdaki verileri tek dosyada alabilirsiniz. Oturum kayıtlarınızın (IP adresi, tarayıcı) kopyasını da isterseniz {eposta} adresine yazın." ] },
+ { "b": "Yalnız bazı verileri silme", "i": [
+  [ "**Profil fotoğrafı, ad, kullanıcı adı, takım:** Profil › Profili düzenle.",
+    "**Favoriler:** Profil sayfasındaki listeden tek tek.",
+    "**Bildirim geçmişi:** Ayarlar › Bildirimler › Geçmişi temizle.",
+    "**Önbellek:** Ayarlar › Önbelleği temizle.",
+    "**Cihazdaki bütün kişisel kayıtlar:** Ayarlar › Hesap ve verilerim › Bu cihazdaki verileri sil." ] ] } ] },
+"en": { "ad": "Account and Data Deletion", "oz": "Explains how to delete your SkorHane account and data, what is deleted and what remains for how long. You do not need to reinstall the app.", "bolum": [
+ { "b": "Deleting in the app", "i": [
+  { "o": [ "Open the SkorHane app and sign in.",
+    "Open Menu › Settings › **Account and my data**.",
+    "Tap **Delete my account**, read the explanation and confirm. Your account is deleted immediately and permanently." ] },
+  "If the button is not shown at that moment, use the e-mail option on the same page." ] },
+ { "b": "Deleting by e-mail", "i": [
+  "If you have removed the app or cannot sign in, simply write to {eposta} **from the e-mail address registered in your account** with the subject “Account deletion”. We use this address to verify that the account is yours; do not send your password.",
+  "We carry out your request as soon as possible and within 30 days at the latest, and report the result to the same address." ] },
+ { "b": "What is deleted?", "i": [
+  [ "Your e-mail address, name, password hash and Google link,",
+    "Your username, team, profile photo, favourites and time of use,",
+    "Your session records (IP address and browser information) and agreement record,",
+    "Game rooms you opened or joined." ],
+  "This cannot be undone. You can open a new account with the same e-mail address later." ] },
+ { "b": "SkorHane AI conversations", "i": [
+  "Conversations are linked to the random visitor number on your device, not to your account. When you delete your account in the app, the conversations of this device are deleted too.",
+  "You do not need an account to delete only the conversations: Settings › Account and my data › **Delete my AI conversations**." ] },
+ { "b": "What remains, and for how long?", "i": [
+  [ "Server logs: at most 7 days at Cloudflare and 1 day at Supabase.",
+    "IP address hash and request counter: at most 3 days.",
+    "Correspondence about your request: until it is concluded and the legal objection periods have ended.",
+    "Questions already sent to AI services: subject to the periods of those services; they are not sent with your name or account. Details: [Privacy Policy](belge:gizlilik)." ],
+  "Settings and favourites on your device are deleted together with the account if you wish; removing the app deletes them as well." ] },
+ { "b": "A copy of your data", "i": [
+  "With Settings › Account and my data › **Download my data** you receive the data in your account and on your device in one file. If you also want a copy of your session records (IP address, browser), write to {eposta}." ] },
+ { "b": "Deleting only some data", "i": [
+  [ "**Profile photo, name, username, team:** Profile › Edit profile.",
+    "**Favourites:** one by one in the list on the profile page.",
+    "**Notification history:** Settings › Notifications › Clear history.",
+    "**Cache:** Settings › Clear cache.",
+    "**All personal records on the device:** Settings › Account and my data › Delete data on this device." ] ] } ] } }
+
+}
+}

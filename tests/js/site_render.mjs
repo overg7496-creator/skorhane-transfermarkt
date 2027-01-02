@@ -23,7 +23,7 @@ const ROUTES = [
 const STALE = new Set();
 w.routeFetch = async (req, env, ctx) => {
   const u = new URL(req.url), pq = u.pathname + u.search;
-  if (u.pathname === '/version' || /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|sitemap\.xml|robots\.txt)(\/|$)/.test(u.pathname)) return orig(req, env, ctx);
+  if (u.pathname === '/version' || /^\/(maclar|mac|lig|ligler|takim|oyuncu|hakem|merkez|ara|cevrimdisi|kvkk|gizlilik|kullanici-sozlesmesi|hesap-silme|sitemap\.xml|robots\.txt)(\/|$)/.test(u.pathname)) return orig(req, env, ctx);
   apiCalls.push(pq);
   const hit = ROUTES.find(([re]) => re.test(pq));
   if (!hit) return new Response(JSON.stringify({ error: 'yok' }), { status: 404, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
