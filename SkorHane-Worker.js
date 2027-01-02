@@ -21503,7 +21503,7 @@ function tfSources(env) { const x = String((env && env.TF_SOURCES) || "").split(
 const TF_DAY = 864e5, TF_KEEP = 45 * TF_DAY, TF_OFF_KEEP = 60 * TF_DAY, TF_DENY_KEEP = 10 * TF_DAY, TF_NEWS = 24, TF_HIST = 40;
 const TF_ST = [["", ""], ["İzleniyor", "Being watched"], ["İlgileniliyor", "Interest"], ["İlk temas kuruldu", "First contact"], ["Görüşmeler başladı", "In talks"], ["Teklif yapıldı", "Bid made"], ["Oyuncuyla anlaşıldı", "Agreed with the player"], ["Kulüpler anlaştı", "Clubs agreed"], ["Sağlık kontrolü / imza", "Medical / signing"], ["Resmen açıklandı", "Official"]];
 // Aşamanın taban yüzdesi: tek bir ulusal spor yayınının bugünkü haberi için
-const TF_BASE = [0, 6, 11, 19, 30, 38, 57, 76, 91, 94], TF_MANY = [0, 0, 6, 10, 13, 15], TF_FEW = [0, 0, 4, 6, 8, 9];
+const TF_BASE = [0, 6, 11, 19, 30, 38, 57, 76, 91, 88], TF_MANY = [0, 0, 6, 10, 13, 15], TF_FEW = [0, 0, 4, 6, 8, 9];
 // Başkalarının haberini de dağıtan siteler: başka yayın varken ayrı kaynak sayılmaz.
 const TF_RELAY = new Set(["haberler", "yahoo"]);
 // Haberi kendisi bulan, transfer haberciliğiyle bilinen muhabir ve kurumlar (haberde adı asıl kaynak olarak geçerse)
